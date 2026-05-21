@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Plus, Stethoscope } from 'lucide-react';
+import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Plus, Stethoscope, Banknote } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import NewSessionDialog from '@/components/NewSessionDialog';
@@ -20,7 +20,6 @@ const ChildProfile = () => {
   const fetchData = async () => {
     setLoading(true);
     
-    // Fetch child details
     const { data: childData, error: childError } = await supabase
       .from('children')
       .select('*')
@@ -34,7 +33,6 @@ const ChildProfile = () => {
     }
     setChild(new Child(childData));
 
-    // Fetch sessions
     const { data: sessionsData, error: sessionsError } = await supabase
       .from('sessions')
       .select('*')
@@ -101,17 +99,24 @@ const ChildProfile = () => {
                   </span>
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
                   <div className="space-y-1">
                     <span className="font-bold text-slate-900 flex items-center gap-2">
                       <Stethoscope className="w-4 h-4 text-primary" />
                       אבחנה:
                     </span>
-                    <p className="text-slate-600">{child.diagnosis || "לא הוזנה אבחנה"}</p>
+                    <p className="text-slate-600">{child.diagnosis || "לא הוזנה"}</p>
                   </div>
                   <div className="space-y-1">
-                    <span className="font-bold text-slate-900 block">רקע וסיבת הפנייה:</span>
-                    <p className="text-slate-600 leading-relaxed">{child.background || "לא הוזן רקע"}</p>
+                    <span className="font-bold text-slate-900 flex items-center gap-2">
+                      <Banknote className="w-4 h-4 text-green-600" />
+                      הוצאות נלוות:
+                    </span>
+                    <p className="text-slate-600">{child.expenses} ₪</p>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-900 block">רקע:</span>
+                    <p className="text-slate-600 text-sm line-clamp-2">{child.background || "לא הוזן"}</p>
                   </div>
                 </div>
               </div>
@@ -121,14 +126,11 @@ const ChildProfile = () => {
 
         {/* Sessions and Reports Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {/* Sessions List */}
           <div className="md:col-span-2 space-y-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold flex items-center gap-2">
-                <ClipboardList className="text-primary" />
-                תיעוד מפגשים ({sessions.length})
-              </h2>
-            </div>
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              <ClipboardList className="text-primary" />
+              תיעוד מפגשים ({sessions.length})
+            </h2>
 
             {sessions.length > 0 ? (
               <div className="space-y-4">
@@ -139,7 +141,6 @@ const ChildProfile = () => {
                         <span className="font-bold text-slate-900">
                           {new Date(session.date).toLocaleDateString('he-IL')}
                         </span>
-                        <Button variant="ghost" size="sm" onClick={() => showSuccess("עריכת מפגש תהיה זמינה בקרוב")}>עריכה</Button>
                       </div>
                       <p className="text-slate-600 text-sm whitespace-pre-wrap">{session.observations}</p>
                     </CardContent>
@@ -149,13 +150,12 @@ const ChildProfile = () => {
             ) : (
               <Card className="border-2 border-dashed border-slate-200 bg-transparent">
                 <CardContent className="p-12 text-center text-slate-400">
-                  טרם תועדו מפגשים עבור מטופל זה.
+                  טרם תועדו מפגשים.
                 </CardContent>
               </Card>
             )}
           </div>
 
-          {/* Sidebar Reports */}
           <div className="space-y-6">
             <h2 className="text-xl font-bold flex items-center gap-2">
               <FileText className="text-primary" />
@@ -168,10 +168,6 @@ const ChildProfile = () => {
                   <p className="text-xs text-blue-700">נוצר אוטומטית על ידי AI</p>
                   <Button variant="link" className="p-0 h-auto text-blue-600 text-xs mt-2" onClick={() => showSuccess("הדוח בבנייה")}>צפייה בדוח</Button>
                 </div>
-                <Button variant="outline" className="w-full justify-start gap-2" onClick={() => showSuccess("הוספת סיכום תהיה זמינה בקרוב")}>
-                  <Plus className="w-4 h-4" />
-                  הוספת סיכום תקופתי
-                </Button>
               </CardContent>
             </Card>
           </div>
