@@ -19,23 +19,31 @@ const Auth = () => {
   const navigate = useNavigate();
 
   const formatPhone = (p: string) => {
-    // Remove any non-digit characters
+    // מנקה הכל חוץ מספרות
     const cleaned = p.replace(/\D/g, '');
-    // If it starts with 0, replace with +972
+    
+    // אם המספר מתחיל ב-0, מחליפים ב-+972
     if (cleaned.startsWith('0')) {
       return '+972' + cleaned.substring(1);
     }
-    // If it doesn't start with +, add it (assuming it's already 972...)
-    if (!p.startsWith('+')) {
+    
+    // אם המספר כבר מתחיל ב-972 אבל בלי פלוס
+    if (cleaned.startsWith('972')) {
       return '+' + cleaned;
     }
-    return p;
+    
+    // אם זה מספר קצר מדי או לא מזוהה, מחזירים כפי שהוא (Supabase יזרוק שגיאה אם זה לא תקין)
+    return cleaned.startsWith('+') ? cleaned : '+' + cleaned;
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    if (phone.length < 9) {
+      showError("מספר טלפון לא תקין");
+      return;
+    }
     
+    setIsLoading(true);
     const formattedPhone = formatPhone(phone);
 
     const { error } = await supabase.auth.signInWithPassword({
@@ -44,7 +52,7 @@ const Auth = () => {
     });
 
     if (error) {
-      showError("שגיאה בהתחברות: וודא שהפרטים נכונים ושהחשבון קיים");
+      showError("שגיאה בכניסה. וודא שהמספר והסיסמה נכונים.");
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -54,8 +62,12 @@ const Auth = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (phone.length < 9) {
+      showError("מספר טלפון לא תקין");
+      return;
+    }
+
     setIsLoading(true);
-    
     const formattedPhone = formatPhone(phone);
     
     const { error } = await supabase.auth.signUp({
@@ -71,9 +83,14 @@ const Auth = () => {
     });
 
     if (error) {
-      showError(error.message);
+      // אם ה-SMS לא מוגדר ב-Supabase, זו השגיאה הנפוצה
+      if (error.message.includes("SMS")) {
+        showError("שגיאת שרת: אימות SMS לא מוגדר. פנה למנהל המערכת.");
+      } else {
+        showError(error.message);
+      }
     } else {
-      showSuccess("נרשמת בהצלחה לתקופת ניסיון של 14 יום!");
+      showSuccess("נרשמת בהצלחה!");
       navigate('/dashboard');
     }
     setIsLoading(false);
@@ -111,7 +128,7 @@ const Auth = () => {
                       <Input 
                         id="phone" 
                         type="tel" 
-                        placeholder="050-0000000" 
+                        placeholder="053-3379081" 
                         className="pr-10" 
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
@@ -162,7 +179,7 @@ const Auth = () => {
                       <Input 
                         id="reg-phone" 
                         type="tel" 
-                        placeholder="050-0000000" 
+                        placeholder="053-3379081" 
                         className="pr-10" 
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
