@@ -4,25 +4,59 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { HeartPulse, Lock, Mail, User } from 'lucide-react';
-import { showSuccess } from '@/utils/toast';
+import { showSuccess, showError } from '@/utils/toast';
+import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
   const navigate = useNavigate();
 
-  const handleAuth = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    // Placeholder for Supabase Auth
-    setTimeout(() => {
-      setIsLoading(false);
-      showSuccess("ברוך הבא! המערכת מוכנה.");
+    
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      showError(error.message);
+    } else {
+      showSuccess("ברוך הבא!");
       navigate('/dashboard');
-    }, 1000);
+    }
+    setIsLoading(false);
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: fullName,
+        },
+      },
+    });
+
+    if (error) {
+      showError(error.message);
+    } else {
+      showSuccess("נרשמת בהצלחה! בדוק את המייל לאישור.");
+      navigate('/dashboard');
+    }
+    setIsLoading(false);
   };
 
   return (
@@ -49,19 +83,34 @@ const Auth = () => {
             
             <CardContent>
               <TabsContent value="login">
-                <form onSubmit={handleAuth} className="space-y-4">
+                <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="email">אימייל</Label>
                     <div className="relative">
                       <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                      <Input id="email" type="email" placeholder="your@email.com" className="pr-10" required />
+                      <Input 
+                        id="email" 
+                        type="email" 
+                        placeholder="your@email.com" 
+                        className="pr-10" 
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required 
+                      />
                     </div>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="password">סיסמה</Label>
                     <div className="relative">
                       <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                      <Input id="password" type="password" className="pr-10" required />
+                      <Input 
+                        id="password" 
+                        type="password" 
+                        className="pr-10" 
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required 
+                      />
                     </div>
                   </div>
                   <Button type="submit" className="w-full h-11 text-lg" disabled={isLoading}>
@@ -71,26 +120,48 @@ const Auth = () => {
               </TabsContent>
 
               <TabsContent value="register">
-                <form onSubmit={handleAuth} className="space-y-4">
+                <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="name">שם מלא</Label>
                     <div className="relative">
                       <User className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                      <Input id="name" placeholder="ישראל ישראלי" className="pr-10" required />
+                      <Input 
+                        id="name" 
+                        placeholder="ישראל ישראלי" 
+                        className="pr-10" 
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        required 
+                      />
                     </div>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="reg-email">אימייל</Label>
                     <div className="relative">
                       <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                      <Input id="reg-email" type="email" placeholder="your@email.com" className="pr-10" required />
+                      <Input 
+                        id="reg-email" 
+                        type="email" 
+                        placeholder="your@email.com" 
+                        className="pr-10" 
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required 
+                      />
                     </div>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="reg-password">סיסמה</Label>
                     <div className="relative">
                       <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                      <Input id="reg-password" type="password" className="pr-10" required />
+                      <Input 
+                        id="reg-password" 
+                        type="password" 
+                        className="pr-10" 
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required 
+                      />
                     </div>
                   </div>
                   <Button type="submit" className="w-full h-11 text-lg" disabled={isLoading}>
@@ -99,10 +170,6 @@ const Auth = () => {
                 </form>
               </TabsContent>
             </CardContent>
-            
-            <CardFooter className="flex flex-col space-y-2 text-center text-sm text-slate-500">
-              <p>הנתונים שלך מוגנים ומאובטחים בהתאם לתקני הפרטיות.</p>
-            </CardFooter>
           </Tabs>
         </Card>
       </div>

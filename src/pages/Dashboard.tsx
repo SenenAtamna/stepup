@@ -1,21 +1,54 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, Users, Calendar, FileText, Search, UserPlus } from 'lucide-react';
+import { PlusCircle, Users, Calendar, FileText, Search, UserPlus, LogOut } from 'lucide-react';
 import { Input } from "@/components/ui/input";
-import { Child } from '@/lib/models';
+import { supabase } from '@/lib/supabase';
+import { useNavigate } from 'react-router-dom';
+import { showError } from '@/utils/toast';
 
 const Dashboard = () => {
-  // Mock data for now - will be replaced with Supabase later
-  const [children, setChildren] = useState<Child[]>([
-    new Child("1", "איתי לוי", 6, "therapist-1", "קשיים במוטוריקה עדינה"),
-    new Child("2", "נועה כהן", 4, "therapist-1", "עיכוב התפתחותי כללי"),
-    new Child("3", "יונתן רפאלי", 8, "therapist-1", "ויסות חושי"),
-  ]);
-
+  const [children, setChildren] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [userName, setUserName] = useState("");
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const checkUser = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        navigate('/auth');
+        return;
+      }
+      setUserName(user.user_metadata.full_name || user.email);
+      fetchChildren();
+    };
+
+    checkUser();
+  }, [navigate]);
+
+  const fetchChildren = async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from('children')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      showError("שגיאה בטעינת נתונים");
+    } else {
+      setChildren(data || []);
+    }
+    setLoading(false);
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    navigate('/auth');
+  };
 
   const filteredChildren = children.filter(child => 
     child.name.includes(searchTerm)
@@ -23,16 +56,16 @@ const Dashboard = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans" dir="rtl">
-      {/* Sidebar - Mobile Responsive */}
-      <aside className="w-full md:w-64 bg-white border-l border-slate-200 p-6 space-y-8">
-        <div className="flex items-center gap-2 text-primary font-bold text-2xl">
+      {/* Sidebar */}
+      <aside className="w-full md:w-64 bg-white border-l border-slate-200 p-6 flex flex-col">
+        <div className="flex items-center gap-2 text-primary font-bold text-2xl mb-8">
           <div className="bg-primary p-1.5 rounded-lg">
             <PlusCircle className="w-5 h-5 text-white" />
           </div>
           <span>StepUp</span>
         </div>
 
-        <nav className="space-y-2">
+        <nav className="space-y-2 flex-1">
           <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5">
             <Users className="w-5 h-5" />
             מטופלים
@@ -47,11 +80,15 @@ const Dashboard = () => {
           </Button>
         </nav>
 
-        <div className="pt-10">
-          <div className="bg-slate-100 rounded-2xl p-4 text-center space-y-2">
+        <div className="pt-10 space-y-4">
+          <div className="bg-slate-100 rounded-2xl p-4 text-center">
             <p className="text-xs text-slate-500">מנוי פעיל</p>
             <p className="font-bold text-slate-900">70 ש״ח / חודש</p>
           </div>
+          <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50">
+            <LogOut className="w-5 h-5" />
+            התנתקות
+          </Button>
         </div>
       </aside>
 
@@ -59,8 +96,8 @@ const Dashboard = () => {
       <main className="flex-1 p-4 md:p-8 space-y-8 overflow-y-auto">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">שלום, ד״ר כהן</h1>
-            <p className="text-slate-500">יש לך {children.length} מטופלים פעילים היום.</p>
+            <h1 className="text-3xl font-bold text-slate-900">שלום, {userName}</h1>
+            <p className="text-slate-500">יש לך {children.length} מטופלים פעילים.</p>
           </div>
           <Button className="gap-2 h-12 px-6 rounded-xl shadow-lg shadow-primary/20">
             <UserPlus className="w-5 h-5" />
@@ -87,7 +124,7 @@ const Dashboard = () => {
             <CardContent className="p-6 flex items-center justify-between">
               <div>
                 <p className="text-primary-foreground/80 text-sm">מפגשים השבוע</p>
-                <p className="text-3xl font-bold">12</p>
+                <p className="text-3xl font-bold">0</p>
               </div>
               <Calendar className="w-10 h-10 opacity-20" />
             </CardContent>
@@ -95,32 +132,42 @@ const Dashboard = () => {
         </div>
 
         {/* Children List */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredChildren.map((child) => (
-            <Card key={child.id} className="border-none shadow-md hover:shadow-lg transition-shadow cursor-pointer group">
-              <CardHeader className="pb-2">
-                <div className="flex justify-between items-start">
-                  <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center group-hover:bg-primary/10 transition-colors">
-                    <Users className="text-slate-400 group-hover:text-primary" />
-                  </div>
-                  <span className="text-xs font-medium bg-slate-100 text-slate-500 px-2 py-1 rounded-full">
-                    גיל {child.age}
-                  </span>
-                </div>
-                <CardTitle className="text-xl mt-4">{child.name}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-slate-500 line-clamp-2 mb-4">
-                  {child.background || "אין רקע רפואי מעודכן"}
-                </p>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" className="flex-1 text-xs">תיק מטופל</Button>
-                  <Button size="sm" className="flex-1 text-xs">מפגש חדש</Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        {loading ? (
+          <div className="text-center py-20 text-slate-400">טוען נתונים...</div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredChildren.length > 0 ? (
+              filteredChildren.map((child) => (
+                <Card key={child.id} className="border-none shadow-md hover:shadow-lg transition-shadow cursor-pointer group">
+                  <CardHeader className="pb-2">
+                    <div className="flex justify-between items-start">
+                      <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center group-hover:bg-primary/10 transition-colors">
+                        <Users className="text-slate-400 group-hover:text-primary" />
+                      </div>
+                      <span className="text-xs font-medium bg-slate-100 text-slate-500 px-2 py-1 rounded-full">
+                        גיל {child.age}
+                      </span>
+                    </div>
+                    <CardTitle className="text-xl mt-4">{child.name}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm text-slate-500 line-clamp-2 mb-4">
+                      {child.background || "אין רקע רפואי מעודכן"}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" className="flex-1 text-xs">תיק מטופל</Button>
+                      <Button size="sm" className="flex-1 text-xs">מפגש חדש</Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            ) : (
+              <div className="col-span-full text-center py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200">
+                <p className="text-slate-400">לא נמצאו מטופלים. הוסף את המטופל הראשון שלך!</p>
+              </div>
+            )}
+          </div>
+        )}
       </main>
     </div>
   );
