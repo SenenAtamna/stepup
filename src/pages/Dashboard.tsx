@@ -3,14 +3,17 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, Users, Calendar, FileText, Search, LogOut } from 'lucide-react';
+import { PlusCircle, Users, Calendar, FileText, Search, LogOut, AlertCircle } from 'lucide-react';
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import { Child, Therapist } from '@/lib/models';
+
+const CHILD_LIMIT = 10;
 
 const Dashboard = () => {
   const [children, setChildren] = useState<Child[]>([]);
@@ -65,6 +68,8 @@ const Dashboard = () => {
     child.name.includes(searchTerm)
   );
 
+  const isLimitReached = children.length >= CHILD_LIMIT;
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans" dir="rtl">
       {/* Sidebar */}
@@ -92,6 +97,20 @@ const Dashboard = () => {
         </nav>
 
         <div className="pt-10 space-y-4">
+          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+            <div className="flex justify-between items-center mb-2">
+              <p className="text-xs text-slate-500">ניצול מכסה</p>
+              <p className="text-xs font-bold">{children.length}/{CHILD_LIMIT}</p>
+            </div>
+            <Progress value={(children.length / CHILD_LIMIT) * 100} className="h-1.5 mb-2" />
+            {isLimitReached && (
+              <p className="text-[10px] text-red-500 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3" />
+                הגעת למכסה המקסימלית
+              </p>
+            )}
+          </div>
+          
           <div className="bg-slate-100 rounded-2xl p-4 text-center">
             <p className="text-xs text-slate-500">מנוי פעיל</p>
             <p className="font-bold text-slate-900">70 ש״ח / חודש</p>
@@ -110,7 +129,7 @@ const Dashboard = () => {
             <h1 className="text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
             <p className="text-slate-500">יש לך {children.length} מטופלים פעילים.</p>
           </div>
-          <AddChildDialog onSuccess={fetchChildren} />
+          <AddChildDialog onSuccess={fetchChildren} disabled={isLimitReached} />
         </header>
 
         {/* Search and Stats */}

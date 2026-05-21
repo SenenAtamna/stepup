@@ -6,15 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { UserPlus, Banknote } from 'lucide-react';
+import { UserPlus, Banknote, AlertCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
 interface AddChildDialogProps {
   onSuccess: () => void;
+  disabled?: boolean;
 }
 
-const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
+const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -27,6 +28,8 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (disabled) return;
+    
     setLoading(true);
 
     const { data: { user } } = await supabase.auth.getUser();
@@ -63,7 +66,16 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="gap-2 h-12 px-6 rounded-xl shadow-lg shadow-primary/20">
+        <Button 
+          className="gap-2 h-12 px-6 rounded-xl shadow-lg shadow-primary/20"
+          disabled={disabled}
+          onClick={(e) => {
+            if (disabled) {
+              e.preventDefault();
+              showError("הגעת למכסת המטופלים המקסימלית (10). שדרג את המנוי להוספת מטופלים נוספים.");
+            }
+          }}
+        >
           <UserPlus className="w-5 h-5" />
           הוספת מטופל חדש
         </Button>
@@ -72,6 +84,14 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold text-right">הוספת מטופל חדש</DialogTitle>
         </DialogHeader>
+        
+        {disabled && (
+          <div className="bg-red-50 border border-red-100 p-3 rounded-lg flex items-center gap-2 text-red-700 text-sm mb-4">
+            <AlertCircle className="w-4 h-4" />
+            הגעת למכסה המקסימלית של 10 מטופלים.
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4 pt-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -81,6 +101,7 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
                 value={formData.name}
                 onChange={(e) => setFormData({...formData, name: e.target.value})}
                 required 
+                disabled={disabled}
               />
             </div>
             <div className="space-y-2">
@@ -91,6 +112,7 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
                 value={formData.age}
                 onChange={(e) => setFormData({...formData, age: e.target.value})}
                 required 
+                disabled={disabled}
               />
             </div>
           </div>
@@ -102,6 +124,7 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
               placeholder="לדוגמה: ASD, ADHD..."
               value={formData.diagnosis}
               onChange={(e) => setFormData({...formData, diagnosis: e.target.value})}
+              disabled={disabled}
             />
           </div>
 
@@ -115,6 +138,7 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
                 className="pr-10"
                 value={formData.expenses}
                 onChange={(e) => setFormData({...formData, expenses: e.target.value})}
+                disabled={disabled}
               />
             </div>
           </div>
@@ -127,9 +151,10 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
               value={formData.background}
               onChange={(e) => setFormData({...formData, background: e.target.value})}
               className="min-h-[80px]"
+              disabled={disabled}
             />
           </div>
-          <Button type="submit" className="w-full h-11" disabled={loading}>
+          <Button type="submit" className="w-full h-11" disabled={loading || disabled}>
             {loading ? "שומר..." : "שמור מטופל"}
           </Button>
         </form>
