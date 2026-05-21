@@ -10,12 +10,13 @@ import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import NewSessionDialog from '@/components/NewSessionDialog';
+import { Child, Therapist } from '@/lib/models';
 
 const Dashboard = () => {
-  const [children, setChildren] = useState<any[]>([]);
+  const [children, setChildren] = useState<Child[]>([]);
+  const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
-  const [userName, setUserName] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -25,7 +26,14 @@ const Dashboard = () => {
         navigate('/auth');
         return;
       }
-      setUserName(user.user_metadata.full_name || user.email);
+      
+      setTherapist(new Therapist({
+        id: user.id,
+        name: user.user_metadata.full_name || user.email,
+        email: user.email,
+        phone: user.phone
+      }));
+      
       fetchChildren();
     };
 
@@ -42,7 +50,8 @@ const Dashboard = () => {
     if (error) {
       showError("שגיאה בטעינת נתונים");
     } else {
-      setChildren(data || []);
+      const childObjects = (data || []).map(item => new Child(item));
+      setChildren(childObjects);
     }
     setLoading(false);
   };
@@ -98,7 +107,7 @@ const Dashboard = () => {
       <main className="flex-1 p-4 md:p-8 space-y-8 overflow-y-auto">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">שלום, {userName}</h1>
+            <h1 className="text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
             <p className="text-slate-500">יש לך {children.length} מטופלים פעילים.</p>
           </div>
           <AddChildDialog onSuccess={fetchChildren} />
@@ -143,11 +152,11 @@ const Dashboard = () => {
                 >
                   <CardHeader className="pb-2" onClick={() => navigate(`/child/${child.id}`)}>
                     <div className="flex justify-between items-start">
-                      <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center group-hover:bg-primary/10 transition-colors">
+                      <div className="w-12 h-12 bg-slate-100 rounded-3xl flex items-center justify-center group-hover:bg-primary/10 transition-colors">
                         <Users className="text-slate-400 group-hover:text-primary" />
                       </div>
                       <span className="text-xs font-medium bg-slate-100 text-slate-500 px-2 py-1 rounded-full">
-                        גיל {child.age}
+                        {child.getAgeDisplay()}
                       </span>
                     </div>
                     <CardTitle className="text-xl mt-4">{child.name}</CardTitle>

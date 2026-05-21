@@ -2,6 +2,26 @@
  * OOP Models for StepUp Application
  */
 
+export class Therapist {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+
+  constructor(data: { id: string; name: string; email?: string; phone?: string; role?: string }) {
+    this.id = data.id;
+    this.name = data.name;
+    this.email = data.email || "";
+    this.phone = data.phone || "";
+    this.role = data.role || "occupational_therapist";
+  }
+
+  getFirstName(): string {
+    return this.name.split(' ')[0];
+  }
+}
+
 export class Child {
   id: string;
   name: string;
@@ -10,17 +30,32 @@ export class Child {
   therapistId: string;
   createdAt: Date;
 
-  constructor(id: string, name: string, age: number, therapistId: string, background: string = "") {
-    this.id = id;
-    this.name = name;
-    this.age = age;
-    this.therapistId = therapistId;
-    this.background = background;
-    this.createdAt = new Date();
+  constructor(data: { 
+    id: string; 
+    name: string; 
+    age: number; 
+    therapist_id: string; 
+    background?: string; 
+    created_at?: string 
+  }) {
+    this.id = data.id;
+    this.name = data.name;
+    this.age = data.age;
+    this.therapistId = data.therapist_id;
+    this.background = data.background || "";
+    this.createdAt = data.created_at ? new Date(data.created_at) : new Date();
   }
 
   getAgeDisplay(): string {
-    return `${this.age} שנים`;
+    return `גיל ${this.age}`;
+  }
+
+  getFormattedDate(): string {
+    return this.createdAt.toLocaleDateString('he-IL');
+  }
+
+  getInitial(): string {
+    return this.name.charAt(0).toUpperCase();
   }
 }
 
@@ -29,37 +64,15 @@ export class Session {
   childId: string;
   date: Date;
   observations: string;
-  goalsMet: string[];
-  challenges: string;
 
-  constructor(id: string, childId: string, observations: string = "") {
-    this.id = id;
-    this.childId = childId;
-    this.date = new Date();
-    this.observations = observations;
-    this.goalsMet = [];
-    this.challenges = "";
+  constructor(data: { id: string; child_id: string; observations: string; date?: string }) {
+    this.id = data.id;
+    this.childId = data.child_id;
+    this.observations = data.observations;
+    this.date = data.date ? new Date(data.date) : new Date();
   }
 
-  addGoal(goal: string) {
-    this.goalsMet.push(goal);
-  }
-}
-
-export class AssessmentReport {
-  id: string;
-  childId: string;
-  type: 'initial' | 'summary' | 'tla'; // tla = תוכנית לימודים אישית
-  content: string;
-  aiInsights: string;
-  createdAt: Date;
-
-  constructor(id: string, childId: string, type: 'initial' | 'summary' | 'tla', content: string) {
-    this.id = id;
-    this.childId = childId;
-    this.type = type;
-    this.content = content;
-    this.aiInsights = "";
-    this.createdAt = new Date();
+  getFormattedDate(): string {
+    return this.date.toLocaleDateString('he-IL');
   }
 }
