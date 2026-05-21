@@ -7,13 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, Phone, User, Sparkles } from 'lucide-react';
+import { HeartPulse, Lock, Mail, User, Sparkles } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(false);
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const navigate = useNavigate();
@@ -22,10 +22,8 @@ const Auth = () => {
     e.preventDefault();
     setIsLoading(true);
     
-    const formattedPhone = phone.startsWith('+') ? phone : `+972${phone.startsWith('0') ? phone.substring(1) : phone}`;
-
     const { error } = await supabase.auth.signInWithPassword({
-      phone: formattedPhone,
+      email,
       password,
     });
 
@@ -42,10 +40,8 @@ const Auth = () => {
     e.preventDefault();
     setIsLoading(true);
     
-    const formattedPhone = phone.startsWith('+') ? phone : `+972${phone.startsWith('0') ? phone.substring(1) : phone}`;
-    
     const { error } = await supabase.auth.signUp({
-      phone: formattedPhone,
+      email,
       password,
       options: {
         data: {
@@ -91,16 +87,16 @@ const Auth = () => {
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="phone">מספר טלפון</Label>
+                    <Label htmlFor="email">אימייל</Label>
                     <div className="relative">
-                      <Phone className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="phone" 
-                        type="tel" 
-                        placeholder="050-0000000" 
+                        id="email" 
+                        type="email" 
+                        placeholder="your@email.com" 
                         className="pr-10" 
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
                         required 
                       />
                     </div>
@@ -142,16 +138,16 @@ const Auth = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="reg-phone">מספר טלפון</Label>
+                    <Label htmlFor="reg-email">אימייל</Label>
                     <div className="relative">
-                      <Phone className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="reg-phone" 
-                        type="tel" 
-                        placeholder="050-0000000" 
+                        id="reg-email" 
+                        type="email" 
+                        placeholder="your@email.com" 
                         className="pr-10" 
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
                         required 
                       />
                     </div>
