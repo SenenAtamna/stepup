@@ -7,28 +7,33 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, Mail, User } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { HeartPulse, Lock, Phone, User, Briefcase } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(false);
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [role, setRole] = useState("");
   const navigate = useNavigate();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     
+    // Supabase phone login requires the phone number in E.164 format
+    const formattedPhone = phone.startsWith('+') ? phone : `+972${phone.startsWith('0') ? phone.substring(1) : phone}`;
+
     const { error } = await supabase.auth.signInWithPassword({
-      email,
+      phone: formattedPhone,
       password,
     });
 
     if (error) {
-      showError(error.message);
+      showError("שגיאה בהתחברות: וודא שהפרטים נכונים");
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -38,14 +43,21 @@ const Auth = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!role) {
+      showError("אנא בחר תפקיד מקצועי");
+      return;
+    }
+    
     setIsLoading(true);
+    const formattedPhone = phone.startsWith('+') ? phone : `+972${phone.startsWith('0') ? phone.substring(1) : phone}`;
     
     const { error } = await supabase.auth.signUp({
-      email,
+      phone: formattedPhone,
       password,
       options: {
         data: {
           full_name: fullName,
+          role: role,
         },
       },
     });
@@ -53,7 +65,7 @@ const Auth = () => {
     if (error) {
       showError(error.message);
     } else {
-      showSuccess("נרשמת בהצלחה! בדוק את המייל לאישור.");
+      showSuccess("נרשמת בהצלחה!");
       navigate('/dashboard');
     }
     setIsLoading(false);
@@ -85,16 +97,16 @@ const Auth = () => {
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="email">אימייל</Label>
+                    <Label htmlFor="phone">מספר טלפון</Label>
                     <div className="relative">
-                      <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <Phone className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="email" 
-                        type="email" 
-                        placeholder="your@email.com" 
+                        id="phone" 
+                        type="tel" 
+                        placeholder="050-0000000" 
                         className="pr-10" 
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
                         required 
                       />
                     </div>
@@ -136,18 +148,36 @@ const Auth = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="reg-email">אימייל</Label>
+                    <Label htmlFor="reg-phone">מספר טלפון</Label>
                     <div className="relative">
-                      <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <Phone className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="reg-email" 
-                        type="email" 
-                        placeholder="your@email.com" 
+                        id="reg-phone" 
+                        type="tel" 
+                        placeholder="050-0000000" 
                         className="pr-10" 
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
                         required 
                       />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="role">תפקיד מקצועי</Label>
+                    <div className="relative">
+                      <Briefcase className="absolute right-3 top-3 h-4 w-4 text-slate-400 z-10" />
+                      <Select onValueChange={setRole} required>
+                        <SelectTrigger className="pr-10">
+                          <SelectValue placeholder="בחר תפקיד..." />
+                        </SelectTrigger>
+                        <SelectContent dir="rtl">
+                          <SelectItem value="occupational_therapist">מרפאה בעיסוק</SelectItem>
+                          <SelectItem value="physiotherapist">פיזיותרפיסט/ית</SelectItem>
+                          <SelectItem value="speech_therapist">קלינאי/ת תקשורת</SelectItem>
+                          <SelectItem value="psychologist">פסיכולוג/ית</SelectItem>
+                          <SelectItem value="other">אחר</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
                   <div className="space-y-2">
