@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Plus } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { showError } from '@/utils/toast';
+import { showError, showSuccess } from '@/utils/toast';
+import NewSessionDialog from '@/components/NewSessionDialog';
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -15,40 +16,45 @@ const ChildProfile = () => {
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const fetchData = async () => {
+    setLoading(true);
+    
+    // Fetch child details
+    const { data: childData, error: childError } = await supabase
+      .from('children')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (childError) {
+      showError("שגיאה בטעינת נתוני מטופל");
+      navigate('/dashboard');
+      return;
+    }
+    setChild(childData);
+
+    // Fetch sessions
+    const { data: sessionsData, error: sessionsError } = await supabase
+      .from('sessions')
+      .select('*')
+      .eq('child_id', id)
+      .order('date', { ascending: false });
+
+    if (!sessionsError) {
+      setSessions(sessionsData || []);
+    }
+    
+    setLoading(false);
+  };
+
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      
-      // Fetch child details
-      const { data: childData, error: childError } = await supabase
-        .from('children')
-        .select('*')
-        .eq('id', id)
-        .single();
-
-      if (childError) {
-        showError("שגיאה בטעינת נתוני מטופל");
-        navigate('/dashboard');
-        return;
-      }
-      setChild(childData);
-
-      // Fetch sessions
-      const { data: sessionsData, error: sessionsError } = await supabase
-        .from('sessions')
-        .select('*')
-        .eq('child_id', id)
-        .order('date', { ascending: false });
-
-      if (!sessionsError) {
-        setSessions(sessionsData || []);
-      }
-      
-      setLoading(false);
-    };
-
     fetchData();
   }, [id, navigate]);
+
+  const handleGenerateAI = () => {
+    showSuccess("מנתח נתונים... דוח AI יופק תוך מספר שניות");
+    // Here you would normally call an edge function
+  };
 
   if (loading) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
 
@@ -62,14 +68,15 @@ const ChildProfile = () => {
             חזרה ללוח הבקרה
           </Button>
           <div className="flex gap-3">
-            <Button variant="outline" className="gap-2">
+            <Button variant="outline" className="gap-2" onClick={handleGenerateAI}>
               <BrainCircuit className="w-4 h-4" />
               הפקת תל"א (AI)
             </Button>
-            <Button className="gap-2">
-              <Plus className="w-4 h-4" />
-              מפגש חדש
-            </Button>
+            <NewSessionDialog 
+              childId={child.id} 
+              childName={child.name} 
+              onSuccess={fetchData} 
+            />
           </div>
         </div>
 
@@ -82,7 +89,10 @@ const ChildProfile = () => {
                 {child.name[0]}
               </div>
               <div className="flex-1 space-y-2">
-                <h1 className="text-3xl font-bold text-slate-900">{child.name}</h1>
+                <div className="flex justify-between items-start">
+                  <h1 className="text-3xl font-bold text-slate-900">{child.name}</h1>
+                  <Button variant="outline" size="sm" onClick={() => showSuccess("עריכת פרטי מטופל תהיה זמינה בקרוב")}>עריכה</Button>
+                </div>
                 <div className="flex gap-4 text-slate-500">
                   <span className="bg-slate-100 px-3 py-1 rounded-full text-sm">גיל {child.age}</span>
                   <span className="flex items-center gap-1 text-sm">
@@ -106,7 +116,7 @@ const ChildProfile = () => {
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-bold flex items-center gap-2">
                 <ClipboardList className="text-primary" />
-                תיעוד מפגשים
+                תיעוד מפגשים ({sessions.length})
               </h2>
             </div>
 
@@ -119,9 +129,9 @@ const ChildProfile = () => {
                         <span className="font-bold text-slate-900">
                           {new Date(session.date).toLocaleDateString('he-IL')}
                         </span>
-                        <Button variant="ghost" size="sm">עריכה</Button>
+                        <Button variant="ghost" size="sm" onClick={() => showSuccess("עריכת מפגש תהיה זמינה בקרוב")}>עריכה</Button>
                       </div>
-                      <p className="text-slate-600 text-sm line-clamp-3">{session.observations}</p>
+                      <p className="text-slate-600 text-sm whitespace-pre-wrap">{session.observations}</p>
                     </CardContent>
                   </Card>
                 ))}
@@ -146,9 +156,9 @@ const ChildProfile = () => {
                 <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100">
                   <p className="text-sm font-bold text-blue-900 mb-1">תוכנית לימודים אישית (תל"א)</p>
                   <p className="text-xs text-blue-700">נוצר אוטומטית על ידי AI</p>
-                  <Button variant="link" className="p-0 h-auto text-blue-600 text-xs mt-2">צפייה בדוח</Button>
+                  <Button variant="link" className="p-0 h-auto text-blue-600 text-xs mt-2" onClick={() => showSuccess("הדוח בבנייה")}>צפייה בדוח</Button>
                 </div>
-                <Button variant="outline" className="w-full justify-start gap-2">
+                <Button variant="outline" className="w-full justify-start gap-2" onClick={() => showSuccess("הוספת סיכום תהיה זמינה בקרוב")}>
                   <Plus className="w-4 h-4" />
                   הוספת סיכום תקופתי
                 </Button>

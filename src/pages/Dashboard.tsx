@@ -7,8 +7,9 @@ import { PlusCircle, Users, Calendar, FileText, Search, LogOut } from 'lucide-re
 import { Input } from "@/components/ui/input";
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
-import { showError } from '@/utils/toast';
+import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
+import NewSessionDialog from '@/components/NewSessionDialog';
 
 const Dashboard = () => {
   const [children, setChildren] = useState<any[]>([]);
@@ -59,7 +60,7 @@ const Dashboard = () => {
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans" dir="rtl">
       {/* Sidebar */}
       <aside className="w-full md:w-64 bg-white border-l border-slate-200 p-6 flex flex-col">
-        <div className="flex items-center gap-2 text-primary font-bold text-2xl mb-8">
+        <div className="flex items-center gap-2 text-primary font-bold text-2xl mb-8 cursor-pointer" onClick={() => navigate('/dashboard')}>
           <div className="bg-primary p-1.5 rounded-lg">
             <PlusCircle className="w-5 h-5 text-white" />
           </div>
@@ -67,15 +68,15 @@ const Dashboard = () => {
         </div>
 
         <nav className="space-y-2 flex-1">
-          <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5">
+          <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5 bg-primary/5 text-primary">
             <Users className="w-5 h-5" />
             מטופלים
           </Button>
-          <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5">
+          <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5" onClick={() => showSuccess("יומן פגישות יהיה זמין בקרוב")}>
             <Calendar className="w-5 h-5" />
             יומן פגישות
           </Button>
-          <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5">
+          <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5" onClick={() => showSuccess("דוחות וסיכומים יהיו זמינים בקרוב")}>
             <FileText className="w-5 h-5" />
             דוחות וסיכומים
           </Button>
@@ -139,9 +140,8 @@ const Dashboard = () => {
                 <Card 
                   key={child.id} 
                   className="border-none shadow-md hover:shadow-lg transition-shadow cursor-pointer group"
-                  onClick={() => navigate(`/child/${child.id}`)}
                 >
-                  <CardHeader className="pb-2">
+                  <CardHeader className="pb-2" onClick={() => navigate(`/child/${child.id}`)}>
                     <div className="flex justify-between items-start">
                       <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center group-hover:bg-primary/10 transition-colors">
                         <Users className="text-slate-400 group-hover:text-primary" />
@@ -153,12 +153,17 @@ const Dashboard = () => {
                     <CardTitle className="text-xl mt-4">{child.name}</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-sm text-slate-500 line-clamp-2 mb-4">
+                    <p className="text-sm text-slate-500 line-clamp-2 mb-4" onClick={() => navigate(`/child/${child.id}`)}>
                       {child.background || "אין רקע רפואי מעודכן"}
                     </p>
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm" className="flex-1 text-xs">תיק מטופל</Button>
-                      <Button size="sm" className="flex-1 text-xs">מפגש חדש</Button>
+                      <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
+                      <NewSessionDialog 
+                        childId={child.id} 
+                        childName={child.name} 
+                        onSuccess={fetchChildren}
+                        trigger={<Button size="sm" className="flex-1 text-xs">מפגש חדש</Button>}
+                      />
                     </div>
                   </CardContent>
                 </Card>

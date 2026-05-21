@@ -1,12 +1,16 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { MadeWithDyad } from "@/components/made-with-dyad";
 import { useNavigate } from "react-router-dom";
 import { HeartPulse, ClipboardCheck, BrainCircuit, FileText } from "lucide-react";
 
 const Index = () => {
   const navigate = useNavigate();
+
+  const scrollToFeatures = () => {
+    const element = document.getElementById('features');
+    element?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   return (
     <div className="min-h-screen bg-white font-sans">
@@ -28,7 +32,7 @@ const Index = () => {
             <Button size="lg" className="text-lg px-8 h-14" onClick={() => navigate('/auth')}>
               התחל עכשיו - 70 ש״ח לחודש
             </Button>
-            <Button size="lg" variant="outline" className="text-lg px-8 h-14">
+            <Button size="lg" variant="outline" className="text-lg px-8 h-14" onClick={scrollToFeatures}>
               למד עוד
             </Button>
           </div>
@@ -36,7 +40,7 @@ const Index = () => {
       </header>
 
       {/* Features Section */}
-      <section className="py-20 px-4 max-w-6xl mx-auto">
+      <section id="features" className="py-20 px-4 max-w-6xl mx-auto">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="p-8 rounded-3xl bg-slate-50 space-y-4 border border-slate-100">
             <div className="bg-blue-100 w-12 h-12 rounded-2xl flex items-center justify-center">
@@ -64,8 +68,8 @@ const Index = () => {
         </div>
       </section>
 
-      <footer className="py-10 border-t border-slate-100">
-        <MadeWithDyad />
+      <footer className="py-10 border-t border-slate-100 text-center text-slate-400 text-sm">
+        © {new Date().getFullYear()} StepUp - כל הזכויות שמורות
       </footer>
     </div>
   );
