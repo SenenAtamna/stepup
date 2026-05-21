@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, Users, Calendar, FileText, Search, LogOut, AlertCircle } from 'lucide-react';
+import { PlusCircle, Users, Calendar, FileText, Search, LogOut, AlertCircle, Sparkles } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { supabase } from '@/lib/supabase';
@@ -20,6 +20,7 @@ const Dashboard = () => {
   const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
+  const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -36,6 +37,14 @@ const Dashboard = () => {
         email: user.email,
         phone: user.phone
       }));
+
+      // Calculate trial days
+      const trialStart = user.user_metadata.trial_start || user.created_at;
+      const startDate = new Date(trialStart);
+      const today = new Date();
+      const diffTime = Math.abs(today.getTime() - startDate.getTime());
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      setTrialDaysLeft(Math.max(0, 14 - diffDays));
       
       fetchChildren();
     };
@@ -97,6 +106,17 @@ const Dashboard = () => {
         </nav>
 
         <div className="pt-10 space-y-4">
+          {trialDaysLeft !== null && trialDaysLeft > 0 && (
+            <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100">
+              <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
+                <Sparkles className="w-3 h-3" />
+                תקופת ניסיון
+              </div>
+              <p className="text-[10px] text-amber-600 mb-2">נותרו לך {trialDaysLeft} ימים לשימוש חופשי</p>
+              <Progress value={(trialDaysLeft / 14) * 100} className="h-1 bg-amber-200" />
+            </div>
+          )}
+
           <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
             <div className="flex justify-between items-center mb-2">
               <p className="text-xs text-slate-500">ניצול מכסה</p>
@@ -112,7 +132,7 @@ const Dashboard = () => {
           </div>
           
           <div className="bg-slate-100 rounded-2xl p-4 text-center">
-            <p className="text-xs text-slate-500">מנוי פעיל</p>
+            <p className="text-xs text-slate-500">מנוי עתידי</p>
             <p className="font-bold text-slate-900">70 ש״ח / חודש</p>
           </div>
           <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50">

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, Phone, User } from 'lucide-react';
+import { HeartPulse, Lock, Phone, User, Sparkles } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
@@ -50,7 +50,8 @@ const Auth = () => {
       options: {
         data: {
           full_name: fullName,
-          role: 'occupational_therapist', // Fixed role as requested
+          role: 'occupational_therapist',
+          trial_start: new Date().toISOString(),
         },
       },
     });
@@ -58,7 +59,7 @@ const Auth = () => {
     if (error) {
       showError(error.message);
     } else {
-      showSuccess("נרשמת בהצלחה!");
+      showSuccess("נרשמת בהצלחה לתקופת ניסיון של 14 יום!");
       navigate('/dashboard');
     }
     setIsLoading(false);
@@ -169,11 +170,15 @@ const Auth = () => {
                       />
                     </div>
                   </div>
-                  <div className="bg-slate-50 p-3 rounded-lg border border-slate-100 text-sm text-slate-600">
-                    תפקיד מקצועי: <strong>ריפוי בעיסוק</strong>
+                  <div className="bg-primary/5 p-4 rounded-xl border border-primary/10 space-y-2">
+                    <div className="flex items-center gap-2 text-primary font-bold text-sm">
+                      <Sparkles className="w-4 h-4" />
+                      מסלול ניסיון חינם
+                    </div>
+                    <p className="text-xs text-slate-600">14 יום ללא הגבלה, לאחר מכן 70 ש״ח לחודש.</p>
                   </div>
-                  <Button type="submit" className="w-full h-11 text-lg" disabled={isLoading}>
-                    {isLoading ? "יוצר חשבון..." : "הרשמה למנוי (70 ש״ח/חודש)"}
+                  <Button type="submit" className="w-full h-11 text-lg shadow-lg shadow-primary/20" disabled={isLoading}>
+                    {isLoading ? "יוצר חשבון..." : "התחל 14 ימי ניסיון חינם"}
                   </Button>
                 </form>
               </TabsContent>
