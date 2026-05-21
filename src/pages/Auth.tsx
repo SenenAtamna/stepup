@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, User, Sparkles, Mail } from 'lucide-react';
+import { HeartPulse, Lock, User, Sparkles, Mail, AlertCircle } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
@@ -18,20 +18,14 @@ const Auth = () => {
   const [fullName, setFullName] = useState("");
   const navigate = useNavigate();
 
-  // פונקציה שהופכת מזהה או מספר טלפון לפורמט אימייל ש-Supabase מקבל
   const formatToEmail = (id: string) => {
     const cleaned = id.trim().toLowerCase();
-    if (cleaned.includes('@')) return cleaned; // אם זה כבר אימייל
-    return `${cleaned}@stepup.app`; // אם זה מזהה או מספר, הופך אותו לאימייל פנימי
+    if (cleaned.includes('@')) return cleaned;
+    return `${cleaned}@stepup.app`;
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (identifier.length < 3) {
-      showError("המזהה קצר מדי");
-      return;
-    }
-    
     setIsLoading(true);
     const email = formatToEmail(identifier);
 
@@ -42,7 +36,11 @@ const Auth = () => {
 
     if (error) {
       console.error("Login error:", error);
-      showError("שגיאה בכניסה: וודא שהמזהה והסיסמה נכונים");
+      if (error.message.includes("confirmed")) {
+        showError("חשבון זה דורש אישור אימייל. אנא בטל את 'Confirm Email' בהגדרות Supabase.");
+      } else {
+        showError("שגיאה בכניסה: וודא שהמזהה והסיסמה נכונים");
+      }
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -52,15 +50,6 @@ const Auth = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (identifier.length < 3) {
-      showError("המזהה קצר מדי");
-      return;
-    }
-    if (password.length < 6) {
-      showError("הסיסמה חייבת להכיל לפחות 6 תווים");
-      return;
-    }
-
     setIsLoading(true);
     const email = formatToEmail(identifier);
     
@@ -80,8 +69,8 @@ const Auth = () => {
       console.error("Signup error:", error);
       showError(error.message);
     } else {
-      showSuccess("נרשמת בהצלחה!");
-      navigate('/dashboard');
+      showSuccess("נרשמת בהצלחה! נסה להיכנס כעת.");
+      // אם הרישום הצליח אבל דורש אישור, המשתמש יצטרך להיכנס אחרי ביטול ההגדרות ב-Supabase
     }
     setIsLoading(false);
   };
@@ -109,6 +98,11 @@ const Auth = () => {
             </CardHeader>
             
             <CardContent>
+              <div className="mb-4 p-3 bg-blue-50 border border-blue-100 rounded-lg flex items-start gap-2 text-xs text-blue-700">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <p>שים לב: כדי שהכניסה תעבוד, עליך לבטל את "Confirm Email" בהגדרות ה-Authentication ב-Supabase Dashboard.</p>
+              </div>
+
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
