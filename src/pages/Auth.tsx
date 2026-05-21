@@ -7,28 +7,44 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, Mail, User, Sparkles } from 'lucide-react';
+import { HeartPulse, Lock, Phone, User, Sparkles } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(false);
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const navigate = useNavigate();
+
+  const formatPhone = (p: string) => {
+    // Remove any non-digit characters
+    const cleaned = p.replace(/\D/g, '');
+    // If it starts with 0, replace with +972
+    if (cleaned.startsWith('0')) {
+      return '+972' + cleaned.substring(1);
+    }
+    // If it doesn't start with +, add it (assuming it's already 972...)
+    if (!p.startsWith('+')) {
+      return '+' + cleaned;
+    }
+    return p;
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     
+    const formattedPhone = formatPhone(phone);
+
     const { error } = await supabase.auth.signInWithPassword({
-      email,
+      phone: formattedPhone,
       password,
     });
 
     if (error) {
-      showError("שגיאה בהתחברות: וודא שהפרטים נכונים");
+      showError("שגיאה בהתחברות: וודא שהפרטים נכונים ושהחשבון קיים");
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -40,8 +56,10 @@ const Auth = () => {
     e.preventDefault();
     setIsLoading(true);
     
+    const formattedPhone = formatPhone(phone);
+    
     const { error } = await supabase.auth.signUp({
-      email,
+      phone: formattedPhone,
       password,
       options: {
         data: {
@@ -87,16 +105,16 @@ const Auth = () => {
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="email">אימייל</Label>
+                    <Label htmlFor="phone">מספר טלפון</Label>
                     <div className="relative">
-                      <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <Phone className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="email" 
-                        type="email" 
-                        placeholder="your@email.com" 
+                        id="phone" 
+                        type="tel" 
+                        placeholder="050-0000000" 
                         className="pr-10" 
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
                         required 
                       />
                     </div>
@@ -138,16 +156,16 @@ const Auth = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="reg-email">אימייל</Label>
+                    <Label htmlFor="reg-phone">מספר טלפון</Label>
                     <div className="relative">
-                      <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <Phone className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="reg-email" 
-                        type="email" 
-                        placeholder="your@email.com" 
+                        id="reg-phone" 
+                        type="tel" 
+                        placeholder="050-0000000" 
                         className="pr-10" 
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
                         required 
                       />
                     </div>
