@@ -13,7 +13,8 @@ import AddChildDialog from '@/components/AddChildDialog';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import { Child, Therapist } from '@/lib/models';
 
-const CHILD_LIMIT = 10;
+// Trial limit is 2 children
+const TRIAL_CHILD_LIMIT = 2;
 
 const Dashboard = () => {
   const [children, setChildren] = useState<Child[]>([]);
@@ -38,7 +39,6 @@ const Dashboard = () => {
         phone: user.phone
       }));
 
-      // Calculate trial days
       const trialStart = user.user_metadata.trial_start || user.created_at;
       const startDate = new Date(trialStart);
       const today = new Date();
@@ -77,7 +77,7 @@ const Dashboard = () => {
     child.name.includes(searchTerm)
   );
 
-  const isLimitReached = children.length >= CHILD_LIMIT;
+  const isLimitReached = children.length >= TRIAL_CHILD_LIMIT;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans" dir="rtl">
@@ -119,14 +119,14 @@ const Dashboard = () => {
 
           <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
             <div className="flex justify-between items-center mb-2">
-              <p className="text-xs text-slate-500">ניצול מכסה</p>
-              <p className="text-xs font-bold">{children.length}/{CHILD_LIMIT}</p>
+              <p className="text-xs text-slate-500">ניצול מכסה (ניסיון)</p>
+              <p className="text-xs font-bold">{children.length}/{TRIAL_CHILD_LIMIT}</p>
             </div>
-            <Progress value={(children.length / CHILD_LIMIT) * 100} className="h-1.5 mb-2" />
+            <Progress value={(children.length / TRIAL_CHILD_LIMIT) * 100} className="h-1.5 mb-2" />
             {isLimitReached && (
               <p className="text-[10px] text-red-500 flex items-center gap-1">
                 <AlertCircle className="w-3 h-3" />
-                הגעת למכסה המקסימלית
+                הגעת למכסת הניסיון
               </p>
             )}
           </div>

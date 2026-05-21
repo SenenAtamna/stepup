@@ -175,7 +175,7 @@ const Auth = () => {
                       <Sparkles className="w-4 h-4" />
                       מסלול ניסיון חינם
                     </div>
-                    <p className="text-xs text-slate-600">14 יום ללא הגבלה, לאחר מכן 70 ש״ח לחודש.</p>
+                    <p className="text-xs text-slate-600">14 יום, עד 2 מטופלים. לאחר מכן 70 ש״ח לחודש.</p>
                   </div>
                   <Button type="submit" className="w-full h-11 text-lg shadow-lg shadow-primary/20" disabled={isLoading}>
                     {isLoading ? "יוצר חשבון..." : "התחל 14 ימי ניסיון חינם"}

@@ -72,7 +72,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
           onClick={(e) => {
             if (disabled) {
               e.preventDefault();
-              showError("הגעת למכסת המטופלים המקסימלית (10). שדרג את המנוי להוספת מטופלים נוספים.");
+              showError("הגעת למכסת המטופלים לניסיון (2). שדרג את המנוי להוספת מטופלים נוספים.");
             }
           }}
         >
@@ -88,7 +88,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         {disabled && (
           <div className="bg-red-50 border border-red-100 p-3 rounded-lg flex items-center gap-2 text-red-700 text-sm mb-4">
             <AlertCircle className="w-4 h-4" />
-            הגעת למכסה המקסימלית של 10 מטופלים.
+            הגעת למכסת הניסיון של 2 מטופלים.
           </div>
         )}
 
