@@ -7,8 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { HeartPulse, Lock, Phone, User, Briefcase } from 'lucide-react';
+import { HeartPulse, Lock, Phone, User } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
@@ -17,14 +16,12 @@ const Auth = () => {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState("");
   const navigate = useNavigate();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     
-    // Supabase phone login requires the phone number in E.164 format
     const formattedPhone = phone.startsWith('+') ? phone : `+972${phone.startsWith('0') ? phone.substring(1) : phone}`;
 
     const { error } = await supabase.auth.signInWithPassword({
@@ -43,12 +40,8 @@ const Auth = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!role) {
-      showError("אנא בחר תפקיד מקצועי");
-      return;
-    }
-    
     setIsLoading(true);
+    
     const formattedPhone = phone.startsWith('+') ? phone : `+972${phone.startsWith('0') ? phone.substring(1) : phone}`;
     
     const { error } = await supabase.auth.signUp({
@@ -57,7 +50,7 @@ const Auth = () => {
       options: {
         data: {
           full_name: fullName,
-          role: role,
+          role: 'occupational_therapist', // Fixed role as requested
         },
       },
     });
@@ -81,7 +74,7 @@ const Auth = () => {
             </div>
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">StepUp</h1>
-          <p className="text-slate-500">הבית המקצועי לצוות הפרא-רפואי</p>
+          <p className="text-slate-500">הבית המקצועי לריפוי בעיסוק</p>
         </div>
 
         <Card className="border-none shadow-xl">
@@ -163,24 +156,6 @@ const Auth = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="role">תפקיד מקצועי</Label>
-                    <div className="relative">
-                      <Briefcase className="absolute right-3 top-3 h-4 w-4 text-slate-400 z-10" />
-                      <Select onValueChange={setRole} required>
-                        <SelectTrigger className="pr-10">
-                          <SelectValue placeholder="בחר תפקיד..." />
-                        </SelectTrigger>
-                        <SelectContent dir="rtl">
-                          <SelectItem value="occupational_therapist">מרפאה בעיסוק</SelectItem>
-                          <SelectItem value="physiotherapist">פיזיותרפיסט/ית</SelectItem>
-                          <SelectItem value="speech_therapist">קלינאי/ת תקשורת</SelectItem>
-                          <SelectItem value="psychologist">פסיכולוג/ית</SelectItem>
-                          <SelectItem value="other">אחר</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
                     <Label htmlFor="reg-password">סיסמה</Label>
                     <div className="relative">
                       <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
@@ -193,6 +168,9 @@ const Auth = () => {
                         required 
                       />
                     </div>
+                  </div>
+                  <div className="bg-slate-50 p-3 rounded-lg border border-slate-100 text-sm text-slate-600">
+                    תפקיד מקצועי: <strong>ריפוי בעיסוק</strong>
                   </div>
                   <Button type="submit" className="w-full h-11 text-lg" disabled={isLoading}>
                     {isLoading ? "יוצר חשבון..." : "הרשמה למנוי (70 ש״ח/חודש)"}
