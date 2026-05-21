@@ -7,46 +7,42 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, Phone, User, Sparkles } from 'lucide-react';
+import { HeartPulse, Lock, User, Sparkles, Mail } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(false);
-  const [phone, setPhone] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const navigate = useNavigate();
 
-  const formatPhone = (p: string) => {
-    const cleaned = p.replace(/\D/g, '');
-    if (cleaned.startsWith('0')) {
-      return '+972' + cleaned.substring(1);
-    }
-    if (cleaned.startsWith('972')) {
-      return '+' + cleaned;
-    }
-    return cleaned.startsWith('+') ? cleaned : '+' + cleaned;
+  // פונקציה שהופכת מזהה או מספר טלפון לפורמט אימייל ש-Supabase מקבל
+  const formatToEmail = (id: string) => {
+    const cleaned = id.trim().toLowerCase();
+    if (cleaned.includes('@')) return cleaned; // אם זה כבר אימייל
+    return `${cleaned}@stepup.app`; // אם זה מזהה או מספר, הופך אותו לאימייל פנימי
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (phone.length < 9) {
-      showError("מספר טלפון לא תקין");
+    if (identifier.length < 3) {
+      showError("המזהה קצר מדי");
       return;
     }
     
     setIsLoading(true);
-    const formattedPhone = formatPhone(phone);
+    const email = formatToEmail(identifier);
 
     const { error } = await supabase.auth.signInWithPassword({
-      phone: formattedPhone,
+      email: email,
       password,
     });
 
     if (error) {
       console.error("Login error:", error);
-      showError(error.message || "שגיאה בכניסה למערכת");
+      showError("שגיאה בכניסה: וודא שהמזהה והסיסמה נכונים");
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -56,8 +52,8 @@ const Auth = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (phone.length < 9) {
-      showError("מספר טלפון לא תקין");
+    if (identifier.length < 3) {
+      showError("המזהה קצר מדי");
       return;
     }
     if (password.length < 6) {
@@ -66,10 +62,10 @@ const Auth = () => {
     }
 
     setIsLoading(true);
-    const formattedPhone = formatPhone(phone);
+    const email = formatToEmail(identifier);
     
     const { error } = await supabase.auth.signUp({
-      phone: formattedPhone,
+      email: email,
       password,
       options: {
         data: {
@@ -82,7 +78,6 @@ const Auth = () => {
 
     if (error) {
       console.error("Signup error:", error);
-      // הצגת השגיאה המדויקת מהשרת
       showError(error.message);
     } else {
       showSuccess("נרשמת בהצלחה!");
@@ -117,16 +112,15 @@ const Auth = () => {
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="phone">מספר טלפון</Label>
+                    <Label htmlFor="identifier">מזהה משתמש / אימייל</Label>
                     <div className="relative">
-                      <Phone className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <User className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="phone" 
-                        type="tel" 
-                        placeholder="053-3379081" 
+                        id="identifier" 
+                        placeholder="הזן מזהה או אימייל" 
                         className="pr-10" 
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        value={identifier}
+                        onChange={(e) => setIdentifier(e.target.value)}
                         required 
                       />
                     </div>
@@ -168,16 +162,15 @@ const Auth = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="reg-phone">מספר טלפון</Label>
+                    <Label htmlFor="reg-identifier">מזהה משתמש / אימייל</Label>
                     <div className="relative">
-                      <Phone className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="reg-phone" 
-                        type="tel" 
-                        placeholder="053-3379081" 
+                        id="reg-identifier" 
+                        placeholder="הזן מזהה או אימייל" 
                         className="pr-10" 
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        value={identifier}
+                        onChange={(e) => setIdentifier(e.target.value)}
                         required 
                       />
                     </div>
