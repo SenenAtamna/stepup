@@ -28,7 +28,7 @@ const Index = () => {
             כניסה
           </Button>
           <Button onClick={() => navigate('/auth')} className="rounded-full px-6">
-            הרשמה חינם
+            הרשמה
           </Button>
         </div>
       </nav>
