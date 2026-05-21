@@ -4,15 +4,16 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Plus } from 'lucide-react';
+import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Plus, Stethoscope } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import NewSessionDialog from '@/components/NewSessionDialog';
+import { Child } from '@/lib/models';
 
 const ChildProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [child, setChild] = useState<any>(null);
+  const [child, setChild] = useState<Child | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -31,7 +32,7 @@ const ChildProfile = () => {
       navigate('/dashboard');
       return;
     }
-    setChild(childData);
+    setChild(new Child(childData));
 
     // Fetch sessions
     const { data: sessionsData, error: sessionsError } = await supabase
@@ -53,10 +54,9 @@ const ChildProfile = () => {
 
   const handleGenerateAI = () => {
     showSuccess("מנתח נתונים... דוח AI יופק תוך מספר שניות");
-    // Here you would normally call an edge function
   };
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
+  if (loading || !child) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-8 font-sans" dir="rtl">
@@ -86,7 +86,7 @@ const ChildProfile = () => {
           <CardContent className="p-8">
             <div className="flex flex-col md:flex-row gap-8 items-start">
               <div className="w-24 h-24 bg-slate-100 rounded-3xl flex items-center justify-center text-3xl font-bold text-primary">
-                {child.name[0]}
+                {child.getInitial()}
               </div>
               <div className="flex-1 space-y-2">
                 <div className="flex justify-between items-start">
@@ -94,16 +94,26 @@ const ChildProfile = () => {
                   <Button variant="outline" size="sm" onClick={() => showSuccess("עריכת פרטי מטופל תהיה זמינה בקרוב")}>עריכה</Button>
                 </div>
                 <div className="flex gap-4 text-slate-500">
-                  <span className="bg-slate-100 px-3 py-1 rounded-full text-sm">גיל {child.age}</span>
+                  <span className="bg-slate-100 px-3 py-1 rounded-full text-sm">{child.getAgeDisplay()}</span>
                   <span className="flex items-center gap-1 text-sm">
                     <Calendar className="w-4 h-4" />
-                    נוסף ב-{new Date(child.created_at).toLocaleDateString('he-IL')}
+                    נוסף ב-{child.getFormattedDate()}
                   </span>
                 </div>
-                <p className="text-slate-600 mt-4 leading-relaxed">
-                  <span className="font-bold block mb-1">רקע וסיבת הפנייה:</span>
-                  {child.background || "לא הוזן רקע"}
-                </p>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-900 flex items-center gap-2">
+                      <Stethoscope className="w-4 h-4 text-primary" />
+                      אבחנה:
+                    </span>
+                    <p className="text-slate-600">{child.diagnosis || "לא הוזנה אבחנה"}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-900 block">רקע וסיבת הפנייה:</span>
+                    <p className="text-slate-600 leading-relaxed">{child.background || "לא הוזן רקע"}</p>
+                  </div>
+                </div>
               </div>
             </div>
           </CardContent>

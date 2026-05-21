@@ -20,6 +20,7 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
   const [formData, setFormData] = useState({
     name: '',
     age: '',
+    diagnosis: '',
     background: ''
   });
 
@@ -40,6 +41,7 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
         { 
           name: formData.name, 
           age: parseInt(formData.age), 
+          diagnosis: formData.diagnosis,
           background: formData.background,
           therapist_id: user.id 
         }
@@ -50,7 +52,7 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
     } else {
       showSuccess("המטופל נוסף בהצלחה");
       setOpen(false);
-      setFormData({ name: '', age: '', background: '' });
+      setFormData({ name: '', age: '', diagnosis: '', background: '' });
       onSuccess();
     }
     setLoading(false);
@@ -86,6 +88,15 @@ const AddChildDialog = ({ onSuccess }: AddChildDialogProps) => {
               value={formData.age}
               onChange={(e) => setFormData({...formData, age: e.target.value})}
               required 
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="diagnosis">אבחנה</Label>
+            <Input 
+              id="diagnosis" 
+              placeholder="לדוגמה: ASD, ADHD, עיכוב התפתחותי..."
+              value={formData.diagnosis}
+              onChange={(e) => setFormData({...formData, diagnosis: e.target.value})}
             />
           </div>
           <div className="space-y-2">

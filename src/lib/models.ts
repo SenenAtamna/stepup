@@ -27,6 +27,7 @@ export class Child {
   name: string;
   age: number;
   background: string;
+  diagnosis: string;
   therapistId: string;
   createdAt: Date;
 
@@ -36,6 +37,7 @@ export class Child {
     age: number; 
     therapist_id: string; 
     background?: string; 
+    diagnosis?: string;
     created_at?: string 
   }) {
     this.id = data.id;
@@ -43,6 +45,7 @@ export class Child {
     this.age = data.age;
     this.therapistId = data.therapist_id;
     this.background = data.background || "";
+    this.diagnosis = data.diagnosis || "";
     this.createdAt = data.created_at ? new Date(data.created_at) : new Date();
   }
 
