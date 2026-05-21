@@ -19,20 +19,13 @@ const Auth = () => {
   const navigate = useNavigate();
 
   const formatPhone = (p: string) => {
-    // מנקה הכל חוץ מספרות
     const cleaned = p.replace(/\D/g, '');
-    
-    // אם המספר מתחיל ב-0, מחליפים ב-+972
     if (cleaned.startsWith('0')) {
       return '+972' + cleaned.substring(1);
     }
-    
-    // אם המספר כבר מתחיל ב-972 אבל בלי פלוס
     if (cleaned.startsWith('972')) {
       return '+' + cleaned;
     }
-    
-    // אם זה מספר קצר מדי או לא מזוהה, מחזירים כפי שהוא (Supabase יזרוק שגיאה אם זה לא תקין)
     return cleaned.startsWith('+') ? cleaned : '+' + cleaned;
   };
 
@@ -52,7 +45,8 @@ const Auth = () => {
     });
 
     if (error) {
-      showError("שגיאה בכניסה. וודא שהמספר והסיסמה נכונים.");
+      console.error("Login error:", error);
+      showError(error.message || "שגיאה בכניסה למערכת");
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -64,6 +58,10 @@ const Auth = () => {
     e.preventDefault();
     if (phone.length < 9) {
       showError("מספר טלפון לא תקין");
+      return;
+    }
+    if (password.length < 6) {
+      showError("הסיסמה חייבת להכיל לפחות 6 תווים");
       return;
     }
 
@@ -83,12 +81,9 @@ const Auth = () => {
     });
 
     if (error) {
-      // אם ה-SMS לא מוגדר ב-Supabase, זו השגיאה הנפוצה
-      if (error.message.includes("SMS")) {
-        showError("שגיאת שרת: אימות SMS לא מוגדר. פנה למנהל המערכת.");
-      } else {
-        showError(error.message);
-      }
+      console.error("Signup error:", error);
+      // הצגת השגיאה המדויקת מהשרת
+      showError(error.message);
     } else {
       showSuccess("נרשמת בהצלחה!");
       navigate('/dashboard');
