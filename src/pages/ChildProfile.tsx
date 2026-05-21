@@ -1,0 +1,164 @@
+"use client";
+
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Plus } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { showError } from '@/utils/toast';
+
+const ChildProfile = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [child, setChild] = useState<any>(null);
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      
+      // Fetch child details
+      const { data: childData, error: childError } = await supabase
+        .from('children')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (childError) {
+        showError("שגיאה בטעינת נתוני מטופל");
+        navigate('/dashboard');
+        return;
+      }
+      setChild(childData);
+
+      // Fetch sessions
+      const { data: sessionsData, error: sessionsError } = await supabase
+        .from('sessions')
+        .select('*')
+        .eq('child_id', id)
+        .order('date', { ascending: false });
+
+      if (!sessionsError) {
+        setSessions(sessionsData || []);
+      }
+      
+      setLoading(false);
+    };
+
+    fetchData();
+  }, [id, navigate]);
+
+  if (loading) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-4 md:p-8 font-sans" dir="rtl">
+      <div className="max-w-5xl mx-auto space-y-8">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2">
+            <ArrowRight className="w-4 h-4" />
+            חזרה ללוח הבקרה
+          </Button>
+          <div className="flex gap-3">
+            <Button variant="outline" className="gap-2">
+              <BrainCircuit className="w-4 h-4" />
+              הפקת תל"א (AI)
+            </Button>
+            <Button className="gap-2">
+              <Plus className="w-4 h-4" />
+              מפגש חדש
+            </Button>
+          </div>
+        </div>
+
+        {/* Patient Info Card */}
+        <Card className="border-none shadow-sm overflow-hidden">
+          <div className="h-2 bg-primary" />
+          <CardContent className="p-8">
+            <div className="flex flex-col md:flex-row gap-8 items-start">
+              <div className="w-24 h-24 bg-slate-100 rounded-3xl flex items-center justify-center text-3xl font-bold text-primary">
+                {child.name[0]}
+              </div>
+              <div className="flex-1 space-y-2">
+                <h1 className="text-3xl font-bold text-slate-900">{child.name}</h1>
+                <div className="flex gap-4 text-slate-500">
+                  <span className="bg-slate-100 px-3 py-1 rounded-full text-sm">גיל {child.age}</span>
+                  <span className="flex items-center gap-1 text-sm">
+                    <Calendar className="w-4 h-4" />
+                    נוסף ב-{new Date(child.created_at).toLocaleDateString('he-IL')}
+                  </span>
+                </div>
+                <p className="text-slate-600 mt-4 leading-relaxed">
+                  <span className="font-bold block mb-1">רקע וסיבת הפנייה:</span>
+                  {child.background || "לא הוזן רקע"}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Sessions and Reports Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {/* Sessions List */}
+          <div className="md:col-span-2 space-y-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-bold flex items-center gap-2">
+                <ClipboardList className="text-primary" />
+                תיעוד מפגשים
+              </h2>
+            </div>
+
+            {sessions.length > 0 ? (
+              <div className="space-y-4">
+                {sessions.map((session) => (
+                  <Card key={session.id} className="border-none shadow-sm hover:shadow-md transition-shadow">
+                    <CardContent className="p-6">
+                      <div className="flex justify-between items-start mb-4">
+                        <span className="font-bold text-slate-900">
+                          {new Date(session.date).toLocaleDateString('he-IL')}
+                        </span>
+                        <Button variant="ghost" size="sm">עריכה</Button>
+                      </div>
+                      <p className="text-slate-600 text-sm line-clamp-3">{session.observations}</p>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <Card className="border-2 border-dashed border-slate-200 bg-transparent">
+                <CardContent className="p-12 text-center text-slate-400">
+                  טרם תועדו מפגשים עבור מטופל זה.
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {/* Sidebar Reports */}
+          <div className="space-y-6">
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              <FileText className="text-primary" />
+              דוחות וסיכומים
+            </h2>
+            <Card className="border-none shadow-sm">
+              <CardContent className="p-6 space-y-4">
+                <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100">
+                  <p className="text-sm font-bold text-blue-900 mb-1">תוכנית לימודים אישית (תל"א)</p>
+                  <p className="text-xs text-blue-700">נוצר אוטומטית על ידי AI</p>
+                  <Button variant="link" className="p-0 h-auto text-blue-600 text-xs mt-2">צפייה בדוח</Button>
+                </div>
+                <Button variant="outline" className="w-full justify-start gap-2">
+                  <Plus className="w-4 h-4" />
+                  הוספת סיכום תקופתי
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ChildProfile;

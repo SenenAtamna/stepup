@@ -3,11 +3,12 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, Users, Calendar, FileText, Search, UserPlus, LogOut } from 'lucide-react';
+import { PlusCircle, Users, Calendar, FileText, Search, LogOut } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { showError } from '@/utils/toast';
+import AddChildDialog from '@/components/AddChildDialog';
 
 const Dashboard = () => {
   const [children, setChildren] = useState<any[]>([]);
@@ -99,10 +100,7 @@ const Dashboard = () => {
             <h1 className="text-3xl font-bold text-slate-900">שלום, {userName}</h1>
             <p className="text-slate-500">יש לך {children.length} מטופלים פעילים.</p>
           </div>
-          <Button className="gap-2 h-12 px-6 rounded-xl shadow-lg shadow-primary/20">
-            <UserPlus className="w-5 h-5" />
-            הוספת מטופל חדש
-          </Button>
+          <AddChildDialog onSuccess={fetchChildren} />
         </header>
 
         {/* Search and Stats */}
@@ -138,7 +136,11 @@ const Dashboard = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredChildren.length > 0 ? (
               filteredChildren.map((child) => (
-                <Card key={child.id} className="border-none shadow-md hover:shadow-lg transition-shadow cursor-pointer group">
+                <Card 
+                  key={child.id} 
+                  className="border-none shadow-md hover:shadow-lg transition-shadow cursor-pointer group"
+                  onClick={() => navigate(`/child/${child.id}`)}
+                >
                   <CardHeader className="pb-2">
                     <div className="flex justify-between items-start">
                       <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center group-hover:bg-primary/10 transition-colors">
