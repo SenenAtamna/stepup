@@ -7,28 +7,27 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, User, Sparkles, Mail, AlertCircle, CreditCard } from 'lucide-react';
+import { HeartPulse, Lock, User, Sparkles, CreditCard } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(false);
-  const [identifier, setIdentifier] = useState("");
+  const [idNumber, setIdNumber] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [idNumber, setIdNumber] = useState("");
   const navigate = useNavigate();
 
+  // פונקציה פנימית לייצור אימייל פיקטיבי על בסיס תעודת זהות לצורכי Supabase
   const formatToEmail = (id: string) => {
     const cleaned = id.trim().toLowerCase();
-    if (cleaned.includes('@')) return cleaned;
     return `${cleaned}@stepup.app`;
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    const email = formatToEmail(identifier);
+    const email = formatToEmail(idNumber);
 
     const { error } = await supabase.auth.signInWithPassword({
       email: email,
@@ -37,7 +36,7 @@ const Auth = () => {
 
     if (error) {
       console.error("Login error:", error);
-      showError("שגיאה בכניסה: וודא שהמזהה והסיסמה נכונים");
+      showError("שגיאה בכניסה: וודא שמספר הזהות והסיסמה נכונים");
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -49,8 +48,8 @@ const Auth = () => {
     e.preventDefault();
     setIsLoading(true);
 
-    // 1. בדיקה אם מספר הזהות כבר קיים במערכת (דרך טבלת הפרופילים הציבורית)
-    const { data: existingProfile, error: checkError } = await supabase
+    // 1. בדיקה אם מספר הזהות כבר קיים במערכת
+    const { data: existingProfile } = await supabase
       .from('profiles')
       .select('id')
       .eq('id_number', idNumber)
@@ -62,7 +61,7 @@ const Auth = () => {
       return;
     }
 
-    const email = formatToEmail(identifier);
+    const email = formatToEmail(idNumber);
     
     // 2. ביצוע ההרשמה
     const { error: signUpError } = await supabase.auth.signUp({
@@ -80,11 +79,7 @@ const Auth = () => {
 
     if (signUpError) {
       console.error("Signup error:", signUpError);
-      if (signUpError.message.includes("already registered")) {
-        showError("מזהה משתמש זה כבר קיים במערכת");
-      } else {
-        showError(signUpError.message);
-      }
+      showError(signUpError.message);
     } else {
       showSuccess("נרשמת בהצלחה! כעת ניתן להיכנס למערכת.");
     }
@@ -117,25 +112,25 @@ const Auth = () => {
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="identifier">מזהה משתמש / אימייל</Label>
+                    <Label htmlFor="login-id">מספר תעודת זהות / רישיון</Label>
                     <div className="relative">
-                      <User className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="identifier" 
-                        placeholder="הזן מזהה או אימייל" 
+                        id="login-id" 
+                        placeholder="הזן מספר זהות" 
                         className="pr-10" 
-                        value={identifier}
-                        onChange={(e) => setIdentifier(e.target.value)}
+                        value={idNumber}
+                        onChange={(e) => setIdNumber(e.target.value)}
                         required 
                       />
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="password">סיסמה</Label>
+                    <Label htmlFor="login-password">סיסמה</Label>
                     <div className="relative">
                       <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="password" 
+                        id="login-password" 
                         type="password" 
                         className="pr-10" 
                         value={password}
@@ -153,11 +148,11 @@ const Auth = () => {
               <TabsContent value="register">
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="name">שם מלא</Label>
+                    <Label htmlFor="reg-name">שם מלא</Label>
                     <div className="relative">
                       <User className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="name" 
+                        id="reg-name" 
                         placeholder="ישראל ישראלי" 
                         className="pr-10" 
                         value={fullName}
@@ -167,29 +162,15 @@ const Auth = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="id-number">מספר תעודת זהות / רישיון</Label>
+                    <Label htmlFor="reg-id">מספר תעודת זהות / רישיון</Label>
                     <div className="relative">
                       <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
-                        id="id-number" 
+                        id="reg-id" 
                         placeholder="000000000" 
                         className="pr-10" 
                         value={idNumber}
                         onChange={(e) => setIdNumber(e.target.value)}
-                        required 
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="reg-identifier">מזהה משתמש / אימייל</Label>
-                    <div className="relative">
-                      <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                      <Input 
-                        id="reg-identifier" 
-                        placeholder="הזן מזהה או אימייל" 
-                        className="pr-10" 
-                        value={identifier}
-                        onChange={(e) => setIdentifier(e.target.value)}
                         required 
                       />
                     </div>
