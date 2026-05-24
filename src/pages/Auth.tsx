@@ -16,26 +16,23 @@ const Auth = () => {
   const [idNumber, setIdNumber] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [showRateLimitHelp, setShowRateLimitHelp] = useState(false);
   const navigate = useNavigate();
 
-  // פונקציה לייצור מזהה ייחודי ומוצפן קלות עבור ה-Auth
   const formatToEmail = (id: string) => {
     const cleaned = id.trim();
-    // שימוש ב-btoa (Base64) כדי להפוך את המזהה לפורמט אימייל תקין ופחות גלוי
-    const encoded = btoa(cleaned).replace(/=/g, '').toLowerCase();
-    return `${encoded}@stepup-internal.com`;
+    // שימוש בפורמט אימייל שנראה "אמיתי" יותר למערכות סינון
+    return `user_${cleaned}@stepup-app.co.il`;
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    
     const email = formatToEmail(idNumber);
-    const cleanPassword = password.trim();
 
     const { error } = await supabase.auth.signInWithPassword({
       email: email,
-      password: cleanPassword,
+      password: password.trim(),
     });
 
     if (error) {
@@ -51,6 +48,7 @@ const Auth = () => {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setShowRateLimitHelp(false);
 
     const cleanId = idNumber.trim();
     const cleanName = fullName.trim();
@@ -62,22 +60,8 @@ const Auth = () => {
       return;
     }
 
-    // 1. בדיקה אם מספר הזהות כבר קיים במערכת
-    const { data: existingProfile, error: checkError } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('id_number', cleanId)
-      .maybeSingle();
-
-    if (existingProfile) {
-      showError("מספר זהות/רישיון זה כבר רשום במערכת");
-      setIsLoading(false);
-      return;
-    }
-
     const email = formatToEmail(cleanId);
     
-    // 2. ביצוע ההרשמה
     const { error: signUpError } = await supabase.auth.signUp({
       email: email,
       password: cleanPassword,
@@ -94,9 +78,8 @@ const Auth = () => {
     if (signUpError) {
       console.error("Signup error:", signUpError);
       if (signUpError.status === 429) {
-        showError("יותר מדי ניסיונות. אנא המתן דקה או כבה את 'Confirm Email' בהגדרות Supabase.");
-      } else if (signUpError.message.includes("invalid")) {
-        showError("שגיאה בפורמט הנתונים. נסה שוב.");
+        setShowRateLimitHelp(true);
+        showError("הגעת למכסת הניסיונות של Supabase. ראה הוראות למטה.");
       } else {
         showError(signUpError.message);
       }
@@ -118,6 +101,22 @@ const Auth = () => {
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">StepUp</h1>
           <p className="text-slate-500">הבית המקצועי לריפוי בעיסוק</p>
         </div>
+
+        {showRateLimitHelp && (
+          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl space-y-2 text-sm text-amber-800 animate-in fade-in slide-in-from-top-2">
+            <div className="flex items-center gap-2 font-bold">
+              <AlertCircle className="w-4 h-4" />
+              פתרון לשגיאת Rate Limit:
+            </div>
+            <p>עליך לכבות את אימות האימייל ב-Supabase Dashboard:</p>
+            <ol className="list-decimal list-inside space-y-1 mr-2">
+              <li>כנס ל-Authentication - Providers</li>
+              <li>פתח את Email</li>
+              <li>כבה את <b>Confirm email</b></li>
+              <li>לחץ על Save ונסה שוב</li>
+            </ol>
+          </div>
+        )}
 
         <Card className="border-none shadow-xl">
           <Tabs defaultValue="login" className="w-full">
