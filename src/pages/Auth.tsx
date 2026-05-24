@@ -19,17 +19,16 @@ const Auth = () => {
   const [showRateLimitHelp, setShowRateLimitHelp] = useState(false);
   const navigate = useNavigate();
 
+  // מיפוי פנימי של מספר זהות לאימייל לצורכי Supabase Auth
   const formatToEmail = (id: string) => {
-    const cleaned = id.trim();
-    // שימוש בפורמט אימייל שנראה "אמיתי" יותר למערכות סינון
-    return `user_${cleaned}@stepup-app.co.il`;
+    return `${id.trim()}@stepup.internal`;
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    
     const email = formatToEmail(idNumber);
-
     const { error } = await supabase.auth.signInWithPassword({
       email: email,
       password: password.trim(),
@@ -79,12 +78,12 @@ const Auth = () => {
       console.error("Signup error:", signUpError);
       if (signUpError.status === 429) {
         setShowRateLimitHelp(true);
-        showError("הגעת למכסת הניסיונות של Supabase. ראה הוראות למטה.");
+        showError("שגיאת Rate Limit. וודא שביטלת את 'Confirm Email' ב-Supabase.");
       } else {
         showError(signUpError.message);
       }
     } else {
-      showSuccess("נרשמת בהצלחה! כעת ניתן להיכנס למערכת.");
+      showSuccess("החשבון נוצר בהצלחה! כעת ניתן להיכנס.");
     }
     setIsLoading(false);
   };
@@ -99,22 +98,16 @@ const Auth = () => {
             </div>
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">StepUp</h1>
-          <p className="text-slate-500">הבית המקצועי לריפוי בעיסוק</p>
+          <p className="text-slate-500">ניהול טיפולים חכם ומקצועי</p>
         </div>
 
         {showRateLimitHelp && (
-          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl space-y-2 text-sm text-amber-800 animate-in fade-in slide-in-from-top-2">
+          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl space-y-2 text-sm text-amber-800">
             <div className="flex items-center gap-2 font-bold">
               <AlertCircle className="w-4 h-4" />
-              פתרון לשגיאת Rate Limit:
+              הנחיות לפתרון:
             </div>
-            <p>עליך לכבות את אימות האימייל ב-Supabase Dashboard:</p>
-            <ol className="list-decimal list-inside space-y-1 mr-2">
-              <li>כנס ל-Authentication - Providers</li>
-              <li>פתח את Email</li>
-              <li>כבה את <b>Confirm email</b></li>
-              <li>לחץ על Save ונסה שוב</li>
-            </ol>
+            <p>כדי לאפשר הרשמה ללא אימייל אמיתי, עליך לכבות את <b>Confirm email</b> בהגדרות ה-Authentication ב-Supabase Dashboard.</p>
           </div>
         )}
 
@@ -208,15 +201,11 @@ const Auth = () => {
                       />
                     </div>
                   </div>
-                  <div className="bg-primary/5 p-4 rounded-xl border border-primary/10 space-y-2">
-                    <div className="flex items-center gap-2 text-primary font-bold text-sm">
-                      <Sparkles className="w-4 h-4" />
-                      מסלול ניסיון חינם
-                    </div>
-                    <p className="text-xs text-slate-600">14 יום, עד 2 מטופלים. לאחר מכן 70 ש״ח לחודש.</p>
+                  <div className="bg-primary/5 p-4 rounded-xl border border-primary/10">
+                    <p className="text-xs text-slate-600">מסלול ניסיון: 14 יום חינם, עד 2 מטופלים.</p>
                   </div>
                   <Button type="submit" className="w-full h-11 text-lg shadow-lg shadow-primary/20" disabled={isLoading}>
-                    {isLoading ? "יוצר חשבון..." : "התחל 14 ימי ניסיון חינם"}
+                    {isLoading ? "יוצר חשבון..." : "התחל עכשיו"}
                   </Button>
                 </form>
               </TabsContent>
