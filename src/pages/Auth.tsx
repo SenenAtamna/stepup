@@ -7,36 +7,31 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, User, Sparkles, CreditCard, AlertCircle } from 'lucide-react';
+import { HeartPulse, Lock, User, CreditCard, AlertCircle } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(false);
-  const [idNumber, setIdNumber] = useState("");
+  const [id, setId] = useState("");
+  const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
   const [showRateLimitHelp, setShowRateLimitHelp] = useState(false);
   const navigate = useNavigate();
 
-  // מיפוי פנימי של מספר זהות לאימייל לצורכי Supabase Auth
-  const formatToEmail = (id: string) => {
-    return `${id.trim()}@stepup.internal`;
-  };
+  const formatToEmail = (idVal: string) => `${idVal.trim()}@stepup.internal`;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     
-    const email = formatToEmail(idNumber);
     const { error } = await supabase.auth.signInWithPassword({
-      email: email,
+      email: formatToEmail(id),
       password: password.trim(),
     });
 
     if (error) {
-      console.error("Login error:", error);
-      showError("שגיאה בכניסה: וודא שמספר הזהות והסיסמה נכונים");
+      showError("שגיאה בכניסה: בדוק את מספר הזהות והסיסמה");
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -49,41 +44,27 @@ const Auth = () => {
     setIsLoading(true);
     setShowRateLimitHelp(false);
 
-    const cleanId = idNumber.trim();
-    const cleanName = fullName.trim();
-    const cleanPassword = password.trim();
-
-    if (cleanId.length < 5) {
-      showError("מספר זהות קצר מדי");
-      setIsLoading(false);
-      return;
-    }
-
-    const email = formatToEmail(cleanId);
-    
-    const { error: signUpError } = await supabase.auth.signUp({
-      email: email,
-      password: cleanPassword,
+    const { error } = await supabase.auth.signUp({
+      email: formatToEmail(id),
+      password: password.trim(),
       options: {
         data: {
-          full_name: cleanName,
-          id_number: cleanId,
-          role: 'occupational_therapist',
+          full_name: name.trim(),
+          id_number: id.trim(),
           trial_start: new Date().toISOString(),
         },
       },
     });
 
-    if (signUpError) {
-      console.error("Signup error:", signUpError);
-      if (signUpError.status === 429) {
+    if (error) {
+      if (error.status === 429) {
         setShowRateLimitHelp(true);
-        showError("שגיאת Rate Limit. וודא שביטלת את 'Confirm Email' ב-Supabase.");
+        showError("שגיאת מערכת (Rate Limit). בדוק את הגדרות ה-Supabase.");
       } else {
-        showError(signUpError.message);
+        showError(error.message);
       }
     } else {
-      showSuccess("החשבון נוצר בהצלחה! כעת ניתן להיכנס.");
+      showSuccess("החשבון נוצר! כעת ניתן להיכנס.");
     }
     setIsLoading(false);
   };
@@ -97,17 +78,17 @@ const Auth = () => {
               <HeartPulse className="w-8 h-8 text-white" />
             </div>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">StepUp</h1>
-          <p className="text-slate-500">ניהול טיפולים חכם ומקצועי</p>
+          <h1 className="text-3xl font-bold text-slate-900">StepUp</h1>
+          <p className="text-slate-500">ניהול טיפולים פשוט וחכם</p>
         </div>
 
         {showRateLimitHelp && (
-          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl space-y-2 text-sm text-amber-800">
-            <div className="flex items-center gap-2 font-bold">
+          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl text-sm text-amber-800">
+            <div className="flex items-center gap-2 font-bold mb-1">
               <AlertCircle className="w-4 h-4" />
-              הנחיות לפתרון:
+              שימו לב:
             </div>
-            <p>כדי לאפשר הרשמה ללא אימייל אמיתי, עליך לכבות את <b>Confirm email</b> בהגדרות ה-Authentication ב-Supabase Dashboard.</p>
+            <p>יש לכבות את <b>Confirm email</b> ב-Supabase Dashboard תחת Authentication {"->"} Providers {"->"} Email.</p>
           </div>
         )}
 
@@ -115,7 +96,7 @@ const Auth = () => {
           <Tabs defaultValue="login" className="w-full">
             <CardHeader className="pb-0">
               <TabsList className="grid w-full grid-cols-2 mb-4">
-                <TabsTrigger value="login">התחברות</TabsTrigger>
+                <TabsTrigger value="login">כניסה</TabsTrigger>
                 <TabsTrigger value="register">הרשמה</TabsTrigger>
               </TabsList>
             </CardHeader>
@@ -124,15 +105,15 @@ const Auth = () => {
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="login-id">מספר תעודת זהות / רישיון</Label>
+                    <Label htmlFor="login-id">מספר זהות</Label>
                     <div className="relative">
                       <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
                         id="login-id" 
                         placeholder="הזן מספר זהות" 
                         className="pr-10" 
-                        value={idNumber}
-                        onChange={(e) => setIdNumber(e.target.value)}
+                        value={id}
+                        onChange={(e) => setId(e.target.value)}
                         required 
                       />
                     </div>
@@ -144,6 +125,7 @@ const Auth = () => {
                       <Input 
                         id="login-password" 
                         type="password" 
+                        placeholder="******"
                         className="pr-10" 
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -151,8 +133,8 @@ const Auth = () => {
                       />
                     </div>
                   </div>
-                  <Button type="submit" className="w-full h-11 text-lg" disabled={isLoading}>
-                    {isLoading ? "מתחבר..." : "כניסה למערכת"}
+                  <Button type="submit" className="w-full h-11" disabled={isLoading}>
+                    {isLoading ? "מתחבר..." : "כניסה"}
                   </Button>
                 </form>
               </TabsContent>
@@ -167,22 +149,22 @@ const Auth = () => {
                         id="reg-name" 
                         placeholder="ישראל ישראלי" 
                         className="pr-10" 
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
                         required 
                       />
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="reg-id">מספר תעודת זהות / רישיון</Label>
+                    <Label htmlFor="reg-id">מספר זהות</Label>
                     <div className="relative">
                       <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                       <Input 
                         id="reg-id" 
                         placeholder="000000000" 
                         className="pr-10" 
-                        value={idNumber}
-                        onChange={(e) => setIdNumber(e.target.value)}
+                        value={id}
+                        onChange={(e) => setId(e.target.value)}
                         required 
                       />
                     </div>
@@ -194,6 +176,7 @@ const Auth = () => {
                       <Input 
                         id="reg-password" 
                         type="password" 
+                        placeholder="לפחות 6 תווים"
                         className="pr-10" 
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -201,11 +184,8 @@ const Auth = () => {
                       />
                     </div>
                   </div>
-                  <div className="bg-primary/5 p-4 rounded-xl border border-primary/10">
-                    <p className="text-xs text-slate-600">מסלול ניסיון: 14 יום חינם, עד 2 מטופלים.</p>
-                  </div>
-                  <Button type="submit" className="w-full h-11 text-lg shadow-lg shadow-primary/20" disabled={isLoading}>
-                    {isLoading ? "יוצר חשבון..." : "התחל עכשיו"}
+                  <Button type="submit" className="w-full h-11" disabled={isLoading}>
+                    {isLoading ? "יוצר חשבון..." : "הרשמה וניסיון חינם"}
                   </Button>
                 </form>
               </TabsContent>
