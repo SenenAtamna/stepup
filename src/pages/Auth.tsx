@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, User, Sparkles, CreditCard } from 'lucide-react';
+import { HeartPulse, Lock, User, Sparkles, CreditCard, AlertCircle } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
@@ -18,10 +18,11 @@ const Auth = () => {
   const [fullName, setFullName] = useState("");
   const navigate = useNavigate();
 
-  // פונקציה פנימית לייצור אימייל פיקטיבי על בסיס תעודת זהות לצורכי Supabase
+  // פונקציה לייצור אימייל תקין עבור Supabase על בסיס תעודת זהות
+  // הוספת 'u' בהתחלה עוזרת לעבור ולידטורים שדורשים שהאימייל יתחיל באות
   const formatToEmail = (id: string) => {
-    const cleaned = id.trim().toLowerCase();
-    return `${cleaned}@stepup.app`;
+    const cleaned = id.trim();
+    return `u${cleaned}@stepup-app.com`;
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -31,7 +32,7 @@ const Auth = () => {
 
     const { error } = await supabase.auth.signInWithPassword({
       email: email,
-      password,
+      password: password.trim(),
     });
 
     if (error) {
@@ -48,29 +49,44 @@ const Auth = () => {
     e.preventDefault();
     setIsLoading(true);
 
-    // 1. בדיקה אם מספר הזהות כבר קיים במערכת
-    const { data: existingProfile } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('id_number', idNumber)
-      .maybeSingle();
+    const cleanId = idNumber.trim();
+    const cleanName = fullName.trim();
+    const cleanPassword = password.trim();
 
-    if (existingProfile) {
-      showError("מספר זהות/רישיון זה כבר רשום במערכת");
+    if (cleanId.length < 5) {
+      showError("מספר זהות קצר מדי");
       setIsLoading(false);
       return;
     }
 
-    const email = formatToEmail(idNumber);
+    // 1. בדיקה אם מספר הזהות כבר קיים במערכת
+    try {
+      const { data: existingProfile } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('id_number', cleanId)
+        .maybeSingle();
+
+      if (existingProfile) {
+        showError("מספר זהות/רישיון זה כבר רשום במערכת");
+        setIsLoading(false);
+        return;
+      }
+    } catch (err) {
+      // אם טבלת הפרופילים עדיין לא קיימת, נמשיך להרשמה והטריגר ייכשל או יצליח בהתאם
+      console.warn("Profiles table check skipped or failed", err);
+    }
+
+    const email = formatToEmail(cleanId);
     
     // 2. ביצוע ההרשמה
     const { error: signUpError } = await supabase.auth.signUp({
       email: email,
-      password,
+      password: cleanPassword,
       options: {
         data: {
-          full_name: fullName,
-          id_number: idNumber,
+          full_name: cleanName,
+          id_number: cleanId,
           role: 'occupational_therapist',
           trial_start: new Date().toISOString(),
         },
@@ -79,7 +95,11 @@ const Auth = () => {
 
     if (signUpError) {
       console.error("Signup error:", signUpError);
-      showError(signUpError.message);
+      if (signUpError.message.includes("invalid")) {
+        showError("שגיאה בפורמט הנתונים. נסה שוב או פנה לתמיכה.");
+      } else {
+        showError(signUpError.message);
+      }
     } else {
       showSuccess("נרשמת בהצלחה! כעת ניתן להיכנס למערכת.");
     }
