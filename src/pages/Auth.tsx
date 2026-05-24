@@ -31,7 +31,8 @@ const Auth = () => {
     });
 
     if (error) {
-      showError("שגיאה בכניסה: בדוק את מספר הזהות והסיסמה");
+      console.error("Login error:", error);
+      showError(error.message === "Invalid login credentials" ? "מספר זהות או סיסמה שגויים" : error.message);
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -41,10 +42,16 @@ const Auth = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (password.length < 6) {
+      showError("הסיסמה חייבת להכיל לפחות 6 תווים");
+      return;
+    }
+
     setIsLoading(true);
     setShowRateLimitHelp(false);
 
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: formatToEmail(id),
       password: password.trim(),
       options: {
@@ -57,13 +64,17 @@ const Auth = () => {
     });
 
     if (error) {
+      console.error("Signup error details:", error);
       if (error.status === 429) {
         setShowRateLimitHelp(true);
         showError("שגיאת מערכת (Rate Limit). בדוק את הגדרות ה-Supabase.");
       } else {
         showError(error.message);
       }
-    } else {
+    } else if (data.user && data.session) {
+      showSuccess("החשבון נוצר וחוברת בהצלחה!");
+      navigate('/dashboard');
+    } else if (data.user) {
       showSuccess("החשבון נוצר! כעת ניתן להיכנס.");
     }
     setIsLoading(false);
