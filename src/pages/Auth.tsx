@@ -37,11 +37,7 @@ const Auth = () => {
 
     if (error) {
       console.error("Login error:", error);
-      if (error.message.includes("confirmed")) {
-        showError("חשבון זה דורש אישור אימייל. אנא בטל את 'Confirm Email' בהגדרות Supabase.");
-      } else {
-        showError("שגיאה בכניסה: וודא שהמזהה והסיסמה נכונים");
-      }
+      showError("שגיאה בכניסה: וודא שהמזהה והסיסמה נכונים");
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -52,9 +48,24 @@ const Auth = () => {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+
+    // 1. בדיקה אם מספר הזהות כבר קיים במערכת (דרך טבלת הפרופילים הציבורית)
+    const { data: existingProfile, error: checkError } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id_number', idNumber)
+      .maybeSingle();
+
+    if (existingProfile) {
+      showError("מספר זהות/רישיון זה כבר רשום במערכת");
+      setIsLoading(false);
+      return;
+    }
+
     const email = formatToEmail(identifier);
     
-    const { error } = await supabase.auth.signUp({
+    // 2. ביצוע ההרשמה
+    const { error: signUpError } = await supabase.auth.signUp({
       email: email,
       password,
       options: {
@@ -67,11 +78,15 @@ const Auth = () => {
       },
     });
 
-    if (error) {
-      console.error("Signup error:", error);
-      showError(error.message);
+    if (signUpError) {
+      console.error("Signup error:", signUpError);
+      if (signUpError.message.includes("already registered")) {
+        showError("מזהה משתמש זה כבר קיים במערכת");
+      } else {
+        showError(signUpError.message);
+      }
     } else {
-      showSuccess("נרשמת בהצלחה! נסה להיכנס כעת.");
+      showSuccess("נרשמת בהצלחה! כעת ניתן להיכנס למערכת.");
     }
     setIsLoading(false);
   };
@@ -99,11 +114,6 @@ const Auth = () => {
             </CardHeader>
             
             <CardContent>
-              <div className="mb-4 p-3 bg-blue-50 border border-blue-100 rounded-lg flex items-start gap-2 text-xs text-blue-700">
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                <p>שים לב: כדי שהכניסה תעבוד, עליך לבטל את "Confirm Email" בהגדרות ה-Authentication ב-Supabase Dashboard.</p>
-              </div>
-
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
