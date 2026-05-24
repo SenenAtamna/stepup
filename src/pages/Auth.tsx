@@ -18,21 +18,24 @@ const Auth = () => {
   const [fullName, setFullName] = useState("");
   const navigate = useNavigate();
 
-  // פונקציה לייצור אימייל תקין עבור Supabase על בסיס תעודת זהות
-  // הוספת 'u' בהתחלה עוזרת לעבור ולידטורים שדורשים שהאימייל יתחיל באות
+  // פונקציה לייצור מזהה ייחודי ומוצפן קלות עבור ה-Auth
   const formatToEmail = (id: string) => {
     const cleaned = id.trim();
-    return `u${cleaned}@stepup-app.com`;
+    // שימוש ב-btoa (Base64) כדי להפוך את המזהה לפורמט אימייל תקין ופחות גלוי
+    const encoded = btoa(cleaned).replace(/=/g, '').toLowerCase();
+    return `${encoded}@stepup-internal.com`;
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    
     const email = formatToEmail(idNumber);
+    const cleanPassword = password.trim();
 
     const { error } = await supabase.auth.signInWithPassword({
       email: email,
-      password: password.trim(),
+      password: cleanPassword,
     });
 
     if (error) {
@@ -60,21 +63,16 @@ const Auth = () => {
     }
 
     // 1. בדיקה אם מספר הזהות כבר קיים במערכת
-    try {
-      const { data: existingProfile } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('id_number', cleanId)
-        .maybeSingle();
+    const { data: existingProfile, error: checkError } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id_number', cleanId)
+      .maybeSingle();
 
-      if (existingProfile) {
-        showError("מספר זהות/רישיון זה כבר רשום במערכת");
-        setIsLoading(false);
-        return;
-      }
-    } catch (err) {
-      // אם טבלת הפרופילים עדיין לא קיימת, נמשיך להרשמה והטריגר ייכשל או יצליח בהתאם
-      console.warn("Profiles table check skipped or failed", err);
+    if (existingProfile) {
+      showError("מספר זהות/רישיון זה כבר רשום במערכת");
+      setIsLoading(false);
+      return;
     }
 
     const email = formatToEmail(cleanId);
@@ -95,8 +93,10 @@ const Auth = () => {
 
     if (signUpError) {
       console.error("Signup error:", signUpError);
-      if (signUpError.message.includes("invalid")) {
-        showError("שגיאה בפורמט הנתונים. נסה שוב או פנה לתמיכה.");
+      if (signUpError.status === 429) {
+        showError("יותר מדי ניסיונות. אנא המתן דקה או כבה את 'Confirm Email' בהגדרות Supabase.");
+      } else if (signUpError.message.includes("invalid")) {
+        showError("שגיאה בפורמט הנתונים. נסה שוב.");
       } else {
         showError(signUpError.message);
       }
