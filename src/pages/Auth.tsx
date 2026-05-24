@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, User, Sparkles, Mail, AlertCircle } from 'lucide-react';
+import { HeartPulse, Lock, User, Sparkles, Mail, AlertCircle, CreditCard } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
@@ -16,6 +16,7 @@ const Auth = () => {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [idNumber, setIdNumber] = useState("");
   const navigate = useNavigate();
 
   const formatToEmail = (id: string) => {
@@ -59,6 +60,7 @@ const Auth = () => {
       options: {
         data: {
           full_name: fullName,
+          id_number: idNumber,
           role: 'occupational_therapist',
           trial_start: new Date().toISOString(),
         },
@@ -70,7 +72,6 @@ const Auth = () => {
       showError(error.message);
     } else {
       showSuccess("נרשמת בהצלחה! נסה להיכנס כעת.");
-      // אם הרישום הצליח אבל דורש אישור, המשתמש יצטרך להיכנס אחרי ביטול ההגדרות ב-Supabase
     }
     setIsLoading(false);
   };
@@ -151,6 +152,20 @@ const Auth = () => {
                         className="pr-10" 
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
+                        required 
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="id-number">מספר תעודת זהות / רישיון</Label>
+                    <div className="relative">
+                      <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <Input 
+                        id="id-number" 
+                        placeholder="000000000" 
+                        className="pr-10" 
+                        value={idNumber}
+                        onChange={(e) => setIdNumber(e.target.value)}
                         required 
                       />
                     </div>

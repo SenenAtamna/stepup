@@ -6,12 +6,14 @@ export class Therapist {
   id: string;
   name: string;
   email: string;
+  idNumber: string;
   phone?: string;
 
   constructor(data: any) {
     this.id = data.id;
     this.name = data.name || "";
     this.email = data.email || "";
+    this.idNumber = data.id_number || "";
     this.phone = data.phone;
   }
 
