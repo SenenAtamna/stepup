@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, Users, Calendar, FileText, Search, LogOut, AlertCircle, Sparkles } from 'lucide-react';
+import { PlusCircle, Users, Calendar, FileText, Search, LogOut, AlertCircle, Sparkles, Database, Copy, Check } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { supabase } from '@/lib/supabase';
@@ -13,7 +13,6 @@ import AddChildDialog from '@/components/AddChildDialog';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import { Child, Therapist } from '@/lib/models';
 
-// Trial limit is 2 children
 const TRIAL_CHILD_LIMIT = 2;
 
 const Dashboard = () => {
@@ -21,8 +20,51 @@ const Dashboard = () => {
   const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error404, setError404] = useState(false);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
   const navigate = useNavigate();
+
+  const sqlSetup = `-- 1. יצירת טבלת פרופילים למטפלים
+CREATE TABLE public.profiles (
+  id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name TEXT,
+  id_number TEXT,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  PRIMARY KEY (id)
+);
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "profiles_manage_policy" ON public.profiles FOR ALL TO authenticated USING (auth.uid() = id);
+
+-- 2. יצירת טבלת מטופלים (ילדים)
+CREATE TABLE public.children (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  age INTEGER,
+  diagnosis TEXT,
+  background TEXT,
+  expenses DECIMAL DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE public.children ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "children_manage_policy" ON public.children FOR ALL TO authenticated USING (auth.uid() = therapist_id);
+
+-- 3. יצירת טבלת מפגשים
+CREATE TABLE public.sessions (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  observations TEXT,
+  date TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticated USING (
+  EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND children.therapist_id = auth.uid())
+);`;
 
   useEffect(() => {
     const checkUser = async () => {
@@ -60,18 +102,82 @@ const Dashboard = () => {
       .order('created_at', { ascending: false });
 
     if (error) {
-      showError("שגיאה בטעינת נתונים");
+      if (error.code === 'PGRST116' || error.message.includes('not found') || (error as any).status === 404) {
+        setError404(true);
+      } else {
+        showError("שגיאה בטעינת נתונים");
+      }
     } else {
+      setError404(false);
       const childObjects = (data || []).map(item => new Child(item));
       setChildren(childObjects);
     }
     setLoading(false);
   };
 
+  const handleCopySql = () => {
+    navigator.clipboard.writeText(sqlSetup);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    showSuccess("הקוד הועתק! הדבק אותו ב-SQL Editor ב-Supabase");
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate('/auth');
   };
+
+  if (error404) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
+        <Card className="max-w-2xl w-full border-none shadow-2xl overflow-hidden">
+          <div className="bg-primary p-6 text-white flex items-center gap-4">
+            <Database className="w-10 h-10" />
+            <div>
+              <h2 className="text-2xl font-bold">נדרשת הגדרת מסד נתונים</h2>
+              <p className="opacity-80">הטבלאות הדרושות לא נמצאו ב-Supabase שלך.</p>
+            </div>
+          </div>
+          <CardContent className="p-8 space-y-6">
+            <div className="space-y-4">
+              <p className="text-slate-600">כדי שהאפליקציה תעבוד, עליך להריץ את קוד ה-SQL הבא בלוח הבקרה של Supabase (תחת <b>SQL Editor</b>):</p>
+              
+              <div className="relative group">
+                <pre className="bg-slate-900 text-slate-300 p-6 rounded-2xl text-xs overflow-x-auto max-h-[300px] font-mono leading-relaxed">
+                  {sqlSetup}
+                </pre>
+                <Button 
+                  size="sm" 
+                  className="absolute top-4 left-4 gap-2" 
+                  onClick={handleCopySql}
+                >
+                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copied ? "הועתק" : "העתק קוד"}
+                </Button>
+              </div>
+
+              <div className="bg-amber-50 border border-amber-100 p-4 rounded-2xl flex gap-3 items-start">
+                <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5" />
+                <div className="text-sm text-amber-800">
+                  <p className="font-bold mb-1">מה לעשות עכשיו?</p>
+                  <ol className="list-decimal list-inside space-y-1 opacity-90">
+                    <li>העתק את הקוד למעלה.</li>
+                    <li>כנס ל-Supabase Dashboard של הפרויקט שלך.</li>
+                    <li>לחץ על <b>SQL Editor</b> בתפריט הצד.</li>
+                    <li>צור Query חדש, הדבק את הקוד ולחץ על <b>Run</b>.</li>
+                    <li>חזור לכאן ורענן את הדף.</li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+            <Button className="w-full h-12 text-lg" onClick={() => window.location.reload()}>
+              סיימתי, רענן את הדף
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const filteredChildren = children.filter(child => 
     child.name.includes(searchTerm)
