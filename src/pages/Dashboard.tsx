@@ -120,11 +120,16 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
       .order('created_at', { ascending: false });
 
     if (error) {
-      // Check if table doesn't exist
-      if (error.code === 'PGRST116' || error.message.includes('not found') || error.code === '42P01') {
+      // Check if table doesn't exist (various error codes for missing relation)
+      const isMissingTable = error.code === 'PGRST116' || 
+                            error.message.includes('not found') || 
+                            error.code === '42P01' ||
+                            error.message.includes('does not exist');
+      
+      if (isMissingTable) {
         setError404(true);
       } else {
-        showError("שגיאה בטעינת נתונים");
+        showError(`שגיאה בטעינת מטופלים: ${error.message} (${error.code})`);
       }
     } else {
       setError404(false);
