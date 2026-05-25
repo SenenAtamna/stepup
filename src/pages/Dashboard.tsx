@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import NewSessionDialog from '@/components/NewSessionDialog';
+import ProfileSettingsDialog from '@/components/ProfileSettingsDialog';
 import { Child, Therapist } from '@/lib/models';
 
 const TRIAL_CHILD_LIMIT = 2;
@@ -84,32 +85,56 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
   EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND children.therapist_id = auth.uid())
 );`;
 
-  useEffect(() => {
-    const checkUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        navigate('/auth');
-        return;
-      }
+  const fetchUserData = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      navigate('/auth');
+      return;
+    }
+
+    // Fetch profile from database
+    let { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+
+    // If profile doesn't exist (legacy user), create it from metadata
+    if (profileError && (profileError.code === 'PGRST116' || profileError.message.includes('not found'))) {
+      const { data: newProfile, error: insertError } = await supabase
+        .from('profiles')
+        .upsert({ 
+          id: user.id, 
+          full_name: user.user_metadata.full_name || "מטפל חדש",
+          id_number: user.user_metadata.id_number || ""
+        })
+        .select()
+        .single();
       
+      if (!insertError) profile = newProfile;
+    }
+
+    if (profile) {
       setTherapist(new Therapist({
-        id: user.id,
-        name: user.user_metadata.full_name || user.email,
+        id: profile.id,
+        name: profile.full_name,
         email: user.email,
-        phone: user.phone
+        id_number: profile.id_number
       }));
+    }
 
-      const trialStart = user.user_metadata.trial_start || user.created_at;
-      const startDate = new Date(trialStart);
-      const today = new Date();
-      const diffTime = Math.abs(today.getTime() - startDate.getTime());
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      setTrialDaysLeft(Math.max(0, 14 - diffDays));
-      
-      fetchChildren();
-    };
+    const trialStart = user.user_metadata.trial_start || user.created_at;
+    const startDate = new Date(trialStart);
+    const today = new Date();
+    const diffTime = Math.abs(today.getTime() - startDate.getTime());
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    setTrialDaysLeft(Math.max(0, 14 - diffDays));
+    
+    fetchChildren();
+  };
 
-    checkUser();
+  useEffect(() => {
+    fetchUserData();
   }, [navigate]);
 
   const fetchChildren = async () => {
@@ -120,7 +145,6 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
       .order('created_at', { ascending: false });
 
     if (error) {
-      // Check if table doesn't exist (various error codes for missing relation)
       const isMissingTable = error.code === 'PGRST116' || 
                             error.message.includes('not found') || 
                             error.code === '42P01' ||
@@ -129,7 +153,7 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
       if (isMissingTable) {
         setError404(true);
       } else {
-        showError(`שגיאה בטעינת מטופלים: ${error.message} (${error.code})`);
+        showError(`שגיאה בטעינת מטופלים: ${error.message}`);
       }
     } else {
       setError404(false);
@@ -233,6 +257,7 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
             <FileText className="w-5 h-5" />
             דוחות וסיכומים
           </Button>
+          <ProfileSettingsDialog therapist={therapist} onSuccess={fetchUserData} />
         </nav>
 
         <div className="pt-10 space-y-4">
