@@ -148,12 +148,12 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
                     value={selections[m.id]} 
                     onValueChange={(val) => handleSelect(m.id, val)}
                   >
-                    <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-slate-50">
+                    <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse">
                       <SelectValue placeholder="בחר..." />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent dir="rtl">
                       {m.options.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
+                        <SelectItem key={opt.value} value={opt.value} className="text-right">
                           {opt.label}
                         </SelectItem>
                       ))}

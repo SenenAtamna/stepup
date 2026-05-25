@@ -14,7 +14,7 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <div dir="rtl" className="min-h-screen font-sans">
-        <Sonner dir="rtl" position="top-left" />
+        <Sonner dir="rtl" position="top-right" />
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<Index />} />
