@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,6 +76,9 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
       <DialogContent className="sm:max-w-[425px]" dir="rtl">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold text-right">הוספת מטופל חדש</DialogTitle>
+          <DialogDescription className="text-right">
+            מלא את פרטי המטופל כדי להוסיף אותו למערכת המעקב.
+          </DialogDescription>
         </DialogHeader>
         
         {disabled && (

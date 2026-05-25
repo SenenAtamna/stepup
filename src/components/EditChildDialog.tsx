@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -178,9 +178,9 @@ ${formData.goals}
               <UserCog className="text-primary w-5 h-5 md:w-6 md:h-6" />
               פרופיל מטופל מורחב להפקת תל"א
             </DialogTitle>
-            <p className="text-slate-500 text-right text-sm">
+            <DialogDescription className="text-slate-500 text-right text-sm">
               בחר את התשובות המתאימות ביותר לכל תחום. המערכת תשתמש במידע זה לבניית תוכנית הטיפול.
-            </p>
+            </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="space-y-6">

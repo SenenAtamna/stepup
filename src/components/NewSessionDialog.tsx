@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -131,9 +131,9 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
               <ClipboardList className="text-primary" />
               תיעוד מפגש: {childName}
             </DialogTitle>
-            <p className="text-slate-500 text-right text-sm">
-              בחר את המדדים המתאימים מהתפריט והוסף הערות בסוף.
-            </p>
+            <DialogDescription className="text-slate-500 text-right text-sm">
+              בחר את המדדים המתאימים מהתפריט והוסף הערות בסוף לתיעוד המפגש הטיפולי.
+            </DialogDescription>
           </DialogHeader>
           
           <form onSubmit={handleSubmit} className="space-y-6">
