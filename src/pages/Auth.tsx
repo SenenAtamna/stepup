@@ -19,7 +19,8 @@ const Auth = () => {
   const [showRateLimitHelp, setShowRateLimitHelp] = useState(false);
   const navigate = useNavigate();
 
-  const formatToEmail = (idVal: string) => `${idVal.trim()}@stepup.internal`;
+  // Changed from .internal to .com because Supabase validates the TLD
+  const formatToEmail = (idVal: string) => `${idVal.trim()}@stepup.com`;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,7 +68,9 @@ const Auth = () => {
       console.error("Signup error details:", error);
       if (error.status === 429) {
         setShowRateLimitHelp(true);
-        showError("שגיאת מערכת (Rate Limit). בדוק את הגדרות ה-Supabase.");
+        showError("שגיאת מערכת (Rate Limit). נסה שוב בעוד מספר דקות.");
+      } else if (error.message.includes("invalid")) {
+        showError("פורמט מספר זהות לא תקין");
       } else {
         showError(error.message);
       }
@@ -99,7 +102,7 @@ const Auth = () => {
               <AlertCircle className="w-4 h-4" />
               שימו לב:
             </div>
-            <p>יש לכבות את <b>Confirm email</b> ב-Supabase Dashboard תחת Authentication {"->"} Providers {"->"} Email.</p>
+            <p>יש לוודא ש-<b>Confirm email</b> כבוי ב-Supabase Dashboard תחת Authentication {"->"} Providers {"->"} Email.</p>
           </div>
         )}
 
