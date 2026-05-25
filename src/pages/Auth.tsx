@@ -17,7 +17,6 @@ const Auth = () => {
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [showConfigHelp, setShowConfigHelp] = useState(false);
   const [activeTab, setActiveTab] = useState("login");
   const navigate = useNavigate();
 
@@ -26,7 +25,6 @@ const Auth = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setShowConfigHelp(false);
     
     const email = formatToEmail(id);
     const cleanPassword = password.trim();
@@ -38,35 +36,37 @@ const Auth = () => {
     });
 
     if (signInError) {
-      // 2. If sign in fails, it might be because the user doesn't exist.
-      // Let's try to "Smart Register" them automatically.
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-        email: email,
-        password: cleanPassword,
-        options: {
-          data: {
-            full_name: "מטפל חדש",
-            id_number: id.trim(),
-            trial_start: new Date().toISOString(),
+      // 2. If sign in fails, check if it's because the user doesn't exist
+      if (signInError.message === "Invalid login credentials") {
+        // Try to "Smart Register" them automatically
+        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+          email: email,
+          password: cleanPassword,
+          options: {
+            data: {
+              full_name: "מטפל חדש",
+              id_number: id.trim(),
+              trial_start: new Date().toISOString(),
+            },
           },
-        },
-      });
+        });
 
-      if (signUpError) {
-        // If signup also fails, then it's a real error (like wrong password for existing user)
-        if (signUpError.message.includes("already registered") || signInError.message === "Invalid login credentials") {
-          showError("מספר זהות או סיסמה שגויים. אם זהו חשבון חדש, וודא שהסיסמה בת 6 תווים לפחות.");
-        } else {
-          showError(signUpError.message);
+        if (signUpError) {
+          if (signUpError.message.includes("already registered")) {
+            showError("המשתמש כבר קיים אך הסיסמה שגויה. נסה שוב.");
+          } else {
+            showError(signUpError.message);
+          }
+        } else if (signUpData.user) {
+          if (signUpData.session) {
+            showSuccess("חשבון חדש נוצר ונכנסת בהצלחה!");
+            navigate('/dashboard');
+          } else {
+            setIsRegistered(true);
+          }
         }
-      } else if (signUpData.user) {
-        if (signUpData.session) {
-          showSuccess("חשבון חדש נוצר ונכנסת בהצלחה!");
-          navigate('/dashboard');
-        } else {
-          setIsRegistered(true);
-          showSuccess("החשבון נוצר! כעת ניתן להיכנס.");
-        }
+      } else {
+        showError(signInError.message);
       }
     } else {
       showSuccess("ברוך הבא!");
@@ -96,14 +96,18 @@ const Auth = () => {
     });
 
     if (error) {
-      showError(error.message);
+      if (error.message.includes("already registered")) {
+        showError("מספר הזהות הזה כבר רשום במערכת. נסה להיכנס.");
+        setActiveTab("login");
+      } else {
+        showError(error.message);
+      }
     } else if (data.user) {
       if (data.session) {
         showSuccess("ברוך הבא!");
         navigate('/dashboard');
       } else {
         setIsRegistered(true);
-        showSuccess("החשבון נוצר בהצלחה!");
       }
     }
     setIsLoading(false);
