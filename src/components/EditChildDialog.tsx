@@ -50,7 +50,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     e.preventDefault();
     setLoading(true);
 
-    // בניית טקסט רקע מורחב עבור ה-AI
+    // בניית טקסט רקע מורחב עבור הניתוח
     const fullBackground = `
 ${formData.background}
 
@@ -77,7 +77,7 @@ ${formData.goals}
     if (error) {
       showError("שגיאה בעדכון פרטי המטופל");
     } else {
-      showSuccess("פרופיל המטופל עודכן בהצלחה! ה-AI מוכן לניתוח.");
+      showSuccess("פרופיל המטופל עודכן בהצלחה! המערכת מוכנה לניתוח.");
       setOpen(false);
       onSuccess();
     }
@@ -102,7 +102,7 @@ ${formData.goals}
               פרופיל מטופל מורחב
             </DialogTitle>
             <p className="text-slate-500 text-right text-sm">
-              מילוי פרטים אלו יאפשר ל-AI להפיק תוכנית טיפול (תל"א) מדויקת ומקצועית.
+              מילוי פרטים אלו יאפשר להפיק תוכנית טיפול (תל"א) מדויקת ומקצועית.
             </p>
           </DialogHeader>
 
@@ -192,7 +192,7 @@ ${formData.goals}
             <div className="flex gap-3 pt-4 sticky bottom-0 bg-white pb-2">
               <Button type="submit" className="flex-1 h-12 text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>
                 <Save className="w-5 h-5 ml-2" />
-                {loading ? "שומר..." : "שמור פרופיל לניתוח AI"}
+                {loading ? "שומר..." : "שמור פרופיל לניתוח"}
               </Button>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12 rounded-2xl">
                 ביטול

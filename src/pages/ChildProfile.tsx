@@ -112,7 +112,7 @@ const ChildProfile = () => {
     showSuccess("מנתח נתונים... דוח חכם יופק תוך מספר שניות");
   };
 
-  // בדיקה האם הפרופיל מלא מספיק עבור ה-AI
+  // בדיקה האם הפרופיל מלא מספיק עבור הניתוח
   const isProfileComplete = child && 
     child.diagnosis && 
     child.background && 
@@ -151,7 +151,7 @@ const ChildProfile = () => {
         {!isProfileComplete && (
           <Alert variant="destructive" className="bg-amber-50 border-amber-200 text-amber-900 rounded-2xl">
             <AlertTriangle className="h-5 w-5 text-amber-600" />
-            <AlertTitle className="font-bold">פרופיל חסר לניתוח AI</AlertTitle>
+            <AlertTitle className="font-bold">פרופיל חסר לניתוח</AlertTitle>
             <AlertDescription className="text-sm">
               כדי לתעד מפגשים ולהפיק תוכנית טיפול (תל"א), עליך להשלים את פרטי המטופל (אבחנה, חוזקות, קשיים ומטרות) בלחיצה על "עריכת פרופיל מלא".
             </AlertDescription>
@@ -163,7 +163,7 @@ const ChildProfile = () => {
             <CheckCircle2 className="h-5 w-5 text-green-600" />
             <AlertTitle className="font-bold">הפרופיל מוכן!</AlertTitle>
             <AlertDescription className="text-sm">
-              כל המידע הדרוש ל-AI הוזן. כעת ניתן לתעד מפגשים ולהפיק דוחות חכמים.
+              כל המידע הדרוש לניתוח הוזן. כעת ניתן לתעד מפגשים ולהפיק דוחות חכמים.
             </AlertDescription>
           </Alert>
         )}
