@@ -3,15 +3,14 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, Users, Calendar, FileText, Search, LogOut, AlertCircle, Sparkles, Database, Copy, Check } from 'lucide-react';
+import { Users, Calendar, Search, Database, Copy, Check } from 'lucide-react';
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import NewSessionDialog from '@/components/NewSessionDialog';
-import ProfileSettingsDialog from '@/components/ProfileSettingsDialog';
+import DashboardLayout from '@/components/DashboardLayout';
 import { Child, Therapist } from '@/lib/models';
 
 const TRIAL_CHILD_LIMIT = 2;
@@ -96,14 +95,12 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
       return;
     }
 
-    // Fetch profile from database
     let { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .single();
 
-    // If profile doesn't exist (legacy user), create it from metadata
     if (profileError && (profileError.code === 'PGRST116' || profileError.message.includes('not found'))) {
       const { data: newProfile, error: insertError } = await supabase
         .from('profiles')
@@ -178,11 +175,6 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
     showSuccess("הקוד הועתק! הדבק אותו ב-SQL Editor ב-Supabase");
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    navigate('/auth');
-  };
-
   if (error404) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
@@ -211,20 +203,6 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
                   {copied ? "הועתק" : "העתק קוד"}
                 </Button>
               </div>
-
-              <div className="bg-amber-50 border border-amber-100 p-4 rounded-2xl flex gap-3 items-start">
-                <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5" />
-                <div className="text-sm text-amber-800">
-                  <p className="font-bold mb-1">מה לעשות עכשיו?</p>
-                  <ol className="list-decimal list-inside space-y-1 opacity-90">
-                    <li>העתק את הקוד למעלה.</li>
-                    <li>כנס ל-Supabase Dashboard של הפרויקט שלך.</li>
-                    <li>לחץ על <b>SQL Editor</b> בתפריט הצד.</li>
-                    <li>צור Query חדש, הדבק את הקוד ולחץ על <b>Run</b>.</li>
-                    <li>חזור לכאן ורענן את הדף.</li>
-                  </ol>
-                </div>
-              </div>
             </div>
             <Button className="w-full h-12 text-lg" onClick={() => window.location.reload()}>
               סיימתי, רענן את הדף
@@ -242,71 +220,13 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
   const isLimitReached = children.length >= TRIAL_CHILD_LIMIT;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans" dir="rtl">
-      {/* Sidebar */}
-      <aside className="w-full md:w-64 bg-white border-l border-slate-200 p-6 flex flex-col">
-        <div className="flex items-center gap-2 text-primary font-bold text-2xl mb-8 cursor-pointer" onClick={() => navigate('/dashboard')}>
-          <div className="bg-primary p-1.5 rounded-lg">
-            <PlusCircle className="w-5 h-5 text-white" />
-          </div>
-          <span>StepUp</span>
-        </div>
-
-        <nav className="space-y-2 flex-1">
-          <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5 bg-primary/5 text-primary">
-            <Users className="w-5 h-5" />
-            מטופלים
-          </Button>
-          <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5" onClick={() => showSuccess("יומן פגישות יהיה זמין בקרוב")}>
-            <Calendar className="w-5 h-5" />
-            יומן פגישות
-          </Button>
-          <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5" onClick={() => showSuccess("דוחות וסיכומים יהיו זמינים בקרוב")}>
-            <FileText className="w-5 h-5" />
-            דוחות וסיכומים
-          </Button>
-          <ProfileSettingsDialog therapist={therapist} onSuccess={fetchUserData} />
-        </nav>
-
-        <div className="pt-10 space-y-4">
-          {trialDaysLeft !== null && trialDaysLeft > 0 && (
-            <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100">
-              <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
-                <Sparkles className="w-3 h-3" />
-                תקופת ניסיון
-              </div>
-              <p className="text-[10px] text-amber-600 mb-2">נותרו לך {trialDaysLeft} ימים לשימוש חופשי</p>
-              <Progress value={(trialDaysLeft / 14) * 100} className="h-1 bg-amber-200" />
-            </div>
-          )}
-
-          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
-            <div className="flex justify-between items-center mb-2">
-              <p className="text-xs text-slate-500">ניצול מכסה (ניסיון)</p>
-              <p className="text-xs font-bold">{children.length}/{TRIAL_CHILD_LIMIT}</p>
-            </div>
-            <Progress value={(children.length / TRIAL_CHILD_LIMIT) * 100} className="h-1.5 mb-2" />
-            {isLimitReached && (
-              <p className="text-[10px] text-red-500 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" />
-                הגעת למכסת הניסיון
-              </p>
-            )}
-          </div>
-          
-          <div className="bg-slate-100 rounded-2xl p-4 text-center">
-            <p className="text-xs text-slate-500">מנוי עתידי</p>
-            <p className="font-bold text-slate-900">70 ש״ח / חודש</p>
-          </div>
-          <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50">
-            <LogOut className="w-5 h-5" />
-            התנתקות
-          </Button>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <main className="flex-1 p-4 md:p-8 space-y-8 overflow-y-auto">
+    <DashboardLayout 
+      therapist={therapist} 
+      childCount={children.length} 
+      trialDaysLeft={trialDaysLeft}
+      onProfileUpdate={fetchUserData}
+    >
+      <div className="space-y-8">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
@@ -315,15 +235,14 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
           <AddChildDialog onSuccess={fetchChildren} disabled={isLimitReached} />
         </header>
 
-        {/* Search and Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <Card className="md:col-span-2 border-none shadow-sm">
             <CardContent className="p-4">
               <div className="relative">
                 <Search className="absolute right-3 top-3 h-5 w-5 text-slate-400" />
-                <Input 
+                <input 
                   placeholder="חיפוש מטופל לפי שם..." 
-                  className="pr-10 h-11 bg-slate-50 border-none"
+                  className="w-full pr-10 h-11 bg-slate-50 border-none rounded-xl px-4 focus:ring-2 focus:ring-primary/20 outline-none"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
@@ -341,7 +260,6 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
           </Card>
         </div>
 
-        {/* Children List */}
         {loading ? (
           <div className="text-center py-20 text-slate-400">טוען נתונים...</div>
         ) : (
@@ -386,8 +304,8 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
             )}
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </DashboardLayout>
   );
 };
 

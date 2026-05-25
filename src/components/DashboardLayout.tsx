@@ -1,0 +1,130 @@
+"use client";
+
+import React from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { 
+  PlusCircle, 
+  Users, 
+  Calendar, 
+  FileText, 
+  LogOut, 
+  Sparkles, 
+  AlertCircle,
+  ChevronRight
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { showSuccess } from '@/utils/toast';
+import ProfileSettingsDialog from './ProfileSettingsDialog';
+import { Therapist } from '@/lib/models';
+
+interface DashboardLayoutProps {
+  children: React.ReactNode;
+  therapist: Therapist | null;
+  childCount: number;
+  trialDaysLeft: number | null;
+  onProfileUpdate: () => void;
+}
+
+const TRIAL_CHILD_LIMIT = 2;
+
+const DashboardLayout = ({ 
+  children, 
+  therapist, 
+  childCount, 
+  trialDaysLeft,
+  onProfileUpdate 
+}: DashboardLayoutProps) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    navigate('/auth');
+  };
+
+  const isLimitReached = childCount >= TRIAL_CHILD_LIMIT;
+
+  const navItems = [
+    { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard' },
+    { id: 'calendar', label: 'יומן פגישות', icon: Calendar, action: () => showSuccess("יומן פגישות יהיה זמין בקרוב") },
+    { id: 'reports', label: 'דוחות וסיכומים', icon: FileText, action: () => showSuccess("דוחות וסיכומים יהיו זמינים בקרוב") },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans" dir="rtl">
+      {/* Sidebar */}
+      <aside className="w-full md:w-64 bg-white border-l border-slate-200 p-6 flex flex-col sticky top-0 h-screen overflow-y-auto">
+        <div className="flex items-center gap-2 text-primary font-bold text-2xl mb-8 cursor-pointer" onClick={() => navigate('/dashboard')}>
+          <div className="bg-primary p-1.5 rounded-lg">
+            <PlusCircle className="w-5 h-5 text-white" />
+          </div>
+          <span>StepUp</span>
+        </div>
+
+        <nav className="space-y-2 flex-1">
+          {navItems.map((item) => (
+            <Button 
+              key={item.id}
+              variant="ghost" 
+              className={`w-full justify-start gap-3 transition-all ${
+                location.pathname === item.path 
+                ? "bg-primary/5 text-primary font-bold" 
+                : "text-slate-600 hover:text-primary hover:bg-primary/5"
+              }`}
+              onClick={item.path ? () => navigate(item.path) : item.action}
+            >
+              <item.icon className="w-5 h-5" />
+              {item.label}
+            </Button>
+          ))}
+          <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
+        </nav>
+
+        <div className="pt-10 space-y-4">
+          {trialDaysLeft !== null && trialDaysLeft > 0 && (
+            <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100">
+              <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
+                <Sparkles className="w-3 h-3" />
+                תקופת ניסיון
+              </div>
+              <p className="text-[10px] text-amber-600 mb-2">נותרו לך {trialDaysLeft} ימים לשימוש חופשי</p>
+              <Progress value={(trialDaysLeft / 14) * 100} className="h-1 bg-amber-200" />
+            </div>
+          )}
+
+          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+            <div className="flex justify-between items-center mb-2">
+              <p className="text-xs text-slate-500">ניצול מכסה (ניסיון)</p>
+              <p className="text-xs font-bold">{childCount}/{TRIAL_CHILD_LIMIT}</p>
+            </div>
+            <Progress value={(childCount / TRIAL_CHILD_LIMIT) * 100} className="h-1.5 mb-2" />
+            {isLimitReached && (
+              <p className="text-[10px] text-red-500 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3" />
+                הגעת למכסת הניסיון
+              </p>
+            )}
+          </div>
+          
+          <div className="bg-slate-100 rounded-2xl p-4 text-center">
+            <p className="text-xs text-slate-500">מנוי עתידי</p>
+            <p className="font-bold text-slate-900">70 ש״ח / חודש</p>
+          </div>
+          <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50">
+            <LogOut className="w-5 h-5" />
+            התנתקות
+          </Button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 p-4 md:p-8 overflow-y-auto">
+        {children}
+      </main>
+    </div>
+  );
+};
+
+export default DashboardLayout;

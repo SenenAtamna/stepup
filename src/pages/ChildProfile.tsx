@@ -3,23 +3,68 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Plus, Stethoscope, Banknote } from 'lucide-react';
+import { Card, CardContent } from "@/components/ui/card";
+import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Stethoscope, Banknote } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import NewSessionDialog from '@/components/NewSessionDialog';
-import { Child } from '@/lib/models';
+import DashboardLayout from '@/components/DashboardLayout';
+import { Child, Therapist } from '@/lib/models';
 
 const ChildProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [child, setChild] = useState<Child | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
+  const [therapist, setTherapist] = useState<Therapist | null>(null);
+  const [childCount, setChildCount] = useState(0);
+  const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchData = async () => {
     setLoading(true);
     
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      navigate('/auth');
+      return;
+    }
+
+    // Fetch therapist profile
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+
+    if (profile) {
+      setTherapist(new Therapist({
+        id: profile.id,
+        name: profile.full_name,
+        email: user.email,
+        id_number: profile.id_number,
+        birth_date: profile.birth_date,
+        profession: profile.profession,
+        license_number: profile.license_number,
+        institution: profile.institution
+      }));
+    }
+
+    // Fetch child count for sidebar
+    const { count } = await supabase
+      .from('children')
+      .select('*', { count: 'exact', head: true });
+    setChildCount(count || 0);
+
+    // Trial calculation
+    const trialStart = user.user_metadata.trial_start || user.created_at;
+    const startDate = new Date(trialStart);
+    const today = new Date();
+    const diffTime = Math.abs(today.getTime() - startDate.getTime());
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    setTrialDaysLeft(Math.max(0, 14 - diffDays));
+
+    // Fetch specific child data
     const { data: childData, error: childError } = await supabase
       .from('children')
       .select('*')
@@ -57,13 +102,18 @@ const ChildProfile = () => {
   if (loading || !child) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-8 font-sans" dir="rtl">
-      <div className="max-w-5xl mx-auto space-y-8">
+    <DashboardLayout 
+      therapist={therapist} 
+      childCount={childCount} 
+      trialDaysLeft={trialDaysLeft}
+      onProfileUpdate={fetchData}
+    >
+      <div className="space-y-8">
         {/* Header */}
         <div className="flex items-center justify-between">
           <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2">
             <ArrowRight className="w-4 h-4" />
-            חזרה ללוח הבקרה
+            חזרה לרשימת המטופלים
           </Button>
           <div className="flex gap-3">
             <Button variant="outline" className="gap-2" onClick={handleGenerateAI}>
@@ -173,7 +223,7 @@ const ChildProfile = () => {
           </div>
         </div>
       </div>
-    </div>
+    </DashboardLayout>
   );
 };
 
