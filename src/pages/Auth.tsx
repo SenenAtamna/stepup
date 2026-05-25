@@ -17,7 +17,7 @@ const Auth = () => {
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [showRateLimitHelp, setShowRateLimitHelp] = useState(false);
+  const [showConfigHelp, setShowConfigHelp] = useState(false);
   const [activeTab, setActiveTab] = useState("login");
   const navigate = useNavigate();
 
@@ -26,6 +26,7 @@ const Auth = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setShowConfigHelp(false);
     
     const { error } = await supabase.auth.signInWithPassword({
       email: formatToEmail(id),
@@ -34,7 +35,12 @@ const Auth = () => {
 
     if (error) {
       console.error("Login error:", error);
-      showError(error.message === "Invalid login credentials" ? "מספר זהות או סיסמה שגויים" : error.message);
+      if (error.message.includes("Email not confirmed")) {
+        setShowConfigHelp(true);
+        showError("החשבון טרם אושר. יש לכבות את 'Confirm Email' בהגדרות Supabase.");
+      } else {
+        showError(error.message === "Invalid login credentials" ? "מספר זהות או סיסמה שגויים" : error.message);
+      }
     } else {
       showSuccess("ברוך הבא!");
       navigate('/dashboard');
@@ -51,7 +57,7 @@ const Auth = () => {
     }
 
     setIsLoading(true);
-    setShowRateLimitHelp(false);
+    setShowConfigHelp(false);
 
     const { data, error } = await supabase.auth.signUp({
       email: formatToEmail(id),
@@ -67,18 +73,18 @@ const Auth = () => {
 
     if (error) {
       console.error("Signup error details:", error);
-      if (error.status === 429) {
-        setShowRateLimitHelp(true);
-        showError("שגיאת מערכת (Rate Limit). נסה שוב בעוד מספר דקות.");
-      } else {
-        showError(error.message);
+      if (error.status === 429 || error.message.includes("Email not confirmed")) {
+        setShowConfigHelp(true);
       }
+      showError(error.message);
     } else if (data.user) {
-      setIsRegistered(true);
-      showSuccess("החשבון נוצר בהצלחה!");
-      // If session exists, redirect immediately
+      // If session exists, it means auto-confirm is ON
       if (data.session) {
+        showSuccess("ברוך הבא!");
         navigate('/dashboard');
+      } else {
+        setIsRegistered(true);
+        showSuccess("החשבון נוצר בהצלחה!");
       }
     }
     setIsLoading(false);
@@ -96,6 +102,11 @@ const Auth = () => {
           <div className="space-y-2">
             <h2 className="text-2xl font-bold text-slate-900">תודה על ההרשמה!</h2>
             <p className="text-slate-500">החשבון שלך נוצר בהצלחה במערכת StepUp.</p>
+            {showConfigHelp && (
+              <p className="text-amber-600 text-sm font-bold mt-4 bg-amber-50 p-3 rounded-lg border border-amber-100">
+                שים לב: עליך לכבות את "Confirm Email" ב-Supabase כדי שתוכל להיכנס.
+              </p>
+            )}
           </div>
           <Button 
             className="w-full h-12 text-lg" 
@@ -124,13 +135,13 @@ const Auth = () => {
           <p className="text-slate-500">ניהול טיפולים פשוט וחכם</p>
         </div>
 
-        {showRateLimitHelp && (
-          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl text-sm text-amber-800">
+        {showConfigHelp && (
+          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl text-sm text-amber-800 animate-in fade-in slide-in-from-top-2">
             <div className="flex items-center gap-2 font-bold mb-1">
               <AlertCircle className="w-4 h-4" />
-              שימו לב:
+              פעולה נדרשת ב-Supabase:
             </div>
-            <p>יש לוודא ש-<b>Confirm email</b> כבוי ב-Supabase Dashboard תחת Authentication {"->"} Providers {"->"} Email.</p>
+            <p>יש לכבות את <b>Confirm email</b> תחת Authentication {"->"} Providers {"->"} Email כדי לאפשר כניסה ללא אישור אימייל.</p>
           </div>
         )}
 
