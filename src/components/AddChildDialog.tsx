@@ -5,8 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { UserPlus, Banknote, AlertCircle } from 'lucide-react';
+import { UserPlus, AlertCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
@@ -20,10 +19,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
-    age: '',
-    diagnosis: '',
-    background: '',
-    expenses: '0'
+    age: ''
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -45,9 +41,6 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         { 
           name: formData.name, 
           age: parseInt(formData.age), 
-          diagnosis: formData.diagnosis,
-          background: formData.background,
-          expenses: parseFloat(formData.expenses),
           therapist_id: user.id 
         }
       ]);
@@ -57,7 +50,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
     } else {
       showSuccess("המטופל נוסף בהצלחה");
       setOpen(false);
-      setFormData({ name: '', age: '', diagnosis: '', background: '', expenses: '0' });
+      setFormData({ name: '', age: '' });
       onSuccess();
     }
     setLoading(false);
@@ -92,16 +85,18 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 pt-4">
-          <div className="grid grid-cols-2 gap-4">
+        <form onSubmit={handleSubmit} className="space-y-6 pt-4">
+          <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="name">שם מלא</Label>
               <Input 
                 id="name" 
+                placeholder="הזן שם מלא"
                 value={formData.name}
                 onChange={(e) => setFormData({...formData, name: e.target.value})}
                 required 
                 disabled={disabled}
+                className="h-11"
               />
             </div>
             <div className="space-y-2">
@@ -109,52 +104,17 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
               <Input 
                 id="age" 
                 type="number" 
+                placeholder="הזן גיל"
                 value={formData.age}
                 onChange={(e) => setFormData({...formData, age: e.target.value})}
                 required 
                 disabled={disabled}
+                className="h-11"
               />
             </div>
           </div>
           
-          <div className="space-y-2">
-            <Label htmlFor="diagnosis">אבחנה</Label>
-            <Input 
-              id="diagnosis" 
-              placeholder="לדוגמה: ASD, ADHD..."
-              value={formData.diagnosis}
-              onChange={(e) => setFormData({...formData, diagnosis: e.target.value})}
-              disabled={disabled}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="expenses">הוצאות נלוות (ש"ח)</Label>
-            <div className="relative">
-              <Banknote className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-              <Input 
-                id="expenses" 
-                type="number"
-                className="pr-10"
-                value={formData.expenses}
-                onChange={(e) => setFormData({...formData, expenses: e.target.value})}
-                disabled={disabled}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="background">רקע רפואי / סיבת הפנייה</Label>
-            <Textarea 
-              id="background" 
-              placeholder="פרט בקצרה על המטופל..."
-              value={formData.background}
-              onChange={(e) => setFormData({...formData, background: e.target.value})}
-              className="min-h-[80px]"
-              disabled={disabled}
-            />
-          </div>
-          <Button type="submit" className="w-full h-11" disabled={loading || disabled}>
+          <Button type="submit" className="w-full h-12 text-lg" disabled={loading || disabled}>
             {loading ? "שומר..." : "שמור מטופל"}
           </Button>
         </form>
