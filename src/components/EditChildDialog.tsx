@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { 
   UserCog, 
@@ -172,11 +171,11 @@ ${formData.goals}
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
-        <div className="p-6 space-y-6">
+      <DialogContent className="sm:max-w-[700px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+        <div className="p-4 md:p-6 space-y-6">
           <DialogHeader>
-            <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
-              <UserCog className="text-primary" />
+            <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
+              <UserCog className="text-primary w-5 h-5 md:w-6 md:h-6" />
               פרופיל מטופל מורחב להפקת תל"א
             </DialogTitle>
             <p className="text-slate-500 text-right text-sm">
@@ -362,12 +361,12 @@ ${formData.goals}
               </div>
             </div>
 
-            <div className="flex gap-3 pt-4 sticky bottom-0 bg-white pb-2">
-              <Button type="submit" className="flex-1 h-12 text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>
+            <div className="flex flex-col sm:flex-row gap-3 pt-4 sticky bottom-0 bg-white pb-2">
+              <Button type="submit" className="flex-1 h-12 text-lg shadow-lg shadow-primary/20 rounded-2xl order-1 sm:order-2" disabled={loading}>
                 <Save className="w-5 h-5 ml-2" />
                 {loading ? "שומר..." : "שמור פרופיל והכן לתל\"א"}
               </Button>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12 rounded-2xl">
+              <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12 rounded-2xl order-2 sm:order-1">
                 ביטול
               </Button>
             </div>
