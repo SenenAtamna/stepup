@@ -4,7 +4,19 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Stethoscope, Plus } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { 
+  ArrowRight, 
+  Calendar, 
+  ClipboardList, 
+  BrainCircuit, 
+  FileText, 
+  Stethoscope, 
+  Plus,
+  Lock,
+  AlertTriangle,
+  CheckCircle2
+} from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import NewSessionDialog from '@/components/NewSessionDialog';
@@ -100,6 +112,13 @@ const ChildProfile = () => {
     showSuccess("מנתח נתונים... דוח חכם יופק תוך מספר שניות");
   };
 
+  // בדיקה האם הפרופיל מלא מספיק עבור ה-AI
+  const isProfileComplete = child && 
+    child.diagnosis && 
+    child.background && 
+    child.background.includes('חוזקות') && 
+    child.background.includes('מטרות');
+
   if (loading || !child) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
 
   return (
@@ -117,16 +136,41 @@ const ChildProfile = () => {
             חזרה לרשימת המטופלים
           </Button>
           <div className="flex gap-3 w-full sm:w-auto">
-            <Button variant="outline" className="gap-2 flex-1 sm:flex-none" onClick={handleGenerateReport}>
-              <BrainCircuit className="w-4 h-4" />
+            <Button 
+              variant={isProfileComplete ? "default" : "secondary"} 
+              className="gap-2 flex-1 sm:flex-none" 
+              onClick={handleGenerateReport}
+              disabled={!isProfileComplete}
+            >
+              {isProfileComplete ? <BrainCircuit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
               הפקת תל"א
             </Button>
           </div>
         </div>
 
+        {!isProfileComplete && (
+          <Alert variant="destructive" className="bg-amber-50 border-amber-200 text-amber-900 rounded-2xl">
+            <AlertTriangle className="h-5 w-5 text-amber-600" />
+            <AlertTitle className="font-bold">פרופיל חסר לניתוח AI</AlertTitle>
+            <AlertDescription className="text-sm">
+              כדי לתעד מפגשים ולהפיק תוכנית טיפול (תל"א), עליך להשלים את פרטי המטופל (אבחנה, חוזקות, קשיים ומטרות) בלחיצה על "עריכת פרופיל מלא".
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {isProfileComplete && (
+          <Alert className="bg-green-50 border-green-200 text-green-900 rounded-2xl">
+            <CheckCircle2 className="h-5 w-5 text-green-600" />
+            <AlertTitle className="font-bold">הפרופיל מוכן!</AlertTitle>
+            <AlertDescription className="text-sm">
+              כל המידע הדרוש ל-AI הוזן. כעת ניתן לתעד מפגשים ולהפיק דוחות חכמים.
+            </AlertDescription>
+          </Alert>
+        )}
+
         {/* Patient Info Card */}
         <Card className="border-none shadow-sm overflow-hidden">
-          <div className="h-2 bg-primary" />
+          <div className={`h-2 ${isProfileComplete ? 'bg-green-500' : 'bg-amber-500'}`} />
           <CardContent className="p-6 md:p-8">
             <div className="flex flex-col md:flex-row gap-6 md:gap-8 items-start">
               <div className="w-20 h-20 md:w-24 md:h-24 bg-slate-100 rounded-3xl flex items-center justify-center text-2xl md:text-3xl font-bold text-primary shrink-0">
@@ -155,7 +199,7 @@ const ChildProfile = () => {
                   </div>
                   <div className="space-y-1">
                     <span className="font-bold text-slate-900 block text-sm md:text-base">רקע ומידע נוסף:</span>
-                    <p className="text-slate-600 text-xs md:text-sm">{child.background || "לא הוזן"}</p>
+                    <p className="text-slate-600 text-xs md:text-sm line-clamp-3">{child.background || "לא הוזן"}</p>
                   </div>
                 </div>
               </div>
@@ -176,8 +220,8 @@ const ChildProfile = () => {
                 childName={child.name} 
                 onSuccess={fetchData}
                 trigger={
-                  <Button size="sm" className="gap-2">
-                    <Plus className="w-4 h-4" />
+                  <Button size="sm" className="gap-2" disabled={!isProfileComplete}>
+                    {isProfileComplete ? <Plus className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                     מפגש חדש
                   </Button>
                 }
@@ -202,7 +246,9 @@ const ChildProfile = () => {
             ) : (
               <Card className="border-2 border-dashed border-slate-200 bg-transparent">
                 <CardContent className="p-12 text-center text-slate-400">
-                  טרם תועדו מפגשים. לחץ על "מפגש חדש" כדי להתחיל.
+                  {isProfileComplete 
+                    ? 'טרם תועדו מפגשים. לחץ על "מפגש חדש" כדי להתחיל.' 
+                    : 'השלם את פרופיל המטופל כדי להתחיל לתעד מפגשים.'}
                 </CardContent>
               </Card>
             )}
@@ -215,10 +261,17 @@ const ChildProfile = () => {
             </h2>
             <Card className="border-none shadow-sm">
               <CardContent className="p-6 space-y-4">
-                <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100">
-                  <p className="text-sm font-bold text-blue-900 mb-1">תוכנית לימודים אישית (תל"א)</p>
-                  <p className="text-xs text-blue-700">הפקה אוטומטית על סמך התיעודים</p>
-                  <Button variant="link" className="p-0 h-auto text-blue-600 text-xs mt-2" onClick={() => showSuccess("הדוח בבנייה")}>צפייה בדוח</Button>
+                <div className={`p-4 rounded-2xl border ${isProfileComplete ? 'bg-blue-50 border-blue-100' : 'bg-slate-50 border-slate-100 opacity-60'}`}>
+                  <p className={`text-sm font-bold mb-1 ${isProfileComplete ? 'text-blue-900' : 'text-slate-500'}`}>תוכנית לימודים אישית (תל"א)</p>
+                  <p className={`text-xs ${isProfileComplete ? 'text-blue-700' : 'text-slate-400'}`}>הפקה אוטומטית על סמך התיעודים</p>
+                  <Button 
+                    variant="link" 
+                    className="p-0 h-auto text-blue-600 text-xs mt-2" 
+                    onClick={() => showSuccess("הדוח בבנייה")}
+                    disabled={!isProfileComplete}
+                  >
+                    צפייה בדוח
+                  </Button>
                 </div>
               </CardContent>
             </Card>
