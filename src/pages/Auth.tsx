@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, User, CreditCard, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { HeartPulse, Lock, User, CreditCard, AlertCircle, CheckCircle2, Sparkles } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
@@ -78,7 +78,6 @@ const Auth = () => {
       }
       showError(error.message);
     } else if (data.user) {
-      // If session exists, it means auto-confirm is ON
       if (data.session) {
         showSuccess("ברוך הבא!");
         navigate('/dashboard');
@@ -86,6 +85,49 @@ const Auth = () => {
         setIsRegistered(true);
         showSuccess("החשבון נוצר בהצלחה!");
       }
+    }
+    setIsLoading(false);
+  };
+
+  const handleDemoLogin = async () => {
+    setIsLoading(true);
+    const demoId = "123456789";
+    const demoPass = "demo123456";
+    const demoEmail = formatToEmail(demoId);
+
+    // Try to sign in
+    const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+      email: demoEmail,
+      password: demoPass,
+    });
+
+    if (signInError) {
+      // If sign in fails, try to register the demo user
+      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+        email: demoEmail,
+        password: demoPass,
+        options: {
+          data: {
+            full_name: "משתמש דמו",
+            id_number: demoId,
+            trial_start: new Date().toISOString(),
+          },
+        },
+      });
+      
+      if (signUpError) {
+        showError("שגיאה בכניסת דמו: " + signUpError.message);
+      } else {
+        showSuccess("נוצר חשבון דמו חדש!");
+        if (signUpData.session) navigate('/dashboard');
+        else {
+          setIsRegistered(true);
+          setShowConfigHelp(true);
+        }
+      }
+    } else {
+      showSuccess("נכנסת כמשתמש דמו");
+      navigate('/dashboard');
     }
     setIsLoading(false);
   };
@@ -154,7 +196,7 @@ const Auth = () => {
               </TabsList>
             </CardHeader>
             
-            <CardContent>
+            <CardContent className="space-y-4">
               <TabsContent value="login">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
@@ -242,6 +284,25 @@ const Auth = () => {
                   </Button>
                 </form>
               </TabsContent>
+
+              <div className="relative py-4">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-slate-200"></span>
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-white px-2 text-slate-500">או</span>
+                </div>
+              </div>
+
+              <Button 
+                variant="outline" 
+                className="w-full h-11 border-primary/20 text-primary hover:bg-primary/5 gap-2" 
+                onClick={handleDemoLogin}
+                disabled={isLoading}
+              >
+                <Sparkles className="w-4 h-4" />
+                כניסת דמו מהירה
+              </Button>
             </CardContent>
           </Tabs>
         </Card>
