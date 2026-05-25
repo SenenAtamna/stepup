@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Settings, User, CreditCard, Save, Calendar, Briefcase, GraduationCap, ShieldCheck } from 'lucide-react';
+import { Settings, User, CreditCard, Save, Calendar, Briefcase, GraduationCap, ShieldCheck, Lock } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import { Therapist } from '@/lib/models';
@@ -58,8 +58,8 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
       .from('profiles')
       .upsert({ 
         id: therapist?.id,
-        full_name: formData.name,
-        id_number: formData.idNumber,
+        full_name: formData.name, // Keep existing
+        id_number: formData.idNumber, // Keep existing
         birth_date: formData.birthDate || null,
         profession: formData.profession,
         license_number: formData.licenseNumber,
@@ -96,29 +96,33 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
         <form onSubmit={handleSubmit} className="space-y-5 pt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="profile-name">שם מלא</Label>
+              <Label htmlFor="profile-name" className="flex items-center gap-1">
+                שם מלא
+                <Lock className="w-3 h-3 text-slate-400" />
+              </Label>
               <div className="relative">
                 <User className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input 
                   id="profile-name" 
                   value={formData.name}
-                  onChange={(e) => setFormData({...formData, name: e.target.value})}
-                  className="pr-10"
-                  required 
+                  className="pr-10 bg-slate-50 text-slate-500 cursor-not-allowed"
+                  disabled
                 />
               </div>
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="profile-id">מספר זהות</Label>
+              <Label htmlFor="profile-id" className="flex items-center gap-1">
+                מספר זהות
+                <Lock className="w-3 h-3 text-slate-400" />
+              </Label>
               <div className="relative">
                 <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input 
                   id="profile-id" 
                   value={formData.idNumber}
-                  onChange={(e) => setFormData({...formData, idNumber: e.target.value})}
-                  className="pr-10"
-                  required 
+                  className="pr-10 bg-slate-50 text-slate-500 cursor-not-allowed"
+                  disabled
                 />
               </div>
             </div>
