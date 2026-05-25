@@ -126,9 +126,9 @@ const DashboardLayout = ({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans" dir="rtl">
+    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans overflow-x-hidden" dir="rtl">
       {/* Mobile Header */}
-      <header className="md:hidden bg-white border-b border-slate-200 p-4 flex items-center justify-between sticky top-0 z-40">
+      <header className="md:hidden bg-white border-b border-slate-200 p-4 flex items-center justify-between sticky top-0 z-40 w-full">
         <div className="flex items-center gap-2 text-primary font-bold text-xl" onClick={() => navigate('/dashboard')}>
           <div className="bg-primary p-1 rounded-lg">
             <PlusCircle className="w-4 h-4 text-white" />
@@ -148,12 +148,12 @@ const DashboardLayout = ({
       </header>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex w-64 bg-white border-l border-slate-200 sticky top-0 h-screen overflow-y-auto">
+      <aside className="hidden md:flex w-64 bg-white border-l border-slate-200 sticky top-0 h-screen overflow-y-auto shrink-0">
         <SidebarContent />
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-4 md:p-8 overflow-y-auto">
+      <main className="flex-1 p-4 md:p-8 overflow-y-auto min-w-0">
         {children}
       </main>
     </div>
