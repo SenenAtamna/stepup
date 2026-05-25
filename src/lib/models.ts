@@ -7,14 +7,20 @@ export class Therapist {
   name: string;
   email: string;
   idNumber: string;
-  phone?: string;
+  birthDate?: string;
+  profession?: string;
+  licenseNumber?: string;
+  institution?: string;
 
   constructor(data: any) {
     this.id = data.id;
     this.name = data.name || "";
     this.email = data.email || "";
     this.idNumber = data.id_number || "";
-    this.phone = data.phone;
+    this.birthDate = data.birth_date;
+    this.profession = data.profession;
+    this.licenseNumber = data.license_number;
+    this.institution = data.institution;
   }
 
   getFirstName(): string {

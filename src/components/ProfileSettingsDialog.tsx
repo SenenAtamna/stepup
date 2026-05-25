@@ -5,7 +5,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Settings, User, CreditCard, Save } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Settings, User, CreditCard, Save, Calendar, Briefcase, GraduationCap, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import { Therapist } from '@/lib/models';
@@ -15,19 +16,36 @@ interface ProfileSettingsDialogProps {
   onSuccess: () => void;
 }
 
+const professions = [
+  "מרפא/ה בעיסוק",
+  "פיזיותרפיסט/ית",
+  "קלינאי/ת תקשורת",
+  "מנתח/ת התנהגות",
+  "פסיכולוג/ית",
+  "אחר"
+];
+
 const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
-    idNumber: ''
+    idNumber: '',
+    birthDate: '',
+    profession: '',
+    licenseNumber: '',
+    institution: ''
   });
 
   useEffect(() => {
     if (therapist) {
       setFormData({
-        name: therapist.name,
-        idNumber: therapist.idNumber
+        name: therapist.name || '',
+        idNumber: therapist.idNumber || '',
+        birthDate: therapist.birthDate || '',
+        profession: therapist.profession || '',
+        licenseNumber: therapist.licenseNumber || '',
+        institution: therapist.institution || ''
       });
     }
   }, [therapist, open]);
@@ -42,6 +60,10 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
         id: therapist?.id,
         full_name: formData.name,
         id_number: formData.idNumber,
+        birth_date: formData.birthDate || null,
+        profession: formData.profession,
+        license_number: formData.licenseNumber,
+        institution: formData.institution,
         updated_at: new Date().toISOString()
       });
 
@@ -63,7 +85,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
           הגדרות פרופיל
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]" dir="rtl">
+      <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto" dir="rtl">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
             <Settings className="text-primary" />
@@ -71,8 +93,8 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
           </DialogTitle>
         </DialogHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-6 pt-4">
-          <div className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-5 pt-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="profile-name">שם מלא</Label>
               <div className="relative">
@@ -88,7 +110,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="profile-id">מספר זהות / רישיון</Label>
+              <Label htmlFor="profile-id">מספר זהות</Label>
               <div className="relative">
                 <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input 
@@ -100,9 +122,71 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                 />
               </div>
             </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-birth">תאריך לידה</Label>
+              <div className="relative">
+                <Calendar className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                <Input 
+                  id="profile-birth" 
+                  type="date"
+                  value={formData.birthDate}
+                  onChange={(e) => setFormData({...formData, birthDate: e.target.value})}
+                  className="pr-10"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>מקצוע</Label>
+              <Select 
+                value={formData.profession} 
+                onValueChange={(val) => setFormData({...formData, profession: val})}
+              >
+                <SelectTrigger className="w-full">
+                  <div className="flex items-center gap-2">
+                    <Briefcase className="h-4 w-4 text-slate-400" />
+                    <SelectValue placeholder="בחר מקצוע" />
+                  </div>
+                </SelectTrigger>
+                <SelectContent>
+                  {professions.map((p) => (
+                    <SelectItem key={p} value={p}>{p}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-license">מספר רישיון</Label>
+              <div className="relative">
+                <ShieldCheck className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                <Input 
+                  id="profile-license" 
+                  value={formData.licenseNumber}
+                  onChange={(e) => setFormData({...formData, licenseNumber: e.target.value})}
+                  className="pr-10"
+                  placeholder="מספר רישיון משרד הבריאות"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profile-institution">מוסד לימודים / בית ספר</Label>
+              <div className="relative">
+                <GraduationCap className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                <Input 
+                  id="profile-institution" 
+                  value={formData.institution}
+                  onChange={(e) => setFormData({...formData, institution: e.target.value})}
+                  className="pr-10"
+                  placeholder="שם המוסד"
+                />
+              </div>
+            </div>
           </div>
 
-          <div className="flex gap-3 pt-2">
+          <div className="flex gap-3 pt-4">
             <Button type="submit" className="flex-1 h-11 gap-2" disabled={loading}>
               <Save className="w-4 h-4" />
               {loading ? "שומר..." : "שמור שינויים"}

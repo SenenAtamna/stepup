@@ -26,11 +26,15 @@ const Dashboard = () => {
   const [copied, setCopied] = useState(false);
   const navigate = useNavigate();
 
-  const sqlSetup = `-- 1. יצירת טבלת פרופילים למטפלים
+  const sqlSetup = `-- 1. יצירת טבלת פרופילים למטפלים עם שדות מורחבים
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name TEXT,
   id_number TEXT,
+  birth_date DATE,
+  profession TEXT,
+  license_number TEXT,
+  institution TEXT,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   PRIMARY KEY (id)
 );
@@ -119,7 +123,11 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
         id: profile.id,
         name: profile.full_name,
         email: user.email,
-        id_number: profile.id_number
+        id_number: profile.id_number,
+        birth_date: profile.birth_date,
+        profession: profile.profession,
+        license_number: profile.license_number,
+        institution: profile.institution
       }));
     }
 
