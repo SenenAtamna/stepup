@@ -5,8 +5,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Plus, ClipboardList, Sparkles, Smile, Target, Zap, TrendingUp } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Plus, ClipboardList, Smile, Target, Zap, TrendingUp } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
@@ -84,7 +84,6 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
     
     setLoading(true);
 
-    // בניית מחרוזת התיעוד מהבחירות וההערות
     let formattedObservations = metrics
       .map(m => `**${m.label}:** ${selections[m.id] || 'לא צוין'}`)
       .join('\n');
@@ -125,7 +124,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+      <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-6 space-y-6">
           <DialogHeader>
             <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
@@ -133,34 +132,33 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
               תיעוד מפגש: {childName}
             </DialogTitle>
             <p className="text-slate-500 text-right text-sm">
-              בחר את המדדים המתאימים והוסף הערות קצרות בסוף.
+              בחר את המדדים המתאימים מהתפריט והוסף הערות בסוף.
             </p>
           </DialogHeader>
           
-          <form onSubmit={handleSubmit} className="space-y-8">
-            <div className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {metrics.map((m) => (
-                <div key={m.id} className="space-y-3">
-                  <Label className="flex items-center gap-2 text-slate-700 font-bold">
+                <div key={m.id} className="space-y-2">
+                  <Label className="flex items-center gap-2 text-slate-700 font-bold text-sm">
                     <m.icon className="w-4 h-4 text-primary" />
                     {m.label}
                   </Label>
-                  <ToggleGroup 
-                    type="single" 
-                    className="justify-start flex-wrap gap-2"
-                    value={selections[m.id]}
+                  <Select 
+                    value={selections[m.id]} 
                     onValueChange={(val) => handleSelect(m.id, val)}
                   >
-                    {m.options.map((opt) => (
-                      <ToggleGroupItem 
-                        key={opt.value} 
-                        value={opt.value}
-                        className="px-4 py-2 rounded-xl border-slate-200 data-[state=on]:bg-primary data-[state=on]:text-white transition-all"
-                      >
-                        {opt.label}
-                      </ToggleGroupItem>
-                    ))}
-                  </ToggleGroup>
+                    <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-slate-50">
+                      <SelectValue placeholder="בחר..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {m.options.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               ))}
             </div>
@@ -172,7 +170,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
                 placeholder="תאר בקצרה מה היה במפגש, דגשים מיוחדים או תוכנית להמשך..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="min-h-[120px] text-right bg-slate-50 border-slate-200 focus:bg-white transition-colors rounded-2xl"
+                className="min-h-[150px] text-right bg-slate-50 border-slate-200 focus:bg-white transition-colors rounded-2xl"
               />
             </div>
             
