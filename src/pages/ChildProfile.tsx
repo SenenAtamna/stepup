@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { 
   ArrowRight, 
@@ -17,7 +17,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileUp,
-  Download
+  Lightbulb,
+  Sparkles,
+  Target
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -45,7 +47,6 @@ const ChildProfile = () => {
       return;
     }
 
-    // Fetch therapist profile
     const { data: profile } = await supabase
       .from('profiles')
       .select('*')
@@ -65,13 +66,11 @@ const ChildProfile = () => {
       }));
     }
 
-    // Fetch child count for sidebar
     const { count } = await supabase
       .from('children')
       .select('*', { count: 'exact', head: true });
     setChildCount(count || 0);
 
-    // Trial calculation
     const trialStart = user.user_metadata.trial_start || user.created_at;
     const startDate = new Date(trialStart);
     const today = new Date();
@@ -79,7 +78,6 @@ const ChildProfile = () => {
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     setTrialDaysLeft(Math.max(0, 14 - diffDays));
 
-    // Fetch specific child data
     const { data: childData, error: childError } = await supabase
       .from('children')
       .select('*')
@@ -114,12 +112,10 @@ const ChildProfile = () => {
     showSuccess("מנתח נתונים... דוח חכם יופק תוך מספר שניות");
   };
 
-  // בדיקה האם הפרופיל מלא מספיק עבור הניתוח
   const isProfileComplete = child && 
     child.diagnosis && 
     child.background && 
-    child.background.includes('חוזקות') && 
-    child.background.includes('מטרות');
+    child.background.includes('ניתוח תחומי תפקוד');
 
   if (loading || !child) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
 
@@ -155,17 +151,7 @@ const ChildProfile = () => {
             <AlertTriangle className="h-5 w-5 text-amber-600" />
             <AlertTitle className="font-bold">פרופיל חסר לניתוח</AlertTitle>
             <AlertDescription className="text-sm">
-              כדי לתעד מפגשים ולהפיק תוכנית טיפול (תל"א), עליך להשלים את פרטי המטופל (אבחנה, חוזקות, קשיים ומטרות) בלחיצה על "עריכת פרופיל מלא".
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {isProfileComplete && (
-          <Alert className="bg-green-50 border-green-200 text-green-900 rounded-2xl">
-            <CheckCircle2 className="h-5 w-5 text-green-600" />
-            <AlertTitle className="font-bold">הפרופיל מוכן!</AlertTitle>
-            <AlertDescription className="text-sm">
-              כל המידע הדרוש לניתוח הוזן. כעת ניתן לתעד מפגשים ולהפיק דוחות חכמים.
+              כדי לקבל המלצות למפגשים ולהפיק תוכנית טיפול (תל"א), עליך להשלים את פרטי המטופל בלחיצה על "עריכת פרופיל מלא".
             </AlertDescription>
           </Alert>
         )}
@@ -208,6 +194,53 @@ const ChildProfile = () => {
             </div>
           </CardContent>
         </Card>
+
+        {/* Recommendations Section (Only if profile is complete) */}
+        {isProfileComplete && (
+          <section className="space-y-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="text-primary w-5 h-5" />
+              <h2 className="text-xl font-bold">המלצות ורעיונות למפגשים</h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <Card className="border-none shadow-sm bg-blue-50/50 border-blue-100">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-blue-700">
+                    <Lightbulb className="w-4 h-4" />
+                    פעילות ויסות מוצעת
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-slate-600">בהתבסס על הפרופיל החושי, מומלץ להתחיל את המפגש עם פעילות "עבודה עמוקה" (כמו דחיפת קיר או זחילה במנהרה) לשיפור המודעות הגופנית.</p>
+                </CardContent>
+              </Card>
+              
+              <Card className="border-none shadow-sm bg-purple-50/50 border-purple-100">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-purple-700">
+                    <Target className="w-4 h-4" />
+                    דגש למפגש הקרוב
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-slate-600">עבודה על תפקודי ניהול: שימוש בלוח ויזואלי לתיאור שלבי המשימה ועידוד הילד לבדוק בעצמו אם סיים כל שלב.</p>
+                </CardContent>
+              </Card>
+
+              <Card className="border-none shadow-sm bg-green-50/50 border-green-100">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-green-700">
+                    <CheckCircle2 className="w-4 h-4" />
+                    טיפ להכללה בבית
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-slate-600">המלצה להורים: שילוב הילד בהכנת ארוחת הערב (ערבוב, מריחה) לחיזוק מוטוריקה עדינה ותחושת מסוגלות.</p>
+                </CardContent>
+              </Card>
+            </div>
+          </section>
+        )}
 
         {/* Sessions and Reports Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
