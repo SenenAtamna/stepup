@@ -15,7 +15,9 @@ import {
   Plus,
   Lock,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  FileUp,
+  Download
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -272,6 +274,16 @@ const ChildProfile = () => {
                   >
                     צפייה בדוח
                   </Button>
+                </div>
+
+                <div className="pt-4 border-t">
+                  <h3 className="text-sm font-bold mb-3 flex items-center gap-2">
+                    <FileUp className="w-4 h-4 text-slate-400" />
+                    מסמכים שהועלו
+                  </h3>
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-400 text-center py-4">טרם הועלו מסמכים</p>
+                  </div>
                 </div>
               </CardContent>
             </Card>
