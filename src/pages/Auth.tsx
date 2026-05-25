@@ -7,19 +7,20 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HeartPulse, Lock, User, CreditCard, AlertCircle } from 'lucide-react';
+import { HeartPulse, Lock, User, CreditCard, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(false);
+  const [isRegistered, setIsRegistered] = useState(false);
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [showRateLimitHelp, setShowRateLimitHelp] = useState(false);
+  const [activeTab, setActiveTab] = useState("login");
   const navigate = useNavigate();
 
-  // Changed from .internal to .com because Supabase validates the TLD
   const formatToEmail = (idVal: string) => `${idVal.trim()}@stepup.com`;
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -69,19 +70,46 @@ const Auth = () => {
       if (error.status === 429) {
         setShowRateLimitHelp(true);
         showError("שגיאת מערכת (Rate Limit). נסה שוב בעוד מספר דקות.");
-      } else if (error.message.includes("invalid")) {
-        showError("פורמט מספר זהות לא תקין");
       } else {
         showError(error.message);
       }
-    } else if (data.user && data.session) {
-      showSuccess("החשבון נוצר וחוברת בהצלחה!");
-      navigate('/dashboard');
     } else if (data.user) {
-      showSuccess("החשבון נוצר! כעת ניתן להיכנס.");
+      setIsRegistered(true);
+      showSuccess("החשבון נוצר בהצלחה!");
+      // If session exists, redirect immediately
+      if (data.session) {
+        navigate('/dashboard');
+      }
     }
     setIsLoading(false);
   };
+
+  if (isRegistered) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans" dir="rtl">
+        <Card className="w-full max-w-md border-none shadow-xl p-8 text-center space-y-6">
+          <div className="flex justify-center">
+            <div className="bg-green-100 p-4 rounded-full">
+              <CheckCircle2 className="w-12 h-12 text-green-600" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-2xl font-bold text-slate-900">תודה על ההרשמה!</h2>
+            <p className="text-slate-500">החשבון שלך נוצר בהצלחה במערכת StepUp.</p>
+          </div>
+          <Button 
+            className="w-full h-12 text-lg" 
+            onClick={() => {
+              setIsRegistered(false);
+              setActiveTab("login");
+            }}
+          >
+            עבור למסך כניסה
+          </Button>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans" dir="rtl">
@@ -107,7 +135,7 @@ const Auth = () => {
         )}
 
         <Card className="border-none shadow-xl">
-          <Tabs defaultValue="login" className="w-full">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <CardHeader className="pb-0">
               <TabsList className="grid w-full grid-cols-2 mb-4">
                 <TabsTrigger value="login">כניסה</TabsTrigger>
