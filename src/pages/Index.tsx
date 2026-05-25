@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
-import { HeartPulse, ClipboardCheck, BrainCircuit, FileText, LogIn } from "lucide-react";
+import { HeartPulse, ClipboardCheck, BrainCircuit, FileText } from "lucide-react";
 
 const Index = () => {
   const navigate = useNavigate();
@@ -74,7 +74,7 @@ const Index = () => {
               <BrainCircuit className="text-purple-600 w-6 h-6" />
             </div>
             <h3 className="text-xl font-bold">ניתוח מתקדם</h3>
-            <p className="text-slate-600">סוכן שמנתח את התקדמות הילד ומפיק תוכנית לימודים אישית (תל״א).</p>
+            <p className="text-slate-600">מערכת חכמה שמנתחת את התקדמות הילד ומפיקה תוכנית לימודים אישית (תל״א).</p>
           </div>
 
           <div className="p-8 rounded-3xl bg-slate-50 space-y-4 border border-slate-100 hover:shadow-md transition-shadow">

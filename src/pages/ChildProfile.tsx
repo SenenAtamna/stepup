@@ -4,10 +4,11 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Stethoscope, Banknote } from 'lucide-react';
+import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Stethoscope } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import NewSessionDialog from '@/components/NewSessionDialog';
+import EditChildDialog from '@/components/EditChildDialog';
 import DashboardLayout from '@/components/DashboardLayout';
 import { Child, Therapist } from '@/lib/models';
 
@@ -95,8 +96,8 @@ const ChildProfile = () => {
     fetchData();
   }, [id, navigate]);
 
-  const handleGenerateAI = () => {
-    showSuccess("מנתח נתונים... דוח AI יופק תוך מספר שניות");
+  const handleGenerateReport = () => {
+    showSuccess("מנתח נתונים... דוח חכם יופק תוך מספר שניות");
   };
 
   if (loading || !child) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
@@ -116,9 +117,9 @@ const ChildProfile = () => {
             חזרה לרשימת המטופלים
           </Button>
           <div className="flex gap-3">
-            <Button variant="outline" className="gap-2" onClick={handleGenerateAI}>
+            <Button variant="outline" className="gap-2" onClick={handleGenerateReport}>
               <BrainCircuit className="w-4 h-4" />
-              הפקת תל"א (AI)
+              הפקת תל"א
             </Button>
             <NewSessionDialog 
               childId={child.id} 
@@ -139,7 +140,7 @@ const ChildProfile = () => {
               <div className="flex-1 space-y-2">
                 <div className="flex justify-between items-start">
                   <h1 className="text-3xl font-bold text-slate-900">{child.name}</h1>
-                  <Button variant="outline" size="sm" onClick={() => showSuccess("עריכת פרטי מטופל תהיה זמינה בקרוב")}>עריכה</Button>
+                  <EditChildDialog child={child} onSuccess={fetchData} />
                 </div>
                 <div className="flex gap-4 text-slate-500">
                   <span className="bg-slate-100 px-3 py-1 rounded-full text-sm">{child.getAgeDisplay()}</span>
@@ -149,7 +150,7 @@ const ChildProfile = () => {
                   </span>
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
                   <div className="space-y-1">
                     <span className="font-bold text-slate-900 flex items-center gap-2">
                       <Stethoscope className="w-4 h-4 text-primary" />
@@ -158,15 +159,8 @@ const ChildProfile = () => {
                     <p className="text-slate-600">{child.diagnosis || "לא הוזנה"}</p>
                   </div>
                   <div className="space-y-1">
-                    <span className="font-bold text-slate-900 flex items-center gap-2">
-                      <Banknote className="w-4 h-4 text-green-600" />
-                      הוצאות נלוות:
-                    </span>
-                    <p className="text-slate-600">{child.expenses} ₪</p>
-                  </div>
-                  <div className="space-y-1">
-                    <span className="font-bold text-slate-900 block">רקע:</span>
-                    <p className="text-slate-600 text-sm line-clamp-2">{child.background || "לא הוזן"}</p>
+                    <span className="font-bold text-slate-900 block">רקע ומידע נוסף:</span>
+                    <p className="text-slate-600 text-sm">{child.background || "לא הוזן"}</p>
                   </div>
                 </div>
               </div>
@@ -215,7 +209,7 @@ const ChildProfile = () => {
               <CardContent className="p-6 space-y-4">
                 <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100">
                   <p className="text-sm font-bold text-blue-900 mb-1">תוכנית לימודים אישית (תל"א)</p>
-                  <p className="text-xs text-blue-700">נוצר אוטומטית על ידי AI</p>
+                  <p className="text-xs text-blue-700">הפקה אוטומטית על סמך התיעודים</p>
                   <Button variant="link" className="p-0 h-auto text-blue-600 text-xs mt-2" onClick={() => showSuccess("הדוח בבנייה")}>צפייה בדוח</Button>
                 </div>
               </CardContent>
