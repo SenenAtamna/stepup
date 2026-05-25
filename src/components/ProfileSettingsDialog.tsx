@@ -58,8 +58,8 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
       .from('profiles')
       .upsert({ 
         id: therapist?.id,
-        full_name: formData.name, // Keep existing
-        id_number: formData.idNumber, // Keep existing
+        full_name: formData.name,
+        id_number: formData.idNumber,
         birth_date: formData.birthDate || null,
         profession: formData.profession,
         license_number: formData.licenseNumber,
@@ -80,23 +80,23 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5">
+        <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5 h-11">
           <Settings className="w-5 h-5" />
           הגדרות פרופיל
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto" dir="rtl">
+      <DialogContent className="sm:max-w-[550px] w-[95vw] max-h-[90vh] overflow-y-auto p-4 md:p-6" dir="rtl">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
-            <Settings className="text-primary" />
+          <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
+            <Settings className="text-primary w-5 h-5 md:w-6 md:h-6" />
             הגדרות פרופיל מטפל
           </DialogTitle>
         </DialogHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-5 pt-4">
+        <form onSubmit={handleSubmit} className="space-y-4 md:space-y-5 pt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="profile-name" className="flex items-center gap-1">
+              <Label htmlFor="profile-name" className="flex items-center gap-1 text-sm">
                 שם מלא
                 <Lock className="w-3 h-3 text-slate-400" />
               </Label>
@@ -105,14 +105,14 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                 <Input 
                   id="profile-name" 
                   value={formData.name}
-                  className="pr-10 bg-slate-50 text-slate-500 cursor-not-allowed"
+                  className="pr-10 bg-slate-50 text-slate-500 cursor-not-allowed h-11"
                   disabled
                 />
               </div>
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="profile-id" className="flex items-center gap-1">
+              <Label htmlFor="profile-id" className="flex items-center gap-1 text-sm">
                 מספר זהות
                 <Lock className="w-3 h-3 text-slate-400" />
               </Label>
@@ -121,14 +121,14 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                 <Input 
                   id="profile-id" 
                   value={formData.idNumber}
-                  className="pr-10 bg-slate-50 text-slate-500 cursor-not-allowed"
+                  className="pr-10 bg-slate-50 text-slate-500 cursor-not-allowed h-11"
                   disabled
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-birth">תאריך לידה</Label>
+              <Label htmlFor="profile-birth" className="text-sm">תאריך לידה</Label>
               <div className="relative">
                 <Calendar className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input 
@@ -136,18 +136,18 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                   type="date"
                   value={formData.birthDate}
                   onChange={(e) => setFormData({...formData, birthDate: e.target.value})}
-                  className="pr-10"
+                  className="pr-10 h-11"
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label>מקצוע</Label>
+              <Label className="text-sm">מקצוע</Label>
               <Select 
                 value={formData.profession} 
                 onValueChange={(val) => setFormData({...formData, profession: val})}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full h-11">
                   <div className="flex items-center gap-2">
                     <Briefcase className="h-4 w-4 text-slate-400" />
                     <SelectValue placeholder="בחר מקצוע" />
@@ -162,40 +162,40 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-license">מספר רישיון</Label>
+              <Label htmlFor="profile-license" className="text-sm">מספר רישיון</Label>
               <div className="relative">
                 <ShieldCheck className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input 
                   id="profile-license" 
                   value={formData.licenseNumber}
                   onChange={(e) => setFormData({...formData, licenseNumber: e.target.value})}
-                  className="pr-10"
+                  className="pr-10 h-11"
                   placeholder="מספר רישיון משרד הבריאות"
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-institution">מוסד לימודים / בית ספר</Label>
+              <Label htmlFor="profile-institution" className="text-sm">מוסד לימודים / בית ספר</Label>
               <div className="relative">
                 <GraduationCap className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input 
                   id="profile-institution" 
                   value={formData.institution}
                   onChange={(e) => setFormData({...formData, institution: e.target.value})}
-                  className="pr-10"
+                  className="pr-10 h-11"
                   placeholder="שם המוסד"
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex gap-3 pt-4">
-            <Button type="submit" className="flex-1 h-11 gap-2" disabled={loading}>
+          <div className="flex flex-col sm:flex-row gap-3 pt-4">
+            <Button type="submit" className="flex-1 h-12 gap-2 order-1 sm:order-2" disabled={loading}>
               <Save className="w-4 h-4" />
               {loading ? "שומר..." : "שמור שינויים"}
             </Button>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-11">
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} className="flex-1 h-12 order-2 sm:order-1">
               ביטול
             </Button>
           </div>
