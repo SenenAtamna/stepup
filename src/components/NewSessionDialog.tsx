@@ -51,7 +51,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
     
     setLoading(true);
 
-    // בניית מחרוזת אחת מסודרת מהתשובות (זה מה שיישלח ל-AI בעתיד)
+    // בניית מחרוזת אחת מסודרת מהתשובות
     const formattedObservations = questions
       .map(q => `**${q.label}**\n${answers[q.id] || 'לא צוין'}`)
       .join('\n\n');
@@ -95,7 +95,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
           </DialogTitle>
           <p className="text-slate-500 text-right text-sm flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-amber-500" />
-            התשובות שלך ישמשו את ה-AI להפקת דוחות חכמים
+            התשובות שלך ישמשו להפקת דוחות וסיכומים חכמים
           </p>
         </DialogHeader>
         
