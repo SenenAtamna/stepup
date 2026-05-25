@@ -26,7 +26,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
 
   const sqlSetup = `-- 1. יצירת טבלת פרופילים למטפלים
-CREATE TABLE public.profiles (
+CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name TEXT,
   id_number TEXT,
@@ -35,10 +35,26 @@ CREATE TABLE public.profiles (
 );
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "profiles_manage_policy" ON public.profiles;
 CREATE POLICY "profiles_manage_policy" ON public.profiles FOR ALL TO authenticated USING (auth.uid() = id);
 
--- 2. יצירת טבלת מטופלים (ילדים)
-CREATE TABLE public.children (
+-- 2. פונקציה וטריגר ליצירת פרופיל אוטומטי בהרשמה
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+BEGIN
+  INSERT INTO public.profiles (id, full_name, id_number)
+  VALUES (new.id, new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'id_number');
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- 3. יצירת טבלת מטופלים (ילדים)
+CREATE TABLE IF NOT EXISTS public.children (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
@@ -50,10 +66,11 @@ CREATE TABLE public.children (
 );
 
 ALTER TABLE public.children ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "children_manage_policy" ON public.children;
 CREATE POLICY "children_manage_policy" ON public.children FOR ALL TO authenticated USING (auth.uid() = therapist_id);
 
--- 3. יצירת טבלת מפגשים
-CREATE TABLE public.sessions (
+-- 4. יצירת טבלת מפגשים
+CREATE TABLE IF NOT EXISTS public.sessions (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
   observations TEXT,
@@ -62,6 +79,7 @@ CREATE TABLE public.sessions (
 );
 
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "sessions_manage_policy" ON public.sessions;
 CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticated USING (
   EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND children.therapist_id = auth.uid())
 );`;
@@ -102,7 +120,8 @@ CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticat
       .order('created_at', { ascending: false });
 
     if (error) {
-      if (error.code === 'PGRST116' || error.message.includes('not found') || (error as any).status === 404) {
+      // Check if table doesn't exist
+      if (error.code === 'PGRST116' || error.message.includes('not found') || error.code === '42P01') {
         setError404(true);
       } else {
         showError("שגיאה בטעינת נתונים");
