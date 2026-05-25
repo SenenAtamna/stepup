@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Stethoscope } from 'lucide-react';
+import { ArrowRight, Calendar, ClipboardList, BrainCircuit, FileText, Stethoscope, Plus } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import NewSessionDialog from '@/components/NewSessionDialog';
@@ -111,40 +111,35 @@ const ChildProfile = () => {
     >
       <div className="space-y-8">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2">
             <ArrowRight className="w-4 h-4" />
             חזרה לרשימת המטופלים
           </Button>
-          <div className="flex gap-3">
-            <Button variant="outline" className="gap-2" onClick={handleGenerateReport}>
+          <div className="flex gap-3 w-full sm:w-auto">
+            <Button variant="outline" className="gap-2 flex-1 sm:flex-none" onClick={handleGenerateReport}>
               <BrainCircuit className="w-4 h-4" />
               הפקת תל"א
             </Button>
-            <NewSessionDialog 
-              childId={child.id} 
-              childName={child.name} 
-              onSuccess={fetchData} 
-            />
           </div>
         </div>
 
         {/* Patient Info Card */}
         <Card className="border-none shadow-sm overflow-hidden">
           <div className="h-2 bg-primary" />
-          <CardContent className="p-8">
-            <div className="flex flex-col md:flex-row gap-8 items-start">
-              <div className="w-24 h-24 bg-slate-100 rounded-3xl flex items-center justify-center text-3xl font-bold text-primary">
+          <CardContent className="p-6 md:p-8">
+            <div className="flex flex-col md:flex-row gap-6 md:gap-8 items-start">
+              <div className="w-20 h-20 md:w-24 md:h-24 bg-slate-100 rounded-3xl flex items-center justify-center text-2xl md:text-3xl font-bold text-primary shrink-0">
                 {child.getInitial()}
               </div>
-              <div className="flex-1 space-y-2">
-                <div className="flex justify-between items-start">
-                  <h1 className="text-3xl font-bold text-slate-900">{child.name}</h1>
+              <div className="flex-1 space-y-2 w-full">
+                <div className="flex justify-between items-start gap-2">
+                  <h1 className="text-2xl md:text-3xl font-bold text-slate-900 break-words">{child.name}</h1>
                   <EditChildDialog child={child} onSuccess={fetchData} />
                 </div>
-                <div className="flex gap-4 text-slate-500">
-                  <span className="bg-slate-100 px-3 py-1 rounded-full text-sm">{child.getAgeDisplay()}</span>
-                  <span className="flex items-center gap-1 text-sm">
+                <div className="flex flex-wrap gap-3 text-slate-500">
+                  <span className="bg-slate-100 px-3 py-1 rounded-full text-xs md:text-sm">{child.getAgeDisplay()}</span>
+                  <span className="flex items-center gap-1 text-xs md:text-sm">
                     <Calendar className="w-4 h-4" />
                     נוסף ב-{child.getFormattedDate()}
                   </span>
@@ -152,15 +147,15 @@ const ChildProfile = () => {
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
                   <div className="space-y-1">
-                    <span className="font-bold text-slate-900 flex items-center gap-2">
+                    <span className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base">
                       <Stethoscope className="w-4 h-4 text-primary" />
                       אבחנה:
                     </span>
-                    <p className="text-slate-600">{child.diagnosis || "לא הוזנה"}</p>
+                    <p className="text-slate-600 text-sm md:text-base">{child.diagnosis || "לא הוזנה"}</p>
                   </div>
                   <div className="space-y-1">
-                    <span className="font-bold text-slate-900 block">רקע ומידע נוסף:</span>
-                    <p className="text-slate-600 text-sm">{child.background || "לא הוזן"}</p>
+                    <span className="font-bold text-slate-900 block text-sm md:text-base">רקע ומידע נוסף:</span>
+                    <p className="text-slate-600 text-xs md:text-sm">{child.background || "לא הוזן"}</p>
                   </div>
                 </div>
               </div>
@@ -169,12 +164,25 @@ const ChildProfile = () => {
         </Card>
 
         {/* Sessions and Reports Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="md:col-span-2 space-y-6">
-            <h2 className="text-xl font-bold flex items-center gap-2">
-              <ClipboardList className="text-primary" />
-              תיעוד מפגשים ({sessions.length})
-            </h2>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-bold flex items-center gap-2">
+                <ClipboardList className="text-primary" />
+                תיעוד מפגשים ({sessions.length})
+              </h2>
+              <NewSessionDialog 
+                childId={child.id} 
+                childName={child.name} 
+                onSuccess={fetchData}
+                trigger={
+                  <Button size="sm" className="gap-2">
+                    <Plus className="w-4 h-4" />
+                    מפגש חדש
+                  </Button>
+                }
+              />
+            </div>
 
             {sessions.length > 0 ? (
               <div className="space-y-4">
@@ -194,7 +202,7 @@ const ChildProfile = () => {
             ) : (
               <Card className="border-2 border-dashed border-slate-200 bg-transparent">
                 <CardContent className="p-12 text-center text-slate-400">
-                  טרם תועדו מפגשים.
+                  טרם תועדו מפגשים. לחץ על "מפגש חדש" כדי להתחיל.
                 </CardContent>
               </Card>
             )}
