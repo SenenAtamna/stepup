@@ -56,7 +56,7 @@ const DashboardLayout = ({
   ];
 
   const SidebarContent = () => (
-    <div className="flex flex-col h-full py-6 px-4 md:px-6">
+    <div className="flex flex-col h-full py-6 px-4 md:px-6 overflow-x-hidden">
       <div className="flex items-center gap-2 text-primary font-bold text-2xl mb-8 cursor-pointer" onClick={() => { navigate('/dashboard'); setIsMobileMenuOpen(false); }}>
         <div className="bg-primary p-1.5 rounded-lg">
           <PlusCircle className="w-5 h-5 text-white" />
@@ -126,9 +126,9 @@ const DashboardLayout = ({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans overflow-x-hidden" dir="rtl">
+    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans overflow-x-hidden max-w-full" dir="rtl">
       {/* Mobile Header */}
-      <header className="md:hidden bg-white border-b border-slate-200 p-4 flex items-center justify-between sticky top-0 z-40 w-full">
+      <header className="md:hidden bg-white border-b border-slate-200 p-4 flex items-center justify-between sticky top-0 z-40 w-full max-w-full">
         <div className="flex items-center gap-2 text-primary font-bold text-xl" onClick={() => navigate('/dashboard')}>
           <div className="bg-primary p-1 rounded-lg">
             <PlusCircle className="w-4 h-4 text-white" />
@@ -141,7 +141,7 @@ const DashboardLayout = ({
               <Menu className="w-6 h-6" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="right" className="p-0 w-72">
+          <SheetContent side="right" className="p-0 w-72 max-w-[80vw]">
             <SidebarContent />
           </SheetContent>
         </Sheet>
@@ -153,8 +153,10 @@ const DashboardLayout = ({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-4 md:p-8 overflow-y-auto min-w-0">
-        {children}
+      <main className="flex-1 p-4 md:p-8 overflow-y-auto min-w-0 max-w-full">
+        <div className="max-w-full overflow-x-hidden">
+          {children}
+        </div>
       </main>
     </div>
   );

@@ -46,15 +46,20 @@
 }
 
 @layer base {
+  html, body {
+    @apply overflow-x-hidden max-w-full;
+    width: 100%;
+    position: relative;
+  }
+
   * {
-    @apply border-border;
+    @apply border-border box-border;
   }
 
   body {
-    @apply bg-background text-foreground text-right overflow-x-hidden;
+    @apply bg-background text-foreground text-right;
     font-family: 'Cairo', sans-serif;
     direction: rtl;
-    width: 100%;
   }
 
   input, textarea, select {
