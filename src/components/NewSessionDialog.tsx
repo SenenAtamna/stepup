@@ -5,7 +5,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, ClipboardList, Sparkles } from 'lucide-react';
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Plus, ClipboardList, Sparkles, Smile, Target, Zap, TrendingUp } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
@@ -16,45 +17,81 @@ interface NewSessionDialogProps {
   trigger?: React.ReactNode;
 }
 
-const questions = [
-  { id: 'goal', label: 'מה הייתה מטרת המפגש?', placeholder: 'לדוגמה: שיפור מוטוריקה עדינה, ויסות חושי...' },
-  { id: 'activities', label: 'אילו פעילויות בוצעו?', placeholder: 'פרט את התרגילים או המשחקים שנעשו...' },
-  { id: 'cooperation', label: 'איך היה שיתוף הפעולה של הילד?', placeholder: 'רמת ריכוז, מוטיבציה, תגובה למשימות...' },
-  { id: 'challenges', label: 'אילו קשיים או הצלחות מיוחדות עלו?', placeholder: 'מה עבד טוב ומה פחות?' },
-  { id: 'summary', label: 'דגשים למפגש הבא', placeholder: 'מה כדאי לחזק או לשנות בפעם הבאה?' }
+const metrics = [
+  { 
+    id: 'cooperation', 
+    label: 'שיתוף פעולה', 
+    icon: Smile,
+    options: [
+      { label: 'מצוין', value: 'מצוין' },
+      { label: 'טוב', value: 'טוב' },
+      { label: 'חלקי', value: 'חלקי' },
+      { label: 'נמוך', value: 'נמוך' }
+    ]
+  },
+  { 
+    id: 'focus', 
+    label: 'מיקוד וריכוז', 
+    icon: Target,
+    options: [
+      { label: 'גבוה', value: 'גבוה' },
+      { label: 'בינוני', value: 'בינוני' },
+      { label: 'נמוך', value: 'נמוך' },
+      { label: 'מוסח', value: 'מוסח' }
+    ]
+  },
+  { 
+    id: 'energy', 
+    label: 'רמת אנרגיה', 
+    icon: Zap,
+    options: [
+      { label: 'חיונית', value: 'חיונית' },
+      { label: 'רגועה', value: 'רגועה' },
+      { label: 'חסרת שקט', value: 'חסרת שקט' },
+      { label: 'עייפות', value: 'עייפות' }
+    ]
+  },
+  { 
+    id: 'progress', 
+    label: 'התקדמות במפגש', 
+    icon: TrendingUp,
+    options: [
+      { label: 'משמעותית', value: 'משמעותית' },
+      { label: 'מתונה', value: 'מתונה' },
+      { label: 'מינימלית', value: 'מינימלית' },
+      { label: 'ללא שינוי', value: 'ללא שינוי' }
+    ]
+  }
 ];
 
 const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSessionDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [answers, setAnswers] = useState<Record<string, string>>({
-    goal: '',
-    activities: '',
-    cooperation: '',
-    challenges: '',
-    summary: ''
-  });
+  const [selections, setSelections] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState('');
 
-  const handleAnswerChange = (id: string, value: string) => {
-    setAnswers(prev => ({ ...prev, [id]: value }));
+  const handleSelect = (id: string, value: string) => {
+    setSelections(prev => ({ ...prev, [id]: value }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // בדיקה שלפחות שאלה אחת נענתה
-    const hasContent = Object.values(answers).some(val => val.trim().length > 0);
-    if (!hasContent) {
-      showError("אנא מלא לפחות חלק מהשדות");
+    if (Object.keys(selections).length === 0 && !notes.trim()) {
+      showError("אנא בחר לפחות מדד אחד או הוסף הערות");
       return;
     }
     
     setLoading(true);
 
-    // בניית מחרוזת אחת מסודרת מהתשובות
-    const formattedObservations = questions
-      .map(q => `**${q.label}**\n${answers[q.id] || 'לא צוין'}`)
-      .join('\n\n');
+    // בניית מחרוזת התיעוד מהבחירות וההערות
+    let formattedObservations = metrics
+      .map(m => `**${m.label}:** ${selections[m.id] || 'לא צוין'}`)
+      .join('\n');
+    
+    if (notes.trim()) {
+      formattedObservations += `\n\n**מהלך המפגש והערות נוספות:**\n${notes}`;
+    }
 
     const { error } = await supabase
       .from('sessions')
@@ -71,7 +108,8 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
     } else {
       showSuccess("המפגש תועד בהצלחה");
       setOpen(false);
-      setAnswers({ goal: '', activities: '', cooperation: '', challenges: '', summary: '' });
+      setSelections({});
+      setNotes('');
       onSuccess();
     }
     setLoading(false);
@@ -87,41 +125,67 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto" dir="rtl">
-        <DialogHeader>
-          <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
-            <ClipboardList className="text-primary" />
-            תיעוד מפגש: {childName}
-          </DialogTitle>
-          <p className="text-slate-500 text-right text-sm flex items-center gap-1">
-            <Sparkles className="w-3 h-3 text-amber-500" />
-            התשובות שלך ישמשו להפקת דוחות וסיכומים חכמים
-          </p>
-        </DialogHeader>
-        
-        <form onSubmit={handleSubmit} className="space-y-6 pt-4">
-          {questions.map((q) => (
-            <div key={q.id} className="space-y-2">
-              <Label htmlFor={q.id} className="font-bold text-slate-700">{q.label}</Label>
+      <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+        <div className="p-6 space-y-6">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
+              <ClipboardList className="text-primary" />
+              תיעוד מפגש: {childName}
+            </DialogTitle>
+            <p className="text-slate-500 text-right text-sm">
+              בחר את המדדים המתאימים והוסף הערות קצרות בסוף.
+            </p>
+          </DialogHeader>
+          
+          <form onSubmit={handleSubmit} className="space-y-8">
+            <div className="space-y-6">
+              {metrics.map((m) => (
+                <div key={m.id} className="space-y-3">
+                  <Label className="flex items-center gap-2 text-slate-700 font-bold">
+                    <m.icon className="w-4 h-4 text-primary" />
+                    {m.label}
+                  </Label>
+                  <ToggleGroup 
+                    type="single" 
+                    className="justify-start flex-wrap gap-2"
+                    value={selections[m.id]}
+                    onValueChange={(val) => handleSelect(m.id, val)}
+                  >
+                    {m.options.map((opt) => (
+                      <ToggleGroupItem 
+                        key={opt.value} 
+                        value={opt.value}
+                        className="px-4 py-2 rounded-xl border-slate-200 data-[state=on]:bg-primary data-[state=on]:text-white transition-all"
+                      >
+                        {opt.label}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              <Label htmlFor="notes" className="font-bold text-slate-700">מהלך המפגש והערות נוספות</Label>
               <Textarea 
-                id={q.id} 
-                placeholder={q.placeholder}
-                value={answers[q.id]}
-                onChange={(e) => handleAnswerChange(q.id, e.target.value)}
-                className="min-h-[80px] text-right bg-slate-50 border-slate-200 focus:bg-white transition-colors"
+                id="notes" 
+                placeholder="תאר בקצרה מה היה במפגש, דגשים מיוחדים או תוכנית להמשך..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="min-h-[120px] text-right bg-slate-50 border-slate-200 focus:bg-white transition-colors rounded-2xl"
               />
             </div>
-          ))}
-          
-          <div className="flex gap-3 pt-4 sticky bottom-0 bg-white pb-2">
-            <Button type="submit" className="flex-1 h-12 text-lg shadow-lg shadow-primary/20" disabled={loading}>
-              {loading ? "שומר..." : "שמור תיעוד מפגש"}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12">
-              ביטול
-            </Button>
-          </div>
-        </form>
+            
+            <div className="flex gap-3 pt-4 sticky bottom-0 bg-white pb-2">
+              <Button type="submit" className="flex-1 h-12 text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>
+                {loading ? "שומר..." : "שמור תיעוד מפגש"}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12 rounded-2xl">
+                ביטול
+              </Button>
+            </div>
+          </form>
+        </div>
       </DialogContent>
     </Dialog>
   );
