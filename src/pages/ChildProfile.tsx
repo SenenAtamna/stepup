@@ -51,22 +51,14 @@ const ChildProfile = () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { navigate('/auth'); return; }
 
-    // Fetch therapist profile
     const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single();
     if (profile) {
       setTherapist(new Therapist({
-        id: profile.id, 
-        name: profile.full_name, 
-        email: user.email, 
-        id_number: profile.id_number,
-        birth_date: profile.birth_date, 
-        profession: profile.profession, 
-        license_number: profile.license_number, 
-        institution: profile.institution
+        id: profile.id, name: profile.full_name, email: user.email, id_number: profile.id_number,
+        birth_date: profile.birth_date, profession: profile.profession, license_number: profile.license_number, institution: profile.institution
       }));
     }
 
-    // Calculate trial days
     const trialStart = user.user_metadata.trial_start || user.created_at;
     const startDate = new Date(trialStart);
     const today = new Date();
@@ -74,16 +66,13 @@ const ChildProfile = () => {
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     setTrialDaysLeft(Math.max(0, 14 - diffDays));
 
-    // Fetch child count for sidebar
     const { count } = await supabase.from('children').select('*', { count: 'exact', head: true });
     setChildCount(count || 0);
 
-    // Fetch specific child data
     const { data: childData, error: childError } = await supabase.from('children').select('*').eq('id', id).single();
     if (childError) { showError("שגיאה בטעינת נתוני מטופל"); navigate('/dashboard'); return; }
     setChild(new Child(childData));
 
-    // Fetch sessions
     const { data: sessionsData } = await supabase.from('sessions').select('*').eq('child_id', id).order('date', { ascending: false });
     setSessions(sessionsData || []);
     setLoading(false);
@@ -152,9 +141,9 @@ const ChildProfile = () => {
         {!isProfileComplete && (
           <Alert variant="destructive" className="bg-amber-50 border-amber-200 text-amber-900 rounded-2xl">
             <AlertTriangle className="h-5 w-5 text-amber-600" />
-            <AlertTitle className="font-bold">פרופיל חסר לניתוח AI</AlertTitle>
+            <AlertTitle className="font-bold">פרופיל חסר לניתוח מערכת</AlertTitle>
             <AlertDescription className="text-sm">
-              כדי שה-AI יוכל לבנות תוכנית טיפול הוגנת ומקצועית, עליך להשלים את ניתוח תחומי התפקוד בעריכת הפרופיל.
+              כדי שהמערכת תוכל לבנות תוכנית טיפול הוגנת ומקצועית, עליך להשלים את ניתוח תחומי התפקוד בעריכת הפרופיל.
             </AlertDescription>
           </Alert>
         )}
@@ -212,7 +201,7 @@ const ChildProfile = () => {
                 </div>
                 <Progress value={progressPercentage} className="h-2 bg-white/20" />
               </div>
-              <p className="text-[10px] opacity-80">ה-AI מנתח את המפגשים השבועיים כדי לעדכן את התקדמות המטרות באופן אוטומטי.</p>
+              <p className="text-[10px] opacity-80">המערכת מנתחת את המפגשים השבועיים כדי לעדכן את התקדמות המטרות באופן אוטומטי.</p>
             </CardContent>
           </Card>
         </div>
@@ -250,7 +239,7 @@ const ChildProfile = () => {
           <section className="space-y-4">
             <h2 className="text-xl font-bold flex items-center gap-2">
               <Sparkles className="text-primary" />
-              המלצות AI למפגש
+              המלצות למפגש
             </h2>
             <Card className="border-none shadow-sm bg-amber-50/50 border-amber-100">
               <CardContent className="p-4 space-y-3">
@@ -288,7 +277,7 @@ const ChildProfile = () => {
             </div>
           ) : (
             <div className="text-center py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-sm">
-              טרם תועדו מפגשים. התחל לתעד כדי שה-AI יוכל לעקוב אחר ההתקדמות.
+              טרם תועדו מפגשים. התחל לתעד כדי שהמערכת תוכל לעקוב אחר ההתקדמות.
             </div>
           )}
         </div>
