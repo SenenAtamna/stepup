@@ -4,9 +4,10 @@ import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet } from 'lucide-react';
+import { Plus, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
@@ -39,6 +40,11 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [worksheet, setWorksheet] = useState('');
   const [notes, setNotes] = useState('');
+  
+  // Date and Time state
+  const now = new Date();
+  const [sessionDate, setSessionDate] = useState(now.toISOString().split('T')[0]);
+  const [sessionTime, setSessionTime] = useState(now.toTimeString().slice(0, 5));
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));
@@ -56,6 +62,9 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
       formattedObservations += `\n\n**מהלך המפגש והערות נוספות:**\n${notes}`;
     }
 
+    // Combine date and time
+    const combinedDateTime = new Date(`${sessionDate}T${sessionTime}`).toISOString();
+
     const { error } = await supabase
       .from('sessions')
       .insert([
@@ -63,7 +72,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
           child_id: childId, 
           observations: formattedObservations,
           worksheet_name: worksheet,
-          date: new Date().toISOString()
+          date: combinedDateTime
         }
       ]);
 
@@ -95,6 +104,34 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
           </DialogHeader>
           
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Date and Time Selection */}
+            <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs">
+                  <Calendar className="w-3 h-3 text-primary" />
+                  תאריך המפגש
+                </Label>
+                <Input 
+                  type="date" 
+                  value={sessionDate} 
+                  onChange={(e) => setSessionDate(e.target.value)}
+                  className="h-10 bg-white border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs">
+                  <Clock className="w-3 h-3 text-primary" />
+                  שעת המפגש
+                </Label>
+                <Input 
+                  type="time" 
+                  value={sessionTime} 
+                  onChange={(e) => setSessionTime(e.target.value)}
+                  className="h-10 bg-white border-slate-200 rounded-xl"
+                />
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {metrics.map((m) => (
                 <div key={m.id} className="space-y-2">
