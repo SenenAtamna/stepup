@@ -34,6 +34,13 @@ export interface ScheduleItem {
   endTime: string;
 }
 
+export interface YearlyGoal {
+  id: string;
+  description: string;
+  status: 'not_started' | 'in_progress' | 'achieved';
+  category: string;
+}
+
 export class Child {
   id: string;
   name: string;
@@ -44,6 +51,7 @@ export class Child {
   therapistId: string;
   createdAt: Date;
   schedule: ScheduleItem[];
+  yearlyGoals: YearlyGoal[];
 
   constructor(data: any) {
     this.id = data.id;
@@ -55,6 +63,7 @@ export class Child {
     this.therapistId = data.therapist_id;
     this.createdAt = new Date(data.created_at);
     this.schedule = data.schedule || [];
+    this.yearlyGoals = data.yearly_goals || [];
   }
 
   getAgeDisplay(): string {

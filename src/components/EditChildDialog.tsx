@@ -13,20 +13,20 @@ import {
   Star, 
   Target, 
   Info, 
-  FileUp, 
   Activity, 
   Brain, 
   Users2, 
   HandMetal,
-  FileText,
   CheckCircle2,
   Calendar,
   Plus,
-  Trash2
+  Trash2,
+  LayoutList,
+  Wand2
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
-import { Child, ScheduleItem } from '@/lib/models';
+import { Child, ScheduleItem, YearlyGoal } from '@/lib/models';
 
 interface EditChildDialogProps {
   child: Child;
@@ -37,54 +37,12 @@ interface EditChildDialogProps {
 const days = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"];
 
 const functionalOptions = {
-  sensory: [
-    "מאוזן ותואם גיל",
-    "רגישות יתר (הימנעות מגירויים)",
-    "תת-רגישות (חיפוש חושי אינטנסיבי)",
-    "קושי בוויסות רגשי על רקע חושי",
-    "תגובתיות משתנה ותנודתית",
-    "קושי בתכנון תנועה (דיספרקסיה)"
-  ],
-  motorGross: [
-    "תואם גיל ומאורגן",
-    "עיכוב קל במיומנויות יציבה",
-    "קושי בשיווי משקל וקואורדינציה",
-    "סרבול מוטורי בולט",
-    "טונוס שרירים נמוך (היפוטוניה)",
-    "קושי בתכנון רצף תנועתי"
-  ],
-  motorFine: [
-    "תואם גיל ומיומן",
-    "קושי באחיזת כלי כתיבה",
-    "עיכוב גרפימוטורי (ציור/כתיבה)",
-    "קושי במניפולציה של חפצים קטנים",
-    "חולשה בשרירי כף היד",
-    "קושי בתיאום עין-יד"
-  ],
-  social: [
-    "תקשורתי ויוזם אינטראקציה",
-    "קושי בהבנת קודים חברתיים",
-    "נמנע או מופנם בסיטואציות קבוצתיות",
-    "קושי בוויסות רגשי מול קבוצת השווים",
-    "זקוק לתיווך רב במשחק משותף",
-    "קושי בפתרון קונפליקטים חברתיים"
-  ],
-  cognitive: [
-    "תואם גיל ולמידה מהירה",
-    "קשיי קשב וריכוז (מוסחות גבוהה)",
-    "קושי בתפקודים ניהוליים (ארגון/תכנון)",
-    "זקוק לחזרתיות רבה ותיווך צמוד",
-    "קושי בזיכרון עבודה",
-    "קושי בפתרון בעיות והסקת מסקנות"
-  ],
-  adl: [
-    "עצמאי לחלוטין ותואם גיל",
-    "זקוק לתזכורות מילוליות בלבד",
-    "זקוק לעזרה פיזית חלקית",
-    "קושי בהתארגנות (לבוש/אכילה)",
-    "זקוק לתיווך רב ברצף פעולות",
-    "תלותי וזקוק לעזרה מלאה"
-  ]
+  sensory: ["מאוזן ותואם גיל", "רגישות יתר", "תת-רגישות", "קושי בוויסות רגשי", "תגובתיות משתנה", "קושי בתכנון תנועה"],
+  motorGross: ["תואם גיל", "עיכוב קל", "קושי בשיווי משקל", "סרבול מוטורי", "טונוס נמוך", "קושי בתכנון רצף"],
+  motorFine: ["תואם גיל", "קושי באחיזה", "עיכוב גרפימוטורי", "קושי במניפולציה", "חולשה בשרירי כף היד", "קושי בתיאום עין-יד"],
+  social: ["תקשורתי", "קושי בקודים חברתיים", "נמנע/מופנם", "קושי בוויסות מול קבוצה", "זקוק לתיווך רב", "קושי בפתרון קונפליקטים"],
+  cognitive: ["תואם גיל", "קשיי קשב", "קושי בתפקודים ניהוליים", "זקוק לחזרתיות", "קושי בזיכרון עבודה", "קושי בפתרון בעיות"],
+  adl: ["עצמאי", "זקוק לתזכורות", "זקוק לעזרה פיזית חלקית", "קושי בהתארגנות", "זקוק לתיווך רב", "תלותי"]
 };
 
 const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) => {
@@ -102,9 +60,10 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     cognitive: '',
     adl: '',
     strengths: '',
-    goals: ''
+    adaptations: ''
   });
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
+  const [yearlyGoals, setYearlyGoals] = useState<YearlyGoal[]>([]);
 
   useEffect(() => {
     if (open) {
@@ -112,7 +71,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
         name: child.name,
         age: child.age.toString(),
         diagnosis: child.diagnosis || '',
-        background: child.background || '',
+        background: child.background.split('###')[0].trim() || '',
         sensory: '',
         motorGross: '',
         motorFine: '',
@@ -120,24 +79,23 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
         cognitive: '',
         adl: '',
         strengths: '',
-        goals: ''
+        adaptations: ''
       });
       setSchedule(child.schedule || []);
+      setYearlyGoals(child.yearlyGoals || []);
     }
   }, [open, child]);
 
-  const addScheduleItem = () => {
-    setSchedule([...schedule, { day: 'ראשון', startTime: '08:00', endTime: '09:00' }]);
+  const addGoal = () => {
+    setYearlyGoals([...yearlyGoals, { id: crypto.randomUUID(), description: '', status: 'not_started', category: 'כללי' }]);
   };
 
-  const removeScheduleItem = (index: number) => {
-    setSchedule(schedule.filter((_, i) => i !== index));
+  const updateGoal = (id: string, text: string) => {
+    setYearlyGoals(yearlyGoals.map(g => g.id === id ? { ...g, description: text } : g));
   };
 
-  const updateScheduleItem = (index: number, field: keyof ScheduleItem, value: string) => {
-    const newSchedule = [...schedule];
-    newSchedule[index] = { ...newSchedule[index], [field]: value };
-    setSchedule(newSchedule);
+  const removeGoal = (id: string) => {
+    setYearlyGoals(yearlyGoals.filter(g => g.id !== id));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -147,7 +105,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     const fullBackground = `
 ${formData.background}
 
-### ניתוח תחומי תפקוד:
+### ניתוח תחומי תפקוד (AI Context):
 - **ויסות חושי:** ${formData.sensory || 'לא נבחר'}
 - **מוטוריקה גסה:** ${formData.motorGross || 'לא נבחר'}
 - **מוטוריקה עדינה:** ${formData.motorFine || 'לא נבחר'}
@@ -158,8 +116,8 @@ ${formData.background}
 **חוזקות ומשאבים:**
 ${formData.strengths}
 
-**מטרות טיפוליות:**
-${formData.goals}
+**התאמות נדרשות:**
+${formData.adaptations}
     `.trim();
 
     const { error } = await supabase
@@ -169,14 +127,15 @@ ${formData.goals}
         age: parseInt(formData.age),
         diagnosis: formData.diagnosis,
         background: fullBackground,
-        schedule: schedule
+        schedule: schedule,
+        yearly_goals: yearlyGoals
       })
       .eq('id', child.id);
 
     if (error) {
-      showError("שגיאה בעדכון פרטי המטופל");
+      showError("שגיאה בעדכון הפרופיל");
     } else {
-      showSuccess("פרופיל המטופל עודכן בהצלחה!");
+      showSuccess("הפרופיל עודכן! המערכת מוכנה לבניית תל\"א חכמה.");
       setOpen(false);
       onSuccess();
     }
@@ -193,248 +152,125 @@ ${formData.goals}
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[700px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
-        <div className="p-4 md:p-6 space-y-6">
+      <DialogContent className="sm:max-w-[800px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+        <div className="p-4 md:p-8 space-y-8">
           <DialogHeader>
-            <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
-              <UserCog className="text-primary w-5 h-5 md:w-6 md:h-6" />
-              פרופיל מטופל מורחב
+            <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
+              <Wand2 className="text-primary" />
+              בניית פרופיל חכם להפקת תל"א
             </DialogTitle>
-            <DialogDescription className="text-slate-500 text-right text-sm">
-              עדכן את פרטי המטופל, לוח המפגשים והניתוח התפקודי.
+            <DialogDescription className="text-slate-500 text-right">
+              מילוי מדויק של השדות יאפשר ל-AI לבנות תוכנית טיפול הוגנת, מותאמת אישית ומקצועית לאורך כל השנה.
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <form onSubmit={handleSubmit} className="space-y-8">
+            {/* Basic Info */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="edit-name">שם מלא</Label>
-                <Input 
-                  id="edit-name" 
-                  value={formData.name}
-                  onChange={(e) => setFormData({...formData, name: e.target.value})}
-                  className="h-11 rounded-xl bg-slate-50"
-                  required 
-                />
+                <Label>שם מלא</Label>
+                <Input value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} required className="h-11 rounded-xl bg-slate-50" />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="edit-age">גיל</Label>
-                <Input 
-                  id="edit-age" 
-                  type="number"
-                  value={formData.age}
-                  onChange={(e) => setFormData({...formData, age: e.target.value})}
-                  className="h-11 rounded-xl bg-slate-50"
-                  required 
-                />
+                <Label>גיל</Label>
+                <Input type="number" value={formData.age} onChange={(e) => setFormData({...formData, age: e.target.value})} required className="h-11 rounded-xl bg-slate-50" />
+              </div>
+              <div className="space-y-2">
+                <Label>אבחנה פורמלית</Label>
+                <Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} className="h-11 rounded-xl bg-slate-50" />
               </div>
             </div>
 
-            {/* Schedule Section */}
-            <div className="space-y-4 border-t pt-4">
+            {/* Functional Analysis */}
+            <div className="space-y-4 border-t pt-6">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <Activity className="w-5 h-5 text-primary" />
+                ניתוח תחומי תפקוד (Baseline)
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {Object.entries(functionalOptions).map(([key, options]) => (
+                  <div key={key} className="space-y-2">
+                    <Label className="text-xs font-bold text-slate-500">
+                      {key === 'sensory' ? 'ויסות חושי' : 
+                       key === 'motorGross' ? 'מוטוריקה גסה' : 
+                       key === 'motorFine' ? 'מוטוריקה עדינה' : 
+                       key === 'social' ? 'חברתי-רגשי' : 
+                       key === 'cognitive' ? 'קוגניטיבי' : 'עצמאי (ADL)'}
+                    </Label>
+                    <Select value={(formData as any)[key]} onValueChange={(v) => setFormData({...formData, [key]: v})}>
+                      <SelectTrigger className="h-10 bg-slate-50 rounded-xl text-right flex-row-reverse">
+                        <SelectValue placeholder="בחר מצב..." />
+                      </SelectTrigger>
+                      <SelectContent dir="rtl">
+                        {options.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Yearly Goals */}
+            <div className="space-y-4 border-t pt-6">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-primary" />
-                  לוח מפגשים שבועי
+                  <LayoutList className="w-5 h-5 text-primary" />
+                  מטרות שנתיות (תל"א)
                 </h3>
-                <Button type="button" variant="ghost" size="sm" onClick={addScheduleItem} className="text-primary gap-1">
+                <Button type="button" variant="ghost" size="sm" onClick={addGoal} className="text-primary gap-1">
                   <Plus className="w-4 h-4" />
-                  הוסף מועד
+                  הוסף מטרה
                 </Button>
               </div>
-              
               <div className="space-y-3">
-                {schedule.map((item, index) => (
-                  <div key={index} className="flex flex-wrap items-end gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
-                    <div className="space-y-1 flex-1 min-w-[100px]">
-                      <Label className="text-[10px]">יום</Label>
-                      <Select value={item.day} onValueChange={(v) => updateScheduleItem(index, 'day', v)}>
-                        <SelectTrigger className="h-9 bg-white">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent dir="rtl">
-                          {days.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1 flex-1 min-w-[80px]">
-                      <Label className="text-[10px]">התחלה</Label>
-                      <Input 
-                        type="time" 
-                        value={item.startTime} 
-                        onChange={(e) => updateScheduleItem(index, 'startTime', e.target.value)}
-                        className="h-9 bg-white"
-                      />
-                    </div>
-                    <div className="space-y-1 flex-1 min-w-[80px]">
-                      <Label className="text-[10px]">סיום</Label>
-                      <Input 
-                        type="time" 
-                        value={item.endTime} 
-                        onChange={(e) => updateScheduleItem(index, 'endTime', e.target.value)}
-                        className="h-9 bg-white"
-                      />
-                    </div>
-                    <Button 
-                      type="button" 
-                      variant="ghost" 
-                      size="icon" 
-                      onClick={() => removeScheduleItem(index)}
-                      className="text-red-400 hover:text-red-600 hover:bg-red-50 h-9 w-9"
-                    >
+                {yearlyGoals.map((goal) => (
+                  <div key={goal.id} className="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                    <Input 
+                      placeholder="תאר את המטרה (למשל: שיפור אחיזת פינצטה)" 
+                      value={goal.description} 
+                      onChange={(e) => updateGoal(goal.id, e.target.value)}
+                      className="flex-1 bg-white border-none h-10"
+                    />
+                    <Button type="button" variant="ghost" size="icon" onClick={() => removeGoal(goal.id)} className="text-red-400 hover:text-red-600">
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
                 ))}
-                {schedule.length === 0 && (
-                  <p className="text-xs text-slate-400 text-center py-2">טרם הוגדר לוח מפגשים</p>
-                )}
-              </div>
-            </div>
-            
-            <div className="space-y-2 border-t pt-4">
-              <Label htmlFor="edit-diagnosis" className="flex items-center gap-2">
-                <Info className="w-4 h-4 text-blue-500" />
-                אבחנה רפואית / פורמלית
-              </Label>
-              <Input 
-                id="edit-diagnosis" 
-                placeholder="לדוגמה: ASD, ADHD, עיכוב התפתחותי..."
-                value={formData.diagnosis}
-                onChange={(e) => setFormData({...formData, diagnosis: e.target.value})}
-                className="h-11 rounded-xl bg-slate-50"
-              />
-            </div>
-
-            <div className="space-y-4 border-t pt-4">
-              <h3 className="font-bold text-slate-900">תחומי תפקוד (ניתוח תל"א)</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2 text-xs">
-                    <Activity className="w-3 h-3 text-orange-500" />
-                    ויסות חושי
-                  </Label>
-                  <Select value={formData.sensory} onValueChange={(v) => setFormData({...formData, sensory: v})}>
-                    <SelectTrigger className="h-10 bg-slate-50 rounded-xl text-right flex-row-reverse">
-                      <SelectValue placeholder="בחר מצב..." />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {functionalOptions.sensory.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2 text-xs">
-                    <HandMetal className="w-3 h-3 text-blue-500" />
-                    מוטוריקה גסה
-                  </Label>
-                  <Select value={formData.motorGross} onValueChange={(v) => setFormData({...formData, motorGross: v})}>
-                    <SelectTrigger className="h-10 bg-slate-50 rounded-xl text-right flex-row-reverse">
-                      <SelectValue placeholder="בחר מצב..." />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {functionalOptions.motorGross.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2 text-xs">
-                    <HandMetal className="w-3 h-3 text-cyan-500" />
-                    מוטוריקה עדינה
-                  </Label>
-                  <Select value={formData.motorFine} onValueChange={(v) => setFormData({...formData, motorFine: v})}>
-                    <SelectTrigger className="h-10 bg-slate-50 rounded-xl text-right flex-row-reverse">
-                      <SelectValue placeholder="בחר מצב..." />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {functionalOptions.motorFine.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2 text-xs">
-                    <Users2 className="w-3 h-3 text-green-500" />
-                    חברתי-רגשי
-                  </Label>
-                  <Select value={formData.social} onValueChange={(v) => setFormData({...formData, social: v})}>
-                    <SelectTrigger className="h-10 bg-slate-50 rounded-xl text-right flex-row-reverse">
-                      <SelectValue placeholder="בחר מצב..." />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {functionalOptions.social.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2 text-xs">
-                    <Brain className="w-3 h-3 text-purple-500" />
-                    קוגניטיבי
-                  </Label>
-                  <Select value={formData.cognitive} onValueChange={(v) => setFormData({...formData, cognitive: v})}>
-                    <SelectTrigger className="h-10 bg-slate-50 rounded-xl text-right flex-row-reverse">
-                      <SelectValue placeholder="בחר מצב..." />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {functionalOptions.cognitive.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2 text-xs">
-                    <CheckCircle2 className="w-3 h-3 text-slate-500" />
-                    עצמאות (ADL)
-                  </Label>
-                  <Select value={formData.adl} onValueChange={(v) => setFormData({...formData, adl: v})}>
-                    <SelectTrigger className="h-10 bg-slate-50 rounded-xl text-right flex-row-reverse">
-                      <SelectValue placeholder="בחר מצב..." />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {functionalOptions.adl.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
               </div>
             </div>
 
-            <div className="space-y-4 border-t pt-4">
+            {/* Strengths & Adaptations */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t pt-6">
               <div className="space-y-2">
-                <Label htmlFor="edit-strengths" className="flex items-center gap-2 font-bold text-green-700">
+                <Label className="flex items-center gap-2 font-bold text-green-700">
                   <Star className="w-4 h-4" />
-                  חוזקות ומשאבים
+                  חוזקות ומשאבים (לשימוש בטיפול)
                 </Label>
                 <Textarea 
-                  id="edit-strengths" 
-                  placeholder="מה הילד אוהב? במה הוא טוב?"
-                  value={formData.strengths}
+                  value={formData.strengths} 
                   onChange={(e) => setFormData({...formData, strengths: e.target.value})}
-                  className="min-h-[60px] rounded-xl bg-green-50/30 border-green-100 focus:bg-white"
+                  placeholder="מה מניע את הילד? מה הוא אוהב?"
+                  className="min-h-[80px] rounded-xl bg-green-50/30 border-green-100"
                 />
               </div>
-
               <div className="space-y-2">
-                <Label htmlFor="edit-goals" className="flex items-center gap-2 font-bold text-primary">
-                  <Target className="w-4 h-4" />
-                  מטרות טיפוליות
+                <Label className="flex items-center gap-2 font-bold text-blue-700">
+                  <Info className="w-4 h-4" />
+                  התאמות וסביבה טיפולית
                 </Label>
                 <Textarea 
-                  id="edit-goals" 
-                  placeholder="מהן המטרות העיקריות לתקופה הקרובה?"
-                  value={formData.goals}
-                  onChange={(e) => setFormData({...formData, goals: e.target.value})}
-                  className="min-h-[60px] rounded-xl bg-primary/5 border-primary/10 focus:bg-white"
+                  value={formData.adaptations} 
+                  onChange={(e) => setFormData({...formData, adaptations: e.target.value})}
+                  placeholder="אילו כלים או התאמות סביבתיות נדרשות?"
+                  className="min-h-[80px] rounded-xl bg-blue-50/30 border-blue-100"
                 />
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 pt-4 sticky bottom-0 bg-white pb-2">
+            <div className="flex flex-col sm:flex-row gap-3 pt-6 sticky bottom-0 bg-white pb-2">
               <Button type="submit" className="flex-1 h-12 text-lg shadow-lg shadow-primary/20 rounded-2xl order-1 sm:order-2" disabled={loading}>
                 <Save className="w-5 h-5 ml-2" />
-                {loading ? "שומר..." : "שמור שינויים"}
+                {loading ? "שומר..." : "שמור פרופיל והכן לתל\"א"}
               </Button>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12 rounded-2xl order-2 sm:order-1">
                 ביטול
