@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Calendar, Search, Database, Copy, Check } from 'lucide-react';
+import { Users, Calendar, Search, Database, Copy, Check, Clock, ArrowLeft } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
@@ -112,6 +112,20 @@ const Dashboard = () => {
     showSuccess("הקוד הועתק! הדבק אותו ב-SQL Editor ב-Supabase");
   };
 
+  const getTodaySessions = () => {
+    const daysMap: Record<number, string> = {
+      0: "ראשון", 1: "שני", 2: "שלישי", 3: "רביעי", 4: "חמישי", 5: "שישי", 6: "שבת"
+    };
+    const todayName = daysMap[new Date().getDay()];
+    
+    return children.filter(child => 
+      child.schedule?.some(s => s.day === todayName)
+    ).map(child => ({
+      child,
+      time: child.schedule.find(s => s.day === todayName)?.startTime
+    })).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+  };
+
   if (isDatabaseMissing) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
@@ -154,6 +168,7 @@ const Dashboard = () => {
     child.name.includes(searchTerm)
   );
 
+  const todaySessions = getTodaySessions();
   const isLimitReached = children.length >= TRIAL_CHILD_LIMIT;
 
   return (
@@ -167,10 +182,44 @@ const Dashboard = () => {
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
-            <p className="text-slate-500">יש לך {children.length} מטופלים פעילים.</p>
+            <p className="text-slate-500">יש לך {children.length} מטופלים פעילים במערכת.</p>
           </div>
           <AddChildDialog onSuccess={fetchChildren} disabled={isLimitReached} />
         </header>
+
+        {/* Today's Schedule Section */}
+        <section className="space-y-4">
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <Clock className="text-primary w-5 h-5" />
+            הלו"ז שלי להיום
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {todaySessions.length > 0 ? (
+              todaySessions.map(({ child, time }) => (
+                <Card key={child.id} className="border-none shadow-sm bg-white hover:shadow-md transition-all cursor-pointer group" onClick={() => navigate(`/child/${child.id}`)}>
+                  <CardContent className="p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-primary/5 rounded-xl flex items-center justify-center text-primary font-bold">
+                        {time}
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-slate-800">{child.name}</p>
+                        <p className="text-[10px] text-slate-400">{child.getAgeDisplay()}</p>
+                      </div>
+                    </div>
+                    <ArrowLeft className="w-4 h-4 text-slate-300 group-hover:text-primary transition-colors" />
+                  </CardContent>
+                </Card>
+              ))
+            ) : (
+              <Card className="col-span-full border-none shadow-sm bg-slate-50/50 border border-dashed border-slate-200">
+                <CardContent className="p-6 text-center text-slate-400 text-sm">
+                  אין מפגשים מתוזמנים להיום.
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </section>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <Card className="md:col-span-2 border-none shadow-sm">
@@ -190,7 +239,7 @@ const Dashboard = () => {
             <CardContent className="p-6 flex items-center justify-between">
               <div>
                 <p className="text-primary-foreground/80 text-sm">מפגשים השבוע</p>
-                <p className="text-3xl font-bold">0</p>
+                <p className="text-3xl font-bold">{children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0)}</p>
               </div>
               <Calendar className="w-10 h-10 opacity-20" />
             </CardContent>
