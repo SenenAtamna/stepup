@@ -20,7 +20,8 @@ import {
   LayoutList,
   FileSpreadsheet,
   FileDown,
-  FileText
+  FileText,
+  Calendar
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -159,12 +160,28 @@ const ChildProfile = () => {
                     </div>
                     <EditChildDialog child={child} onSuccess={fetchData} />
                   </div>
-                  <div className="grid grid-cols-1 gap-4 pt-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                     <div className="space-y-1">
                       <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
                         <Target className="w-3 h-3" /> מטרות שנתיות
                       </span>
                       <p className="text-xs text-slate-600">{child.yearlyGoals.length} מטרות הוגדרו בתל"א</p>
+                    </div>
+                    <div className="space-y-1">
+                      <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
+                        <Calendar className="w-3 h-3" /> לוח מפגשים שבועי
+                      </span>
+                      {child.schedule && child.schedule.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {child.schedule.map((s, i) => (
+                            <span key={i} className="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">
+                              יום {s.day} {s.startTime}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-[10px] text-slate-400">לא נקבע לוח זמנים</p>
+                      )}
                     </div>
                   </div>
                 </div>

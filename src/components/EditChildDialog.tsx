@@ -17,17 +17,20 @@ import {
   Plus,
   Trash2,
   LayoutList,
-  Wand2
+  Wand2,
+  Calendar
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
-import { Child, YearlyGoal } from '@/lib/models';
+import { Child, YearlyGoal, ScheduleItem } from '@/lib/models';
 
 interface EditChildDialogProps {
   child: Child;
   onSuccess: () => void;
   trigger?: React.ReactNode;
 }
+
+const days = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"];
 
 const functionalOptions = {
   sensory: ["מאוזן ותואם גיל", "רגישות יתר", "תת-רגישות", "קושי בוויסות רגשי", "תגובתיות משתנה", "קושי בתכנון תנועה"],
@@ -56,6 +59,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     adaptations: ''
   });
   const [yearlyGoals, setYearlyGoals] = useState<YearlyGoal[]>([]);
+  const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
 
   useEffect(() => {
     if (open) {
@@ -74,6 +78,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
         adaptations: ''
       });
       setYearlyGoals(child.yearlyGoals || []);
+      setSchedule(child.schedule || []);
     }
   }, [open, child]);
 
@@ -87,6 +92,20 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
 
   const removeGoal = (id: string) => {
     setYearlyGoals(yearlyGoals.filter(g => g.id !== id));
+  };
+
+  const addScheduleItem = () => {
+    setSchedule([...schedule, { day: 'ראשון', startTime: '08:00', endTime: '08:45' }]);
+  };
+
+  const updateScheduleItem = (index: number, field: keyof ScheduleItem, value: string) => {
+    const newSchedule = [...schedule];
+    newSchedule[index] = { ...newSchedule[index], [field]: value };
+    setSchedule(newSchedule);
+  };
+
+  const removeScheduleItem = (index: number) => {
+    setSchedule(schedule.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -118,14 +137,15 @@ ${formData.adaptations}
         age: parseInt(formData.age),
         diagnosis: formData.diagnosis,
         background: fullBackground,
-        yearly_goals: yearlyGoals
+        yearly_goals: yearlyGoals,
+        schedule: schedule
       })
       .eq('id', child.id);
 
     if (error) {
       showError("שגיאה בעדכון הפרופיל");
     } else {
-      showSuccess("הפרופיל עודכן! המערכת מוכנה לבניית תל\"א חכמה.");
+      showSuccess("הפרופיל עודכן בהצלחה!");
       setOpen(false);
       onSuccess();
     }
@@ -168,6 +188,42 @@ ${formData.adaptations}
               <div className="space-y-2">
                 <Label>אבחנה פורמלית</Label>
                 <Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} className="h-11 rounded-xl bg-slate-50" />
+              </div>
+            </div>
+
+            {/* Schedule Section */}
+            <div className="space-y-4 border-t pt-6">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-primary" />
+                  לוח מפגשים שבועי קבוע
+                </h3>
+                <Button type="button" variant="ghost" size="sm" onClick={addScheduleItem} className="text-primary gap-1">
+                  <Plus className="w-4 h-4" />
+                  הוסף מועד
+                </Button>
+              </div>
+              <div className="space-y-3">
+                {schedule.map((item, idx) => (
+                  <div key={idx} className="flex flex-wrap items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                    <Select value={item.day} onValueChange={(v) => updateScheduleItem(idx, 'day', v)}>
+                      <SelectTrigger className="w-32 h-10 bg-white border-none text-right flex-row-reverse">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent dir="rtl">
+                        {days.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <div className="flex items-center gap-2">
+                      <Input type="time" value={item.startTime} onChange={(e) => updateScheduleItem(idx, 'startTime', e.target.value)} className="w-32 h-10 bg-white border-none" />
+                      <span className="text-slate-400">-</span>
+                      <Input type="time" value={item.endTime} onChange={(e) => updateScheduleItem(idx, 'endTime', e.target.value)} className="w-32 h-10 bg-white border-none" />
+                    </div>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => removeScheduleItem(idx)} className="text-red-400 hover:text-red-600 mr-auto">
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ))}
               </div>
             </div>
 
