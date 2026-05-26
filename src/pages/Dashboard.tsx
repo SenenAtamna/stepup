@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS public.children (
   background TEXT,
   expenses DECIMAL DEFAULT 0,
   schedule JSONB DEFAULT '[]',
+  yearly_goals JSONB DEFAULT '[]',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -73,11 +74,12 @@ ALTER TABLE public.children ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "children_manage_policy" ON public.children;
 CREATE POLICY "children_manage_policy" ON public.children FOR ALL TO authenticated USING (auth.uid() = therapist_id);
 
--- 4. יצירת טבלת מפגשים
+-- 4. יצירת טבלת מפגשים עם עמודת דף עבודה
 CREATE TABLE IF NOT EXISTS public.sessions (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
   observations TEXT,
+  worksheet_name TEXT,
   date TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );

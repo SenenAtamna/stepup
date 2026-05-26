@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, ClipboardList, Smile, Target, Zap, TrendingUp } from 'lucide-react';
+import { Plus, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
@@ -18,56 +18,26 @@ interface NewSessionDialogProps {
 }
 
 const metrics = [
-  { 
-    id: 'cooperation', 
-    label: 'שיתוף פעולה', 
-    icon: Smile,
-    options: [
-      { label: 'מצוין', value: 'מצוין' },
-      { label: 'טוב', value: 'טוב' },
-      { label: 'חלקי', value: 'חלקי' },
-      { label: 'נמוך', value: 'נמוך' }
-    ]
-  },
-  { 
-    id: 'focus', 
-    label: 'מיקוד וריכוז', 
-    icon: Target,
-    options: [
-      { label: 'גבוה', value: 'גבוה' },
-      { label: 'בינוני', value: 'בינוני' },
-      { label: 'נמוך', value: 'נמוך' },
-      { label: 'מוסח', value: 'מוסח' }
-    ]
-  },
-  { 
-    id: 'energy', 
-    label: 'רמת אנרגיה', 
-    icon: Zap,
-    options: [
-      { label: 'חיונית', value: 'חיונית' },
-      { label: 'רגועה', value: 'רגועה' },
-      { label: 'חסרת שקט', value: 'חסרת שקט' },
-      { label: 'עייפות', value: 'עייפות' }
-    ]
-  },
-  { 
-    id: 'progress', 
-    label: 'התקדמות במפגש', 
-    icon: TrendingUp,
-    options: [
-      { label: 'משמעותית', value: 'משמעותית' },
-      { label: 'מתונה', value: 'מתונה' },
-      { label: 'מינימלית', value: 'מינימלית' },
-      { label: 'ללא שינוי', value: 'ללא שינוי' }
-    ]
-  }
+  { id: 'cooperation', label: 'שיתוף פעולה', icon: Smile, options: [{ label: 'מצוין', value: 'מצוין' }, { label: 'טוב', value: 'טוב' }, { label: 'חלקי', value: 'חלקי' }, { label: 'נמוך', value: 'נמוך' }] },
+  { id: 'focus', label: 'מיקוד וריכוז', icon: Target, options: [{ label: 'גבוה', value: 'גבוה' }, { label: 'בינוני', value: 'בינוני' }, { label: 'נמוך', value: 'נמוך' }, { label: 'מוסח', value: 'מוסח' }] },
+  { id: 'energy', label: 'רמת אנרגיה', icon: Zap, options: [{ label: 'חיונית', value: 'חיונית' }, { label: 'רגועה', value: 'רגועה' }, { label: 'חסרת שקט', value: 'חסרת שקט' }, { label: 'עייפות', value: 'עייפות' }] },
+  { id: 'progress', label: 'התקדמות במפגש', icon: TrendingUp, options: [{ label: 'משמעותית', value: 'משמעותית' }, { label: 'מתונה', value: 'מתונה' }, { label: 'מינימלית', value: 'מינימלית' }, { label: 'ללא שינוי', value: 'ללא שינוי' }] }
+];
+
+const availableWorksheets = [
+  "מבוכים לשיפור דיוק",
+  "מצא את ההבדלים - קוגניציה",
+  "זיהוי תחושות גוף - ויסות",
+  "צביעה לפי מספרים",
+  "תרגילי כתיבה ראשוניים",
+  "משחק זיכרון חזותי"
 ];
 
 const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSessionDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [selections, setSelections] = useState<Record<string, string>>({});
+  const [worksheet, setWorksheet] = useState('');
   const [notes, setNotes] = useState('');
 
   const handleSelect = (id: string, value: string) => {
@@ -76,12 +46,6 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (Object.keys(selections).length === 0 && !notes.trim()) {
-      showError("אנא בחר לפחות מדד אחד או הוסף הערות");
-      return;
-    }
-    
     setLoading(true);
 
     let formattedObservations = metrics
@@ -98,6 +62,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
         { 
           child_id: childId, 
           observations: formattedObservations,
+          worksheet_name: worksheet,
           date: new Date().toISOString()
         }
       ]);
@@ -108,6 +73,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
       showSuccess("המפגש תועד בהצלחה");
       setOpen(false);
       setSelections({});
+      setWorksheet('');
       setNotes('');
       onSuccess();
     }
@@ -117,12 +83,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        {trigger || (
-          <Button className="gap-2">
-            <Plus className="w-4 h-4" />
-            מפגש חדש
-          </Button>
-        )}
+        {trigger || <Button className="gap-2"><Plus className="w-4 h-4" />מפגש חדש</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-6 space-y-6">
@@ -131,9 +92,6 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
               <ClipboardList className="text-primary" />
               תיעוד מפגש: {childName}
             </DialogTitle>
-            <DialogDescription className="text-slate-500 text-right text-sm">
-              בחר את המדדים המתאימים מהתפריט והוסף הערות בסוף לתיעוד המפגש הטיפולי.
-            </DialogDescription>
           </DialogHeader>
           
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -144,33 +102,41 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
                     <m.icon className="w-4 h-4 text-primary" />
                     {m.label}
                   </Label>
-                  <Select 
-                    value={selections[m.id]} 
-                    onValueChange={(val) => handleSelect(m.id, val)}
-                  >
+                  <Select value={selections[m.id]} onValueChange={(val) => handleSelect(m.id, val)}>
                     <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse">
                       <SelectValue placeholder="בחר..." />
                     </SelectTrigger>
                     <SelectContent dir="rtl">
-                      {m.options.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value} className="text-right">
-                          {opt.label}
-                        </SelectItem>
-                      ))}
+                      {m.options.map((opt) => <SelectItem key={opt.value} value={opt.value} className="text-right">{opt.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
               ))}
             </div>
 
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2 text-slate-700 font-bold text-sm">
+                <FileSpreadsheet className="w-4 h-4 text-primary" />
+                דף עבודה למפגש
+              </Label>
+              <Select value={worksheet} onValueChange={setWorksheet}>
+                <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse">
+                  <SelectValue placeholder="בחר דף עבודה..." />
+                </SelectTrigger>
+                <SelectContent dir="rtl">
+                  {availableWorksheets.map((ws) => <SelectItem key={ws} value={ws} className="text-right">{ws}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+
             <div className="space-y-3">
               <Label htmlFor="notes" className="font-bold text-slate-700">מהלך המפגש והערות נוספות</Label>
               <Textarea 
                 id="notes" 
-                placeholder="תאר בקצרה מה היה במפגש, דגשים מיוחדים או תוכנית להמשך..."
+                placeholder="תאר בקצרה מה היה במפגש..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="min-h-[150px] text-right bg-slate-50 border-slate-200 focus:bg-white transition-colors rounded-2xl"
+                className="min-h-[120px] text-right bg-slate-50 border-slate-200 rounded-2xl"
               />
             </div>
             
@@ -178,9 +144,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
               <Button type="submit" className="flex-1 h-12 text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>
                 {loading ? "שומר..." : "שמור תיעוד מפגש"}
               </Button>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12 rounded-2xl">
-                ביטול
-              </Button>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12 rounded-2xl">ביטול</Button>
             </div>
           </form>
         </div>
