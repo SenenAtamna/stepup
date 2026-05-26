@@ -19,17 +19,22 @@ import {
   Users2, 
   HandMetal,
   FileText,
-  CheckCircle2
+  CheckCircle2,
+  Calendar,
+  Plus,
+  Trash2
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
-import { Child } from '@/lib/models';
+import { Child, ScheduleItem } from '@/lib/models';
 
 interface EditChildDialogProps {
   child: Child;
   onSuccess: () => void;
   trigger?: React.ReactNode;
 }
+
+const days = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"];
 
 const functionalOptions = {
   sensory: [
@@ -99,6 +104,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     strengths: '',
     goals: ''
   });
+  const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
 
   useEffect(() => {
     if (open) {
@@ -116,8 +122,23 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
         strengths: '',
         goals: ''
       });
+      setSchedule(child.schedule || []);
     }
   }, [open, child]);
+
+  const addScheduleItem = () => {
+    setSchedule([...schedule, { day: 'ראשון', startTime: '08:00', endTime: '09:00' }]);
+  };
+
+  const removeScheduleItem = (index: number) => {
+    setSchedule(schedule.filter((_, i) => i !== index));
+  };
+
+  const updateScheduleItem = (index: number, field: keyof ScheduleItem, value: string) => {
+    const newSchedule = [...schedule];
+    newSchedule[index] = { ...newSchedule[index], [field]: value };
+    setSchedule(newSchedule);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,14 +168,15 @@ ${formData.goals}
         name: formData.name, 
         age: parseInt(formData.age),
         diagnosis: formData.diagnosis,
-        background: fullBackground
+        background: fullBackground,
+        schedule: schedule
       })
       .eq('id', child.id);
 
     if (error) {
       showError("שגיאה בעדכון פרטי המטופל");
     } else {
-      showSuccess("פרופיל המטופל עודכן בהצלחה! המערכת מוכנה להפקת תל\"א.");
+      showSuccess("פרופיל המטופל עודכן בהצלחה!");
       setOpen(false);
       onSuccess();
     }
@@ -176,10 +198,10 @@ ${formData.goals}
           <DialogHeader>
             <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
               <UserCog className="text-primary w-5 h-5 md:w-6 md:h-6" />
-              פרופיל מטופל מורחב להפקת תל"א
+              פרופיל מטופל מורחב
             </DialogTitle>
             <DialogDescription className="text-slate-500 text-right text-sm">
-              בחר את התשובות המתאימות ביותר לכל תחום. המערכת תשתמש במידע זה לבניית תוכנית הטיפול.
+              עדכן את פרטי המטופל, לוח המפגשים והניתוח התפקודי.
             </DialogDescription>
           </DialogHeader>
 
@@ -207,8 +229,70 @@ ${formData.goals}
                 />
               </div>
             </div>
+
+            {/* Schedule Section */}
+            <div className="space-y-4 border-t pt-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-primary" />
+                  לוח מפגשים שבועי
+                </h3>
+                <Button type="button" variant="ghost" size="sm" onClick={addScheduleItem} className="text-primary gap-1">
+                  <Plus className="w-4 h-4" />
+                  הוסף מועד
+                </Button>
+              </div>
+              
+              <div className="space-y-3">
+                {schedule.map((item, index) => (
+                  <div key={index} className="flex flex-wrap items-end gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                    <div className="space-y-1 flex-1 min-w-[100px]">
+                      <Label className="text-[10px]">יום</Label>
+                      <Select value={item.day} onValueChange={(v) => updateScheduleItem(index, 'day', v)}>
+                        <SelectTrigger className="h-9 bg-white">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent dir="rtl">
+                          {days.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1 flex-1 min-w-[80px]">
+                      <Label className="text-[10px]">התחלה</Label>
+                      <Input 
+                        type="time" 
+                        value={item.startTime} 
+                        onChange={(e) => updateScheduleItem(index, 'startTime', e.target.value)}
+                        className="h-9 bg-white"
+                      />
+                    </div>
+                    <div className="space-y-1 flex-1 min-w-[80px]">
+                      <Label className="text-[10px]">סיום</Label>
+                      <Input 
+                        type="time" 
+                        value={item.endTime} 
+                        onChange={(e) => updateScheduleItem(index, 'endTime', e.target.value)}
+                        className="h-9 bg-white"
+                      />
+                    </div>
+                    <Button 
+                      type="button" 
+                      variant="ghost" 
+                      size="icon" 
+                      onClick={() => removeScheduleItem(index)}
+                      className="text-red-400 hover:text-red-600 hover:bg-red-50 h-9 w-9"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ))}
+                {schedule.length === 0 && (
+                  <p className="text-xs text-slate-400 text-center py-2">טרם הוגדר לוח מפגשים</p>
+                )}
+              </div>
+            </div>
             
-            <div className="space-y-2">
+            <div className="space-y-2 border-t pt-4">
               <Label htmlFor="edit-diagnosis" className="flex items-center gap-2">
                 <Info className="w-4 h-4 text-blue-500" />
                 אבחנה רפואית / פורמלית
@@ -223,7 +307,7 @@ ${formData.goals}
             </div>
 
             <div className="space-y-4 border-t pt-4">
-              <h3 className="font-bold text-slate-900">תחומי תפקוד (בחר תשובה מוכנה)</h3>
+              <h3 className="font-bold text-slate-900">תחומי תפקוד (ניתוח תל"א)</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="flex items-center gap-2 text-xs">
@@ -347,24 +431,10 @@ ${formData.goals}
               </div>
             </div>
 
-            <div className="space-y-3 border-t pt-4">
-              <Label className="flex items-center gap-2 font-bold text-slate-700">
-                <FileUp className="w-4 h-4" />
-                מסמכים (אופציונלי)
-              </Label>
-              <div className="border-2 border-dashed border-slate-200 rounded-2xl p-4 text-center hover:bg-slate-50 transition-colors cursor-pointer group">
-                <input type="file" className="hidden" id="file-upload" multiple />
-                <label htmlFor="file-upload" className="cursor-pointer">
-                  <FileText className="w-6 h-6 text-slate-300 mx-auto mb-1 group-hover:text-primary transition-colors" />
-                  <p className="text-xs text-slate-500">העלאת אבחונים או דוחות קודמים</p>
-                </label>
-              </div>
-            </div>
-
             <div className="flex flex-col sm:flex-row gap-3 pt-4 sticky bottom-0 bg-white pb-2">
               <Button type="submit" className="flex-1 h-12 text-lg shadow-lg shadow-primary/20 rounded-2xl order-1 sm:order-2" disabled={loading}>
                 <Save className="w-5 h-5 ml-2" />
-                {loading ? "שומר..." : "שמור פרופיל והכן לתל\"א"}
+                {loading ? "שומר..." : "שמור שינויים"}
               </Button>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12 rounded-2xl order-2 sm:order-1">
                 ביטול

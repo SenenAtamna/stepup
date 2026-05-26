@@ -19,7 +19,10 @@ import {
   FileUp,
   Lightbulb,
   Sparkles,
-  Target
+  Target,
+  Clock,
+  Download,
+  BookOpen
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -115,9 +118,39 @@ const ChildProfile = () => {
   const isProfileComplete = child && 
     child.diagnosis && 
     child.background && 
-    child.background.includes('ניתוח תחומי תפקוד');
+    child.background.includes('### ניתוח תחומי תפקוד:');
+
+  // Dynamic Helper Resources Logic
+  const getDynamicResources = () => {
+    if (!child || !isProfileComplete) return [];
+    
+    const resources = [];
+    const bg = child.background;
+
+    if (bg.includes('רגישות יתר') || bg.includes('תת-רגישות')) {
+      resources.push({ title: "פרוטוקול ויסות חושי למפגש", icon: Sparkles, color: "text-orange-600", bg: "bg-orange-50" });
+    }
+    if (bg.includes('מוטוריקה עדינה') || bg.includes('אחיזת כלי כתיבה')) {
+      resources.push({ title: "דף עזר: תרגילי חיזוק חגורת כתפיים", icon: FileText, color: "text-blue-600", bg: "bg-blue-50" });
+    }
+    if (bg.includes('חברתי-רגשי') || bg.includes('קודים חברתיים')) {
+      resources.push({ title: "סיפור חברתי: התמודדות עם תסכול", icon: BookOpen, color: "text-green-600", bg: "bg-green-50" });
+    }
+    if (bg.includes('קוגניטיבי') || bg.includes('תפקודים ניהוליים')) {
+      resources.push({ title: "צ'ק ליסט ויזואלי לארגון המפגש", icon: CheckCircle2, color: "text-purple-600", bg: "bg-purple-50" });
+    }
+
+    // Default resource if none matched
+    if (resources.length === 0) {
+      resources.push({ title: "מדריך כללי לניהול מפגש טיפולי", icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" });
+    }
+
+    return resources;
+  };
 
   if (loading || !child) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
+
+  const dynamicResources = getDynamicResources();
 
   return (
     <DashboardLayout 
@@ -178,16 +211,38 @@ const ChildProfile = () => {
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-                  <div className="space-y-1">
-                    <span className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base">
-                      <Stethoscope className="w-4 h-4 text-primary" />
-                      אבחנה:
-                    </span>
-                    <p className="text-slate-600 text-sm md:text-base">{child.diagnosis || "לא הוזנה"}</p>
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <span className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base">
+                        <Stethoscope className="w-4 h-4 text-primary" />
+                        אבחנה:
+                      </span>
+                      <p className="text-slate-600 text-sm md:text-base">{child.diagnosis || "לא הוזנה"}</p>
+                    </div>
+                    
+                    {/* Schedule Display */}
+                    <div className="space-y-1">
+                      <span className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base">
+                        <Clock className="w-4 h-4 text-primary" />
+                        לוח מפגשים:
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {child.schedule && child.schedule.length > 0 ? (
+                          child.schedule.map((item, idx) => (
+                            <span key={idx} className="text-xs bg-primary/5 text-primary px-2 py-1 rounded-lg border border-primary/10">
+                              יום {item.day}, {item.startTime}-{item.endTime}
+                            </span>
+                          ))
+                        ) : (
+                          <p className="text-slate-400 text-xs">טרם הוגדר לוח מפגשים</p>
+                        )}
+                      </div>
+                    </div>
                   </div>
+                  
                   <div className="space-y-1">
                     <span className="font-bold text-slate-900 block text-sm md:text-base">רקע ומידע נוסף:</span>
-                    <p className="text-slate-600 text-xs md:text-sm line-clamp-3">{child.background || "לא הוזן"}</p>
+                    <p className="text-slate-600 text-xs md:text-sm line-clamp-4">{child.background || "לא הוזן"}</p>
                   </div>
                 </div>
               </div>
@@ -195,51 +250,63 @@ const ChildProfile = () => {
           </CardContent>
         </Card>
 
-        {/* Recommendations Section (Only if profile is complete) */}
+        {/* Recommendations & Helper Resources Section */}
         {isProfileComplete && (
-          <section className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="text-primary w-5 h-5" />
-              <h2 className="text-xl font-bold">המלצות ורעיונות למפגשים</h2>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <Card className="border-none shadow-sm bg-blue-50/50 border-blue-100">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-blue-700">
-                    <Lightbulb className="w-4 h-4" />
-                    פעילות ויסות מוצעת
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-xs text-slate-600">בהתבסס על הפרופיל החושי, מומלץ להתחיל את המפגש עם פעילות "עבודה עמוקה" (כמו דחיפת קיר או זחילה במנהרה) לשיפור המודעות הגופנית.</p>
-                </CardContent>
-              </Card>
-              
-              <Card className="border-none shadow-sm bg-purple-50/50 border-purple-100">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-purple-700">
-                    <Target className="w-4 h-4" />
-                    דגש למפגש הקרוב
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-xs text-slate-600">עבודה על תפקודי ניהול: שימוש בלוח ויזואלי לתיאור שלבי המשימה ועידוד הילד לבדוק בעצמו אם סיים כל שלב.</p>
-                </CardContent>
-              </Card>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <section className="lg:col-span-2 space-y-4">
+              <div className="flex items-center gap-2">
+                <Sparkles className="text-primary w-5 h-5" />
+                <h2 className="text-xl font-bold">המלצות ורעיונות למפגשים</h2>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Card className="border-none shadow-sm bg-blue-50/50 border-blue-100">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-blue-700">
+                      <Lightbulb className="w-4 h-4" />
+                      פעילות ויסות מוצעת
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-xs text-slate-600">בהתבסס על הפרופיל החושי, מומלץ להתחיל את המפגש עם פעילות "עבודה עמוקה" (כמו דחיפת קיר או זחילה במנהרה) לשיפור המודעות הגופנית.</p>
+                  </CardContent>
+                </Card>
+                
+                <Card className="border-none shadow-sm bg-purple-50/50 border-purple-100">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-bold flex items-center gap-2 text-purple-700">
+                      <Target className="w-4 h-4" />
+                      דגש למפגש הקרוב
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-xs text-slate-600">עבודה על תפקודי ניהול: שימוש בלוח ויזואלי לתיאור שלבי המשימה ועידוד הילד לבדוק בעצמו אם סיים כל שלב.</p>
+                  </CardContent>
+                </Card>
+              </div>
+            </section>
 
-              <Card className="border-none shadow-sm bg-green-50/50 border-green-100">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-green-700">
-                    <CheckCircle2 className="w-4 h-4" />
-                    טיפ להכללה בבית
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-xs text-slate-600">המלצה להורים: שילוב הילד בהכנת ארוחת הערב (ערבוב, מריחה) לחיזוק מוטוריקה עדינה ותחושת מסוגלות.</p>
-                </CardContent>
-              </Card>
-            </div>
-          </section>
+            <section className="space-y-4">
+              <div className="flex items-center gap-2">
+                <BookOpen className="text-primary w-5 h-5" />
+                <h2 className="text-xl font-bold">דפי עזר למפגש</h2>
+              </div>
+              <div className="space-y-3">
+                {dynamicResources.map((res, idx) => (
+                  <Card key={idx} className="border-none shadow-sm hover:shadow-md transition-all cursor-pointer group">
+                    <CardContent className="p-4 flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 ${res.bg} rounded-xl flex items-center justify-center`}>
+                          <res.icon className={`w-5 h-5 ${res.color}`} />
+                        </div>
+                        <span className="text-sm font-bold text-slate-700">{res.title}</span>
+                      </div>
+                      <Download className="w-4 h-4 text-slate-300 group-hover:text-primary transition-colors" />
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          </div>
         )}
 
         {/* Sessions and Reports Grid */}

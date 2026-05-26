@@ -28,6 +28,12 @@ export class Therapist {
   }
 }
 
+export interface ScheduleItem {
+  day: string;
+  startTime: string;
+  endTime: string;
+}
+
 export class Child {
   id: string;
   name: string;
@@ -37,6 +43,7 @@ export class Child {
   expenses: number;
   therapistId: string;
   createdAt: Date;
+  schedule: ScheduleItem[];
 
   constructor(data: any) {
     this.id = data.id;
@@ -47,6 +54,7 @@ export class Child {
     this.expenses = data.expenses || 0;
     this.therapistId = data.therapist_id;
     this.createdAt = new Date(data.created_at);
+    this.schedule = data.schedule || [];
   }
 
   getAgeDisplay(): string {

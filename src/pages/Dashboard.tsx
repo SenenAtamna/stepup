@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Calendar, Search, Database, Copy, Check } from 'lucide-react';
-import { Input } from "@/components/ui/input";
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
@@ -66,6 +65,7 @@ CREATE TABLE IF NOT EXISTS public.children (
   diagnosis TEXT,
   background TEXT,
   expenses DECIMAL DEFAULT 0,
+  schedule JSONB DEFAULT '[]',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
