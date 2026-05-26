@@ -21,7 +21,8 @@ import {
   FileSpreadsheet,
   FileDown,
   FileText,
-  Calendar
+  Calendar,
+  TrendingUp
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -30,6 +31,7 @@ import { formatAppDate } from '@/lib/utils';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import DashboardLayout from '@/components/DashboardLayout';
+import SessionProgressChart from '@/components/SessionProgressChart';
 import { Child, Therapist } from '@/lib/models';
 
 const ChildProfile = () => {
@@ -210,6 +212,19 @@ const ChildProfile = () => {
           </Card>
         </div>
 
+        {/* Progress Chart Section */}
+        <section className="space-y-4">
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <TrendingUp className="text-primary" />
+            ניתוח מגמות התקדמות
+          </h2>
+          <Card className="border-none shadow-sm">
+            <CardContent className="p-6">
+              <SessionProgressChart sessions={sessions} />
+            </CardContent>
+          </Card>
+        </section>
+
         {/* Worksheets & Resources */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <section className="lg:col-span-2 space-y-4">
@@ -274,7 +289,7 @@ const ChildProfile = () => {
                 <Card key={s.id} className="border-none shadow-sm">
                   <CardContent className="p-4">
                     <p className="text-xs font-bold text-primary mb-2">{formatAppDate(s.date)}</p>
-                    <p className="text-xs text-slate-600 line-clamp-3">{s.observations}</p>
+                    <p className="text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>
                   </CardContent>
                 </Card>
               ))}

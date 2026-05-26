@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock } from 'lucide-react';
+import { Plus, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock, Tag } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
@@ -23,6 +23,11 @@ const metrics = [
   { id: 'focus', label: 'מיקוד וריכוז', icon: Target, options: [{ label: 'גבוה', value: 'גבוה' }, { label: 'בינוני', value: 'בינוני' }, { label: 'נמוך', value: 'נמוך' }, { label: 'מוסח', value: 'מוסח' }] },
   { id: 'energy', label: 'רמת אנרגיה', icon: Zap, options: [{ label: 'חיונית', value: 'חיונית' }, { label: 'רגועה', value: 'רגועה' }, { label: 'חסרת שקט', value: 'חסרת שקט' }, { label: 'עייפות', value: 'עייפות' }] },
   { id: 'progress', label: 'התקדמות במפגש', icon: TrendingUp, options: [{ label: 'משמעותית', value: 'משמעותית' }, { label: 'מתונה', value: 'מתונה' }, { label: 'מינימלית', value: 'מינימלית' }, { label: 'ללא שינוי', value: 'ללא שינוי' }] }
+];
+
+const quickTags = [
+  "קושי במעברים", "זקוק לתיווך פיזי", "מוטיבציה גבוהה", "מוסחות גבוהה", 
+  "שיפור באחיזה", "ויסות עצמי טוב", "זקוק להפסקות", "עבודה עצמאית"
 ];
 
 const availableWorksheets = [
@@ -41,13 +46,16 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
   const [worksheet, setWorksheet] = useState('');
   const [notes, setNotes] = useState('');
   
-  // Date and Time state
   const now = new Date();
   const [sessionDate, setSessionDate] = useState(now.toISOString().split('T')[0]);
   const [sessionTime, setSessionTime] = useState(now.toTimeString().slice(0, 5));
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));
+  };
+
+  const addTag = (tag: string) => {
+    setNotes(prev => prev ? `${prev}, ${tag}` : tag);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -62,7 +70,6 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
       formattedObservations += `\n\n**מהלך המפגש והערות נוספות:**\n${notes}`;
     }
 
-    // Combine date and time
     const combinedDateTime = new Date(`${sessionDate}T${sessionTime}`).toISOString();
 
     const { error } = await supabase
@@ -94,7 +101,7 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
       <DialogTrigger asChild>
         {trigger || <Button className="gap-2"><Plus className="w-4 h-4" />מפגש חדש</Button>}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+      <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-6 space-y-6">
           <DialogHeader>
             <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
@@ -104,7 +111,6 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
           </DialogHeader>
           
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Date and Time Selection */}
             <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
               <div className="space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs">
@@ -167,7 +173,26 @@ const NewSessionDialog = ({ childId, childName, onSuccess, trigger }: NewSession
             </div>
 
             <div className="space-y-3">
-              <Label htmlFor="notes" className="font-bold text-slate-700">מהלך המפגש והערות נוספות</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="notes" className="font-bold text-slate-700">מהלך המפגש והערות נוספות</Label>
+                <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                  <Tag className="w-3 h-3" /> תגיות מהירות
+                </span>
+              </div>
+              
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {quickTags.map(tag => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => addTag(tag)}
+                    className="text-[10px] bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 px-2 py-1 rounded-full transition-colors border border-slate-200"
+                  >
+                    + {tag}
+                  </button>
+                ))}
+              </div>
+
               <Textarea 
                 id="notes" 
                 placeholder="תאר בקצרה מה היה במפגש..."
