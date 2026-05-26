@@ -25,10 +25,12 @@ import {
   Download,
   BookOpen,
   LayoutList,
-  FileSpreadsheet
+  FileSpreadsheet,
+  FileDown
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
+import { generatePDF } from '@/utils/pdf';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -73,14 +75,32 @@ const ChildProfile = () => {
 
   const isProfileComplete = child && child.diagnosis && child.background && child.background.includes('### ניתוח תחומי תפקוד');
 
+  const handleGenerateIEP = async () => {
+    if (!child) return;
+    await generatePDF('iep', {
+      childName: child.name,
+      age: child.age,
+      diagnosis: child.diagnosis,
+      goals: child.yearlyGoals.map(g => g.description)
+    }, `תלא_${child.name}.pdf`);
+  };
+
+  const handleGenerateSummary = async () => {
+    if (!child) return;
+    await generatePDF('summary', {
+      childName: child.name,
+      summaryText: sessions.length > 0 ? `בוצעו ${sessions.length} מפגשים בתקופה האחרונה.` : "טרם בוצעו מפגשים."
+    }, `סיכום_${child.name}.pdf`);
+  };
+
   const getWorksheets = () => {
     if (!child || !isProfileComplete) return [];
     const worksheets = [];
     const bg = child.background;
-    if (bg.includes('מוטוריקה עדינה')) worksheets.push({ title: "דף עבודה: מבוכים לשיפור דיוק", category: "מוטוריקה עדינה" });
-    if (bg.includes('קוגניטיבי')) worksheets.push({ title: "דף עבודה: מצא את ההבדלים", category: "קוגניציה" });
-    if (bg.includes('ויסות חושי')) worksheets.push({ title: "דף עבודה: זיהוי תחושות גוף", category: "ויסות חושי" });
-    if (worksheets.length === 0) worksheets.push({ title: "דף עבודה: צביעה לפי מספרים", category: "כללי" });
+    if (bg.includes('מוטוריקה עדינה')) worksheets.push({ title: "מבוכים לשיפור דיוק", category: "מוטוריקה עדינה" });
+    if (bg.includes('קוגניטיבי')) worksheets.push({ title: "מצא את ההבדלים", category: "קוגניציה" });
+    if (bg.includes('ויסות חושי')) worksheets.push({ title: "זיהוי תחושות גוף", category: "ויסות חושי" });
+    if (worksheets.length === 0) worksheets.push({ title: "צביעה לפי מספרים", category: "כללי" });
     return worksheets;
   };
 
@@ -99,10 +119,16 @@ const ChildProfile = () => {
             <ArrowRight className="w-4 h-4" />
             חזרה לרשימת המטופלים
           </Button>
-          <Button variant={isProfileComplete ? "default" : "secondary"} className="gap-2" disabled={!isProfileComplete} onClick={() => showSuccess("מפיק תל\"א חכמה...")}>
-            {isProfileComplete ? <BrainCircuit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-            הפקת תל"א חכמה
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" className="gap-2" onClick={handleGenerateSummary}>
+              <FileDown className="w-4 h-4" />
+              סיכום טיפול
+            </Button>
+            <Button variant={isProfileComplete ? "default" : "secondary"} className="gap-2" disabled={!isProfileComplete} onClick={handleGenerateIEP}>
+              {isProfileComplete ? <BrainCircuit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+              הפקת תל"א חכמה
+            </Button>
+          </div>
         </div>
 
         {!isProfileComplete && (
@@ -185,7 +211,7 @@ const ChildProfile = () => {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {worksheets.map((ws, idx) => (
-                <Card key={idx} className="border-none shadow-sm hover:shadow-md transition-all cursor-pointer group">
+                <Card key={idx} className="border-none shadow-sm hover:shadow-md transition-all cursor-pointer group" onClick={() => generatePDF('worksheet', { title: ws.title, instructions: "הוראות עבודה יופיעו כאן..." }, `${ws.title}.pdf`)}>
                   <CardContent className="p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center group-hover:bg-primary/5 transition-colors">
