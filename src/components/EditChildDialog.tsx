@@ -14,11 +14,6 @@ import {
   Target, 
   Info, 
   Activity, 
-  Brain, 
-  Users2, 
-  HandMetal,
-  CheckCircle2,
-  Calendar,
   Plus,
   Trash2,
   LayoutList,
@@ -26,15 +21,13 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
-import { Child, ScheduleItem, YearlyGoal } from '@/lib/models';
+import { Child, YearlyGoal } from '@/lib/models';
 
 interface EditChildDialogProps {
   child: Child;
   onSuccess: () => void;
   trigger?: React.ReactNode;
 }
-
-const days = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"];
 
 const functionalOptions = {
   sensory: ["מאוזן ותואם גיל", "רגישות יתר", "תת-רגישות", "קושי בוויסות רגשי", "תגובתיות משתנה", "קושי בתכנון תנועה"],
@@ -62,7 +55,6 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     strengths: '',
     adaptations: ''
   });
-  const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
   const [yearlyGoals, setYearlyGoals] = useState<YearlyGoal[]>([]);
 
   useEffect(() => {
@@ -81,7 +73,6 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
         strengths: '',
         adaptations: ''
       });
-      setSchedule(child.schedule || []);
       setYearlyGoals(child.yearlyGoals || []);
     }
   }, [open, child]);
@@ -127,7 +118,6 @@ ${formData.adaptations}
         age: parseInt(formData.age),
         diagnosis: formData.diagnosis,
         background: fullBackground,
-        schedule: schedule,
         yearly_goals: yearlyGoals
       })
       .eq('id', child.id);

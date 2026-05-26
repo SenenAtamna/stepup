@@ -8,25 +8,19 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { 
   ArrowRight, 
-  Calendar, 
   ClipboardList, 
   BrainCircuit, 
-  FileText, 
-  Stethoscope, 
   Plus,
   Lock,
   AlertTriangle,
-  CheckCircle2,
-  FileUp,
   Lightbulb,
   Sparkles,
   Target,
-  Clock,
   Download,
-  BookOpen,
   LayoutList,
   FileSpreadsheet,
-  FileDown
+  FileDown,
+  FileText
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -165,15 +159,7 @@ const ChildProfile = () => {
                     </div>
                     <EditChildDialog child={child} onSuccess={fetchData} />
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                    <div className="space-y-1">
-                      <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> לוח מפגשים
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {child.schedule.map((s, i) => <span key={i} className="text-[10px] bg-slate-100 px-2 py-0.5 rounded-md">יום {s.day}, {s.startTime}</span>)}
-                      </div>
-                    </div>
+                  <div className="grid grid-cols-1 gap-4 pt-2">
                     <div className="space-y-1">
                       <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
                         <Target className="w-3 h-3" /> מטרות שנתיות
