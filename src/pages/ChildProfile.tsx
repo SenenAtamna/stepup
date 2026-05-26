@@ -26,6 +26,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
+import { formatAppDate } from '@/lib/utils';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -272,7 +273,7 @@ const ChildProfile = () => {
               {sessions.map((s) => (
                 <Card key={s.id} className="border-none shadow-sm">
                   <CardContent className="p-4">
-                    <p className="text-xs font-bold text-primary mb-2">{new Date(s.date).toLocaleDateString('he-IL')}</p>
+                    <p className="text-xs font-bold text-primary mb-2">{formatAppDate(s.date)}</p>
                     <p className="text-xs text-slate-600 line-clamp-3">{s.observations}</p>
                   </CardContent>
                 </Card>

@@ -1,6 +1,7 @@
 /**
  * מודלים לניהול נתונים באפליקציית StepUp
  */
+import { formatAppDate } from "./utils";
 
 export class Therapist {
   id: string;
@@ -71,7 +72,7 @@ export class Child {
   }
 
   getFormattedDate(): string {
-    return this.createdAt.toLocaleDateString('he-IL');
+    return formatAppDate(this.createdAt);
   }
 
   getInitial(): string {
@@ -93,6 +94,6 @@ export class Session {
   }
 
   getFormattedDate(): string {
-    return this.date.toLocaleDateString('he-IL');
+    return formatAppDate(this.date);
   }
 }
