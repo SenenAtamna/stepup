@@ -105,7 +105,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     const fullBackground = `
 ${formData.background}
 
-### ניתוח תחומי תפקוד (AI Context):
+### ניתוח תחומי תפקוד (הקשר מערכת):
 - **ויסות חושי:** ${formData.sensory || 'לא נבחר'}
 - **מוטוריקה גסה:** ${formData.motorGross || 'לא נבחר'}
 - **מוטוריקה עדינה:** ${formData.motorFine || 'לא נבחר'}
@@ -160,7 +160,7 @@ ${formData.adaptations}
               בניית פרופיל חכם להפקת תל"א
             </DialogTitle>
             <DialogDescription className="text-slate-500 text-right">
-              מילוי מדויק של השדות יאפשר ל-AI לבנות תוכנית טיפול הוגנת, מותאמת אישית ומקצועית לאורך כל השנה.
+              מילוי מדויק של השדות יאפשר למערכת לבנות תוכנית טיפול הוגנת, מותאמת אישית ומקצועית לאורך כל השנה.
             </DialogDescription>
           </DialogHeader>
 
