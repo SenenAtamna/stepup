@@ -51,21 +51,39 @@ const ChildProfile = () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { navigate('/auth'); return; }
 
+    // Fetch therapist profile
     const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single();
     if (profile) {
       setTherapist(new Therapist({
-        id: profile.id, name: profile.full_name, email: user.email, id_number: profile.id_number,
-        birth_date: profile.birth_date, profession: profile.profession, license_number: profile.license_number, institution: profile.institution
+        id: profile.id, 
+        name: profile.full_name, 
+        email: user.email, 
+        id_number: profile.id_number,
+        birth_date: profile.birth_date, 
+        profession: profile.profession, 
+        license_number: profile.license_number, 
+        institution: profile.institution
       }));
     }
 
+    // Calculate trial days
+    const trialStart = user.user_metadata.trial_start || user.created_at;
+    const startDate = new Date(trialStart);
+    const today = new Date();
+    const diffTime = Math.abs(today.getTime() - startDate.getTime());
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    setTrialDaysLeft(Math.max(0, 14 - diffDays));
+
+    // Fetch child count for sidebar
     const { count } = await supabase.from('children').select('*', { count: 'exact', head: true });
     setChildCount(count || 0);
 
+    // Fetch specific child data
     const { data: childData, error: childError } = await supabase.from('children').select('*').eq('id', id).single();
     if (childError) { showError("שגיאה בטעינת נתוני מטופל"); navigate('/dashboard'); return; }
     setChild(new Child(childData));
 
+    // Fetch sessions
     const { data: sessionsData } = await supabase.from('sessions').select('*').eq('child_id', id).order('date', { ascending: false });
     setSessions(sessionsData || []);
     setLoading(false);
