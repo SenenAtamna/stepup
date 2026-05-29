@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -14,7 +14,8 @@ import {
   Sparkles, 
   AlertCircle,
   Menu,
-  BookOpen
+  BookOpen,
+  Download
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess } from '@/utils/toast';
@@ -41,6 +42,25 @@ const DashboardLayout = ({
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+
+  useEffect(() => {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    });
+  }, []);
+
+  const handleInstall = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setDeferredPrompt(null);
+        showSuccess("האפליקציה הותקנה בהצלחה!");
+      }
+    }
+  };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -86,6 +106,17 @@ const DashboardLayout = ({
           </Button>
         ))}
         <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
+        
+        {deferredPrompt && (
+          <Button 
+            variant="outline" 
+            className="w-full justify-start gap-3 text-primary border-primary/20 bg-primary/5 h-11 mt-4"
+            onClick={handleInstall}
+          >
+            <Download className="w-5 h-5" />
+            התקן אפליקציה
+          </Button>
+        )}
       </nav>
 
       <div className="pt-6 space-y-4">
