@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { UserPlus, AlertCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
@@ -19,7 +20,8 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
-    age: ''
+    age: '',
+    gender: 'זכר'
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -41,6 +43,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         { 
           name: formData.name, 
           age: parseInt(formData.age), 
+          gender: formData.gender,
           therapist_id: user.id 
         }
       ]);
@@ -50,7 +53,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
     } else {
       showSuccess("המטופל נוסף בהצלחה");
       setOpen(false);
-      setFormData({ name: '', age: '' });
+      setFormData({ name: '', age: '', gender: 'זכר' });
       onSuccess();
     }
     setLoading(false);
@@ -102,18 +105,36 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
                 className="h-11"
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="age">גיל</Label>
-              <Input 
-                id="age" 
-                type="number" 
-                placeholder="הזן גיל"
-                value={formData.age}
-                onChange={(e) => setFormData({...formData, age: e.target.value})}
-                required 
-                disabled={disabled}
-                className="h-11"
-              />
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="age">גיל</Label>
+                <Input 
+                  id="age" 
+                  type="number" 
+                  placeholder="הזן גיל"
+                  value={formData.age}
+                  onChange={(e) => setFormData({...formData, age: e.target.value})}
+                  required 
+                  disabled={disabled}
+                  className="h-11"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>מגדר</Label>
+                <Select 
+                  value={formData.gender} 
+                  onValueChange={(v) => setFormData({...formData, gender: v})}
+                  disabled={disabled}
+                >
+                  <SelectTrigger className="h-11 text-right flex-row-reverse">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    <SelectItem value="זכר">זכר</SelectItem>
+                    <SelectItem value="נקבה">נקבה</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
           

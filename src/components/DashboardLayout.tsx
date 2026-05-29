@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { 
-  PlusCircle, 
+  HeartPulse, 
   Users, 
   Calendar, 
   FileText, 
@@ -60,7 +60,7 @@ const DashboardLayout = ({
     <div className="flex flex-col h-full py-6 px-4 md:px-6 overflow-x-hidden">
       <div className="flex items-center gap-2 text-primary font-bold text-2xl mb-8 cursor-pointer" onClick={() => { navigate('/dashboard'); setIsMobileMenuOpen(false); }}>
         <div className="bg-primary p-1.5 rounded-lg">
-          <PlusCircle className="w-5 h-5 text-white" />
+          <HeartPulse className="w-5 h-5 text-white" />
         </div>
         <span>StepUp</span>
       </div>
@@ -132,7 +132,7 @@ const DashboardLayout = ({
       <header className="md:hidden bg-white border-b border-slate-200 p-4 flex items-center justify-between sticky top-0 z-40 w-full max-w-full">
         <div className="flex items-center gap-2 text-primary font-bold text-xl" onClick={() => navigate('/dashboard')}>
           <div className="bg-primary p-1 rounded-lg">
-            <PlusCircle className="w-4 h-4 text-white" />
+            <HeartPulse className="w-4 h-4 text-white" />
           </div>
           <span>StepUp</span>
         </div>
