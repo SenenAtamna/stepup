@@ -67,15 +67,15 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
         name: child.name,
         age: child.age.toString(),
         diagnosis: child.diagnosis || '',
-        background: child.background.split('###')[0].trim() || '',
-        sensory: '',
-        motorGross: '',
-        motorFine: '',
-        social: '',
-        cognitive: '',
-        adl: '',
-        strengths: '',
-        adaptations: ''
+        background: child.background || '',
+        sensory: child.sensoryStatus || '',
+        motorGross: child.motorGrossStatus || '',
+        motorFine: child.motorFineStatus || '',
+        social: child.socialStatus || '',
+        cognitive: child.cognitiveStatus || '',
+        adl: child.adlStatus || '',
+        strengths: child.strengths || '',
+        adaptations: child.adaptations || ''
       });
       setYearlyGoals(child.yearlyGoals || []);
       setSchedule(child.schedule || []);
@@ -112,31 +112,21 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     e.preventDefault();
     setLoading(true);
 
-    const fullBackground = `
-${formData.background}
-
-### ניתוח תחומי תפקוד (הקשר מערכת):
-- **ויסות חושי:** ${formData.sensory || 'לא נבחר'}
-- **מוטוריקה גסה:** ${formData.motorGross || 'לא נבחר'}
-- **מוטוריקה עדינה:** ${formData.motorFine || 'לא נבחר'}
-- **תפקוד חברתי-רגשי:** ${formData.social || 'לא נבחר'}
-- **תפקוד קוגניטיבי:** ${formData.cognitive || 'לא נבחר'}
-- **תפקודי יום-יום (ADL):** ${formData.adl || 'לא נבחר'}
-
-**חוזקות ומשאבים:**
-${formData.strengths}
-
-**התאמות נדרשות:**
-${formData.adaptations}
-    `.trim();
-
     const { error } = await supabase
       .from('children')
       .update({ 
         name: formData.name, 
         age: parseInt(formData.age),
         diagnosis: formData.diagnosis,
-        background: fullBackground,
+        background: formData.background,
+        sensory_status: formData.sensory,
+        motor_gross_status: formData.motorGross,
+        motor_fine_status: formData.motorFine,
+        social_status: formData.social,
+        cognitive_status: formData.cognitive,
+        adl_status: formData.adl,
+        strengths: formData.strengths,
+        adaptations: formData.adaptations,
         yearly_goals: yearlyGoals,
         schedule: schedule
       })

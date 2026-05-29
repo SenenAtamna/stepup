@@ -48,7 +48,17 @@ export class Child {
   age: number;
   diagnosis: string;
   background: string;
-  expenses: number;
+  
+  // Structured fields
+  sensoryStatus: string;
+  motorGrossStatus: string;
+  motorFineStatus: string;
+  socialStatus: string;
+  cognitiveStatus: string;
+  adlStatus: string;
+  strengths: string;
+  adaptations: string;
+
   therapistId: string;
   createdAt: Date;
   schedule: ScheduleItem[];
@@ -60,7 +70,16 @@ export class Child {
     this.age = data.age;
     this.diagnosis = data.diagnosis || "";
     this.background = data.background || "";
-    this.expenses = data.expenses || 0;
+    
+    this.sensoryStatus = data.sensory_status || "";
+    this.motorGrossStatus = data.motor_gross_status || "";
+    this.motorFineStatus = data.motor_fine_status || "";
+    this.socialStatus = data.social_status || "";
+    this.cognitiveStatus = data.cognitive_status || "";
+    this.adlStatus = data.adl_status || "";
+    this.strengths = data.strengths || "";
+    this.adaptations = data.adaptations || "";
+
     this.therapistId = data.therapist_id;
     this.createdAt = new Date(data.created_at);
     this.schedule = data.schedule || [];
@@ -78,18 +97,24 @@ export class Child {
   getInitial(): string {
     return this.name.charAt(0).toUpperCase();
   }
+
+  isProfileComplete(): boolean {
+    return !!(this.diagnosis && this.sensoryStatus && this.motorGrossStatus && this.motorFineStatus);
+  }
 }
 
 export class Session {
   id: string;
   childId: string;
   observations: string;
+  worksheetName?: string;
   date: Date;
 
   constructor(data: any) {
     this.id = data.id;
     this.childId = data.child_id;
     this.observations = data.observations;
+    this.worksheetName = data.worksheet_name;
     this.date = new Date(data.date);
   }
 

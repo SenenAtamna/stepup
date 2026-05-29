@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import { 
   ArrowRight, 
   ClipboardList, 
@@ -22,7 +23,8 @@ import {
   FileDown,
   FileText,
   Calendar,
-  TrendingUp
+  TrendingUp,
+  Activity
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -78,8 +80,6 @@ const ChildProfile = () => {
 
   useEffect(() => { fetchData(); }, [id, navigate]);
 
-  const isProfileComplete = child && child.diagnosis && child.background && child.background.includes('### ניתוח תחומי תפקוד');
-
   const handleGenerateIEP = async () => {
     if (!child) return;
     await generatePDF('iep', {
@@ -99,18 +99,39 @@ const ChildProfile = () => {
   };
 
   const getWorksheets = () => {
-    if (!child || !isProfileComplete) return [];
+    if (!child) return [];
     const worksheets = [];
-    const bg = child.background;
-    if (bg.includes('מוטוריקה עדינה')) worksheets.push({ title: "מבוכים לשיפור דיוק", category: "מוטוריקה עדינה" });
-    if (bg.includes('קוגניטיבי')) worksheets.push({ title: "מצא את ההבדלים", category: "קוגניציה" });
-    if (bg.includes('ויסות חושי')) worksheets.push({ title: "זיהוי תחושות גוף", category: "ויסות חושי" });
+    if (child.motorFineStatus?.includes('קושי')) worksheets.push({ title: "מבוכים לשיפור דיוק", category: "מוטוריקה עדינה" });
+    if (child.cognitiveStatus?.includes('קושי')) worksheets.push({ title: "מצא את ההבדלים", category: "קוגניציה" });
+    if (child.sensoryStatus?.includes('קושי')) worksheets.push({ title: "זיהוי תחושות גוף", category: "ויסות חושי" });
     if (worksheets.length === 0) worksheets.push({ title: "צביעה לפי מספרים", category: "כללי" });
     return worksheets;
   };
 
-  if (loading || !child) return <div className="min-h-screen flex items-center justify-center">טוען...</div>;
+  if (loading) {
+    return (
+      <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={trialDaysLeft} onProfileUpdate={fetchData}>
+        <div className="space-y-8">
+          <div className="flex justify-between">
+            <Skeleton className="h-10 w-32" />
+            <div className="flex gap-2">
+              <Skeleton className="h-10 w-32" />
+              <Skeleton className="h-10 w-32" />
+            </div>
+          </div>
+          <Skeleton className="h-48 w-full rounded-3xl" />
+          <div className="grid grid-cols-3 gap-6">
+            <Skeleton className="h-64 col-span-2 rounded-3xl" />
+            <Skeleton className="h-64 rounded-3xl" />
+          </div>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
+  if (!child) return null;
+
+  const isProfileComplete = child.isProfileComplete();
   const worksheets = getWorksheets();
   const achievedGoals = child.yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = child.yearlyGoals.length > 0 ? (achievedGoals / child.yearlyGoals.length) * 100 : 0;
@@ -163,6 +184,14 @@ const ChildProfile = () => {
                     </div>
                     <EditChildDialog child={child} onSuccess={fetchData} />
                   </div>
+                  
+                  {/* Functional Status Badges */}
+                  <div className="flex flex-wrap gap-2">
+                    {child.sensoryStatus && <span className="text-[10px] bg-blue-50 text-blue-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.sensoryStatus}</span>}
+                    {child.motorGrossStatus && <span className="text-[10px] bg-purple-50 text-purple-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorGrossStatus}</span>}
+                    {child.motorFineStatus && <span className="text-[10px] bg-green-50 text-green-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorFineStatus}</span>}
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                     <div className="space-y-1">
                       <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
@@ -267,7 +296,9 @@ const ChildProfile = () => {
                   טיפ למפגש הקרוב
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  על סמך המפגש האחרון, הילד הראה קושי במיקוד. מומלץ להשתמש בדף העבודה של "מצא את ההבדלים" כפעילות מעבר מרגיעה.
+                  {child.motorFineStatus?.includes('קושי') 
+                    ? "על סמך המפגש האחרון והקושי המוטורי העדין, מומלץ להתחיל את המפגש בחימום של כפות הידיים עם פלסטלינה."
+                    : "הילד מראה מוטיבציה גבוהה. מומלץ לשלב משחק חופשי בסוף המפגש כחיזוק חיובי."}
                 </p>
               </CardContent>
             </Card>
