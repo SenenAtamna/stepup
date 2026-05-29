@@ -29,6 +29,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
+import { anonymizeChildData } from '@/utils/privacy';
 import { formatAppDate } from '@/lib/utils';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
@@ -82,20 +83,31 @@ const ChildProfile = () => {
 
   const handleGenerateIEP = async () => {
     if (!child) return;
-    await generatePDF('iep', {
+    
+    const rawData = {
       childName: child.name,
       age: child.age,
       diagnosis: child.diagnosis,
       goals: child.yearlyGoals.map(g => g.description)
-    }, `תלא_${child.name}.pdf`);
+    };
+
+    // אנונימיזציה לפני שליחה ל-AI/Edge Function
+    const safeData = anonymizeChildData(child, rawData);
+
+    await generatePDF('iep', safeData, `תלא_${child.name}.pdf`);
   };
 
   const handleGenerateSummary = async () => {
     if (!child) return;
-    await generatePDF('summary', {
+    
+    const rawData = {
       childName: child.name,
       summaryText: sessions.length > 0 ? `בוצעו ${sessions.length} מפגשים בתקופה האחרונה.` : "טרם בוצעו מפגשים."
-    }, `סיכום_${child.name}.pdf`);
+    };
+
+    const safeData = anonymizeChildData(child, rawData);
+
+    await generatePDF('summary', safeData, `סיכום_${child.name}.pdf`);
   };
 
   const getWorksheets = () => {

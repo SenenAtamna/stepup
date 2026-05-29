@@ -24,10 +24,10 @@ CREATE TABLE IF NOT EXISTS public.children (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
+  gender TEXT DEFAULT 'זכר', -- Added for privacy-safe AI grammar
   age INTEGER,
   diagnosis TEXT,
   background TEXT,
-  -- Structured functional fields
   sensory_status TEXT,
   motor_gross_status TEXT,
   motor_fine_status TEXT,
@@ -36,7 +36,6 @@ CREATE TABLE IF NOT EXISTS public.children (
   adl_status TEXT,
   strengths TEXT,
   adaptations TEXT,
-  -- Metadata
   schedule JSONB DEFAULT '[]',
   yearly_goals JSONB DEFAULT '[]',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()

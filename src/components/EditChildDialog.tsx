@@ -46,6 +46,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
+    gender: 'זכר',
     age: '',
     diagnosis: '',
     background: '',
@@ -65,6 +66,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     if (open) {
       setFormData({
         name: child.name,
+        gender: child.gender || 'זכר',
         age: child.age.toString(),
         diagnosis: child.diagnosis || '',
         background: child.background || '',
@@ -116,6 +118,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
       .from('children')
       .update({ 
         name: formData.name, 
+        gender: formData.gender,
         age: parseInt(formData.age),
         diagnosis: formData.diagnosis,
         background: formData.background,
@@ -166,19 +169,32 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
 
           <form onSubmit={handleSubmit} className="space-y-8">
             {/* Basic Info */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="space-y-2">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="space-y-2 md:col-span-2">
                 <Label>שם מלא</Label>
                 <Input value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} required className="h-11 rounded-xl bg-slate-50" />
+              </div>
+              <div className="space-y-2">
+                <Label>מגדר</Label>
+                <Select value={formData.gender} onValueChange={(v) => setFormData({...formData, gender: v})}>
+                  <SelectTrigger className="h-11 bg-slate-50 rounded-xl text-right flex-row-reverse">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    <SelectItem value="זכר">זכר</SelectItem>
+                    <SelectItem value="נקבה">נקבה</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label>גיל</Label>
                 <Input type="number" value={formData.age} onChange={(e) => setFormData({...formData, age: e.target.value})} required className="h-11 rounded-xl bg-slate-50" />
               </div>
-              <div className="space-y-2">
-                <Label>אבחנה פורמלית</Label>
-                <Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} className="h-11 rounded-xl bg-slate-50" />
-              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label>אבחנה פורמלית</Label>
+              <Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} className="h-11 rounded-xl bg-slate-50" />
             </div>
 
             {/* Schedule Section */}

@@ -45,11 +45,11 @@ export interface YearlyGoal {
 export class Child {
   id: string;
   name: string;
+  gender: 'זכר' | 'נקבה';
   age: number;
   diagnosis: string;
   background: string;
   
-  // Structured fields
   sensoryStatus: string;
   motorGrossStatus: string;
   motorFineStatus: string;
@@ -67,6 +67,7 @@ export class Child {
   constructor(data: any) {
     this.id = data.id;
     this.name = data.name;
+    this.gender = data.gender || 'זכר';
     this.age = data.age;
     this.diagnosis = data.diagnosis || "";
     this.background = data.background || "";
@@ -100,25 +101,5 @@ export class Child {
 
   isProfileComplete(): boolean {
     return !!(this.diagnosis && this.sensoryStatus && this.motorGrossStatus && this.motorFineStatus);
-  }
-}
-
-export class Session {
-  id: string;
-  childId: string;
-  observations: string;
-  worksheetName?: string;
-  date: Date;
-
-  constructor(data: any) {
-    this.id = data.id;
-    this.childId = data.child_id;
-    this.observations = data.observations;
-    this.worksheetName = data.worksheet_name;
-    this.date = new Date(data.date);
-  }
-
-  getFormattedDate(): string {
-    return formatAppDate(this.date);
   }
 }
