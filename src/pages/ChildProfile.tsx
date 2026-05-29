@@ -28,11 +28,10 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
-import { generatePDF } from '@/utils/pdf';
-import { anonymizeChildData } from '@/utils/privacy';
 import { formatAppDate } from '@/lib/utils';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
+import AIGeneratorDialog from '@/components/AIGeneratorDialog';
 import DashboardLayout from '@/components/DashboardLayout';
 import SessionProgressChart from '@/components/SessionProgressChart';
 import { Child, Therapist } from '@/lib/models';
@@ -46,6 +45,10 @@ const ChildProfile = () => {
   const [childCount, setChildCount] = useState(0);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // AI Dialog State
+  const [aiDialogOpen, setAiDialogOpen] = useState(false);
+  const [aiType, setAiType] = useState<'iep' | 'summary' | 'report'>('summary');
 
   const fetchData = async () => {
     setLoading(true);
@@ -81,34 +84,9 @@ const ChildProfile = () => {
 
   useEffect(() => { fetchData(); }, [id, navigate]);
 
-  const handleGenerateIEP = async () => {
-    if (!child) return;
-    
-    const rawData = {
-      childName: child.name,
-      age: child.age,
-      diagnosis: child.diagnosis,
-      goals: child.yearlyGoals.map(g => g.description)
-    };
-
-    // 1. אנונימיזציה עם טוקן לפני שליחה ל-AI
-    const safeData = anonymizeChildData(child, rawData);
-
-    // 2. שליחה ל-Edge Function והחזרת השם האמיתי מקומית
-    await generatePDF('iep', safeData, `תלא_${child.name}.pdf`, child.name);
-  };
-
-  const handleGenerateSummary = async () => {
-    if (!child) return;
-    
-    const rawData = {
-      childName: child.name,
-      summaryText: sessions.length > 0 ? `בוצעו ${sessions.length} מפגשים בתקופה האחרונה.` : "טרם בוצעו מפגשים."
-    };
-
-    const safeData = anonymizeChildData(child, rawData);
-
-    await generatePDF('summary', safeData, `סיכום_${child.name}.pdf`, child.name);
+  const openAIGenerator = (type: 'iep' | 'summary' | 'report') => {
+    setAiType(type);
+    setAiDialogOpen(true);
   };
 
   const getWorksheets = () => {
@@ -159,11 +137,11 @@ const ChildProfile = () => {
             חזרה לרשימת המטופלים
           </Button>
           <div className="flex gap-2">
-            <Button variant="outline" className="gap-2" onClick={handleGenerateSummary}>
+            <Button variant="outline" className="gap-2" onClick={() => openAIGenerator('summary')}>
               <FileDown className="w-4 h-4" />
               סיכום טיפול
             </Button>
-            <Button variant={isProfileComplete ? "default" : "secondary"} className="gap-2" disabled={!isProfileComplete} onClick={handleGenerateIEP}>
+            <Button variant={isProfileComplete ? "default" : "secondary"} className="gap-2" disabled={!isProfileComplete} onClick={() => openAIGenerator('iep')}>
               {isProfileComplete ? <BrainCircuit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
               הפקת תל"א חכמה
             </Button>
@@ -279,7 +257,7 @@ const ChildProfile = () => {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {worksheets.map((ws, idx) => (
-                <Card key={idx} className="border-none shadow-sm hover:shadow-md transition-all cursor-pointer group" onClick={() => generatePDF('worksheet', { title: ws.title, instructions: "הוראות עבודה יופיעו כאן..." }, `${ws.title}.pdf`)}>
+                <Card key={idx} className="border-none shadow-sm hover:shadow-md transition-all cursor-pointer group" onClick={() => openAIGenerator('report')}>
                   <CardContent className="p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center group-hover:bg-primary/5 transition-colors">
@@ -344,6 +322,20 @@ const ChildProfile = () => {
             </div>
           )}
         </div>
+
+        {/* AI Generator Dialog */}
+        <AIGeneratorDialog 
+          open={aiDialogOpen} 
+          onOpenChange={setAiDialogOpen} 
+          childName={child.name} 
+          type={aiType} 
+          initialData={{
+            childName: child.name,
+            age: child.age,
+            diagnosis: child.diagnosis,
+            goals: child.yearlyGoals.map(g => g.description)
+          }}
+        />
       </div>
     </DashboardLayout>
   );
