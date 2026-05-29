@@ -52,7 +52,7 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
         }
       },
       yearlyGoals: initialData.child.yearlyGoals,
-      sessionHistory: initialData.child.sessions?.map((s: any) => ({
+      sessionHistory: initialData.sessions?.map((s: any) => ({
         date: s.date,
         observations: s.observations
       })),
