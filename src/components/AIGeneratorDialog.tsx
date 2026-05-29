@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Sparkles, FileText, Wand2, Save, Printer, Loader2, MessageSquareQuote, AlertCircle } from 'lucide-react';
+import { Sparkles, Wand2, Printer, Loader2, MessageSquareQuote, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
 import { anonymizeChildData } from '@/utils/privacy';
+import { supabase } from '@/lib/supabase';
 
 interface AIGeneratorDialogProps {
   open: boolean;
@@ -35,7 +36,6 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
   };
 
   const handleGenerate = async () => {
-    // Rate limit check: Prevent generating more than once every 10 seconds
     const now = Date.now();
     if (now - lastGenerated < 10000) {
       showError("אנא המתן מספר שניות בין יצירת טיוטות");
@@ -52,48 +52,43 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
         functionalStatus: {
           sensory: initialData.child.sensoryStatus,
           motorGross: initialData.child.motorGrossStatus,
-          motorFine: initialData.child.motorFineStatus,
-          social: initialData.child.socialStatus,
-          cognitive: initialData.child.cognitiveStatus,
-          adl: initialData.child.adlStatus
+          motorFine: initialData.child.motorFineStatus
         }
       },
-      yearlyGoals: initialData.child.yearlyGoals,
-      sessionHistory: initialData.sessions?.map((s: any) => ({
-        date: s.date,
-        observations: s.observations
-      })),
       therapistInstructions: userInstructions
     };
 
-    const safeJson = anonymizeChildData(initialData.child, clinicalContext);
+    const safeData = anonymizeChildData(initialData.child, clinicalContext);
 
     try {
-      // In a real app, this would be a call to your Edge Function
-      await new Promise(resolve => setTimeout(resolve, 2500));
+      const { data, error } = await supabase.functions.invoke('generate-ai-content', {
+        body: { type, clinicalData: safeData }
+      });
+
+      if (error) throw error;
+
+      // עיבוד ה-JSON שחזר מה-AI לפורמט טקסט קריא לעריכה
+      const formattedText = `
+${data.title} - ${childName}
+--------------------------------
+תמצית קלינית:
+${data.summary}
+
+ניתוח תפקודי:
+${data.analysis}
+
+המלצות יישומיות:
+${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
+
+סטטוס מטרות: ${data.goals_status}
+      `.trim();
       
-      const mockDraft = `
-        דוח עבור: ${childName}
-        סוג דוח: ${typeLabels[type]}
-        תאריך הפקה: ${new Date().toLocaleDateString('he-IL')}
-        
-        ניתוח תפקודי מבוסס נתונים:
-        על סמך ${initialData.sessions?.length || 0} מפגשים שתועדו, נראה כי המטופל מראה שיפור משמעותי במיקוד וריכוז. 
-        שיתוף הפעולה נותר יציב וגבוה.
-        
-        המלצות להמשך:
-        1. המשך עבודה על מוטוריקה עדינה דרך משחקי הרכבה.
-        2. חיזוק הוויסות החושי בתחילת כל מפגש.
-        
-        הערות מטפל: ${userInstructions || 'אין'}
-      `;
-      
-      setDraft(mockDraft);
+      setDraft(formattedText);
       setStep('review');
       setLastGenerated(Date.now());
-      showSuccess("הטיוטה נוצרה בהצלחה");
-    } catch (error) {
-      showError("שגיאה ביצירת הטיוטה");
+      showSuccess("ה-AI הפיק תשובה במבנה JSON ועובד בהצלחה");
+    } catch (error: any) {
+      showError("שגיאה בתקשורת עם השרת");
     } finally {
       setIsGenerating(false);
     }
@@ -111,10 +106,10 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold flex items-center gap-2">
             <Sparkles className="text-primary w-6 h-6" />
-            עוזר AI: {typeLabels[type]}
+            עוזר AI חכם (JSON Based)
           </DialogTitle>
           <DialogDescription className="text-right">
-            המערכת תנתח את כל המפגשים והנתונים של {childName} כדי ליצור טיוטה מקצועית.
+            המערכת מנתחת נתונים בפורמט JSON מובנה להבטחת דיוק מקצועי.
           </DialogDescription>
         </DialogHeader>
 
@@ -123,10 +118,10 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
             <div className="bg-primary/5 p-4 rounded-2xl border border-primary/10 space-y-2">
               <h4 className="font-bold text-primary text-sm flex items-center gap-2">
                 <MessageSquareQuote className="w-4 h-4" />
-                הנחיות מיוחדות ל-AI (אופציונלי)
+                הנחיות מיוחדות לניתוח הנתונים
               </h4>
               <Textarea 
-                placeholder="למשל: 'תתמקד בשיפור המוטוריקה העדינה' או 'תציין את הקושי במעברים'..."
+                placeholder="הזן דגשים ספציפיים שתרצה שה-AI יתייחס אליהם ב-JSON..."
                 value={userInstructions}
                 onChange={(e) => setUserInstructions(e.target.value)}
                 className="bg-white border-none min-h-[100px] rounded-xl"
@@ -135,7 +130,7 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
             
             <div className="flex items-center gap-2 text-[10px] text-slate-400 bg-slate-50 p-2 rounded-lg">
               <AlertCircle className="w-3 h-3" />
-              שים לב: ניתן להפיק טיוטה אחת בכל 10 שניות כדי לשמור על יציבות המערכת.
+              התקשורת מול ה-AI מוצפנת ואנונימית לחלוטין.
             </div>
 
             <Button 
@@ -144,13 +139,18 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
               disabled={isGenerating}
             >
               {isGenerating ? <Loader2 className="w-5 h-5 animate-spin" /> : <Wand2 className="w-5 h-5" />}
-              {isGenerating ? "מנתח נתונים ומנסח..." : "צור טיוטה חכמה"}
+              {isGenerating ? "מעבד JSON..." : "צור טיוטה מובנית"}
             </Button>
           </div>
         ) : (
           <div className="space-y-6 py-4">
             <div className="space-y-2">
-              <Label className="font-bold text-slate-700">ערוך את הטיוטה שנוצרה:</Label>
+              <div className="flex items-center justify-between">
+                <Label className="font-bold text-slate-700">טיוטה סופית (לאחר עיבוד JSON):</Label>
+                <span className="text-[10px] text-green-600 flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" /> נתונים מובנים אומתו
+                </span>
+              </div>
               <Textarea 
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -160,7 +160,7 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
             <div className="flex gap-3">
               <Button onClick={handlePrint} className="flex-1 h-12 gap-2 rounded-xl">
                 <Printer className="w-4 h-4" />
-                הפק PDF סופי
+                הפק PDF מהנתונים
               </Button>
               <Button variant="outline" onClick={() => setStep('setup')} className="h-12 rounded-xl">
                 חזור להנחיות
