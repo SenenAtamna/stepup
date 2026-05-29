@@ -3,18 +3,20 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Calendar as CalendarIcon, Clock, Users, ChevronRight, ChevronLeft, CalendarDays } from 'lucide-react';
+import { Calendar as CalendarIcon, Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { Therapist, Child } from '@/lib/models';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { format, startOfWeek, addDays, isSameDay } from 'date-fns';
 import { he } from 'date-fns/locale';
+import AddEventDialog from '@/components/AddEventDialog';
 
 const CalendarPage = () => {
   const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [children, setChildren] = useState<Child[]>([]);
   const [sessions, setSessions] = useState<any[]>([]);
+  const [generalEvents, setGeneralEvents] = useState<any[]>([]);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -37,6 +39,9 @@ const CalendarPage = () => {
 
     const { data: sessionsData } = await supabase.from('sessions').select('*, children(name)');
     setSessions(sessionsData || []);
+
+    const { data: eventsData } = await supabase.from('calendar_events').select('*');
+    setGeneralEvents(eventsData || []);
     
     setLoading(false);
   };
@@ -49,23 +54,23 @@ const CalendarPage = () => {
     const dayName = daysOfWeek[date.getDay()];
     const events: any[] = [];
 
-    // Add recurring scheduled meetings
+    // 1. Scheduled child meetings
     children.forEach(child => {
       child.schedule?.forEach(s => {
         if (s.day === dayName) {
           events.push({
             type: 'scheduled',
             time: s.startTime,
-            endTime: s.endTime,
             title: child.name,
             childId: child.id,
-            color: 'bg-blue-50 text-blue-700 border-blue-100'
+            color: 'bg-blue-50 text-blue-700 border-blue-100',
+            icon: Users
           });
         }
       });
     });
 
-    // Add actual recorded sessions
+    // 2. Recorded sessions
     sessions.forEach(session => {
       const sessionDate = new Date(session.date);
       if (isSameDay(sessionDate, date)) {
@@ -74,7 +79,31 @@ const CalendarPage = () => {
           time: format(sessionDate, 'HH:mm'),
           title: session.children?.name || 'מפגש תועד',
           childId: session.child_id,
-          color: 'bg-green-50 text-green-700 border-green-100'
+          color: 'bg-green-50 text-green-700 border-green-100',
+          icon: Users,
+          isDone: true
+        });
+      }
+    });
+
+    // 3. General events (Family, Manager, etc.)
+    generalEvents.forEach(event => {
+      const eventDate = new Date(event.date);
+      if (isSameDay(eventDate, date)) {
+        const typeConfig: any = {
+          family: { icon: Users, color: 'bg-purple-50 text-purple-700 border-purple-100' },
+          manager: { icon: Briefcase, color: 'bg-amber-50 text-amber-700 border-amber-100' },
+          staff: { icon: MessageSquare, color: 'bg-indigo-50 text-indigo-700 border-indigo-100' },
+          general: { icon: CalendarPlus, color: 'bg-slate-50 text-slate-700 border-slate-100' }
+        };
+        const config = typeConfig[event.type] || typeConfig.general;
+        
+        events.push({
+          type: 'general',
+          time: format(eventDate, 'HH:mm'),
+          title: event.title,
+          color: config.color,
+          icon: config.icon
         });
       }
     });
@@ -92,54 +121,60 @@ const CalendarPage = () => {
       trialDaysLeft={null}
       onProfileUpdate={fetchData}
     >
-      <div className="space-y-8">
+      <div className="space-y-6 md:space-y-8">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">יומן פגישות</h1>
-            <p className="text-slate-500">ניהול ומעקב אחר לו"ז הטיפולים השבועי שלך.</p>
+            <h1 className="text-2xl md:text-3xl font-bold text-slate-900">יומן פגישות</h1>
+            <p className="text-slate-500 text-sm">ניהול לו"ז טיפולים ופגישות כלליות.</p>
           </div>
-          <div className="flex items-center gap-2 bg-white p-1 rounded-2xl shadow-sm border border-slate-100">
-            <Button variant="ghost" size="icon" onClick={() => setSelectedDate(addDays(selectedDate, -7))}>
-              <ChevronRight className="w-5 h-5" />
-            </Button>
-            <span className="font-bold px-4 min-w-[140px] text-center">
-              {format(weekDays[0], 'd MMM', { locale: he })} - {format(weekDays[5], 'd MMM', { locale: he })}
-            </span>
-            <Button variant="ghost" size="icon" onClick={() => setSelectedDate(addDays(selectedDate, 7))}>
-              <ChevronLeft className="w-5 h-5" />
-            </Button>
+          <div className="flex items-center gap-2">
+            <AddEventDialog onSuccess={fetchData} />
+            <div className="flex items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-slate-100">
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, -7))}>
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+              <span className="text-xs font-bold px-2 min-w-[100px] text-center">
+                {format(weekDays[0], 'd MMM', { locale: he })}
+              </span>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, 7))}>
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+            </div>
           </div>
         </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 md:gap-4">
           {weekDays.map((day, idx) => {
             const events = getEventsForDate(day);
             const isToday = isSameDay(day, new Date());
             
             return (
-              <Card key={idx} className={`border-none shadow-sm overflow-hidden ${isToday ? 'ring-2 ring-primary ring-inset' : ''}`}>
+              <Card key={idx} className={`border-none shadow-sm overflow-hidden transition-all ${isToday ? 'ring-2 ring-primary ring-inset' : ''}`}>
                 <CardHeader className={`p-3 text-center ${isToday ? 'bg-primary text-white' : 'bg-slate-50'}`}>
-                  <p className="text-xs font-bold opacity-80">{daysOfWeek[day.getDay()]}</p>
-                  <p className="text-lg font-black">{format(day, 'd')}</p>
+                  <p className="text-[10px] font-bold opacity-80 uppercase">{daysOfWeek[day.getDay()]}</p>
+                  <p className="text-xl font-black">{format(day, 'd')}</p>
                 </CardHeader>
-                <CardContent className="p-2 space-y-2 min-h-[300px]">
+                <CardContent className="p-2 space-y-2 min-h-[150px] md:min-h-[300px]">
                   {events.length > 0 ? (
                     events.map((event, eIdx) => (
                       <div 
                         key={eIdx} 
-                        onClick={() => navigate(`/child/${event.childId}`)}
-                        className={`p-2 rounded-xl border text-[10px] cursor-pointer hover:shadow-md transition-all ${event.color}`}
+                        onClick={() => event.childId && navigate(`/child/${event.childId}`)}
+                        className={`p-2.5 rounded-xl border text-[11px] transition-all active:scale-95 ${event.childId ? 'cursor-pointer hover:shadow-md' : ''} ${event.color}`}
                       >
-                        <div className="flex items-center gap-1 font-bold mb-1">
-                          <Clock className="w-3 h-3" />
-                          {event.time}
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-1 font-bold">
+                            <Clock className="w-3 h-3" />
+                            {event.time}
+                          </div>
+                          <event.icon className="w-3 h-3 opacity-50" />
                         </div>
-                        <div className="font-bold truncate">{event.title}</div>
-                        {event.type === 'recorded' && <div className="mt-1 opacity-70">✓ תועד</div>}
+                        <div className="font-bold leading-tight">{event.title}</div>
+                        {event.isDone && <div className="mt-1 text-[9px] font-bold opacity-70 flex items-center gap-1">✓ תועד</div>}
                       </div>
                     ))
                   ) : (
-                    <div className="h-full flex items-center justify-center text-[10px] text-slate-300 italic text-center px-2">
+                    <div className="h-full flex items-center justify-center text-[10px] text-slate-300 italic text-center px-2 py-8">
                       אין פגישות
                     </div>
                   )}
@@ -149,39 +184,37 @@ const CalendarPage = () => {
           })}
         </div>
 
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
           <Card className="border-none shadow-sm">
-            <CardHeader>
+            <CardHeader className="pb-2">
               <CardTitle className="text-lg flex items-center gap-2">
                 <CalendarDays className="text-primary w-5 h-5" />
-                סיכום שבועי
+                מקרא אירועים
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex justify-between items-center p-4 bg-slate-50 rounded-2xl">
-                <span className="text-slate-600">סה"כ פגישות מתוכננות</span>
-                <span className="text-2xl font-bold text-primary">
-                  {weekDays.reduce((acc, day) => acc + getEventsForDate(day).filter(e => e.type === 'scheduled').length, 0)}
-                </span>
+            <CardContent className="grid grid-cols-2 gap-2">
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-bold">
+                <Users className="w-3 h-3" /> טיפול מתוזמן
               </div>
-              <div className="flex justify-between items-center p-4 bg-green-50 rounded-2xl">
-                <span className="text-green-700">פגישות שתועדו השבוע</span>
-                <span className="text-2xl font-bold text-green-700">
-                  {weekDays.reduce((acc, day) => acc + getEventsForDate(day).filter(e => e.type === 'recorded').length, 0)}
-                </span>
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-purple-50 text-purple-700 text-[10px] font-bold">
+                <Users className="w-3 h-3" /> שיחת משפחה
+              </div>
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-bold">
+                <Briefcase className="w-3 h-3" /> שיחה עם מנהלת
+              </div>
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-green-50 text-green-700 text-[10px] font-bold">
+                <Users className="w-3 h-3" /> טיפול שתועד
               </div>
             </CardContent>
           </Card>
 
-          <Card className="border-none shadow-sm bg-slate-900 text-white">
-            <CardContent className="p-8 flex flex-col items-center justify-center text-center space-y-4 h-full">
-              <div className="bg-white/10 p-4 rounded-full">
-                <Users className="w-8 h-8" />
-              </div>
-              <h3 className="text-xl font-bold">צריך להוסיף מטופל?</h3>
-              <p className="text-slate-400 text-sm">הוסף מטופל חדש והגדר לו לו"ז קבוע כדי שהוא יופיע כאן ביומן באופן אוטומטי.</p>
-              <Button variant="secondary" onClick={() => navigate('/dashboard')} className="rounded-xl">
-                חזרה למסך מטופלים
+          <Card className="border-none shadow-sm bg-slate-900 text-white overflow-hidden relative">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 rounded-full -mr-16 -mt-16 blur-2xl" />
+            <CardContent className="p-6 md:p-8 flex flex-col items-center justify-center text-center space-y-4 h-full relative z-10">
+              <h3 className="text-lg font-bold">היומן שלך מסונכרן</h3>
+              <p className="text-slate-400 text-xs">כל שינוי בלו"ז המטופלים או הוספת אירוע כללי יופיעו כאן מיד, גם בנייד.</p>
+              <Button variant="secondary" size="sm" onClick={() => navigate('/dashboard')} className="rounded-xl h-10 px-6">
+                חזרה למטופלים
               </Button>
             </CardContent>
           </Card>

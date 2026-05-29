@@ -19,12 +19,12 @@ FOR ALL TO authenticated
 USING (auth.uid() = id)
 WITH CHECK (auth.uid() = id);
 
--- 2. Children Table (Structured for AI/Analysis)
+-- 2. Children Table
 CREATE TABLE IF NOT EXISTS public.children (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  gender TEXT DEFAULT 'זכר', -- Added for privacy-safe AI grammar
+  gender TEXT DEFAULT 'זכר',
   age INTEGER,
   diagnosis TEXT,
   background TEXT,
@@ -77,4 +77,23 @@ WITH CHECK (
     WHERE children.id = sessions.child_id 
     AND children.therapist_id = auth.uid()
   )
-);`;
+);
+
+-- 4. Calendar Events Table (For general meetings)
+CREATE TABLE IF NOT EXISTS public.calendar_events (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  date TIMESTAMP WITH TIME ZONE NOT NULL,
+  type TEXT DEFAULT 'general', -- 'family', 'manager', 'staff', 'general'
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE public.calendar_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "events_manage_policy" ON public.calendar_events;
+CREATE POLICY "events_manage_policy" ON public.calendar_events 
+FOR ALL TO authenticated 
+USING (auth.uid() = therapist_id)
+WITH CHECK (auth.uid() = therapist_id);`;
