@@ -1,9 +1,10 @@
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "./toast";
+import { restoreRealName } from "./privacy";
 
 export type DocType = 'iep' | 'summary' | 'worksheet' | 'report';
 
-export const generatePDF = async (type: DocType, data: any, filename: string) => {
+export const generatePDF = async (type: DocType, data: any, filename: string, realName?: string) => {
   try {
     const { data: response, error } = await supabase.functions.invoke('generate-pdf', {
       body: { type, data, filename }
@@ -12,7 +13,14 @@ export const generatePDF = async (type: DocType, data: any, filename: string) =>
     if (error) throw error;
 
     if (response && response.htmlPreview) {
-      // Create a hidden iframe or a new window to trigger printing
+      let finalHtml = response.htmlPreview;
+      
+      // אם הועבר שם אמיתי, נחזיר אותו לתוך ה-HTML לפני ההדפסה
+      if (realName) {
+        finalHtml = restoreRealName(finalHtml, realName);
+      }
+
+      // יצירת חלון חדש להדפסה
       const printWindow = window.open('', '_blank');
       if (printWindow) {
         printWindow.document.write(`
@@ -32,11 +40,10 @@ export const generatePDF = async (type: DocType, data: any, filename: string) =>
               </style>
             </head>
             <body>
-              ${response.htmlPreview}
+              ${finalHtml}
               <script>
                 window.onload = function() {
                   window.print();
-                  // Optional: window.close();
                 };
               </script>
             </body>
