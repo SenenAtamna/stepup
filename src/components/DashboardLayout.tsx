@@ -15,7 +15,8 @@ import {
   AlertCircle,
   Menu,
   BookOpen,
-  Download
+  Download,
+  Home
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess } from '@/utils/toast';
@@ -73,7 +74,6 @@ const DashboardLayout = ({
     { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard' },
     { id: 'calendar', label: 'יומן פגישות', icon: Calendar, path: '/calendar' },
     { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers' },
-    { id: 'reports', label: 'דוחות וסיכומים', icon: FileText, action: () => showSuccess("דוחות וסיכומים יהיו זמינים בקרוב") },
   ];
 
   const SidebarContent = () => (
@@ -97,7 +97,6 @@ const DashboardLayout = ({
             }`}
             onClick={() => {
               if (item.path) navigate(item.path);
-              else if (item.action) item.action();
               setIsMobileMenuOpen(false);
             }}
           >
