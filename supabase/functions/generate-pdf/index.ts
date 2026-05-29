@@ -30,18 +30,21 @@ const templates = {
       <p>תאריך: ${new Date().toLocaleDateString('he-IL')}</p>
       <div style="margin-top: 20px;">
         <h3>תמצית המפגשים</h3>
-        <p>${data.summaryText}</p>
+        <p style="white-space: pre-wrap;">${data.summaryText}</p>
       </div>
     </div>
   `,
   worksheet: (data) => `
-    <div dir="rtl" style="font-family: sans-serif; padding: 40px; border: 2px solid #e2e8f0; border-radius: 20px;">
-      <div style="text-align: center; margin-bottom: 30px;">
-        <h1 style="color: #3b82f6;">דף עבודה: ${data.title}</h1>
-        <p>שם התלמיד: _________________</p>
+    <div dir="rtl" style="font-family: sans-serif; padding: 40px; border: 1px solid #e2e8f0; border-radius: 10px;">
+      <div style="text-align: center; margin-bottom: 30px; border-bottom: 2px solid #3b82f6; padding-bottom: 15px;">
+        <h1 style="color: #3b82f6; margin-bottom: 5px;">${data.title}</h1>
+        <p style="color: #64748b; font-size: 14px;">משאב מקצועי באדיבות StepUp</p>
       </div>
-      <div style="min-height: 400px; border: 1px dashed #cbd5e1; padding: 20px;">
+      <div style="line-height: 1.6; color: #334155;">
         ${data.instructions}
+      </div>
+      <div style="margin-top: 50px; border-top: 1px solid #e2e8f0; padding-top: 10px; font-size: 12px; color: #94a3b8; text-align: center;">
+        כל הזכויות שמורות ל-StepUp - פלטפורמה לצוות פרא-רפואי
       </div>
     </div>
   `,
