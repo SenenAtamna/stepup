@@ -29,7 +29,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
-import { anonymizeChildData, restoreRealName } from '@/utils/privacy';
+import { anonymizeChildData } from '@/utils/privacy';
 import { formatAppDate } from '@/lib/utils';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
@@ -94,13 +94,8 @@ const ChildProfile = () => {
     // 1. אנונימיזציה עם טוקן לפני שליחה ל-AI
     const safeData = anonymizeChildData(child, rawData);
 
-    // 2. שליחה ל-Edge Function
-    const response = await generatePDF('iep', safeData, `תלא_${child.name}.pdf`);
-    
-    // 3. החזרת השם האמיתי לתוך ה-HTML שהתקבל (אם הפונקציה מחזירה HTML לתצוגה)
-    if (response && response.htmlPreview) {
-      response.htmlPreview = restoreRealName(response.htmlPreview, child.name);
-    }
+    // 2. שליחה ל-Edge Function והחזרת השם האמיתי מקומית
+    await generatePDF('iep', safeData, `תלא_${child.name}.pdf`, child.name);
   };
 
   const handleGenerateSummary = async () => {
@@ -113,11 +108,7 @@ const ChildProfile = () => {
 
     const safeData = anonymizeChildData(child, rawData);
 
-    const response = await generatePDF('summary', safeData, `סיכום_${child.name}.pdf`);
-    
-    if (response && response.htmlPreview) {
-      response.htmlPreview = restoreRealName(response.htmlPreview, child.name);
-    }
+    await generatePDF('summary', safeData, `סיכום_${child.name}.pdf`, child.name);
   };
 
   const getWorksheets = () => {
