@@ -8,13 +8,17 @@ import { Label } from "@/components/ui/label";
 import { Sparkles, FileText, Wand2, Save, Printer, Loader2, MessageSquareQuote } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
+import { anonymizeChildData } from '@/utils/privacy';
 
 interface AIGeneratorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   childName: string;
   type: 'iep' | 'summary' | 'report';
-  initialData: any;
+  initialData: {
+    child: any;
+    sessions: any[];
+  };
 }
 
 const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }: AIGeneratorDialogProps) => {
@@ -31,17 +35,45 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
 
   const handleGenerate = async () => {
     setIsGenerating(true);
+    
+    // הכנת ה-JSON המלא לשליחה ל-AI
+    const clinicalContext = {
+      reportType: type,
+      patientProfile: {
+        age: initialData.child.age,
+        diagnosis: initialData.child.diagnosis,
+        functionalStatus: {
+          sensory: initialData.child.sensoryStatus,
+          motorGross: initialData.child.motorGrossStatus,
+          motorFine: initialData.child.motorFineStatus,
+          social: initialData.child.socialStatus,
+          cognitive: initialData.child.cognitiveStatus,
+          adl: initialData.child.adlStatus
+        }
+      },
+      yearlyGoals: initialData.child.yearlyGoals,
+      sessionHistory: initialData.child.sessions?.map((s: any) => ({
+        date: s.date,
+        observations: s.observations
+      })),
+      therapistInstructions: userInstructions
+    };
+
+    // אנונימיזציה של ה-JSON לפני שליחה
+    const safeJson = anonymizeChildData(initialData.child, clinicalContext);
+
+    console.log("[AI-JSON-Payload]", safeJson);
+
     try {
-      // כאן בעתיד תהיה הקריאה האמיתית ל-AI
-      // כרגע אנחנו מדמים את התגובה לצורך בניית ה-Flow
+      // כאן תתבצע הקריאה ל-Edge Function שתתקשר עם ה-AI
       await new Promise(resolve => setTimeout(resolve, 2000));
       
       const mockDraft = `
         דוח עבור: ${childName}
         סוג דוח: ${typeLabels[type]}
         
-        ניתוח תפקודי:
-        על סמך המפגשים האחרונים, נראה כי המטופל מראה שיפור משמעותי במיקוד וריכוז. 
+        ניתוח תפקודי מבוסס נתונים:
+        על סמך ${initialData.sessions?.length || 0} מפגשים שתועדו, נראה כי המטופל מראה שיפור משמעותי במיקוד וריכוז. 
         שיתוף הפעולה נותר יציב וגבוה.
         
         המלצות להמשך:

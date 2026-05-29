@@ -330,10 +330,8 @@ const ChildProfile = () => {
           childName={child.name} 
           type={aiType} 
           initialData={{
-            childName: child.name,
-            age: child.age,
-            diagnosis: child.diagnosis,
-            goals: child.yearlyGoals.map(g => g.description)
+            child: child,
+            sessions: sessions
           }}
         />
       </div>
