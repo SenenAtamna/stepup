@@ -31,14 +31,49 @@ export const generatePDF = async (type: DocType, data: any, filename: string, re
                 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
                 body { 
                   font-family: 'Cairo', sans-serif; 
-                  margin: 40px; 
+                  margin: 0; 
                   padding: 0;
                   direction: rtl;
-                  text-align: right;
+                  background-color: #f1f5f9;
+                }
+                .page-container {
+                  background-color: white;
+                  width: 210mm;
+                  min-height: 297mm;
+                  margin: 20px auto;
+                  padding: 20mm;
+                  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+                  box-sizing: border-box;
+                }
+                .no-print-header {
+                  background: #1e293b;
+                  color: white;
+                  padding: 12px 20px;
+                  display: flex;
+                  justify-content: space-between;
+                  align-items: center;
+                  position: sticky;
+                  top: 0;
+                  z-index: 100;
+                }
+                .print-btn {
+                  background: #3b82f6;
+                  color: white;
+                  border: none;
+                  padding: 8px 20px;
+                  border-radius: 8px;
+                  cursor: pointer;
+                  font-family: 'Cairo', sans-serif;
+                  font-weight: bold;
                 }
                 @media print {
-                  .no-print { display: none; }
-                  body { margin: 20mm; }
+                  .no-print { display: none !important; }
+                  body { background-color: white; }
+                  .page-container { 
+                    margin: 0; 
+                    box-shadow: none;
+                    width: 100%;
+                  }
                 }
                 table { width: 100%; border-collapse: collapse; margin: 20px 0; }
                 th, td { border: 1px solid #e2e8f0; padding: 12px; text-align: right; }
@@ -46,20 +81,19 @@ export const generatePDF = async (type: DocType, data: any, filename: string, re
               </style>
             </head>
             <body>
-              ${finalHtml}
+              <div class="no-print-header no-print">
+                <span>תצוגה מקדימה: ${filename}</span>
+                <button class="print-btn" onclick="window.print()">הדפס מסמך</button>
+              </div>
+              <div class="page-container">
+                ${finalHtml}
+              </div>
             </body>
           </html>
         `);
         
         printWindow.document.close();
-        
-        // Give the browser a moment to render the content before triggering print
-        setTimeout(() => {
-          printWindow.focus();
-          printWindow.print();
-        }, 500);
-
-        showSuccess(`המסמך "${filename}" מוכן להורדה/הדפסה`);
+        showSuccess(`המסמך "${filename}" נפתח לצפייה`);
       } else {
         showError("הדפדפן חסם את פתיחת החלון החדש. אנא אשר פופ-אפים.");
       }
