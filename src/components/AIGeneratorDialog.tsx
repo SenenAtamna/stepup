@@ -38,24 +38,33 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
   const handleGenerate = async () => {
     const now = Date.now();
     if (now - lastGenerated < 10000) {
-      showError("אנא המתן מספר שניות בין יצירת טיוטות");
+      showError("אנא המתן 10 שניות בין בקשות");
       return;
     }
 
     setIsGenerating(true);
     
+    // הכנת נתונים עשירה ל-AI
     const clinicalContext = {
       reportType: type,
       patientProfile: {
         age: initialData.child.age,
         diagnosis: initialData.child.diagnosis,
-        functionalStatus: {
+        functionalBaseline: {
           sensory: initialData.child.sensoryStatus,
           motorGross: initialData.child.motorGrossStatus,
-          motorFine: initialData.child.motorFineStatus
+          motorFine: initialData.child.motorFineStatus,
+          social: initialData.child.socialStatus,
+          cognitive: initialData.child.cognitiveStatus,
+          adl: initialData.child.adlStatus
         }
       },
-      therapistInstructions: userInstructions
+      yearlyGoals: initialData.child.yearlyGoals,
+      recentSessions: initialData.sessions?.slice(0, 10).map((s: any) => ({
+        date: s.date,
+        observations: s.observations
+      })),
+      therapistNotes: userInstructions
     };
 
     const safeData = anonymizeChildData(initialData.child, clinicalContext);
@@ -67,28 +76,27 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
 
       if (error) throw error;
 
-      // עיבוד ה-JSON שחזר מה-AI לפורמט טקסט קריא לעריכה
       const formattedText = `
 ${data.title} - ${childName}
 --------------------------------
-תמצית קלינית:
+תמצית קלינית ומגמות:
 ${data.summary}
 
-ניתוח תפקודי:
+ניתוח תחומי תפקוד:
 ${data.analysis}
 
-המלצות יישומיות:
+המלצות יישומיות להמשך טיפול:
 ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
 
-סטטוס מטרות: ${data.goals_status}
+סטטוס התקדמות מול מטרות תל"א: ${data.goals_status}
       `.trim();
       
       setDraft(formattedText);
       setStep('review');
       setLastGenerated(Date.now());
-      showSuccess("ה-AI הפיק תשובה במבנה JSON ועובד בהצלחה");
+      showSuccess("הנתונים עובדו בהצלחה בפורמט JSON");
     } catch (error: any) {
-      showError("שגיאה בתקשורת עם השרת");
+      showError("שגיאה בתקשורת עם שרת ה-AI");
     } finally {
       setIsGenerating(false);
     }
@@ -106,10 +114,10 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold flex items-center gap-2">
             <Sparkles className="text-primary w-6 h-6" />
-            עוזר AI חכם (JSON Based)
+            עוזר AI מקצועי
           </DialogTitle>
           <DialogDescription className="text-right">
-            המערכת מנתחת נתונים בפורמט JSON מובנה להבטחת דיוק מקצועי.
+            המערכת מנתחת את נתוני המטופל בפורמט JSON מאובטח להפקת {typeLabels[type]}.
           </DialogDescription>
         </DialogHeader>
 
@@ -118,10 +126,10 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
             <div className="bg-primary/5 p-4 rounded-2xl border border-primary/10 space-y-2">
               <h4 className="font-bold text-primary text-sm flex items-center gap-2">
                 <MessageSquareQuote className="w-4 h-4" />
-                הנחיות מיוחדות לניתוח הנתונים
+                דגשים מיוחדים לניתוח
               </h4>
               <Textarea 
-                placeholder="הזן דגשים ספציפיים שתרצה שה-AI יתייחס אליהם ב-JSON..."
+                placeholder="האם יש משהו ספציפי שתרצה שה-AI יתייחס אליו בסיכום?"
                 value={userInstructions}
                 onChange={(e) => setUserInstructions(e.target.value)}
                 className="bg-white border-none min-h-[100px] rounded-xl"
@@ -130,7 +138,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
             
             <div className="flex items-center gap-2 text-[10px] text-slate-400 bg-slate-50 p-2 rounded-lg">
               <AlertCircle className="w-3 h-3" />
-              התקשורת מול ה-AI מוצפנת ואנונימית לחלוטין.
+              הנתונים נשלחים ללא פרטים מזהים (אנונימיזציה מלאה).
             </div>
 
             <Button 
@@ -139,16 +147,16 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
               disabled={isGenerating}
             >
               {isGenerating ? <Loader2 className="w-5 h-5 animate-spin" /> : <Wand2 className="w-5 h-5" />}
-              {isGenerating ? "מעבד JSON..." : "צור טיוטה מובנית"}
+              {isGenerating ? "מנתח נתונים..." : "צור טיוטה חכמה"}
             </Button>
           </div>
         ) : (
           <div className="space-y-6 py-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="font-bold text-slate-700">טיוטה סופית (לאחר עיבוד JSON):</Label>
+                <Label className="font-bold text-slate-700">טיוטה לעריכה:</Label>
                 <span className="text-[10px] text-green-600 flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" /> נתונים מובנים אומתו
+                  <CheckCircle2 className="w-3 h-3" /> נתוני JSON אומתו
                 </span>
               </div>
               <Textarea 
@@ -160,7 +168,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
             <div className="flex gap-3">
               <Button onClick={handlePrint} className="flex-1 h-12 gap-2 rounded-xl">
                 <Printer className="w-4 h-4" />
-                הפק PDF מהנתונים
+                הפק PDF סופי
               </Button>
               <Button variant="outline" onClick={() => setStep('setup')} className="h-12 rounded-xl">
                 חזור להנחיות
