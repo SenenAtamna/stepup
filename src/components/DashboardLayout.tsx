@@ -51,8 +51,8 @@ const DashboardLayout = ({
 
   const navItems = [
     { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard' },
+    { id: 'calendar', label: 'יומן פגישות', icon: Calendar, path: '/calendar' },
     { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers' },
-    { id: 'calendar', label: 'יומן פגישות', icon: Calendar, action: () => showSuccess("יומן פגישות יהיה זמין בקרוב") },
     { id: 'reports', label: 'דוחות וסיכומים', icon: FileText, action: () => showSuccess("דוחות וסיכומים יהיו זמינים בקרוב") },
   ];
 
