@@ -1,12 +1,12 @@
 // @ts-nocheck
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts"
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-// Templates for different document types
 const templates = {
   iep: (data) => `
     <div dir="rtl" style="font-family: sans-serif; padding: 40px;">
@@ -57,20 +57,45 @@ const templates = {
 };
 
 serve(async (req) => {
+  // Handle CORS
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders })
   }
 
   try {
-    const { type, data, filename } = await req.json()
-    
-    console.log(`[generate-pdf] Generating ${type} for:`, filename);
+    // SECURITY: Verify JWT
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      console.error("[generate-pdf] Missing Authorization header");
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { 
+        status: 401, 
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+      });
+    }
+
+    // Initialize Supabase client to verify the user
+    const supabaseClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    // Get user from the token
+    const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
+    if (authError || !user) {
+      console.error("[generate-pdf] Invalid token:", authError?.message);
+      return new Response(JSON.stringify({ error: 'Invalid session' }), { 
+        status: 401, 
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+      });
+    }
+
+    const { type, data, filename } = await req.json();
+    console.log(`[generate-pdf] Authorized request from ${user.id} for ${type}: ${filename}`);
 
     const templateFunc = templates[type] || templates.report;
     const htmlContent = templateFunc(data);
 
-    // In production, this HTML would be sent to a PDF engine like Puppeteer or Gotenberg
-    // For now, we return the generated HTML structure as a confirmation
     return new Response(
       JSON.stringify({ 
         message: "PDF content generated successfully", 
@@ -85,7 +110,7 @@ serve(async (req) => {
       }
     )
   } catch (error) {
-    console.error("[generate-pdf] Error:", error.message);
+    console.error("[generate-pdf] Unexpected error:", error.message);
     return new Response(
       JSON.stringify({ error: error.message }),
       { 

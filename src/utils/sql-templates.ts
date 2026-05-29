@@ -11,9 +11,15 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   PRIMARY KEY (id)
 );
 
+-- הפעלת RLS (חובה לאבטחה)
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+-- פוליסה: מטפל יכול לראות ולערוך רק את הפרופיל שלו
 DROP POLICY IF EXISTS "profiles_manage_policy" ON public.profiles;
-CREATE POLICY "profiles_manage_policy" ON public.profiles FOR ALL TO authenticated USING (auth.uid() = id);
+CREATE POLICY "profiles_manage_policy" ON public.profiles 
+FOR ALL TO authenticated 
+USING (auth.uid() = id)
+WITH CHECK (auth.uid() = id);
 
 -- 2. פונקציה וטריגר ליצירת פרופיל אוטומטי בהרשמה
 CREATE OR REPLACE FUNCTION public.handle_new_user()
@@ -45,10 +51,15 @@ CREATE TABLE IF NOT EXISTS public.children (
 );
 
 ALTER TABLE public.children ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "children_manage_policy" ON public.children;
-CREATE POLICY "children_manage_policy" ON public.children FOR ALL TO authenticated USING (auth.uid() = therapist_id);
 
--- 4. יצירת טבלת מפגשים עם עמודת דף עבודה
+-- פוליסה: מטפל יכול לנהל רק את המטופלים שלו
+DROP POLICY IF EXISTS "children_manage_policy" ON public.children;
+CREATE POLICY "children_manage_policy" ON public.children 
+FOR ALL TO authenticated 
+USING (auth.uid() = therapist_id)
+WITH CHECK (auth.uid() = therapist_id);
+
+-- 4. יצירת טבלת מפגשים
 CREATE TABLE IF NOT EXISTS public.sessions (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
@@ -59,7 +70,22 @@ CREATE TABLE IF NOT EXISTS public.sessions (
 );
 
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+
+-- פוליסה: מטפל יכול לנהל מפגש רק אם הוא המטפל של הילד המשויך
 DROP POLICY IF EXISTS "sessions_manage_policy" ON public.sessions;
-CREATE POLICY "sessions_manage_policy" ON public.sessions FOR ALL TO authenticated USING (
-  EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND children.therapist_id = auth.uid())
+CREATE POLICY "sessions_manage_policy" ON public.sessions 
+FOR ALL TO authenticated 
+USING (
+  EXISTS (
+    SELECT 1 FROM public.children 
+    WHERE children.id = sessions.child_id 
+    AND children.therapist_id = auth.uid()
+  )
+)
+WITH CHECK (
+  EXISTS (
+    SELECT 1 FROM public.children 
+    WHERE children.id = sessions.child_id 
+    AND children.therapist_id = auth.uid()
+  )
 );`;
