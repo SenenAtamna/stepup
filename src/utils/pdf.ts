@@ -15,41 +15,50 @@ export const generatePDF = async (type: DocType, data: any, filename: string, re
     if (response && response.htmlPreview) {
       let finalHtml = response.htmlPreview;
       
-      // אם הועבר שם אמיתי, נחזיר אותו לתוך ה-HTML לפני ההדפסה
       if (realName) {
         finalHtml = restoreRealName(finalHtml, realName);
       }
 
-      // יצירת חלון חדש להדפסה
       const printWindow = window.open('', '_blank');
       if (printWindow) {
         printWindow.document.write(`
-          <html>
+          <!DOCTYPE html>
+          <html dir="rtl" lang="he">
             <head>
+              <meta charset="UTF-8">
               <title>${filename}</title>
               <style>
                 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
                 body { 
                   font-family: 'Cairo', sans-serif; 
-                  margin: 0; 
+                  margin: 40px; 
                   padding: 0;
+                  direction: rtl;
+                  text-align: right;
                 }
                 @media print {
                   .no-print { display: none; }
+                  body { margin: 20mm; }
                 }
+                table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+                th, td { border: 1px solid #e2e8f0; padding: 12px; text-align: right; }
+                th { background-color: #f8fafc; }
               </style>
             </head>
             <body>
               ${finalHtml}
-              <script>
-                window.onload = function() {
-                  window.print();
-                };
-              </script>
             </body>
           </html>
         `);
+        
         printWindow.document.close();
+        
+        // Give the browser a moment to render the content before triggering print
+        setTimeout(() => {
+          printWindow.focus();
+          printWindow.print();
+        }, 500);
+
         showSuccess(`המסמך "${filename}" מוכן להורדה/הדפסה`);
       } else {
         showError("הדפדפן חסם את פתיחת החלון החדש. אנא אשר פופ-אפים.");
