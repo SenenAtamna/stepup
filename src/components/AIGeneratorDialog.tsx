@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Sparkles, FileText, Wand2, Save, Printer, Loader2, MessageSquareQuote } from 'lucide-react';
+import { Sparkles, FileText, Wand2, Save, Printer, Loader2, MessageSquareQuote, AlertCircle } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
 import { anonymizeChildData } from '@/utils/privacy';
@@ -26,6 +26,7 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
   const [draft, setDraft] = useState('');
   const [userInstructions, setUserInstructions] = useState('');
   const [step, setStep] = useState<'setup' | 'review'>('setup');
+  const [lastGenerated, setLastGenerated] = useState<number>(0);
 
   const typeLabels = {
     iep: 'תוכנית לימודים אישית (תל"א)',
@@ -34,9 +35,15 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
   };
 
   const handleGenerate = async () => {
+    // Rate limit check: Prevent generating more than once every 10 seconds
+    const now = Date.now();
+    if (now - lastGenerated < 10000) {
+      showError("אנא המתן מספר שניות בין יצירת טיוטות");
+      return;
+    }
+
     setIsGenerating(true);
     
-    // הכנת ה-JSON המלא לשליחה ל-AI
     const clinicalContext = {
       reportType: type,
       patientProfile: {
@@ -59,18 +66,16 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
       therapistInstructions: userInstructions
     };
 
-    // אנונימיזציה של ה-JSON לפני שליחה
     const safeJson = anonymizeChildData(initialData.child, clinicalContext);
 
-    console.log("[AI-JSON-Payload]", safeJson);
-
     try {
-      // כאן תתבצע הקריאה ל-Edge Function שתתקשר עם ה-AI
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      // In a real app, this would be a call to your Edge Function
+      await new Promise(resolve => setTimeout(resolve, 2500));
       
       const mockDraft = `
         דוח עבור: ${childName}
         סוג דוח: ${typeLabels[type]}
+        תאריך הפקה: ${new Date().toLocaleDateString('he-IL')}
         
         ניתוח תפקודי מבוסס נתונים:
         על סמך ${initialData.sessions?.length || 0} מפגשים שתועדו, נראה כי המטופל מראה שיפור משמעותי במיקוד וריכוז. 
@@ -85,6 +90,7 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
       
       setDraft(mockDraft);
       setStep('review');
+      setLastGenerated(Date.now());
       showSuccess("הטיוטה נוצרה בהצלחה");
     } catch (error) {
       showError("שגיאה ביצירת הטיוטה");
@@ -126,6 +132,12 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
                 className="bg-white border-none min-h-[100px] rounded-xl"
               />
             </div>
+            
+            <div className="flex items-center gap-2 text-[10px] text-slate-400 bg-slate-50 p-2 rounded-lg">
+              <AlertCircle className="w-3 h-3" />
+              שים לב: ניתן להפיק טיוטה אחת בכל 10 שניות כדי לשמור על יציבות המערכת.
+            </div>
+
             <Button 
               onClick={handleGenerate} 
               className="w-full h-14 text-lg gap-2 shadow-lg shadow-primary/20 rounded-2xl"
