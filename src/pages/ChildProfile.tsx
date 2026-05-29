@@ -24,7 +24,10 @@ import {
   FileText,
   Calendar,
   TrendingUp,
-  Activity
+  Activity,
+  Trash2,
+  CheckCircle2,
+  Circle
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -83,6 +86,42 @@ const ChildProfile = () => {
   };
 
   useEffect(() => { fetchData(); }, [id, navigate]);
+
+  const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
+    if (!child) return;
+    
+    const updatedGoals = child.yearlyGoals.map(g => 
+      g.id === goalId ? { ...g, status: newStatus } : g
+    );
+
+    const { error } = await supabase
+      .from('children')
+      .update({ yearly_goals: updatedGoals })
+      .eq('id', child.id);
+
+    if (error) {
+      showError("שגיאה בעדכון סטטוס המטרה");
+    } else {
+      setChild(new Child({ ...child, yearly_goals: updatedGoals }));
+      showSuccess("סטטוס המטרה עודכן");
+    }
+  };
+
+  const deleteSession = async (sessionId: string) => {
+    if (!confirm("האם אתה בטוח שברצונך למחוק את תיעוד המפגש? פעולה זו אינה ניתנת לביטול.")) return;
+
+    const { error } = await supabase
+      .from('sessions')
+      .delete()
+      .eq('id', sessionId);
+
+    if (error) {
+      showError("שגיאה במחיקת המפגש");
+    } else {
+      setSessions(sessions.filter(s => s.id !== sessionId));
+      showSuccess("המפגש נמחק בהצלחה");
+    }
+  };
 
   const openAIGenerator = (type: 'iep' | 'summary' | 'report') => {
     setAiType(type);
@@ -232,6 +271,51 @@ const ChildProfile = () => {
           </Card>
         </div>
 
+        {/* Goals Quick Management */}
+        <section className="space-y-4">
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <Target className="text-primary" />
+            מעקב מטרות תל"א
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {child.yearlyGoals.length > 0 ? (
+              child.yearlyGoals.map((goal) => (
+                <Card key={goal.id} className="border-none shadow-sm hover:shadow-md transition-all">
+                  <CardContent className="p-4 flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <button 
+                        onClick={() => updateGoalStatus(goal.id, goal.status === 'achieved' ? 'in_progress' : 'achieved')}
+                        className={`shrink-0 transition-colors ${goal.status === 'achieved' ? 'text-green-500' : 'text-slate-300 hover:text-primary'}`}
+                      >
+                        {goal.status === 'achieved' ? <CheckCircle2 className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
+                      </button>
+                      <p className={`text-sm font-medium ${goal.status === 'achieved' ? 'text-slate-400 line-through' : 'text-slate-700'}`}>
+                        {goal.description}
+                      </p>
+                    </div>
+                    <div className="flex gap-1">
+                      {goal.status !== 'achieved' && (
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className={`text-[10px] h-7 px-2 rounded-full ${goal.status === 'in_progress' ? 'bg-blue-50 text-blue-600' : 'text-slate-400'}`}
+                          onClick={() => updateGoalStatus(goal.id, 'in_progress')}
+                        >
+                          בתהליך
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            ) : (
+              <div className="col-span-full text-center py-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-400 text-sm">
+                טרם הוגדרו מטרות שנתיות.
+              </div>
+            )}
+          </div>
+        </section>
+
         {/* Progress Chart Section */}
         <section className="space-y-4">
           <h2 className="text-xl font-bold flex items-center gap-2">
@@ -308,9 +392,19 @@ const ChildProfile = () => {
           {sessions.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {sessions.map((s) => (
-                <Card key={s.id} className="border-none shadow-sm">
+                <Card key={s.id} className="border-none shadow-sm group">
                   <CardContent className="p-4">
-                    <p className="text-xs font-bold text-primary mb-2">{formatAppDate(s.date)}</p>
+                    <div className="flex justify-between items-start mb-2">
+                      <p className="text-xs font-bold text-primary">{formatAppDate(s.date)}</p>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                        onClick={() => deleteSession(s.id)}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </Button>
+                    </div>
                     <p className="text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>
                   </CardContent>
                 </Card>

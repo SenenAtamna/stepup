@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Calendar, Search, Database, Copy, Check, Clock, ArrowLeft } from 'lucide-react';
+import { Users, Calendar, Search, Database, Copy, Check, Clock, ArrowLeft, TrendingUp } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
@@ -170,6 +170,7 @@ const Dashboard = () => {
 
   const todaySessions = getTodaySessions();
   const isLimitReached = children.length >= TRIAL_CHILD_LIMIT;
+  const weeklySessionsCount = children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0);
 
   return (
     <DashboardLayout 
@@ -239,9 +240,9 @@ const Dashboard = () => {
             <CardContent className="p-6 flex items-center justify-between">
               <div>
                 <p className="text-primary-foreground/80 text-sm">מפגשים השבוע</p>
-                <p className="text-3xl font-bold">{children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0)}</p>
+                <p className="text-3xl font-bold">{weeklySessionsCount}</p>
               </div>
-              <Calendar className="w-10 h-10 opacity-20" />
+              <TrendingUp className="w-10 h-10 opacity-20" />
             </CardContent>
           </Card>
         </div>
