@@ -29,19 +29,17 @@ serve(async (req) => {
 
     const { type, clinicalData } = await req.json();
     
-    console.log(`[generate-ai-content] Processing ${type} request for user ${user.id}`);
+    console.log(`[generate-smart-content] Processing ${type} request for user ${user.id}`);
 
     let responseData = {};
 
     if (type === 'briefing') {
-      // 1. Determine Greeting based on time
       const hour = new Date().getHours();
       let greeting = "בוקר טוב";
       if (hour >= 12 && hour < 17) greeting = "צהריים טובים";
       else if (hour >= 17 && hour < 21) greeting = "ערב טוב";
       else if (hour >= 21 || hour < 5) greeting = "לילה טוב";
 
-      // 2. Fetch Today's Schedule
       const daysMap = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
       const todayName = daysMap[new Date().getDay()];
       
@@ -53,7 +51,6 @@ serve(async (req) => {
         c.schedule?.some((s: any) => s.day === todayName)
       ) || [];
 
-      // 3. Check for "Missing" patients (no session in 14 days)
       const twoWeeksAgo = new Date();
       twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
       
@@ -101,7 +98,7 @@ serve(async (req) => {
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     )
   } catch (error) {
-    console.error("[generate-ai-content] Error:", error.message);
+    console.error("[generate-smart-content] Error:", error.message);
     return new Response(
       JSON.stringify({ error: error.message }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }

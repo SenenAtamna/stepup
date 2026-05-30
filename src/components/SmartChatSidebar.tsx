@@ -51,7 +51,7 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
     const safeData = anonymizeChildData(child, clinicalContext);
 
     try {
-      const { data, error } = await supabase.functions.invoke('generate-ai-content', {
+      const { data, error } = await supabase.functions.invoke('generate-smart-content', {
         body: { type: 'chat', clinicalData: safeData }
       });
 
@@ -67,7 +67,6 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
 
   return (
     <>
-      {/* Floating Toggle Button */}
       <Button 
         onClick={() => setIsOpen(true)}
         className={`fixed bottom-6 left-6 w-14 h-14 rounded-full shadow-2xl z-50 transition-all hover:scale-110 ${isOpen ? 'scale-0' : 'scale-100'}`}
@@ -75,7 +74,6 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
         <MessageSquare className="w-6 h-6" />
       </Button>
 
-      {/* Chat Sidebar */}
       <div className={`fixed inset-y-0 left-0 w-full sm:w-96 bg-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out border-r border-slate-200 flex flex-col ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <CardHeader className="border-b p-4 flex flex-row items-center justify-between bg-primary text-white">
           <div className="flex items-center gap-2">

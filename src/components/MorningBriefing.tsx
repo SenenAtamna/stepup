@@ -21,7 +21,7 @@ const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
   useEffect(() => {
     const fetchBriefing = async () => {
       try {
-        const { data, error } = await supabase.functions.invoke('generate-ai-content', {
+        const { data, error } = await supabase.functions.invoke('generate-smart-content', {
           body: { 
             type: 'briefing', 
             clinicalData: { therapistName: therapistName?.split(' ')[0] } 

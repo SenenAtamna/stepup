@@ -79,7 +79,7 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData
     const safeData = anonymizeChildData(initialData.child, clinicalContext);
 
     try {
-      const { data, error } = await supabase.functions.invoke('generate-ai-content', {
+      const { data, error } = await supabase.functions.invoke('generate-smart-content', {
         body: { type, clinicalData: safeData }
       });
 
@@ -219,7 +219,6 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
   );
 };
 
-// Helper component to avoid naming conflicts
 const SmartTextarea = Textarea;
 
 export default SmartGeneratorDialog;
