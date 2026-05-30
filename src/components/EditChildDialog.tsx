@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { 
   UserCog, 
@@ -18,7 +19,8 @@ import {
   Trash2,
   LayoutList,
   Wand2,
-  Calendar
+  Calendar,
+  MessageSquare
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
@@ -33,12 +35,30 @@ interface EditChildDialogProps {
 const days = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"];
 
 const functionalOptions = {
-  sensory: ["מאוזן ותואם גיל", "רגישות יתר", "תת-רגישות", "קושי בוויסות רגשי", "תגובתיות משתנה", "קושי בתכנון תנועה"],
-  motorGross: ["תואם גיל", "עיכוב קל", "קושי בשיווי משקל", "סרבול מוטורי", "טונוס נמוך", "קושי בתכנון רצף"],
-  motorFine: ["תואם גיל", "קושי באחיזה", "עיכוב גרפימוטורי", "קושי במניפולציה", "חולשה בשרירי כף היד", "קושי בתיאום עין-יד"],
-  social: ["תקשורתי", "קושי בקודים חברתיים", "נמנע/מופנם", "קושי בוויסות מול קבוצה", "זקוק לתיווך רב", "קושי בפתרון קונפליקטים"],
-  cognitive: ["תואם גיל", "קשיי קשב", "קושי בתפקודים ניהוליים", "זקוק לחזרתיות", "קושי בזיכרון עבודה", "קושי בפתרון בעיות"],
-  adl: ["עצמאי", "זקוק לתזכורות", "זקוק לעזרה פיזית חלקית", "קושי בהתארגנות", "זקוק לתיווך רב", "תלותי"]
+  sensory: {
+    label: "ויסות חושי",
+    options: ["מאוזן ותואם גיל", "רגישות יתר", "תת-רגישות", "קושי בוויסות רגשי", "תגובתיות משתנה", "קושי בתכנון תנועה", "חיפוש סנסורי", "הימנעות סנסורית"]
+  },
+  motorGross: {
+    label: "מוטוריקה גסה",
+    options: ["תואם גיל", "עיכוב קל", "קושי בשיווי משקל", "סרבול מוטורי", "טונוס נמוך", "קושי בתכנון רצף", "חולשת חגורת כתפיים", "קושי בתיאום דו-צדדי"]
+  },
+  motorFine: {
+    label: "מוטוריקה עדינה",
+    options: ["תואם גיל", "קושי באחיזה", "עיכוב גרפימוטורי", "קושי במניפולציה", "חולשה בשרירי כף היד", "קושי בתיאום עין-יד", "רעד קל", "קושי בגזירה"]
+  },
+  social: {
+    label: "חברתי-רגשי",
+    options: ["תקשורתי", "קושי בקודים חברתיים", "נמנע/מופנם", "קושי בוויסות מול קבוצה", "זקוק לתיווך רב", "קושי בפתרון קונפליקטים", "קושי בהבנת סיטואציות", "ביטחון עצמי נמוך"]
+  },
+  cognitive: {
+    label: "קוגניטיבי",
+    options: ["תואם גיל", "קשיי קשב", "קושי בתפקודים ניהוליים", "זקוק לחזרתיות", "קושי בזיכרון עבודה", "קושי בפתרון בעיות", "קושי בארגון וסדר", "איטיות בעיבוד"]
+  },
+  adl: {
+    label: "עצמאי (ADL)",
+    options: ["עצמאי", "זקוק לתזכורות", "זקוק לעזרה פיזית חלקית", "קושי בהתארגנות", "זקוק לתיווך רב", "תלותי", "קושי בלבוש", "קושי באכילה עצמאית"]
+  }
 };
 
 const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) => {
@@ -50,12 +70,18 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     age: '',
     diagnosis: '',
     background: '',
-    sensory: '',
-    motorGross: '',
-    motorFine: '',
-    social: '',
-    cognitive: '',
-    adl: '',
+    sensory: [] as string[],
+    sensoryNotes: '',
+    motorGross: [] as string[],
+    motorGrossNotes: '',
+    motorFine: [] as string[],
+    motorFineNotes: '',
+    social: [] as string[],
+    socialNotes: '',
+    cognitive: [] as string[],
+    cognitiveNotes: '',
+    adl: [] as string[],
+    adlNotes: '',
     strengths: '',
     adaptations: ''
   });
@@ -70,12 +96,18 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
         age: child.age.toString(),
         diagnosis: child.diagnosis || '',
         background: child.background || '',
-        sensory: child.sensoryStatus || '',
-        motorGross: child.motorGrossStatus || '',
-        motorFine: child.motorFineStatus || '',
-        social: child.socialStatus || '',
-        cognitive: child.cognitiveStatus || '',
-        adl: child.adlStatus || '',
+        sensory: child.sensoryStatus ? child.sensoryStatus.split(', ') : [],
+        sensoryNotes: child.sensoryNotes || '',
+        motorGross: child.motorGrossStatus ? child.motorGrossStatus.split(', ') : [],
+        motorGrossNotes: child.motorGrossNotes || '',
+        motorFine: child.motorFineStatus ? child.motorFineStatus.split(', ') : [],
+        motorFineNotes: child.motorFineNotes || '',
+        social: child.socialStatus ? child.socialStatus.split(', ') : [],
+        socialNotes: child.socialNotes || '',
+        cognitive: child.cognitiveStatus ? child.cognitiveStatus.split(', ') : [],
+        cognitiveNotes: child.cognitiveNotes || '',
+        adl: child.adlStatus ? child.adlStatus.split(', ') : [],
+        adlNotes: child.adlNotes || '',
         strengths: child.strengths || '',
         adaptations: child.adaptations || ''
       });
@@ -83,6 +115,15 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
       setSchedule(child.schedule || []);
     }
   }, [open, child]);
+
+  const toggleOption = (field: keyof typeof formData, option: string) => {
+    const current = formData[field] as string[];
+    if (current.includes(option)) {
+      setFormData({ ...formData, [field]: current.filter(o => o !== option) });
+    } else {
+      setFormData({ ...formData, [field]: [...current, option] });
+    }
+  };
 
   const addGoal = () => {
     setYearlyGoals([...yearlyGoals, { id: crypto.randomUUID(), description: '', status: 'not_started', category: 'כללי' }]);
@@ -122,12 +163,18 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
         age: parseInt(formData.age),
         diagnosis: formData.diagnosis,
         background: formData.background,
-        sensory_status: formData.sensory,
-        motor_gross_status: formData.motorGross,
-        motor_fine_status: formData.motorFine,
-        social_status: formData.social,
-        cognitive_status: formData.cognitive,
-        adl_status: formData.adl,
+        sensory_status: formData.sensory.join(', '),
+        sensory_notes: formData.sensoryNotes,
+        motor_gross_status: formData.motorGross.join(', '),
+        motor_gross_notes: formData.motorGrossNotes,
+        motor_fine_status: formData.motorFine.join(', '),
+        motor_fine_notes: formData.motorFineNotes,
+        social_status: formData.social.join(', '),
+        social_notes: formData.socialNotes,
+        cognitive_status: formData.cognitive.join(', '),
+        cognitive_notes: formData.cognitiveNotes,
+        adl_status: formData.adl.join(', '),
+        adl_notes: formData.adlNotes,
         strengths: formData.strengths,
         adaptations: formData.adaptations,
         yearly_goals: yearlyGoals,
@@ -155,7 +202,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[800px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+      <DialogContent className="sm:max-w-[900px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-4 md:p-8 space-y-8">
           <DialogHeader>
             <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
@@ -197,6 +244,56 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
               <Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} className="h-11 rounded-xl bg-slate-50" />
             </div>
 
+            {/* Functional Analysis - Enhanced */}
+            <div className="space-y-6 border-t pt-6">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <Activity className="w-5 h-5 text-primary" />
+                ניתוח תחומי תפקוד (Baseline)
+              </h3>
+              
+              <div className="space-y-8">
+                {Object.entries(functionalOptions).map(([key, config]) => (
+                  <div key={key} className="grid grid-cols-1 lg:grid-cols-2 gap-6 bg-slate-50/50 p-4 rounded-2xl border border-slate-100">
+                    <div className="space-y-3">
+                      <Label className="text-sm font-bold text-primary flex items-center gap-2">
+                        {config.label}
+                        <span className="text-[10px] font-normal text-slate-400">(ניתן לבחור מספר אפשרויות)</span>
+                      </Label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {config.options.map(opt => (
+                          <div key={opt} className="flex items-center space-x-2 space-x-reverse">
+                            <Checkbox 
+                              id={`${key}-${opt}`} 
+                              checked={(formData as any)[key].includes(opt)}
+                              onCheckedChange={() => toggleOption(key as any, opt)}
+                            />
+                            <label 
+                              htmlFor={`${key}-${opt}`}
+                              className="text-xs leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                            >
+                              {opt}
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-xs font-bold text-slate-500 flex items-center gap-1">
+                        <MessageSquare className="w-3 h-3" />
+                        הערות ידניות ותצפיות ל{config.label}
+                      </Label>
+                      <Textarea 
+                        value={(formData as any)[`${key}Notes`]}
+                        onChange={(e) => setFormData({...formData, [`${key}Notes`]: e.target.value})}
+                        placeholder="הוסף תיאור חופשי, דוגמאות מהקליניקה או דגשים ספציפיים..."
+                        className="min-h-[100px] bg-white border-slate-200 rounded-xl text-xs"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {/* Schedule Section */}
             <div className="space-y-4 border-t pt-6">
               <div className="flex items-center justify-between">
@@ -228,35 +325,6 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
                     <Button type="button" variant="ghost" size="icon" onClick={() => removeScheduleItem(idx)} className="text-red-400 hover:text-red-600 mr-auto">
                       <Trash2 className="w-4 h-4" />
                     </Button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Functional Analysis */}
-            <div className="space-y-4 border-t pt-6">
-              <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <Activity className="w-5 h-5 text-primary" />
-                ניתוח תחומי תפקוד (Baseline)
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {Object.entries(functionalOptions).map(([key, options]) => (
-                  <div key={key} className="space-y-2">
-                    <Label className="text-xs font-bold text-slate-500">
-                      {key === 'sensory' ? 'ויסות חושי' : 
-                       key === 'motorGross' ? 'מוטוריקה גסה' : 
-                       key === 'motorFine' ? 'מוטוריקה עדינה' : 
-                       key === 'social' ? 'חברתי-רגשי' : 
-                       key === 'cognitive' ? 'קוגניטיבי' : 'עצמאי (ADL)'}
-                    </Label>
-                    <Select value={(formData as any)[key]} onValueChange={(v) => setFormData({...formData, [key]: v})}>
-                      <SelectTrigger className="h-10 bg-slate-50 rounded-xl text-right flex-row-reverse">
-                        <SelectValue placeholder="בחר מצב..." />
-                      </SelectTrigger>
-                      <SelectContent dir="rtl">
-                        {options.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
                   </div>
                 ))}
               </div>

@@ -51,11 +51,17 @@ export class Child {
   background: string;
   
   sensoryStatus: string;
+  sensoryNotes: string;
   motorGrossStatus: string;
+  motorGrossNotes: string;
   motorFineStatus: string;
+  motorFineNotes: string;
   socialStatus: string;
+  socialNotes: string;
   cognitiveStatus: string;
+  cognitiveNotes: string;
   adlStatus: string;
+  adlNotes: string;
   strengths: string;
   adaptations: string;
 
@@ -73,11 +79,17 @@ export class Child {
     this.background = data.background || "";
     
     this.sensoryStatus = data.sensory_status || "";
+    this.sensoryNotes = data.sensory_notes || "";
     this.motorGrossStatus = data.motor_gross_status || "";
+    this.motorGrossNotes = data.motor_gross_notes || "";
     this.motorFineStatus = data.motor_fine_status || "";
+    this.motorFineNotes = data.motor_fine_notes || "";
     this.socialStatus = data.social_status || "";
+    this.socialNotes = data.social_notes || "";
     this.cognitiveStatus = data.cognitive_status || "";
+    this.cognitiveNotes = data.cognitive_notes || "";
     this.adlStatus = data.adl_status || "";
+    this.adlNotes = data.adl_notes || "";
     this.strengths = data.strengths || "";
     this.adaptations = data.adaptations || "";
 
