@@ -5,7 +5,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Sparkles, Wand2, Printer, Loader2, MessageSquareQuote, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { 
+  Sparkles, 
+  Wand2, 
+  Printer, 
+  Loader2, 
+  MessageSquareQuote, 
+  AlertCircle, 
+  CheckCircle2,
+  FileSearch,
+  ShieldCheck,
+  History
+} from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
 import { anonymizeChildData } from '@/utils/privacy';
@@ -60,7 +71,7 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
         }
       },
       yearlyGoals: initialData.child.yearlyGoals,
-      recentSessions: initialData.sessions?.slice(0, 10).map((s: any) => ({
+      recentSessions: initialData.sessions?.slice(0, 15).map((s: any) => ({
         date: s.date,
         observations: s.observations
       })),
@@ -94,7 +105,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
       setDraft(formattedText);
       setStep('review');
       setLastGenerated(Date.now());
-      showSuccess("הנתונים עובדו בהצלחה בפורמט JSON");
+      showSuccess("הטיוטה נוצרה בהצלחה");
     } catch (error: any) {
       showError("שגיאה בתקשורת עם שרת ה-AI");
     } finally {
@@ -110,72 +121,101 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto" dir="rtl">
-        <DialogHeader>
-          <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-            <Sparkles className="text-primary w-6 h-6" />
-            עוזר AI מקצועי
-          </DialogTitle>
-          <DialogDescription className="text-right">
-            המערכת מנתחת את נתוני המטופל בפורמט JSON מאובטח להפקת {typeLabels[type]}.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="sm:max-w-[750px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+        <div className="p-6 md:p-8 space-y-6">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-bold flex items-center gap-2">
+              <Sparkles className="text-primary w-6 h-6" />
+              עוזר AI מקצועי: {typeLabels[type]}
+            </DialogTitle>
+            <DialogDescription className="text-right">
+              המערכת מנתחת {initialData.sessions.length} מפגשים מתועדים ואת הפרופיל התפקודי של {childName}.
+            </DialogDescription>
+          </DialogHeader>
 
-        {step === 'setup' ? (
-          <div className="space-y-6 py-4">
-            <div className="bg-primary/5 p-4 rounded-2xl border border-primary/10 space-y-2">
-              <h4 className="font-bold text-primary text-sm flex items-center gap-2">
-                <MessageSquareQuote className="w-4 h-4" />
-                דגשים מיוחדים לניתוח
-              </h4>
-              <Textarea 
-                placeholder="האם יש משהו ספציפי שתרצה שה-AI יתייחס אליו בסיכום?"
-                value={userInstructions}
-                onChange={(e) => setUserInstructions(e.target.value)}
-                className="bg-white border-none min-h-[100px] rounded-xl"
-              />
-            </div>
-            
-            <div className="flex items-center gap-2 text-[10px] text-slate-400 bg-slate-50 p-2 rounded-lg">
-              <AlertCircle className="w-3 h-3" />
-              הנתונים נשלחים ללא פרטים מזהים (אנונימיזציה מלאה).
-            </div>
-
-            <Button 
-              onClick={handleGenerate} 
-              className="w-full h-14 text-lg gap-2 shadow-lg shadow-primary/20 rounded-2xl"
-              disabled={isGenerating}
-            >
-              {isGenerating ? <Loader2 className="w-5 h-5 animate-spin" /> : <Wand2 className="w-5 h-5" />}
-              {isGenerating ? "מנתח נתונים..." : "צור טיוטה חכמה"}
-            </Button>
-          </div>
-        ) : (
-          <div className="space-y-6 py-4">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="font-bold text-slate-700">טיוטה לעריכה:</Label>
-                <span className="text-[10px] text-green-600 flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" /> נתוני JSON אומתו
-                </span>
+          {step === 'setup' ? (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-2">
+                  <h4 className="font-bold text-slate-700 text-xs flex items-center gap-2">
+                    <FileSearch className="w-3 h-3 text-primary" />
+                    נתונים שנכנסים לניתוח:
+                  </h4>
+                  <ul className="text-[10px] text-slate-500 space-y-1">
+                    <li>• {initialData.sessions.length} תיעודי מפגשים אחרונים</li>
+                    <li>• {initialData.child.yearlyGoals.length} מטרות שנתיות</li>
+                    <li>• ניתוח תחומי תפקוד (Baseline)</li>
+                    <li>• חוזקות והתאמות סביבתיות</li>
+                  </ul>
+                </div>
+                <div className="bg-green-50 p-4 rounded-2xl border border-green-100 space-y-2">
+                  <h4 className="font-bold text-green-700 text-xs flex items-center gap-2">
+                    <ShieldCheck className="w-3 h-3" />
+                    פרטיות ואבטחה:
+                  </h4>
+                  <p className="text-[10px] text-green-600 leading-relaxed">
+                    השם "{childName}" מוחלף בטוקן אנונימי לפני השליחה. המידע מעובד בשרת מאובטח ואינו משמש לאימון מודלים ציבוריים.
+                  </p>
+                </div>
               </div>
-              <Textarea 
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                className="min-h-[350px] bg-slate-50 border-slate-200 rounded-2xl leading-relaxed"
-              />
-            </div>
-            <div className="flex gap-3">
-              <Button onClick={handlePrint} className="flex-1 h-12 gap-2 rounded-xl">
-                <Printer className="w-4 h-4" />
-                הפק PDF סופי
+
+              <div className="space-y-3">
+                <Label className="font-bold text-slate-700 flex items-center gap-2">
+                  <MessageSquareQuote className="w-4 h-4 text-primary" />
+                  הנחיות ספציפיות ל-AI (אופציונלי)
+                </Label>
+                <Textarea 
+                  placeholder="למשל: 'שים דגש על השיפור במוטוריקה עדינה' או 'ציין שהילד זקוק ליותר הפסקות תנועה'..."
+                  value={userInstructions}
+                  onChange={(e) => setUserInstructions(e.target.value)}
+                  className="bg-slate-50 border-slate-200 min-h-[120px] rounded-2xl text-sm"
+                />
+              </div>
+              
+              <Button 
+                onClick={handleGenerate} 
+                className="w-full h-14 text-lg gap-2 shadow-lg shadow-primary/20 rounded-2xl"
+                disabled={isGenerating}
+              >
+                {isGenerating ? <Loader2 className="w-5 h-5 animate-spin" /> : <Wand2 className="w-5 h-5" />}
+                {isGenerating ? "מנתח נתונים ומנסח טיוטה..." : "צור טיוטה חכמה"}
               </Button>
-              <Button variant="outline" onClick={() => setStep('setup')} className="h-12 rounded-xl">
-                חזור להנחיות
-              </Button>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="space-y-6">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="font-bold text-slate-700">טיוטה לעריכה ואישור:</Label>
+                  <div className="flex items-center gap-3">
+                    <span className="text-[10px] text-green-600 flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3" /> ניתוח JSON הושלם
+                    </span>
+                    <Button variant="ghost" size="sm" onClick={() => setStep('setup')} className="h-7 text-[10px] gap-1">
+                      <History className="w-3 h-3" /> ערוך הנחיות מחדש
+                    </Button>
+                  </div>
+                </div>
+                <Textarea 
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  className="min-h-[400px] bg-slate-50 border-slate-200 rounded-2xl leading-relaxed text-sm font-sans"
+                />
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <Button onClick={handlePrint} className="flex-1 h-12 gap-2 rounded-xl shadow-lg shadow-primary/10">
+                  <Printer className="w-4 h-4" />
+                  הפק PDF רשמי
+                </Button>
+                <Button variant="outline" onClick={() => onOpenChange(false)} className="h-12 rounded-xl">
+                  סגור ללא שמירה
+                </Button>
+              </div>
+              <p className="text-[10px] text-slate-400 text-center">
+                שים לב: הטיוטה נוצרה על ידי בינה מלאכותית. יש לעבור עליה ולוודא דיוק מקצועי לפני ההדפסה.
+              </p>
+            </div>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );
