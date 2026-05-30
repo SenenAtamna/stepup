@@ -34,6 +34,7 @@ import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
 import NewSessionDialog from '@/components/NewSessionDialog';
+import EditSessionDialog from '@/components/EditSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import AIGeneratorDialog from '@/components/AIGeneratorDialog';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -327,14 +328,17 @@ const ChildProfile = () => {
                   <CardContent className="p-4">
                     <div className="flex justify-between items-start mb-2">
                       <p className="text-xs font-bold text-primary">{formatAppDate(s.date)}</p>
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                        onClick={() => deleteSession(s.id)}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <EditSessionDialog session={s} childName={child.name} onSuccess={fetchData} />
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() => deleteSession(s.id)}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </Button>
+                      </div>
                     </div>
                     <p className="text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>
                   </CardContent>

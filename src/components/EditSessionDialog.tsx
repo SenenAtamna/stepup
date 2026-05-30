@@ -1,0 +1,247 @@
+"use client";
+
+import React, { useState, useEffect } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Pencil, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock, Tag, Save } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { showSuccess, showError } from '@/utils/toast';
+
+interface EditSessionDialogProps {
+  session: any;
+  childName: string;
+  onSuccess: () => void;
+}
+
+const metrics = [
+  { id: 'cooperation', label: 'שיתוף פעולה', icon: Smile, options: [{ label: 'מצוין', value: 'מצוין' }, { label: 'טוב', value: 'טוב' }, { label: 'חלקי', value: 'חלקי' }, { label: 'נמוך', value: 'נמוך' }] },
+  { id: 'focus', label: 'מיקוד וריכוז', icon: Target, options: [{ label: 'גבוה', value: 'גבוה' }, { label: 'בינוני', value: 'בינוני' }, { label: 'נמוך', value: 'נמוך' }, { label: 'מוסח', value: 'מוסח' }] },
+  { id: 'energy', label: 'רמת אנרגיה', icon: Zap, options: [{ label: 'חיונית', value: 'חיונית' }, { label: 'רגועה', value: 'רגועה' }, { label: 'חסרת שקט', value: 'חסרת שקט' }, { label: 'עייפות', value: 'עייפות' }] },
+  { id: 'progress', label: 'התקדמות במפגש', icon: TrendingUp, options: [{ label: 'משמעותית', value: 'משמעותית' }, { label: 'מתונה', value: 'מתונה' }, { label: 'מינימלית', value: 'מינימלית' }, { label: 'ללא שינוי', value: 'ללא שינוי' }] }
+];
+
+const quickTags = [
+  "קושי במעברים", "זקוק לתיווך פיזי", "מוטיבציה גבוהה", "מוסחות גבוהה", 
+  "שיפור באחיזה", "ויסות עצמי טוב", "זקוק להפסקות", "עבודה עצמאית"
+];
+
+const availableWorksheets = [
+  "מבוכים לשיפור דיוק",
+  "מצא את ההבדלים - קוגניציה",
+  "זיהוי תחושות גוף - ויסות",
+  "צביעה לפי מספרים",
+  "תרגילי כתיבה ראשוניים",
+  "משחק זיכרון חזותי"
+];
+
+const EditSessionDialog = ({ session, childName, onSuccess }: EditSessionDialogProps) => {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [selections, setSelections] = useState<Record<string, string>>({});
+  const [worksheet, setWorksheet] = useState('');
+  const [notes, setNotes] = useState('');
+  const [sessionDate, setSessionDate] = useState('');
+  const [sessionTime, setSessionTime] = useState('');
+
+  useEffect(() => {
+    if (open && session) {
+      const dateObj = new Date(session.date);
+      setSessionDate(dateObj.toISOString().split('T')[0]);
+      setSessionTime(dateObj.toTimeString().slice(0, 5));
+      setWorksheet(session.worksheet_name || '');
+
+      // Parse observations
+      const obs = session.observations || "";
+      const newSelections: Record<string, string> = {};
+      
+      metrics.forEach(m => {
+        const match = obs.match(new RegExp(`\\*\\*${m.label}:\\*\\*\\s*([^\\n]+)`));
+        if (match) {
+          newSelections[m.id] = match[1].trim();
+        }
+      });
+      setSelections(newSelections);
+
+      const notesMatch = obs.split('**מהלך המפגש והערות נוספות:**');
+      if (notesMatch.length > 1) {
+        setNotes(notesMatch[1].trim());
+      } else {
+        // If no explicit notes header, try to find content after metrics
+        const lastMetric = metrics[metrics.length - 1].label;
+        const parts = obs.split(`**${lastMetric}:**`);
+        if (parts.length > 1) {
+          const afterLastMetric = parts[1].split('\n').slice(1).join('\n').trim();
+          setNotes(afterLastMetric);
+        }
+      }
+    }
+  }, [open, session]);
+
+  const handleSelect = (id: string, value: string) => {
+    setSelections(prev => ({ ...prev, [id]: value }));
+  };
+
+  const addTag = (tag: string) => {
+    setNotes(prev => prev ? `${prev}, ${tag}` : tag);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+
+    let formattedObservations = metrics
+      .map(m => `**${m.label}:** ${selections[m.id] || 'לא צוין'}`)
+      .join('\n');
+    
+    if (notes.trim()) {
+      formattedObservations += `\n\n**מהלך המפגש והערות נוספות:**\n${notes}`;
+    }
+
+    const combinedDateTime = new Date(`${sessionDate}T${sessionTime}`).toISOString();
+
+    const { error } = await supabase
+      .from('sessions')
+      .update({ 
+        observations: formattedObservations,
+        worksheet_name: worksheet,
+        date: combinedDateTime
+      })
+      .eq('id', session.id);
+
+    if (error) {
+      showError("שגיאה בעדכון המפגש");
+    } else {
+      showSuccess("המפגש עודכן בהצלחה");
+      setOpen(false);
+      onSuccess();
+    }
+    setLoading(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity">
+          <Pencil className="w-3 h-3" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+        <div className="p-6 space-y-6">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
+              <ClipboardList className="text-primary" />
+              עריכת תיעוד: {childName}
+            </DialogTitle>
+          </DialogHeader>
+          
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs">
+                  <Calendar className="w-3 h-3 text-primary" />
+                  תאריך המפגש
+                </Label>
+                <Input 
+                  type="date" 
+                  value={sessionDate} 
+                  onChange={(e) => setSessionDate(e.target.value)}
+                  className="h-10 bg-white border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs">
+                  <Clock className="w-3 h-3 text-primary" />
+                  שעת המפגש
+                </Label>
+                <Input 
+                  type="time" 
+                  value={sessionTime} 
+                  onChange={(e) => setSessionTime(e.target.value)}
+                  className="h-10 bg-white border-slate-200 rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {metrics.map((m) => (
+                <div key={m.id} className="space-y-2">
+                  <Label className="flex items-center gap-2 text-slate-700 font-bold text-sm">
+                    <m.icon className="w-4 h-4 text-primary" />
+                    {m.label}
+                  </Label>
+                  <Select value={selections[m.id]} onValueChange={(val) => handleSelect(m.id, val)}>
+                    <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse">
+                      <SelectValue placeholder="בחר..." />
+                    </SelectTrigger>
+                    <SelectContent dir="rtl">
+                      {m.options.map((opt) => <SelectItem key={opt.value} value={opt.value} className="text-right">{opt.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2 text-slate-700 font-bold text-sm">
+                <FileSpreadsheet className="w-4 h-4 text-primary" />
+                דף עבודה למפגש
+              </Label>
+              <Select value={worksheet} onValueChange={setWorksheet}>
+                <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse">
+                  <SelectValue placeholder="בחר דף עבודה..." />
+                </SelectTrigger>
+                <SelectContent dir="rtl">
+                  {availableWorksheets.map((ws) => <SelectItem key={ws} value={ws} className="text-right">{ws}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="notes" className="font-bold text-slate-700">מהלך המפגש והערות נוספות</Label>
+                <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                  <Tag className="w-3 h-3" /> תגיות מהירות
+                </span>
+              </div>
+              
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {quickTags.map(tag => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => addTag(tag)}
+                    className="text-[10px] bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 px-2 py-1 rounded-full transition-colors border border-slate-200"
+                  >
+                    + {tag}
+                  </button>
+                ))}
+              </div>
+
+              <Textarea 
+                id="notes" 
+                placeholder="תאר בקצרה מה היה במפגש..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="min-h-[120px] text-right bg-slate-50 border-slate-200 rounded-2xl"
+              />
+            </div>
+            
+            <div className="flex gap-3 pt-4 sticky bottom-0 bg-white pb-2">
+              <Button type="submit" className="flex-1 h-12 text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>
+                <Save className="w-5 h-5 ml-2" />
+                {loading ? "מעדכן..." : "עדכן תיעוד מפגש"}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-12 rounded-2xl">ביטול</Button>
+            </div>
+          </form>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+export default EditSessionDialog;
