@@ -7,11 +7,11 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
- * פורמט תאריך אחיד למערכת: שנה/חודש/יום
- * (שנה ימין, חודש אמצע, יום שמאל בתצוגת RTL)
+ * פורמט תאריך אחיד למערכת: יום/חודש/שנה
+ * (יום ימין, חודש אמצע, שנה שמאל בתצוגת RTL)
  */
 export function formatAppDate(date: Date | string | number) {
   const d = new Date(date);
   if (isNaN(d.getTime())) return "";
-  return format(d, "yyyy/MM/dd");
+  return format(d, "dd/MM/yyyy");
 }
