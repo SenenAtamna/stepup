@@ -11,7 +11,6 @@ import {
   Printer, 
   Loader2, 
   MessageSquareQuote, 
-  AlertCircle, 
   CheckCircle2,
   FileSearch,
   ShieldCheck,
@@ -22,7 +21,7 @@ import { generatePDF } from '@/utils/pdf';
 import { anonymizeChildData } from '@/utils/privacy';
 import { supabase } from '@/lib/supabase';
 
-interface AIGeneratorDialogProps {
+interface SmartGeneratorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   childName: string;
@@ -33,7 +32,7 @@ interface AIGeneratorDialogProps {
   };
 }
 
-const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }: AIGeneratorDialogProps) => {
+const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }: SmartGeneratorDialogProps) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [draft, setDraft] = useState('');
   const [userInstructions, setUserInstructions] = useState('');
@@ -163,7 +162,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
                   <MessageSquareQuote className="w-4 h-4 text-primary" />
                   הנחיות ספציפיות למערכת (אופציונלי)
                 </Label>
-                <Textarea 
+                <SmartTextarea 
                   placeholder="למשל: 'שים דגש על השיפור במוטוריקה עדינה' או 'ציין שהילד זקוק ליותר הפסקות תנועה'..."
                   value={userInstructions}
                   onChange={(e) => setUserInstructions(e.target.value)}
@@ -220,4 +219,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
   );
 };
 
-export default AIGeneratorDialog;
+// Helper component to avoid naming conflicts
+const SmartTextarea = Textarea;
+
+export default SmartGeneratorDialog;

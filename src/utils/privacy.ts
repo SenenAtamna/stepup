@@ -6,7 +6,7 @@ import { Child } from "@/lib/models";
 export const NAME_TOKEN = "[PATIENT_NAME]";
 
 /**
- * מחליף את השם האמיתי בטוקן ייחודי כדי לשמור על פרטיות מול ה-AI
+ * מחליף את השם האמיתי בטוקן ייחודי כדי לשמור על פרטיות מול המערכת החכמה
  */
 export const anonymizeChildData = (child: Child, data: any) => {
   // יצירת עותק עמוק של הנתונים
@@ -36,7 +36,7 @@ export const anonymizeChildData = (child: Child, data: any) => {
 };
 
 /**
- * מחזיר את השם האמיתי לתוך הטקסט שהתקבל מה-AI
+ * מחזיר את השם האמיתי לתוך הטקסט שהתקבל מהמערכת
  */
 export const restoreRealName = (htmlContent: string, realName: string) => {
   if (!htmlContent) return htmlContent;

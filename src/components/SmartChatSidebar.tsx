@@ -13,12 +13,12 @@ interface Message {
   content: string;
 }
 
-interface AIChatSidebarProps {
+interface SmartChatSidebarProps {
   child: any;
   sessions: any[];
 }
 
-const AIChatSidebar = ({ child, sessions }: AIChatSidebarProps) => {
+const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([
@@ -133,4 +133,4 @@ const AIChatSidebar = ({ child, sessions }: AIChatSidebarProps) => {
   );
 };
 
-export default AIChatSidebar;
+export default SmartChatSidebar;

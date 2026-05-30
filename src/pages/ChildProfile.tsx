@@ -39,10 +39,10 @@ import { formatAppDate } from '@/lib/utils';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import EditSessionDialog from '@/components/EditSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
-import AIGeneratorDialog from '@/components/AIGeneratorDialog';
+import SmartGeneratorDialog from '@/components/SmartGeneratorDialog';
 import DashboardLayout from '@/components/DashboardLayout';
 import SessionProgressChart from '@/components/SessionProgressChart';
-import AIChatSidebar from '@/components/AIChatSidebar';
+import SmartChatSidebar from '@/components/SmartChatSidebar';
 import { Child, Therapist } from '@/lib/models';
 
 const ChildProfile = () => {
@@ -56,8 +56,8 @@ const ChildProfile = () => {
   const [loading, setLoading] = useState(true);
 
   // Dialog States
-  const [aiDialogOpen, setAiDialogOpen] = useState(false);
-  const [aiType, setAiType] = useState<'iep' | 'summary' | 'report'>('summary');
+  const [smartDialogOpen, setSmartDialogOpen] = useState(false);
+  const [reportType, setReportType] = useState<'iep' | 'summary' | 'report'>('summary');
   
   // Confirmation Dialog States
   const [lockChildDialogOpen, setLockChildDialogOpen] = useState(false);
@@ -178,13 +178,13 @@ const ChildProfile = () => {
     }
   };
 
-  const openAIGenerator = (type: 'iep' | 'summary' | 'report') => {
+  const openSmartGenerator = (type: 'iep' | 'summary' | 'report') => {
     if (!child?.isLocked) {
       showError("יש לנעול את תיק המטופל לפני הפקת דוחות");
       return;
     }
-    setAiType(type);
-    setAiDialogOpen(true);
+    setReportType(type);
+    setSmartDialogOpen(true);
   };
 
   if (loading) {
@@ -223,7 +223,7 @@ const ChildProfile = () => {
             <Button 
               variant="outline" 
               className={`gap-2 ${child.isLocked ? 'border-primary text-primary' : 'opacity-50'}`} 
-              onClick={() => openAIGenerator('summary')}
+              onClick={() => openSmartGenerator('summary')}
             >
               <FileDown className="w-4 h-4" />
               סיכום טיפול
@@ -232,7 +232,7 @@ const ChildProfile = () => {
               variant={isProfileComplete && child.isLocked ? "default" : "secondary"} 
               className="gap-2" 
               disabled={!isProfileComplete || !child.isLocked} 
-              onClick={() => openAIGenerator('iep')}
+              onClick={() => openSmartGenerator('iep')}
             >
               {isProfileComplete && child.isLocked ? <BrainCircuit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
               הפקת תל"א חכמה
@@ -473,15 +473,15 @@ const ChildProfile = () => {
           </AlertDialogContent>
         </AlertDialog>
 
-        {/* AI Chat Sidebar */}
-        <AIChatSidebar child={child} sessions={sessions} />
+        {/* Smart Chat Sidebar */}
+        <SmartChatSidebar child={child} sessions={sessions} />
 
-        {/* AI Generator Dialog */}
-        <AIGeneratorDialog 
-          open={aiDialogOpen} 
-          onOpenChange={setAiDialogOpen} 
+        {/* Smart Generator Dialog */}
+        <SmartGeneratorDialog 
+          open={smartDialogOpen} 
+          onOpenChange={setSmartDialogOpen} 
           childName={child.name} 
-          type={aiType} 
+          type={reportType} 
           initialData={{
             child: child,
             sessions: sessions

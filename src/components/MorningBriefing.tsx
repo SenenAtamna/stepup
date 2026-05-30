@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent } from "@/components/ui/card";
-import { Sparkles, Loader2, Coffee, AlertCircle, ChevronLeft } from 'lucide-react';
+import { Sparkles, Loader2, Coffee, ChevronLeft } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 interface BriefingData {
