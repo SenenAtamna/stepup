@@ -12,23 +12,20 @@ import {
   ClipboardList, 
   BrainCircuit, 
   AlertTriangle,
-  Lightbulb,
   Sparkles,
   Target,
-  Download,
-  LayoutList,
-  FileSpreadsheet,
   FileDown,
   FileText,
-  Calendar,
   TrendingUp,
   Activity,
   Trash2,
   CheckCircle2,
   Circle,
   Lock,
+  Unlock,
   Paperclip,
-  ExternalLink
+  ExternalLink,
+  ShieldCheck
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -95,8 +92,39 @@ const ChildProfile = () => {
 
   useEffect(() => { fetchData(); }, [id, navigate]);
 
-  const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
+  const toggleChildLock = async () => {
     if (!child) return;
+    const newLockState = !child.isLocked;
+    
+    const { error } = await supabase
+      .from('children')
+      .update({ is_locked: newLockState })
+      .eq('id', child.id);
+
+    if (error) {
+      showError("שגיאה בעדכון נעילת התיק");
+    } else {
+      setChild(new Child({ ...child, is_locked: newLockState }));
+      showSuccess(newLockState ? "התיק ננעל לעריכה" : "התיק נפתח לעריכה");
+    }
+  };
+
+  const toggleSessionLock = async (sessionId: string, currentState: boolean) => {
+    const { error } = await supabase
+      .from('sessions')
+      .update({ is_locked: !currentState })
+      .eq('id', sessionId);
+
+    if (error) {
+      showError("שגיאה בעדכון נעילת המפגש");
+    } else {
+      setSessions(sessions.map(s => s.id === sessionId ? { ...s, is_locked: !currentState } : s));
+      showSuccess(!currentState ? "המפגש ננעל" : "המפגש נפתח");
+    }
+  };
+
+  const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
+    if (!child || child.isLocked) return;
     
     const updatedGoals = child.yearlyGoals.map(g => 
       g.id === goalId ? { ...g, status: newStatus } : g
@@ -116,6 +144,12 @@ const ChildProfile = () => {
   };
 
   const deleteSession = async (sessionId: string) => {
+    const session = sessions.find(s => s.id === sessionId);
+    if (session?.is_locked) {
+      showError("לא ניתן למחוק מפגש נעול");
+      return;
+    }
+
     if (!confirm("האם אתה בטוח שברצונך למחוק את תיעוד המפגש? פעולה זו אינה ניתנת לביטול.")) return;
 
     const { error } = await supabase
@@ -132,6 +166,10 @@ const ChildProfile = () => {
   };
 
   const openAIGenerator = (type: 'iep' | 'summary' | 'report') => {
+    if (!child?.isLocked) {
+      showError("יש לנעול את תיק המטופל לפני הפקת דוחות AI");
+      return;
+    }
     setAiType(type);
     setAiDialogOpen(true);
   };
@@ -169,23 +207,32 @@ const ChildProfile = () => {
             חזרה לרשימת המטופלים
           </Button>
           <div className="flex gap-2">
-            <Button variant="outline" className="gap-2" onClick={() => openAIGenerator('summary')}>
+            <Button 
+              variant="outline" 
+              className={`gap-2 ${child.isLocked ? 'border-primary text-primary' : 'opacity-50'}`} 
+              onClick={() => openAIGenerator('summary')}
+            >
               <FileDown className="w-4 h-4" />
               סיכום טיפול
             </Button>
-            <Button variant={isProfileComplete ? "default" : "secondary"} className="gap-2" disabled={!isProfileComplete} onClick={() => openAIGenerator('iep')}>
-              {isProfileComplete ? <BrainCircuit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+            <Button 
+              variant={isProfileComplete && child.isLocked ? "default" : "secondary"} 
+              className="gap-2" 
+              disabled={!isProfileComplete || !child.isLocked} 
+              onClick={() => openAIGenerator('iep')}
+            >
+              {isProfileComplete && child.isLocked ? <BrainCircuit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
               הפקת תל"א חכמה
             </Button>
           </div>
         </div>
 
-        {!isProfileComplete && (
-          <Alert variant="destructive" className="bg-amber-50 border-amber-200 text-amber-900 rounded-2xl">
-            <AlertTriangle className="h-5 w-5 text-amber-600" />
-            <AlertTitle className="font-bold">פרופיל חסר לניתוח מערכת</AlertTitle>
+        {!child.isLocked && (
+          <Alert className="bg-blue-50 border-blue-200 text-blue-900 rounded-2xl">
+            <ShieldCheck className="h-5 w-5 text-blue-600" />
+            <AlertTitle className="font-bold">תיק פתוח לעריכה</AlertTitle>
             <AlertDescription className="text-sm">
-              כדי שהמערכת תוכל לבנות תוכנית טיפול הוגנת ומקצועית, עליך להשלים לפחות 3 תחומי תפקוד בעריכת הפרופיל.
+              כדי להפיק דוחות AI או תל"א, עליך לנעול את התיק לאחר סיום הזנת הנתונים.
             </AlertDescription>
           </Alert>
         )}
@@ -193,7 +240,7 @@ const ChildProfile = () => {
         {/* Patient Info & Yearly Progress */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2 border-none shadow-sm overflow-hidden">
-            <div className={`h-2 ${isProfileComplete ? 'bg-green-500' : 'bg-amber-500'}`} />
+            <div className={`h-2 ${child.isLocked ? 'bg-primary' : isProfileComplete ? 'bg-green-500' : 'bg-amber-500'}`} />
             <CardContent className="p-6 md:p-8">
               <div className="flex flex-col md:flex-row gap-6 items-start">
                 <div className="w-20 h-20 bg-slate-100 rounded-3xl flex items-center justify-center text-2xl font-bold text-primary shrink-0">
@@ -202,10 +249,24 @@ const ChildProfile = () => {
                 <div className="flex-1 space-y-4 w-full">
                   <div className="flex justify-between items-start">
                     <div>
-                      <h1 className="text-2xl font-bold text-slate-900">{child.name}</h1>
+                      <div className="flex items-center gap-2">
+                        <h1 className="text-2xl font-bold text-slate-900">{child.name}</h1>
+                        {child.isLocked && <Lock className="w-4 h-4 text-primary" />}
+                      </div>
                       <p className="text-slate-500 text-sm">{child.getAgeDisplay()} | {child.diagnosis || "ללא אבחנה פורמלית"}</p>
                     </div>
-                    <EditChildDialog child={child} onSuccess={fetchData} />
+                    <div className="flex gap-2">
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        onClick={toggleChildLock}
+                        className={`gap-2 rounded-xl ${child.isLocked ? 'text-primary hover:bg-primary/5' : 'text-slate-400 hover:text-primary'}`}
+                      >
+                        {child.isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+                        {child.isLocked ? "נעול" : "נעל תיק"}
+                      </Button>
+                      {!child.isLocked && <EditChildDialog child={child} onSuccess={fetchData} />}
+                    </div>
                   </div>
                   
                   <div className="flex flex-wrap gap-2">
@@ -221,7 +282,7 @@ const ChildProfile = () => {
           <Card className="border-none shadow-sm bg-primary text-white">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
-                <LayoutList className="w-4 h-4" />
+                <Target className="w-4 h-4" />
                 התקדמות שנתית
               </CardTitle>
             </CardHeader>
@@ -237,35 +298,6 @@ const ChildProfile = () => {
           </Card>
         </div>
 
-        {/* Files Section */}
-        {files.length > 0 && (
-          <section className="space-y-4">
-            <h2 className="text-xl font-bold flex items-center gap-2">
-              <Paperclip className="text-primary" />
-              מסמכים מצורפים
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {files.map(file => (
-                <Card key={file.id} className="border-none shadow-sm hover:shadow-md transition-all">
-                  <CardContent className="p-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3 overflow-hidden">
-                      <div className="bg-slate-100 p-2 rounded-lg">
-                        <FileText className="w-4 h-4 text-slate-500" />
-                      </div>
-                      <span className="text-xs font-bold truncate">{file.file_name}</span>
-                    </div>
-                    <Button variant="ghost" size="icon" asChild className="h-8 w-8">
-                      <a href={file.file_url} target="_blank" rel="noreferrer">
-                        <ExternalLink className="w-4 h-4" />
-                      </a>
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </section>
-        )}
-
         {/* Goals Quick Management */}
         <section className="space-y-4">
           <h2 className="text-xl font-bold flex items-center gap-2">
@@ -280,7 +312,8 @@ const ChildProfile = () => {
                     <div className="flex items-center gap-3">
                       <button 
                         onClick={() => updateGoalStatus(goal.id, goal.status === 'achieved' ? 'in_progress' : 'achieved')}
-                        className={`shrink-0 transition-colors ${goal.status === 'achieved' ? 'text-green-500' : 'text-slate-300 hover:text-primary'}`}
+                        disabled={child.isLocked}
+                        className={`shrink-0 transition-colors ${child.isLocked ? 'cursor-not-allowed opacity-50' : ''} ${goal.status === 'achieved' ? 'text-green-500' : 'text-slate-300 hover:text-primary'}`}
                       >
                         {goal.status === 'achieved' ? <CheckCircle2 className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
                       </button>
@@ -299,19 +332,6 @@ const ChildProfile = () => {
           </div>
         </section>
 
-        {/* Progress Chart Section */}
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <TrendingUp className="text-primary" />
-            ניתוח מגמות התקדמות
-          </h2>
-          <Card className="border-none shadow-sm">
-            <CardContent className="p-6">
-              <SessionProgressChart sessions={sessions} />
-            </CardContent>
-          </Card>
-        </section>
-
         {/* Sessions Timeline */}
         <div className="space-y-6">
           <div className="flex items-center justify-between">
@@ -327,17 +347,32 @@ const ChildProfile = () => {
                 <Card key={s.id} className="border-none shadow-sm group">
                   <CardContent className="p-4">
                     <div className="flex justify-between items-start mb-2">
-                      <p className="text-xs font-bold text-primary">{formatAppDate(s.date)}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-bold text-primary">{formatAppDate(s.date)}</p>
+                        {s.is_locked && <Lock className="w-3 h-3 text-primary" />}
+                      </div>
                       <div className="flex items-center gap-1">
-                        <EditSessionDialog session={s} childName={child.name} onSuccess={fetchData} />
                         <Button 
                           variant="ghost" 
                           size="icon" 
-                          className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                          onClick={() => deleteSession(s.id)}
+                          className={`h-6 w-6 transition-opacity ${s.is_locked ? 'text-primary' : 'text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100'}`}
+                          onClick={() => toggleSessionLock(s.id, s.is_locked)}
                         >
-                          <Trash2 className="w-3 h-3" />
+                          {s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
                         </Button>
+                        {!s.is_locked && (
+                          <>
+                            <EditSessionDialog session={s} childName={child.name} onSuccess={fetchData} />
+                            <Button 
+                              variant="ghost" 
+                              size="icon" 
+                              className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                              onClick={() => deleteSession(s.id)}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </div>
                     <p className="text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>

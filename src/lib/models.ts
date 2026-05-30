@@ -69,6 +69,7 @@ export class Child {
   createdAt: Date;
   schedule: ScheduleItem[];
   yearlyGoals: YearlyGoal[];
+  isLocked: boolean;
 
   constructor(data: any) {
     this.id = data.id;
@@ -97,6 +98,7 @@ export class Child {
     this.createdAt = new Date(data.created_at);
     this.schedule = data.schedule || [];
     this.yearlyGoals = data.yearly_goals || [];
+    this.isLocked = data.is_locked || false;
   }
 
   getAgeDisplay(): string {
@@ -112,7 +114,6 @@ export class Child {
   }
 
   isProfileComplete(): boolean {
-    // הפרופיל נחשב למספיק אם יש לפחות 3 תחומי תפקוד עם נתונים (גם אם אין אבחנה)
     const functionalFields = [
       this.sensoryStatus, 
       this.motorGrossStatus, 
