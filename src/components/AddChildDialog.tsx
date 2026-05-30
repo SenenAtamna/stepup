@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { UserPlus, AlertCircle } from 'lucide-react';
+import { UserPlus, AlertCircle, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
@@ -28,35 +28,52 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
     e.preventDefault();
     if (disabled) return;
     
-    setLoading(true);
-
-    const { data: { user } } = await supabase.auth.getUser();
-    
-    if (!user) {
-      showError("עליך להיות מחובר");
+    // בדיקת תקינות בסיסית
+    const ageNum = parseInt(formData.age);
+    if (isNaN(ageNum) || ageNum <= 0) {
+      showError("נא להזין גיל תקין");
       return;
     }
 
-    const { error } = await supabase
-      .from('children')
-      .insert([
-        { 
-          name: formData.name, 
-          age: parseInt(formData.age), 
-          gender: formData.gender,
-          therapist_id: user.id 
-        }
-      ]);
+    setLoading(true);
 
-    if (error) {
-      showError("שגיאה בהוספת מטופל");
-    } else {
-      showSuccess("המטופל נוסף בהצלחה");
-      setOpen(false);
-      setFormData({ name: '', age: '', gender: 'זכר' });
-      onSuccess();
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      
+      if (!user) {
+        showError("עליך להיות מחובר למערכת");
+        return;
+      }
+
+      const { error } = await supabase
+        .from('children')
+        .insert([
+          { 
+            name: formData.name.trim(), 
+            age: ageNum, 
+            gender: formData.gender,
+            therapist_id: user.id 
+          }
+        ]);
+
+      if (error) {
+        console.error("Insert error:", error);
+        if (error.message.includes("column \"gender\" does not exist")) {
+          showError("מסד הנתונים לא מעודכן. נא להריץ את קוד ה-SQL שמופיע בדף הבית.");
+        } else {
+          showError(`שגיאה בשמירה: ${error.message}`);
+        }
+      } else {
+        showSuccess("המטופל נוסף בהצלחה");
+        setOpen(false);
+        setFormData({ name: '', age: '', gender: 'זכר' });
+        onSuccess();
+      }
+    } catch (err) {
+      showError("חלה שגיאה בלתי צפויה");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -101,7 +118,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
                 value={formData.name}
                 onChange={(e) => setFormData({...formData, name: e.target.value})}
                 required 
-                disabled={disabled}
+                disabled={disabled || loading}
                 className="h-11"
               />
             </div>
@@ -115,7 +132,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
                   value={formData.age}
                   onChange={(e) => setFormData({...formData, age: e.target.value})}
                   required 
-                  disabled={disabled}
+                  disabled={disabled || loading}
                   className="h-11"
                 />
               </div>
@@ -124,7 +141,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
                 <Select 
                   value={formData.gender} 
                   onValueChange={(v) => setFormData({...formData, gender: v})}
-                  disabled={disabled}
+                  disabled={disabled || loading}
                 >
                   <SelectTrigger className="h-11 text-right flex-row-reverse">
                     <SelectValue />
@@ -139,6 +156,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
           </div>
           
           <Button type="submit" className="w-full h-12 text-lg" disabled={loading || disabled}>
+            {loading ? <Loader2 className="w-5 h-5 animate-spin ml-2" /> : null}
             {loading ? "שומר..." : "שמור מטופל"}
           </Button>
         </form>
