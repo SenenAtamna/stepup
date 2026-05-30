@@ -26,7 +26,9 @@ import {
   Trash2,
   CheckCircle2,
   Circle,
-  Lock
+  Lock,
+  Paperclip,
+  ExternalLink
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -44,6 +46,7 @@ const ChildProfile = () => {
   const navigate = useNavigate();
   const [child, setChild] = useState<Child | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
+  const [files, setFiles] = useState<any[]>([]);
   const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [childCount, setChildCount] = useState(0);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
@@ -82,6 +85,10 @@ const ChildProfile = () => {
 
     const { data: sessionsData } = await supabase.from('sessions').select('*').eq('child_id', id).order('date', { ascending: false });
     setSessions(sessionsData || []);
+
+    const { data: filesData } = await supabase.from('child_files').select('*').eq('child_id', id);
+    setFiles(filesData || []);
+
     setLoading(false);
   };
 
@@ -177,7 +184,7 @@ const ChildProfile = () => {
             <AlertTriangle className="h-5 w-5 text-amber-600" />
             <AlertTitle className="font-bold">פרופיל חסר לניתוח מערכת</AlertTitle>
             <AlertDescription className="text-sm">
-              כדי שהמערכת תוכל לבנות תוכנית טיפול הוגנת ומקצועית, עליך להשלים את ניתוח תחומי התפקוד בעריכת הפרופיל.
+              כדי שהמערכת תוכל לבנות תוכנית טיפול הוגנת ומקצועית, עליך להשלים לפחות 3 תחומי תפקוד בעריכת הפרופיל.
             </AlertDescription>
           </Alert>
         )}
@@ -228,6 +235,35 @@ const ChildProfile = () => {
             </CardContent>
           </Card>
         </div>
+
+        {/* Files Section */}
+        {files.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              <Paperclip className="text-primary" />
+              מסמכים מצורפים
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              {files.map(file => (
+                <Card key={file.id} className="border-none shadow-sm hover:shadow-md transition-all">
+                  <CardContent className="p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3 overflow-hidden">
+                      <div className="bg-slate-100 p-2 rounded-lg">
+                        <FileText className="w-4 h-4 text-slate-500" />
+                      </div>
+                      <span className="text-xs font-bold truncate">{file.file_name}</span>
+                    </div>
+                    <Button variant="ghost" size="icon" asChild className="h-8 w-8">
+                      <a href={file.file_url} target="_blank" rel="noreferrer">
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Goals Quick Management */}
         <section className="space-y-4">

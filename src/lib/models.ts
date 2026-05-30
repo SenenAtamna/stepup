@@ -112,6 +112,16 @@ export class Child {
   }
 
   isProfileComplete(): boolean {
-    return !!(this.diagnosis && this.sensoryStatus && this.motorGrossStatus && this.motorFineStatus);
+    // הפרופיל נחשב למספיק אם יש לפחות 3 תחומי תפקוד עם נתונים (גם אם אין אבחנה)
+    const functionalFields = [
+      this.sensoryStatus, 
+      this.motorGrossStatus, 
+      this.motorFineStatus, 
+      this.socialStatus, 
+      this.cognitiveStatus, 
+      this.adlStatus
+    ];
+    const filledFields = functionalFields.filter(f => f && f.length > 0).length;
+    return filledFields >= 3;
   }
 }

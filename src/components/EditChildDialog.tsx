@@ -20,7 +20,10 @@ import {
   LayoutList,
   Wand2,
   Calendar,
-  MessageSquare
+  MessageSquare,
+  FileUp,
+  Paperclip,
+  Loader2
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
@@ -39,15 +42,19 @@ const functionalOptions = {
     label: "ויסות חושי",
     options: [
       "מאוזן ותואם גיל", 
-      "רגישות למגע (טקטילי)", 
-      "חיפוש תנועה (וסטיבולרי)", 
+      "רגישות יתר למגע (טקטילי)", 
+      "תת-רגישות למגע",
+      "חיפוש תנועה אינטנסיבי (וסטיבולרי)", 
+      "הימנעות מתנועה/פחד מגובה",
       "קושי בוויסות כוח (פרופריוספציה)", 
-      "רגישות לרעש/קולות", 
+      "חיפוש גרייה עמוקה/לחיצות",
+      "רגישות לרעש/קולות פתאומיים", 
       "רגישות לאור/גירוי חזותי", 
       "בררנות אכילה/רגישות אוראלית", 
       "קושי בתכנון תנועה (דיספרקסיה)",
-      "מוצפות חושית במרחב",
-      "חיפוש סנסורי אינטנסיבי"
+      "מוצפות חושית במרחב הומה",
+      "קושי במודעות גוף",
+      "תגובתיות רגשית לגירויים חושיים"
     ]
   },
   motorGross: {
@@ -130,6 +137,8 @@ const functionalOptions = {
 const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [files, setFiles] = useState<any[]>([]);
   const [formData, setFormData] = useState({
     name: '',
     gender: 'זכר',
@@ -179,8 +188,46 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
       });
       setYearlyGoals(child.yearlyGoals || []);
       setSchedule(child.schedule || []);
+      fetchFiles();
     }
   }, [open, child]);
+
+  const fetchFiles = async () => {
+    const { data } = await supabase.from('child_files').select('*').eq('child_id', child.id);
+    setFiles(data || []);
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      // הערה: במערכת אמיתית נשתמש ב-Supabase Storage. כאן נשמור את שם הקובץ כדמו.
+      const { error } = await supabase.from('child_files').insert({
+        child_id: child.id,
+        file_name: file.name,
+        file_url: URL.createObjectURL(file), // דמו בלבד
+        file_type: file.type
+      });
+
+      if (error) throw error;
+      showSuccess("הקובץ הועלה בהצלחה");
+      fetchFiles();
+    } catch (err) {
+      showError("שגיאה בהעלאת הקובץ");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const deleteFile = async (id: string) => {
+    const { error } = await supabase.from('child_files').delete().eq('id', id);
+    if (!error) {
+      setFiles(files.filter(f => f.id !== id));
+      showSuccess("הקובץ נמחק");
+    }
+  };
 
   const toggleOption = (field: keyof typeof formData, option: string) => {
     const current = formData[field] as string[];
@@ -358,6 +405,45 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* File Upload Section */}
+            <div className="space-y-4 border-t pt-6">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <Paperclip className="w-5 h-5 text-primary" />
+                מסמכים וקבצים מצורפים
+              </h3>
+              <div className="bg-slate-50 p-6 rounded-2xl border border-dashed border-slate-200 text-center space-y-4">
+                <div className="flex flex-col items-center gap-2">
+                  <FileUp className="w-8 h-8 text-slate-300" />
+                  <p className="text-sm text-slate-500">העלה אבחונים קודמים, הפניות או דפי עבודה סרוקים</p>
+                </div>
+                <div className="flex justify-center">
+                  <Label htmlFor="file-upload" className="cursor-pointer">
+                    <div className="bg-white border border-slate-200 px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-50 transition-colors flex items-center gap-2">
+                      {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                      בחר קובץ להעלאה
+                    </div>
+                    <input id="file-upload" type="file" className="hidden" onChange={handleFileUpload} disabled={uploading} />
+                  </Label>
+                </div>
+                
+                {files.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-right">
+                    {files.map(file => (
+                      <div key={file.id} className="bg-white p-3 rounded-xl border border-slate-100 flex items-center justify-between">
+                        <div className="flex items-center gap-2 overflow-hidden">
+                          <Paperclip className="w-3 h-3 text-primary shrink-0" />
+                          <span className="text-xs font-medium truncate">{file.file_name}</span>
+                        </div>
+                        <Button type="button" variant="ghost" size="icon" onClick={() => deleteFile(file.id)} className="text-red-400 h-8 w-8">
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
