@@ -37,27 +37,93 @@ const days = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", 
 const functionalOptions = {
   sensory: {
     label: "ויסות חושי",
-    options: ["מאוזן ותואם גיל", "רגישות יתר", "תת-רגישות", "קושי בוויסות רגשי", "תגובתיות משתנה", "קושי בתכנון תנועה", "חיפוש סנסורי", "הימנעות סנסורית"]
+    options: [
+      "מאוזן ותואם גיל", 
+      "רגישות למגע (טקטילי)", 
+      "חיפוש תנועה (וסטיבולרי)", 
+      "קושי בוויסות כוח (פרופריוספציה)", 
+      "רגישות לרעש/קולות", 
+      "רגישות לאור/גירוי חזותי", 
+      "בררנות אכילה/רגישות אוראלית", 
+      "קושי בתכנון תנועה (דיספרקסיה)",
+      "מוצפות חושית במרחב",
+      "חיפוש סנסורי אינטנסיבי"
+    ]
   },
   motorGross: {
     label: "מוטוריקה גסה",
-    options: ["תואם גיל", "עיכוב קל", "קושי בשיווי משקל", "סרבול מוטורי", "טונוס נמוך", "קושי בתכנון רצף", "חולשת חגורת כתפיים", "קושי בתיאום דו-צדדי"]
+    options: [
+      "תואם גיל", 
+      "יציבה וזקיפות (טונוס)", 
+      "שיווי משקל סטטי/דינמי", 
+      "תיאום עין-יד/רגל", 
+      "כוח שריר וחגורת כתפיים", 
+      "חציית קו אמצע", 
+      "סרבול מוטורי", 
+      "תיאום דו-צדדי",
+      "קושי בתכנון רצף תנועתי",
+      "סיבולת שרירית נמוכה"
+    ]
   },
   motorFine: {
     label: "מוטוריקה עדינה",
-    options: ["תואם גיל", "קושי באחיזה", "עיכוב גרפימוטורי", "קושי במניפולציה", "חולשה בשרירי כף היד", "קושי בתיאום עין-יד", "רעד קל", "קושי בגזירה"]
+    options: [
+      "תואם גיל", 
+      "אחיזת עיפרון (לא פונקציונלית)", 
+      "הפרדת תנועה באצבעות", 
+      "כוח כף יד (לחיצה/גזירה)", 
+      "דיוק מוטורי וגרפימוטוריקה", 
+      "גזירה לאורך קו", 
+      "מניפולציה בתוך היד", 
+      "העתקת צורות/אותיות",
+      "תיאום עין-יד (דיוק)",
+      "קצב כתיבה איטי"
+    ]
   },
   social: {
     label: "חברתי-רגשי",
-    options: ["תקשורתי", "קושי בקודים חברתיים", "נמנע/מופנם", "קושי בוויסות מול קבוצה", "זקוק לתיווך רב", "קושי בפתרון קונפליקטים", "קושי בהבנת סיטואציות", "ביטחון עצמי נמוך"]
+    options: [
+      "תקשורתי ומותאם", 
+      "יוזמה חברתית", 
+      "הבנת קודים חברתיים", 
+      "משחק משותף/תורות", 
+      "דחיית סיפוקים", 
+      "התמודדות עם תסכול/הפסד", 
+      "ביטחון עצמי ותחושת מסוגלות", 
+      "הבעת רגשות מותאמת",
+      "זקוק לתיווך חברתי רב",
+      "קושי בפתרון קונפליקטים"
+    ]
   },
   cognitive: {
     label: "קוגניטיבי",
-    options: ["תואם גיל", "קשיי קשב", "קושי בתפקודים ניהוליים", "זקוק לחזרתיות", "קושי בזיכרון עבודה", "קושי בפתרון בעיות", "קושי בארגון וסדר", "איטיות בעיבוד"]
+    options: [
+      "תואם גיל", 
+      "קשב וריכוז (מוסחות)", 
+      "זיכרון עבודה", 
+      "תפקודים ניהוליים (ארגון/תכנון)", 
+      "תפיסה חזותית ומרחבית", 
+      "פתרון בעיות", 
+      "גמישות מחשבתית", 
+      "קצב עיבוד מידע",
+      "קושי במעברים בין משימות",
+      "זקוק לחזרתיות רבה"
+    ]
   },
   adl: {
     label: "עצמאי (ADL)",
-    options: ["עצמאי", "זקוק לתזכורות", "זקוק לעזרה פיזית חלקית", "קושי בהתארגנות", "זקוק לתיווך רב", "תלותי", "קושי בלבוש", "קושי באכילה עצמאית"]
+    options: [
+      "עצמאי לחלוטין", 
+      "עצמאות בלבוש (כפתורים/שרוכים)", 
+      "אכילה עצמאית ושימוש בסכו\"ם", 
+      "היגיינה אישית (שירותים/שטיפה)", 
+      "התארגנות עם ציוד אישי (תיק)", 
+      "ניידות במרחב (התמצאות)", 
+      "זקוק לתזכורות רבות", 
+      "תלותי במבוגר",
+      "קושי בארגון סביבת עבודה",
+      "קושי בניהול זמן"
+    ]
   }
 };
 
@@ -202,7 +268,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[900px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+      <DialogContent className="sm:max-w-[950px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-4 md:p-8 space-y-8">
           <DialogHeader>
             <DialogTitle className="text-2xl font-bold text-right flex items-center gap-2">
@@ -253,23 +319,24 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
               
               <div className="space-y-8">
                 {Object.entries(functionalOptions).map(([key, config]) => (
-                  <div key={key} className="grid grid-cols-1 lg:grid-cols-2 gap-6 bg-slate-50/50 p-4 rounded-2xl border border-slate-100">
-                    <div className="space-y-3">
-                      <Label className="text-sm font-bold text-primary flex items-center gap-2">
+                  <div key={key} className="grid grid-cols-1 lg:grid-cols-2 gap-6 bg-slate-50/50 p-5 rounded-2xl border border-slate-100">
+                    <div className="space-y-4">
+                      <Label className="text-base font-bold text-primary flex items-center gap-2">
                         {config.label}
-                        <span className="text-[10px] font-normal text-slate-400">(ניתן לבחור מספר אפשרויות)</span>
+                        <span className="text-[10px] font-normal text-slate-400">(בחירה מרובה)</span>
                       </Label>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
                         {config.options.map(opt => (
-                          <div key={opt} className="flex items-center space-x-2 space-x-reverse">
+                          <div key={opt} className="flex items-center space-x-2 space-x-reverse group">
                             <Checkbox 
                               id={`${key}-${opt}`} 
                               checked={(formData as any)[key].includes(opt)}
                               onCheckedChange={() => toggleOption(key as any, opt)}
+                              className="data-[state=checked]:bg-primary"
                             />
                             <label 
                               htmlFor={`${key}-${opt}`}
-                              className="text-xs leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                              className="text-xs leading-tight text-slate-600 group-hover:text-primary cursor-pointer transition-colors"
                             >
                               {opt}
                             </label>
@@ -285,8 +352,8 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
                       <Textarea 
                         value={(formData as any)[`${key}Notes`]}
                         onChange={(e) => setFormData({...formData, [`${key}Notes`]: e.target.value})}
-                        placeholder="הוסף תיאור חופשי, דוגמאות מהקליניקה או דגשים ספציפיים..."
-                        className="min-h-[100px] bg-white border-slate-200 rounded-xl text-xs"
+                        placeholder={`פרט כאן דוגמאות ספציפיות, רמת תמיכה נדרשת או תצפיות מהקליניקה בתחום ה${config.label}...`}
+                        className="min-h-[140px] bg-white border-slate-200 rounded-xl text-xs leading-relaxed"
                       />
                     </div>
                   </div>
@@ -369,8 +436,8 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
                 <Textarea 
                   value={formData.strengths} 
                   onChange={(e) => setFormData({...formData, strengths: e.target.value})}
-                  placeholder="מה מניע את הילד? מה הוא אוהב?"
-                  className="min-h-[80px] rounded-xl bg-green-50/30 border-green-100"
+                  placeholder="מה מניע את הילד? מה הוא אוהב? מהן היכולות הבולטות שלו?"
+                  className="min-h-[100px] rounded-xl bg-green-50/30 border-green-100 leading-relaxed"
                 />
               </div>
               <div className="space-y-2">
@@ -381,8 +448,8 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
                 <Textarea 
                   value={formData.adaptations} 
                   onChange={(e) => setFormData({...formData, adaptations: e.target.value})}
-                  placeholder="אילו כלים או התאמות סביבתיות נדרשות?"
-                  className="min-h-[80px] rounded-xl bg-blue-50/30 border-blue-100"
+                  placeholder="אילו כלים, עזרים או התאמות סביבתיות נדרשות להצלחת הטיפול?"
+                  className="min-h-[100px] rounded-xl bg-blue-50/30 border-blue-100 leading-relaxed"
                 />
               </div>
             </div>
