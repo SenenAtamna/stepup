@@ -96,6 +96,12 @@ const ChildProfile = () => {
     if (!child) return;
     const newLockState = !child.isLocked;
     
+    // הוספת אימות לפני נעילה
+    if (newLockState) {
+      const confirmLock = window.confirm("האם אתה בטוח שברצונך לנעול את תיק המטופל? לאחר הנעילה לא ניתן יהיה לערוך את הפרופיל (אלא אם תפתח את הנעילה מחדש).");
+      if (!confirmLock) return;
+    }
+
     const { error } = await supabase
       .from('children')
       .update({ is_locked: newLockState })
@@ -110,16 +116,24 @@ const ChildProfile = () => {
   };
 
   const toggleSessionLock = async (sessionId: string, currentState: boolean) => {
+    const newLockState = !currentState;
+
+    // הוספת אימות לפני נעילה
+    if (newLockState) {
+      const confirmLock = window.confirm("האם אתה בטוח שברצונך לנעול תיעוד מפגש זה? לאחר הנעילה לא ניתן יהיה לערוך או למחוק אותו.");
+      if (!confirmLock) return;
+    }
+
     const { error } = await supabase
       .from('sessions')
-      .update({ is_locked: !currentState })
+      .update({ is_locked: newLockState })
       .eq('id', sessionId);
 
     if (error) {
       showError("שגיאה בעדכון נעילת המפגש");
     } else {
-      setSessions(sessions.map(s => s.id === sessionId ? { ...s, is_locked: !currentState } : s));
-      showSuccess(!currentState ? "המפגש ננעל" : "המפגש נפתח");
+      setSessions(sessions.map(s => s.id === sessionId ? { ...s, is_locked: newLockState } : s));
+      showSuccess(newLockState ? "המפגש ננעל" : "המפגש נפתח");
     }
   };
 
