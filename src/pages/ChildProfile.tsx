@@ -7,15 +7,23 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { 
   ArrowRight, 
   ClipboardList, 
   BrainCircuit, 
-  AlertTriangle,
   Sparkles,
   Target,
   FileDown,
-  FileText,
   TrendingUp,
   Activity,
   Trash2,
@@ -23,8 +31,6 @@ import {
   Circle,
   Lock,
   Unlock,
-  Paperclip,
-  ExternalLink,
   ShieldCheck
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -35,7 +41,6 @@ import EditSessionDialog from '@/components/EditSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import AIGeneratorDialog from '@/components/AIGeneratorDialog';
 import DashboardLayout from '@/components/DashboardLayout';
-import SessionProgressChart from '@/components/SessionProgressChart';
 import AIChatSidebar from '@/components/AIChatSidebar';
 import { Child, Therapist } from '@/lib/models';
 
@@ -44,15 +49,19 @@ const ChildProfile = () => {
   const navigate = useNavigate();
   const [child, setChild] = useState<Child | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
-  const [files, setFiles] = useState<any[]>([]);
   const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [childCount, setChildCount] = useState(0);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // AI Dialog State
+  // Dialog States
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [aiType, setAiType] = useState<'iep' | 'summary' | 'report'>('summary');
+  
+  // Confirmation Dialog States
+  const [lockChildDialogOpen, setLockChildDialogOpen] = useState(false);
+  const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
@@ -84,24 +93,15 @@ const ChildProfile = () => {
     const { data: sessionsData } = await supabase.from('sessions').select('*').eq('child_id', id).order('date', { ascending: false });
     setSessions(sessionsData || []);
 
-    const { data: filesData } = await supabase.from('child_files').select('*').eq('child_id', id);
-    setFiles(filesData || []);
-
     setLoading(false);
   };
 
   useEffect(() => { fetchData(); }, [id, navigate]);
 
-  const toggleChildLock = async () => {
+  const handleToggleChildLock = async () => {
     if (!child) return;
     const newLockState = !child.isLocked;
     
-    // הוספת אימות לפני נעילה
-    if (newLockState) {
-      const confirmLock = window.confirm("האם אתה בטוח שברצונך לנעול את תיק המטופל? לאחר הנעילה לא ניתן יהיה לערוך את הפרופיל (אלא אם תפתח את הנעילה מחדש).");
-      if (!confirmLock) return;
-    }
-
     const { error } = await supabase
       .from('children')
       .update({ is_locked: newLockState })
@@ -113,28 +113,29 @@ const ChildProfile = () => {
       setChild(new Child({ ...child, is_locked: newLockState }));
       showSuccess(newLockState ? "התיק ננעל לעריכה" : "התיק נפתח לעריכה");
     }
+    setLockChildDialogOpen(false);
   };
 
-  const toggleSessionLock = async (sessionId: string, currentState: boolean) => {
-    const newLockState = !currentState;
+  const handleToggleSessionLock = async () => {
+    if (!selectedSessionId) return;
+    const session = sessions.find(s => s.id === selectedSessionId);
+    if (!session) return;
 
-    // הוספת אימות לפני נעילה
-    if (newLockState) {
-      const confirmLock = window.confirm("האם אתה בטוח שברצונך לנעול תיעוד מפגש זה? לאחר הנעילה לא ניתן יהיה לערוך או למחוק אותו.");
-      if (!confirmLock) return;
-    }
+    const newLockState = !session.is_locked;
 
     const { error } = await supabase
       .from('sessions')
       .update({ is_locked: newLockState })
-      .eq('id', sessionId);
+      .eq('id', selectedSessionId);
 
     if (error) {
       showError("שגיאה בעדכון נעילת המפגש");
     } else {
-      setSessions(sessions.map(s => s.id === sessionId ? { ...s, is_locked: newLockState } : s));
+      setSessions(sessions.map(s => s.id === selectedSessionId ? { ...s, is_locked: newLockState } : s));
       showSuccess(newLockState ? "המפגש ננעל" : "המפגש נפתח");
     }
+    setLockSessionDialogOpen(false);
+    setSelectedSessionId(null);
   };
 
   const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
@@ -273,7 +274,10 @@ const ChildProfile = () => {
                       <Button 
                         variant="ghost" 
                         size="sm" 
-                        onClick={toggleChildLock}
+                        onClick={() => {
+                          if (child.isLocked) handleToggleChildLock();
+                          else setLockChildDialogOpen(true);
+                        }}
                         className={`gap-2 rounded-xl ${child.isLocked ? 'text-primary hover:bg-primary/5' : 'text-slate-400 hover:text-primary'}`}
                       >
                         {child.isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
@@ -370,7 +374,15 @@ const ChildProfile = () => {
                           variant="ghost" 
                           size="icon" 
                           className={`h-6 w-6 transition-opacity ${s.is_locked ? 'text-primary' : 'text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100'}`}
-                          onClick={() => toggleSessionLock(s.id, s.is_locked)}
+                          onClick={() => {
+                            if (s.is_locked) {
+                              setSelectedSessionId(s.id);
+                              handleToggleSessionLock();
+                            } else {
+                              setSelectedSessionId(s.id);
+                              setLockSessionDialogOpen(true);
+                            }
+                          }}
                         >
                           {s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
                         </Button>
@@ -400,6 +412,37 @@ const ChildProfile = () => {
             </div>
           )}
         </div>
+
+        {/* Confirmation Dialogs */}
+        <AlertDialog open={lockChildDialogOpen} onOpenChange={setLockChildDialogOpen}>
+          <AlertDialogContent dir="rtl">
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-right">נעילת תיק מטופל</AlertDialogTitle>
+              <AlertDialogDescription className="text-right">
+                האם אתה בטוח שברצונך לנעול את תיק המטופל? לאחר הנעילה לא ניתן יהיה לערוך את הפרופיל (אלא אם תפתח את הנעילה מחדש).
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-row-reverse gap-2">
+              <AlertDialogAction onClick={handleToggleChildLock} className="bg-primary">נעל תיק</AlertDialogAction>
+              <AlertDialogCancel>ביטול</AlertDialogCancel>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={lockSessionDialogOpen} onOpenChange={setLockSessionDialogOpen}>
+          <AlertDialogContent dir="rtl">
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-right">נעילת תיעוד מפגש</AlertDialogTitle>
+              <AlertDialogDescription className="text-right">
+                האם אתה בטוח שברצונך לנעול תיעוד מפגש זה? לאחר הנעילה לא ניתן יהיה לערוך או למחוק אותו.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-row-reverse gap-2">
+              <AlertDialogAction onClick={handleToggleSessionLock} className="bg-primary">נעל מפגש</AlertDialogAction>
+              <AlertDialogCancel onClick={() => setSelectedSessionId(null)}>ביטול</AlertDialogCancel>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* AI Chat Sidebar */}
         <AIChatSidebar child={child} sessions={sessions} />
