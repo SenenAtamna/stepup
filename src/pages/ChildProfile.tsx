@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -20,6 +21,7 @@ import {
   ArrowRight, 
   ClipboardList, 
   BrainCircuit, 
+  Sparkles,
   Target,
   FileDown,
   TrendingUp,
@@ -28,7 +30,8 @@ import {
   CheckCircle2,
   Circle,
   Lock,
-  Unlock
+  Unlock,
+  ShieldCheck
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -176,6 +179,10 @@ const ChildProfile = () => {
   };
 
   const openAIGenerator = (type: 'iep' | 'summary' | 'report') => {
+    if (!child?.isLocked) {
+      showError("יש לנעול את תיק המטופל לפני הפקת דוחות AI");
+      return;
+    }
     setAiType(type);
     setAiDialogOpen(true);
   };
@@ -215,23 +222,33 @@ const ChildProfile = () => {
           <div className="flex gap-2">
             <Button 
               variant="outline" 
-              className="gap-2 border-primary text-primary" 
+              className={`gap-2 ${child.isLocked ? 'border-primary text-primary' : 'opacity-50'}`} 
               onClick={() => openAIGenerator('summary')}
             >
               <FileDown className="w-4 h-4" />
               סיכום טיפול
             </Button>
             <Button 
-              variant={isProfileComplete ? "default" : "secondary"} 
+              variant={isProfileComplete && child.isLocked ? "default" : "secondary"} 
               className="gap-2" 
-              disabled={!isProfileComplete} 
+              disabled={!isProfileComplete || !child.isLocked} 
               onClick={() => openAIGenerator('iep')}
             >
-              <BrainCircuit className="w-4 h-4" />
+              {isProfileComplete && child.isLocked ? <BrainCircuit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
               הפקת תל"א חכמה
             </Button>
           </div>
         </div>
+
+        {!child.isLocked && (
+          <Alert className="bg-blue-50 border-blue-200 text-blue-900 rounded-2xl">
+            <ShieldCheck className="h-5 w-5 text-blue-600" />
+            <AlertTitle className="font-bold">תיק פתוח לעריכה</AlertTitle>
+            <AlertDescription className="text-sm">
+              כדי להפיק דוחות AI או תל"א, עליך לנעול את התיק לאחר סיום הזנת הנתונים.
+            </AlertDescription>
+          </Alert>
+        )}
 
         {/* Patient Info & Yearly Progress */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
