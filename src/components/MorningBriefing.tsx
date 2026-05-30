@@ -10,7 +10,11 @@ interface BriefingData {
   insight: string;
 }
 
-const MorningBriefing = () => {
+interface MorningBriefingProps {
+  therapistName?: string;
+}
+
+const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
   const [briefing, setBriefing] = useState<BriefingData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -18,7 +22,10 @@ const MorningBriefing = () => {
     const fetchBriefing = async () => {
       try {
         const { data, error } = await supabase.functions.invoke('generate-ai-content', {
-          body: { type: 'briefing', clinicalData: {} }
+          body: { 
+            type: 'briefing', 
+            clinicalData: { therapistName: therapistName?.split(' ')[0] } 
+          }
         });
         if (!error) setBriefing(data);
       } catch (err) {
@@ -28,7 +35,7 @@ const MorningBriefing = () => {
       }
     };
     fetchBriefing();
-  }, []);
+  }, [therapistName]);
 
   if (loading) {
     return (

@@ -190,7 +190,7 @@ const Dashboard = () => {
         </header>
 
         {/* Morning Briefing Section */}
-        <MorningBriefing />
+        <MorningBriefing therapistName={therapist?.name} />
 
         {/* Today's Schedule Section */}
         <section className="space-y-4">
