@@ -19,27 +19,29 @@ FOR ALL TO authenticated
 USING (auth.uid() = id)
 WITH CHECK (auth.uid() = id);
 
--- 2. Children Table
+-- 2. Children Table (Create or Update)
 CREATE TABLE IF NOT EXISTS public.children (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  gender TEXT DEFAULT 'זכר',
-  age INTEGER,
-  diagnosis TEXT,
-  background TEXT,
-  sensory_status TEXT,
-  motor_gross_status TEXT,
-  motor_fine_status TEXT,
-  social_status TEXT,
-  cognitive_status TEXT,
-  adl_status TEXT,
-  strengths TEXT,
-  adaptations TEXT,
-  schedule JSONB DEFAULT '[]',
-  yearly_goals JSONB DEFAULT '[]',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+
+-- Ensure all columns exist (for existing tables)
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS gender TEXT DEFAULT 'זכר';
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS age INTEGER;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS diagnosis TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS background TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS sensory_status TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS motor_gross_status TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS motor_fine_status TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS social_status TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS cognitive_status TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS adl_status TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS strengths TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS adaptations TEXT;
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS schedule JSONB DEFAULT '[]';
+ALTER TABLE public.children ADD COLUMN IF NOT EXISTS yearly_goals JSONB DEFAULT '[]';
 
 ALTER TABLE public.children ENABLE ROW LEVEL SECURITY;
 
