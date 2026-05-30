@@ -19,36 +19,34 @@ FOR ALL TO authenticated
 USING (auth.uid() = id)
 WITH CHECK (auth.uid() = id);
 
--- 2. Children Table (Create or Update)
+-- 2. Children Table
 CREATE TABLE IF NOT EXISTS public.children (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
+  gender TEXT DEFAULT 'זכר',
+  age INTEGER,
+  diagnosis TEXT,
+  background TEXT,
+  sensory_status TEXT,
+  sensory_notes TEXT,
+  motor_gross_status TEXT,
+  motor_gross_notes TEXT,
+  motor_fine_status TEXT,
+  motor_fine_notes TEXT,
+  social_status TEXT,
+  social_notes TEXT,
+  cognitive_status TEXT,
+  cognitive_notes TEXT,
+  adl_status TEXT,
+  adl_notes TEXT,
+  strengths TEXT,
+  adaptations TEXT,
+  schedule JSONB DEFAULT '[]',
+  yearly_goals JSONB DEFAULT '[]',
+  is_locked BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
-
--- Ensure all columns exist (for existing tables)
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS gender TEXT DEFAULT 'זכר';
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS age INTEGER;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS diagnosis TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS background TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS sensory_status TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS sensory_notes TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS motor_gross_status TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS motor_gross_notes TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS motor_fine_status TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS motor_fine_notes TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS social_status TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS social_notes TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS cognitive_status TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS cognitive_notes TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS adl_status TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS adl_notes TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS strengths TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS adaptations TEXT;
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS schedule JSONB DEFAULT '[]';
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS yearly_goals JSONB DEFAULT '[]';
-ALTER TABLE public.children ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT FALSE;
 
 ALTER TABLE public.children ENABLE ROW LEVEL SECURITY;
 
@@ -65,8 +63,8 @@ CREATE TABLE IF NOT EXISTS public.sessions (
   observations TEXT,
   worksheet_name TEXT,
   date TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  is_locked BOOLEAN DEFAULT FALSE
+  is_locked BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
@@ -108,7 +106,37 @@ FOR ALL TO authenticated
 USING (auth.uid() = therapist_id)
 WITH CHECK (auth.uid() = therapist_id);
 
--- 5. Auto-create profile on signup
+-- 5. Child Files Table
+CREATE TABLE IF NOT EXISTS public.child_files (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  file_name TEXT NOT NULL,
+  file_url TEXT NOT NULL,
+  file_type TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE public.child_files ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "files_manage_policy" ON public.child_files;
+CREATE POLICY "files_manage_policy" ON public.child_files 
+FOR ALL TO authenticated 
+USING (
+  EXISTS (
+    SELECT 1 FROM public.children 
+    WHERE children.id = child_files.child_id 
+    AND children.therapist_id = auth.uid()
+  )
+)
+WITH CHECK (
+  EXISTS (
+    SELECT 1 FROM public.children 
+    WHERE children.id = child_files.child_id 
+    AND children.therapist_id = auth.uid()
+  )
+);
+
+-- 6. Auto-create profile on signup
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN

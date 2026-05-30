@@ -41,6 +41,7 @@ import EditSessionDialog from '@/components/EditSessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import AIGeneratorDialog from '@/components/AIGeneratorDialog';
 import DashboardLayout from '@/components/DashboardLayout';
+import SessionProgressChart from '@/components/SessionProgressChart';
 import AIChatSidebar from '@/components/AIChatSidebar';
 import { Child, Therapist } from '@/lib/models';
 
@@ -61,6 +62,7 @@ const ChildProfile = () => {
   // Confirmation Dialog States
   const [lockChildDialogOpen, setLockChildDialogOpen] = useState(false);
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
+  const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
 
   const fetchData = async () => {
@@ -138,6 +140,24 @@ const ChildProfile = () => {
     setSelectedSessionId(null);
   };
 
+  const handleDeleteSession = async () => {
+    if (!selectedSessionId) return;
+    
+    const { error } = await supabase
+      .from('sessions')
+      .delete()
+      .eq('id', selectedSessionId);
+
+    if (error) {
+      showError("שגיאה במחיקת המפגש");
+    } else {
+      setSessions(sessions.filter(s => s.id !== selectedSessionId));
+      showSuccess("המפגש נמחק בהצלחה");
+    }
+    setDeleteSessionDialogOpen(false);
+    setSelectedSessionId(null);
+  };
+
   const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
     if (!child || child.isLocked) return;
     
@@ -155,28 +175,6 @@ const ChildProfile = () => {
     } else {
       setChild(new Child({ ...child, yearly_goals: updatedGoals }));
       showSuccess("סטטוס המטרה עודכן");
-    }
-  };
-
-  const deleteSession = async (sessionId: string) => {
-    const session = sessions.find(s => s.id === sessionId);
-    if (session?.is_locked) {
-      showError("לא ניתן למחוק מפגש נעול");
-      return;
-    }
-
-    if (!confirm("האם אתה בטוח שברצונך למחוק את תיעוד המפגש? פעולה זו אינה ניתנת לביטול.")) return;
-
-    const { error } = await supabase
-      .from('sessions')
-      .delete()
-      .eq('id', sessionId);
-
-    if (error) {
-      showError("שגיאה במחיקת המפגש");
-    } else {
-      setSessions(sessions.filter(s => s.id !== sessionId));
-      showSuccess("המפגש נמחק בהצלחה");
     }
   };
 
@@ -316,6 +314,19 @@ const ChildProfile = () => {
           </Card>
         </div>
 
+        {/* Progress Chart Section */}
+        <section className="space-y-4">
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <TrendingUp className="text-primary" />
+            מגמות התקדמות
+          </h2>
+          <Card className="border-none shadow-sm bg-white">
+            <CardContent className="p-6">
+              <SessionProgressChart sessions={sessions} />
+            </CardContent>
+          </Card>
+        </section>
+
         {/* Goals Quick Management */}
         <section className="space-y-4">
           <h2 className="text-xl font-bold flex items-center gap-2">
@@ -393,7 +404,10 @@ const ChildProfile = () => {
                               variant="ghost" 
                               size="icon" 
                               className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                              onClick={() => deleteSession(s.id)}
+                              onClick={() => {
+                                setSelectedSessionId(s.id);
+                                setDeleteSessionDialogOpen(true);
+                              }}
                             >
                               <Trash2 className="w-3 h-3" />
                             </Button>
@@ -439,6 +453,21 @@ const ChildProfile = () => {
             </AlertDialogHeader>
             <AlertDialogFooter className="flex-row-reverse gap-2">
               <AlertDialogAction onClick={handleToggleSessionLock} className="bg-primary">נעל מפגש</AlertDialogAction>
+              <AlertDialogCancel onClick={() => setSelectedSessionId(null)}>ביטול</AlertDialogCancel>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={deleteSessionDialogOpen} onOpenChange={setDeleteSessionDialogOpen}>
+          <AlertDialogContent dir="rtl">
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-right">מחיקת תיעוד מפגש</AlertDialogTitle>
+              <AlertDialogDescription className="text-right">
+                האם אתה בטוח שברצונך למחוק את תיעוד המפגש? פעולה זו אינה ניתנת לביטול.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-row-reverse gap-2">
+              <AlertDialogAction onClick={handleDeleteSession} className="bg-red-600 hover:bg-red-700">מחק לצמיתות</AlertDialogAction>
               <AlertDialogCancel onClick={() => setSelectedSessionId(null)}>ביטול</AlertDialogCancel>
             </AlertDialogFooter>
           </AlertDialogContent>
