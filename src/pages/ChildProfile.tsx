@@ -180,7 +180,7 @@ const ChildProfile = () => {
 
   const openAIGenerator = (type: 'iep' | 'summary' | 'report') => {
     if (!child?.isLocked) {
-      showError("יש לנעול את תיק המטופל לפני הפקת דוחות AI");
+      showError("יש לנעול את תיק המטופל לפני הפקת דוחות");
       return;
     }
     setAiType(type);
@@ -245,7 +245,7 @@ const ChildProfile = () => {
             <ShieldCheck className="h-5 w-5 text-blue-600" />
             <AlertTitle className="font-bold">תיק פתוח לעריכה</AlertTitle>
             <AlertDescription className="text-sm">
-              כדי להפיק דוחות AI או תל"א, עליך לנעול את התיק לאחר סיום הזנת הנתונים.
+              כדי להפיק דוחות או תל"א, עליך לנעול את התיק לאחר סיום הזנת הנתונים.
             </AlertDescription>
           </Alert>
         )}
