@@ -10,6 +10,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import NewSessionDialog from '@/components/NewSessionDialog';
 import DashboardLayout from '@/components/DashboardLayout';
+import MorningBriefing from '@/components/MorningBriefing';
 import { Child, Therapist } from '@/lib/models';
 import { SQL_SETUP_SCRIPT } from '@/utils/sql-templates';
 
@@ -187,6 +188,9 @@ const Dashboard = () => {
           </div>
           <AddChildDialog onSuccess={fetchChildren} disabled={isLimitReached} />
         </header>
+
+        {/* Morning Briefing Section */}
+        <MorningBriefing />
 
         {/* Today's Schedule Section */}
         <section className="space-y-4">
