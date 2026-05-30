@@ -55,7 +55,6 @@ const AIGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }:
 
     setIsGenerating(true);
     
-    // הכנת נתונים עשירה ל-AI
     const clinicalContext = {
       reportType: type,
       patientProfile: {
@@ -107,7 +106,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
       setLastGenerated(Date.now());
       showSuccess("הטיוטה נוצרה בהצלחה");
     } catch (error: any) {
-      showError("שגיאה בתקשורת עם שרת ה-AI");
+      showError("שגיאה בתקשורת עם שרת המערכת");
     } finally {
       setIsGenerating(false);
     }
@@ -126,7 +125,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
           <DialogHeader>
             <DialogTitle className="text-2xl font-bold flex items-center gap-2">
               <Sparkles className="text-primary w-6 h-6" />
-              עוזר AI מקצועי: {typeLabels[type]}
+              עוזר מקצועי חכם: {typeLabels[type]}
             </DialogTitle>
             <DialogDescription className="text-right">
               המערכת מנתחת {initialData.sessions.length} מפגשים מתועדים ואת הפרופיל התפקודי של {childName}.
@@ -162,7 +161,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
               <div className="space-y-3">
                 <Label className="font-bold text-slate-700 flex items-center gap-2">
                   <MessageSquareQuote className="w-4 h-4 text-primary" />
-                  הנחיות ספציפיות ל-AI (אופציונלי)
+                  הנחיות ספציפיות למערכת (אופציונלי)
                 </Label>
                 <Textarea 
                   placeholder="למשל: 'שים דגש על השיפור במוטוריקה עדינה' או 'ציין שהילד זקוק ליותר הפסקות תנועה'..."
@@ -188,7 +187,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
                   <Label className="font-bold text-slate-700">טיוטה לעריכה ואישור:</Label>
                   <div className="flex items-center gap-3">
                     <span className="text-[10px] text-green-600 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> ניתוח JSON הושלם
+                      <CheckCircle2 className="w-3 h-3" /> ניתוח נתונים הושלם
                     </span>
                     <Button variant="ghost" size="sm" onClick={() => setStep('setup')} className="h-7 text-[10px] gap-1">
                       <History className="w-3 h-3" /> ערוך הנחיות מחדש
@@ -211,7 +210,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
                 </Button>
               </div>
               <p className="text-[10px] text-slate-400 text-center">
-                שים לב: הטיוטה נוצרה על ידי בינה מלאכותית. יש לעבור עליה ולוודא דיוק מקצועי לפני ההדפסה.
+                שים לב: הטיוטה נוצרה על ידי מערכת חכמה. יש לעבור עליה ולוודא דיוק מקצועי לפני ההדפסה.
               </p>
             </div>
           )}

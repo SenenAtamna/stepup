@@ -126,7 +126,7 @@ const AIChatSidebar = ({ child, sessions }: AIChatSidebarProps) => {
               <Send className="w-5 h-5" />
             </Button>
           </div>
-          <p className="text-[9px] text-slate-400 text-center mt-2">ה-AI עשוי לטעות, יש להפעיל שיקול דעת מקצועי.</p>
+          <p className="text-[9px] text-slate-400 text-center mt-2">המערכת עשויה לטעות, יש להפעיל שיקול דעת מקצועי.</p>
         </div>
       </div>
     </>
