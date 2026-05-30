@@ -1,0 +1,136 @@
+"use client";
+
+import React, { useState, useRef, useEffect } from 'react';
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MessageSquare, Send, X, Sparkles, Loader2, Bot, User } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { anonymizeChildData } from '@/utils/privacy';
+
+interface Message {
+  role: 'assistant' | 'user';
+  content: string;
+}
+
+interface AIChatSidebarProps {
+  child: any;
+  sessions: any[];
+}
+
+const AIChatSidebar = ({ child, sessions }: AIChatSidebarProps) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const [messages, setMessages] = useState<Message[]>([
+    { role: 'assistant', content: `שלום! אני העוזר החכם שלך. אני מכיר את כל התיק של ${child.name}. איך אוכל לעזור לך היום?` }
+  ]);
+  const [isLoading, setIsLoading] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  const handleSend = async () => {
+    if (!input.trim() || isLoading) return;
+
+    const userMessage = input.trim();
+    setInput('');
+    setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
+    setIsLoading(true);
+
+    const clinicalContext = {
+      patientName: child.name,
+      diagnosis: child.diagnosis,
+      sessions: sessions.slice(0, 15).map(s => ({ date: s.date, obs: s.observations })),
+      query: userMessage
+    };
+
+    const safeData = anonymizeChildData(child, clinicalContext);
+
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-ai-content', {
+        body: { type: 'chat', clinicalData: safeData }
+      });
+
+      if (error) throw error;
+
+      setMessages(prev => [...prev, { role: 'assistant', content: data.answer || "מצטער, לא הצלחתי לעבד את הבקשה." }]);
+    } catch (err) {
+      setMessages(prev => [...prev, { role: 'assistant', content: "חלה שגיאה בתקשורת. אנא נסה שוב." }]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <>
+      {/* Floating Toggle Button */}
+      <Button 
+        onClick={() => setIsOpen(true)}
+        className={`fixed bottom-6 left-6 w-14 h-14 rounded-full shadow-2xl z-50 transition-all hover:scale-110 ${isOpen ? 'scale-0' : 'scale-100'}`}
+      >
+        <MessageSquare className="w-6 h-6" />
+      </Button>
+
+      {/* Chat Sidebar */}
+      <div className={`fixed inset-y-0 left-0 w-full sm:w-96 bg-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out border-r border-slate-200 flex flex-col ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <CardHeader className="border-b p-4 flex flex-row items-center justify-between bg-primary text-white">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5" />
+            <CardTitle className="text-lg">התייעצות עם התיק</CardTitle>
+          </div>
+          <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="text-white hover:bg-white/10">
+            <X className="w-5 h-5" />
+          </Button>
+        </CardHeader>
+
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50">
+          {messages.map((msg, i) => (
+            <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div className={`max-w-[85%] p-3 rounded-2xl text-sm shadow-sm ${
+                msg.role === 'user' 
+                ? 'bg-primary text-white rounded-tl-none' 
+                : 'bg-white text-slate-700 border border-slate-100 rounded-tr-none'
+              }`}>
+                <div className="flex items-center gap-2 mb-1 opacity-70 text-[10px]">
+                  {msg.role === 'user' ? <User className="w-3 h-3" /> : <Bot className="w-3 h-3" />}
+                  {msg.role === 'user' ? 'אני' : 'עוזר StepUp'}
+                </div>
+                {msg.content}
+              </div>
+            </div>
+          ))}
+          {isLoading && (
+            <div className="flex justify-start">
+              <div className="bg-white p-3 rounded-2xl border border-slate-100 flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                <span className="text-xs text-slate-400">חושב...</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="p-4 border-t bg-white">
+          <div className="flex gap-2">
+            <Input 
+              placeholder="שאל משהו על המטופל..." 
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyPress={(e) => e.key === 'Enter' && handleSend()}
+              className="rounded-xl h-11"
+            />
+            <Button onClick={handleSend} disabled={isLoading || !input.trim()} className="h-11 w-11 p-0 rounded-xl">
+              <Send className="w-5 h-5" />
+            </Button>
+          </div>
+          <p className="text-[9px] text-slate-400 text-center mt-2">ה-AI עשוי לטעות, יש להפעיל שיקול דעת מקצועי.</p>
+        </div>
+      </div>
+    </>
+  );
+};
+
+export default AIChatSidebar;

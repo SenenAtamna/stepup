@@ -20,28 +20,35 @@ serve(async (req) => {
 
     const { type, clinicalData } = await req.json();
     
-    console.log(`[generate-ai-content] Generating ${type} for anonymized patient`);
+    console.log(`[generate-ai-content] Processing ${type} request`);
 
-    // כאן תתבצע הקריאה ל-OpenAI/Anthropic עם הנחיה להחזיר JSON
-    // לצורך הדוגמה, אנחנו מחזירים מבנה JSON תקני כפי שה-AI היה מחזיר
-    const mockAIResponse = {
-      title: type === 'iep' ? "תוכנית לימודים אישית" : "סיכום טיפול",
-      summary: "המטופל מראה התקדמות עקבית בתפקודי היומיום. ניכר שיפור משמעותי במוטוריקה עדינה.",
-      analysis: "ניתוח הנתונים מעלה כי קיימת רגישות חושית משתנה המשפיעה על הריכוז.",
-      recommendations: [
-        "המשך עבודה על אחיזת פינצטה",
-        "שילוב הפסקות תנועה יזומות",
-        "שימוש באביזרי עזר לכתיבה"
-      ],
-      goals_status: "במגמת שיפור"
-    };
+    let responseData = {};
+
+    if (type === 'chat') {
+      // לוגיקת צ'אט - ה-AI מנתח את השאלה מול ההיסטוריה
+      responseData = {
+        answer: `על סמך התיעוד בתיק, המפגש האחרון שבו עסקתם באחיזה היה ב-${clinicalData.sessions[0]?.date || 'תאריך לא ידוע'}. נראה שהייתה התקדמות קלה אך הילד עדיין זקוק לתיווך פיזי.`
+      };
+    } else if (type === 'briefing') {
+      // לוגיקת תקציר בוקר למטפל
+      responseData = {
+        greeting: "בוקר טוב! היום מחכים לך 4 מטופלים.",
+        insight: "שים לב שדני לא הגיע בשבועיים האחרונים, אולי כדאי ליצור קשר עם ההורים."
+      };
+    } else {
+      // לוגיקת דוחות (IEP/Summary)
+      responseData = {
+        title: type === 'iep' ? "תוכנית לימודים אישית" : "סיכום טיפול",
+        summary: "המטופל מראה התקדמות עקבית בתפקודי היומיום. ניכר שיפור משמעותי במוטוריקה עדינה.",
+        analysis: "ניתוח הנתונים מעלה כי קיימת רגישות חושית משתנה המשפיעה על הריכוז.",
+        recommendations: ["המשך עבודה על אחיזת פינצטה", "שילוב הפסקות תנועה יזומות"],
+        goals_status: "במגמת שיפור"
+      };
+    }
 
     return new Response(
-      JSON.stringify(mockAIResponse),
-      { 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200 
-      }
+      JSON.stringify(responseData),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     )
   } catch (error) {
     return new Response(

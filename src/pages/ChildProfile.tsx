@@ -11,8 +11,6 @@ import {
   ArrowRight, 
   ClipboardList, 
   BrainCircuit, 
-  Plus,
-  Lock,
   AlertTriangle,
   Lightbulb,
   Sparkles,
@@ -27,7 +25,8 @@ import {
   Activity,
   Trash2,
   CheckCircle2,
-  Circle
+  Circle,
+  Lock
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -37,6 +36,7 @@ import EditChildDialog from '@/components/EditChildDialog';
 import AIGeneratorDialog from '@/components/AIGeneratorDialog';
 import DashboardLayout from '@/components/DashboardLayout';
 import SessionProgressChart from '@/components/SessionProgressChart';
+import AIChatSidebar from '@/components/AIChatSidebar';
 import { Child, Therapist } from '@/lib/models';
 
 const ChildProfile = () => {
@@ -128,16 +128,6 @@ const ChildProfile = () => {
     setAiDialogOpen(true);
   };
 
-  const getWorksheets = () => {
-    if (!child) return [];
-    const worksheets = [];
-    if (child.motorFineStatus?.includes('קושי')) worksheets.push({ title: "מבוכים לשיפור דיוק", category: "מוטוריקה עדינה" });
-    if (child.cognitiveStatus?.includes('קושי')) worksheets.push({ title: "מצא את ההבדלים", category: "קוגניציה" });
-    if (child.sensoryStatus?.includes('קושי')) worksheets.push({ title: "זיהוי תחושות גוף", category: "ויסות חושי" });
-    if (worksheets.length === 0) worksheets.push({ title: "צביעה לפי מספרים", category: "כללי" });
-    return worksheets;
-  };
-
   if (loading) {
     return (
       <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={trialDaysLeft} onProfileUpdate={fetchData}>
@@ -150,10 +140,6 @@ const ChildProfile = () => {
             </div>
           </div>
           <Skeleton className="h-48 w-full rounded-3xl" />
-          <div className="grid grid-cols-3 gap-6">
-            <Skeleton className="h-64 col-span-2 rounded-3xl" />
-            <Skeleton className="h-64 rounded-3xl" />
-          </div>
         </div>
       </DashboardLayout>
     );
@@ -162,13 +148,12 @@ const ChildProfile = () => {
   if (!child) return null;
 
   const isProfileComplete = child.isProfileComplete();
-  const worksheets = getWorksheets();
   const achievedGoals = child.yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = child.yearlyGoals.length > 0 ? (achievedGoals / child.yearlyGoals.length) * 100 : 0;
 
   return (
     <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={trialDaysLeft} onProfileUpdate={fetchData}>
-      <div className="space-y-8">
+      <div className="space-y-8 pb-20">
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2">
@@ -215,36 +200,10 @@ const ChildProfile = () => {
                     <EditChildDialog child={child} onSuccess={fetchData} />
                   </div>
                   
-                  {/* Functional Status Badges */}
                   <div className="flex flex-wrap gap-2">
                     {child.sensoryStatus && <span className="text-[10px] bg-blue-50 text-blue-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.sensoryStatus}</span>}
                     {child.motorGrossStatus && <span className="text-[10px] bg-purple-50 text-purple-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorGrossStatus}</span>}
                     {child.motorFineStatus && <span className="text-[10px] bg-green-50 text-green-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorFineStatus}</span>}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                    <div className="space-y-1">
-                      <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
-                        <Target className="w-3 h-3" /> מטרות שנתיות
-                      </span>
-                      <p className="text-xs text-slate-600">{child.yearlyGoals.length} מטרות הוגדרו בתל"א</p>
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-xs font-bold text-slate-400 flex items-center gap-1">
-                        <Calendar className="w-3 h-3" /> לוח מפגשים שבועי
-                      </span>
-                      {child.schedule && child.schedule.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {child.schedule.map((s, i) => (
-                            <span key={i} className="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">
-                              יום {s.day} {s.startTime}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-[10px] text-slate-400">לא נקבע לוח זמנים</p>
-                      )}
-                    </div>
                   </div>
                 </div>
               </div>
@@ -266,7 +225,6 @@ const ChildProfile = () => {
                 </div>
                 <Progress value={progressPercentage} className="h-2 bg-white/20" />
               </div>
-              <p className="text-[10px] opacity-80">המערכת מנתחת את המפגשים השבועיים כדי לעדכן את התקדמות המטרות באופן אוטומטי.</p>
             </CardContent>
           </Card>
         </div>
@@ -293,18 +251,6 @@ const ChildProfile = () => {
                         {goal.description}
                       </p>
                     </div>
-                    <div className="flex gap-1">
-                      {goal.status !== 'achieved' && (
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          className={`text-[10px] h-7 px-2 rounded-full ${goal.status === 'in_progress' ? 'bg-blue-50 text-blue-600' : 'text-slate-400'}`}
-                          onClick={() => updateGoalStatus(goal.id, 'in_progress')}
-                        >
-                          בתהליך
-                        </Button>
-                      )}
-                    </div>
                   </CardContent>
                 </Card>
               ))
@@ -328,57 +274,6 @@ const ChildProfile = () => {
             </CardContent>
           </Card>
         </section>
-
-        {/* Worksheets & Resources */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <section className="lg:col-span-2 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold flex items-center gap-2">
-                <FileSpreadsheet className="text-primary" />
-                דפי עבודה למפגשים
-              </h2>
-              <Button variant="ghost" size="sm" className="text-primary text-xs">הוסף דף עבודה משלך</Button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {worksheets.map((ws, idx) => (
-                <Card key={idx} className="border-none shadow-sm hover:shadow-md transition-all cursor-pointer group" onClick={() => openAIGenerator('report')}>
-                  <CardContent className="p-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center group-hover:bg-primary/5 transition-colors">
-                        <FileText className="w-5 h-5 text-slate-400 group-hover:text-primary" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-slate-700">{ws.title}</p>
-                        <p className="text-[10px] text-slate-400">{ws.category}</p>
-                      </div>
-                    </div>
-                    <Download className="w-4 h-4 text-slate-300 group-hover:text-primary" />
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </section>
-
-          <section className="space-y-4">
-            <h2 className="text-xl font-bold flex items-center gap-2">
-              <Sparkles className="text-primary" />
-              המלצות למפגש
-            </h2>
-            <Card className="border-none shadow-sm bg-amber-50/50 border-amber-100">
-              <CardContent className="p-4 space-y-3">
-                <div className="flex items-center gap-2 text-amber-700 font-bold text-xs">
-                  <Lightbulb className="w-4 h-4" />
-                  טיפ למפגש הקרוב
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {child.motorFineStatus?.includes('קושי') 
-                    ? "על סמך המפגש האחרון והקושי המוטורי העדין, מומלץ להתחיל את המפגש בחימום של כפות הידיים עם פלסטלינה."
-                    : "הילד מראה מוטיבציה גבוהה. מומלץ לשלב משחק חופשי בסוף המפגש כחיזוק חיובי."}
-                </p>
-              </CardContent>
-            </Card>
-          </section>
-        </div>
 
         {/* Sessions Timeline */}
         <div className="space-y-6">
@@ -412,10 +307,13 @@ const ChildProfile = () => {
             </div>
           ) : (
             <div className="text-center py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-sm">
-              טרם תועדו מפגשים. התחל לתעד כדי שהמערכת תוכל לעקוב אחר ההתקדמות.
+              טרם תועדו מפגשים.
             </div>
           )}
         </div>
+
+        {/* AI Chat Sidebar */}
+        <AIChatSidebar child={child} sessions={sessions} />
 
         {/* AI Generator Dialog */}
         <AIGeneratorDialog 
