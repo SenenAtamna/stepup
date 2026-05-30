@@ -7,5 +7,5 @@
 ## Features
 - Patient management for occupational therapists and physiotherapists.
 - Session documentation and progress tracking.
-- AI-powered Individualized Education Program (IEP/תל"א) generation.
+- Smart Individualized Education Program (IEP/תל"א) generation.
 - Automated reporting and PDF exports.
