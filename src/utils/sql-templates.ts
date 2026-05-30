@@ -79,14 +79,14 @@ WITH CHECK (
   )
 );
 
--- 4. Calendar Events Table (For general meetings)
+-- 4. Calendar Events Table
 CREATE TABLE IF NOT EXISTS public.calendar_events (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
   description TEXT,
   date TIMESTAMP WITH TIME ZONE NOT NULL,
-  type TEXT DEFAULT 'general', -- 'family', 'manager', 'staff', 'general'
+  type TEXT DEFAULT 'general',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -96,4 +96,23 @@ DROP POLICY IF EXISTS "events_manage_policy" ON public.calendar_events;
 CREATE POLICY "events_manage_policy" ON public.calendar_events 
 FOR ALL TO authenticated 
 USING (auth.uid() = therapist_id)
-WITH CHECK (auth.uid() = therapist_id);`;
+WITH CHECK (auth.uid() = therapist_id);
+
+-- 5. Auto-create profile on signup
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+BEGIN
+  INSERT INTO public.profiles (id, full_name, id_number)
+  VALUES (
+    new.id,
+    new.raw_user_meta_data ->> 'full_name',
+    new.raw_user_meta_data ->> 'id_number'
+  );
+  RETURN new;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();`;
