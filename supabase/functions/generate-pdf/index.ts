@@ -34,6 +34,37 @@ const templates = {
       </div>
     </div>
   `,
+  parent_snapshot: (data) => `
+    <div dir="rtl" style="font-family: sans-serif; padding: 40px; background: #fff; border-radius: 20px;">
+      <div style="text-align: center; margin-bottom: 40px;">
+        <div style="display: inline-block; background: #3b82f6; color: white; padding: 10px 25px; border-radius: 50px; font-weight: bold; margin-bottom: 15px;">
+          עדכון להורים: איך היה בטיפול?
+        </div>
+        <h1 style="color: #1e293b; margin: 0;">ההתקדמות של ${data.childName}</h1>
+        <p style="color: #64748b;">סיכום תקופתי קצר ומעודד</p>
+      </div>
+
+      <div style="background: #f0f9ff; border: 1px solid #bae6fd; padding: 25px; border-radius: 20px; margin-bottom: 30px;">
+        <h3 style="color: #0369a1; margin-top: 0;">מה השגנו לאחרונה? 🌟</h3>
+        <p style="color: #334155; line-height: 1.6; font-size: 16px;">${data.summaryText}</p>
+      </div>
+
+      <div style="display: grid; grid-template-cols: 1fr 1fr; gap: 20px; margin-bottom: 30px;">
+        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 20px; border-radius: 20px;">
+          <h4 style="color: #15803d; margin-top: 0;">נקודות אור 💡</h4>
+          <p style="font-size: 14px; color: #166534;">${data.strengths || 'הילד מראה מוטיבציה גבוהה ושיתוף פעולה נהדר במשימות.'}</p>
+        </div>
+        <div style="background: #fefce8; border: 1px solid #fef08a; padding: 20px; border-radius: 20px;">
+          <h4 style="color: #a16207; margin-top: 0;">טיפ קטן לבית 🏠</h4>
+          <p style="font-size: 14px; color: #854d0e;">${data.homeTip || 'מומלץ להמשיך ולתרגל משחקי כדור קלים לשיפור התיאום.'}</p>
+        </div>
+      </div>
+
+      <div style="text-align: center; color: #94a3b8; font-size: 12px; margin-top: 50px; border-top: 1px solid #f1f5f9; padding-top: 20px;">
+        מופק באהבה על ידי StepUp - בשיתוף עם המטפל/ת שלך
+      </div>
+    </div>
+  `,
   worksheet: (data) => `
     <div dir="rtl" style="font-family: sans-serif; padding: 40px; border: 1px solid #e2e8f0; border-radius: 10px;">
       <div style="text-align: center; margin-bottom: 30px; border-bottom: 2px solid #3b82f6; padding-bottom: 15px;">
@@ -60,42 +91,28 @@ const templates = {
 };
 
 serve(async (req) => {
-  // Handle CORS
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders })
   }
 
   try {
-    // SECURITY: Verify JWT
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
-      console.error("[generate-pdf] Missing Authorization header");
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), { 
-        status: 401, 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-      });
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
     }
 
-    // Initialize Supabase client to verify the user
     const supabaseClient = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_ANON_KEY') ?? '',
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    // Get user from the token
     const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
     if (authError || !user) {
-      console.error("[generate-pdf] Invalid token:", authError?.message);
-      return new Response(JSON.stringify({ error: 'Invalid session' }), { 
-        status: 401, 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-      });
+      return new Response(JSON.stringify({ error: 'Invalid session' }), { status: 401, headers: corsHeaders });
     }
 
     const { type, data, filename } = await req.json();
-    console.log(`[generate-pdf] Authorized request from ${user.id} for ${type}: ${filename}`);
-
     const templateFunc = templates[type] || templates.report;
     const htmlContent = templateFunc(data);
 
@@ -107,19 +124,9 @@ serve(async (req) => {
         htmlPreview: htmlContent,
         status: "success"
       }),
-      { 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200 
-      }
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     )
   } catch (error) {
-    console.error("[generate-pdf] Unexpected error:", error.message);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400 
-      }
-    )
+    return new Response(JSON.stringify({ error: error.message }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 })
   }
 })

@@ -25,7 +25,7 @@ interface SmartGeneratorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   childName: string;
-  type: 'iep' | 'summary' | 'report';
+  type: 'iep' | 'summary' | 'report' | 'parent_snapshot';
   initialData: {
     child: any;
     sessions: any[];
@@ -42,7 +42,8 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData
   const typeLabels = {
     iep: 'תוכנית לימודים אישית (תל"א)',
     summary: 'סיכום טיפול תקופתי',
-    report: 'דוח התקדמות מקצועי'
+    report: 'דוח התקדמות מקצועי',
+    parent_snapshot: 'עדכון להורים'
   };
 
   const handleGenerate = async () => {
@@ -86,7 +87,7 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData
       if (error) throw error;
 
       const formattedText = `
-${data.title} - ${childName}
+${data.title || typeLabels[type]} - ${childName}
 --------------------------------
 תמצית קלינית ומגמות:
 ${data.summary}
@@ -95,9 +96,9 @@ ${data.summary}
 ${data.analysis}
 
 המלצות יישומיות להמשך טיפול:
-${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
+${data.recommendations?.map((r: string) => `• ${r}`).join('\n') || ''}
 
-סטטוס התקדמות מול מטרות תל"א: ${data.goals_status}
+סטטוס התקדמות מול מטרות תל"א: ${data.goals_status || 'במגמת שיפור'}
       `.trim();
       
       setDraft(formattedText);
@@ -162,7 +163,7 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
                   <MessageSquareQuote className="w-4 h-4 text-primary" />
                   הנחיות ספציפיות למערכת (אופציונלי)
                 </Label>
-                <SmartTextarea 
+                <Textarea 
                   placeholder="למשל: 'שים דגש על השיפור במוטוריקה עדינה' או 'ציין שהילד זקוק ליותר הפסקות תנועה'..."
                   value={userInstructions}
                   onChange={(e) => setUserInstructions(e.target.value)}
@@ -218,7 +219,5 @@ ${data.recommendations.map((r: string) => `• ${r}`).join('\n')}
     </Dialog>
   );
 };
-
-const SmartTextarea = Textarea;
 
 export default SmartGeneratorDialog;

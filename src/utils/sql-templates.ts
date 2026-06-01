@@ -53,10 +53,28 @@ ALTER TABLE public.children ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "children_manage_policy" ON public.children;
 CREATE POLICY "children_manage_policy" ON public.children 
 FOR ALL TO authenticated 
-USING (auth.uid() = therapist_id)
+USING (auth.uid() = therapist_id OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
 WITH CHECK (auth.uid() = therapist_id);
 
--- 3. Sessions Table
+-- 3. Child Collaborators Table (Feature 7)
+CREATE TABLE IF NOT EXISTS public.child_collaborators (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  collaborator_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  role TEXT DEFAULT 'מטפל שותף',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  UNIQUE(child_id, collaborator_id)
+);
+
+ALTER TABLE public.child_collaborators ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "collaborators_manage_policy" ON public.child_collaborators;
+CREATE POLICY "collaborators_manage_policy" ON public.child_collaborators 
+FOR ALL TO authenticated 
+USING (EXISTS (SELECT 1 FROM children WHERE id = child_id AND therapist_id = auth.uid()))
+WITH CHECK (EXISTS (SELECT 1 FROM children WHERE id = child_id AND therapist_id = auth.uid()));
+
+-- 4. Sessions Table
 CREATE TABLE IF NOT EXISTS public.sessions (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
@@ -76,7 +94,7 @@ USING (
   EXISTS (
     SELECT 1 FROM public.children 
     WHERE children.id = sessions.child_id 
-    AND children.therapist_id = auth.uid()
+    AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
   )
 )
 WITH CHECK (
@@ -87,7 +105,7 @@ WITH CHECK (
   )
 );
 
--- 4. Calendar Events Table
+-- 5. Calendar Events Table
 CREATE TABLE IF NOT EXISTS public.calendar_events (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -106,7 +124,7 @@ FOR ALL TO authenticated
 USING (auth.uid() = therapist_id)
 WITH CHECK (auth.uid() = therapist_id);
 
--- 5. Child Files Table
+-- 6. Child Files Table
 CREATE TABLE IF NOT EXISTS public.child_files (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
@@ -125,7 +143,7 @@ USING (
   EXISTS (
     SELECT 1 FROM public.children 
     WHERE children.id = child_files.child_id 
-    AND children.therapist_id = auth.uid()
+    AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
   )
 )
 WITH CHECK (
@@ -136,7 +154,7 @@ WITH CHECK (
   )
 );
 
--- 6. Auto-create profile on signup
+-- 7. Auto-create profile on signup
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
