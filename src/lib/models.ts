@@ -70,7 +70,20 @@ export interface YearlyGoal {
   category: string;
 }
 
+export interface Session {
+  id: string;
+  child_id: string;
+  date: string;
+  observations: string;
+  is_locked: boolean;
+  created_at: string;
+  children?: {
+    name: string;
+  };
+}
+
 export class Child {
+
   id: string;
   name: string;
   gender: 'זכר' | 'נקבה';

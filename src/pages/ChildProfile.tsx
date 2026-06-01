@@ -46,14 +46,19 @@ import SmartChatSidebar from '@/components/SmartChatSidebar';
 import ClinicalInsights from '@/components/ClinicalInsights';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
 import ChildFiles from '@/components/ChildFiles';
-import { Child, Therapist } from '@/lib/models';
+import { Child, Therapist, Session } from '@/lib/models';
+import { Search, Copy, Check } from 'lucide-react';
+import { Input } from "@/components/ui/input";
 
 const ChildProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [child, setChild] = useState<Child | null>(null);
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
   const [therapist, setTherapist] = useState<Therapist | null>(null);
+
   const [childCount, setChildCount] = useState(0);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -138,10 +143,23 @@ const ChildProfile = () => {
     setSmartDialogOpen(true);
   };
 
+  const handleCopySession = (session: Session) => {
+    navigator.clipboard.writeText(session.observations);
+    setCopiedSessionId(session.id);
+    showSuccess("התיעוד הועתק ללוח");
+    setTimeout(() => setCopiedSessionId(null), 2000);
+  };
+
   if (loading) return <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={fetchData}><div className="space-y-8"><div className="flex justify-between"><Skeleton className="h-10 w-32" /><div className="flex gap-2"><Skeleton className="h-10 w-32" /><Skeleton className="h-10 w-32" /></div></div><Skeleton className="h-48 w-full rounded-3xl" /></div></DashboardLayout>;
   if (!child) return null;
 
+  const filteredSessions = sessions.filter(s =>
+    s.observations.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    formatAppDate(s.date).includes(searchTerm)
+  );
+
   const isProfileComplete = child.isProfileComplete();
+
   const achievedGoals = child.yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = child.yearlyGoals.length > 0 ? (achievedGoals / child.yearlyGoals.length) * 100 : 0;
 
@@ -253,18 +271,38 @@ const ChildProfile = () => {
         </section>
 
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <h2 className="text-xl font-bold flex items-center gap-2"><ClipboardList className="text-primary" />תיעוד מפגשים שבועי</h2>
-            <NewSessionDialog childId={child.id} childName={child.name} onSuccess={fetchData} />
+            <div className="flex items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Input
+                  placeholder="חיפוש בתיעוד..."
+                  className="pr-9 h-10 bg-white border-slate-200 rounded-xl text-xs"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </div>
+              <NewSessionDialog childId={child.id} childName={child.name} onSuccess={fetchData} />
+            </div>
           </div>
-          {sessions.length > 0 ? (
+          {filteredSessions.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {sessions.map((s) => (
-                <Card key={s.id} className="border-none shadow-sm group">
+              {filteredSessions.map((s) => (
+                <Card key={s.id} className="border-none shadow-sm group hover:shadow-md transition-all">
                   <CardContent className="p-4">
                     <div className="flex justify-between items-start mb-2">
                       <div className="flex items-center gap-2"><p className="text-xs font-bold text-primary">{formatAppDate(s.date)}</p>{s.is_locked && <Lock className="w-3 h-3 text-primary" />}</div>
                       <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() => handleCopySession(s)}
+                          title="העתק תיעוד"
+                        >
+                          {copiedSessionId === s.id ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                        </Button>
                         <Button variant="ghost" size="icon" className={`h-6 w-6 transition-opacity ${s.is_locked ? 'text-primary' : 'text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100'}`} onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); handleToggleSessionLock(); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}>{s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}</Button>
                         {!s.is_locked && (<><EditSessionDialog session={s} childName={child.name} onSuccess={fetchData} /><Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}><Trash2 className="w-3 h-3" /></Button></>)}
                       </div>
@@ -275,7 +313,9 @@ const ChildProfile = () => {
               ))}
             </div>
           ) : (
-            <div className="text-center py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-sm">טרם תועדו מפגשים.</div>
+            <div className="text-center py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-sm">
+              {searchTerm ? "לא נמצאו מפגשים התואמים לחיפוש." : "טרם תועדו מפגשים."}
+            </div>
           )}
         </div>
 

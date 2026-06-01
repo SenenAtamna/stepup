@@ -11,11 +11,12 @@ import {
   Download, 
   FilePlus, 
   Loader2,
-  FileImage,
   FileArchive,
-  File as FileIcon
+  File as FileIcon,
+  Copy,
+  Check
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/integrations/supabase/client';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
 
@@ -28,6 +29,7 @@ interface ChildFile {
   file_name: string;
   file_url: string;
   file_type: string;
+  storage_path: string;
   created_at: string;
 }
 
@@ -35,21 +37,24 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
   const [files, setFiles] = useState<ChildFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const fetchFiles = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('child_files')
-      .select('*')
-      .eq('child_id', childId)
-      .order('created_at', { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from('child_files')
+        .select('*')
+        .eq('child_id', childId)
+        .order('created_at', { ascending: false });
 
-    if (error) {
-      showError("שגיאה בטעינת קבצים");
-    } else {
+      if (error) throw error;
       setFiles(data || []);
+    } catch (error: any) {
+      showError("שגיאה בטעינת קבצים");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -74,20 +79,19 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
     }
 
     setUploading(true);
-
     try {
       const fileExt = file.name.split('.').pop();
       const fileName = `${Math.random().toString(36).substring(2)}.${fileExt}`;
       const filePath = `${childId}/${fileName}`;
 
       // 1. Upload to Storage
-      const { error: uploadError, data } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from('child-documents')
         .upload(filePath, file);
 
       if (uploadError) throw uploadError;
 
-      // 2. Get Public URL (or signed URL if private, but for simplicity we'll use public if possible or just store path)
+      // 2. Get Public URL
       const { data: { publicUrl } } = supabase.storage
         .from('child-documents')
         .getPublicUrl(filePath);
@@ -99,7 +103,8 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
           child_id: childId,
           file_name: file.name,
           file_url: publicUrl,
-          file_type: file.type
+          file_type: file.type,
+          storage_path: filePath
         });
 
       if (dbError) throw dbError;
@@ -110,18 +115,17 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
       showError(`שגיאה בהעלאת קובץ: ${error.message}`);
     } finally {
       setUploading(false);
+      // Reset input
+      event.target.value = '';
     }
   };
 
   const handleDownload = async (file: ChildFile) => {
     try {
-      const urlParts = file.file_url.split('/');
-      const storageFileName = urlParts[urlParts.length - 1];
-      const filePath = `${childId}/${storageFileName}`;
-
+      const path = file.storage_path || `${childId}/${file.file_url.split('/').pop()}`;
       const { data, error } = await supabase.storage
         .from('child-documents')
-        .createSignedUrl(filePath, 60); // 60 seconds
+        .createSignedUrl(path, 60);
 
       if (error) throw error;
       window.open(data.signedUrl, '_blank');
@@ -131,24 +135,15 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
   };
 
   const handleDeleteFile = async (file: ChildFile) => {
-
     if (!confirm("האם אתה בטוח שברצונך למחוק קובץ זה?")) return;
 
     try {
-      // Extract path from URL or store path in DB next time
-      // For now, let's assume the path is childId/filename if we can extract it
-      // A better way is to store the storage path in the DB.
-      // Since we don't have it, let's try to extract it from the URL or just delete from DB
+      const path = file.storage_path || `${childId}/${file.file_url.split('/').pop()}`;
       
-      const urlParts = file.file_url.split('/');
-      const storageFileName = urlParts[urlParts.length - 1];
-      const filePath = `${childId}/${storageFileName}`;
-
-      const { error: storageError } = await supabase.storage
+      await supabase.storage
         .from('child-documents')
-        .remove([filePath]);
+        .remove([path]);
 
-      // Even if storage delete fails (e.g. path mismatch), we delete from DB
       const { error: dbError } = await supabase
         .from('child_files')
         .delete()
@@ -164,8 +159,8 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
   };
 
   const getFileIcon = (type: string) => {
-    if (type.includes('image')) return <FileImage className="w-5 h-5 text-blue-500" />;
     if (type.includes('pdf')) return <FileText className="w-5 h-5 text-red-500" />;
+    if (type.includes('word') || type.includes('msword')) return <FileText className="w-5 h-5 text-blue-600" />;
     if (type.includes('zip') || type.includes('rar')) return <FileArchive className="w-5 h-5 text-amber-500" />;
     return <FileIcon className="w-5 h-5 text-slate-400" />;
   };
@@ -186,8 +181,7 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
             disabled={uploading}
             accept=".pdf,.doc,.docx,.txt"
           />
-          <Button
-
+          <Button 
             asChild 
             variant="outline" 
             size="sm" 
@@ -227,20 +221,21 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Button
-                    variant="ghost"
-                    size="icon"
+                  <Button 
+                    variant="ghost" 
+                    size="icon" 
                     className="h-8 w-8 text-slate-400 hover:text-primary"
                     onClick={() => handleDownload(file)}
+                    title="הורדה"
                   >
                     <Download className="w-4 h-4" />
                   </Button>
-                  <Button
-
+                  <Button 
                     variant="ghost" 
                     size="icon" 
                     className="h-8 w-8 text-slate-400 hover:text-red-500"
                     onClick={() => handleDeleteFile(file)}
+                    title="מחיקה"
                   >
                     <Trash2 className="w-4 h-4" />
                   </Button>
@@ -254,7 +249,6 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
             <p className="text-[10px] text-slate-300 mt-1">ניתן להעלות מסמכי PDF או Word בלבד.</p>
           </div>
         )}
-
       </CardContent>
     </Card>
   );
