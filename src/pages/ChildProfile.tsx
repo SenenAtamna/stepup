@@ -45,6 +45,7 @@ import SessionProgressChart from '@/components/SessionProgressChart';
 import SmartChatSidebar from '@/components/SmartChatSidebar';
 import ClinicalInsights from '@/components/ClinicalInsights';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
+import ChildFiles from '@/components/ChildFiles';
 import { Child, Therapist } from '@/lib/models';
 
 const ChildProfile = () => {
@@ -226,7 +227,10 @@ const ChildProfile = () => {
           <Card className="border-none shadow-sm bg-white"><CardContent className="p-6"><SessionProgressChart sessions={sessions} /></CardContent></Card>
         </section>
 
+        <ChildFiles childId={child.id} />
+
         <section className="space-y-4">
+
           <h2 className="text-xl font-bold flex items-center gap-2"><Target className="text-primary" />מעקב מטרות תל"א</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {child.yearlyGoals.length > 0 ? (
