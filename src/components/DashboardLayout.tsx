@@ -18,7 +18,8 @@ import {
   Download,
   CreditCard,
   ShieldCheck,
-  ChevronLeft
+  ChevronLeft,
+  ArrowUpCircle
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
@@ -44,7 +45,6 @@ const DashboardLayout = ({
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [isUpgrading, setIsUpgrading] = useState(false);
 
   useEffect(() => {
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -62,24 +62,6 @@ const DashboardLayout = ({
         showSuccess("האפליקציה הותקנה בהצלחה!");
       }
     }
-  };
-
-  const handleUpgrade = async (tier: SubscriptionTier) => {
-    if (!therapist) return;
-    setIsUpgrading(true);
-    
-    const { error } = await supabase
-      .from('profiles')
-      .update({ subscription_status: tier })
-      .eq('id', therapist.id);
-
-    if (error) {
-      showError("שגיאה בשדרוג המנוי");
-    } else {
-      showSuccess(`המנוי שודרג לחבילת ${tier === 'small' ? 'Small' : 'Pro'}!`);
-      onProfileUpdate();
-    }
-    setIsUpgrading(false);
   };
 
   const handleLogout = async () => {
@@ -139,7 +121,12 @@ const DashboardLayout = ({
       </nav>
 
       <div className="pt-6 space-y-4">
-        <div className={`rounded-2xl p-4 border ${therapist?.isPaid() ? 'bg-green-50 border-green-100' : 'bg-slate-50 border-slate-100'}`}>
+        <div 
+          className={`rounded-2xl p-4 border cursor-pointer hover:shadow-md transition-all ${
+            therapist?.isPaid() ? 'bg-green-50 border-green-100' : 'bg-slate-50 border-slate-100'
+          }`}
+          onClick={() => navigate('/pricing')}
+        >
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
               {therapist?.isPaid() ? <ShieldCheck className="w-3 h-3 text-green-600" /> : <Sparkles className="w-3 h-3 text-slate-400" />}
@@ -154,36 +141,18 @@ const DashboardLayout = ({
               הגעת למכסת המטופלים
             </p>
           )}
+          <div className="mt-2 text-[9px] text-primary font-bold flex items-center gap-1">
+            לניהול מנוי ושדרוג <ChevronLeft className="w-2 h-2" />
+          </div>
         </div>
 
         {therapist?.subscriptionStatus === 'free' && (
-          <div className="space-y-2">
-            <div className="text-[9px] text-center text-primary font-bold bg-primary/5 py-1 rounded-lg">🎁 חודשיים מתנה בשנתי</div>
-            <Button 
-              onClick={() => handleUpgrade('small')} 
-              disabled={isUpgrading}
-              variant="outline"
-              className="w-full h-10 text-xs border-primary/20 text-primary hover:bg-primary/5 rounded-xl gap-2"
-            >
-              שדרג ל-Small (₪59)
-            </Button>
-            <Button 
-              onClick={() => handleUpgrade('pro')} 
-              disabled={isUpgrading}
-              className="w-full h-10 text-xs bg-primary text-white rounded-xl shadow-lg shadow-primary/10 gap-2"
-            >
-              שדרג ל-Pro (₪99)
-            </Button>
-          </div>
-        )}
-
-        {therapist?.subscriptionStatus === 'small' && (
           <Button 
-            onClick={() => handleUpgrade('pro')} 
-            disabled={isUpgrading}
-            className="w-full h-10 text-xs bg-primary text-white rounded-xl shadow-lg shadow-primary/10 gap-2"
+            onClick={() => navigate('/pricing')} 
+            className="w-full h-11 text-xs bg-primary text-white rounded-xl shadow-lg shadow-primary/10 gap-2"
           >
-            שדרג ל-Pro (₪99)
+            <ArrowUpCircle className="w-4 h-4" />
+            שדרג מנוי עכשיו
           </Button>
         )}
 

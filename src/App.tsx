@@ -9,6 +9,7 @@ import Dashboard from "./pages/Dashboard";
 import ChildProfile from "./pages/ChildProfile";
 import HelperPages from "./pages/HelperPages";
 import CalendarPage from "./pages/Calendar";
+import PricingPage from "./pages/Pricing";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -27,6 +28,7 @@ const App = () => (
               <Route path="/child/:id" element={<ChildProfile />} />
               <Route path="/helpers" element={<HelperPages />} />
               <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/pricing" element={<PricingPage />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </BrowserRouter>
