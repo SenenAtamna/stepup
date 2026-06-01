@@ -41,11 +41,11 @@ const Index = () => {
             <span className="text-primary font-medium px-2">StepUp - פתרון חכם לצוות פרא-רפואי</span>
           </div>
           <h1 className="text-4xl md:text-6xl font-extrabold text-slate-900 leading-tight">
-            ניתוח ומעקב התקדמות <br />
-            <span className="text-primary">בצורה חכמה ופשוטה</span>
+            ליווי והעצמת <br />
+            <span className="text-primary">התהליך הטיפולי</span>
           </h1>
           <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-            הכלי המושלם למרפאות בעיסוק ופיזיותרפיסטים לניהול טיפולים בילדים, הפקת דוחות ובניית תוכניות לימוד אישיות.
+            הכלי המושלם למרפאות בעיסוק ופיזיותרפיסטים לניהול המעקב הטיפולי בילדים, הפקת דוחות ובניית תוכניות עבודה אישיות בכל מסגרת.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4 pt-4">
             <Button size="lg" className="text-lg px-8 h-14 rounded-2xl shadow-lg shadow-primary/20" onClick={() => navigate('/auth')}>
@@ -74,7 +74,7 @@ const Index = () => {
               <BrainCircuit className="text-purple-600 w-6 h-6" />
             </div>
             <h3 className="text-xl font-bold">ניתוח מתקדם</h3>
-            <p className="text-slate-600">מערכת חכמה שמנתחת את התקדמות הילד ומפיקה תוכנית לימודים אישית (תל״א).</p>
+            <p className="text-slate-600">מערכת חכמה שמנתחת את התקדמות הילד ומפיקה תוכנית עבודה אישית (תל״א).</p>
           </div>
 
           <div className="p-8 rounded-3xl bg-slate-50 space-y-4 border border-slate-100 hover:shadow-md transition-shadow">
