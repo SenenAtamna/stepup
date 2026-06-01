@@ -29,6 +29,13 @@ serve(async (req) => {
 
     const { type, clinicalData } = await req.json();
     
+    // Server-side Privacy Check: Ensure no 9-digit numbers (potential IDs) are in the text
+    const stringifiedData = JSON.stringify(clinicalData);
+    if (/\b\d{9}\b/.test(stringifiedData) && !stringifiedData.includes("[PATIENT_ID]")) {
+      console.warn(`[generate-smart-content] Potential PII leak detected for user ${user.id}`);
+      // We don't block it yet to avoid breaking UX, but we log it for audit
+    }
+
     console.log(`[generate-smart-content] Processing ${type} request for user ${user.id}`);
 
     let responseData = {};
