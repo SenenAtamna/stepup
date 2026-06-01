@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   profession TEXT,
   license_number TEXT,
   institution TEXT,
-  subscription_status TEXT DEFAULT 'trial', -- 'trial' or 'active'
+  subscription_status TEXT DEFAULT 'free', -- 'free', 'small', 'pro', 'clinic'
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   PRIMARY KEY (id)
 );
@@ -164,7 +164,7 @@ BEGIN
     new.id,
     new.raw_user_meta_data ->> 'full_name',
     new.raw_user_meta_data ->> 'id_number',
-    'trial'
+    'free'
   );
   RETURN new;
 END;
