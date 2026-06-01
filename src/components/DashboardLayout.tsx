@@ -17,12 +17,13 @@ import {
   BookOpen,
   Download,
   CreditCard,
-  ShieldCheck
+  ShieldCheck,
+  ChevronLeft
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
-import { Therapist } from '@/lib/models';
+import { Therapist, SubscriptionTier } from '@/lib/models';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -31,9 +32,6 @@ interface DashboardLayoutProps {
   trialDaysLeft: number | null;
   onProfileUpdate: () => void;
 }
-
-const TRIAL_CHILD_LIMIT = 2;
-const PAID_CHILD_LIMIT = 50;
 
 const DashboardLayout = ({ 
   children, 
@@ -66,25 +64,22 @@ const DashboardLayout = ({
     }
   };
 
-  const handleUpgrade = async () => {
+  const handleUpgrade = async (tier: SubscriptionTier) => {
     if (!therapist) return;
     setIsUpgrading(true);
     
-    // Simulate payment process
-    setTimeout(async () => {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ subscription_status: 'active' })
-        .eq('id', therapist.id);
+    const { error } = await supabase
+      .from('profiles')
+      .update({ subscription_status: tier })
+      .eq('id', therapist.id);
 
-      if (error) {
-        showError("שגיאה בשדרוג המנוי");
-      } else {
-        showSuccess("המנוי שודרג בהצלחה! ברוך הבא ל-StepUp Pro");
-        onProfileUpdate();
-      }
-      setIsUpgrading(false);
-    }, 1500);
+    if (error) {
+      showError("שגיאה בשדרוג המנוי");
+    } else {
+      showSuccess(`המנוי שודרג לחבילת ${tier === 'small' ? 'Small' : 'Pro'}!`);
+      onProfileUpdate();
+    }
+    setIsUpgrading(false);
   };
 
   const handleLogout = async () => {
@@ -92,8 +87,8 @@ const DashboardLayout = ({
     navigate('/auth');
   };
 
-  const currentLimit = therapist?.isPaid() ? PAID_CHILD_LIMIT : TRIAL_CHILD_LIMIT;
-  const isLimitReached = childCount >= currentLimit;
+  const limit = therapist?.getLimit() || 1;
+  const isLimitReached = childCount >= limit;
 
   const navItems = [
     { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard' },
@@ -144,54 +139,51 @@ const DashboardLayout = ({
       </nav>
 
       <div className="pt-6 space-y-4">
-        {!therapist?.isPaid() ? (
-          <>
-            {trialDaysLeft !== null && trialDaysLeft > 0 && (
-              <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100">
-                <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
-                  <Sparkles className="w-3 h-3" />
-                  תקופת ניסיון
-                </div>
-                <p className="text-[10px] text-amber-600 mb-2">נותרו לך {trialDaysLeft} ימים לשימוש חופשי</p>
-                <Progress value={(trialDaysLeft / 14) * 100} className="h-1 bg-amber-200" />
-              </div>
-            )}
-
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
-              <div className="flex justify-between items-center mb-2">
-                <p className="text-xs text-slate-500">ניצול מכסה (ניסיון)</p>
-                <p className="text-xs font-bold">{childCount}/{TRIAL_CHILD_LIMIT}</p>
-              </div>
-              <Progress value={(childCount / TRIAL_CHILD_LIMIT) * 100} className="h-1.5 mb-2" />
-              {isLimitReached && (
-                <p className="text-[10px] text-red-500 flex items-center gap-1">
-                  <AlertCircle className="w-3 h-3" />
-                  הגעת למכסת הניסיון
-                </p>
-              )}
+        <div className={`rounded-2xl p-4 border ${therapist?.isPaid() ? 'bg-green-50 border-green-100' : 'bg-slate-50 border-slate-100'}`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              {therapist?.isPaid() ? <ShieldCheck className="w-3 h-3 text-green-600" /> : <Sparkles className="w-3 h-3 text-slate-400" />}
+              <p className="text-[10px] font-bold text-slate-700">חבילת {therapist?.getTierName()}</p>
             </div>
-            
-            <Button 
-              onClick={handleUpgrade} 
-              disabled={isUpgrading}
-              className="w-full h-12 bg-primary text-white rounded-2xl shadow-lg shadow-primary/20 gap-2"
-            >
-              <CreditCard className="w-4 h-4" />
-              {isUpgrading ? "מעבד..." : "שדרג עכשיו - 70 ש״ח"}
-            </Button>
-          </>
-        ) : (
-          <div className="bg-green-50 rounded-2xl p-4 border border-green-100">
-            <div className="flex items-center gap-2 text-green-700 font-bold text-xs mb-1">
-              <ShieldCheck className="w-3 h-3" />
-              מנוי Pro פעיל
-            </div>
-            <div className="flex justify-between items-center mb-2">
-              <p className="text-[10px] text-green-600">מטופלים בשימוש</p>
-              <p className="text-xs font-bold text-green-700">{childCount}/{PAID_CHILD_LIMIT}</p>
-            </div>
-            <Progress value={(childCount / PAID_CHILD_LIMIT) * 100} className="h-1 bg-green-200" />
+            <p className="text-[10px] font-bold">{childCount}/{limit}</p>
           </div>
+          <Progress value={(childCount / limit) * 100} className={`h-1.5 mb-2 ${therapist?.isPaid() ? 'bg-green-200' : 'bg-slate-200'}`} />
+          {isLimitReached && !therapist?.isPaid() && (
+            <p className="text-[9px] text-red-500 flex items-center gap-1">
+              <AlertCircle className="w-3 h-3" />
+              הגעת למכסת המטופלים
+            </p>
+          )}
+        </div>
+
+        {therapist?.subscriptionStatus === 'free' && (
+          <div className="space-y-2">
+            <Button 
+              onClick={() => handleUpgrade('small')} 
+              disabled={isUpgrading}
+              variant="outline"
+              className="w-full h-10 text-xs border-primary/20 text-primary hover:bg-primary/5 rounded-xl gap-2"
+            >
+              שדרג ל-Small (₪69)
+            </Button>
+            <Button 
+              onClick={() => handleUpgrade('pro')} 
+              disabled={isUpgrading}
+              className="w-full h-10 text-xs bg-primary text-white rounded-xl shadow-lg shadow-primary/10 gap-2"
+            >
+              שדרג ל-Pro (₪99)
+            </Button>
+          </div>
+        )}
+
+        {therapist?.subscriptionStatus === 'small' && (
+          <Button 
+            onClick={() => handleUpgrade('pro')} 
+            disabled={isUpgrading}
+            className="w-full h-10 text-xs bg-primary text-white rounded-xl shadow-lg shadow-primary/10 gap-2"
+          >
+            שדרג ל-Pro (₪99)
+          </Button>
         )}
 
         <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50 h-11">

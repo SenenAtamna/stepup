@@ -3,6 +3,8 @@
  */
 import { formatAppDate } from "./utils";
 
+export type SubscriptionTier = 'free' | 'small' | 'pro' | 'clinic';
+
 export class Therapist {
   id: string;
   name: string;
@@ -12,7 +14,7 @@ export class Therapist {
   profession?: string;
   licenseNumber?: string;
   institution?: string;
-  subscriptionStatus: 'trial' | 'active';
+  subscriptionStatus: SubscriptionTier;
 
   constructor(data: any) {
     this.id = data.id;
@@ -23,15 +25,35 @@ export class Therapist {
     this.profession = data.profession;
     this.licenseNumber = data.license_number;
     this.institution = data.institution;
-    this.subscriptionStatus = data.subscription_status || 'trial';
+    this.subscriptionStatus = data.subscription_status || 'free';
   }
 
   getFirstName(): string {
     return this.name.split(' ')[0];
   }
 
+  getLimit(): number {
+    switch (this.subscriptionStatus) {
+      case 'free': return 1;
+      case 'small': return 20;
+      case 'pro': return 50;
+      case 'clinic': return 999;
+      default: return 1;
+    }
+  }
+
   isPaid(): boolean {
-    return this.subscriptionStatus === 'active';
+    return this.subscriptionStatus !== 'free';
+  }
+
+  getTierName(): string {
+    switch (this.subscriptionStatus) {
+      case 'free': return 'חינם';
+      case 'small': return 'Small (20)';
+      case 'pro': return 'Pro (50)';
+      case 'clinic': return 'קליניקה';
+      default: return 'חינם';
+    }
   }
 }
 

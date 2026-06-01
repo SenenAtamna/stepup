@@ -2,13 +2,13 @@
 
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
-import { HeartPulse, ClipboardCheck, BrainCircuit, FileText } from "lucide-react";
+import { HeartPulse, ClipboardCheck, BrainCircuit, FileText, Check, Star, ShieldCheck } from "lucide-react";
 
 const Index = () => {
   const navigate = useNavigate();
 
-  const scrollToFeatures = () => {
-    const element = document.getElementById('features');
+  const scrollToPricing = () => {
+    const element = document.getElementById('pricing');
     element?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -28,7 +28,7 @@ const Index = () => {
             כניסה
           </Button>
           <Button onClick={() => navigate('/auth')} className="rounded-full px-6">
-            הרשמה
+            הרשמה חינם
           </Button>
         </div>
       </nav>
@@ -38,51 +38,83 @@ const Index = () => {
         <div className="max-w-4xl mx-auto text-center space-y-6">
           <div className="inline-flex items-center justify-center p-2 bg-primary/10 rounded-full mb-4">
             <HeartPulse className="w-6 h-6 text-primary ml-2" />
-            <span className="text-primary font-medium px-2">StepUp - פתרון חכם לצוות פרא-רפואי</span>
+            <span className="text-primary font-medium px-2">StepUp - פלטפורמה חכמה לצוות פרא-רפואי</span>
           </div>
           <h1 className="text-4xl md:text-6xl font-extrabold text-slate-900 leading-tight">
-            ליווי והעצמת <br />
-            <span className="text-primary">התהליך הטיפולי</span>
+            ניהול טיפולים <br />
+            <span className="text-primary">חכם, פשוט ומהיר</span>
           </h1>
           <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-            הכלי המושלם למרפאות בעיסוק ופיזיותרפיסטים לניהול המעקב הטיפולי בילדים, הפקת דוחות ובניית תוכניות עבודה אישיות בכל מסגרת.
+            הכלי המושלם למרפאות בעיסוק ופיזיותרפיסטים לניהול המעקב הטיפולי, הפקת תל"א חכמה ודיווחים להורים.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4 pt-4">
             <Button size="lg" className="text-lg px-8 h-14 rounded-2xl shadow-lg shadow-primary/20" onClick={() => navigate('/auth')}>
-              התחל עכשיו - 70 ש״ח לחודש
+              התחל עכשיו בחינם
             </Button>
-            <Button size="lg" variant="outline" className="text-lg px-8 h-14 rounded-2xl" onClick={scrollToFeatures}>
-              למד עוד
+            <Button size="lg" variant="outline" className="text-lg px-8 h-14 rounded-2xl" onClick={scrollToPricing}>
+              צפה בחבילות
             </Button>
           </div>
         </div>
       </header>
 
-      {/* Features Section */}
-      <section id="features" className="py-20 px-4 max-w-6xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="p-8 rounded-3xl bg-slate-50 space-y-4 border border-slate-100 hover:shadow-md transition-shadow">
-            <div className="bg-blue-100 w-12 h-12 rounded-2xl flex items-center justify-center">
-              <ClipboardCheck className="text-blue-600 w-6 h-6" />
-            </div>
-            <h3 className="text-xl font-bold">איסוף נתונים קל</h3>
-            <p className="text-slate-600">טפסים מותאמים אישית לכל מפגש, אבחונים מקצועיים ומעקב רציף.</p>
-          </div>
-          
-          <div className="p-8 rounded-3xl bg-slate-50 space-y-4 border border-slate-100 hover:shadow-md transition-shadow">
-            <div className="bg-purple-100 w-12 h-12 rounded-2xl flex items-center justify-center">
-              <BrainCircuit className="text-purple-600 w-6 h-6" />
-            </div>
-            <h3 className="text-xl font-bold">ניתוח מתקדם</h3>
-            <p className="text-slate-600">מערכת חכמה שמנתחת את התקדמות הילד ומפיקה תוכנית עבודה אישית (תל״א).</p>
+      {/* Pricing Section */}
+      <section id="pricing" className="py-20 px-4 bg-white">
+        <div className="max-w-6xl mx-auto">
+          <div className="text-center mb-16 space-y-4">
+            <h2 className="text-3xl md:text-4xl font-bold text-slate-900">בחר את החבילה המתאימה לך</h2>
+            <p className="text-slate-500">כל החבילות כוללות את עוזר ה-AI והפקת הדוחות</p>
           </div>
 
-          <div className="p-8 rounded-3xl bg-slate-50 space-y-4 border border-slate-100 hover:shadow-md transition-shadow">
-            <div className="bg-green-100 w-12 h-12 rounded-2xl flex items-center justify-center">
-              <FileText className="text-green-600 w-6 h-6" />
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            {/* Free Tier */}
+            <div className="p-8 rounded-3xl border border-slate-100 bg-slate-50 flex flex-col">
+              <h3 className="text-xl font-bold mb-2">חינם</h3>
+              <div className="text-3xl font-black mb-6">₪0 <span className="text-sm font-normal text-slate-400">/חודש</span></div>
+              <ul className="space-y-4 mb-8 flex-1">
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> מטופל 1 פעיל</li>
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> תיעוד מפגשים</li>
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> הפקת תל"א ודוחות</li>
+              </ul>
+              <Button variant="outline" className="w-full rounded-xl" onClick={() => navigate('/auth')}>התחל עכשיו</Button>
             </div>
-            <h3 className="text-xl font-bold">דוחות ו-PDF</h3>
-            <p className="text-slate-600">הפקה אוטומטית של סיכומים ודיווחים מוכנים להדפסה או שליחה להורים.</p>
+
+            {/* Small Tier */}
+            <div className="p-8 rounded-3xl border border-slate-100 bg-white shadow-sm flex flex-col">
+              <h3 className="text-xl font-bold mb-2">Small</h3>
+              <div className="text-3xl font-black mb-6">₪69 <span className="text-sm font-normal text-slate-400">/חודש</span></div>
+              <ul className="space-y-4 mb-8 flex-1">
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> עד 20 מטופלים</li>
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> כל יכולות ה-AI</li>
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> יומן פגישות מלא</li>
+              </ul>
+              <Button className="w-full rounded-xl" onClick={() => navigate('/auth')}>בחר חבילה</Button>
+            </div>
+
+            {/* Pro Tier */}
+            <div className="p-8 rounded-3xl border-2 border-primary bg-white shadow-xl relative flex flex-col scale-105 z-10">
+              <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-primary text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">הכי פופולרי</div>
+              <h3 className="text-xl font-bold mb-2">Pro</h3>
+              <div className="text-3xl font-black mb-6">₪99 <span className="text-sm font-normal text-slate-400">/חודש</span></div>
+              <ul className="space-y-4 mb-8 flex-1">
+                <li className="flex items-center gap-2 text-sm font-bold"><Check className="w-4 h-4 text-green-500" /> עד 50 מטופלים</li>
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> כל יכולות ה-AI</li>
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> תמיכה בעבודת צוות</li>
+              </ul>
+              <Button className="w-full rounded-xl shadow-lg shadow-primary/20" onClick={() => navigate('/auth')}>בחר חבילה</Button>
+            </div>
+
+            {/* Clinic Tier */}
+            <div className="p-8 rounded-3xl border border-slate-100 bg-slate-900 text-white flex flex-col">
+              <h3 className="text-xl font-bold mb-2">קליניקה</h3>
+              <div className="text-2xl font-bold mb-6">צור קשר</div>
+              <ul className="space-y-4 mb-8 flex-1">
+                <li className="flex items-center gap-2 text-sm text-slate-300"><Check className="w-4 h-4 text-primary" /> ללא הגבלת מטופלים</li>
+                <li className="flex items-center gap-2 text-sm text-slate-300"><Check className="w-4 h-4 text-primary" /> ניהול צוות מטפלים</li>
+                <li className="flex items-center gap-2 text-sm text-slate-300"><Check className="w-4 h-4 text-primary" /> התאמות אישיות</li>
+              </ul>
+              <Button variant="secondary" className="w-full rounded-xl" onClick={() => window.location.href = 'mailto:support@stepup.com'}>דבר איתנו</Button>
+            </div>
           </div>
         </div>
       </section>

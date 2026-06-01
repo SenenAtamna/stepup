@@ -16,7 +16,8 @@ import {
   Activity,
   FileText,
   ChevronLeft,
-  ShieldCheck
+  ShieldCheck,
+  Sparkles
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
@@ -28,9 +29,6 @@ import MorningBriefing from '@/components/MorningBriefing';
 import { Child, Therapist } from '@/lib/models';
 import { SQL_SETUP_SCRIPT } from '@/utils/sql-templates';
 import { formatAppDate } from '@/lib/utils';
-
-const TRIAL_CHILD_LIMIT = 2;
-const PAID_CHILD_LIMIT = 50;
 
 const Dashboard = () => {
   const [children, setChildren] = useState<Child[]>([]);
@@ -63,7 +61,7 @@ const Dashboard = () => {
           id: user.id, 
           full_name: user.user_metadata.full_name || "מטפל חדש",
           id_number: user.user_metadata.id_number || "",
-          subscription_status: 'trial'
+          subscription_status: 'free'
         })
         .select()
         .single();
@@ -199,8 +197,8 @@ const Dashboard = () => {
   );
 
   const todaySessions = getTodaySessions();
-  const currentLimit = therapist?.isPaid() ? PAID_CHILD_LIMIT : TRIAL_CHILD_LIMIT;
-  const isLimitReached = children.length >= currentLimit;
+  const limit = therapist?.getLimit() || 1;
+  const isLimitReached = children.length >= limit;
   const weeklySessionsCount = children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0);
 
   return (
@@ -257,11 +255,11 @@ const Dashboard = () => {
           <Card className={`border-none shadow-sm ${therapist?.isPaid() ? 'bg-green-600' : 'bg-primary'} text-white`}>
             <CardContent className="p-6 flex items-center gap-4">
               <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center">
-                {therapist?.isPaid() ? <ShieldCheck className="w-6 h-6" /> : <Activity className="w-6 h-6" />}
+                {therapist?.isPaid() ? <ShieldCheck className="w-6 h-6" /> : <Sparkles className="w-6 h-6" />}
               </div>
               <div>
-                <p className="text-xs text-primary-foreground/70">סטטוס מנוי</p>
-                <p className="text-lg font-bold">{therapist?.isPaid() ? 'מנוי Pro פעיל' : 'תקופת ניסיון'}</p>
+                <p className="text-xs text-primary-foreground/70">חבילת מנוי</p>
+                <p className="text-lg font-bold">{therapist?.getTierName()}</p>
               </div>
             </CardContent>
           </Card>
