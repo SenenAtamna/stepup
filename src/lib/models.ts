@@ -12,6 +12,7 @@ export class Therapist {
   profession?: string;
   licenseNumber?: string;
   institution?: string;
+  subscriptionStatus: 'trial' | 'active';
 
   constructor(data: any) {
     this.id = data.id;
@@ -22,10 +23,15 @@ export class Therapist {
     this.profession = data.profession;
     this.licenseNumber = data.license_number;
     this.institution = data.institution;
+    this.subscriptionStatus = data.subscription_status || 'trial';
   }
 
   getFirstName(): string {
     return this.name.split(' ')[0];
+  }
+
+  isPaid(): boolean {
+    return this.subscriptionStatus === 'active';
   }
 }
 

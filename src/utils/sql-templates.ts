@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   profession TEXT,
   license_number TEXT,
   institution TEXT,
+  subscription_status TEXT DEFAULT 'trial', -- 'trial' or 'active'
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   PRIMARY KEY (id)
 );
@@ -56,7 +57,7 @@ FOR ALL TO authenticated
 USING (auth.uid() = therapist_id OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
 WITH CHECK (auth.uid() = therapist_id);
 
--- 3. Child Collaborators Table (Feature 7)
+-- 3. Child Collaborators Table
 CREATE TABLE IF NOT EXISTS public.child_collaborators (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
@@ -158,11 +159,12 @@ WITH CHECK (
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
-  INSERT INTO public.profiles (id, full_name, id_number)
+  INSERT INTO public.profiles (id, full_name, id_number, subscription_status)
   VALUES (
     new.id,
     new.raw_user_meta_data ->> 'full_name',
-    new.raw_user_meta_data ->> 'id_number'
+    new.raw_user_meta_data ->> 'id_number',
+    'trial'
   );
   RETURN new;
 END;

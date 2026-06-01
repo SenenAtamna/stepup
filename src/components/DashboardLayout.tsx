@@ -16,10 +16,11 @@ import {
   Menu,
   BookOpen,
   Download,
-  Home
+  CreditCard,
+  ShieldCheck
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { showSuccess } from '@/utils/toast';
+import { showSuccess, showError } from '@/utils/toast';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
 import { Therapist } from '@/lib/models';
 
@@ -32,6 +33,7 @@ interface DashboardLayoutProps {
 }
 
 const TRIAL_CHILD_LIMIT = 2;
+const PAID_CHILD_LIMIT = 50;
 
 const DashboardLayout = ({ 
   children, 
@@ -44,6 +46,7 @@ const DashboardLayout = ({
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [isUpgrading, setIsUpgrading] = useState(false);
 
   useEffect(() => {
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -63,12 +66,34 @@ const DashboardLayout = ({
     }
   };
 
+  const handleUpgrade = async () => {
+    if (!therapist) return;
+    setIsUpgrading(true);
+    
+    // Simulate payment process
+    setTimeout(async () => {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ subscription_status: 'active' })
+        .eq('id', therapist.id);
+
+      if (error) {
+        showError("שגיאה בשדרוג המנוי");
+      } else {
+        showSuccess("המנוי שודרג בהצלחה! ברוך הבא ל-StepUp Pro");
+        onProfileUpdate();
+      }
+      setIsUpgrading(false);
+    }, 1500);
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate('/auth');
   };
 
-  const isLimitReached = childCount >= TRIAL_CHILD_LIMIT;
+  const currentLimit = therapist?.isPaid() ? PAID_CHILD_LIMIT : TRIAL_CHILD_LIMIT;
+  const isLimitReached = childCount >= currentLimit;
 
   const navItems = [
     { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard' },
@@ -119,35 +144,56 @@ const DashboardLayout = ({
       </nav>
 
       <div className="pt-6 space-y-4">
-        {trialDaysLeft !== null && trialDaysLeft > 0 && (
-          <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100">
-            <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
-              <Sparkles className="w-3 h-3" />
-              תקופת ניסיון
+        {!therapist?.isPaid() ? (
+          <>
+            {trialDaysLeft !== null && trialDaysLeft > 0 && (
+              <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100">
+                <div className="flex items-center gap-2 text-amber-700 font-bold text-xs mb-1">
+                  <Sparkles className="w-3 h-3" />
+                  תקופת ניסיון
+                </div>
+                <p className="text-[10px] text-amber-600 mb-2">נותרו לך {trialDaysLeft} ימים לשימוש חופשי</p>
+                <Progress value={(trialDaysLeft / 14) * 100} className="h-1 bg-amber-200" />
+              </div>
+            )}
+
+            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+              <div className="flex justify-between items-center mb-2">
+                <p className="text-xs text-slate-500">ניצול מכסה (ניסיון)</p>
+                <p className="text-xs font-bold">{childCount}/{TRIAL_CHILD_LIMIT}</p>
+              </div>
+              <Progress value={(childCount / TRIAL_CHILD_LIMIT) * 100} className="h-1.5 mb-2" />
+              {isLimitReached && (
+                <p className="text-[10px] text-red-500 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  הגעת למכסת הניסיון
+                </p>
+              )}
             </div>
-            <p className="text-[10px] text-amber-600 mb-2">נותרו לך {trialDaysLeft} ימים לשימוש חופשי</p>
-            <Progress value={(trialDaysLeft / 14) * 100} className="h-1 bg-amber-200" />
+            
+            <Button 
+              onClick={handleUpgrade} 
+              disabled={isUpgrading}
+              className="w-full h-12 bg-primary text-white rounded-2xl shadow-lg shadow-primary/20 gap-2"
+            >
+              <CreditCard className="w-4 h-4" />
+              {isUpgrading ? "מעבד..." : "שדרג עכשיו - 70 ש״ח"}
+            </Button>
+          </>
+        ) : (
+          <div className="bg-green-50 rounded-2xl p-4 border border-green-100">
+            <div className="flex items-center gap-2 text-green-700 font-bold text-xs mb-1">
+              <ShieldCheck className="w-3 h-3" />
+              מנוי Pro פעיל
+            </div>
+            <div className="flex justify-between items-center mb-2">
+              <p className="text-[10px] text-green-600">מטופלים בשימוש</p>
+              <p className="text-xs font-bold text-green-700">{childCount}/{PAID_CHILD_LIMIT}</p>
+            </div>
+            <Progress value={(childCount / PAID_CHILD_LIMIT) * 100} className="h-1 bg-green-200" />
           </div>
         )}
 
-        <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
-          <div className="flex justify-between items-center mb-2">
-            <p className="text-xs text-slate-500">ניצול מכסה (ניסיון)</p>
-            <p className="text-xs font-bold">{childCount}/{TRIAL_CHILD_LIMIT}</p>
-          </div>
-          <Progress value={(childCount / TRIAL_CHILD_LIMIT) * 100} className="h-1.5 mb-2" />
-          {isLimitReached && (
-            <p className="text-[10px] text-red-500 flex items-center gap-1">
-              <AlertCircle className="w-3 h-3" />
-              הגעת למכסת הניסיון
-            </p>
-          )}
-        </div>
-        
-        <div className="bg-slate-100 rounded-2xl p-3 text-center">
-          <p className="text-[10px] text-slate-500">מנוי עתידי</p>
-          <p className="font-bold text-slate-900 text-sm">70 ש״ח / חודש</p>
-        </div>
         <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50 h-11">
           <LogOut className="w-5 h-5" />
           התנתקות
