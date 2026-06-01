@@ -158,13 +158,14 @@ const DashboardLayout = ({
 
         {therapist?.subscriptionStatus === 'free' && (
           <div className="space-y-2">
+            <div className="text-[9px] text-center text-primary font-bold bg-primary/5 py-1 rounded-lg">🎁 חודשיים מתנה בשנתי</div>
             <Button 
               onClick={() => handleUpgrade('small')} 
               disabled={isUpgrading}
               variant="outline"
               className="w-full h-10 text-xs border-primary/20 text-primary hover:bg-primary/5 rounded-xl gap-2"
             >
-              שדרג ל-Small (₪69)
+              שדרג ל-Small (₪59)
             </Button>
             <Button 
               onClick={() => handleUpgrade('pro')} 

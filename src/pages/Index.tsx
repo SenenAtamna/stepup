@@ -63,7 +63,10 @@ const Index = () => {
         <div className="max-w-6xl mx-auto">
           <div className="text-center mb-16 space-y-4">
             <h2 className="text-3xl md:text-4xl font-bold text-slate-900">בחר את החבילה המתאימה לך</h2>
-            <p className="text-slate-500">כל החבילות כוללות את עוזר ה-AI והפקת הדוחות</p>
+            <p className="text-slate-500">כל החבילות כוללות את העוזר החכם והפקת הדוחות</p>
+            <div className="inline-block bg-primary/5 text-primary text-xs font-bold px-4 py-2 rounded-full border border-primary/10">
+              🎁 חודשיים מתנה בתשלום שנתי!
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -82,10 +85,10 @@ const Index = () => {
             {/* Small Tier */}
             <div className="p-8 rounded-3xl border border-slate-100 bg-white shadow-sm flex flex-col">
               <h3 className="text-xl font-bold mb-2">Small</h3>
-              <div className="text-3xl font-black mb-6">₪69 <span className="text-sm font-normal text-slate-400">/חודש</span></div>
+              <div className="text-3xl font-black mb-6">₪59 <span className="text-sm font-normal text-slate-400">/חודש</span></div>
               <ul className="space-y-4 mb-8 flex-1">
                 <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> עד 20 מטופלים</li>
-                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> כל יכולות ה-AI</li>
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> יכולות ניתוח חכמות</li>
                 <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> יומן פגישות מלא</li>
               </ul>
               <Button className="w-full rounded-xl" onClick={() => navigate('/auth')}>בחר חבילה</Button>
@@ -98,7 +101,7 @@ const Index = () => {
               <div className="text-3xl font-black mb-6">₪99 <span className="text-sm font-normal text-slate-400">/חודש</span></div>
               <ul className="space-y-4 mb-8 flex-1">
                 <li className="flex items-center gap-2 text-sm font-bold"><Check className="w-4 h-4 text-green-500" /> עד 50 מטופלים</li>
-                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> כל יכולות ה-AI</li>
+                <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> יכולות ניתוח חכמות</li>
                 <li className="flex items-center gap-2 text-sm"><Check className="w-4 h-4 text-green-500" /> תמיכה בעבודת צוות</li>
               </ul>
               <Button className="w-full rounded-xl shadow-lg shadow-primary/20" onClick={() => navigate('/auth')}>בחר חבילה</Button>

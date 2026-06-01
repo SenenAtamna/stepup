@@ -47,7 +47,7 @@ const ClinicalInsights = ({ sessions }: ClinicalInsightsProps) => {
       <CardHeader className="pb-2">
         <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-700">
           <Sparkles className="w-4 h-4 text-primary" />
-          תובנות קליניות (AI)
+          תובנות קליניות חכמות
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
