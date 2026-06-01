@@ -60,7 +60,21 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
+    // Restrict to document types only
+    const allowedTypes = [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'text/plain'
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      showError("ניתן להעלות מסמכים בלבד (PDF, Word, Text). תמונות אינן נתמכות.");
+      return;
+    }
+
     setUploading(true);
+
     try {
       const fileExt = file.name.split('.').pop();
       const fileName = `${Math.random().toString(36).substring(2)}.${fileExt}`;
@@ -170,8 +184,10 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
             id="file-upload"
             onChange={handleFileUpload}
             disabled={uploading}
+            accept=".pdf,.doc,.docx,.txt"
           />
-          <Button 
+          <Button
+
             asChild 
             variant="outline" 
             size="sm" 
@@ -235,9 +251,10 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
         ) : (
           <div className="text-center py-10 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
             <p className="text-slate-400 text-sm">אין מסמכים שמורים למטופל זה.</p>
-            <p className="text-[10px] text-slate-300 mt-1">ניתן להעלות אבחונים, הפניות או צילומים.</p>
+            <p className="text-[10px] text-slate-300 mt-1">ניתן להעלות מסמכי PDF או Word בלבד.</p>
           </div>
         )}
+
       </CardContent>
     </Card>
   );
