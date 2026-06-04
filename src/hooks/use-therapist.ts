@@ -15,13 +15,27 @@ export function useTherapist() {
       return;
     }
     setLoading(true);
-    const { data: profile } = await supabase
+    
+    console.log("[useTherapist] Fetching profile for user:", user.id);
+    
+    const { data: profile, error } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", user.id)
       .single();
 
+    if (error) {
+      console.error("[useTherapist] Error fetching profile:", error);
+    }
+
     if (profile) {
+      console.log("[useTherapist] Profile fetched:", {
+        id: profile.id,
+        full_name: profile.full_name,
+        is_admin: profile.is_admin,
+        subscription_status: profile.subscription_status
+      });
+      
       setTherapist(
         new Therapist({
           ...profile,
@@ -30,6 +44,9 @@ export function useTherapist() {
           id_number: profile.id_number,
         })
       );
+    } else {
+      console.warn("[useTherapist] No profile found for user:", user.id);
+      setTherapist(null);
     }
     setLoading(false);
   }, [user]);
