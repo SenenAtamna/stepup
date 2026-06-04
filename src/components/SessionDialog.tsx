@@ -110,11 +110,45 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
       if (error) showError("שגיאה בעדכון המפגש");
       else { showSuccess("המפגש עודכן בהצלחה"); setOpen(false); onSuccess(); }
     } else {
-      const { error } = await supabase
+      const { data: insertedSession, error } = await supabase
         .from('sessions')
-        .insert([{ child_id: childId, observations: formattedObservations, worksheet_name: worksheet, date: combinedDateTime }]);
+        .insert([{ child_id: childId, observations: formattedObservations, worksheet_name: worksheet, date: combinedDateTime }])
+        .select()
+        .single();
       if (error) showError("שגיאה בשמירת המפגש");
-      else { showSuccess("המפגש תועד בהצלחה"); setOpen(false); setSelections({}); setWorksheet(''); setNotes(''); onSuccess(); }
+      else {
+        showSuccess("המפגש תועד בהצלחה");
+        setOpen(false);
+        setSelections({});
+        setWorksheet('');
+        setNotes('');
+        onSuccess();
+
+        // If this is a newly created session, trigger background progress check
+        if (insertedSession?.id) {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            if (sessionData.session) {
+              fetch(
+                "https://mdyoupycutjoxxcvyvnd.supabase.co/functions/v1/generate-smart-content",
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${sessionData.session.access_token}`,
+                  },
+                  body: JSON.stringify({
+                    type: "progress_check",
+                    childId,
+                  }),
+                }
+              ).catch((e) => console.log("Background AI call:", e));
+            }
+          } catch {
+            // Silently fail - AI is best-effort
+          }
+        }
+      }
     }
     setLoading(false);
   };

@@ -1,0 +1,313 @@
+import React, { useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  BrainCircuit,
+  TrendingUp,
+  AlertTriangle,
+  CheckCircle2,
+  RefreshCw,
+  FileText,
+  Bell,
+  ShieldCheck,
+  AlertCircle,
+  Loader2,
+  Sparkles,
+} from "lucide-react";
+import { useAIReports } from "@/hooks/use-ai-reports";
+import AIReportCard from "./AIReportCard";
+import AIInsightAlert from "./AIInsightAlert";
+import { supabase } from "@/lib/supabase";
+import { showSuccess, showError } from "@/utils/toast";
+
+interface AIAgentPanelProps {
+  childId: string;
+  childName: string;
+  profession?: string;
+  gender?: string;
+}
+
+const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
+  childId,
+  childName,
+  profession,
+  gender,
+}) => {
+  const {
+    reports,
+    insights,
+    loading,
+    error,
+    fetchData,
+    markInsightAsRead,
+    markReportAsRead,
+    unreadInsights,
+    criticalInsights,
+    warningInsights,
+    overallStatus,
+  } = useAIReports(childId);
+
+  const [analyzing, setAnalyzing] = useState(false);
+  const [activeTab, setActiveTab] = useState("status");
+
+  const handleReanalyze = async () => {
+    setAnalyzing(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData.session) {
+        showError("יש להתחבר מחדש");
+        return;
+      }
+
+      const response = await fetch(
+        "https://mdyoupycutjoxxcvyvnd.supabase.co/functions/v1/generate-smart-content",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${sessionData.session.access_token}`,
+          },
+          body: JSON.stringify({
+            type: "progress_check",
+            childId,
+            profession,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error || "שגיאה בניתוח");
+      }
+
+      showSuccess("הניתוח הושלם בהצלחה");
+      await fetchData();
+    } catch (err: any) {
+      showError(err.message || "שגיאה בניתוח מחדש");
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const statusConfig = {
+    good: {
+      color: "bg-emerald-50 border-emerald-200 text-emerald-900",
+      icon: <ShieldCheck className="w-5 h-5 text-emerald-600" />,
+      title: "התקדמות טובה",
+      message: "המטופל מראה התקדמות עקבית. המשך בעבודה הנוכחית.",
+    },
+    warning: {
+      color: "bg-amber-50 border-amber-200 text-amber-900",
+      icon: <AlertTriangle className="w-5 h-5 text-amber-600" />,
+      title: "שים לב",
+      message: "יש תובנות הדורשות תשומת לב. בדוק את ההתראות למטה.",
+    },
+    critical: {
+      color: "bg-rose-50 border-rose-200 text-rose-900",
+      icon: <AlertCircle className="w-5 h-5 text-rose-600" />,
+      title: "דורש התערבות",
+      message: "זוהו קשיים המחייבים שינוי באסטרטגיה הטיפולית.",
+    },
+  };
+
+  const status = statusConfig[overallStatus];
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-24 w-full rounded-2xl" />
+        <div className="grid grid-cols-3 gap-3">
+          <Skeleton className="h-10 w-full rounded-xl" />
+          <Skeleton className="h-10 w-full rounded-xl" />
+          <Skeleton className="h-10 w-full rounded-xl" />
+        </div>
+        <Skeleton className="h-48 w-full rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="border-red-200 bg-red-50">
+        <CardContent className="p-6 text-center">
+          <AlertTriangle className="w-8 h-8 text-red-500 mx-auto mb-2" />
+          <p className="text-sm text-red-700">שגיאה בטעינת נתוני העוזר החכם</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={fetchData}>
+            נסה שוב
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4 md:space-y-6">
+      {/* Header Banner */}
+      <Card className={`border ${status.color} overflow-hidden`}>
+        <CardContent className="p-4 md:p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 bg-white/60 rounded-2xl shrink-0">
+                {status.icon}
+              </div>
+              <div>
+                <h3 className="text-sm md:text-base font-bold">{status.title}</h3>
+                <p className="text-xs md:text-sm opacity-80 mt-0.5">{status.message}</p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {criticalInsights.length > 0 && (
+                    <Badge className="bg-rose-100 text-rose-700 text-[10px]">
+                      {criticalInsights.length} התראות חמורות
+                    </Badge>
+                  )}
+                  {warningInsights.length > 0 && (
+                    <Badge className="bg-amber-100 text-amber-700 text-[10px]">
+                      {warningInsights.length} התראות
+                    </Badge>
+                  )}
+                  {unreadInsights.length > 0 && (
+                    <Badge className="bg-primary/10 text-primary text-[10px]">
+                      {unreadInsights.length} חדשות
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 gap-1 text-[10px] md:text-xs h-8"
+              onClick={handleReanalyze}
+              disabled={analyzing}
+            >
+              {analyzing ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3 h-3" />
+              )}
+              נתח מחדש
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Tabs */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <TabsList className="w-full grid grid-cols-3 h-11 md:h-12 rounded-xl bg-slate-100 p-1">
+          <TabsTrigger
+            value="status"
+            className="text-[10px] md:text-xs rounded-lg gap-1 data-[state=active]:bg-white data-[state=active]:shadow-sm"
+          >
+            <Sparkles className="w-3 h-3 md:w-3.5 md:h-3.5" />
+            סטטוס
+          </TabsTrigger>
+          <TabsTrigger
+            value="history"
+            className="text-[10px] md:text-xs rounded-lg gap-1 data-[state=active]:bg-white data-[state=active]:shadow-sm"
+          >
+            <FileText className="w-3 h-3 md:w-3.5 md:h-3.5" />
+            היסטוריה
+            {reports.length > 0 && (
+              <span className="bg-slate-200 text-slate-600 text-[9px] px-1.5 py-0.5 rounded-full">
+                {reports.length}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger
+            value="alerts"
+            className="text-[10px] md:text-xs rounded-lg gap-1 data-[state=active]:bg-white data-[state=active]:shadow-sm"
+          >
+            <Bell className="w-3 h-3 md:w-3.5 md:h-3.5" />
+            התראות
+            {insights.length > 0 && (
+              <span className="bg-slate-200 text-slate-600 text-[9px] px-1.5 py-0.5 rounded-full">
+                {insights.length}
+              </span>
+            )}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="status" className="mt-4 space-y-4">
+          {insights.length === 0 && reports.length === 0 ? (
+            <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
+              <BrainCircuit className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+              <p className="text-sm text-slate-500 font-medium">
+                עדיין אין נתוני עוזר חכם
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                הניתוח הראשוני יתבצע אוטומטית לאחר הוספת מפגשים או נעילת תיעוד
+              </p>
+            </div>
+          ) : (
+            <>
+              {insights.slice(0, 5).map((insight) => (
+                <AIInsightAlert
+                  key={insight.id}
+                  insight={insight}
+                  onMarkAsRead={markInsightAsRead}
+                />
+              ))}
+              {reports.slice(0, 3).map((report) => (
+                <AIReportCard
+                  key={report.id}
+                  report={report}
+                  onMarkAsRead={markReportAsRead}
+                />
+              ))}
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="history" className="mt-4">
+          {reports.length === 0 ? (
+            <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
+              <FileText className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+              <p className="text-sm text-slate-500 font-medium">אין דוחות בהיסטוריה</p>
+            </div>
+          ) : (
+            <ScrollArea className="h-[500px]">
+              <div className="space-y-3">
+                {reports.map((report) => (
+                  <AIReportCard
+                    key={report.id}
+                    report={report}
+                    onMarkAsRead={markReportAsRead}
+                  />
+                ))}
+              </div>
+            </ScrollArea>
+          )}
+        </TabsContent>
+
+        <TabsContent value="alerts" className="mt-4">
+          {insights.length === 0 ? (
+            <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
+              <CheckCircle2 className="w-10 h-10 text-emerald-300 mx-auto mb-3" />
+              <p className="text-sm text-slate-500 font-medium">אין התראות פעילות</p>
+              <p className="text-xs text-slate-400 mt-1">
+                כל הכבוד! אין כרגע תובנות הדורשות תשומת לב מיוחדת.
+              </p>
+            </div>
+          ) : (
+            <ScrollArea className="h-[500px]">
+              <div className="space-y-3">
+                {insights.map((insight) => (
+                  <AIInsightAlert
+                    key={insight.id}
+                    insight={insight}
+                    onMarkAsRead={markInsightAsRead}
+                  />
+                ))}
+              </div>
+            </ScrollArea>
+          )}
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+};
+
+export default AIAgentPanel;

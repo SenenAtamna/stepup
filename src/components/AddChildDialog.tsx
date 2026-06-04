@@ -45,16 +45,18 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         return;
       }
 
-      const { error } = await supabase
+      const { data: insertedChild, error } = await supabase
         .from('children')
         .insert([
-          { 
-            name: formData.name.trim(), 
-            age: ageNum, 
+          {
+            name: formData.name.trim(),
+            age: ageNum,
             gender: formData.gender,
-            therapist_id: user.id 
+            therapist_id: user.id
           }
-        ]);
+        ])
+        .select()
+        .single();
 
       if (error) {
         console.error("Insert error:", error);
@@ -68,6 +70,31 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         setOpen(false);
         setFormData({ name: '', age: '', gender: 'זכר' });
         onSuccess();
+
+        // Trigger initial AI analysis in background
+        if (insertedChild?.id) {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            if (sessionData.session) {
+              fetch(
+                "https://mdyoupycutjoxxcvyvnd.supabase.co/functions/v1/generate-smart-content",
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${sessionData.session.access_token}`,
+                  },
+                  body: JSON.stringify({
+                    type: "initial_iep",
+                    childId: insertedChild.id,
+                  }),
+                }
+              ).catch((e) => console.log("Background AI call:", e));
+            }
+          } catch {
+            // Silently fail - AI is best-effort
+          }
+        }
       }
     } catch (err) {
       showError("חלה שגיאה בלתי צפויה");

@@ -17,10 +17,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { 
-  ArrowRight, 
-  ClipboardList, 
-  BrainCircuit, 
+import {
+  ArrowRight,
+  ClipboardList,
+  BrainCircuit,
   Target,
   FileDown,
   TrendingUp,
@@ -31,7 +31,8 @@ import {
   Lock,
   Unlock,
   ShieldCheck,
-  Heart
+  Heart,
+  Sparkles
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -45,6 +46,7 @@ import SmartChatSidebar from '@/components/SmartChatSidebar';
 import ClinicalInsights from '@/components/ClinicalInsights';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
 import ChildFiles from '@/components/ChildFiles';
+import AIAgentPanel from '@/components/AIAgentPanel';
 import { Child, Session } from '@/lib/models';
 import { useTherapist } from '@/hooks/use-therapist';
 import { Search, Copy, Check } from 'lucide-react';
@@ -100,6 +102,31 @@ const ChildProfile = () => {
       updated.is_locked = newLockState;
       setChild(new Child(updated));
       showSuccess(newLockState ? "התיק ננעל לעריכה" : "התיק נפתח לעריכה");
+
+      // Trigger AI initial IEP when profile is locked (data is now complete)
+      if (newLockState) {
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          if (sessionData.session) {
+            fetch(
+              "https://mdyoupycutjoxxcvyvnd.supabase.co/functions/v1/generate-smart-content",
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${sessionData.session.access_token}`,
+                },
+                body: JSON.stringify({
+                  type: "initial_iep",
+                  childId: child.id,
+                }),
+              }
+            ).catch((e) => console.log("Background AI call:", e));
+          }
+        } catch {
+          // Silently fail
+        }
+      }
     }
     setLockChildDialogOpen(false);
   };
@@ -264,6 +291,24 @@ const ChildProfile = () => {
               <div className="col-span-full text-center py-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-400 text-sm">טרם הוגדרו מטרות שנתיות.</div>
             )}
           </div>
+        </section>
+
+        <section className="space-y-3 md:space-y-4">
+          <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+            <Sparkles className="text-primary" />
+            עוזר מקצועי חכם
+            {therapist?.profession && (
+              <span className="text-xs md:text-sm font-normal text-slate-400">
+                | {therapist.profession}
+              </span>
+            )}
+          </h2>
+          <AIAgentPanel
+            childId={child.id}
+            childName={child.name}
+            profession={therapist?.profession}
+            gender={child.gender}
+          />
         </section>
 
         <div className="space-y-4 md:space-y-6">
