@@ -166,20 +166,20 @@ const ChildProfile = () => {
   return (
     <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={fetchData}>
       <div className="space-y-8 pb-20">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2"><ArrowRight className="w-4 h-4" />חזרה לרשימת המטופלים</Button>
-          <div className="flex gap-2">
-            <Button variant="outline" className={`gap-2 ${child.isLocked ? 'border-pink-200 text-pink-600 bg-pink-50/30' : 'opacity-50'}`} onClick={() => openSmartGenerator('parent_snapshot')}>
-              <Heart className="w-4 h-4" />
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
+          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm"><ArrowRight className="w-4 h-4" />חזרה לרשימת המטופלים</Button>
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+            <Button variant="outline" className={`gap-2 text-[10px] md:text-xs h-9 md:h-10 ${child.isLocked ? 'border-pink-200 text-pink-600 bg-pink-50/30' : 'opacity-50'}`} onClick={() => openSmartGenerator('parent_snapshot')}>
+              <Heart className="w-3 h-3 md:w-4 md:h-4" />
               עדכון להורים
             </Button>
-            <Button variant="outline" className={`gap-2 ${child.isLocked ? 'border-primary text-primary' : 'opacity-50'}`} onClick={() => openSmartGenerator('summary')}>
-              <FileDown className="w-4 h-4" />
+            <Button variant="outline" className={`gap-2 text-[10px] md:text-xs h-9 md:h-10 ${child.isLocked ? 'border-primary text-primary' : 'opacity-50'}`} onClick={() => openSmartGenerator('summary')}>
+              <FileDown className="w-3 h-3 md:w-4 md:h-4" />
               סיכום טיפול
             </Button>
-            <Button variant={isProfileComplete && child.isLocked ? "default" : "secondary"} className="gap-2" disabled={!isProfileComplete || !child.isLocked} onClick={() => openSmartGenerator('iep')}>
-              {isProfileComplete && child.isLocked ? <BrainCircuit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-              הפקת תל"א חכמה
+            <Button variant={isProfileComplete && child.isLocked ? "default" : "secondary"} className="gap-2 text-[10px] md:text-xs h-9 md:h-10" disabled={!isProfileComplete || !child.isLocked} onClick={() => openSmartGenerator('iep')}>
+              {isProfileComplete && child.isLocked ? <BrainCircuit className="w-3 h-3 md:w-4 md:h-4" /> : <Lock className="w-3 h-3 md:w-4 md:h-4" />}
+              הפקת תל"א
             </Button>
           </div>
         </div>
@@ -195,43 +195,43 @@ const ChildProfile = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2 border-none shadow-sm overflow-hidden">
             <div className={`h-2 ${child.isLocked ? 'bg-primary' : isProfileComplete ? 'bg-green-500' : 'bg-amber-500'}`} />
-            <CardContent className="p-6 md:p-8">
-              <div className="flex flex-col md:flex-row gap-6 items-start">
-                <div className="w-20 h-20 bg-slate-100 rounded-3xl flex items-center justify-center text-2xl font-bold text-primary shrink-0">{child.getInitial()}</div>
-                <div className="flex-1 space-y-4 w-full">
-                  <div className="flex justify-between items-start">
+            <CardContent className="p-4 md:p-6 lg:p-8">
+              <div className="flex flex-col md:flex-row gap-4 md:gap-6 items-start">
+                <div className="w-16 h-16 md:w-20 md:h-20 bg-slate-100 rounded-3xl flex items-center justify-center text-xl md:text-2xl font-bold text-primary shrink-0">{child.getInitial()}</div>
+                <div className="flex-1 space-y-3 md:space-y-4 w-full">
+                  <div className="flex flex-col sm:flex-row justify-between items-start gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <h1 className="text-2xl font-bold text-slate-900">{child.name}</h1>
+                        <h1 className="text-xl md:text-2xl font-bold text-slate-900">{child.name}</h1>
                         {child.isLocked && <Lock className="w-4 h-4 text-primary" />}
                       </div>
-                      <p className="text-slate-500 text-sm">{child.getAgeDisplay()} | {child.diagnosis || "ללא אבחנה פורמלית"}</p>
+                      <p className="text-slate-500 text-xs md:text-sm">{child.getAgeDisplay()} | {child.diagnosis || "ללא אבחנה פורמלית"}</p>
                     </div>
                     <div className="flex gap-2">
                       <CollaboratorsDialog childId={child.id} childName={child.name} />
-                      <Button variant="ghost" size="sm" onClick={() => { if (child.isLocked) handleToggleChildLock(); else setLockChildDialogOpen(true); }} className={`gap-2 rounded-xl ${child.isLocked ? 'text-primary hover:bg-primary/5' : 'text-slate-400 hover:text-primary'}`}>
-                        {child.isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+                      <Button variant="ghost" size="sm" onClick={() => { if (child.isLocked) handleToggleChildLock(); else setLockChildDialogOpen(true); }} className={`gap-2 rounded-xl text-[10px] md:text-xs h-8 md:h-9 ${child.isLocked ? 'text-primary hover:bg-primary/5' : 'text-slate-400 hover:text-primary'}`}>
+                        {child.isLocked ? <Lock className="w-3 h-3 md:w-4 md:h-4" /> : <Unlock className="w-3 h-3 md:w-4 md:h-4" />}
                         {child.isLocked ? "נעול" : "נעל תיק"}
                       </Button>
                       {!child.isLocked && <EditChildDialog child={child} onSuccess={fetchData} />}
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {child.sensoryStatus && <span className="text-[10px] bg-blue-50 text-blue-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.sensoryStatus}</span>}
-                    {child.motorGrossStatus && <span className="text-[10px] bg-purple-50 text-purple-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorGrossStatus}</span>}
-                    {child.motorFineStatus && <span className="text-[10px] bg-green-50 text-green-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorFineStatus}</span>}
+                  <div className="flex flex-wrap gap-1.5 md:gap-2">
+                    {child.sensoryStatus && <span className="text-[9px] md:text-[10px] bg-blue-50 text-blue-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.sensoryStatus}</span>}
+                    {child.motorGrossStatus && <span className="text-[9px] md:text-[10px] bg-purple-50 text-purple-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorGrossStatus}</span>}
+                    {child.motorFineStatus && <span className="text-[9px] md:text-[10px] bg-green-50 text-green-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorFineStatus}</span>}
                   </div>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <div className="space-y-4">
+          <div className="space-y-3 md:space-y-4">
             <Card className="border-none shadow-sm bg-primary text-white">
-              <CardHeader className="pb-2"><CardTitle className="text-sm font-bold flex items-center gap-2"><Target className="w-4 h-4" />התקדמות שנתית</CardTitle></CardHeader>
-              <CardContent className="space-y-4">
+              <CardHeader className="pb-2 p-4 md:p-6"><CardTitle className="text-xs md:text-sm font-bold flex items-center gap-2"><Target className="w-4 h-4" />התקדמות שנתית</CardTitle></CardHeader>
+              <CardContent className="space-y-3 md:space-y-4 p-4 md:p-6 pt-0">
                 <div className="space-y-2">
-                  <div className="flex justify-between text-xs"><span>ביצוע מטרות תל"א</span><span>{Math.round(progressPercentage)}%</span></div>
+                  <div className="flex justify-between text-[10px] md:text-xs"><span>ביצוע מטרות תל"א</span><span>{Math.round(progressPercentage)}%</span></div>
                   <Progress value={progressPercentage} className="h-2 bg-white/20" />
                 </div>
               </CardContent>
@@ -240,9 +240,9 @@ const ChildProfile = () => {
           </div>
         </div>
 
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold flex items-center gap-2"><TrendingUp className="text-primary" />מגמות התקדמות</h2>
-          <Card className="border-none shadow-sm bg-white"><CardContent className="p-6"><SessionProgressChart sessions={sessions} /></CardContent></Card>
+        <section className="space-y-3 md:space-y-4">
+          <h2 className="text-lg md:text-xl font-bold flex items-center gap-2"><TrendingUp className="text-primary" />מגמות התקדמות</h2>
+          <Card className="border-none shadow-sm bg-white"><CardContent className="p-4 md:p-6"><SessionProgressChart sessions={sessions} /></CardContent></Card>
         </section>
 
         <ChildFiles childId={child.id} />
@@ -270,9 +270,9 @@ const ChildProfile = () => {
           </div>
         </section>
 
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <h2 className="text-xl font-bold flex items-center gap-2"><ClipboardList className="text-primary" />תיעוד מפגשים שבועי</h2>
+        <div className="space-y-4 md:space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
+            <h2 className="text-lg md:text-xl font-bold flex items-center gap-2"><ClipboardList className="text-primary" />תיעוד מפגשים שבועי</h2>
             <div className="flex items-center gap-2">
               <div className="relative w-full sm:w-64">
                 <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -287,12 +287,12 @@ const ChildProfile = () => {
             </div>
           </div>
           {filteredSessions.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
               {filteredSessions.map((s) => (
                 <Card key={s.id} className="border-none shadow-sm group hover:shadow-md transition-all">
-                  <CardContent className="p-4">
+                  <CardContent className="p-3 md:p-4">
                     <div className="flex justify-between items-start mb-2">
-                      <div className="flex items-center gap-2"><p className="text-xs font-bold text-primary">{formatAppDate(s.date)}</p>{s.is_locked && <Lock className="w-3 h-3 text-primary" />}</div>
+                      <div className="flex items-center gap-2"><p className="text-[10px] md:text-xs font-bold text-primary">{formatAppDate(s.date)}</p>{s.is_locked && <Lock className="w-3 h-3 text-primary" />}</div>
                       <div className="flex items-center gap-1">
                         <Button
                           variant="ghost"
@@ -307,13 +307,13 @@ const ChildProfile = () => {
                         {!s.is_locked && (<><EditSessionDialog session={s} childName={child.name} onSuccess={fetchData} /><Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}><Trash2 className="w-3 h-3" /></Button></>)}
                       </div>
                     </div>
-                    <p className="text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>
+                    <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>
                   </CardContent>
                 </Card>
               ))}
             </div>
           ) : (
-            <div className="text-center py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-sm">
+            <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm">
               {searchTerm ? "לא נמצאו מפגשים התואמים לחיפוש." : "טרם תועדו מפגשים."}
             </div>
           )}

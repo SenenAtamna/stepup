@@ -79,8 +79,8 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button 
-          className="gap-2 h-12 px-6 rounded-xl shadow-lg shadow-primary/20"
+        <Button
+          className="gap-2 h-10 md:h-12 px-4 md:px-6 rounded-xl shadow-lg shadow-primary/20 text-sm md:text-base"
           disabled={disabled}
           onClick={(e) => {
             if (disabled) {
@@ -89,11 +89,11 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
             }
           }}
         >
-          <UserPlus className="w-5 h-5" />
+          <UserPlus className="w-4 h-4 md:w-5 md:h-5" />
           הוספת מטופל חדש
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]" dir="rtl">
+      <DialogContent className="sm:max-w-[425px] w-[95vw]" dir="rtl">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold text-right">הוספת מטופל חדש</DialogTitle>
           <DialogDescription className="text-right">
@@ -108,55 +108,55 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6 pt-4">
-          <div className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6 pt-4">
+          <div className="space-y-3 md:space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="name">שם מלא</Label>
-              <Input 
-                id="name" 
+              <Label htmlFor="name" className="text-sm md:text-base">שם מלא</Label>
+              <Input
+                id="name"
                 placeholder="הזן שם מלא"
                 value={formData.name}
                 onChange={(e) => setFormData({...formData, name: e.target.value})}
-                required 
+                required
                 disabled={disabled || loading}
-                className="h-11"
+                className="h-10 md:h-11 text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3 md:gap-4">
               <div className="space-y-2">
-                <Label htmlFor="age">גיל</Label>
-                <Input 
-                  id="age" 
-                  type="number" 
+                <Label htmlFor="age" className="text-sm md:text-base">גיל</Label>
+                <Input
+                  id="age"
+                  type="number"
                   placeholder="הזן גיל"
                   value={formData.age}
                   onChange={(e) => setFormData({...formData, age: e.target.value})}
-                  required 
+                  required
                   disabled={disabled || loading}
-                  className="h-11"
+                  className="h-10 md:h-11 text-sm"
                 />
               </div>
               <div className="space-y-2">
-                <Label>מגדר</Label>
-                <Select 
-                  value={formData.gender} 
+                <Label className="text-sm md:text-base">מגדר</Label>
+                <Select
+                  value={formData.gender}
                   onValueChange={(v) => setFormData({...formData, gender: v})}
                   disabled={disabled || loading}
                 >
-                  <SelectTrigger className="h-11 text-right flex-row-reverse">
+                  <SelectTrigger className="h-10 md:h-11 text-right flex-row-reverse text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent dir="rtl">
-                    <SelectItem value="זכר">זכר</SelectItem>
-                    <SelectItem value="נקבה">נקבה</SelectItem>
+                    <SelectItem value="זכר" className="text-sm">זכר</SelectItem>
+                    <SelectItem value="נקבה" className="text-sm">נקבה</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
           </div>
           
-          <Button type="submit" className="w-full h-12 text-lg" disabled={loading || disabled}>
-            {loading ? <Loader2 className="w-5 h-5 animate-spin ml-2" /> : null}
+          <Button type="submit" className="w-full h-11 md:h-12 text-base md:text-lg" disabled={loading || disabled}>
+            {loading ? <Loader2 className="w-4 h-4 md:w-5 md:h-5 animate-spin ml-2" /> : null}
             {loading ? "שומר..." : "שמור מטופל"}
           </Button>
         </form>

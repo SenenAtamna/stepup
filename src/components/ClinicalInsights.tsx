@@ -44,24 +44,24 @@ const ClinicalInsights = ({ sessions }: ClinicalInsightsProps) => {
 
   return (
     <Card className="border-none shadow-sm bg-gradient-to-br from-slate-50 to-white overflow-hidden">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-700">
-          <Sparkles className="w-4 h-4 text-primary" />
+      <CardHeader className="pb-2 p-4 md:p-6">
+        <CardTitle className="text-xs md:text-sm font-bold flex items-center gap-2 text-slate-700">
+          <Sparkles className="w-3 h-3 md:w-4 md:h-4 text-primary" />
           תובנות קליניות חכמות
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-2 md:space-y-3 p-4 md:p-6 pt-0">
         {insights.map((insight: any, idx) => (
           <div 
             key={idx} 
-            className={`p-3 rounded-xl border flex items-center gap-3 ${
+            className={`p-2.5 md:p-3 rounded-xl border flex items-center gap-2 md:gap-3 ${
               insight.type === 'improvement' 
               ? 'bg-green-50 border-green-100 text-green-700' 
               : 'bg-amber-50 border-amber-100 text-amber-700'
             }`}
           >
-            {insight.type === 'improvement' ? <TrendingUp className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-            <p className="text-xs font-bold leading-tight">{insight.text}</p>
+            {insight.type === 'improvement' ? <TrendingUp className="w-3 h-3 md:w-4 md:h-4" /> : <AlertCircle className="w-3 h-3 md:w-4 md:h-4" />}
+            <p className="text-[10px] md:text-xs font-bold leading-tight">{insight.text}</p>
           </div>
         ))}
       </CardContent>

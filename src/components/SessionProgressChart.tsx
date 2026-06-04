@@ -27,7 +27,7 @@ const metricWeights: Record<string, number> = {
 const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
   if (!sessions || sessions.length < 2) {
     return (
-      <div className="h-[300px] flex items-center justify-center bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-sm">
+      <div className="h-[250px] md:h-[300px] flex items-center justify-center bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm">
         יש לתעד לפחות שני מפגשים כדי להציג גרף התקדמות
       </div>
     );
@@ -53,7 +53,7 @@ const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
     });
 
   return (
-    <div className="h-[350px] w-full pt-4">
+    <div className="h-[280px] md:h-[350px] w-full pt-2 md:pt-4">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -61,7 +61,7 @@ const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
             dataKey="date" 
             axisLine={false} 
             tickLine={false} 
-            tick={{ fontSize: 10, fill: '#94a3b8' }}
+            tick={{ fontSize: 9, fill: '#94a3b8' }}
             dy={10}
           />
           <YAxis 
@@ -69,7 +69,7 @@ const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
             ticks={[1, 2, 3, 4]} 
             axisLine={false} 
             tickLine={false}
-            tick={{ fontSize: 10, fill: '#94a3b8' }}
+            tick={{ fontSize: 9, fill: '#94a3b8' }}
           />
           <Tooltip 
             contentStyle={{ 
@@ -77,31 +77,32 @@ const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
               border: 'none', 
               boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
               direction: 'rtl',
-              textAlign: 'right'
+              textAlign: 'right',
+              fontSize: '12px'
             }} 
           />
-          <Legend verticalAlign="top" height={36} iconType="circle" />
+          <Legend verticalAlign="top" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
           <Line 
             type="monotone" 
             dataKey="שיתוף פעולה" 
             stroke="#3b82f6" 
-            strokeWidth={3} 
-            dot={{ r: 4, fill: '#3b82f6', strokeWidth: 2, stroke: '#fff' }}
-            activeDot={{ r: 6 }}
+            strokeWidth={2.5} 
+            dot={{ r: 3, fill: '#3b82f6', strokeWidth: 2, stroke: '#fff' }}
+            activeDot={{ r: 5 }}
           />
           <Line 
             type="monotone" 
             dataKey="מיקוד" 
             stroke="#a855f7" 
-            strokeWidth={3} 
-            dot={{ r: 4, fill: '#a855f7', strokeWidth: 2, stroke: '#fff' }}
+            strokeWidth={2.5} 
+            dot={{ r: 3, fill: '#a855f7', strokeWidth: 2, stroke: '#fff' }}
           />
           <Line 
             type="monotone" 
             dataKey="התקדמות" 
             stroke="#10b981" 
-            strokeWidth={3} 
-            dot={{ r: 4, fill: '#10b981', strokeWidth: 2, stroke: '#fff' }}
+            strokeWidth={2.5} 
+            dot={{ r: 3, fill: '#10b981', strokeWidth: 2, stroke: '#fff' }}
           />
         </LineChart>
       </ResponsiveContainer>
