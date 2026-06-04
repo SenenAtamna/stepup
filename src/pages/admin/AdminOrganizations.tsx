@@ -17,6 +17,7 @@ import { AddOrganizationDialog } from "@/components/AddOrganizationDialog";
 import { EditOrganizationDialog } from "@/components/EditOrganizationDialog";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
+import { logAuditAction } from "@/lib/audit";
 
 const AdminOrganizations = () => {
   const { organizations, loading, refetch } = useOrganizations();
@@ -30,7 +31,7 @@ const AdminOrganizations = () => {
       o.address?.includes(search)
   );
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (!confirm("האם אתה בטוח שברצונך למחוק ארגון זה?")) return;
     setDeleting(id);
     try {
@@ -38,6 +39,7 @@ const AdminOrganizations = () => {
       if (error) {
         showError(error.message);
       } else {
+        await logAuditAction("delete_organization", "organization", id, { name });
         showSuccess("הארגון נמחק בהצלחה");
         refetch();
       }
@@ -131,7 +133,7 @@ const AdminOrganizations = () => {
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0"
-                            onClick={() => handleDelete(o.id)}
+                            onClick={() => handleDelete(o.id, o.name)}
                             disabled={deleting === o.id}
                           >
                             {deleting === o.id ? (

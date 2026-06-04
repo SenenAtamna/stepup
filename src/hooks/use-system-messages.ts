@@ -9,16 +9,26 @@ export function useSystemMessages() {
   const fetchMessages = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await supabase
+      const { data: messagesData } = await supabase
         .from("system_messages")
-        .select(`
-          *,
-          admin:profiles!system_messages_admin_id_fkey(full_name)
-        `)
+        .select("*")
         .order("created_at", { ascending: false })
         .limit(200);
 
-      const messageIds = (data || []).map((m: any) => m.id);
+      const adminIds = [...new Set((messagesData || []).map((m: any) => m.admin_id).filter(Boolean))];
+      let nameMap: Record<string, string> = {};
+
+      if (adminIds.length > 0) {
+        const { data: admins } = await supabase
+          .from("profiles")
+          .select("id, full_name")
+          .in("id", adminIds);
+        admins?.forEach((a: any) => {
+          nameMap[a.id] = a.full_name;
+        });
+      }
+
+      const messageIds = (messagesData || []).map((m: any) => m.id);
       let readMap: Record<string, number> = {};
 
       if (messageIds.length > 0) {
@@ -27,12 +37,12 @@ export function useSystemMessages() {
           .select("message_id")
           .in("message_id", messageIds);
 
-        reads?.forEach((r) => {
+        reads?.forEach((r: any) => {
           readMap[r.message_id] = (readMap[r.message_id] || 0) + 1;
         });
       }
 
-      const rows: SystemMessage[] = (data || []).map((m: any) => ({
+      const rows: SystemMessage[] = (messagesData || []).map((m: any) => ({
         id: m.id,
         admin_id: m.admin_id,
         title: m.title,
@@ -41,7 +51,7 @@ export function useSystemMessages() {
         target_id: m.target_id,
         is_urgent: m.is_urgent,
         created_at: m.created_at,
-        admin_name: m.admin?.full_name,
+        admin_name: nameMap[m.admin_id],
         read_count: readMap[m.id] || 0,
       }));
 

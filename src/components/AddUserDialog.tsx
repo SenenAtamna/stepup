@@ -20,6 +20,7 @@ import { Plus, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { Organization } from "@/lib/models";
+import { logAuditAction } from "@/lib/audit";
 
 interface AddUserDialogProps {
   organizations: Organization[];
@@ -58,6 +59,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
       if (error || data?.error) {
         showError(data?.error || error?.message || "שגיאה ביצירת משתמש");
       } else {
+        await logAuditAction("create_user", "profile", data?.user_id, { full_name: fullName, id_number: idNumber });
         showSuccess("המשתמש נוצר בהצלחה!");
         setOpen(false);
         setIdNumber("");

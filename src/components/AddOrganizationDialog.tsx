@@ -19,6 +19,7 @@ import {
 import { Plus, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
+import { logAuditAction } from "@/lib/audit";
 
 interface AddOrganizationDialogProps {
   onSuccess: () => void;
@@ -56,6 +57,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
       if (error) {
         showError(error.message);
       } else {
+        await logAuditAction("create_organization", "organization", null, { name, type });
         showSuccess("הארגון נוצר בהצלחה!");
         setOpen(false);
         setName("");

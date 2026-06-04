@@ -20,6 +20,7 @@ import { Pencil, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { Organization } from "@/lib/models";
+import { logAuditAction } from "@/lib/audit";
 
 interface EditOrganizationDialogProps {
   organization: Organization;
@@ -63,6 +64,7 @@ export const EditOrganizationDialog = ({ organization, onSuccess }: EditOrganiza
       if (error) {
         showError(error.message);
       } else {
+        await logAuditAction("update_organization", "organization", organization.id, { name });
         showSuccess("הארגון עודכן בהצלחה!");
         setOpen(false);
         onSuccess();

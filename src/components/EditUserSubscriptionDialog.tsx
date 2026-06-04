@@ -20,6 +20,7 @@ import { Pencil, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { TherapistRow } from "@/hooks/use-all-therapists";
+import { logAuditAction } from "@/lib/audit";
 
 interface EditUserSubscriptionDialogProps {
   therapist: TherapistRow;
@@ -62,6 +63,12 @@ export const EditUserSubscriptionDialog = ({
           old_value: therapist.subscription_status,
           new_value: subscriptionStatus,
           notes: exempt ? `פטור: ${exemptReason}` : undefined,
+        });
+        await logAuditAction("update_subscription", "profile", therapist.id, {
+          name: therapist.full_name,
+          old_tier: therapist.subscription_status,
+          new_tier: subscriptionStatus,
+          exempt,
         });
         showSuccess("המנוי עודכן בהצלחה!");
         setOpen(false);

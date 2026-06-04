@@ -8,7 +8,6 @@ import {
   Building2,
   CreditCard,
   TrendingUp,
-  AlertCircle,
 } from "lucide-react";
 import { useAdminStats } from "@/hooks/use-admin-stats";
 import { useNavigate } from "react-router-dom";

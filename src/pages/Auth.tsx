@@ -18,6 +18,25 @@ const Auth = () => {
 
   const formatToEmail = (idVal: string) => `${idVal.trim()}@stepup.com`;
 
+  const redirectAfterLogin = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("is_admin")
+        .eq("id", user.id)
+        .single();
+      if (profile?.is_admin) {
+        navigate('/admin');
+      } else {
+        navigate('/dashboard');
+      }
+    } else {
+      navigate('/dashboard');
+    }
+    setIsLoading(false);
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -36,28 +55,11 @@ const Auth = () => {
       } else {
         showError(error.message);
       }
+      setIsLoading(false);
     } else {
       showSuccess("ברוך הבא!");
-      // Check if admin after short delay to let profile load
-      setTimeout(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("is_admin")
-            .eq("id", user.id)
-            .single();
-          if (profile?.is_admin) {
-            navigate('/admin');
-          } else {
-            navigate('/dashboard');
-          }
-        } else {
-          navigate('/dashboard');
-        }
-      }, 300);
+      await redirectAfterLogin();
     }
-    setIsLoading(false);
   };
 
   const handleDemoLogin = async () => {
@@ -73,27 +75,11 @@ const Auth = () => {
 
     if (error) {
       showError("שגיאה בכניסת דמו. אנא נסה שוב מאוחר יותר.");
+      setIsLoading(false);
     } else {
       showSuccess("נכנסת כמשתמש דמו");
-      setTimeout(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("is_admin")
-            .eq("id", user.id)
-            .single();
-          if (profile?.is_admin) {
-            navigate('/admin');
-          } else {
-            navigate('/dashboard');
-          }
-        } else {
-          navigate('/dashboard');
-        }
-      }, 300);
+      await redirectAfterLogin();
     }
-    setIsLoading(false);
   };
 
   return (

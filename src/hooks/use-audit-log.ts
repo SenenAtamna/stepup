@@ -9,16 +9,26 @@ export function useAuditLog() {
   const fetchEntries = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await supabase
+      const { data: auditData } = await supabase
         .from("audit_log")
-        .select(`
-          *,
-          admin:profiles!audit_log_admin_id_fkey(full_name)
-        `)
+        .select("*")
         .order("created_at", { ascending: false })
         .limit(500);
 
-      const rows: AuditEntry[] = (data || []).map((e: any) => ({
+      const adminIds = [...new Set((auditData || []).map((e: any) => e.admin_id).filter(Boolean))];
+      let nameMap: Record<string, string> = {};
+
+      if (adminIds.length > 0) {
+        const { data: admins } = await supabase
+          .from("profiles")
+          .select("id, full_name")
+          .in("id", adminIds);
+        admins?.forEach((a: any) => {
+          nameMap[a.id] = a.full_name;
+        });
+      }
+
+      const rows: AuditEntry[] = (auditData || []).map((e: any) => ({
         id: e.id,
         admin_id: e.admin_id,
         action: e.action,
@@ -26,7 +36,7 @@ export function useAuditLog() {
         target_id: e.target_id,
         details: e.details,
         created_at: e.created_at,
-        admin_name: e.admin?.full_name,
+        admin_name: nameMap[e.admin_id],
       }));
 
       setEntries(rows);

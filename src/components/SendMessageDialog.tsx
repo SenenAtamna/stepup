@@ -23,6 +23,7 @@ import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { Organization } from "@/lib/models";
 import { useAuth } from "@/components/AuthProvider";
+import { logAuditAction } from "@/lib/audit";
 
 interface SendMessageDialogProps {
   organizations: Organization[];
@@ -56,6 +57,7 @@ export const SendMessageDialog = ({ organizations, onSuccess }: SendMessageDialo
       if (error) {
         showError(error.message);
       } else {
+        await logAuditAction("send_message", "system_message", null, { title, target_type: targetType });
         showSuccess("ההודעה נשלחה בהצלחה!");
         setOpen(false);
         setTitle("");

@@ -13,7 +13,9 @@ import {
 import { Loader2, AlertTriangle, Clock, UserX, Building } from "lucide-react";
 import { useSystemAlerts } from "@/hooks/use-system-alerts";
 
-const typeConfig: Record<string, { label: string; icon: any; color: string }> = {
+import type { LucideIcon } from "lucide-react";
+
+const typeConfig: Record<string, { label: string; icon: LucideIcon; color: string }> = {
   expiring: { label: "מנוי עומד לפוג", icon: Clock, color: "bg-amber-50 text-amber-600" },
   inactive: { label: "מטפל לא פעיל", icon: UserX, color: "bg-slate-50 text-slate-600" },
   org_quota: { label: "ארגון במכסה", icon: Building, color: "bg-red-50 text-red-600" },

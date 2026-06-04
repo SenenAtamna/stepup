@@ -180,7 +180,7 @@ ${savings > 0 ? `חיסכון לעומת מחיר פרטי: ₪${savings.toLocal
           </CardContent>
         </Card>
 
-        <Card className="border-none bg-gradient-to-br from-slate-900 to-slate-800 text-white">
+        <Card className="border-none bg-slate-900 text-white">
           <CardHeader>
             <CardTitle className="text-base font-bold text-white">הצעת מחיר</CardTitle>
           </CardHeader>

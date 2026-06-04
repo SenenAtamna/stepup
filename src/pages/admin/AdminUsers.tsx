@@ -18,6 +18,7 @@ import { AddUserDialog } from "@/components/AddUserDialog";
 import { EditUserSubscriptionDialog } from "@/components/EditUserSubscriptionDialog";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
+import { logAuditAction } from "@/lib/audit";
 
 const AdminUsers = () => {
   const { therapists, loading, refetch } = useAllTherapists();
@@ -33,7 +34,7 @@ const AdminUsers = () => {
       t.institution?.includes(search)
   );
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (!confirm("האם אתה בטוח שברצונך למחוק משתמש זה?")) return;
     setDeleting(id);
     try {
@@ -41,6 +42,7 @@ const AdminUsers = () => {
       if (error) {
         showError(error.message);
       } else {
+        await logAuditAction("delete_user", "profile", id, { name });
         showSuccess("המשתמש נמחק בהצלחה");
         refetch();
       }
@@ -158,7 +160,7 @@ const AdminUsers = () => {
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0"
-                            onClick={() => handleDelete(t.id)}
+                            onClick={() => handleDelete(t.id, t.full_name)}
                             disabled={deleting === t.id}
                           >
                             {deleting === t.id ? (
