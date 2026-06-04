@@ -209,57 +209,57 @@ const Dashboard = () => {
       onProfileUpdate={fetchUserData}
     >
       <div className="space-y-8">
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
-            <p className="text-slate-500">יש לך {children.length} מטופלים פעילים במערכת.</p>
+            <h1 className="text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
+            <p className="text-sm md:text-base text-slate-500">יש לך {children.length} מטופלים פעילים במערכת.</p>
           </div>
           <AddChildDialog onSuccess={fetchChildren} disabled={isLimitReached} />
         </header>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
           <Card className="border-none shadow-sm bg-white">
-            <CardContent className="p-6 flex items-center gap-4">
-              <div className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600">
-                <Users className="w-6 h-6" />
+            <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
+              <div className="w-10 h-10 md:w-12 md:h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 shrink-0">
+                <Users className="w-5 h-5 md:w-6 md:h-6" />
               </div>
-              <div>
-                <p className="text-xs text-slate-500">סה"כ מטופלים</p>
-                <p className="text-2xl font-bold text-slate-900">{children.length}</p>
+              <div className="min-w-0">
+                <p className="text-[10px] md:text-xs text-slate-500 truncate">סה"כ מטופלים</p>
+                <p className="text-xl md:text-2xl font-bold text-slate-900">{children.length}</p>
               </div>
             </CardContent>
           </Card>
           <Card className="border-none shadow-sm bg-white">
-            <CardContent className="p-6 flex items-center gap-4">
-              <div className="w-12 h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600">
-                <Calendar className="w-6 h-6" />
+            <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
+              <div className="w-10 h-10 md:w-12 md:h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 shrink-0">
+                <Calendar className="w-5 h-5 md:w-6 md:h-6" />
               </div>
-              <div>
-                <p className="text-xs text-slate-500">מפגשים השבוע</p>
-                <p className="text-2xl font-bold text-slate-900">{weeklySessionsCount}</p>
+              <div className="min-w-0">
+                <p className="text-[10px] md:text-xs text-slate-500 truncate">מפגשים השבוע</p>
+                <p className="text-xl md:text-2xl font-bold text-slate-900">{weeklySessionsCount}</p>
               </div>
             </CardContent>
           </Card>
           <Card className="border-none shadow-sm bg-white">
-            <CardContent className="p-6 flex items-center gap-4">
-              <div className="w-12 h-12 bg-green-50 rounded-2xl flex items-center justify-center text-green-600">
-                <TrendingUp className="w-6 h-6" />
+            <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
+              <div className="w-10 h-10 md:w-12 md:h-12 bg-green-50 rounded-2xl flex items-center justify-center text-green-600 shrink-0">
+                <TrendingUp className="w-5 h-5 md:w-6 md:h-6" />
               </div>
-              <div>
-                <p className="text-xs text-slate-500">מפגשים היום</p>
-                <p className="text-2xl font-bold text-slate-900">{todaySessions.length}</p>
+              <div className="min-w-0">
+                <p className="text-[10px] md:text-xs text-slate-500 truncate">מפגשים היום</p>
+                <p className="text-xl md:text-2xl font-bold text-slate-900">{todaySessions.length}</p>
               </div>
             </CardContent>
           </Card>
           <Card className={`border-none shadow-sm ${therapist?.isPaid() ? 'bg-green-600' : 'bg-primary'} text-white`}>
-            <CardContent className="p-6 flex items-center gap-4">
-              <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center">
-                {therapist?.isPaid() ? <ShieldCheck className="w-6 h-6" /> : <Sparkles className="w-6 h-6" />}
+            <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
+              <div className="w-10 h-10 md:w-12 md:h-12 bg-white/10 rounded-2xl flex items-center justify-center shrink-0">
+                {therapist?.isPaid() ? <ShieldCheck className="w-5 h-5 md:w-6 md:h-6" /> : <Sparkles className="w-5 h-5 md:w-6 md:h-6" />}
               </div>
-              <div>
-                <p className="text-xs text-primary-foreground/70">חבילת מנוי</p>
-                <p className="text-lg font-bold">{therapist?.getTierName()}</p>
+              <div className="min-w-0">
+                <p className="text-[10px] md:text-xs text-primary-foreground/70 truncate">חבילת מנוי</p>
+                <p className="text-base md:text-lg font-bold truncate">{therapist?.getTierName()}</p>
               </div>
             </CardContent>
           </Card>
@@ -272,13 +272,13 @@ const Dashboard = () => {
           {/* Main Content Area */}
           <div className="lg:col-span-2 space-y-8">
             {/* Today's Schedule Section */}
-            <section className="space-y-4">
+            <section className="space-y-3 md:space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold flex items-center gap-2">
-                  <Clock className="text-primary w-5 h-5" />
-                  הלו"ז שלי להיום
+                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                  <Clock className="text-primary w-4 h-4 md:w-5 md:h-5" />
+                  <span className="text-base md:text-xl">הלו"ז שלי להיום</span>
                 </h2>
-                <Button variant="ghost" size="sm" onClick={() => navigate('/calendar')} className="text-primary text-xs gap-1">
+                <Button variant="ghost" size="sm" onClick={() => navigate('/calendar')} className="text-primary text-[10px] md:text-xs gap-1 h-8 md:h-9 px-2 md:px-3">
                   ללוח המלא <ChevronLeft className="w-3 h-3" />
                 </Button>
               </div>
@@ -311,16 +311,16 @@ const Dashboard = () => {
             </section>
 
             {/* Search & Patient Grid */}
-            <section className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold flex items-center gap-2">
-                  <Users className="text-primary w-5 h-5" />
-                  רשימת מטופלים
+            <section className="space-y-3 md:space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                  <Users className="text-primary w-4 h-4 md:w-5 md:h-5" />
+                  <span className="text-base md:text-xl">רשימת מטופלים</span>
                 </h2>
-                <div className="relative w-64">
+                <div className="relative w-full sm:w-64">
                   <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <input 
-                    placeholder="חיפוש לפי שם..." 
+                  <input
+                    placeholder="חיפוש לפי שם..."
                     className="w-full pr-9 h-9 bg-white border border-slate-200 rounded-xl px-4 text-xs focus:ring-2 focus:ring-primary/20 outline-none"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -329,45 +329,45 @@ const Dashboard = () => {
               </div>
 
               {loading ? (
-                <div className="text-center py-20 text-slate-400">טוען נתונים...</div>
+                <div className="text-center py-12 md:py-20 text-slate-400 text-sm md:text-base">טוען נתונים...</div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
                   {filteredChildren.length > 0 ? (
                     filteredChildren.map((child) => (
-                      <Card 
-                        key={child.id} 
+                      <Card
+                        key={child.id}
                         className="border-none shadow-md hover:shadow-lg transition-shadow cursor-pointer group"
                       >
-                        <CardHeader className="pb-2" onClick={() => navigate(`/child/${child.id}`)}>
+                        <CardHeader className="pb-2 p-4 md:p-6" onClick={() => navigate(`/child/${child.id}`)}>
                           <div className="flex justify-between items-start">
-                            <div className="w-12 h-12 bg-slate-100 rounded-3xl flex items-center justify-center group-hover:bg-primary/10 transition-colors">
-                              <Users className="text-slate-400 group-hover:text-primary" />
+                            <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl flex items-center justify-center group-hover:bg-primary/10 transition-colors shrink-0">
+                              <Users className="text-slate-400 group-hover:text-primary w-5 h-5 md:w-6 md:h-6" />
                             </div>
-                            <span className="text-xs font-medium bg-slate-100 text-slate-500 px-2 py-1 rounded-full">
+                            <span className="text-[10px] md:text-xs font-medium bg-slate-100 text-slate-500 px-2 py-1 rounded-full">
                               {child.getAgeDisplay()}
                             </span>
                           </div>
-                          <CardTitle className="text-xl mt-4">{child.name}</CardTitle>
+                          <CardTitle className="text-lg md:text-xl mt-3 md:mt-4">{child.name}</CardTitle>
                         </CardHeader>
-                        <CardContent>
-                          <p className="text-sm text-slate-500 line-clamp-2 mb-4" onClick={() => navigate(`/child/${child.id}`)}>
+                        <CardContent className="p-4 md:p-6 pt-0">
+                          <p className="text-xs md:text-sm text-slate-500 line-clamp-2 mb-3 md:mb-4" onClick={() => navigate(`/child/${child.id}`)}>
                             {child.background || "אין רקע רפואי מעודכן"}
                           </p>
                           <div className="flex gap-2">
-                            <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
-                            <NewSessionDialog 
-                              childId={child.id} 
-                              childName={child.name} 
+                            <Button variant="outline" size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
+                            <NewSessionDialog
+                              childId={child.id}
+                              childName={child.name}
                               onSuccess={fetchChildren}
-                              trigger={<Button size="sm" className="flex-1 text-xs">מפגש חדש</Button>}
+                              trigger={<Button size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10">מפגש חדש</Button>}
                             />
                           </div>
                         </CardContent>
                       </Card>
                     ))
                   ) : (
-                    <div className="col-span-full text-center py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200">
-                      <p className="text-slate-400">לא נמצאו מטופלים. הוסף את המטופל הראשון שלך!</p>
+                    <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200">
+                      <p className="text-sm md:text-base text-slate-400 px-4">לא נמצאו מטופלים. הוסף את המטופל הראשון שלך!</p>
                     </div>
                   )}
                 </div>
