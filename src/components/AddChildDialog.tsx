@@ -76,6 +76,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
           try {
             const { data: sessionData } = await supabase.auth.getSession();
             if (sessionData.session) {
+              showSuccess("המטופל נוסף. הניתוח החכם מתבצע ברקע...");
               fetch(
                 "https://mdyoupycutjoxxcvyvnd.supabase.co/functions/v1/generate-smart-content",
                 {

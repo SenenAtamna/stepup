@@ -8,6 +8,8 @@ const corsHeaders = {
 
 const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
 
+// ==================== TYPES ====================
+
 interface ChildProfile {
   name: string;
   gender: string;
@@ -39,240 +41,419 @@ interface SessionData {
   created_at: string;
 }
 
-function getGenderGrammar(gender: string): { pronoun: string; suffix: string; verbPast: string; verbPresent: string; adj: string } {
-  if (gender === 'נקבה') {
-    return {
-      pronoun: 'היא',
-      suffix: 'ת',
-      verbPast: 'ה',
-      verbPresent: 'ת',
-      adj: 'מוכשרת',
-    };
-  }
-  return {
-    pronoun: 'הוא',
-    suffix: '',
-    verbPast: '',
-    verbPresent: '',
-    adj: 'מוכשר',
-  };
+interface GoalBankItem {
+  profession: string;
+  category: string;
+  base_goal: string;
+  indicators: string[];
+  strategies: string[];
+  age_min?: number;
+  age_max?: number;
 }
 
-function buildInitialIEPPrompt(child: ChildProfile, profession: string): string {
-  const g = getGenderGrammar(child.gender);
-  const professionMap: Record<string, string> = {
+// ==================== CONFIG ====================
+
+const TaskConfig: Record<string, { model: string; temperature: number; maxTokens: number }> = {
+  initial_iep: { model: 'gpt-4o', temperature: 0.5, maxTokens: 8000 },
+  progress_check: { model: 'gpt-4o-mini', temperature: 0.25, maxTokens: 5000 },
+  intervention_alert: { model: 'gpt-4o-mini', temperature: 0.3, maxTokens: 4000 },
+  briefing: { model: 'gpt-4o-mini', temperature: 0.4, maxTokens: 2000 },
+  chat: { model: 'gpt-4o-mini', temperature: 0.5, maxTokens: 3000 },
+};
+
+// ==================== HELPERS ====================
+
+function getGenderGrammar(gender: string): { pronoun: string; heShe: string; hisHer: string; himHer: string } {
+  if (gender === 'נקבה') {
+    return { pronoun: 'היא', heShe: 'היא', hisHer: 'שלה', himHer: 'אותה' };
+  }
+  return { pronoun: 'הוא', heShe: 'הוא', hisHer: 'שלו', himHer: 'אותו' };
+}
+
+function normalizeProfession(profession?: string): string {
+  if (!profession) return 'ריפוי בעיסוק';
+  const map: Record<string, string> = {
     'ריפוי בעיסוק': 'ריפוי בעיסוק',
     'קלינאית תקשורת': 'קלינאית תקשורת',
-    'קלינאי תקשורת': 'קלינאי תקשורת',
-    'מחנך': 'חינוך',
-    'מחנכת': 'חינוך',
+    'קלינאי תקשורת': 'קלינאית תקשורת',
+    'מחנך': 'מחנך',
+    'מחנכת': 'מחנך',
   };
-  const profHebrew = professionMap[profession] || profession || 'ריפוי בעיסוק';
-
-  return `אתה מומחה ב${profHebrew} המכין תוכנית לימודים אישית (תל"א) שנתית.
-
-הנחיות קריטיות:
-- התאם את כל הטקסט ל${child.gender === 'נקבה' ? 'ילדה' : 'ילד'} (${g.pronoun}). השתמש בצורות נקבה/זכר בהתאם.
-- התאם את המטרות למקצוע: ${profHebrew}.
-- המטרות חייבות להיות מדידות, ברות-השגה, ורלוונטיות לפרופיל.
-
-פרופיל המטופל (שם מוחלף ב-[PATIENT_NAME]):
-- מין: ${child.gender}
-- גיל: ${child.age}
-- אבחנה: ${child.diagnosis || 'לא צוין'}
-- רקע רפואי/התפתחותי: ${child.background || 'לא צוין'}
-
-תחומי תפקוד:
-1. חושי: ${child.sensory_status || 'לא צוין'} | הערות: ${child.sensory_notes || '-'}
-2. מוטוריקה גסה: ${child.motor_gross_status || 'לא צוין'} | הערות: ${child.motor_gross_notes || '-'}
-3. מוטוריקה עדינה: ${child.motor_fine_status || 'לא צוין'} | הערות: ${child.motor_fine_notes || '-'}
-4. חברתי: ${child.social_status || 'לא צוין'} | הערות: ${child.social_notes || '-'}
-5. קוגניטיבי: ${child.cognitive_status || 'לא צוין'} | הערות: ${child.cognitive_notes || '-'}
-6. תפקודי יומיום (ADL): ${child.adl_status || 'לא צוין'} | הערות: ${child.adl_notes || '-'}
-
-חוזקות: ${child.strengths || 'לא צוין'}
-התאמות סביבתיות: ${child.adaptations || 'לא צוין'}
-
-אנא החזר JSON בלבד ללא טקסט נוסף, בפורמט הבא:
-{
-  "title": "כותרת התל\"א",
-  "summary": "סיכום קצר של הפרופיל והגישה הטיפולית",
-  "goals": [
-    {
-      "id": "goal_1",
-      "description": "תיאור המטרה",
-      "category": "קטגוריה (sensory/motor_gross/motor_fine/social/cognitive/adl)",
-      "indicators": ["אינדיקטור מדיד 1", "אינדיקטור מדיד 2"],
-      "strategies": ["אסטרטגיה 1", "אסטרטגיה 2"],
-      "timeline": "צפי לחצי שנה/שנה"
-    }
-  ],
-  "recommendations": ["המלצה 1", "המלצה 2"]
-}`;
+  return map[profession] || profession;
 }
 
-function buildProgressCheckPrompt(
+function compressSession(session: SessionData): string {
+  const date = new Date(session.date).toLocaleDateString('he-IL');
+  const text = session.observations || '';
+  // Extract key metrics
+  const cooperation = text.match(/שיתוף פעולה[:\*]*\s*([^\n]+)/i)?.[1]?.trim() || '';
+  const focus = text.match(/מיקוד וריכוז[:\*]*\s*([^\n]+)/i)?.[1]?.trim() || '';
+  const progress = text.match(/התקדמות במפגש[:\*]*\s*([^\n]+)/i)?.[1]?.trim() || '';
+  const notesMatch = text.match(/הערות נוספות[:\*]*\n?([\s\S]*)/i);
+  const notes = notesMatch ? notesMatch[1].trim().slice(0, 200) : '';
+
+  let summary = `מפגש ${date}:`;
+  if (cooperation) summary += ` שיתוף פעולה ${cooperation}.`;
+  if (focus) summary += ` ריכוז ${focus}.`;
+  if (progress) summary += ` התקדמות ${progress}.`;
+  if (notes) summary += ` הערות: ${notes}`;
+  return summary || `מפגש ${date}: ${text.slice(0, 300)}`;
+}
+
+function validateJsonResponse(text: string, expectedType: string): any | null {
+  try {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    // Type-specific validation
+    if (expectedType === 'initial_iep') {
+      if (!Array.isArray(parsed.goals) || parsed.goals.length === 0) return null;
+      for (const g of parsed.goals) {
+        if (!g.description || !g.category) return null;
+      }
+    }
+    if (expectedType === 'progress_check') {
+      if (!Array.isArray(parsed.goal_analysis)) return null;
+    }
+    if (expectedType === 'intervention_alert') {
+      if (!parsed.alert || !parsed.alert.message) return null;
+    }
+
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function buildFallbackResponse(type: string, childName: string): any {
+  if (type === 'initial_iep') {
+    return {
+      title: `תל"א ראשונית - ${childName}`,
+      summary: "לא ניתן היה ליצור תל\"א אוטומטית מלאה. אנא צור מטרות ידנית או נסה שוב.",
+      goals: [],
+      recommendations: ["נסה לנתח מחדש מאוחר יותר", "השלם את פרופיל המטופל לפני הניתוח"],
+    };
+  }
+  if (type === 'progress_check') {
+    return {
+      title: `ניתוח התקדמות - ${childName}`,
+      overall_status: 'moderate',
+      goal_analysis: [],
+      trends: [],
+      alerts: [],
+      recommendations: ["נסה לנתח מחדש מאוחר יותר"],
+    };
+  }
+  if (type === 'intervention_alert') {
+    return {
+      title: `התערבות - ${childName}`,
+      possible_causes: ["לא ניתן היה לנתח את הסיבות"],
+      strategy_changes: [],
+      environmental_adaptations: ["שקול התייעצות עם צוות מקצועי"],
+      new_approaches: [],
+      alert: { type: 'stagnation', severity: 'warning', message: 'לא ניתן היה ליצור ניתוח מפורט. אנא בדוק את הנתונים ונסה שוב.' },
+    };
+  }
+  return { title: 'תשובה', summary: 'לא ניתן היה לעבד את הבקשה.' };
+}
+
+// ==================== PROMPT BUILDERS ====================
+
+function buildSystemPrompt(): string {
+  return `You are an expert pediatric therapy assistant writing professional Hebrew reports.
+
+RULES:
+1. ALWAYS match all text to the child's gender (male/female) grammatically.
+2. Use professional yet clear language suitable for therapists.
+3. Return ONLY valid JSON. No markdown, no explanations outside JSON.
+4. All Hebrew text must be natural and grammatically correct.
+5. Never include real names or IDs - use [PATIENT_NAME] placeholder.`;
+}
+
+function buildIEPPrompt(
   child: ChildProfile,
   profession: string,
-  sessions: SessionData[]
+  goalBank: GoalBankItem[],
+  previousReport?: any
 ): string {
   const g = getGenderGrammar(child.gender);
-  const profHebrew = profession || 'ריפוי בעיסוק';
-  const goalsText = (child.yearly_goals || [])
-    .map((g: any, i: number) => `${i + 1}. ${g.description || g} (סטטוס: ${g.status || 'בתהליך'})`)
-    .join('\n') || 'לא הוגדרו מטרות';
+  const prof = normalizeProfession(profession);
 
-  const sessionsText = sessions
-    .map((s: SessionData, i: number) => {
-      const date = new Date(s.date).toLocaleDateString('he-IL');
-      return `מפגש ${i + 1} (${date}):\n${s.observations}`;
-    })
-    .join('\n\n---\n\n');
+  // Build goal bank suggestions
+  const relevantGoals = goalBank
+    .filter(gb => gb.profession === prof)
+    .filter(gb => !gb.age_min || !gb.age_max || (child.age >= (gb.age_min || 0) && child.age <= (gb.age_max || 99)))
+    .slice(0, 6);
 
-  return `אתה מומחה ב${profHebrew} המבצע ניתוח התקדמות מול תל"א.
+  const goalBankText = relevantGoals.length > 0
+    ? `\n\nGOAL BANK SUGGESTIONS (use/adapt these):\n${relevantGoals.map((gb, i) => `${i + 1}. [${gb.category}] ${gb.base_goal}\n   Indicators: ${gb.indicators?.join(', ')}\n   Strategies: ${gb.strategies?.join(', ')}`).join('\n')}`
+    : '';
 
-הנחיות קריטיות:
-- התאם את כל הטקסט ל${child.gender === 'נקבה' ? 'ילדה' : 'ילד'} (${g.pronoun}).
-- נתח את ההתקדמות לאורך המפגשים והשווה למטרות שהוגדרו.
+  const previousContext = previousReport?.content
+    ? `\n\nPREVIOUS REPORT (${previousReport.created_at}):\n${JSON.stringify(previousReport.content, null, 2).slice(0, 1500)}`
+    : '';
 
-פרטי המטופל:
-- שם: [PATIENT_NAME]
-- מין: ${child.gender}
-- גיל: ${child.age}
+  return `You are a ${prof} expert creating an annual Individualized Education Program (IEP) in Hebrew.
 
-מטרות תל"א:
-${goalsText}
+CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}/${g.hisHer}).
 
-מפגשים אחרונים:
-${sessionsText}
-
-אנא החזר JSON בלבד ללא טקסט נוסף, בפורמט הבא:
+EXAMPLE OF EXCELLENT IEP GOAL:
 {
-  "title": "ניתוח התקדמות - [PATIENT_NAME]",
-  "overall_status": "good | moderate | concerning",
-  "goal_analysis": [
-    {
-      "goal_id": "מזהה המטרה או ריק",
-      "goal_description": "תיאור המטרה",
-      "status": "progressing | stagnant | achieved | not_addressed",
-      "evidence": "ראיות מהמפגשים",
-      "recommendation": "המלצה"
-    }
+  "description": "הילדה תוכל לאחוז עיפרון בצבת תלת-אצבע באופן עצמאי לצורך צביעה וכתיבה",
+  "category": "motor_fine",
+  "indicators": [
+    "מחזיקה עיפרון בצבת של 3 אצבעות במשך 5 דקות רצופות",
+    "צובעת בתוך קווי הגבול ב-80% מהנסיונות",
+    "כותבת את שמה ב-3 אותיות ללא עזרה"
   ],
-  "trends": ["מגמה 1", "מגמה 2"],
-  "alerts": [
-    {
-      "type": "progress | stagnation | achievement | suggestion",
-      "severity": "info | warning | critical",
-      "message": "תוכן ההתראה"
-    }
+  "strategies": [
+    "תרגול יומיומי עם עיפרונות קצרים ורחבים",
+    "פעילויות חיזוק שרירי כף היד (פלסטלינה, לישה)",
+    "שימוש במכחולים וכלי צבע לפני מעבר לעיפרון"
   ],
-  "recommendations": ["המלצה 1", "המלצה 2"]
+  "timeline": "6 חודשים - שלב ראשון: אחיזה נכונה; שלב שני: דיוק בצביעה; שלב שלישי: כתיבה"
+}
+
+PATIENT PROFILE (name anonymized to [PATIENT_NAME]):
+- Gender: ${child.gender} | Age: ${child.age}
+- Diagnosis: ${child.diagnosis || 'Not specified'}
+- Background: ${child.background || 'Not specified'}
+
+FUNCTIONAL DOMAINS:
+1. Sensory: ${child.sensory_status || 'N/A'} | Notes: ${child.sensory_notes || '-'}
+2. Gross Motor: ${child.motor_gross_status || 'N/A'} | Notes: ${child.motor_gross_notes || '-'}
+3. Fine Motor: ${child.motor_fine_status || 'N/A'} | Notes: ${child.motor_fine_notes || '-'}
+4. Social: ${child.social_status || 'N/A'} | Notes: ${child.social_notes || '-'}
+5. Cognitive: ${child.cognitive_status || 'N/A'} | Notes: ${child.cognitive_notes || '-'}
+6. ADL: ${child.adl_status || 'N/A'} | Notes: ${child.adl_notes || '-'}
+
+Strengths: ${child.strengths || 'Not specified'}
+Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${previousContext}
+
+INSTRUCTIONS:
+- Create 3-5 measurable annual goals relevant to ${prof}.
+- Each goal must have: id, description, category, indicators (2-3 measurable), strategies (2-3), timeline.
+- Use the goal bank suggestions as inspiration but tailor to this specific child.
+- All text must match ${child.gender} grammar.
+
+Return ONLY valid JSON in this exact shape:
+{
+  "title": "string",
+  "summary": "string (professional overview)",
+  "goals": [ { "id": "string", "description": "string", "category": "string", "indicators": ["string"], "strategies": ["string"], "timeline": "string" } ],
+  "recommendations": ["string"]
 }`;
 }
 
-function buildInterventionAlertPrompt(
+function buildProgressPrompt(
+  child: ChildProfile,
+  profession: string,
+  sessions: SessionData[],
+  previousReport?: any
+): string {
+  const g = getGenderGrammar(child.gender);
+  const prof = normalizeProfession(profession);
+
+  const compressedSessions = sessions.map(compressSession).join('\n---\n');
+  const goalsText = (child.yearly_goals || [])
+    .map((goal: any, i: number) => `${i + 1}. ${goal.description || goal} [status: ${goal.status || 'in_progress'}] [category: ${goal.category || 'general'}]`)
+    .join('\n') || 'No goals defined yet.';
+
+  const previousContext = previousReport?.content
+    ? `\n\nPREVIOUS PROGRESS REPORT (${previousReport.created_at}):\nOverall status was: ${previousReport.content?.overall_status || 'unknown'}\nPrevious recommendations: ${(previousReport.content?.recommendations || []).join('; ')}`
+    : '';
+
+  return `You are a ${prof} expert analyzing patient progress against IEP goals in Hebrew.
+
+CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}).
+
+EXAMPLE OF PROGRESS ANALYSIS OUTPUT:
+{
+  "goal_analysis": [
+    {
+      "goal_id": "goal_1",
+      "goal_description": "אחיזת עיפרון נכונה",
+      "status": "progressing",
+      "evidence": "ב-3 המפגשים האחרונים הילדה החזיקה עיפרון בצבת תלת-אצבע למשך 10 דקות. ירידה בתיווך הפיזי.",
+      "recommendation": "להמשיך בתרגול יומיומי. להוסיף אתגר של כתיבה על קו"
+    }
+  ],
+  "trends": ["שיפור במוטוריקה עדינה", "עדיין זקוק לתיווך בריכוז"],
+  "alerts": [
+    { "type": "progress", "severity": "info", "message": "הילדה רשמה שיפור משמעותי באחיזת עיפרון" }
+  ]
+}
+
+PATIENT: [PATIENT_NAME] | ${child.gender} | Age ${child.age}
+
+CURRENT GOALS:
+${goalsText}
+
+RECENT SESSIONS (compressed):
+${compressedSessions}${previousContext}
+
+INSTRUCTIONS:
+- For each goal: determine status (progressing / stagnant / achieved / not_addressed) with evidence from sessions.
+- Identify 2-3 trends across sessions.
+- Generate alerts ONLY for concerning patterns or achievements worth noting.
+- Compare to previous report: did recommendations work? What changed?
+- ALL text must match ${child.gender} grammar.
+
+Return ONLY valid JSON:
+{
+  "title": "string",
+  "overall_status": "good | moderate | concerning",
+  "goal_analysis": [{ "goal_id": "string", "goal_description": "string", "status": "progressing|stagnant|achieved|not_addressed", "evidence": "string", "recommendation": "string" }],
+  "trends": ["string"],
+  "alerts": [{ "type": "progress|stagnation|achievement|suggestion", "severity": "info|warning|critical", "message": "string" }],
+  "recommendations": ["string"]
+}`;
+}
+
+function buildInterventionPrompt(
   child: ChildProfile,
   profession: string,
   goalDescription: string,
-  relevantSessions: SessionData[]
+  sessions: SessionData[]
 ): string {
   const g = getGenderGrammar(child.gender);
-  const profHebrew = profession || 'ריפוי בעיסוק';
-  const sessionsText = relevantSessions
-    .map((s: SessionData, i: number) => {
-      const date = new Date(s.date).toLocaleDateString('he-IL');
-      return `מפגש ${i + 1} (${date}):\n${s.observations}`;
-    })
-    .join('\n\n---\n\n');
+  const prof = normalizeProfession(profession);
+  const compressedSessions = sessions.map(compressSession).join('\n---\n');
 
-  return `אתה מומחה ב${profHebrew} המבצע ניתוח התערבות כשאין התקדמות במטרה.
+  return `You are a ${prof} expert conducting an intervention analysis in Hebrew.
 
-הנחיות קריטיות:
-- התאם את כל הטקסט ל${child.gender === 'נקבה' ? 'ילדה' : 'ילד'} (${g.pronoun}).
-- נתח מדוע המטרה לא מתקדמת והצע שינויים אסטרטגיים.
+CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}).
 
-פרטי המטופל:
-- שם: [PATIENT_NAME]
-- מין: ${child.gender}
-- גיל: ${child.age}
-- אבחנה: ${child.diagnosis || 'לא צוין'}
-
-המטרה שלא מתקדמת: ${goalDescription}
-
-מפגשים רלוונטיים:
-${sessionsText}
-
-אנא החזר JSON בלבד ללא טקסט נוסף, בפורמט הבא:
+EXAMPLE OUTPUT:
 {
-  "title": "התערבות - ${goalDescription}",
-  "possible_causes": ["סיבה 1", "סיבה 2"],
+  "possible_causes": [
+    "המשימה עשויה להיות מורכבת מדי לשלב הנוכחי",
+    "יתכן שהסביבה מסיחה מדי - רעש/תאורה"
+  ],
   "strategy_changes": [
     {
-      "current": "האסטרטגיה הנוכחית",
-      "suggested": "האסטרטגיה המוצעת",
-      "rationale": "הנמקה"
+      "current": "עבודה עם עיפרון רגיל על דף לבן",
+      "suggested": "עבודה עם עיפרון רחב על נייר משובץ צבעוני",
+      "rationale": "הגדלת המרחב הויזואלי והקטנת הצורך בדיוק עדין"
     }
   ],
-  "environmental_adaptations": ["התאמה 1", "התאמה 2"],
-  "new_approaches": ["גישה חדשה 1", "גישה חדשה 2"],
-  "alert": {
-    "type": "stagnation",
-    "severity": "warning | critical",
-    "message": "הודעת התראה למטפל"
-  }
+  "environmental_adaptations": ["הפחתת רעשי רקע", "שימוש במנורת שולחן מרוכזת"],
+  "new_approaches": ["שילוב משחקי מוטוריקה עדינה לפני משימת כתיבה"],
+  "alert": { "type": "stagnation", "severity": "warning", "message": "4 מפגשים ללא שיפור במוטוריקה העדינה - מומלץ לשנות אסטרטגיה" }
+}
+
+PATIENT: [PATIENT_NAME] | ${child.gender} | Age ${child.age} | Diagnosis: ${child.diagnosis || 'N/A'}
+
+STUCK GOAL: ${goalDescription}
+
+STRENGTHS: ${child.strengths || 'N/A'}
+ADAPTATIONS: ${child.adaptations || 'N/A'}
+
+RELEVANT SESSIONS:
+${compressedSessions}
+
+INSTRUCTIONS:
+- Analyze why this specific goal is not progressing.
+- Suggest concrete strategy changes with rationale.
+- Suggest environmental adaptations.
+- ALL text must match ${child.gender} grammar.
+
+Return ONLY valid JSON:
+{
+  "title": "string",
+  "possible_causes": ["string"],
+  "strategy_changes": [{ "current": "string", "suggested": "string", "rationale": "string" }],
+  "environmental_adaptations": ["string"],
+  "new_approaches": ["string"],
+  "alert": { "type": "string", "severity": "string", "message": "string" }
 }`;
 }
 
-async function callOpenAI(systemPrompt: string, userPrompt: string): Promise<any> {
+// ==================== OPENAI CALLER ====================
+
+async function callOpenAIWithRetry(
+  systemPrompt: string,
+  userPrompt: string,
+  config: { model: string; temperature: number; maxTokens: number },
+  expectedType: string
+): Promise<any> {
   if (!OPENAI_API_KEY) {
     throw new Error('OPENAI_API_KEY not configured');
   }
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${OPENAI_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.4,
-      max_tokens: 4000,
-      response_format: { type: 'json_object' },
-    }),
-  });
+  let lastError: string = '';
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`OpenAI API error: ${response.status} - ${errorText}`);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      console.log(`[generate-smart-content] OpenAI attempt ${attempt} with ${config.model}`);
+
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${OPENAI_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: config.model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: config.temperature,
+          max_tokens: config.maxTokens,
+          response_format: { type: 'json_object' },
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        lastError = `HTTP ${response.status}: ${errorText}`;
+        console.warn(`[generate-smart-content] Attempt ${attempt} failed: ${lastError}`);
+        if (attempt === 1) continue;
+        break;
+      }
+
+      const data = await response.json();
+      const content = data.choices?.[0]?.message?.content;
+
+      if (!content) {
+        lastError = 'No content in response';
+        console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}`);
+        if (attempt === 1) continue;
+        break;
+      }
+
+      const parsed = validateJsonResponse(content, expectedType);
+      if (parsed) {
+        console.log(`[generate-smart-content] Successfully parsed JSON on attempt ${attempt}`);
+        return parsed;
+      }
+
+      lastError = 'JSON validation failed';
+      console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}. Raw: ${content.slice(0, 500)}`);
+      if (attempt === 1) continue;
+
+    } catch (err: any) {
+      lastError = err.message;
+      console.warn(`[generate-smart-content] Attempt ${attempt} exception: ${lastError}`);
+      if (attempt === 1) continue;
+    }
   }
 
-  const data = await response.json();
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) {
-    throw new Error('No content in OpenAI response');
-  }
-
-  return JSON.parse(content);
+  throw new Error(`OpenAI failed after retries: ${lastError}`);
 }
+
+// ==================== MAIN HANDLER ====================
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders })
+    return new Response(null, { headers: corsHeaders });
   }
 
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401,
-        headers: corsHeaders,
-      });
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
     }
 
     const supabaseClient = createClient(
@@ -283,18 +464,15 @@ serve(async (req) => {
 
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) {
-      return new Response(JSON.stringify({ error: 'User not found' }), {
-        status: 401,
-        headers: corsHeaders,
-      });
+      return new Response(JSON.stringify({ error: 'User not found' }), { status: 401, headers: corsHeaders });
     }
 
     const body = await req.json();
     const { type, childId, profession } = body;
 
-    console.log(`[generate-smart-content] type=${type} childId=${childId} user=${user.id}`);
+    console.log(`[generate-smart-content] Request: type=${type}, childId=${childId}, user=${user.id}`);
 
-    // Fetch child data
+    // Fetch child
     const { data: childData, error: childError } = await supabaseClient
       .from('children')
       .select('*')
@@ -302,14 +480,10 @@ serve(async (req) => {
       .single();
 
     if (childError || !childData) {
-      console.error(`[generate-smart-content] Child not found: ${childError?.message}`);
-      return new Response(JSON.stringify({ error: 'Child not found' }), {
-        status: 404,
-        headers: corsHeaders,
-      });
+      return new Response(JSON.stringify({ error: 'Child not found' }), { status: 404, headers: corsHeaders });
     }
 
-    // Fetch therapist profession if not provided
+    // Fetch therapist profession
     let therapistProfession = profession;
     if (!therapistProfession) {
       const { data: profileData } = await supabaseClient
@@ -321,195 +495,203 @@ serve(async (req) => {
     }
 
     const childProfile: ChildProfile = childData;
-    const systemPrompt = `אתה עוזר מקצועי מומחה בטיפול בילדים. אתה כותב בעברית שוטפת ומקצועית. תמיד תתאים את הטקסט למין הילד/ה (זכר/נקבה) ולמקצוע המטפל/ת. החזר תמיד JSON תקין בלבד.`;
-
-    let result: any;
-    let reportType: string;
-    let reportTitle: string;
+    const config = TaskConfig[type] || TaskConfig.chat;
+    const systemPrompt = buildSystemPrompt();
+    let result: any = null;
+    let reportType: string = type === 'briefing' || type === 'chat' ? 'summary' : type;
+    let reportTitle: string = '';
     let insightsToInsert: any[] = [];
+    let usedFallback = false;
 
-    if (type === 'initial_iep') {
-      const userPrompt = buildInitialIEPPrompt(childProfile, therapistProfession);
-      result = await callOpenAI(systemPrompt, userPrompt);
-      reportType = 'iep';
-      reportTitle = result.title || `תל"א ראשונית - [PATIENT_NAME]`;
-
-      // If OpenAI returned goals, save them to child record
-      if (result.goals && Array.isArray(result.goals) && result.goals.length > 0) {
-        const newGoals = result.goals.map((g: any, idx: number) => ({
-          id: g.id || `goal_${idx + 1}`,
-          description: g.description,
-          status: 'not_started' as const,
-          category: g.category || 'כללי',
-        }));
-
-        const { error: updateError } = await supabaseClient
-          .from('children')
-          .update({ yearly_goals: newGoals })
-          .eq('id', childId);
-
-        if (updateError) {
-          console.error(`[generate-smart-content] Failed to update goals: ${updateError.message}`);
-        }
-      }
-    } else if (type === 'progress_check') {
-      // Fetch recent sessions (last 8)
-      const { data: sessionsData } = await supabaseClient
-        .from('sessions')
-        .select('*')
+    // Fetch previous report of same type for context
+    let previousReport: any = null;
+    if (type === 'initial_iep' || type === 'progress_check') {
+      const { data: prevData } = await supabaseClient
+        .from('ai_reports')
+        .select('content, created_at')
         .eq('child_id', childId)
-        .order('date', { ascending: false })
-        .limit(8);
+        .eq('type', reportType)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .single();
+      previousReport = prevData || undefined;
+    }
 
-      const userPrompt = buildProgressCheckPrompt(
-        childProfile,
-        therapistProfession,
-        sessionsData || []
-      );
-      result = await callOpenAI(systemPrompt, userPrompt);
-      reportType = 'progress';
-      reportTitle = result.title || `ניתוח התקדמות - [PATIENT_NAME]`;
+    // Fetch goal bank if relevant
+    let goalBank: GoalBankItem[] = [];
+    if (type === 'initial_iep') {
+      const { data: gbData } = await supabaseClient
+        .from('goal_bank')
+        .select('*')
+        .eq('profession', normalizeProfession(therapistProfession));
+      goalBank = gbData || [];
+    }
 
-      // Convert alerts to insights
-      if (result.alerts && Array.isArray(result.alerts)) {
-        insightsToInsert = result.alerts.map((alert: any) => ({
-          child_id: childId,
-          insight_type: alert.type || 'suggestion',
-          message: alert.message,
-          severity: alert.severity || 'info',
-          is_read: false,
-        }));
-      }
+    try {
+      if (type === 'initial_iep') {
+        const userPrompt = buildIEPPrompt(childProfile, therapistProfession, goalBank, previousReport || undefined);
+        result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'initial_iep');
+        reportTitle = result.title || `תל"א ראשונית - [PATIENT_NAME]`;
 
-      // Check for stagnation across 4+ sessions
-      const { count: sessionCount } = await supabaseClient
-        .from('sessions')
-        .select('*', { count: 'exact', head: true })
-        .eq('child_id', childId);
+        // Save goals to child record
+        if (result.goals && Array.isArray(result.goals) && result.goals.length > 0) {
+          const newGoals = result.goals.map((g: any, idx: number) => ({
+            id: g.id || `goal_${idx + 1}`,
+            description: g.description,
+            status: 'not_started' as const,
+            category: g.category || 'כללי',
+          }));
+          await supabaseClient.from('children').update({ yearly_goals: newGoals }).eq('id', childId);
+        }
 
-      if ((sessionCount || 0) >= 4 && result.overall_status === 'concerning') {
-        insightsToInsert.push({
-          child_id: childId,
-          insight_type: 'stagnation',
-          message: `נראה שאין התקדמות משמעותית לאחר ${sessionCount} מפגשים. מומלץ לשקול שינוי באסטרטגיה הטיפולית.`,
-          severity: 'critical',
-          is_read: false,
-        });
-      }
-    } else if (type === 'intervention_alert') {
-      const { goalDescription, relevantSessionIds } = body;
-
-      let relevantSessions: SessionData[] = [];
-      if (relevantSessionIds && Array.isArray(relevantSessionIds)) {
-        const { data: rsData } = await supabaseClient
-          .from('sessions')
-          .select('*')
-          .in('id', relevantSessionIds);
-        relevantSessions = rsData || [];
-      } else {
-        const { data: rsData } = await supabaseClient
+      } else if (type === 'progress_check') {
+        const { data: sessionsData } = await supabaseClient
           .from('sessions')
           .select('*')
           .eq('child_id', childId)
           .order('date', { ascending: false })
-          .limit(4);
-        relevantSessions = rsData || [];
-      }
+          .limit(8);
 
-      const userPrompt = buildInterventionAlertPrompt(
-        childProfile,
-        therapistProfession,
-        goalDescription || 'מטרה שלא מתקדמת',
-        relevantSessions
-      );
-      result = await callOpenAI(systemPrompt, userPrompt);
-      reportType = 'alert';
-      reportTitle = result.title || `התערבות - [PATIENT_NAME]`;
+        const userPrompt = buildProgressPrompt(childProfile, therapistProfession, sessionsData || [], previousReport || undefined);
+        result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'progress_check');
+        reportTitle = result.title || `ניתוח התקדמות - [PATIENT_NAME]`;
 
-      if (result.alert) {
-        insightsToInsert = [{
-          child_id: childId,
-          insight_type: result.alert.type || 'stagnation',
-          message: result.alert.message,
-          severity: result.alert.severity || 'warning',
-          is_read: false,
-        }];
-      }
-    } else if (type === 'briefing') {
-      // Keep existing briefing logic but improved
-      const hour = new Date().getHours();
-      let greeting = "בוקר טוב";
-      if (hour >= 12 && hour < 17) greeting = "צהריים טובים";
-      else if (hour >= 17 && hour < 21) greeting = "ערב טוב";
-      else if (hour >= 21 || hour < 5) greeting = "לילה טוב";
+        // Convert alerts to insights
+        if (result.alerts && Array.isArray(result.alerts)) {
+          insightsToInsert = result.alerts.map((alert: any) => ({
+            child_id: childId,
+            insight_type: alert.type || 'suggestion',
+            message: alert.message,
+            severity: alert.severity || 'info',
+            is_read: false,
+          }));
+        }
 
-      const daysMap = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
-      const todayName = daysMap[new Date().getDay()];
+        // Auto stagnation alert for 4+ sessions with concerning status
+        const { count: sessionCount } = await supabaseClient
+          .from('sessions')
+          .select('*', { count: 'exact', head: true })
+          .eq('child_id', childId);
 
-      const { data: children } = await supabaseClient
-        .from('children')
-        .select('id, name, schedule')
-        .eq('therapist_id', user.id);
+        if ((sessionCount || 0) >= 4 && result.overall_status === 'concerning') {
+          insightsToInsert.push({
+            child_id: childId,
+            insight_type: 'stagnation',
+            message: `לאחר ${sessionCount} מפגשים נראה שאין התקדמות משמעותית. מומלץ לשקול שינוי באסטרטגיה הטיפולית.`,
+            severity: 'critical',
+            is_read: false,
+          });
+        }
 
-      const todayPatients = children?.filter((c: any) =>
-        c.schedule?.some((s: any) => s.day === todayName)
-      ) || [];
+      } else if (type === 'intervention_alert') {
+        const { goalDescription, relevantSessionIds } = body;
+        let relevantSessions: SessionData[] = [];
 
-      const twoWeeksAgo = new Date();
-      twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+        if (relevantSessionIds && Array.isArray(relevantSessionIds)) {
+          const { data: rsData } = await supabaseClient
+            .from('sessions')
+            .select('*')
+            .in('id', relevantSessionIds);
+          relevantSessions = rsData || [];
+        } else {
+          const { data: rsData } = await supabaseClient
+            .from('sessions')
+            .select('*')
+            .eq('child_id', childId)
+            .order('date', { ascending: false })
+            .limit(4);
+          relevantSessions = rsData || [];
+        }
 
-      const { data: recentSessions } = await supabaseClient
-        .from('sessions')
-        .select('child_id, date')
-        .in('child_id', children?.map((c: any) => c.id) || [])
-        .gte('date', twoWeeksAgo.toISOString());
+        const userPrompt = buildInterventionPrompt(childProfile, therapistProfession, goalDescription || 'מטרה שלא מתקדמת', relevantSessions);
+        result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'intervention_alert');
+        reportTitle = result.title || `התערבות - [PATIENT_NAME]`;
 
-      const seenChildIds = new Set(recentSessions?.map((s: any) => s.child_id));
-      const missingPatients = children?.filter((c: any) => !seenChildIds.has(c.id)).slice(0, 1);
+        if (result.alert) {
+          insightsToInsert = [{
+            child_id: childId,
+            insight_type: result.alert.type || 'stagnation',
+            message: result.alert.message,
+            severity: result.alert.severity || 'warning',
+            is_read: false,
+          }];
+        }
 
-      let insight = "";
-      if (todayPatients.length > 0) {
-        insight = `היום מחכים לך ${todayPatients.length} מטופלים. `;
+      } else if (type === 'briefing') {
+        const hour = new Date().getHours();
+        let greeting = "בוקר טוב";
+        if (hour >= 12 && hour < 17) greeting = "צהריים טובים";
+        else if (hour >= 17 && hour < 21) greeting = "ערב טוב";
+        else if (hour >= 21 || hour < 5) greeting = "לילה טוב";
+
+        const daysMap = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+        const todayName = daysMap[new Date().getDay()];
+
+        const { data: children } = await supabaseClient
+          .from('children')
+          .select('id, name, schedule')
+          .eq('therapist_id', user.id);
+
+        const todayPatients = children?.filter((c: any) =>
+          c.schedule?.some((s: any) => s.day === todayName)
+        ) || [];
+
+        const twoWeeksAgo = new Date();
+        twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+
+        const { data: recentSessions } = await supabaseClient
+          .from('sessions')
+          .select('child_id, date')
+          .in('child_id', children?.map((c: any) => c.id) || [])
+          .gte('date', twoWeeksAgo.toISOString());
+
+        const seenChildIds = new Set(recentSessions?.map((s: any) => s.child_id));
+        const missingPatients = children?.filter((c: any) => !seenChildIds.has(c.id)).slice(0, 1);
+
+        let insight = "";
+        if (todayPatients.length > 0) {
+          insight = `היום מחכים לך ${todayPatients.length} מטופלים. `;
+        } else {
+          insight = "אין לך מטופלים קבועים שרשומים להיום. ";
+        }
+
+        if (missingPatients && missingPatients.length > 0) {
+          insight += `שים לב ש${missingPatients[0].name} לא הגיע בשבועיים האחרונים.`;
+        } else {
+          insight += "כל המטופלים הגיעו באופן סדיר.";
+        }
+
+        result = { greeting: `${greeting}, ${body.clinicalData?.therapistName || ''}!`, insight };
+        reportTitle = 'סיכום יומי';
+
+      } else if (type === 'chat') {
+        const { question } = body;
+        const userPrompt = `You are a ${normalizeProfession(therapistProfession)} expert. The patient is a ${childProfile.gender === 'נקבה' ? 'girl' : 'boy'} aged ${childProfile.age}.
+
+Therapist question: ${question || 'No question'}
+
+Patient: Diagnosis ${childProfile.diagnosis || 'N/A'}, Strengths: ${childProfile.strengths || 'N/A'}.
+
+Answer in professional, concise Hebrew. Be specific and actionable.`;
+
+        result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'chat');
+        reportTitle = "תשובת צ\u0027אט";
+
       } else {
-        insight = "אין לך מטופלים קבועים שרשומים להיום. ";
+        return new Response(JSON.stringify({ error: 'Unknown type' }), { status: 400, headers: corsHeaders });
       }
 
-      if (missingPatients && missingPatients.length > 0) {
-        insight += `שים לב ש${missingPatients[0].name} לא הגיע בשבועיים האחרונים, אולי כדאי ליצור קשר עם ההורים.`;
-      } else {
-        insight += "כל המטופלים שלך הגיעו באופן סדיר לאחרונה. כל הכבוד!";
-      }
-
-      result = {
-        greeting: `${greeting}, ${body.clinicalData?.therapistName || ''}!`,
-        insight: insight,
-      };
-      reportType = 'summary';
-      reportTitle = 'סיכום יומי';
-    } else if (type === 'chat') {
-      // Simple chat response
-      const { question } = body;
-      const userPrompt = `אתה עוזר מקצועי ל${therapistProfession}. המטופל הוא ${childProfile.gender === 'נקבה' ? 'ילדה' : 'ילד'} בגיל ${childProfile.age}.
-
-שאלת המטפל: ${question || 'אין שאלה'}
-
-פרטי המטופל: אבחנה ${childProfile.diagnosis || 'לא צוין'}, חוזקות: ${childProfile.strengths || 'לא צוין'}.
-
-אנא ענה בעברית, באופן מקצועי ותמציתי.`;
-
-      result = await callOpenAI(systemPrompt, userPrompt);
-      reportType = 'summary';
-      reportTitle = "תשובת צ\u0027אט";
-    } else {
-      return new Response(JSON.stringify({ error: 'Unknown type' }), {
-        status: 400,
-        headers: corsHeaders,
-      });
+    } catch (aiError: any) {
+      console.error(`[generate-smart-content] AI call failed: ${aiError.message}`);
+      // Use fallback
+      result = buildFallbackResponse(type, childData.name);
+      reportTitle = result.title || 'דוח חלופי';
+      usedFallback = true;
     }
 
-    // Save report to DB (skip for chat and briefing if no meaningful content)
+    // Save report to DB
     if (type !== 'chat') {
-      const { data: reportData, error: reportError } = await supabaseClient
+      const { error: reportError } = await supabaseClient
         .from('ai_reports')
         .insert([{
           child_id: childId,
@@ -517,16 +699,12 @@ serve(async (req) => {
           type: reportType,
           title: reportTitle.replace('[PATIENT_NAME]', childData.name),
           content: result,
-          ai_model: 'gpt-4o-mini',
+          ai_model: config.model + (usedFallback ? ' (fallback)' : ''),
           is_read: false,
-        }])
-        .select()
-        .single();
+        }]);
 
       if (reportError) {
         console.error(`[generate-smart-content] Failed to save report: ${reportError.message}`);
-      } else {
-        console.log(`[generate-smart-content] Report saved: ${reportData.id}`);
       }
     }
 
@@ -538,8 +716,6 @@ serve(async (req) => {
 
       if (insightsError) {
         console.error(`[generate-smart-content] Failed to save insights: ${insightsError.message}`);
-      } else {
-        console.log(`[generate-smart-content] Saved ${insightsToInsert.length} insights`);
       }
     }
 
@@ -548,14 +724,16 @@ serve(async (req) => {
         success: true,
         data: result,
         childName: childData.name,
+        usedFallback,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
+
   } catch (error: any) {
-    console.error(`[generate-smart-content] Error: ${error.message}`);
+    console.error(`[generate-smart-content] Fatal error: ${error.message}`);
     return new Response(
       JSON.stringify({ error: error.message }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
     );
   }
-})
+});

@@ -240,7 +240,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
               <CardTitle className="text-xs md:text-sm font-bold text-slate-900 truncate">
                 {report.title}
               </CardTitle>
-              <div className="flex items-center gap-2 mt-0.5">
+              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 <Badge variant="outline" className="text-[9px] md:text-[10px] h-5">
                   {config.label}
                 </Badge>
@@ -250,8 +250,13 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
                 </span>
                 <span className="text-[10px] text-slate-400 flex items-center gap-1">
                   <Bot className="w-3 h-3" />
-                  {report.ai_model}
+                  {report.ai_model?.replace(" (fallback)", "")}
                 </span>
+                {report.ai_model?.includes("fallback") && (
+                  <Badge className="text-[9px] bg-amber-50 text-amber-600 border-amber-200 h-5">
+                    חלקי
+                  </Badge>
+                )}
               </div>
             </div>
           </div>

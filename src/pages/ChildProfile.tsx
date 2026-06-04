@@ -105,6 +105,7 @@ const ChildProfile = () => {
 
       // Trigger AI initial IEP when profile is locked (data is now complete)
       if (newLockState) {
+        showSuccess("התיק ננעל. הניתוח החכם מתבצע ברקע...");
         try {
           const { data: sessionData } = await supabase.auth.getSession();
           if (sessionData.session) {

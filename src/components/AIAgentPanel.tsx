@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import React, { useState, useEffect, useCallback } from "react";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -7,7 +7,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   BrainCircuit,
-  TrendingUp,
   AlertTriangle,
   CheckCircle2,
   RefreshCw,
@@ -17,12 +16,13 @@ import {
   AlertCircle,
   Loader2,
   Sparkles,
+  Zap,
 } from "lucide-react";
 import { useAIReports } from "@/hooks/use-ai-reports";
 import AIReportCard from "./AIReportCard";
 import AIInsightAlert from "./AIInsightAlert";
 import { supabase } from "@/lib/supabase";
-import { showSuccess, showError } from "@/utils/toast";
+import { showSuccess, showError, showInfo } from "@/utils/toast";
 
 interface AIAgentPanelProps {
   childId: string;
@@ -35,7 +35,6 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
   childId,
   childName,
   profession,
-  gender,
 }) => {
   const {
     reports,
@@ -53,9 +52,25 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
 
   const [analyzing, setAnalyzing] = useState(false);
   const [activeTab, setActiveTab] = useState("status");
+  const [pollCount, setPollCount] = useState(0);
 
-  const handleReanalyze = async () => {
+  // Auto-poll when no data exists (AI might still be processing in background)
+  useEffect(() => {
+    if (loading) return;
+    if (reports.length > 0 || insights.length > 0) return;
+    if (pollCount >= 6) return; // Stop after ~30 seconds
+
+    const timer = setTimeout(() => {
+      fetchData();
+      setPollCount((c) => c + 1);
+    }, 5000);
+
+    return () => clearTimeout(timer);
+  }, [loading, reports.length, insights.length, pollCount, fetchData]);
+
+  const handleReanalyze = useCallback(async () => {
     setAnalyzing(true);
+    showInfo("הניתוח מתבצע ברקע... התוצאות יופיעו בעוד כדקה");
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       if (!sessionData.session) {
@@ -79,19 +94,25 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
         }
       );
 
+      const result = await response.json();
+
       if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err.error || "שגיאה בניתוח");
+        throw new Error(result.error || "שגיאה בניתוח");
       }
 
-      showSuccess("הניתוח הושלם בהצלחה");
+      if (result.usedFallback) {
+        showSuccess("הניתוח הושלם (תוצאות חלקיות)");
+      } else {
+        showSuccess("הניתוח הושלם בהצלחה");
+      }
+
       await fetchData();
     } catch (err: any) {
       showError(err.message || "שגיאה בניתוח מחדש");
     } finally {
       setAnalyzing(false);
     }
-  };
+  }, [childId, profession, fetchData]);
 
   const statusConfig = {
     good: {
@@ -144,6 +165,8 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
     );
   }
 
+  const hasFallbackReports = reports.some((r) => r.ai_model?.includes("fallback"));
+
   return (
     <div className="space-y-4 md:space-y-6">
       {/* Header Banner */}
@@ -154,7 +177,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
               <div className="p-2.5 bg-white/60 rounded-2xl shrink-0">
                 {status.icon}
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm md:text-base font-bold">{status.title}</h3>
                 <p className="text-xs md:text-sm opacity-80 mt-0.5">{status.message}</p>
                 <div className="flex flex-wrap gap-2 mt-3">
@@ -171,6 +194,12 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
                   {unreadInsights.length > 0 && (
                     <Badge className="bg-primary/10 text-primary text-[10px]">
                       {unreadInsights.length} חדשות
+                    </Badge>
+                  )}
+                  {hasFallbackReports && (
+                    <Badge className="bg-slate-100 text-slate-600 text-[10px] gap-1">
+                      <Zap className="w-3 h-3" />
+                      חלק מהדוחות נוצרו במצב חלופי
                     </Badge>
                   )}
                 </div>
@@ -193,6 +222,14 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      {/* Polling indicator */}
+      {reports.length === 0 && insights.length === 0 && pollCount > 0 && pollCount < 6 && (
+        <div className="flex items-center gap-2 text-xs text-slate-400 bg-slate-50 rounded-xl p-3">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          מחפש נתוני AI... (נסיון {pollCount}/6)
+        </div>
+      )}
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
@@ -237,9 +274,23 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
               <p className="text-sm text-slate-500 font-medium">
                 עדיין אין נתוני עוזר חכם
               </p>
-              <p className="text-xs text-slate-400 mt-1">
-                הניתוח הראשוני יתבצע אוטומטית לאחר הוספת מפגשים או נעילת תיעוד
+              <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
+                הניתוח הראשוני יתבצע אוטומטית לאחר הוספת מפגשים או נעילת תיעוד. זה עשוי לקחת כדקה.
               </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-4 gap-1 text-xs"
+                onClick={handleReanalyze}
+                disabled={analyzing}
+              >
+                {analyzing ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3 h-3" />
+                )}
+                נתח עכשיו
+              </Button>
             </div>
           ) : (
             <>
