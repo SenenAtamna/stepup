@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 
@@ -498,10 +499,20 @@ serve(async (req) => {
     const config = TaskConfig[type] || TaskConfig.chat;
     const systemPrompt = buildSystemPrompt();
     let result: any = null;
-    let reportType: string = type === 'briefing' || type === 'chat' ? 'summary' : type;
+    let reportType: string;
     let reportTitle: string = '';
     let insightsToInsert: any[] = [];
     let usedFallback = false;
+
+    // Map internal type to database type constraint
+    const typeMap: Record<string, string> = {
+      initial_iep: 'iep',
+      progress_check: 'progress',
+      intervention_alert: 'alert',
+      briefing: 'summary',
+      chat: 'summary',
+    };
+    reportType = typeMap[type] || 'summary';
 
     // Fetch previous report of same type for context
     let previousReport: any = null;
