@@ -25,7 +25,7 @@ WITH user_upsert AS (
     'authenticated',
     'authenticated',
     '203682927@stepup.com',
-    crypt('Senenatamni1!', gen_salt('bf', 10)),  -- bcrypt hash
+    crypt('Senenatamni1!', gen_salt('bf', 10)),
     now(),
     '{"full_name":"מנהל מערכת","id_number":"203682927"}'::jsonb,
     now(),
@@ -41,7 +41,7 @@ WITH user_upsert AS (
     updated_at         = now()
   RETURNING id
 )
--- Step 2: Force profile to admin (works whether profile exists or not yet)
+-- Step 2: Force profile to admin
 UPDATE public.profiles
 SET 
   is_admin   = true,
@@ -50,7 +50,7 @@ SET
 FROM user_upsert
 WHERE public.profiles.id = user_upsert.id;
 
--- Step 3: Safety net — if trigger failed and profile is missing, create it manually
+-- Step 3: Safety net — create profile if trigger failed
 INSERT INTO public.profiles (id, full_name, id_number, is_admin, subscription_status)
 SELECT 
   au.id,
