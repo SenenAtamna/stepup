@@ -10,11 +10,19 @@ export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => 
   const navigate = useNavigate();
 
   useEffect(() => {
+    console.log("[AdminRouteGuard] Auth loading:", authLoading, "Therapist loading:", therapistLoading);
+    console.log("[AdminRouteGuard] User:", user?.id, "Therapist:", therapist);
+    console.log("[AdminRouteGuard] isAdmin:", therapist?.isAdmin);
+    
     if (!authLoading && !therapistLoading) {
       if (!user) {
+        console.log("[AdminRouteGuard] No user, redirecting to /auth");
         navigate("/auth");
       } else if (!therapist?.isAdmin) {
+        console.log("[AdminRouteGuard] Not admin, redirecting to /dashboard");
         navigate("/dashboard");
+      } else {
+        console.log("[AdminRouteGuard] Admin confirmed, allowing access");
       }
     }
   }, [authLoading, therapistLoading, user, therapist, navigate]);

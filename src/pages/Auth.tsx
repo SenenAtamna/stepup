@@ -20,15 +20,22 @@ const Auth = () => {
 
   const redirectAfterLogin = async () => {
     const { data: { user } } = await supabase.auth.getUser();
+    console.log("[Auth] Logged in user:", user?.id, user?.email);
+    
     if (user) {
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("is_admin")
+        .select("is_admin, full_name, subscription_status")
         .eq("id", user.id)
         .single();
+      
+      console.log("[Auth] Profile fetched:", profile, "Error:", profileError);
+      
       if (profile?.is_admin) {
+        console.log("[Auth] Admin detected, redirecting to /admin");
         navigate('/admin');
       } else {
+        console.log("[Auth] Not admin, redirecting to /dashboard");
         navigate('/dashboard');
       }
     } else {
@@ -43,6 +50,7 @@ const Auth = () => {
     
     const email = formatToEmail(id);
     const cleanPassword = password.trim();
+    console.log("[Auth] Attempting login with:", email);
 
     const { error } = await supabase.auth.signInWithPassword({
       email: email,
@@ -67,6 +75,7 @@ const Auth = () => {
     const demoId = "123456789";
     const demoPass = "demo123456";
     const demoEmail = formatToEmail(demoId);
+    console.log("[Auth] Attempting DEMO login with:", demoEmail);
 
     const { error } = await supabase.auth.signInWithPassword({
       email: demoEmail,
