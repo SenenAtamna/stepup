@@ -166,49 +166,49 @@ const HelperPages = () => {
   };
 
   return (
-    <DashboardLayout 
-      therapist={therapist} 
-      childCount={childCount} 
+    <DashboardLayout
+      therapist={therapist}
+      childCount={childCount}
       trialDaysLeft={null}
       onProfileUpdate={() => {}}
     >
-      <div className="space-y-8">
+      <div className="space-y-6 md:space-y-8">
         <header>
-          <h1 className="text-3xl font-bold text-slate-900">דפי עזר ומשאבים</h1>
-          <p className="text-slate-500">ריכוז חומרים מקצועיים, טפסים וכלים שיעזרו לך בעבודה היומיומית.</p>
+          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">דפי עזר ומשאבים</h1>
+          <p className="text-slate-500 text-sm md:text-base">ריכוז חומרים מקצועיים, טפסים וכלים שיעזרו לך בעבודה היומיומית.</p>
         </header>
 
         <div className="relative max-w-md">
           <Search className="absolute right-3 top-3 h-5 w-5 text-slate-400" />
-          <input 
-            placeholder="חיפוש דפי עזר, טפסים או מדריכים..." 
-            className="w-full pr-10 h-11 bg-white border border-slate-200 rounded-xl px-4 focus:ring-2 focus:ring-primary/20 outline-none"
+          <input
+            placeholder="חיפוש דפי עזר, טפסים או מדריכים..."
+            className="w-full pr-10 h-11 bg-white border border-slate-200 rounded-xl px-4 focus:ring-2 focus:ring-primary/20 outline-none text-sm"
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
           {helpers.map((helper, index) => (
             <Card key={index} className="border-none shadow-sm hover:shadow-md transition-all cursor-pointer group" onClick={() => handleDownload(helper.title)}>
-              <CardHeader className="pb-2">
-                <div className={`w-12 h-12 ${helper.color} rounded-2xl flex items-center justify-center mb-2 group-hover:scale-110 transition-transform`}>
-                  <helper.icon className="w-6 h-6" />
+              <CardHeader className="pb-2 p-4 md:p-6">
+                <div className={`w-10 h-10 md:w-12 md:h-12 ${helper.color} rounded-2xl flex items-center justify-center mb-2 group-hover:scale-110 transition-transform`}>
+                  <helper.icon className="w-5 h-5 md:w-6 md:h-6" />
                 </div>
-                <CardTitle className="text-lg">{helper.title}</CardTitle>
-                <span className="text-xs font-medium text-slate-400">{helper.category}</span>
+                <CardTitle className="text-base md:text-lg">{helper.title}</CardTitle>
+                <span className="text-[10px] md:text-xs font-medium text-slate-400">{helper.category}</span>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4 md:p-6 pt-0">
                 <Button variant="ghost" className="w-full justify-between text-primary hover:bg-primary/5 p-0 h-auto">
-                  <span className="text-sm">צפייה והורדה (PDF)</span>
+                  <span className="text-xs md:text-sm">צפייה והורדה (PDF)</span>
                   <Download className="w-4 h-4" />
                 </Button>
               </CardContent>
             </Card>
           ))}
           
-          <Card className="border-2 border-dashed border-slate-200 bg-transparent flex items-center justify-center p-8">
+          <Card className="border-2 border-dashed border-slate-200 bg-transparent flex items-center justify-center p-6 md:p-8">
             <div className="text-center space-y-2">
-              <Plus className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-slate-400 text-sm">תכנים נוספים יעלו בקרוב...</p>
+              <Plus className="w-6 h-6 md:w-8 md:h-8 text-slate-300 mx-auto" />
+              <p className="text-slate-400 text-xs md:text-sm">תכנים נוספים יעלו בקרוב...</p>
             </div>
           </Card>
         </div>

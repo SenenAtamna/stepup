@@ -167,9 +167,9 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
 
   return (
     <Card className="border-none shadow-sm bg-white overflow-hidden">
-      <CardHeader className="pb-4 flex flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-lg font-bold flex items-center gap-2">
-          <FilePlus className="text-primary w-5 h-5" />
+      <CardHeader className="pb-4 flex flex-row items-center justify-between space-y-0 p-4 md:p-6">
+        <CardTitle className="text-base md:text-lg font-bold flex items-center gap-2">
+          <FilePlus className="text-primary w-4 h-4 md:w-5 md:h-5" />
           מסמכים וקבצים
         </CardTitle>
         <div className="relative">
@@ -181,72 +181,72 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
             disabled={uploading}
             accept=".pdf,.doc,.docx,.txt"
           />
-          <Button 
-            asChild 
-            variant="outline" 
-            size="sm" 
-            className="gap-2 rounded-xl cursor-pointer"
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="gap-2 rounded-xl cursor-pointer text-xs md:text-sm"
             disabled={uploading}
           >
             <label htmlFor="file-upload">
-              {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+              {uploading ? <Loader2 className="w-3 h-3 md:w-4 md:h-4 animate-spin" /> : <Upload className="w-3 h-3 md:w-4 md:h-4" />}
               העלאת קובץ
             </label>
           </Button>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-4 md:p-6 pt-0">
         {loading ? (
           <div className="flex justify-center py-8">
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
           </div>
         ) : files.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-3">
             {files.map((file) => (
-              <div 
-                key={file.id} 
-                className="flex items-center justify-between p-3 rounded-2xl border border-slate-100 hover:bg-slate-50 transition-colors group"
+              <div
+                key={file.id}
+                className="flex items-center justify-between p-2.5 md:p-3 rounded-2xl border border-slate-100 hover:bg-slate-50 transition-colors group"
               >
-                <div className="flex items-center gap-3 overflow-hidden">
+                <div className="flex items-center gap-2.5 md:gap-3 overflow-hidden">
                   <div className="shrink-0">
                     {getFileIcon(file.file_type)}
                   </div>
                   <div className="overflow-hidden">
-                    <p className="text-sm font-medium text-slate-700 truncate" title={file.file_name}>
+                    <p className="text-xs md:text-sm font-medium text-slate-700 truncate" title={file.file_name}>
                       {file.file_name}
                     </p>
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-[9px] md:text-[10px] text-slate-400">
                       {formatAppDate(file.created_at)}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    className="h-8 w-8 text-slate-400 hover:text-primary"
+                <div className="flex items-center gap-1 shrink-0 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 md:h-8 md:w-8 text-slate-400 hover:text-primary"
                     onClick={() => handleDownload(file)}
                     title="הורדה"
                   >
-                    <Download className="w-4 h-4" />
+                    <Download className="w-3.5 h-3.5 md:w-4 md:h-4" />
                   </Button>
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    className="h-8 w-8 text-slate-400 hover:text-red-500"
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 md:h-8 md:w-8 text-slate-400 hover:text-red-500"
                     onClick={() => handleDeleteFile(file)}
                     title="מחיקה"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5 md:w-4 md:h-4" />
                   </Button>
                 </div>
               </div>
             ))}
           </div>
         ) : (
-          <div className="text-center py-10 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
-            <p className="text-slate-400 text-sm">אין מסמכים שמורים למטופל זה.</p>
-            <p className="text-[10px] text-slate-300 mt-1">ניתן להעלות מסמכי PDF או Word בלבד.</p>
+          <div className="text-center py-8 md:py-10 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
+            <p className="text-slate-400 text-xs md:text-sm">אין מסמכים שמורים למטופל זה.</p>
+            <p className="text-[9px] md:text-[10px] text-slate-300 mt-1">ניתן להעלות מסמכי PDF או Word בלבד.</p>
           </div>
         )}
       </CardContent>

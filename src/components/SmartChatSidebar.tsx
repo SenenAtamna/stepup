@@ -67,33 +67,33 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
 
   return (
     <>
-      <Button 
+      <Button
         onClick={() => setIsOpen(true)}
-        className={`fixed bottom-6 left-6 w-14 h-14 rounded-full shadow-2xl z-50 transition-all hover:scale-110 ${isOpen ? 'scale-0' : 'scale-100'}`}
+        className={`fixed bottom-4 md:bottom-6 left-4 md:left-6 w-12 h-12 md:w-14 md:h-14 rounded-full shadow-2xl z-50 transition-all hover:scale-110 ${isOpen ? 'scale-0' : 'scale-100'}`}
       >
-        <MessageSquare className="w-6 h-6" />
+        <MessageSquare className="w-5 h-5 md:w-6 md:h-6" />
       </Button>
 
       <div className={`fixed inset-y-0 left-0 w-full sm:w-96 bg-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out border-r border-slate-200 flex flex-col ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <CardHeader className="border-b p-4 flex flex-row items-center justify-between bg-primary text-white">
+        <CardHeader className="border-b p-3 md:p-4 flex flex-row items-center justify-between bg-primary text-white">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5" />
-            <CardTitle className="text-lg">התייעצות עם התיק</CardTitle>
+            <Sparkles className="w-4 h-4 md:w-5 md:h-5" />
+            <CardTitle className="text-base md:text-lg">התייעצות עם התיק</CardTitle>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="text-white hover:bg-white/10">
-            <X className="w-5 h-5" />
+          <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="text-white hover:bg-white/10 h-8 w-8 md:h-10 md:w-10">
+            <X className="w-4 h-4 md:w-5 md:h-5" />
           </Button>
         </CardHeader>
 
-        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 md:p-4 space-y-3 md:space-y-4 bg-slate-50">
           {messages.map((msg, i) => (
             <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[85%] p-3 rounded-2xl text-sm shadow-sm ${
-                msg.role === 'user' 
-                ? 'bg-primary text-white rounded-tl-none' 
+              <div className={`max-w-[85%] p-2.5 md:p-3 rounded-2xl text-xs md:text-sm shadow-sm ${
+                msg.role === 'user'
+                ? 'bg-primary text-white rounded-tl-none'
                 : 'bg-white text-slate-700 border border-slate-100 rounded-tr-none'
               }`}>
-                <div className="flex items-center gap-2 mb-1 opacity-70 text-[10px]">
+                <div className="flex items-center gap-2 mb-1 opacity-70 text-[9px] md:text-[10px]">
                   {msg.role === 'user' ? <User className="w-3 h-3" /> : <Bot className="w-3 h-3" />}
                   {msg.role === 'user' ? 'אני' : 'עוזר StepUp'}
                 </div>
@@ -103,7 +103,7 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
           ))}
           {isLoading && (
             <div className="flex justify-start">
-              <div className="bg-white p-3 rounded-2xl border border-slate-100 flex items-center gap-2">
+              <div className="bg-white p-2.5 md:p-3 rounded-2xl border border-slate-100 flex items-center gap-2">
                 <Loader2 className="w-4 h-4 animate-spin text-primary" />
                 <span className="text-xs text-slate-400">חושב...</span>
               </div>
@@ -111,20 +111,20 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
           )}
         </div>
 
-        <div className="p-4 border-t bg-white">
+        <div className="p-3 md:p-4 border-t bg-white">
           <div className="flex gap-2">
-            <Input 
-              placeholder="שאל משהו על המטופל..." 
+            <Input
+              placeholder="שאל משהו על המטופל..."
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyPress={(e) => e.key === 'Enter' && handleSend()}
-              className="rounded-xl h-11"
+              className="rounded-xl h-10 md:h-11 text-sm"
             />
-            <Button onClick={handleSend} disabled={isLoading || !input.trim()} className="h-11 w-11 p-0 rounded-xl">
-              <Send className="w-5 h-5" />
+            <Button onClick={handleSend} disabled={isLoading || !input.trim()} className="h-10 w-10 md:h-11 md:w-11 p-0 rounded-xl">
+              <Send className="w-4 h-4 md:w-5 md:h-5" />
             </Button>
           </div>
-          <p className="text-[9px] text-slate-400 text-center mt-2">המערכת עשויה לטעות, יש להפעיל שיקול דעת מקצועי.</p>
+          <p className="text-[8px] md:text-[9px] text-slate-400 text-center mt-2">המערכת עשויה לטעות, יש להפעיל שיקול דעת מקצועי.</p>
         </div>
       </div>
     </>

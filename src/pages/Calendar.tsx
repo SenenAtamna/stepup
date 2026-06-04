@@ -122,10 +122,10 @@ const CalendarPage = () => {
       onProfileUpdate={fetchData}
     >
       <div className="space-y-6 md:space-y-8">
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-slate-900">יומן פגישות</h1>
-            <p className="text-slate-500 text-sm">ניהול לו"ז טיפולים ופגישות כלליות.</p>
+            <h1 className="text-xl md:text-2xl lg:text-3xl font-bold text-slate-900">יומן פגישות</h1>
+            <p className="text-slate-500 text-xs md:text-sm">ניהול לו"ז טיפולים ופגישות כלליות.</p>
           </div>
           <div className="flex items-center gap-2">
             <AddEventDialog onSuccess={fetchData} />
@@ -133,7 +133,7 @@ const CalendarPage = () => {
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, -7))}>
                 <ChevronRight className="w-4 h-4" />
               </Button>
-              <span className="text-xs font-bold px-2 min-w-[100px] text-center">
+              <span className="text-[10px] md:text-xs font-bold px-2 min-w-[80px] md:min-w-[100px] text-center">
                 {format(weekDays[0], 'd MMM', { locale: he })}
               </span>
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, 7))}>
@@ -150,31 +150,31 @@ const CalendarPage = () => {
             
             return (
               <Card key={idx} className={`border-none shadow-sm overflow-hidden transition-all ${isToday ? 'ring-2 ring-primary ring-inset' : ''}`}>
-                <CardHeader className={`p-3 text-center ${isToday ? 'bg-primary text-white' : 'bg-slate-50'}`}>
-                  <p className="text-[10px] font-bold opacity-80 uppercase">{daysOfWeek[day.getDay()]}</p>
-                  <p className="text-xl font-black">{format(day, 'd')}</p>
+                <CardHeader className={`p-2 md:p-3 text-center ${isToday ? 'bg-primary text-white' : 'bg-slate-50'}`}>
+                  <p className="text-[9px] md:text-[10px] font-bold opacity-80 uppercase">{daysOfWeek[day.getDay()]}</p>
+                  <p className="text-lg md:text-xl font-black">{format(day, 'd')}</p>
                 </CardHeader>
-                <CardContent className="p-2 space-y-2 min-h-[150px] md:min-h-[300px]">
+                <CardContent className="p-1.5 md:p-2 space-y-1.5 md:space-y-2 min-h-[120px] md:min-h-[300px]">
                   {events.length > 0 ? (
                     events.map((event, eIdx) => (
-                      <div 
-                        key={eIdx} 
+                      <div
+                        key={eIdx}
                         onClick={() => event.childId && navigate(`/child/${event.childId}`)}
-                        className={`p-2.5 rounded-xl border text-[11px] transition-all active:scale-95 ${event.childId ? 'cursor-pointer hover:shadow-md' : ''} ${event.color}`}
+                        className={`p-2 md:p-2.5 rounded-xl border text-[10px] md:text-[11px] transition-all active:scale-95 ${event.childId ? 'cursor-pointer hover:shadow-md' : ''} ${event.color}`}
                       >
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center gap-1 font-bold">
-                            <Clock className="w-3 h-3" />
+                            <Clock className="w-2.5 h-2.5 md:w-3 md:h-3" />
                             {event.time}
                           </div>
-                          <event.icon className="w-3 h-3 opacity-50" />
+                          <event.icon className="w-2.5 h-2.5 md:w-3 md:h-3 opacity-50" />
                         </div>
                         <div className="font-bold leading-tight">{event.title}</div>
-                        {event.isDone && <div className="mt-1 text-[9px] font-bold opacity-70 flex items-center gap-1">✓ תועד</div>}
+                        {event.isDone && <div className="mt-1 text-[8px] md:text-[9px] font-bold opacity-70 flex items-center gap-1">✓ תועד</div>}
                       </div>
                     ))
                   ) : (
-                    <div className="h-full flex items-center justify-center text-[10px] text-slate-300 italic text-center px-2 py-8">
+                    <div className="h-full flex items-center justify-center text-[9px] md:text-[10px] text-slate-300 italic text-center px-2 py-6 md:py-8">
                       אין פגישות
                     </div>
                   )}
@@ -184,25 +184,25 @@ const CalendarPage = () => {
           })}
         </div>
 
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 lg:gap-6">
           <Card className="border-none shadow-sm">
             <CardHeader className="pb-2">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <CalendarDays className="text-primary w-5 h-5" />
+              <CardTitle className="text-sm md:text-lg flex items-center gap-2">
+                <CalendarDays className="text-primary w-4 h-4 md:w-5 md:h-5" />
                 מקרא אירועים
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-2">
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-bold">
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-blue-50 text-blue-700 text-[9px] md:text-[10px] font-bold">
                 <Users className="w-3 h-3" /> טיפול מתוזמן
               </div>
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-purple-50 text-purple-700 text-[10px] font-bold">
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-purple-50 text-purple-700 text-[9px] md:text-[10px] font-bold">
                 <Users className="w-3 h-3" /> שיחת משפחה
               </div>
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-bold">
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-50 text-amber-700 text-[9px] md:text-[10px] font-bold">
                 <Briefcase className="w-3 h-3" /> שיחה עם מנהלת
               </div>
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-green-50 text-green-700 text-[10px] font-bold">
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-green-50 text-green-700 text-[9px] md:text-[10px] font-bold">
                 <Users className="w-3 h-3" /> טיפול שתועד
               </div>
             </CardContent>
@@ -210,10 +210,10 @@ const CalendarPage = () => {
 
           <Card className="border-none shadow-sm bg-slate-900 text-white overflow-hidden relative">
             <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 rounded-full -mr-16 -mt-16 blur-2xl" />
-            <CardContent className="p-6 md:p-8 flex flex-col items-center justify-center text-center space-y-4 h-full relative z-10">
-              <h3 className="text-lg font-bold">היומן שלך מסונכרן</h3>
-              <p className="text-slate-400 text-xs">כל שינוי בלו"ז המטופלים או הוספת אירוע כללי יופיעו כאן מיד, גם בנייד.</p>
-              <Button variant="secondary" size="sm" onClick={() => navigate('/dashboard')} className="rounded-xl h-10 px-6">
+            <CardContent className="p-4 md:p-6 lg:p-8 flex flex-col items-center justify-center text-center space-y-3 md:space-y-4 h-full relative z-10">
+              <h3 className="text-base md:text-lg font-bold">היומן שלך מסונכרן</h3>
+              <p className="text-slate-400 text-[10px] md:text-xs">כל שינוי בלו"ז המטופלים או הוספת אירוע כללי יופיעו כאן מיד, גם בנייד.</p>
+              <Button variant="secondary" size="sm" onClick={() => navigate('/dashboard')} className="rounded-xl h-9 md:h-10 px-4 md:px-6 text-xs md:text-sm">
                 חזרה למטופלים
               </Button>
             </CardContent>

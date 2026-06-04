@@ -70,29 +70,29 @@ const AddEventDialog = ({ onSuccess }: AddEventDialogProps) => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="gap-2 rounded-xl shadow-lg shadow-primary/10">
+        <Button className="gap-2 rounded-xl shadow-lg shadow-primary/10 text-xs md:text-sm">
           <CalendarPlus className="w-4 h-4" />
           אירוע חדש
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]" dir="rtl">
+      <DialogContent className="sm:max-w-[425px] w-[95vw]" dir="rtl">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-bold text-right">הוספת אירוע ליומן</DialogTitle>
+          <DialogTitle className="text-xl md:text-2xl font-bold text-right">הוספת אירוע ליומן</DialogTitle>
         </DialogHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-6 pt-4">
-          <div className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6 pt-4">
+          <div className="space-y-3 md:space-y-4">
             <div className="space-y-2">
-              <Label>סוג האירוע</Label>
+              <Label className="text-xs md:text-sm">סוג האירוע</Label>
               <Select value={formData.type} onValueChange={(v) => setFormData({...formData, type: v})}>
-                <SelectTrigger className="h-11 text-right flex-row-reverse">
+                <SelectTrigger className="h-10 md:h-11 text-right flex-row-reverse text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent dir="rtl">
                   {eventTypes.map(t => (
-                    <SelectItem key={t.value} value={t.value} className="text-right">
+                    <SelectItem key={t.value} value={t.value} className="text-right text-xs md:text-sm">
                       <div className="flex items-center gap-2">
-                        <t.icon className="w-4 h-4" />
+                        <t.icon className="w-3 h-3 md:w-4 md:h-4" />
                         {t.label}
                       </div>
                     </SelectItem>
@@ -102,47 +102,47 @@ const AddEventDialog = ({ onSuccess }: AddEventDialogProps) => {
             </div>
 
             <div className="space-y-2">
-              <Label>כותרת האירוע</Label>
-              <Input 
+              <Label className="text-xs md:text-sm">כותרת האירוע</Label>
+              <Input
                 placeholder="למשל: שיחת עדכון עם אמא של דני"
                 value={formData.title}
                 onChange={(e) => setFormData({...formData, title: e.target.value})}
-                required 
-                className="h-11"
+                required
+                className="h-10 md:h-11 text-sm"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3 md:gap-4">
               <div className="space-y-2">
-                <Label className="flex items-center gap-2">
+                <Label className="flex items-center gap-2 text-xs md:text-sm">
                   <Calendar className="w-3 h-3" />
                   תאריך
                 </Label>
-                <Input 
-                  type="date" 
+                <Input
+                  type="date"
                   value={formData.date}
                   onChange={(e) => setFormData({...formData, date: e.target.value})}
-                  required 
-                  className="h-11"
+                  required
+                  className="h-10 md:h-11 text-sm"
                 />
               </div>
               <div className="space-y-2">
-                <Label className="flex items-center gap-2">
+                <Label className="flex items-center gap-2 text-xs md:text-sm">
                   <Clock className="w-3 h-3" />
                   שעה
                 </Label>
-                <Input 
-                  type="time" 
+                <Input
+                  type="time"
                   value={formData.time}
                   onChange={(e) => setFormData({...formData, time: e.target.value})}
-                  required 
-                  className="h-11"
+                  required
+                  className="h-10 md:h-11 text-sm"
                 />
               </div>
             </div>
           </div>
           
-          <Button type="submit" className="w-full h-12 text-lg rounded-xl" disabled={loading}>
+          <Button type="submit" className="w-full h-11 md:h-12 text-base md:text-lg rounded-xl" disabled={loading}>
             {loading ? "שומר..." : "שמור אירוע"}
           </Button>
         </form>

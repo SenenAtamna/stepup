@@ -64,56 +64,56 @@ const Auth = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans" dir="rtl">
-      <div className="w-full max-w-md space-y-8">
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-3 md:p-4 font-sans" dir="rtl">
+      <div className="w-full max-w-md space-y-6 md:space-y-8">
         <div className="text-center space-y-2">
           <div className="flex justify-center">
-            <div className="bg-primary p-3 rounded-2xl shadow-lg">
-              <HeartPulse className="w-8 h-8 text-white" />
+            <div className="bg-primary p-2.5 md:p-3 rounded-2xl shadow-lg">
+              <HeartPulse className="w-7 h-7 md:w-8 md:h-8 text-white" />
             </div>
           </div>
-          <h1 className="text-3xl font-bold text-slate-900">StepUp</h1>
-          <p className="text-slate-500">ניהול טיפולים פשוט וחכם</p>
+          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">StepUp</h1>
+          <p className="text-sm md:text-base text-slate-500">ניהול טיפולים פשוט וחכם</p>
         </div>
 
         <Card className="border-none shadow-xl overflow-hidden">
-          <div className="bg-primary/5 p-6 border-b border-slate-100">
-            <h2 className="text-xl font-bold text-center text-slate-800">כניסה למערכת</h2>
+          <div className="bg-primary/5 p-4 md:p-6 border-b border-slate-100">
+            <h2 className="text-lg md:text-xl font-bold text-center text-slate-800">כניסה למערכת</h2>
           </div>
           
-          <CardContent className="space-y-6 pt-6">
-            <form onSubmit={handleLogin} className="space-y-4">
+          <CardContent className="space-y-4 md:space-y-6 pt-4 md:pt-6 p-4 md:p-6">
+            <form onSubmit={handleLogin} className="space-y-3 md:space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="login-id">מספר זהות</Label>
+                <Label htmlFor="login-id" className="text-sm md:text-base">מספר זהות</Label>
                 <div className="relative">
                   <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                  <Input 
-                    id="login-id" 
-                    placeholder="הזן מספר זהות" 
-                    className="pr-10 h-11" 
+                  <Input
+                    id="login-id"
+                    placeholder="הזן מספר זהות"
+                    className="pr-10 h-11 text-sm md:text-base"
                     value={id}
                     onChange={(e) => setId(e.target.value)}
-                    required 
+                    required
                   />
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="login-password">סיסמה</Label>
+                <Label htmlFor="login-password" className="text-sm md:text-base">סיסמה</Label>
                 <div className="relative">
                   <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                  <Input 
-                    id="login-password" 
-                    type="password" 
+                  <Input
+                    id="login-password"
+                    type="password"
                     placeholder="******"
-                    className="pr-10 h-11" 
+                    className="pr-10 h-11 text-sm md:text-base"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    required 
+                    required
                     autoComplete="current-password"
                   />
                 </div>
               </div>
-              <Button type="submit" className="w-full h-12 text-lg" disabled={isLoading}>
+              <Button type="submit" className="w-full h-11 md:h-12 text-base md:text-lg" disabled={isLoading}>
                 {isLoading ? "מתחבר..." : "כניסה"}
               </Button>
             </form>
@@ -127,19 +127,19 @@ const Auth = () => {
               </div>
             </div>
 
-            <Button 
-              variant="outline" 
-              className="w-full h-12 border-primary/20 text-primary hover:bg-primary/5 gap-2 text-lg" 
+            <Button
+              variant="outline"
+              className="w-full h-11 md:h-12 border-primary/20 text-primary hover:bg-primary/5 gap-2 text-base md:text-lg"
               onClick={handleDemoLogin}
               disabled={isLoading}
             >
-              <Sparkles className="w-5 h-5" />
+              <Sparkles className="w-4 h-4 md:w-5 md:h-5" />
               כניסת דמו מהירה
             </Button>
           </CardContent>
         </Card>
         
-        <p className="text-center text-slate-400 text-sm">
+        <p className="text-center text-slate-400 text-xs md:text-sm px-4">
           אין לך חשבון? צור קשר עם מנהל המערכת
         </p>
       </div>

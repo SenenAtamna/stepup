@@ -62,58 +62,58 @@ const CollaboratorsDialog = ({ childId, childName }: CollaboratorsDialogProps) =
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-2 text-slate-500 hover:text-primary">
+        <Button variant="ghost" size="sm" className="gap-2 text-slate-500 hover:text-primary text-xs md:text-sm">
           <Users className="w-4 h-4" />
           צוות טיפולי
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[450px]" dir="rtl">
+      <DialogContent className="sm:max-w-[450px] w-[95vw]" dir="rtl">
         <DialogHeader>
-          <DialogTitle className="text-xl font-bold flex items-center gap-2">
+          <DialogTitle className="text-lg md:text-xl font-bold flex items-center gap-2">
             <Users className="text-primary" />
             צוות טיפולי: {childName}
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-6 pt-4">
+        <div className="space-y-4 md:space-y-6 pt-4">
           <form onSubmit={handleInvite} className="space-y-3">
-            <Label className="text-xs font-bold">הוספת מטפל שותף (לפי מזהה)</Label>
+            <Label className="text-[10px] md:text-xs font-bold">הוספת מטפל שותף (לפי מזהה)</Label>
             <div className="flex gap-2">
-              <Input 
-                placeholder="הזן מזהה מטפל..." 
+              <Input
+                placeholder="הזן מזהה מטפל..."
                 value={inviteId}
                 onChange={(e) => setInviteId(e.target.value)}
-                className="h-10 rounded-xl"
+                className="h-10 rounded-xl text-sm"
               />
-              <Button type="submit" disabled={loading || !inviteId} className="rounded-xl">
+              <Button type="submit" disabled={loading || !inviteId} className="rounded-xl h-10 w-10 p-0">
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
               </Button>
             </div>
           </form>
 
           <div className="space-y-3">
-            <Label className="text-xs font-bold">מטפלים שותפים בתיק</Label>
+            <Label className="text-[10px] md:text-xs font-bold">מטפלים שותפים בתיק</Label>
             {collaborators.length > 0 ? (
               <div className="space-y-2">
                 {collaborators.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center text-primary">
-                        <ShieldCheck className="w-4 h-4" />
+                  <div key={c.id} className="flex items-center justify-between p-2.5 md:p-3 bg-slate-50 rounded-xl border border-slate-100">
+                    <div className="flex items-center gap-2.5 md:gap-3">
+                      <div className="w-7 h-7 md:w-8 md:h-8 bg-primary/10 rounded-full flex items-center justify-center text-primary">
+                        <ShieldCheck className="w-3.5 h-3.5 md:w-4 md:h-4" />
                       </div>
                       <div>
-                        <p className="text-sm font-bold">{c.profiles?.full_name}</p>
-                        <p className="text-[10px] text-slate-500">{c.profiles?.profession || 'מטפל'}</p>
+                        <p className="text-xs md:text-sm font-bold">{c.profiles?.full_name}</p>
+                        <p className="text-[9px] md:text-[10px] text-slate-500">{c.profiles?.profession || 'מטפל'}</p>
                       </div>
                     </div>
-                    <Button variant="ghost" size="icon" onClick={() => removeCollaborator(c.id)} className="text-red-400 hover:text-red-600">
+                    <Button variant="ghost" size="icon" onClick={() => removeCollaborator(c.id)} className="text-red-400 hover:text-red-600 h-8 w-8">
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-400 italic text-center py-4">אין מטפלים נוספים בתיק זה</p>
+              <p className="text-[10px] md:text-xs text-slate-400 italic text-center py-4">אין מטפלים נוספים בתיק זה</p>
             )}
           </div>
         </div>

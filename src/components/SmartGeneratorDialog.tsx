@@ -120,96 +120,96 @@ ${data.recommendations?.map((r: string) => `• ${r}`).join('\n') || ''}
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[750px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
-        <div className="p-6 md:p-8 space-y-6">
+      <DialogContent className="sm:max-w-[750px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+        <div className="p-4 md:p-6 lg:p-8 space-y-4 md:space-y-6">
           <DialogHeader>
-            <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-              <Sparkles className="text-primary w-6 h-6" />
+            <DialogTitle className="text-xl md:text-2xl font-bold flex items-center gap-2">
+              <Sparkles className="text-primary w-5 h-5 md:w-6 md:h-6" />
               עוזר מקצועי חכם: {typeLabels[type]}
             </DialogTitle>
-            <DialogDescription className="text-right">
+            <DialogDescription className="text-right text-xs md:text-sm">
               המערכת מנתחת {initialData.sessions.length} מפגשים מתועדים ואת הפרופיל התפקודי של {childName}.
             </DialogDescription>
           </DialogHeader>
 
           {step === 'setup' ? (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-2">
-                  <h4 className="font-bold text-slate-700 text-xs flex items-center gap-2">
+            <div className="space-y-4 md:space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                <div className="bg-slate-50 p-3 md:p-4 rounded-2xl border border-slate-100 space-y-2">
+                  <h4 className="font-bold text-slate-700 text-[10px] md:text-xs flex items-center gap-2">
                     <FileSearch className="w-3 h-3 text-primary" />
                     נתונים שנכנסים לניתוח:
                   </h4>
-                  <ul className="text-[10px] text-slate-500 space-y-1">
+                  <ul className="text-[9px] md:text-[10px] text-slate-500 space-y-1">
                     <li>• {initialData.sessions.length} תיעודי מפגשים אחרונים</li>
                     <li>• {initialData.child.yearlyGoals.length} מטרות שנתיות</li>
                     <li>• ניתוח תחומי תפקוד (Baseline)</li>
                     <li>• חוזקות והתאמות סביבתיות</li>
                   </ul>
                 </div>
-                <div className="bg-green-50 p-4 rounded-2xl border border-green-100 space-y-2">
-                  <h4 className="font-bold text-green-700 text-xs flex items-center gap-2">
+                <div className="bg-green-50 p-3 md:p-4 rounded-2xl border border-green-100 space-y-2">
+                  <h4 className="font-bold text-green-700 text-[10px] md:text-xs flex items-center gap-2">
                     <ShieldCheck className="w-3 h-3" />
                     פרטיות ואבטחה:
                   </h4>
-                  <p className="text-[10px] text-green-600 leading-relaxed">
+                  <p className="text-[9px] md:text-[10px] text-green-600 leading-relaxed">
                     השם "{childName}" מוחלף בטוקן אנונימי לפני השליחה. המידע מעובד בשרת מאובטח ואינו משמש לאימון מודלים ציבוריים.
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <Label className="font-bold text-slate-700 flex items-center gap-2">
+              <div className="space-y-2 md:space-y-3">
+                <Label className="font-bold text-slate-700 flex items-center gap-2 text-sm md:text-base">
                   <MessageSquareQuote className="w-4 h-4 text-primary" />
                   הנחיות ספציפיות למערכת (אופציונלי)
                 </Label>
-                <Textarea 
+                <Textarea
                   placeholder="למשל: 'שים דגש על השיפור במוטוריקה עדינה' או 'ציין שהילד זקוק ליותר הפסקות תנועה'..."
                   value={userInstructions}
                   onChange={(e) => setUserInstructions(e.target.value)}
-                  className="bg-slate-50 border-slate-200 min-h-[120px] rounded-2xl text-sm"
+                  className="bg-slate-50 border-slate-200 min-h-[100px] md:min-h-[120px] rounded-2xl text-sm"
                 />
               </div>
               
-              <Button 
-                onClick={handleGenerate} 
-                className="w-full h-14 text-lg gap-2 shadow-lg shadow-primary/20 rounded-2xl"
+              <Button
+                onClick={handleGenerate}
+                className="w-full h-12 md:h-14 text-base md:text-lg gap-2 shadow-lg shadow-primary/20 rounded-2xl"
                 disabled={isGenerating}
               >
-                {isGenerating ? <Loader2 className="w-5 h-5 animate-spin" /> : <Wand2 className="w-5 h-5" />}
+                {isGenerating ? <Loader2 className="w-4 h-4 md:w-5 md:h-5 animate-spin" /> : <Wand2 className="w-4 h-4 md:w-5 md:h-5" />}
                 {isGenerating ? "מנתח נתונים ומנסח טיוטה..." : "צור טיוטה חכמה"}
               </Button>
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-4 md:space-y-6">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="font-bold text-slate-700">טיוטה לעריכה ואישור:</Label>
-                  <div className="flex items-center gap-3">
-                    <span className="text-[10px] text-green-600 flex items-center gap-1">
+                  <Label className="font-bold text-slate-700 text-sm md:text-base">טיוטה לעריכה ואישור:</Label>
+                  <div className="flex items-center gap-2 md:gap-3">
+                    <span className="text-[9px] md:text-[10px] text-green-600 flex items-center gap-1">
                       <CheckCircle2 className="w-3 h-3" /> ניתוח נתונים הושלם
                     </span>
-                    <Button variant="ghost" size="sm" onClick={() => setStep('setup')} className="h-7 text-[10px] gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => setStep('setup')} className="h-6 md:h-7 text-[9px] md:text-[10px] gap-1">
                       <History className="w-3 h-3" /> ערוך הנחיות מחדש
                     </Button>
                   </div>
                 </div>
-                <Textarea 
+                <Textarea
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  className="min-h-[400px] bg-slate-50 border-slate-200 rounded-2xl leading-relaxed text-sm font-sans"
+                  className="min-h-[300px] md:min-h-[400px] bg-slate-50 border-slate-200 rounded-2xl leading-relaxed text-xs md:text-sm font-sans"
                 />
               </div>
               <div className="flex flex-col sm:flex-row gap-3">
-                <Button onClick={handlePrint} className="flex-1 h-12 gap-2 rounded-xl shadow-lg shadow-primary/10">
+                <Button onClick={handlePrint} className="flex-1 h-11 md:h-12 gap-2 rounded-xl shadow-lg shadow-primary/10 text-sm md:text-base">
                   <Printer className="w-4 h-4" />
                   הפק PDF רשמי
                 </Button>
-                <Button variant="outline" onClick={() => onOpenChange(false)} className="h-12 rounded-xl">
+                <Button variant="outline" onClick={() => onOpenChange(false)} className="h-11 md:h-12 rounded-xl text-sm md:text-base">
                   סגור ללא שמירה
                 </Button>
               </div>
-              <p className="text-[10px] text-slate-400 text-center">
+              <p className="text-[9px] md:text-[10px] text-slate-400 text-center">
                 שים לב: הטיוטה נוצרה על ידי מערכת חכמה. יש לעבור עליה ולוודא דיוק מקצועי לפני ההדפסה.
               </p>
             </div>
