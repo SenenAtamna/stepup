@@ -7,9 +7,9 @@ SELECT
   id_number,
   is_admin,
   subscription_status,
-  created_at
+  updated_at
 FROM public.profiles
-ORDER BY created_at DESC;
+ORDER BY updated_at DESC;
 
 -- ============================================
 -- שלב 2: קידום לפי UUID (החלף את ה-ID!)
