@@ -4,17 +4,15 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { 
-  FileText, 
-  Upload, 
-  Trash2, 
-  Download, 
-  FilePlus, 
+import {
+  FileText,
+  Upload,
+  Trash2,
+  Download,
+  FilePlus,
   Loader2,
   FileArchive,
-  File as FileIcon,
-  Copy,
-  Check
+  File as FileIcon
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { showError, showSuccess } from '@/utils/toast';

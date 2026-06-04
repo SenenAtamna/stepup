@@ -3,7 +3,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MessageSquare, Send, X, Sparkles, Loader2, Bot, User } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { anonymizeChildData } from '@/utils/privacy';
@@ -22,7 +21,7 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([
-    { role: 'assistant', content: `שלום! אני העוזר החכם שלך. אני מכיר את כל התיק של ${child.name}. איך אוכל לעזור לך היום?` }
+    { role: 'assistant', content: `שלום! אני העוזר החכם שלך. אני מכיר את כל התיק של המטופל. איך אוכל לעזור לך היום?` }
   ]);
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -75,15 +74,15 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
       </Button>
 
       <div className={`fixed inset-y-0 left-0 w-full sm:w-96 bg-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out border-r border-slate-200 flex flex-col ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <CardHeader className="border-b p-3 md:p-4 flex flex-row items-center justify-between bg-primary text-white">
+        <div className="border-b p-3 md:p-4 flex flex-row items-center justify-between bg-primary text-white">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 md:w-5 md:h-5" />
-            <CardTitle className="text-base md:text-lg">התייעצות עם התיק</CardTitle>
+            <span className="text-base md:text-lg font-semibold">התייעצות עם התיק</span>
           </div>
           <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="text-white hover:bg-white/10 h-8 w-8 md:h-10 md:w-10">
             <X className="w-4 h-4 md:w-5 md:h-5" />
           </Button>
-        </CardHeader>
+        </div>
 
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 md:p-4 space-y-3 md:space-y-4 bg-slate-50">
           {messages.map((msg, i) => (
@@ -117,7 +116,7 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
               placeholder="שאל משהו על המטופל..."
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleSend()}
+              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
               className="rounded-xl h-10 md:h-11 text-sm"
             />
             <Button onClick={handleSend} disabled={isLoading || !input.trim()} className="h-10 w-10 md:h-11 md:w-11 p-0 rounded-xl">

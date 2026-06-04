@@ -3,9 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Calendar as CalendarIcon, Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus } from 'lucide-react';
+import { Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Therapist, Child } from '@/lib/models';
+import { Child } from '@/lib/models';
+import { useTherapist } from '@/hooks/use-therapist';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { format, startOfWeek, addDays, isSameDay } from 'date-fns';
@@ -13,25 +14,18 @@ import { he } from 'date-fns/locale';
 import AddEventDialog from '@/components/AddEventDialog';
 
 const CalendarPage = () => {
-  const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [children, setChildren] = useState<Child[]>([]);
   const [sessions, setSessions] = useState<any[]>([]);
   const [generalEvents, setGeneralEvents] = useState<any[]>([]);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const { therapist, refetch: refetchTherapist } = useTherapist();
 
   const fetchData = async () => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { navigate('/auth'); return; }
-
-    const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single();
-    if (profile) {
-      setTherapist(new Therapist({
-        id: profile.id, name: profile.full_name, email: user.email, id_number: profile.id_number
-      }));
-    }
 
     const { data: childrenData } = await supabase.from('children').select('*');
     const childObjects = (childrenData || []).map(c => new Child(c));
@@ -112,14 +106,14 @@ const CalendarPage = () => {
   };
 
   const weekStart = startOfWeek(selectedDate, { weekStartsOn: 0 });
-  const weekDays = Array.from({ length: 6 }).map((_, i) => addDays(weekStart, i));
+  const weekDays = Array.from({ length: 7 }).map((_, i) => addDays(weekStart, i));
 
   return (
-    <DashboardLayout 
-      therapist={therapist} 
-      childCount={children.length} 
+    <DashboardLayout
+      therapist={therapist}
+      childCount={children.length}
       trialDaysLeft={null}
-      onProfileUpdate={fetchData}
+      onProfileUpdate={refetchTherapist}
     >
       <div className="space-y-6 md:space-y-8">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
@@ -143,7 +137,7 @@ const CalendarPage = () => {
           </div>
         </header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 md:gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4">
           {weekDays.map((day, idx) => {
             const events = getEventsForDate(day);
             const isToday = isSameDay(day, new Date());

@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileText, BookOpen, Lightbulb, Download, Search, Plus, Star, ShieldCheck, Sparkles } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Therapist } from '@/lib/models';
+import { useTherapist } from '@/hooks/use-therapist';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { generatePDF } from '@/utils/pdf';
@@ -116,9 +116,10 @@ const helperContent: Record<string, any> = {
 };
 
 const HelperPages = () => {
-  const [therapist, setTherapist] = React.useState<Therapist | null>(null);
   const [childCount, setChildCount] = React.useState(0);
+  const [searchTerm, setSearchTerm] = React.useState("");
   const navigate = useNavigate();
+  const { therapist, refetch: refetchTherapist } = useTherapist();
 
   React.useEffect(() => {
     const fetchData = async () => {
@@ -127,22 +128,6 @@ const HelperPages = () => {
         navigate('/auth');
         return;
       }
-
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single();
-
-      if (profile) {
-        setTherapist(new Therapist({
-          id: profile.id,
-          name: profile.full_name,
-          email: user.email,
-          id_number: profile.id_number
-        }));
-      }
-
       const { count } = await supabase
         .from('children')
         .select('*', { count: 'exact', head: true });
@@ -170,7 +155,7 @@ const HelperPages = () => {
       therapist={therapist}
       childCount={childCount}
       trialDaysLeft={null}
-      onProfileUpdate={() => {}}
+      onProfileUpdate={refetchTherapist}
     >
       <div className="space-y-6 md:space-y-8">
         <header>
@@ -183,11 +168,13 @@ const HelperPages = () => {
           <input
             placeholder="חיפוש דפי עזר, טפסים או מדריכים..."
             className="w-full pr-10 h-11 bg-white border border-slate-200 rounded-xl px-4 focus:ring-2 focus:ring-primary/20 outline-none text-sm"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-          {helpers.map((helper, index) => (
+          {helpers.filter(h => h.title.includes(searchTerm) || h.category.includes(searchTerm)).map((helper, index) => (
             <Card key={index} className="border-none shadow-sm hover:shadow-md transition-all cursor-pointer group" onClick={() => handleDownload(helper.title)}>
               <CardHeader className="pb-2 p-4 md:p-6">
                 <div className={`w-10 h-10 md:w-12 md:h-12 ${helper.color} rounded-2xl flex items-center justify-center mb-2 group-hover:scale-110 transition-transform`}>

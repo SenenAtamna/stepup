@@ -6,29 +6,21 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Check, ArrowRight, Sparkles, ShieldCheck, Zap, Users, HeartPulse } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Therapist, SubscriptionTier } from '@/lib/models';
+import { SubscriptionTier } from '@/lib/models';
+import { useTherapist } from '@/hooks/use-therapist';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
 const PricingPage = () => {
   const navigate = useNavigate();
-  const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [childCount, setChildCount] = useState(0);
   const [isUpgrading, setIsUpgrading] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const { therapist, refetch: refetchTherapist } = useTherapist();
 
   const fetchData = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { navigate('/auth'); return; }
-
-    const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single();
-    if (profile) {
-      setTherapist(new Therapist({
-        id: profile.id, name: profile.full_name, email: user.email, id_number: profile.id_number,
-        subscription_status: profile.subscription_status
-      }));
-    }
-
     const { count } = await supabase.from('children').select('*', { count: 'exact', head: true });
     setChildCount(count || 0);
   };
@@ -86,7 +78,7 @@ const PricingPage = () => {
   ];
 
   return (
-    <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={fetchData}>
+    <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}>
       <div className="max-w-5xl mx-auto space-y-8 md:space-y-12 pb-16 md:pb-20">
         <header className="text-center space-y-3 md:space-y-4">
           <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 mb-2 md:mb-4 text-sm md:text-base">
@@ -103,7 +95,7 @@ const PricingPage = () => {
               onClick={() => setBillingCycle(billingCycle === 'monthly' ? 'yearly' : 'monthly')}
               className="w-12 md:w-14 h-6 md:h-7 bg-slate-200 rounded-full relative transition-colors p-1"
             >
-              <div className={`w-4 h-4 md:w-5 md:h-5 bg-white rounded-full shadow-sm transition-transform ${billingCycle === 'yearly' ? '-translate-x-6 md:-translate-x-7' : 'translate-x-0'}`} />
+              <div className={`w-4 h-4 md:w-5 md:h-5 bg-white rounded-full shadow-sm transition-transform absolute top-1 ${billingCycle === 'yearly' ? 'left-1' : 'right-1'}`} />
             </button>
             <div className="flex items-center gap-2">
               <span className={`text-xs md:text-sm font-bold ${billingCycle === 'yearly' ? 'text-primary' : 'text-slate-400'}`}>תשלום שנתי</span>

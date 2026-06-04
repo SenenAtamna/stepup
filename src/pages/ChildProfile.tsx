@@ -36,8 +36,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
-import NewSessionDialog from '@/components/NewSessionDialog';
-import EditSessionDialog from '@/components/EditSessionDialog';
+import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import SmartGeneratorDialog from '@/components/SmartGeneratorDialog';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -46,7 +45,8 @@ import SmartChatSidebar from '@/components/SmartChatSidebar';
 import ClinicalInsights from '@/components/ClinicalInsights';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
 import ChildFiles from '@/components/ChildFiles';
-import { Child, Therapist, Session } from '@/lib/models';
+import { Child, Session } from '@/lib/models';
+import { useTherapist } from '@/hooks/use-therapist';
 import { Search, Copy, Check } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 
@@ -57,10 +57,9 @@ const ChildProfile = () => {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
-  const [therapist, setTherapist] = useState<Therapist | null>(null);
+  const { therapist, refetch: refetchTherapist } = useTherapist();
 
   const [childCount, setChildCount] = useState(0);
-  const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [smartDialogOpen, setSmartDialogOpen] = useState(false);
@@ -75,14 +74,6 @@ const ChildProfile = () => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { navigate('/auth'); return; }
-
-    const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single();
-    if (profile) {
-      setTherapist(new Therapist({
-        id: profile.id, name: profile.full_name, email: user.email, id_number: profile.id_number,
-        birth_date: profile.birth_date, profession: profile.profession, license_number: profile.license_number, institution: profile.institution
-      }));
-    }
 
     const { count } = await supabase.from('children').select('*', { count: 'exact', head: true });
     setChildCount(count || 0);
@@ -104,7 +95,12 @@ const ChildProfile = () => {
     const newLockState = !child.isLocked;
     const { error } = await supabase.from('children').update({ is_locked: newLockState }).eq('id', child.id);
     if (error) showError("שגיאה בעדכון נעילת התיק");
-    else { setChild(new Child({ ...child, is_locked: newLockState })); showSuccess(newLockState ? "התיק ננעל לעריכה" : "התיק נפתח לעריכה"); }
+    else {
+      const updated = child.toDb();
+      updated.is_locked = newLockState;
+      setChild(new Child(updated));
+      showSuccess(newLockState ? "התיק ננעל לעריכה" : "התיק נפתח לעריכה");
+    }
     setLockChildDialogOpen(false);
   };
 
@@ -150,7 +146,7 @@ const ChildProfile = () => {
     setTimeout(() => setCopiedSessionId(null), 2000);
   };
 
-  if (loading) return <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={fetchData}><div className="space-y-8"><div className="flex justify-between"><Skeleton className="h-10 w-32" /><div className="flex gap-2"><Skeleton className="h-10 w-32" /><Skeleton className="h-10 w-32" /></div></div><Skeleton className="h-48 w-full rounded-3xl" /></div></DashboardLayout>;
+  if (loading) return <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}><div className="space-y-8"><div className="flex justify-between"><Skeleton className="h-10 w-32" /><div className="flex gap-2"><Skeleton className="h-10 w-32" /><Skeleton className="h-10 w-32" /></div></div><Skeleton className="h-48 w-full rounded-3xl" /></div></DashboardLayout>;
   if (!child) return null;
 
   const filteredSessions = sessions.filter(s =>
@@ -164,7 +160,7 @@ const ChildProfile = () => {
   const progressPercentage = child.yearlyGoals.length > 0 ? (achievedGoals / child.yearlyGoals.length) * 100 : 0;
 
   return (
-    <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={fetchData}>
+    <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}>
       <div className="space-y-8 pb-20">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
           <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm"><ArrowRight className="w-4 h-4" />חזרה לרשימת המטופלים</Button>
@@ -283,7 +279,7 @@ const ChildProfile = () => {
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
               </div>
-              <NewSessionDialog childId={child.id} childName={child.name} onSuccess={fetchData} />
+              <SessionDialog childId={child.id} childName={child.name} onSuccess={fetchData} />
             </div>
           </div>
           {filteredSessions.length > 0 ? (
@@ -304,7 +300,7 @@ const ChildProfile = () => {
                           {copiedSessionId === s.id ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
                         </Button>
                         <Button variant="ghost" size="icon" className={`h-6 w-6 transition-opacity ${s.is_locked ? 'text-primary' : 'text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100'}`} onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); handleToggleSessionLock(); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}>{s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}</Button>
-                        {!s.is_locked && (<><EditSessionDialog session={s} childName={child.name} onSuccess={fetchData} /><Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}><Trash2 className="w-3 h-3" /></Button></>)}
+                        {!s.is_locked && (<><SessionDialog session={s} childId={child.id} childName={child.name} onSuccess={fetchData} /><Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}><Trash2 className="w-3 h-3" /></Button></>)}
                       </div>
                     </div>
                     <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>

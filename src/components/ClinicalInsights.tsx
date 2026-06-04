@@ -2,7 +2,8 @@
 
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Sparkles, TrendingUp, TrendingDown, AlertCircle, CheckCircle2, Info } from 'lucide-react';
+import { Sparkles, TrendingUp, AlertCircle } from 'lucide-react';
+import { getMetricValue } from '@/utils/metrics';
 
 interface ClinicalInsightsProps {
   sessions: any[];
@@ -10,19 +11,6 @@ interface ClinicalInsightsProps {
 
 const ClinicalInsights = ({ sessions }: ClinicalInsightsProps) => {
   if (!sessions || sessions.length < 4) return null;
-
-  // Simple trend analysis logic
-  const getMetricValue = (obs: string, label: string) => {
-    const weights: Record<string, number> = {
-      'מצוין': 4, 'גבוה': 4, 'חיונית': 4, 'משמעותית': 4,
-      'טוב': 3, 'בינוני': 3, 'רגועה': 3, 'מתונה': 3,
-      'חלקי': 2, 'נמוך': 2, 'חסרת שקט': 2, 'מינימלית': 2,
-      'מוסח': 1, 'עייפות': 1, 'ללא שינוי': 1
-    };
-    const match = obs.match(new RegExp(`\\*\\*${label}:\\*\\*\\s*([^\\n]+)`));
-    const val = match ? match[1].trim() : null;
-    return val ? weights[val] || 0 : 0;
-  };
 
   const analyzeTrend = (label: string) => {
     const values = sessions.slice(0, 6).map(s => getMetricValue(s.observations || "", label));

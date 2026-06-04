@@ -3,15 +3,15 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { 
-  Users, 
-  Calendar, 
-  Search, 
-  Database, 
-  Copy, 
-  Check, 
-  Clock, 
-  ArrowLeft, 
+import {
+  Users,
+  Calendar,
+  Search,
+  Database,
+  Copy,
+  Check,
+  Clock,
+  ArrowLeft,
   TrendingUp,
   Activity,
   FileText,
@@ -23,79 +23,42 @@ import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
-import NewSessionDialog from '@/components/NewSessionDialog';
+import SessionDialog from '@/components/SessionDialog';
 import DashboardLayout from '@/components/DashboardLayout';
 import MorningBriefing from '@/components/MorningBriefing';
-import { Child, Therapist } from '@/lib/models';
+import { Child } from '@/lib/models';
+import { useTherapist } from '@/hooks/use-therapist';
 import { SQL_SETUP_SCRIPT } from '@/utils/sql-templates';
 import { formatAppDate } from '@/lib/utils';
 
 const Dashboard = () => {
   const [children, setChildren] = useState<Child[]>([]);
   const [recentSessions, setRecentSessions] = useState<any[]>([]);
-  const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [isDatabaseMissing, setIsDatabaseMissing] = useState(false);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const navigate = useNavigate();
-
-  const fetchUserData = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      navigate('/auth');
-      return;
-    }
-
-    let { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single();
-
-    if (profileError && (profileError.code === 'PGRST116' || profileError.message.includes('not found'))) {
-      const { data: newProfile, error: insertError } = await supabase
-        .from('profiles')
-        .upsert({ 
-          id: user.id, 
-          full_name: user.user_metadata.full_name || "מטפל חדש",
-          id_number: user.user_metadata.id_number || "",
-          subscription_status: 'free'
-        })
-        .select()
-        .single();
-      
-      if (!insertError) profile = newProfile;
-    }
-
-    if (profile) {
-      setTherapist(new Therapist({
-        id: profile.id,
-        name: profile.full_name,
-        email: user.email,
-        id_number: profile.id_number,
-        birth_date: profile.birth_date,
-        profession: profile.profession,
-        license_number: profile.license_number,
-        institution: profile.institution,
-        subscription_status: profile.subscription_status
-      }));
-    }
-
-    const trialStart = user.user_metadata.trial_start || user.created_at;
-    const startDate = new Date(trialStart);
-    const today = new Date();
-    const diffTime = Math.abs(today.getTime() - startDate.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    setTrialDaysLeft(Math.max(0, 14 - diffDays));
-    
-    fetchChildren();
-    fetchRecentSessions();
-  };
+  const { therapist, refetch: refetchTherapist } = useTherapist();
 
   useEffect(() => {
-    fetchUserData();
+    const checkAuth = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        navigate('/auth');
+        return;
+      }
+      const trialStart = user.user_metadata.trial_start || user.created_at;
+      const startDate = new Date(trialStart);
+      const today = new Date();
+      const diffTime = today.getTime() - startDate.getTime();
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      setTrialDaysLeft(Math.max(0, 14 - diffDays));
+      fetchChildren();
+      fetchRecentSessions();
+    };
+    checkAuth();
   }, [navigate]);
 
   const fetchChildren = async () => {
@@ -202,11 +165,11 @@ const Dashboard = () => {
   const weeklySessionsCount = children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0);
 
   return (
-    <DashboardLayout 
-      therapist={therapist} 
-      childCount={children.length} 
+    <DashboardLayout
+      therapist={therapist}
+      childCount={children.length}
       trialDaysLeft={trialDaysLeft}
-      onProfileUpdate={fetchUserData}
+      onProfileUpdate={refetchTherapist}
     >
       <div className="space-y-8">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
@@ -355,7 +318,7 @@ const Dashboard = () => {
                           </p>
                           <div className="flex gap-2">
                             <Button variant="outline" size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
-                            <NewSessionDialog
+                            <SessionDialog
                               childId={child.id}
                               childName={child.name}
                               onSuccess={fetchChildren}

@@ -12,11 +12,14 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   PRIMARY KEY (id)
 );
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.profiles TO service_role;
+
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "profiles_manage_policy" ON public.profiles;
-CREATE POLICY "profiles_manage_policy" ON public.profiles 
-FOR ALL TO authenticated 
+CREATE POLICY "profiles_manage_policy" ON public.profiles
+FOR ALL TO authenticated
 USING (auth.uid() = id)
 WITH CHECK (auth.uid() = id);
 
@@ -49,11 +52,14 @@ CREATE TABLE IF NOT EXISTS public.children (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.children TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.children TO service_role;
+
 ALTER TABLE public.children ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "children_manage_policy" ON public.children;
-CREATE POLICY "children_manage_policy" ON public.children 
-FOR ALL TO authenticated 
+CREATE POLICY "children_manage_policy" ON public.children
+FOR ALL TO authenticated
 USING (auth.uid() = therapist_id OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
 WITH CHECK (auth.uid() = therapist_id);
 
@@ -67,11 +73,14 @@ CREATE TABLE IF NOT EXISTS public.child_collaborators (
   UNIQUE(child_id, collaborator_id)
 );
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.child_collaborators TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.child_collaborators TO service_role;
+
 ALTER TABLE public.child_collaborators ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "collaborators_manage_policy" ON public.child_collaborators;
-CREATE POLICY "collaborators_manage_policy" ON public.child_collaborators 
-FOR ALL TO authenticated 
+CREATE POLICY "collaborators_manage_policy" ON public.child_collaborators
+FOR ALL TO authenticated
 USING (EXISTS (SELECT 1 FROM children WHERE id = child_id AND therapist_id = auth.uid()))
 WITH CHECK (EXISTS (SELECT 1 FROM children WHERE id = child_id AND therapist_id = auth.uid()));
 
@@ -86,22 +95,25 @@ CREATE TABLE IF NOT EXISTS public.sessions (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sessions TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sessions TO service_role;
+
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "sessions_manage_policy" ON public.sessions;
-CREATE POLICY "sessions_manage_policy" ON public.sessions 
-FOR ALL TO authenticated 
+CREATE POLICY "sessions_manage_policy" ON public.sessions
+FOR ALL TO authenticated
 USING (
   EXISTS (
-    SELECT 1 FROM public.children 
-    WHERE children.id = sessions.child_id 
+    SELECT 1 FROM public.children
+    WHERE children.id = sessions.child_id
     AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
   )
 )
 WITH CHECK (
   EXISTS (
-    SELECT 1 FROM public.children 
-    WHERE children.id = sessions.child_id 
+    SELECT 1 FROM public.children
+    WHERE children.id = sessions.child_id
     AND children.therapist_id = auth.uid()
   )
 );
@@ -117,11 +129,14 @@ CREATE TABLE IF NOT EXISTS public.calendar_events (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.calendar_events TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.calendar_events TO service_role;
+
 ALTER TABLE public.calendar_events ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "events_manage_policy" ON public.calendar_events;
-CREATE POLICY "events_manage_policy" ON public.calendar_events 
-FOR ALL TO authenticated 
+CREATE POLICY "events_manage_policy" ON public.calendar_events
+FOR ALL TO authenticated
 USING (auth.uid() = therapist_id)
 WITH CHECK (auth.uid() = therapist_id);
 
@@ -135,22 +150,25 @@ CREATE TABLE IF NOT EXISTS public.child_files (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.child_files TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.child_files TO service_role;
+
 ALTER TABLE public.child_files ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "files_manage_policy" ON public.child_files;
-CREATE POLICY "files_manage_policy" ON public.child_files 
-FOR ALL TO authenticated 
+CREATE POLICY "files_manage_policy" ON public.child_files
+FOR ALL TO authenticated
 USING (
   EXISTS (
-    SELECT 1 FROM public.children 
-    WHERE children.id = child_files.child_id 
+    SELECT 1 FROM public.children
+    WHERE children.id = child_files.child_id
     AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
   )
 )
 WITH CHECK (
   EXISTS (
-    SELECT 1 FROM public.children 
-    WHERE children.id = child_files.child_id 
+    SELECT 1 FROM public.children
+    WHERE children.id = child_files.child_id
     AND children.therapist_id = auth.uid()
   )
 );

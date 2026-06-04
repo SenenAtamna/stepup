@@ -156,14 +156,45 @@ export class Child {
 
   isProfileComplete(): boolean {
     const functionalFields = [
-      this.sensoryStatus, 
-      this.motorGrossStatus, 
-      this.motorFineStatus, 
-      this.socialStatus, 
-      this.cognitiveStatus, 
+      this.sensoryStatus,
+      this.motorGrossStatus,
+      this.motorFineStatus,
+      this.socialStatus,
+      this.cognitiveStatus,
       this.adlStatus
     ];
     const filledFields = functionalFields.filter(f => f && f.length > 0).length;
     return filledFields >= 3;
+  }
+
+  /** Serialize back to DB snake_case shape */
+  toDb(): Record<string, any> {
+    return {
+      id: this.id,
+      name: this.name,
+      gender: this.gender,
+      age: this.age,
+      diagnosis: this.diagnosis,
+      background: this.background,
+      sensory_status: this.sensoryStatus,
+      sensory_notes: this.sensoryNotes,
+      motor_gross_status: this.motorGrossStatus,
+      motor_gross_notes: this.motorGrossNotes,
+      motor_fine_status: this.motorFineStatus,
+      motor_fine_notes: this.motorFineNotes,
+      social_status: this.socialStatus,
+      social_notes: this.socialNotes,
+      cognitive_status: this.cognitiveStatus,
+      cognitive_notes: this.cognitiveNotes,
+      adl_status: this.adlStatus,
+      adl_notes: this.adlNotes,
+      strengths: this.strengths,
+      adaptations: this.adaptations,
+      therapist_id: this.therapistId,
+      schedule: this.schedule,
+      yearly_goals: this.yearlyGoals,
+      is_locked: this.isLocked,
+      created_at: this.createdAt.toISOString(),
+    };
   }
 }

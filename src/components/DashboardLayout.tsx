@@ -5,18 +5,17 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { 
-  HeartPulse, 
-  Users, 
-  Calendar, 
-  FileText, 
-  LogOut, 
-  Sparkles, 
+import {
+  HeartPulse,
+  Users,
+  Calendar,
+  FileText,
+  LogOut,
+  Sparkles,
   AlertCircle,
   Menu,
   BookOpen,
   Download,
-  CreditCard,
   ShieldCheck,
   ChevronLeft,
   ArrowUpCircle
@@ -24,7 +23,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
-import { Therapist, SubscriptionTier } from '@/lib/models';
+import { Therapist } from '@/lib/models';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;

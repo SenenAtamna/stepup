@@ -7,14 +7,16 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Pencil, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock, Tag, Save } from 'lucide-react';
+import { Plus, Pencil, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock, Tag, Save, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 
-interface EditSessionDialogProps {
-  session: any;
+interface SessionDialogProps {
+  childId: string;
   childName: string;
+  session?: any;
   onSuccess: () => void;
+  trigger?: React.ReactNode;
 }
 
 const metrics = [
@@ -25,7 +27,7 @@ const metrics = [
 ];
 
 const quickTags = [
-  "קושי במעברים", "זקוק לתיווך פיזי", "מוטיבציה גבוהה", "מוסחות גבוהה", 
+  "קושי במעברים", "זקוק לתיווך פיזי", "מוטיבציה גבוהה", "מוסחות גבוהה",
   "שיפור באחיזה", "ויסות עצמי טוב", "זקוק להפסקות", "עבודה עצמאית"
 ];
 
@@ -38,7 +40,8 @@ const availableWorksheets = [
   "משחק זיכרון חזותי"
 ];
 
-const EditSessionDialog = ({ session, childName, onSuccess }: EditSessionDialogProps) => {
+const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: SessionDialogProps) => {
+  const isEdit = !!session;
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [selections, setSelections] = useState<Record<string, string>>({});
@@ -48,21 +51,17 @@ const EditSessionDialog = ({ session, childName, onSuccess }: EditSessionDialogP
   const [sessionTime, setSessionTime] = useState('');
 
   useEffect(() => {
-    if (open && session) {
-      const dateObj = new Date(session.date);
+    if (open) {
+      const dateObj = session ? new Date(session.date) : new Date();
       setSessionDate(dateObj.toISOString().split('T')[0]);
       setSessionTime(dateObj.toTimeString().slice(0, 5));
-      setWorksheet(session.worksheet_name || '');
+      setWorksheet(session?.worksheet_name || '');
 
-      // Parse observations
-      const obs = session.observations || "";
+      const obs = session?.observations || "";
       const newSelections: Record<string, string> = {};
-      
       metrics.forEach(m => {
         const match = obs.match(new RegExp(`\\*\\*${m.label}:\\*\\*\\s*([^\\n]+)`));
-        if (match) {
-          newSelections[m.id] = match[1].trim();
-        }
+        if (match) newSelections[m.id] = match[1].trim();
       });
       setSelections(newSelections);
 
@@ -70,12 +69,12 @@ const EditSessionDialog = ({ session, childName, onSuccess }: EditSessionDialogP
       if (notesMatch.length > 1) {
         setNotes(notesMatch[1].trim());
       } else {
-        // If no explicit notes header, try to find content after metrics
         const lastMetric = metrics[metrics.length - 1].label;
         const parts = obs.split(`**${lastMetric}:**`);
         if (parts.length > 1) {
-          const afterLastMetric = parts[1].split('\n').slice(1).join('\n').trim();
-          setNotes(afterLastMetric);
+          setNotes(parts[1].split('\n').slice(1).join('\n').trim());
+        } else {
+          setNotes('');
         }
       }
     }
@@ -96,28 +95,26 @@ const EditSessionDialog = ({ session, childName, onSuccess }: EditSessionDialogP
     let formattedObservations = metrics
       .map(m => `**${m.label}:** ${selections[m.id] || 'לא צוין'}`)
       .join('\n');
-    
+
     if (notes.trim()) {
       formattedObservations += `\n\n**מהלך המפגש והערות נוספות:**\n${notes}`;
     }
 
     const combinedDateTime = new Date(`${sessionDate}T${sessionTime}`).toISOString();
 
-    const { error } = await supabase
-      .from('sessions')
-      .update({ 
-        observations: formattedObservations,
-        worksheet_name: worksheet,
-        date: combinedDateTime
-      })
-      .eq('id', session.id);
-
-    if (error) {
-      showError("שגיאה בעדכון המפגש");
+    if (isEdit) {
+      const { error } = await supabase
+        .from('sessions')
+        .update({ observations: formattedObservations, worksheet_name: worksheet, date: combinedDateTime })
+        .eq('id', session.id);
+      if (error) showError("שגיאה בעדכון המפגש");
+      else { showSuccess("המפגש עודכן בהצלחה"); setOpen(false); onSuccess(); }
     } else {
-      showSuccess("המפגש עודכן בהצלחה");
-      setOpen(false);
-      onSuccess();
+      const { error } = await supabase
+        .from('sessions')
+        .insert([{ child_id: childId, observations: formattedObservations, worksheet_name: worksheet, date: combinedDateTime }]);
+      if (error) showError("שגיאה בשמירת המפגש");
+      else { showSuccess("המפגש תועד בהצלחה"); setOpen(false); setSelections({}); setWorksheet(''); setNotes(''); onSuccess(); }
     }
     setLoading(false);
   };
@@ -125,115 +122,70 @@ const EditSessionDialog = ({ session, childName, onSuccess }: EditSessionDialogP
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity">
-          <Pencil className="w-3 h-3" />
-        </Button>
+        {trigger || (
+          isEdit
+            ? <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"><Pencil className="w-3 h-3" /></Button>
+            : <Button className="gap-2 text-xs md:text-sm"><Plus className="w-4 h-4" />מפגש חדש</Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0 w-[95vw]" dir="rtl">
         <div className="p-4 md:p-6 space-y-4 md:space-y-6">
           <DialogHeader>
             <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
               <ClipboardList className="text-primary" />
-              עריכת תיעוד: {childName}
+              {isEdit ? `עריכת תיעוד: ${childName}` : `תיעוד מפגש: ${childName}`}
             </DialogTitle>
           </DialogHeader>
-          
+
           <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6">
             <div className="grid grid-cols-2 gap-3 md:gap-4 bg-slate-50 p-3 md:p-4 rounded-2xl border border-slate-100">
               <div className="space-y-2">
-                <Label className="flex items-center gap-2 text-slate-700 font-bold text-[10px] md:text-xs">
-                  <Calendar className="w-3 h-3 text-primary" />
-                  תאריך המפגש
-                </Label>
-                <Input
-                  type="date"
-                  value={sessionDate}
-                  onChange={(e) => setSessionDate(e.target.value)}
-                  className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm"
-                />
+                <Label className="flex items-center gap-2 text-slate-700 font-bold text-[10px] md:text-xs"><Calendar className="w-3 h-3 text-primary" />תאריך המפגש</Label>
+                <Input type="date" value={sessionDate} onChange={(e) => setSessionDate(e.target.value)} className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
               </div>
               <div className="space-y-2">
-                <Label className="flex items-center gap-2 text-slate-700 font-bold text-[10px] md:text-xs">
-                  <Clock className="w-3 h-3 text-primary" />
-                  שעת המפגש
-                </Label>
-                <Input
-                  type="time"
-                  value={sessionTime}
-                  onChange={(e) => setSessionTime(e.target.value)}
-                  className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm"
-                />
+                <Label className="flex items-center gap-2 text-slate-700 font-bold text-[10px] md:text-xs"><Clock className="w-3 h-3 text-primary" />שעת המפגש</Label>
+                <Input type="time" value={sessionTime} onChange={(e) => setSessionTime(e.target.value)} className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
               {metrics.map((m) => (
                 <div key={m.id} className="space-y-2">
-                  <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
-                    <m.icon className="w-3 h-3 md:w-4 md:h-4 text-primary" />
-                    {m.label}
-                  </Label>
+                  <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><m.icon className="w-3 h-3 md:w-4 md:h-4 text-primary" />{m.label}</Label>
                   <Select value={selections[m.id]} onValueChange={(val) => handleSelect(m.id, val)}>
-                    <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm">
-                      <SelectValue placeholder="בחר..." />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {m.options.map((opt) => <SelectItem key={opt.value} value={opt.value} className="text-right text-xs md:text-sm">{opt.label}</SelectItem>)}
-                    </SelectContent>
+                    <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר..." /></SelectTrigger>
+                    <SelectContent dir="rtl">{m.options.map((opt) => <SelectItem key={opt.value} value={opt.value} className="text-right text-xs md:text-sm">{opt.label}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               ))}
             </div>
 
             <div className="space-y-2">
-              <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
-                <FileSpreadsheet className="w-3 h-3 md:w-4 md:h-4 text-primary" />
-                דף עבודה למפגש
-              </Label>
+              <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><FileSpreadsheet className="w-3 h-3 md:w-4 md:h-4 text-primary" />דף עבודה למפגש</Label>
               <Select value={worksheet} onValueChange={setWorksheet}>
-                <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm">
-                  <SelectValue placeholder="בחר דף עבודה..." />
-                </SelectTrigger>
-                <SelectContent dir="rtl">
-                  {availableWorksheets.map((ws) => <SelectItem key={ws} value={ws} className="text-right text-xs md:text-sm">{ws}</SelectItem>)}
-                </SelectContent>
+                <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר דף עבודה..." /></SelectTrigger>
+                <SelectContent dir="rtl">{availableWorksheets.map((ws) => <SelectItem key={ws} value={ws} className="text-right text-xs md:text-sm">{ws}</SelectItem>)}</SelectContent>
               </Select>
             </div>
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">מהלך המפגש והערות נוספות</Label>
-                <span className="text-[9px] md:text-[10px] text-slate-400 flex items-center gap-1">
-                  <Tag className="w-3 h-3" /> תגיות מהירות
-                </span>
+                <span className="text-[9px] md:text-[10px] text-slate-400 flex items-center gap-1"><Tag className="w-3 h-3" /> תגיות מהירות</span>
               </div>
-              
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {quickTags.map(tag => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => addTag(tag)}
-                    className="text-[9px] md:text-[10px] bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 px-2 py-1 rounded-full transition-colors border border-slate-200"
-                  >
-                    + {tag}
-                  </button>
+                  <button key={tag} type="button" onClick={() => addTag(tag)} className="text-[9px] md:text-[10px] bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 px-2 py-1 rounded-full transition-colors border border-slate-200">+ {tag}</button>
                 ))}
               </div>
-
-              <Textarea
-                id="notes"
-                placeholder="תאר בקצרה מה היה במפגש..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="min-h-[100px] md:min-h-[120px] text-right bg-slate-50 border-slate-200 rounded-2xl text-sm"
-              />
+              <Textarea id="notes" placeholder="תאר בקצרה מה היה במפגש..." value={notes} onChange={(e) => setNotes(e.target.value)} className="min-h-[100px] md:min-h-[120px] text-right bg-slate-50 border-slate-200 rounded-2xl text-sm" />
             </div>
-            
+
             <div className="flex gap-3 pt-4 sticky bottom-0 bg-white pb-2">
               <Button type="submit" className="flex-1 h-11 md:h-12 text-base md:text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>
-                <Save className="w-4 h-4 md:w-5 md:h-5 ml-2" />
-                {loading ? "מעדכן..." : "עדכן תיעוד מפגש"}
+                {loading ? <Loader2 className="w-4 h-4 md:w-5 md:h-5 animate-spin ml-2" /> : <Save className="w-4 h-4 md:w-5 md:h-5 ml-2" />}
+                {loading ? "שומר..." : isEdit ? "עדכן תיעוד מפגש" : "שמור תיעוד מפגש"}
               </Button>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-11 md:h-12 rounded-2xl text-sm md:text-base">ביטול</Button>
             </div>
@@ -244,4 +196,4 @@ const EditSessionDialog = ({ session, childName, onSuccess }: EditSessionDialogP
   );
 };
 
-export default EditSessionDialog;
+export default SessionDialog;

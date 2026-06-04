@@ -12,17 +12,11 @@ import {
   Legend
 } from 'recharts';
 import { formatAppDate } from '@/lib/utils';
+import { getMetricValue } from '@/utils/metrics';
 
 interface SessionProgressChartProps {
   sessions: any[];
 }
-
-const metricWeights: Record<string, number> = {
-  'מצוין': 4, 'גבוה': 4, 'חיונית': 4, 'משמעותית': 4,
-  'טוב': 3, 'בינוני': 3, 'רגועה': 3, 'מתונה': 3,
-  'חלקי': 2, 'נמוך': 2, 'חסרת שקט': 2, 'מינימלית': 2,
-  'מוסח': 1, 'עייפות': 1, 'ללא שינוי': 1
-};
 
 const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
   if (!sessions || sessions.length < 2) {
@@ -37,18 +31,11 @@ const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
     .reverse()
     .map(session => {
       const obs = session.observations || "";
-      
-      const getValue = (label: string) => {
-        const match = obs.match(new RegExp(`\\*\\*${label}:\\*\\*\\s*([^\\n]+)`));
-        const val = match ? match[1].trim() : null;
-        return val ? metricWeights[val] || 0 : 0;
-      };
-
       return {
         date: formatAppDate(session.date),
-        'שיתוף פעולה': getValue('שיתוף פעולה'),
-        'מיקוד': getValue('מיקוד וריכוז'),
-        'התקדמות': getValue('התקדמות במפגש'),
+        'שיתוף פעולה': getMetricValue(obs, 'שיתוף פעולה'),
+        'מיקוד': getMetricValue(obs, 'מיקוד וריכוז'),
+        'התקדמות': getMetricValue(obs, 'התקדמות במפגש'),
       };
     });
 
