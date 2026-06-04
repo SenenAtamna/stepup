@@ -11,6 +11,17 @@ import HelperPages from "./pages/HelperPages";
 import CalendarPage from "./pages/Calendar";
 import PricingPage from "./pages/Pricing";
 import NotFound from "./pages/NotFound";
+import { AdminRouteGuard } from "./components/AdminRouteGuard";
+import AdminLayout from "./components/AdminLayout";
+import AdminOverview from "./pages/admin/AdminOverview";
+import AdminUsers from "./pages/admin/AdminUsers";
+import AdminOrganizations from "./pages/admin/AdminOrganizations";
+import AdminBilling from "./pages/admin/AdminBilling";
+import AdminMessages from "./pages/admin/AdminMessages";
+import AdminAudit from "./pages/admin/AdminAudit";
+import AdminAlerts from "./pages/admin/AdminAlerts";
+import AdminPricingCalculator from "./pages/admin/AdminPricingCalculator";
+import AdminSettings from "./pages/admin/AdminSettings";
 
 const queryClient = new QueryClient();
 
@@ -29,6 +40,51 @@ const App = () => (
               <Route path="/helpers" element={<HelperPages />} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/pricing" element={<PricingPage />} />
+              <Route path="/admin" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminOverview /></AdminLayout>
+                </AdminRouteGuard>
+              } />
+              <Route path="/admin/users" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminUsers /></AdminLayout>
+                </AdminRouteGuard>
+              } />
+              <Route path="/admin/organizations" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminOrganizations /></AdminLayout>
+                </AdminRouteGuard>
+              } />
+              <Route path="/admin/billing" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminBilling /></AdminLayout>
+                </AdminRouteGuard>
+              } />
+              <Route path="/admin/messages" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminMessages /></AdminLayout>
+                </AdminRouteGuard>
+              } />
+              <Route path="/admin/audit" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminAudit /></AdminLayout>
+                </AdminRouteGuard>
+              } />
+              <Route path="/admin/alerts" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminAlerts /></AdminLayout>
+                </AdminRouteGuard>
+              } />
+              <Route path="/admin/pricing-calculator" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminPricingCalculator /></AdminLayout>
+                </AdminRouteGuard>
+              } />
+              <Route path="/admin/settings" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminSettings /></AdminLayout>
+                </AdminRouteGuard>
+              } />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </BrowserRouter>

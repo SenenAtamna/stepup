@@ -38,7 +38,24 @@ const Auth = () => {
       }
     } else {
       showSuccess("ברוך הבא!");
-      navigate('/dashboard');
+      // Check if admin after short delay to let profile load
+      setTimeout(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("is_admin")
+            .eq("id", user.id)
+            .single();
+          if (profile?.is_admin) {
+            navigate('/admin');
+          } else {
+            navigate('/dashboard');
+          }
+        } else {
+          navigate('/dashboard');
+        }
+      }, 300);
     }
     setIsLoading(false);
   };
@@ -58,7 +75,23 @@ const Auth = () => {
       showError("שגיאה בכניסת דמו. אנא נסה שוב מאוחר יותר.");
     } else {
       showSuccess("נכנסת כמשתמש דמו");
-      navigate('/dashboard');
+      setTimeout(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("is_admin")
+            .eq("id", user.id)
+            .single();
+          if (profile?.is_admin) {
+            navigate('/admin');
+          } else {
+            navigate('/dashboard');
+          }
+        } else {
+          navigate('/dashboard');
+        }
+      }, 300);
     }
     setIsLoading(false);
   };

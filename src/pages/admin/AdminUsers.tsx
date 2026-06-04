@@ -1,0 +1,184 @@
+import React, { useState } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Search, Download, Trash2, Loader2 } from "lucide-react";
+import { useAllTherapists } from "@/hooks/use-all-therapists";
+import { useOrganizations } from "@/hooks/use-organizations";
+import { AddUserDialog } from "@/components/AddUserDialog";
+import { EditUserSubscriptionDialog } from "@/components/EditUserSubscriptionDialog";
+import { supabase } from "@/lib/supabase";
+import { showSuccess, showError } from "@/utils/toast";
+
+const AdminUsers = () => {
+  const { therapists, loading, refetch } = useAllTherapists();
+  const { organizations } = useOrganizations();
+  const [search, setSearch] = useState("");
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  const filtered = therapists.filter(
+    (t) =>
+      t.full_name?.includes(search) ||
+      t.id_number?.includes(search) ||
+      t.profession?.includes(search) ||
+      t.institution?.includes(search)
+  );
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("האם אתה בטוח שברצונך למחוק משתמש זה?")) return;
+    setDeleting(id);
+    try {
+      const { error } = await supabase.from("profiles").delete().eq("id", id);
+      if (error) {
+        showError(error.message);
+      } else {
+        showSuccess("המשתמש נמחק בהצלחה");
+        refetch();
+      }
+    } catch (e: any) {
+      showError(e.message);
+    } finally {
+      setDeleting(null);
+    }
+  };
+
+  const exportCSV = () => {
+    const headers = ["שם", "מספר זהות", "מקצוע", "ארגון", "מטופלים", "חבילה", "פטור"];
+    const rows = filtered.map((t) => [
+      t.full_name,
+      t.id_number,
+      t.profession || "",
+      t.organization_name || "פרטי",
+      t.child_count,
+      t.subscription_status,
+      t.payment_exempt ? "כן" : "לא",
+    ]);
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "therapists.csv";
+    a.click();
+  };
+
+  const tierLabels: Record<string, string> = {
+    free: "חינם",
+    small: "Small",
+    pro: "Pro",
+    clinic: "קליניקה",
+  };
+
+  return (
+    <div className="space-y-4" dir="rtl">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">ניהול משתמשים</h1>
+          <p className="text-slate-500 text-sm mt-1">ניהול מטפלים וחשבונות</p>
+        </div>
+        <div className="flex gap-2">
+          <AddUserDialog organizations={organizations} onSuccess={refetch} />
+          <Button variant="outline" className="gap-2 h-10 text-sm" onClick={exportCSV}>
+            <Download className="w-4 h-4" />
+            ייצוא CSV
+          </Button>
+        </div>
+      </div>
+
+      <div className="relative">
+        <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+        <Input
+          placeholder="חיפוש לפי שם, תז, מקצוע..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="pr-10"
+        />
+      </div>
+
+      <Card className="border-none overflow-hidden">
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-right">שם</TableHead>
+                  <TableHead className="text-right">מספר זהות</TableHead>
+                  <TableHead className="text-right">מקצוע</TableHead>
+                  <TableHead className="text-right">ארגון</TableHead>
+                  <TableHead className="text-right">מטופלים</TableHead>
+                  <TableHead className="text-right">חבילה</TableHead>
+                  <TableHead className="text-right">פטור</TableHead>
+                  <TableHead className="text-right">פעולות</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-center py-8">
+                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
+                    </TableCell>
+                  </TableRow>
+                ) : filtered.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-center py-8 text-slate-400">
+                      לא נמצאו תוצאות
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filtered.map((t) => (
+                    <TableRow key={t.id}>
+                      <TableCell className="font-medium">{t.full_name}</TableCell>
+                      <TableCell>{t.id_number}</TableCell>
+                      <TableCell>{t.profession || "-"}</TableCell>
+                      <TableCell>{t.organization_name || "פרטי"}</TableCell>
+                      <TableCell>{t.child_count}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{tierLabels[t.subscription_status] || t.subscription_status}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        {t.payment_exempt ? (
+                          <Badge className="bg-amber-50 text-amber-700">כן</Badge>
+                        ) : (
+                          <span className="text-slate-400">לא</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <EditUserSubscriptionDialog therapist={t} onSuccess={refetch} />
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            onClick={() => handleDelete(t.id)}
+                            disabled={deleting === t.id}
+                          >
+                            {deleting === t.id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-4 h-4 text-red-400" />
+                            )}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default AdminUsers;

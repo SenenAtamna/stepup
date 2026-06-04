@@ -24,15 +24,10 @@ export function useTherapist() {
     if (profile) {
       setTherapist(
         new Therapist({
-          id: profile.id,
+          ...profile,
           name: profile.full_name,
           email: user.email,
           id_number: profile.id_number,
-          birth_date: profile.birth_date,
-          profession: profile.profession,
-          license_number: profile.license_number,
-          institution: profile.institution,
-          subscription_status: profile.subscription_status,
         })
       );
     }

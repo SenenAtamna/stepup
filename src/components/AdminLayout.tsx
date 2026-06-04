@@ -1,0 +1,152 @@
+import React, { useState } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import {
+  HeartPulse,
+  LayoutDashboard,
+  Users,
+  Building2,
+  CreditCard,
+  MessageSquare,
+  ClipboardList,
+  Bell,
+  Calculator,
+  Settings,
+  LogOut,
+  Menu,
+  Shield,
+} from "lucide-react";
+import { supabase } from "@/lib/supabase";
+
+interface AdminLayoutProps {
+  children: React.ReactNode;
+}
+
+const AdminLayout = ({ children }: AdminLayoutProps) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    navigate("/auth");
+  };
+
+  const navItems = [
+    { id: "overview", label: "סקירה כללית", icon: LayoutDashboard, path: "/admin" },
+    { id: "users", label: "משתמשים", icon: Users, path: "/admin/users" },
+    { id: "organizations", label: "ארגונים", icon: Building2, path: "/admin/organizations" },
+    { id: "billing", label: "כספים", icon: CreditCard, path: "/admin/billing" },
+    { id: "messages", label: "הודעות", icon: MessageSquare, path: "/admin/messages" },
+    { id: "audit", label: "יומן פעולות", icon: ClipboardList, path: "/admin/audit" },
+    { id: "alerts", label: "התראות", icon: Bell, path: "/admin/alerts" },
+    { id: "pricing", label: "מחשבון מחיר", icon: Calculator, path: "/admin/pricing-calculator" },
+    { id: "settings", label: "הגדרות", icon: Settings, path: "/admin/settings" },
+  ];
+
+  const SidebarContent = () => (
+    <div className="flex flex-col h-full py-4 md:py-6 px-4 md:px-6 overflow-x-hidden">
+      <div
+        className="flex items-center gap-2 text-primary font-bold text-xl md:text-2xl mb-6 md:mb-8 cursor-pointer"
+        onClick={() => {
+          navigate("/admin");
+          setIsMobileMenuOpen(false);
+        }}
+      >
+        <div className="bg-primary p-1.5 rounded-lg">
+          <HeartPulse className="w-4 h-4 md:w-5 md:h-5 text-white" />
+        </div>
+        <span>StepUp</span>
+        <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-md font-bold mr-1">
+          מנהל מערכת
+        </span>
+      </div>
+
+      <nav className="space-y-1 flex-1">
+        {navItems.map((item) => (
+          <Button
+            key={item.id}
+            variant="ghost"
+            className={`w-full justify-start gap-3 transition-all h-11 text-sm ${
+              location.pathname === item.path
+                ? "bg-primary/10 text-primary font-bold"
+                : "text-slate-600 hover:text-primary hover:bg-primary/5"
+            }`}
+            onClick={() => {
+              navigate(item.path);
+              setIsMobileMenuOpen(false);
+            }}
+          >
+            <item.icon className="w-5 h-5" />
+            {item.label}
+          </Button>
+        ))}
+      </nav>
+
+      <div className="pt-4 space-y-2">
+        <Button
+          variant="ghost"
+          onClick={() => {
+            navigate("/dashboard");
+            setIsMobileMenuOpen(false);
+          }}
+          className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5 h-11 text-sm"
+        >
+          <Shield className="w-5 h-5" />
+          חזרה למערכת
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={handleLogout}
+          className="w-full justify-start gap-3 text-red-500 hover:bg-red-50 h-11 text-sm"
+        >
+          <LogOut className="w-5 h-5" />
+          התנתקות
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans overflow-x-hidden max-w-full"
+      dir="rtl"
+    >
+      {/* Mobile Header */}
+      <header className="md:hidden bg-white border-b border-slate-200 p-3 flex items-center justify-between sticky top-0 z-40 w-full max-w-full safe-top">
+        <div className="flex items-center gap-2 text-primary font-bold text-lg">
+          <div className="bg-primary p-1 rounded-lg">
+            <HeartPulse className="w-4 h-4 text-white" />
+          </div>
+          <span>StepUp</span>
+          <span className="text-[9px] bg-amber-100 text-amber-700 px-1 py-0.5 rounded font-bold">
+            מנהל
+          </span>
+        </div>
+        <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-10 w-10">
+              <Menu className="w-5 h-5" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="right" className="p-0 w-72 max-w-[85vw]">
+            <SidebarContent />
+          </SheetContent>
+        </Sheet>
+      </header>
+
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:flex w-64 lg:w-72 bg-white border-l border-slate-200 sticky top-0 h-screen overflow-y-auto shrink-0">
+        <SidebarContent />
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 p-3 md:p-6 lg:p-8 overflow-y-auto min-w-0 max-w-full">
+        <div className="max-w-full overflow-x-hidden">{children}</div>
+      </main>
+    </div>
+  );
+};
+
+export default AdminLayout;

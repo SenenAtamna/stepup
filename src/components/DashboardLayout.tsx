@@ -18,7 +18,8 @@ import {
   Download,
   ShieldCheck,
   ChevronLeft,
-  ArrowUpCircle
+  ArrowUpCircle,
+  Shield
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
@@ -105,8 +106,21 @@ const DashboardLayout = ({
             {item.label}
           </Button>
         ))}
+        {therapist?.isAdmin && (
+          <Button
+            variant="ghost"
+            className={`w-full justify-start gap-3 transition-all h-11 md:h-12 text-sm md:text-base text-amber-600 hover:text-amber-700 hover:bg-amber-50`}
+            onClick={() => {
+              navigate('/admin');
+              setIsMobileMenuOpen(false);
+            }}
+          >
+            <Shield className="w-5 h-5" />
+            פאנל ניהול
+          </Button>
+        )}
         <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
-        
+
         {deferredPrompt && (
           <Button
             variant="outline"

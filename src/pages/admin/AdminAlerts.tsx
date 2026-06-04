@@ -1,0 +1,94 @@
+import React from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Loader2, AlertTriangle, Clock, UserX, Building } from "lucide-react";
+import { useSystemAlerts } from "@/hooks/use-system-alerts";
+
+const typeConfig: Record<string, { label: string; icon: any; color: string }> = {
+  expiring: { label: "מנוי עומד לפוג", icon: Clock, color: "bg-amber-50 text-amber-600" },
+  inactive: { label: "מטפל לא פעיל", icon: UserX, color: "bg-slate-50 text-slate-600" },
+  org_quota: { label: "ארגון במכסה", icon: Building, color: "bg-red-50 text-red-600" },
+};
+
+const AdminAlerts = () => {
+  const { alerts, loading, refetch } = useSystemAlerts();
+
+  return (
+    <div className="space-y-4" dir="rtl">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">התראות מערכת</h1>
+          <p className="text-slate-500 text-sm mt-1">התראות שדורשות תשומת לב</p>
+        </div>
+        <Button variant="outline" onClick={refetch} className="h-10 text-sm">
+          רענן
+        </Button>
+      </div>
+
+      <Card className="border-none overflow-hidden">
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-right">סוג</TableHead>
+                  <TableHead className="text-right">הודעה</TableHead>
+                  <TableHead className="text-right">יעד</TableHead>
+                  <TableHead className="text-right">תאריך</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center py-8">
+                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
+                    </TableCell>
+                  </TableRow>
+                ) : alerts.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center py-8 text-slate-400">
+                      אין התראות כרגע
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  alerts.map((alert) => {
+                    const config = typeConfig[alert.type] || {
+                      label: alert.type,
+                      icon: AlertTriangle,
+                      color: "bg-slate-50 text-slate-600",
+                    };
+                    const Icon = config.icon;
+                    return (
+                      <TableRow key={alert.id}>
+                        <TableCell>
+                          <Badge className={`${config.color} gap-1`}>
+                            <Icon className="w-3 h-3" />
+                            {config.label}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-medium text-sm">{alert.message}</TableCell>
+                        <TableCell>{alert.target_name}</TableCell>
+                        <TableCell>{alert.created_at?.slice(0, 10) || "-"}</TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default AdminAlerts;

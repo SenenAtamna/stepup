@@ -15,6 +15,12 @@ export class Therapist {
   licenseNumber?: string;
   institution?: string;
   subscriptionStatus: SubscriptionTier;
+  isAdmin: boolean;
+  organizationId?: string;
+  paymentExempt: boolean;
+  paymentExemptReason?: string;
+  paymentExemptUntil?: string;
+  subscriptionExpiresAt?: string;
 
   constructor(data: any) {
     this.id = data.id;
@@ -26,6 +32,12 @@ export class Therapist {
     this.licenseNumber = data.license_number;
     this.institution = data.institution;
     this.subscriptionStatus = data.subscription_status || 'free';
+    this.isAdmin = data.is_admin || false;
+    this.organizationId = data.organization_id;
+    this.paymentExempt = data.payment_exempt || false;
+    this.paymentExemptReason = data.payment_exempt_reason;
+    this.paymentExemptUntil = data.payment_exempt_until;
+    this.subscriptionExpiresAt = data.subscription_expires_at;
   }
 
   getFirstName(): string {
@@ -55,6 +67,89 @@ export class Therapist {
       default: return 'חינם';
     }
   }
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  type: 'clinic' | 'school' | 'private';
+  address?: string;
+  phone?: string;
+  contact_name?: string;
+  contact_email?: string;
+  max_therapists: number;
+  max_children: number;
+  subscription_status: string;
+  monthly_price?: number;
+  created_at: string;
+  therapist_count?: number;
+}
+
+export interface BillingRecord {
+  id: string;
+  therapist_id?: string;
+  organization_id?: string;
+  action_type: string;
+  old_value?: string;
+  new_value?: string;
+  amount?: number;
+  notes?: string;
+  created_at: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  admin_id: string;
+  action: string;
+  target_type?: string;
+  target_id?: string;
+  details?: any;
+  created_at: string;
+  admin_name?: string;
+}
+
+export interface SystemMessage {
+  id: string;
+  admin_id: string;
+  title: string;
+  content: string;
+  target_type: string;
+  target_id?: string;
+  is_urgent: boolean;
+  created_at: string;
+  admin_name?: string;
+  read_count?: number;
+}
+
+export interface PriceQuote {
+  id: string;
+  admin_id?: string;
+  organization_name?: string;
+  type: 'clinic' | 'school' | 'private';
+  therapist_count: number;
+  child_count: number;
+  tier: string;
+  price_per_therapist: number;
+  total_monthly: number;
+  total_yearly: number;
+  notes?: string;
+  created_at: string;
+}
+
+export interface SystemSetting {
+  key: string;
+  value: string;
+  updated_at: string;
+}
+
+export interface AdminStats {
+  totalTherapists: number;
+  totalChildren: number;
+  totalOrganizations: number;
+  monthlyRevenue: number;
+  therapistsByTier: Record<string, number>;
+  revenueByMonth: { month: string; amount: number }[];
+  recentTherapists: any[];
 }
 
 export interface ScheduleItem {
