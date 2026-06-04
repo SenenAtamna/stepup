@@ -38,14 +38,14 @@ const Index = () => {
         <div className="max-w-4xl mx-auto text-center space-y-4 md:space-y-6">
           <div className="inline-flex items-center justify-center p-2 bg-primary/10 rounded-full mb-2 md:mb-4">
             <HeartPulse className="w-5 h-5 md:w-6 md:h-6 text-primary ml-2" />
-            <span className="text-primary font-medium px-2 text-xs md:text-sm">StepUp - פלטפורמה חכמה לצוות פרא-רפואי</span>
+            <span className="text-primary font-medium px-2 text-xs md:text-sm">StepUp - פלטפורמה חכמה לצוות פרא-רפואי וחינוכי</span>
           </div>
           <h1 className="text-3xl sm:text-4xl md:text-6xl font-extrabold text-slate-900 leading-tight px-4">
             ניהול טיפולים <br />
             <span className="text-primary">חכם, פשוט ומהיר</span>
           </h1>
           <p className="text-base md:text-xl text-slate-600 max-w-2xl mx-auto px-4">
-            הכלי המושלם למרפאות בעיסוק ופיזיותרפיסטים לניהול המעקב הטיפולי, הפקת תל"א חכמה ודיווחים להורים.
+            הכלי המושלם למרפאות בעיסוק, פיזיותרפיסטים וצוותים חינוכיים לניהול המעקב הטיפולי והחינוכי, הפקת תל"א חכמה ודיווחים להורים.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-3 md:gap-4 pt-2 md:pt-4 px-4">
             <Button size="lg" className="text-base md:text-lg px-6 md:px-8 h-12 md:h-14 rounded-2xl shadow-lg shadow-primary/20 w-full sm:w-auto" onClick={() => navigate('/auth')}>

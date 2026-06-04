@@ -73,7 +73,7 @@ const Auth = () => {
             </div>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900">StepUp</h1>
-          <p className="text-sm md:text-base text-slate-500">ניהול טיפולים פשוט וחכם</p>
+          <p className="text-sm md:text-base text-slate-500">ניהול טיפולים ומעקב חינוכי פשוט וחכם</p>
         </div>
 
         <Card className="border-none shadow-xl overflow-hidden">
