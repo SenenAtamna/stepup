@@ -116,7 +116,7 @@ const Index = () => {
                 <li className="flex items-center gap-2 text-xs md:text-sm text-slate-300"><Check className="w-4 h-4 text-primary shrink-0" /> ניהול צוות מטפלים</li>
                 <li className="flex items-center gap-2 text-xs md:text-sm text-slate-300"><Check className="w-4 h-4 text-primary shrink-0" /> התאמות אישיות</li>
               </ul>
-              <Button variant="secondary" className="w-full rounded-xl h-11 md:h-12 text-sm md:text-base" onClick={() => window.location.href = 'mailto:support@stepupapp.co'}>דבר איתנו</Button>
+              <Button variant="secondary" className="w-full rounded-xl h-11 md:h-12 text-sm md:text-base" onClick={() => window.location.href = 'mailto:support@stepup.com'}>דבר איתנו</Button>
             </div>
           </div>
         </div>
