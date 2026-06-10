@@ -16,7 +16,7 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
 
-  const formatToEmail = (idVal: string) => `${idVal.trim()}@stepup.com`;
+  const formatToEmail = (idVal: string) => `${idVal.trim()}@stepupapp.co`;
 
   const redirectAfterLogin = async () => {
     const { data: { user } } = await supabase.auth.getUser();
