@@ -9,13 +9,13 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogAction,
+  AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import {
   ArrowRight,
@@ -103,7 +103,6 @@ const ChildProfile = () => {
       setChild(new Child(updated));
       showSuccess(newLockState ? "התיק ננעל לעריכה" : "התיק נפתח לעריכה");
 
-      // Trigger AI initial IEP when profile is locked (data is now complete)
       if (newLockState) {
         showSuccess("התיק ננעל. הניתוח החכם מתבצע ברקע...");
         try {
@@ -362,19 +361,53 @@ const ChildProfile = () => {
         </div>
 
         <AlertDialog open={lockChildDialogOpen} onOpenChange={setLockChildDialogOpen}>
-          <AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle className="text-right">נעילת תיק מטופל</AlertDialogTitle><AlertDialogDescription className="text-right">האם אתה בטוח שברצונך לנעול את תיק המטופל? לאחר הנעילה לא ניתן יהיה לערוך את הפרופיל.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter className="flex-row-reverse gap-2"><AlertDialogAction onClick={handleToggleChildLock} className="bg-primary">נעל תיק</AlertDialogAction><AlertDialogCancel>ביטול</AlertDialogCancel></AlertDialogFooter></AlertDialogContent>
+          <AlertDialogContent dir="rtl">
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-right">נעילת תיק מטופל</AlertDialogTitle>
+              <AlertDialogDescription className="text-right">האם אתה בטוח שברצונך לנעול את תיק המטופל? לאחר הנעילה לא ניתן יהיה לערוך את הפרופיל.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-row-reverse gap-2">
+              <AlertDialogAction onClick={handleToggleChildLock} className="bg-primary">נעל תיק</AlertDialogAction>
+              <AlertDialogCancel>ביטול</AlertDialogCancel>
+            </AlertDialogFooter>
+          </AlertDialogContent>
         </AlertDialog>
 
         <AlertDialog open={lockSessionDialogOpen} onOpenChange={setLockSessionDialogOpen}>
-          <AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle className="text-right">נעילת תיעוד מפגש</AlertDialogTitle><AlertDialogDescription className="text-right">האם אתה בטוח שברצונך לנעול תיעוד מפגש זה?</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter className="flex-row-reverse gap-2"><AlertDialogAction onClick={handleToggleSessionLock} className="bg-primary">נעל מפגש</AlertDialogAction><AlertDialogCancel onClick={() => setSelectedSessionId(null)}>ביטול</AlertDialogCancel></AlertDialogFooter></AlertDialogContent>
+          <AlertDialogContent dir="rtl">
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-right">נעילת תיעוד מפגש</AlertDialogTitle>
+              <AlertDialogDescription className="text-right">האם אתה בטוח שברצונך לנעול תיעוד מפגש זה?</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-row-reverse gap-2">
+              <AlertDialogAction onClick={handleToggleSessionLock} className="bg-primary">נעל מפגש</AlertDialogAction>
+              <AlertDialogCancel onClick={() => setSelectedSessionId(null)}>ביטול</AlertDialogCancel>
+            </AlertDialogFooter>
+          </AlertDialogContent>
         </AlertDialog>
 
         <AlertDialog open={deleteSessionDialogOpen} onOpenChange={setDeleteSessionDialogOpen}>
-          <AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle className="text-right">מחיקת תיעוד מפגש</AlertDialogTitle><AlertDialogDescription className="text-right">האם אתה בטוח שברצונך למחוק את תיעוד המפגש?</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter className="flex-row-reverse gap-2"><AlertDialogAction onClick={handleDeleteSession} className="bg-red-600 hover:bg-red-700">מחק לצמיתות</AlertDialogAction><AlertDialogCancel onClick={() => setSelectedSessionId(null)}>ביטול</AlertDialogCancel></AlertDialogFooter></AlertDialogContent>
+          <AlertDialogContent dir="rtl">
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-right">מחיקת תיעוד מפגש</AlertDialogTitle>
+              <AlertDialogDescription className="text-right">האם אתה בטוח שברצונך למחוק את תיעוד המפגש?</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-row-reverse gap-2">
+              <AlertDialogAction onClick={handleDeleteSession} className="bg-red-600 hover:bg-red-700">מחק לצמיתות</AlertDialogAction>
+              <AlertDialogCancel onClick={() => setSelectedSessionId(null)}>ביטול</AlertDialogCancel>
+            </AlertDialogFooter>
+          </AlertDialogContent>
         </AlertDialog>
 
         <SmartChatSidebar child={child} sessions={sessions} />
-        <SmartGeneratorDialog open={smartDialogOpen} onOpenChange={setSmartDialogOpen} childName={child.name} type={reportType} initialData={{ child: child, sessions: sessions }} />
+        <SmartGeneratorDialog 
+          open={smartDialogOpen} 
+          onOpenChange={setSmartDialogOpen} 
+          childName={child.name} 
+          type={reportType} 
+          initialData={{ child: child, sessions: sessions }}
+          profession={therapist?.profession}
+        />
       </div>
     </DashboardLayout>
   );

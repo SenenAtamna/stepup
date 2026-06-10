@@ -175,7 +175,8 @@ function buildIEPPrompt(
   child: ChildProfile,
   profession: string,
   goalBank: GoalBankItem[],
-  previousReport?: any
+  previousReport?: any,
+  therapistNotes?: string
 ): string {
   const g = getGenderGrammar(child.gender);
   const prof = normalizeProfession(profession);
@@ -192,6 +193,10 @@ function buildIEPPrompt(
 
   const previousContext = previousReport?.content
     ? `\n\nPREVIOUS REPORT (${previousReport.created_at}):\n${JSON.stringify(previousReport.content, null, 2).slice(0, 1500)}`
+    : '';
+
+  const notesContext = therapistNotes
+    ? `\n\nTHERAPIST NOTES:\n${therapistNotes}`
     : '';
 
   return `You are a ${prof} expert creating an annual Individualized Education Program (IEP) in Hebrew.
@@ -229,7 +234,7 @@ FUNCTIONAL DOMAINS:
 6. ADL: ${child.adl_status || 'N/A'} | Notes: ${child.adl_notes || '-'}
 
 Strengths: ${child.strengths || 'Not specified'}
-Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${previousContext}
+Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${previousContext}${notesContext}
 
 INSTRUCTIONS:
 - Create 3-5 measurable annual goals relevant to ${prof}.
@@ -250,7 +255,8 @@ function buildProgressPrompt(
   child: ChildProfile,
   profession: string,
   sessions: SessionData[],
-  previousReport?: any
+  previousReport?: any,
+  therapistNotes?: string
 ): string {
   const g = getGenderGrammar(child.gender);
   const prof = normalizeProfession(profession);
@@ -262,6 +268,10 @@ function buildProgressPrompt(
 
   const previousContext = previousReport?.content
     ? `\n\nPREVIOUS PROGRESS REPORT (${previousReport.created_at}):\nOverall status was: ${previousReport.content?.overall_status || 'unknown'}\nPrevious recommendations: ${(previousReport.content?.recommendations || []).join('; ')}`
+    : '';
+
+  const notesContext = therapistNotes
+    ? `\n\nTHERAPIST NOTES:\n${therapistNotes}`
     : '';
 
   return `You are a ${prof} expert analyzing patient progress against IEP goals in Hebrew.
@@ -291,7 +301,7 @@ CURRENT GOALS:
 ${goalsText}
 
 RECENT SESSIONS (compressed):
-${compressedSessions}${previousContext}
+${compressedSessions}${previousContext}${notesContext}
 
 INSTRUCTIONS:
 - For each goal: determine status (progressing / stagnant / achieved / not_addressed) with evidence from sessions.
@@ -315,11 +325,16 @@ function buildInterventionPrompt(
   child: ChildProfile,
   profession: string,
   goalDescription: string,
-  sessions: SessionData[]
+  sessions: SessionData[],
+  therapistNotes?: string
 ): string {
   const g = getGenderGrammar(child.gender);
   const prof = normalizeProfession(profession);
   const compressedSessions = sessions.map(compressSession).join('\n---\n');
+
+  const notesContext = therapistNotes
+    ? `\n\nTHERAPIST NOTES:\n${therapistNotes}`
+    : '';
 
   return `You are a ${prof} expert conducting an intervention analysis in Hebrew.
 
@@ -348,7 +363,7 @@ PATIENT: [PATIENT_NAME] | ${child.gender} | Age ${child.age} | Diagnosis: ${chil
 STUCK GOAL: ${goalDescription}
 
 STRENGTHS: ${child.strengths || 'N/A'}
-ADAPTATIONS: ${child.adaptations || 'N/A'}
+ADAPTATIONS: ${child.adaptations || 'N/A'}${notesContext}
 
 RELEVANT SESSIONS:
 ${compressedSessions}
@@ -469,34 +484,38 @@ serve(async (req) => {
     }
 
     const body = await req.json();
-    const { type, childId, profession } = body;
+    const { type, childId, profession, therapistNotes } = body;
 
-    console.log(`[generate-smart-content] Request: type=${type}, childId=${childId}, user=${user.id}`);
+    // Normalize client type names to internal types
+    const typeNormalization: Record<string, string> = {
+      'iep': 'initial_iep',
+      'summary': 'progress_check',
+      'report': 'progress_check',
+      'parent_snapshot': 'progress_check',
+    };
+    const normalizedType = typeNormalization[type] || type;
 
-    // Fetch child
-    const { data: childData, error: childError } = await supabaseClient
-      .from('children')
-      .select('*')
-      .eq('id', childId)
-      .single();
+    console.log(`[generate-smart-content] Request: type=${type} normalized=${normalizedType}, childId=${childId}, user=${user.id}`);
 
-    if (childError || !childData) {
-      return new Response(JSON.stringify({ error: 'Child not found' }), { status: 404, headers: corsHeaders });
-    }
+    // Fetch child data only if childId is provided (types that need it)
+    let childData: any = null;
+    let childProfile: ChildProfile | null = null;
 
-    // Fetch therapist profession
-    let therapistProfession = profession;
-    if (!therapistProfession) {
-      const { data: profileData } = await supabaseClient
-        .from('profiles')
-        .select('profession')
-        .eq('id', user.id)
+    if (childId) {
+      const { data, error } = await supabaseClient
+        .from('children')
+        .select('*')
+        .eq('id', childId)
         .single();
-      therapistProfession = profileData?.profession || 'ריפוי בעיסוק';
+
+      if (error || !data) {
+        return new Response(JSON.stringify({ error: 'Child not found' }), { status: 404, headers: corsHeaders });
+      }
+      childData = data;
+      childProfile = data;
     }
 
-    const childProfile: ChildProfile = childData;
-    const config = TaskConfig[type] || TaskConfig.chat;
+    const config = TaskConfig[normalizedType] || TaskConfig.chat;
     const systemPrompt = buildSystemPrompt();
     let result: any = null;
     let reportType: string;
@@ -512,37 +531,45 @@ serve(async (req) => {
       briefing: 'summary',
       chat: 'summary',
     };
-    reportType = typeMap[type] || 'summary';
+    reportType = typeMap[normalizedType] || 'summary';
 
-    // Fetch previous report of same type for context
-    let previousReport: any = null;
-    if (type === 'initial_iep' || type === 'progress_check') {
-      const { data: prevData } = await supabaseClient
-        .from('ai_reports')
-        .select('content, created_at')
-        .eq('child_id', childId)
-        .eq('type', reportType)
-        .order('created_at', { ascending: false })
-        .limit(1)
+    // Fetch therapist profession if not provided
+    let therapistProfession = profession;
+    if (!therapistProfession) {
+      const { data: profileData } = await supabaseClient
+        .from('profiles')
+        .select('profession')
+        .eq('id', user.id)
         .single();
-      previousReport = prevData || undefined;
-    }
-
-    // Fetch goal bank if relevant
-    let goalBank: GoalBankItem[] = [];
-    if (type === 'initial_iep') {
-      const { data: gbData } = await supabaseClient
-        .from('goal_bank')
-        .select('*')
-        .eq('profession', normalizeProfession(therapistProfession));
-      goalBank = gbData || [];
+      therapistProfession = profileData?.profession || 'ריפוי בעיסוק';
     }
 
     try {
-      if (type === 'initial_iep') {
-        const userPrompt = buildIEPPrompt(childProfile, therapistProfession, goalBank, previousReport || undefined);
+      if (normalizedType === 'initial_iep') {
+        if (!childProfile) {
+          return new Response(JSON.stringify({ error: 'childId required for iep' }), { status: 400, headers: corsHeaders });
+        }
+
+        // Fetch previous report of same type for context
+        const { data: prevData } = await supabaseClient
+          .from('ai_reports')
+          .select('content, created_at')
+          .eq('child_id', childId)
+          .eq('type', reportType)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .single();
+
+        // Fetch goal bank if relevant
+        const { data: gbData } = await supabaseClient
+          .from('goal_bank')
+          .select('*')
+          .eq('profession', normalizeProfession(therapistProfession));
+        const goalBank: GoalBankItem[] = gbData || [];
+
+        const userPrompt = buildIEPPrompt(childProfile, therapistProfession, goalBank, prevData || undefined, therapistNotes);
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'initial_iep');
-        reportTitle = result.title || `תל"א ראשונית - [PATIENT_NAME]`;
+        reportTitle = result.title || `תל"א ראשונית - ${childData.name}`;
 
         // Save goals to child record
         if (result.goals && Array.isArray(result.goals) && result.goals.length > 0) {
@@ -555,7 +582,20 @@ serve(async (req) => {
           await supabaseClient.from('children').update({ yearly_goals: newGoals }).eq('id', childId);
         }
 
-      } else if (type === 'progress_check') {
+      } else if (normalizedType === 'progress_check') {
+        if (!childProfile) {
+          return new Response(JSON.stringify({ error: 'childId required for progress_check' }), { status: 400, headers: corsHeaders });
+        }
+
+        const { data: prevData } = await supabaseClient
+          .from('ai_reports')
+          .select('content, created_at')
+          .eq('child_id', childId)
+          .eq('type', reportType)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .single();
+
         const { data: sessionsData } = await supabaseClient
           .from('sessions')
           .select('*')
@@ -563,9 +603,9 @@ serve(async (req) => {
           .order('date', { ascending: false })
           .limit(8);
 
-        const userPrompt = buildProgressPrompt(childProfile, therapistProfession, sessionsData || [], previousReport || undefined);
+        const userPrompt = buildProgressPrompt(childProfile, therapistProfession, sessionsData || [], prevData || undefined, therapistNotes);
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'progress_check');
-        reportTitle = result.title || `ניתוח התקדמות - [PATIENT_NAME]`;
+        reportTitle = result.title || `ניתוח התקדמות - ${childData.name}`;
 
         // Convert alerts to insights
         if (result.alerts && Array.isArray(result.alerts)) {
@@ -594,7 +634,11 @@ serve(async (req) => {
           });
         }
 
-      } else if (type === 'intervention_alert') {
+      } else if (normalizedType === 'intervention_alert') {
+        if (!childProfile) {
+          return new Response(JSON.stringify({ error: 'childId required for intervention_alert' }), { status: 400, headers: corsHeaders });
+        }
+
         const { goalDescription, relevantSessionIds } = body;
         let relevantSessions: SessionData[] = [];
 
@@ -614,9 +658,9 @@ serve(async (req) => {
           relevantSessions = rsData || [];
         }
 
-        const userPrompt = buildInterventionPrompt(childProfile, therapistProfession, goalDescription || 'מטרה שלא מתקדמת', relevantSessions);
+        const userPrompt = buildInterventionPrompt(childProfile, therapistProfession, goalDescription || 'מטרה שלא מתקדמת', relevantSessions, therapistNotes);
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'intervention_alert');
-        reportTitle = result.title || `התערבות - [PATIENT_NAME]`;
+        reportTitle = result.title || `התערבות - ${childData.name}`;
 
         if (result.alert) {
           insightsToInsert = [{
@@ -628,7 +672,7 @@ serve(async (req) => {
           }];
         }
 
-      } else if (type === 'briefing') {
+      } else if (normalizedType === 'briefing') {
         const hour = new Date().getHours();
         let greeting = "בוקר טוב";
         if (hour >= 12 && hour < 17) greeting = "צהריים טובים";
@@ -675,18 +719,21 @@ serve(async (req) => {
         result = { greeting: `${greeting}, ${body.clinicalData?.therapistName || ''}!`, insight };
         reportTitle = 'סיכום יומי';
 
-      } else if (type === 'chat') {
-        const { question } = body;
-        const userPrompt = `You are a ${normalizeProfession(therapistProfession)} expert. The patient is a ${childProfile.gender === 'נקבה' ? 'girl' : 'boy'} aged ${childProfile.age}.
+      } else if (normalizedType === 'chat') {
+        const { question, clinicalData } = body;
+        // Use childProfile from DB if available, otherwise from clinicalData
+        const chatProfile = childProfile || clinicalData?.patientProfile || { gender: 'זכר', age: 0, diagnosis: 'N/A', strengths: 'N/A' };
+        
+        const userPrompt = `You are a ${normalizeProfession(therapistProfession)} expert. The patient is a ${chatProfile.gender === 'נקבה' ? 'girl' : 'boy'} aged ${chatProfile.age}.
 
-Therapist question: ${question || 'No question'}
+Therapist question: ${question || clinicalData?.query || 'No question'}
 
-Patient: Diagnosis ${childProfile.diagnosis || 'N/A'}, Strengths: ${childProfile.strengths || 'N/A'}.
+Patient: Diagnosis ${chatProfile.diagnosis || 'N/A'}, Strengths: ${chatProfile.strengths || 'N/A'}.
 
 Answer in professional, concise Hebrew. Be specific and actionable.`;
 
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'chat');
-        reportTitle = "תשובת צ\u0027אט";
+        reportTitle = "תשובת צ'אט";
 
       } else {
         return new Response(JSON.stringify({ error: 'Unknown type' }), { status: 400, headers: corsHeaders });
@@ -695,20 +742,21 @@ Answer in professional, concise Hebrew. Be specific and actionable.`;
     } catch (aiError: any) {
       console.error(`[generate-smart-content] AI call failed: ${aiError.message}`);
       // Use fallback
-      result = buildFallbackResponse(type, childData.name);
+      const fallbackName = childData?.name || 'מטופל';
+      result = buildFallbackResponse(normalizedType, fallbackName);
       reportTitle = result.title || 'דוח חלופי';
       usedFallback = true;
     }
 
-    // Save report to DB
-    if (type !== 'chat') {
+    // Save report to DB (skip for chat)
+    if (normalizedType !== 'chat') {
       const { error: reportError } = await supabaseClient
         .from('ai_reports')
         .insert([{
-          child_id: childId,
+          child_id: childId || null,
           therapist_id: user.id,
           type: reportType,
-          title: reportTitle.replace('[PATIENT_NAME]', childData.name),
+          title: reportTitle.replace('[PATIENT_NAME]', childData?.name || 'מטופל'),
           content: result,
           ai_model: config.model + (usedFallback ? ' (fallback)' : ''),
           is_read: false,
@@ -734,7 +782,7 @@ Answer in professional, concise Hebrew. Be specific and actionable.`;
       JSON.stringify({
         success: true,
         data: result,
-        childName: childData.name,
+        childName: childData?.name || null,
         usedFallback,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }

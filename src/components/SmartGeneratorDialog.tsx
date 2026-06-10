@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
-import { anonymizeChildData } from '@/utils/privacy';
 import { supabase } from '@/lib/supabase';
 
 interface SmartGeneratorDialogProps {
@@ -30,21 +29,30 @@ interface SmartGeneratorDialogProps {
     child: any;
     sessions: any[];
   };
+  profession?: string;
 }
 
-const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData }: SmartGeneratorDialogProps) => {
+const typeLabels = {
+  iep: 'תוכנית לימודים אישית (תל"א)',
+  summary: 'סיכום טיפול תקופתי',
+  report: 'דוח התקדמות מקצועי',
+  parent_snapshot: 'עדכון להורים'
+};
+
+// Map UI types to edge function internal types
+const typeToEdge: Record<string, string> = {
+  iep: 'initial_iep',
+  summary: 'progress_check',
+  report: 'progress_check',
+  parent_snapshot: 'progress_check',
+};
+
+const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData, profession }: SmartGeneratorDialogProps) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [draft, setDraft] = useState('');
   const [userInstructions, setUserInstructions] = useState('');
   const [step, setStep] = useState<'setup' | 'review'>('setup');
   const [lastGenerated, setLastGenerated] = useState<number>(0);
-
-  const typeLabels = {
-    iep: 'תוכנית לימודים אישית (תל"א)',
-    summary: 'סיכום טיפול תקופתי',
-    report: 'דוח התקדמות מקצועי',
-    parent_snapshot: 'עדכון להורים'
-  };
 
   const handleGenerate = async () => {
     const now = Date.now();
@@ -53,60 +61,81 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData
       return;
     }
 
+    if (!initialData.child?.id) {
+      showError("חסר מזהה מטופל");
+      return;
+    }
+
     setIsGenerating(true);
     
-    const clinicalContext = {
-      reportType: type,
-      patientProfile: {
-        age: initialData.child.age,
-        diagnosis: initialData.child.diagnosis,
-        functionalBaseline: {
-          sensory: initialData.child.sensoryStatus,
-          motorGross: initialData.child.motorGrossStatus,
-          motorFine: initialData.child.motorFineStatus,
-          social: initialData.child.socialStatus,
-          cognitive: initialData.child.cognitiveStatus,
-          adl: initialData.child.adlStatus
-        }
-      },
-      yearlyGoals: initialData.child.yearlyGoals,
-      recentSessions: initialData.sessions?.slice(0, 15).map((s: any) => ({
-        date: s.date,
-        observations: s.observations
-      })),
-      therapistNotes: userInstructions
-    };
-
-    const safeData = anonymizeChildData(initialData.child, clinicalContext);
-
     try {
       const { data, error } = await supabase.functions.invoke('generate-smart-content', {
-        body: { type, clinicalData: safeData }
+        body: { 
+          type: typeToEdge[type] || type, 
+          childId: initialData.child.id,
+          profession: profession || undefined,
+          therapistNotes: userInstructions || undefined,
+        }
       });
 
       if (error) throw error;
 
-      const formattedText = `
-${data.title || typeLabels[type]} - ${childName}
+      const result = data?.data;
+
+      if (!result) {
+        throw new Error("לא התקבלו נתונים מהשרת");
+      }
+
+      // Format the response based on type
+      let formattedText = '';
+      
+      if (type === 'iep' && result.goals) {
+        formattedText = `
+${result.title || typeLabels[type]} - ${childName}
 --------------------------------
-תמצית קלינית ומגמות:
-${data.summary}
+תמצית קלינית:
+${result.summary || ''}
 
-ניתוח תחומי תפקוד:
-${data.analysis}
+מטרות שנתיות:
+${result.goals.map((g: any, i: number) => `${i + 1}. ${g.description || g}
+   אינדיקטורים: ${(g.indicators || []).join(', ')}
+   אסטרטגיות: ${(g.strategies || []).join(', ')}
+`).join('\n')}
 
-המלצות יישומיות להמשך טיפול:
-${data.recommendations?.map((r: string) => `• ${r}`).join('\n') || ''}
+המלצות:
+${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}
+        `.trim();
+      } else if ((type === 'summary' || type === 'report' || type === 'parent_snapshot') && result.goal_analysis) {
+        formattedText = `
+${result.title || typeLabels[type]} - ${childName}
+--------------------------------
+סטטוס כללי: ${result.overall_status || 'במגמת שיפור'}
 
-סטטוס התקדמות מול מטרות תל"א: ${data.goals_status || 'במגמת שיפור'}
-      `.trim();
+ניתוח מטרות:
+${result.goal_analysis.map((ga: any) => `• ${ga.goal_description || ''}
+   סטטוס: ${ga.status || ''}
+   ראיות: ${ga.evidence || ''}
+   המלצה: ${ga.recommendation || ''}
+`).join('\n')}
+
+מגמות:
+${(result.trends || []).map((t: string) => `• ${t}`).join('\n')}
+
+המלצות להמשך:
+${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}
+        `.trim();
+      } else {
+        // Fallback: try to format whatever we got
+        formattedText = result.summary || result.answer || JSON.stringify(result, null, 2);
+      }
       
       setDraft(formattedText);
       setStep('review');
       setLastGenerated(Date.now());
       showSuccess("הטיוטה נוצרה בהצלחה");
     } catch (error: any) {
-      showError("שגיאה בתקשורת עם שרת המערכת");
+      console.error("Smart generation error:", error);
+      showError(error.message || "שגיאה בתקשורת עם שרת המערכת");
     } finally {
       setIsGenerating(false);
     }
@@ -142,7 +171,7 @@ ${data.recommendations?.map((r: string) => `• ${r}`).join('\n') || ''}
                   </h4>
                   <ul className="text-[9px] md:text-[10px] text-slate-500 space-y-1">
                     <li>• {initialData.sessions.length} תיעודי מפגשים אחרונים</li>
-                    <li>• {initialData.child.yearlyGoals.length} מטרות שנתיות</li>
+                    <li>• {initialData.child.yearlyGoals?.length || 0} מטרות שנתיות</li>
                     <li>• ניתוח תחומי תפקוד (Baseline)</li>
                     <li>• חוזקות והתאמות סביבתיות</li>
                   </ul>
@@ -153,7 +182,7 @@ ${data.recommendations?.map((r: string) => `• ${r}`).join('\n') || ''}
                     פרטיות ואבטחה:
                   </h4>
                   <p className="text-[9px] md:text-[10px] text-green-600 leading-relaxed">
-                    השם "{childName}" מוחלף בטוקן אנונימי לפני השליחה. המידע מעובד בשרת מאובטח ואינו משמש לאימון מודלים ציבוריים.
+                    השם "{childName}" מוחלף בטוקן אנונימי לפני העיבוד. המידע מעובד בשרת מאובטח ואינו משמש לאימון מודלים ציבוריים.
                   </p>
                 </div>
               </div>
