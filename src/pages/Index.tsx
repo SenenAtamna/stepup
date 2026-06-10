@@ -123,7 +123,7 @@ const Index = () => {
       </section>
 
       <footer className="py-8 md:py-10 border-t border-slate-100 text-center text-slate-400 text-xs md:text-sm px-4">
-        © {new Date().getFullYear()} StepUp - כל הזכויות שמורות
+        © 2026 StepUp - כל הזכויות שמורות
       </footer>
     </div>
   );
