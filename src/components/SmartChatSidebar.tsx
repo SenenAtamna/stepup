@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MessageSquare, Send, X, Sparkles, Loader2, Bot, User } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { anonymizeChildData } from '@/utils/privacy';
 
 interface Message {
   role: 'assistant' | 'user';
@@ -40,24 +39,21 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
     setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
     setIsLoading(true);
 
-    const clinicalContext = {
-      patientName: child.name,
-      diagnosis: child.diagnosis,
-      sessions: sessions.slice(0, 15).map(s => ({ date: s.date, obs: s.observations })),
-      query: userMessage
-    };
-
-    const safeData = anonymizeChildData(child, clinicalContext);
-
     try {
       const { data, error } = await supabase.functions.invoke('generate-smart-content', {
-        body: { type: 'chat', clinicalData: safeData }
+        body: { 
+          type: 'chat', 
+          childId: child.id,
+          question: userMessage
+        }
       });
 
       if (error) throw error;
 
-      setMessages(prev => [...prev, { role: 'assistant', content: data.answer || "מצטער, לא הצלחתי לעבד את הבקשה." }]);
-    } catch (err) {
+      const responseData = data?.data || data;
+      setMessages(prev => [...prev, { role: 'assistant', content: responseData.answer || responseData.summary || "מצטער, לא הצלחתי לעבד את הבקשה." }]);
+    } catch (err: any) {
+      console.error("Chat error:", err);
       setMessages(prev => [...prev, { role: 'assistant', content: "חלה שגיאה בתקשורת. אנא נסה שוב." }]);
     } finally {
       setIsLoading(false);
