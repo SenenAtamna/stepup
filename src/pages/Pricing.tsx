@@ -201,7 +201,7 @@ const PricingPage = () => {
               <p className="text-slate-600 text-xs md:text-sm leading-relaxed">
                 אם אתם צוות של מעל 5 מטפלים, אנחנו מציעים חבילות מותאמות אישית הכוללות ניהול צוות, סנכרון יומנים מתקדם ודוחות ניהוליים.
               </p>
-              <Button variant="outline" className="w-full h-11 md:h-12 rounded-xl border-primary text-primary hover:bg-primary/5 text-sm md:text-base" onClick={() => window.location.href = 'mailto:support@stepup.com'}>
+              <Button variant="outline" className="w-full h-11 md:h-12 rounded-xl border-primary text-primary hover:bg-primary/5 text-sm md:text-base" onClick={() => window.location.href = 'mailto:support@stepupapp.co'}>
                 דבר איתנו על חבילת קליניקה
               </Button>
             </div>
