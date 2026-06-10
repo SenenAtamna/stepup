@@ -87,7 +87,7 @@ const Index = () => {
               <h3 className="text-lg md:text-xl font-bold mb-2">Small</h3>
               <div className="text-2xl md:text-3xl font-black mb-4 md:mb-6">₪59 <span className="text-xs md:text-sm font-normal text-slate-400">/חודש</span></div>
               <ul className="space-y-3 md:space-y-4 mb-6 md:mb-8 flex-1">
-                <li className="flex items-center gap-2 text-xs md:text-sm"><Check className="w-4 h-4 text-green-500 shrink-0" /> עד 20 מטופלים</li>
+                <li className="flex items-center gap-2 text-xs md:text-sm"><Check className="w-4 h-4 text-green-500 shrink-0" /> עד 10 מטופלים</li>
                 <li className="flex items-center gap-2 text-xs md:text-sm"><Check className="w-4 h-4 text-green-500 shrink-0" /> יכולות ניתוח חכמות</li>
                 <li className="flex items-center gap-2 text-xs md:text-sm"><Check className="w-4 h-4 text-green-500 shrink-0" /> יומן פגישות מלא</li>
               </ul>
@@ -100,7 +100,7 @@ const Index = () => {
               <h3 className="text-lg md:text-xl font-bold mb-2">Pro</h3>
               <div className="text-2xl md:text-3xl font-black mb-4 md:mb-6">₪99 <span className="text-xs md:text-sm font-normal text-slate-400">/חודש</span></div>
               <ul className="space-y-3 md:space-y-4 mb-6 md:mb-8 flex-1">
-                <li className="flex items-center gap-2 text-xs md:text-sm font-bold"><Check className="w-4 h-4 text-green-500 shrink-0" /> עד 50 מטופלים</li>
+                <li className="flex items-center gap-2 text-xs md:text-sm font-bold"><Check className="w-4 h-4 text-green-500 shrink-0" /> עד 20 מטופלים</li>
                 <li className="flex items-center gap-2 text-xs md:text-sm"><Check className="w-4 h-4 text-green-500 shrink-0" /> יכולות ניתוח חכמות</li>
                 <li className="flex items-center gap-2 text-xs md:text-sm"><Check className="w-4 h-4 text-green-500 shrink-0" /> תמיכה בעבודת צוות</li>
               </ul>

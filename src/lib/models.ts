@@ -47,8 +47,8 @@ export class Therapist {
   getLimit(): number {
     switch (this.subscriptionStatus) {
       case 'free': return 1;
-      case 'small': return 20;
-      case 'pro': return 50;
+      case 'small': return 10;
+      case 'pro': return 20;
       case 'clinic': return 999;
       default: return 1;
     }
@@ -61,8 +61,8 @@ export class Therapist {
   getTierName(): string {
     switch (this.subscriptionStatus) {
       case 'free': return 'חינם';
-      case 'small': return 'Small (20)';
-      case 'pro': return 'Pro (50)';
+      case 'small': return 'Small (10)';
+      case 'pro': return 'Pro (20)';
       case 'clinic': return 'קליניקה';
       default: return 'חינם';
     }
