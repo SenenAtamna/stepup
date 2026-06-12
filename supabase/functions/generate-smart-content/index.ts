@@ -155,6 +155,12 @@ function buildFallbackResponse(type: string, childName: string): any {
       alert: { type: 'stagnation', severity: 'warning', message: 'לא ניתן היה ליצור ניתוח מפורט. אנא בדוק את הנתונים ונסה שוב.' },
     };
   }
+  if (type === 'chat') {
+    return {
+      title: "תשובת צ'אט",
+      answer: 'מצטער, לא ניתן היה לעבד את הבקשה כרגע. אנא נסה שוב מאוחר יותר.',
+    };
+  }
   return { title: 'תשובה', summary: 'לא ניתן היה לעבד את הבקשה.' };
 }
 
@@ -722,15 +728,28 @@ serve(async (req) => {
       } else if (normalizedType === 'chat') {
         const { question, clinicalData } = body;
         // Use childProfile from DB if available, otherwise from clinicalData
-        const chatProfile = childProfile || clinicalData?.patientProfile || { gender: 'זכר', age: 0, diagnosis: 'N/A', strengths: 'N/A' };
+        const chatProfile = childProfile || {
+          gender: clinicalData?.gender || 'זכר',
+          age: clinicalData?.age || 0,
+          diagnosis: clinicalData?.diagnosis || 'N/A',
+          strengths: clinicalData?.strengths || 'N/A',
+          adaptations: clinicalData?.adaptations || 'N/A',
+          background: clinicalData?.background || 'N/A',
+        };
         
+        const sessionsContext = clinicalData?.sessions && clinicalData.sessions.length > 0
+          ? `Recent sessions:\n${clinicalData.sessions.map((s: any) => `- ${s.date}: ${s.obs || ''}`).join('\n')}`
+          : '';
+
         const userPrompt = `You are a ${normalizeProfession(therapistProfession)} expert. The patient is a ${chatProfile.gender === 'נקבה' ? 'girl' : 'boy'} aged ${chatProfile.age}.
 
 Therapist question: ${question || clinicalData?.query || 'No question'}
 
-Patient: Diagnosis ${chatProfile.diagnosis || 'N/A'}, Strengths: ${chatProfile.strengths || 'N/A'}.
+Patient background: Diagnosis ${chatProfile.diagnosis || 'N/A'}, Strengths: ${chatProfile.strengths || 'N/A'}, Adaptations: ${chatProfile.adaptations || 'N/A'}, Background: ${chatProfile.background || 'N/A'}.
 
-Answer in professional, concise Hebrew. Be specific and actionable.
+${sessionsContext}
+
+Answer in professional, concise Hebrew. Be specific and actionable. If the question is not related to therapy, politely redirect to therapy topics.
 
 Return your answer as JSON in this exact format:
 {

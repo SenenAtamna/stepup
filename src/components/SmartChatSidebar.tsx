@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MessageSquare, Send, X, Sparkles, Loader2, Bot, User } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { anonymizeChildData } from '@/utils/privacy';
+import { anonymizeChildData, restoreRealName } from '@/utils/privacy';
 
 interface Message {
   role: 'assistant' | 'user';
@@ -40,31 +40,43 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
     setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
     setIsLoading(true);
 
-    const clinicalContext = {
-      patientName: child.name,
-      diagnosis: child.diagnosis,
-      sessions: sessions.slice(0, 15).map(s => ({ date: s.date, obs: s.observations })),
-      query: userMessage
-    };
-
-    const safeData = anonymizeChildData(child, clinicalContext);
-
     try {
+      // Build clinical context for the AI
+      const clinicalContext = {
+        patientName: child.name,
+        diagnosis: child.diagnosis,
+        gender: child.gender,
+        age: child.age,
+        background: child.background,
+        strengths: child.strengths,
+        adaptations: child.adaptations,
+        sessions: sessions.slice(0, 15).map(s => ({ date: s.date, obs: s.observations })),
+        query: userMessage
+      };
+
+      const safeData = anonymizeChildData(child, clinicalContext);
+
       const { data: response, error } = await supabase.functions.invoke('generate-smart-content', {
-        body: { 
-          type: 'chat', 
+        body: {
+          type: 'chat',
+          question: userMessage,
           clinicalData: safeData,
           childId: child?.id,
         }
       });
 
-      if (error) throw error;
+      if (error) {
+        console.error("[SmartChatSidebar] Invoke error:", error);
+        throw new Error(error.message || "שגיאה בתקשורת עם השרת");
+      }
+
+      if (!response) {
+        throw new Error("לא התקבלה תשובה מהשרת");
+      }
 
       // Edge function returns { success: true, data: parsedResult, ... }
-      const resultData = response?.data || response;
+      const resultData = response?.data ?? response;
       
-      // The edge function for chat returns the parsed OpenAI JSON directly
-      // It could be a string, an object with answer/summary/content, or an object
       let answerText = '';
       
       if (typeof resultData === 'string') {
@@ -76,21 +88,23 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
       } else if (resultData?.content) {
         answerText = resultData.content;
       } else if (resultData?.title && resultData?.recommendations) {
-        // It's a structured response - format it nicely
         answerText = [
           resultData.title,
           resultData.summary || '',
           ...(resultData.recommendations || []).map((r: string) => `• ${r}`)
         ].filter(Boolean).join('\n\n');
       } else {
-        // Fallback: stringify whatever we got
-        answerText = JSON.stringify(resultData, null, 2);
+        // Fallback: stringify whatever we got (limit length)
+        answerText = JSON.stringify(resultData, null, 2).slice(0, 1000);
       }
 
-      setMessages(prev => [...prev, { role: 'assistant', content: answerText || "מצטער, לא הצלחתי לעבד את הבקשה." }]);
+      // Restore real name in the response
+      const finalText = restoreRealName(answerText, child.name);
+
+      setMessages(prev => [...prev, { role: 'assistant', content: finalText || "מצטער, לא הצלחתי לעבד את הבקשה." }]);
     } catch (err: any) {
-      console.error("Chat error:", err);
-      setMessages(prev => [...prev, { role: 'assistant', content: "חלה שגיאה בתקשורת. אנא נסה שוב." }]);
+      console.error("[SmartChatSidebar] Chat error:", err);
+      setMessages(prev => [...prev, { role: 'assistant', content: `שגיאה: ${err.message || "חלה שגיאה בתקשורת. אנא נסה שוב."}` }]);
     } finally {
       setIsLoading(false);
     }

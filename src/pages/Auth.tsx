@@ -19,29 +19,35 @@ const Auth = () => {
   const formatToEmail = (idVal: string) => `${idVal.trim()}@stepupapp.co`;
 
   const redirectAfterLogin = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    console.log("[Auth] Logged in user:", user?.id, user?.email);
-    
-    if (user) {
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("is_admin, full_name, subscription_status")
-        .eq("id", user.id)
-        .single();
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      console.log("[Auth] Logged in user:", user?.id, user?.email);
       
-      console.log("[Auth] Profile fetched:", profile, "Error:", profileError);
-      
-      if (profile?.is_admin) {
-        console.log("[Auth] Admin detected, redirecting to /admin");
-        navigate('/admin');
+      if (user) {
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("is_admin, full_name, subscription_status")
+          .eq("id", user.id)
+          .maybeSingle();
+        
+        console.log("[Auth] Profile fetched:", profile, "Error:", profileError);
+        
+        if (profile?.is_admin) {
+          console.log("[Auth] Admin detected, redirecting to /admin");
+          navigate('/admin');
+        } else {
+          console.log("[Auth] Not admin, redirecting to /dashboard");
+          navigate('/dashboard');
+        }
       } else {
-        console.log("[Auth] Not admin, redirecting to /dashboard");
         navigate('/dashboard');
       }
-    } else {
+    } catch (e) {
+      console.error("[Auth] Redirect error:", e);
       navigate('/dashboard');
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   const handleLogin = async (e: React.FormEvent) => {

@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/components/AuthProvider";
 import { useTherapist } from "@/hooks/use-therapist";
@@ -8,6 +8,7 @@ export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => 
   const { user, loading: authLoading } = useAuth();
   const { therapist, loading: therapistLoading } = useTherapist();
   const navigate = useNavigate();
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
     console.log("[AdminRouteGuard] Auth loading:", authLoading, "Therapist loading:", therapistLoading);
@@ -15,6 +16,7 @@ export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => 
     console.log("[AdminRouteGuard] isAdmin:", therapist?.isAdmin);
     
     if (!authLoading && !therapistLoading) {
+      setChecked(true);
       if (!user) {
         console.log("[AdminRouteGuard] No user, redirecting to /auth");
         navigate("/auth");
@@ -27,7 +29,7 @@ export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => 
     }
   }, [authLoading, therapistLoading, user, therapist, navigate]);
 
-  if (authLoading || therapistLoading) {
+  if (authLoading || therapistLoading || !checked) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50" dir="rtl">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />

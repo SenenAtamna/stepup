@@ -84,11 +84,22 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
       );
 
       if (invokeError) {
+        console.error("[AIAgentPanel] Invoke error:", invokeError);
         throw new Error(invokeError.message || "שגיאה בניתוח");
       }
 
-      const resultData = response?.data || response;
+      if (!response) {
+        throw new Error("לא התקבלה תשובה מהשרת");
+      }
+
+      // Edge function returns { success: true, data: result, usedFallback, ... }
+      const resultData = response?.data ?? response;
       const usedFallback = response?.usedFallback || false;
+      const hasError = response?.error || !resultData;
+
+      if (hasError) {
+        throw new Error(response?.error || "הניתוח נכשל");
+      }
 
       if (usedFallback || !resultData) {
         showSuccess("הניתוח הושלם (תוצאות חלקיות)");

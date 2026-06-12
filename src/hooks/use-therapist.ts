@@ -16,39 +16,48 @@ export function useTherapist() {
     }
     setLoading(true);
     
-    console.log("[useTherapist] Fetching profile for user:", user.id);
-    
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .single();
-
-    if (error) {
-      console.error("[useTherapist] Error fetching profile:", error);
-    }
-
-    if (profile) {
-      console.log("[useTherapist] Profile fetched:", {
-        id: profile.id,
-        full_name: profile.full_name,
-        is_admin: profile.is_admin,
-        subscription_status: profile.subscription_status
-      });
+    try {
+      console.log("[useTherapist] Fetching profile for user:", user.id);
       
-      setTherapist(
-        new Therapist({
-          ...profile,
-          name: profile.full_name,
-          email: user.email,
-          id_number: profile.id_number,
-        })
-      );
-    } else {
-      console.warn("[useTherapist] No profile found for user:", user.id);
+      const { data: profile, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (error) {
+        console.error("[useTherapist] Error fetching profile:", error);
+        setTherapist(null);
+        setLoading(false);
+        return;
+      }
+
+      if (profile) {
+        console.log("[useTherapist] Profile fetched:", {
+          id: profile.id,
+          full_name: profile.full_name,
+          is_admin: profile.is_admin,
+          subscription_status: profile.subscription_status
+        });
+        
+        setTherapist(
+          new Therapist({
+            ...profile,
+            name: profile.full_name,
+            email: user.email,
+            id_number: profile.id_number,
+          })
+        );
+      } else {
+        console.warn("[useTherapist] No profile found for user:", user.id);
+        setTherapist(null);
+      }
+    } catch (e) {
+      console.error("[useTherapist] Unexpected error:", e);
       setTherapist(null);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [user]);
 
   useEffect(() => {

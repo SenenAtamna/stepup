@@ -118,6 +118,7 @@ const AdminUsers = () => {
                   <TableHead className="text-right">ארגון</TableHead>
                   <TableHead className="text-right">מטופלים</TableHead>
                   <TableHead className="text-right">חבילה</TableHead>
+                  <TableHead className="text-right">מנהל</TableHead>
                   <TableHead className="text-right">פטור</TableHead>
                   <TableHead className="text-right">פעולות</TableHead>
                 </TableRow>
@@ -125,13 +126,13 @@ const AdminUsers = () => {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8">
+                    <TableCell colSpan={9} className="text-center py-8">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8 text-slate-400">
+                    <TableCell colSpan={9} className="text-center py-8 text-slate-400">
                       לא נמצאו תוצאות
                     </TableCell>
                   </TableRow>
@@ -145,6 +146,13 @@ const AdminUsers = () => {
                       <TableCell>{t.child_count}</TableCell>
                       <TableCell>
                         <Badge variant="outline">{tierLabels[t.subscription_status] || t.subscription_status}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        {t.is_admin ? (
+                          <Badge className="bg-rose-50 text-rose-700">מנהל</Badge>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
                       </TableCell>
                       <TableCell>
                         {t.payment_exempt ? (

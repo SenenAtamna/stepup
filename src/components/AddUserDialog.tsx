@@ -38,6 +38,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   const [institution, setInstitution] = useState("");
   const [organizationId, setOrganizationId] = useState("");
   const [subscriptionStatus, setSubscriptionStatus] = useState("free");
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,6 +54,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
           institution,
           organization_id: organizationId || null,
           subscription_status: subscriptionStatus,
+          is_admin: isAdmin,
         },
       });
 
@@ -70,6 +72,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
         setInstitution("");
         setOrganizationId("");
         setSubscriptionStatus("free");
+        setIsAdmin(false);
         onSuccess();
       }
     } catch (e: any) {
@@ -144,6 +147,16 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
                 <SelectItem value="clinic">קליניקה</SelectItem>
               </SelectContent>
             </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="is_admin"
+              checked={isAdmin}
+              onChange={(e) => setIsAdmin(e.target.checked)}
+              className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary"
+            />
+            <Label htmlFor="is_admin" className="text-sm cursor-pointer">מנהל מערכת</Label>
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור משתמש"}

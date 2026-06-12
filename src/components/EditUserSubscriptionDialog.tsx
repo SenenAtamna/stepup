@@ -38,6 +38,7 @@ export const EditUserSubscriptionDialog = ({
   const [exempt, setExempt] = useState(therapist.payment_exempt || false);
   const [exemptReason, setExemptReason] = useState(therapist.payment_exempt_reason || "");
   const [exemptUntil, setExemptUntil] = useState(therapist.payment_exempt_until || "");
+  const [isAdmin, setIsAdmin] = useState(therapist.is_admin || false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,6 +52,7 @@ export const EditUserSubscriptionDialog = ({
           payment_exempt: exempt,
           payment_exempt_reason: exemptReason || null,
           payment_exempt_until: exemptUntil || null,
+          is_admin: isAdmin,
         })
         .eq("id", therapist.id);
 
@@ -69,6 +71,7 @@ export const EditUserSubscriptionDialog = ({
           old_tier: therapist.subscription_status,
           new_tier: subscriptionStatus,
           exempt,
+          is_admin: isAdmin,
         });
         showSuccess("המנוי עודכן בהצלחה!");
         setOpen(false);
@@ -147,6 +150,16 @@ export const EditUserSubscriptionDialog = ({
               </div>
             </>
           )}
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="edit_is_admin"
+              checked={isAdmin}
+              onChange={(e) => setIsAdmin(e.target.checked)}
+              className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary"
+            />
+            <Label htmlFor="edit_is_admin" className="text-sm cursor-pointer">מנהל מערכת</Label>
+          </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "שמור שינויים"}
           </Button>

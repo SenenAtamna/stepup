@@ -24,7 +24,7 @@ serve(async (req) => {
     )
 
     const body = await req.json()
-    const { id_number, password, full_name, profession, license_number, institution, organization_id, subscription_status } = body
+    const { id_number, password, full_name, profession, license_number, institution, organization_id, subscription_status, is_admin } = body
 
     if (!id_number || !password || !full_name) {
       return new Response(JSON.stringify({ error: 'חסרים שדות חובה' }), {
@@ -62,6 +62,8 @@ serve(async (req) => {
       user_metadata: {
         full_name,
         id_number: id_number.trim(),
+        is_admin: is_admin === true,
+        subscription_status: subscription_status || 'free',
       }
     })
 

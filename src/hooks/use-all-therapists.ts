@@ -15,6 +15,7 @@ export interface TherapistRow {
   organization_id?: string;
   organization_name?: string;
   child_count: number;
+  is_admin: boolean;
   created_at: string;
 }
 
@@ -34,7 +35,7 @@ export function useAllTherapists() {
         .select(`
           id, full_name, id_number, profession, institution,
           subscription_status, payment_exempt, payment_exempt_reason,
-          payment_exempt_until, subscription_expires_at, organization_id, created_at
+          payment_exempt_until, subscription_expires_at, organization_id, is_admin, created_at
         `)
         .order("created_at", { ascending: false });
 
@@ -76,6 +77,7 @@ export function useAllTherapists() {
         organization_id: p.organization_id,
         organization_name: p.organization_id ? orgMap[p.organization_id] : undefined,
         child_count: countMap[p.id] || 0,
+        is_admin: p.is_admin || false,
         created_at: p.created_at,
       }));
 
