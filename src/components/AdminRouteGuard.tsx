@@ -12,15 +12,25 @@ export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => 
 
   useEffect(() => {
     console.log("[AdminRouteGuard] Auth loading:", authLoading, "Therapist loading:", therapistLoading);
-    console.log("[AdminRouteGuard] User:", user?.id, "Therapist:", therapist);
-    console.log("[AdminRouteGuard] isAdmin:", therapist?.isAdmin);
+    console.log("[AdminRouteGuard] User:", user?.id, "Therapist isAdmin:", therapist?.isAdmin);
     
     if (!authLoading && !therapistLoading) {
       setChecked(true);
       if (!user) {
         console.log("[AdminRouteGuard] No user, redirecting to /auth");
         navigate("/auth");
-      } else if (!therapist?.isAdmin) {
+        return;
+      }
+
+      // Primary check: profile from useTherapist
+      // Fallback check: user_metadata from auth signup
+      const isAdminFromProfile = therapist?.isAdmin === true;
+      const isAdminFromMeta = user.user_metadata?.is_admin === true;
+      const isAdmin = isAdminFromProfile || isAdminFromMeta;
+
+      console.log("[AdminRouteGuard] isAdmin from profile:", isAdminFromProfile, "from metadata:", isAdminFromMeta, "final:", isAdmin);
+
+      if (!isAdmin) {
         console.log("[AdminRouteGuard] Not admin, redirecting to /dashboard");
         navigate("/dashboard");
       } else {
@@ -37,7 +47,9 @@ export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => 
     );
   }
 
-  if (!user || !therapist?.isAdmin) {
+  // Double-check admin status before rendering
+  const isAdmin = therapist?.isAdmin === true || user?.user_metadata?.is_admin === true;
+  if (!user || !isAdmin) {
     return null;
   }
 

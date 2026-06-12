@@ -1,65 +1,82 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { HeartPulse, Lock, CreditCard, Sparkles } from 'lucide-react';
+import { HeartPulse, Lock, CreditCard, Sparkles, Loader2 } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
 
   const formatToEmail = (idVal: string) => `${idVal.trim()}@stepupapp.co`;
 
-  const redirectAfterLogin = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      console.log("[Auth] Logged in user:", user?.id, user?.email);
-      
-      if (user) {
-        const { data: profile, error: profileError } = await supabase
-          .from("profiles")
-          .select("is_admin, full_name, subscription_status")
-          .eq("id", user.id)
-          .maybeSingle();
-        
-        console.log("[Auth] Profile fetched:", profile, "Error:", profileError);
-        
-        if (profile?.is_admin) {
-          console.log("[Auth] Admin detected, redirecting to /admin");
-          navigate('/admin');
-        } else {
-          console.log("[Auth] Not admin, redirecting to /dashboard");
-          navigate('/dashboard');
+  // On mount: check if already logged in and redirect immediately
+  useEffect(() => {
+    const checkSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user) {
+          console.log("[Auth] Existing session found:", session.user.id);
+          await checkAdminAndRedirect(session.user);
+          return;
         }
+      } catch (e) {
+        console.error("[Auth] Session check error:", e);
+      }
+      setIsLoading(false);
+    };
+    checkSession();
+  }, []);
+
+  const checkAdminAndRedirect = async (user: any) => {
+    try {
+      // Primary check: profiles table
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("is_admin, full_name, subscription_status")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      // Fallback check: user_metadata (set during signup via edge function)
+      const isAdminFromMeta = user.user_metadata?.is_admin === true;
+      const isAdmin = profile?.is_admin === true || isAdminFromMeta;
+
+      console.log("[Auth] Admin check:", {
+        userId: user.id,
+        profileAdmin: profile?.is_admin,
+        metaAdmin: isAdminFromMeta,
+        final: isAdmin,
+      });
+
+      if (isAdmin) {
+        navigate('/admin', { replace: true });
       } else {
-        navigate('/dashboard');
+        navigate('/dashboard', { replace: true });
       }
     } catch (e) {
-      console.error("[Auth] Redirect error:", e);
-      navigate('/dashboard');
-    } finally {
-      setIsLoading(false);
+      console.error("[Auth] Admin check error:", e);
+      navigate('/dashboard', { replace: true });
     }
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    
+
     const email = formatToEmail(id);
     const cleanPassword = password.trim();
     console.log("[Auth] Attempting login with:", email);
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email,
+    const { data: signInData, error } = await supabase.auth.signInWithPassword({
+      email,
       password: cleanPassword,
     });
 
@@ -70,32 +87,49 @@ const Auth = () => {
         showError(error.message);
       }
       setIsLoading(false);
+      return;
+    }
+
+    showSuccess("ברוך הבא!");
+    const user = signInData?.user;
+    if (user) {
+      await checkAdminAndRedirect(user);
     } else {
-      showSuccess("ברוך הבא!");
-      await redirectAfterLogin();
+      navigate('/dashboard', { replace: true });
     }
   };
 
   const handleDemoLogin = async () => {
     setIsLoading(true);
-    const demoId = "123456789";
-    const demoPass = "demo123456";
-    const demoEmail = formatToEmail(demoId);
-    console.log("[Auth] Attempting DEMO login with:", demoEmail);
-
-    const { error } = await supabase.auth.signInWithPassword({
+    const demoEmail = formatToEmail("123456789");
+    const { data: signInData, error } = await supabase.auth.signInWithPassword({
       email: demoEmail,
-      password: demoPass,
+      password: "demo123456",
     });
 
     if (error) {
       showError("שגיאה בכניסת דמו. אנא נסה שוב מאוחר יותר.");
       setIsLoading(false);
+      return;
+    }
+
+    showSuccess("נכנסת כמשתמש דמו");
+    const user = signInData?.user;
+    if (user) {
+      await checkAdminAndRedirect(user);
     } else {
-      showSuccess("נכנסת כמשתמש דמו");
-      await redirectAfterLogin();
+      navigate('/dashboard', { replace: true });
     }
   };
+
+  // Loading spinner while checking existing session
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 font-sans" dir="rtl">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-3 md:p-4 font-sans" dir="rtl">
