@@ -91,8 +91,8 @@ export function useAdminStats() {
       try {
         const { data: recentProfiles, error: rError } = await supabase
           .from("profiles")
-          .select("id, full_name, profession, subscription_status, created_at, organization_id")
-          .order("created_at", { ascending: false })
+          .select("id, full_name, profession, subscription_status, updated_at, organization_id")
+          .order("updated_at", { ascending: false })
           .limit(5);
 
         if (!rError && recentProfiles) {

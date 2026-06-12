@@ -35,9 +35,9 @@ export function useAllTherapists() {
         .select(`
           id, full_name, id_number, profession, institution,
           subscription_status, payment_exempt, payment_exempt_reason,
-          payment_exempt_until, subscription_expires_at, organization_id, is_admin, created_at
+          payment_exempt_until, subscription_expires_at, organization_id, is_admin, updated_at
         `)
-        .order("created_at", { ascending: false });
+        .order("updated_at", { ascending: false });
 
       if (profilesError) throw profilesError;
 
@@ -78,7 +78,7 @@ export function useAllTherapists() {
         organization_name: p.organization_id ? orgMap[p.organization_id] : undefined,
         child_count: countMap[p.id] || 0,
         is_admin: p.is_admin || false,
-        created_at: p.created_at,
+        created_at: p.updated_at,
       }));
 
       setTherapists(rows);
