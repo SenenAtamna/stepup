@@ -69,10 +69,13 @@ const Dashboard = () => {
       .order('created_at', { ascending: false });
 
     if (error) {
-      const isMissingTable = error.code === 'PGRST116' || 
-                            error.message.includes('not found') || 
-                            error.code === '42P01' ||
-                            error.message.includes('does not exist');
+      const msg = (error.message || '').toLowerCase();
+      const isMissingTable =
+        msg.includes('does not exist') ||
+        msg.includes('relation') ||
+        msg.includes('table') ||
+        error.code === '42P01' ||
+        error.code === 'PGRST204';
       
       if (isMissingTable) {
         setIsDatabaseMissing(true);

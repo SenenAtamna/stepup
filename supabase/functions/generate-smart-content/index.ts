@@ -730,7 +730,12 @@ Therapist question: ${question || clinicalData?.query || 'No question'}
 
 Patient: Diagnosis ${chatProfile.diagnosis || 'N/A'}, Strengths: ${chatProfile.strengths || 'N/A'}.
 
-Answer in professional, concise Hebrew. Be specific and actionable.`;
+Answer in professional, concise Hebrew. Be specific and actionable.
+
+Return your answer as JSON in this exact format:
+{
+  "answer": "your detailed professional response in Hebrew here"
+}`;
 
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'chat');
         reportTitle = "תשובת צ'אט";

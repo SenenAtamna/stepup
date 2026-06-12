@@ -17,19 +17,43 @@ interface MorningBriefingProps {
 const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
   const [briefing, setBriefing] = useState<BriefingData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     const fetchBriefing = async () => {
       try {
-        const { data, error } = await supabase.functions.invoke('generate-smart-content', {
+        setLoading(true);
+        setError(false);
+        
+        const { data: response, error: invokeError } = await supabase.functions.invoke('generate-smart-content', {
           body: { 
             type: 'briefing', 
             clinicalData: { therapistName: therapistName?.split(' ')[0] } 
           }
         });
-        if (!error) setBriefing(data);
+        
+        if (invokeError) throw invokeError;
+        
+        // Edge function returns { success: true, data: result, ... }
+        const resultData = response?.data || response;
+        
+        if (resultData && resultData.greeting && resultData.insight) {
+          setBriefing(resultData);
+        } else {
+          // Fallback briefing if AI is unavailable
+          setBriefing({
+            greeting: `בוקר טוב${therapistName ? ', ' + therapistName.split(' ')[0] : ''}!`,
+            insight: "מוכן ליום טיפולים מקצועי ומוצלח. אל תשכח לעדכן תיעודים בסוף כל מפגש."
+          });
+        }
       } catch (err) {
-        console.error("Briefing error", err);
+        console.error("Briefing error:", err);
+        setError(true);
+        // Fallback briefing on error
+        setBriefing({
+          greeting: `בוקר טוב${therapistName ? ', ' + therapistName.split(' ')[0] : ''}!`,
+          insight: "מוכן ליום טיפולים מקצועי ומוצלח. אל תשכח לעדכן תיעודים בסוף כל מפגש."
+        });
       } finally {
         setLoading(false);
       }

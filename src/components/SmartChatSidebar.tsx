@@ -50,14 +50,46 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
     const safeData = anonymizeChildData(child, clinicalContext);
 
     try {
-      const { data, error } = await supabase.functions.invoke('generate-smart-content', {
-        body: { type: 'chat', clinicalData: safeData }
+      const { data: response, error } = await supabase.functions.invoke('generate-smart-content', {
+        body: { 
+          type: 'chat', 
+          clinicalData: safeData,
+          childId: child?.id,
+        }
       });
 
       if (error) throw error;
 
-      setMessages(prev => [...prev, { role: 'assistant', content: data.answer || "מצטער, לא הצלחתי לעבד את הבקשה." }]);
-    } catch (err) {
+      // Edge function returns { success: true, data: parsedResult, ... }
+      const resultData = response?.data || response;
+      
+      // The edge function for chat returns the parsed OpenAI JSON directly
+      // It could be a string, an object with answer/summary/content, or an object
+      let answerText = '';
+      
+      if (typeof resultData === 'string') {
+        answerText = resultData;
+      } else if (resultData?.answer) {
+        answerText = resultData.answer;
+      } else if (resultData?.summary) {
+        answerText = resultData.summary;
+      } else if (resultData?.content) {
+        answerText = resultData.content;
+      } else if (resultData?.title && resultData?.recommendations) {
+        // It's a structured response - format it nicely
+        answerText = [
+          resultData.title,
+          resultData.summary || '',
+          ...(resultData.recommendations || []).map((r: string) => `• ${r}`)
+        ].filter(Boolean).join('\n\n');
+      } else {
+        // Fallback: stringify whatever we got
+        answerText = JSON.stringify(resultData, null, 2);
+      }
+
+      setMessages(prev => [...prev, { role: 'assistant', content: answerText || "מצטער, לא הצלחתי לעבד את הבקשה." }]);
+    } catch (err: any) {
+      console.error("Chat error:", err);
       setMessages(prev => [...prev, { role: 'assistant', content: "חלה שגיאה בתקשורת. אנא נסה שוב." }]);
     } finally {
       setIsLoading(false);
@@ -96,7 +128,7 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
                   {msg.role === 'user' ? <User className="w-3 h-3" /> : <Bot className="w-3 h-3" />}
                   {msg.role === 'user' ? 'אני' : 'עוזר StepUp'}
                 </div>
-                {msg.content}
+                <div className="whitespace-pre-wrap">{msg.content}</div>
               </div>
             </div>
           ))}

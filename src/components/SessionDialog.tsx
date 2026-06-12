@@ -127,23 +127,12 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         // If this is a newly created session, trigger background progress check
         if (insertedSession?.id) {
           try {
-            const { data: sessionData } = await supabase.auth.getSession();
-            if (sessionData.session) {
-              fetch(
-                "https://mdyoupycutjoxxcvyvnd.supabase.co/functions/v1/generate-smart-content",
-                {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${sessionData.session.access_token}`,
-                  },
-                  body: JSON.stringify({
-                    type: "progress_check",
-                    childId,
-                  }),
-                }
-              ).catch((e) => console.log("Background AI call:", e));
-            }
+            supabase.functions.invoke('generate-smart-content', {
+              body: {
+                type: "progress_check",
+                childId,
+              },
+            }).catch((e) => console.log("Background AI call:", e));
           } catch {
             // Silently fail - AI is best-effort
           }

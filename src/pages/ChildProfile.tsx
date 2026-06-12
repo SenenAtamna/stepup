@@ -106,25 +106,14 @@ const ChildProfile = () => {
       if (newLockState) {
         showSuccess("התיק ננעל. הניתוח החכם מתבצע ברקע...");
         try {
-          const { data: sessionData } = await supabase.auth.getSession();
-          if (sessionData.session) {
-            fetch(
-              "https://mdyoupycutjoxxcvyvnd.supabase.co/functions/v1/generate-smart-content",
-              {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${sessionData.session.access_token}`,
-                },
-                body: JSON.stringify({
-                  type: "initial_iep",
-                  childId: child.id,
-                }),
-              }
-            ).catch((e) => console.log("Background AI call:", e));
-          }
+          supabase.functions.invoke('generate-smart-content', {
+            body: {
+              type: "initial_iep",
+              childId: child.id,
+            },
+          }).catch((e) => console.log("Background AI call:", e));
         } catch {
-          // Silently fail
+          // Silently fail - AI is best-effort
         }
       }
     }

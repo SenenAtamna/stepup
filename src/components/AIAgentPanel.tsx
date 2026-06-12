@@ -72,35 +72,25 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
     setAnalyzing(true);
     showInfo("הניתוח מתבצע ברקע... התוצאות יופיעו בעוד כדקה");
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData.session) {
-        showError("יש להתחבר מחדש");
-        return;
-      }
-
-      const response = await fetch(
-        "https://mdyoupycutjoxxcvyvnd.supabase.co/functions/v1/generate-smart-content",
+      const { data: response, error: invokeError } = await supabase.functions.invoke(
+        'generate-smart-content',
         {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${sessionData.session.access_token}`,
-          },
-          body: JSON.stringify({
+          body: {
             type: "progress_check",
             childId,
             profession,
-          }),
+          },
         }
       );
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || "שגיאה בניתוח");
+      if (invokeError) {
+        throw new Error(invokeError.message || "שגיאה בניתוח");
       }
 
-      if (result.usedFallback) {
+      const resultData = response?.data || response;
+      const usedFallback = response?.usedFallback || false;
+
+      if (usedFallback || !resultData) {
         showSuccess("הניתוח הושלם (תוצאות חלקיות)");
       } else {
         showSuccess("הניתוח הושלם בהצלחה");
@@ -108,6 +98,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
 
       await fetchData();
     } catch (err: any) {
+      console.error("[AIAgentPanel] Reanalyze error:", err);
       showError(err.message || "שגיאה בניתוח מחדש");
     } finally {
       setAnalyzing(false);

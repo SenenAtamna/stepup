@@ -21,23 +21,41 @@ export interface TherapistRow {
 export function useAllTherapists() {
   const [therapists, setTherapists] = useState<TherapistRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchTherapists = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const { data: profiles } = await supabase
+      // Fetch profiles - the organizations join may fail silently if RLS blocks it,
+      // so we fetch orgs separately
+      const { data: profiles, error: profilesError } = await supabase
         .from("profiles")
         .select(`
           id, full_name, id_number, profession, institution,
           subscription_status, payment_exempt, payment_exempt_reason,
-          payment_exempt_until, subscription_expires_at, organization_id, created_at,
-          organizations(name)
+          payment_exempt_until, subscription_expires_at, organization_id, created_at
         `)
         .order("created_at", { ascending: false });
 
-      const { data: childCounts } = await supabase
+      if (profilesError) throw profilesError;
+
+      // Fetch organizations separately for safe mapping
+      const { data: orgsData } = await supabase
+        .from("organizations")
+        .select("id, name");
+
+      const orgMap: Record<string, string> = {};
+      orgsData?.forEach((org) => {
+        orgMap[org.id] = org.name;
+      });
+
+      // Fetch child counts
+      const { data: childCounts, error: childrenError } = await supabase
         .from("children")
         .select("therapist_id");
+
+      if (childrenError) throw childrenError;
 
       const countMap: Record<string, number> = {};
       childCounts?.forEach((c) => {
@@ -46,24 +64,25 @@ export function useAllTherapists() {
 
       const rows: TherapistRow[] = (profiles || []).map((p: any) => ({
         id: p.id,
-        full_name: p.full_name,
-        id_number: p.id_number,
-        profession: p.profession,
-        institution: p.institution,
-        subscription_status: p.subscription_status,
-        payment_exempt: p.payment_exempt,
+        full_name: p.full_name || "",
+        id_number: p.id_number || "",
+        profession: p.profession || "",
+        institution: p.institution || "",
+        subscription_status: p.subscription_status || "free",
+        payment_exempt: p.payment_exempt || false,
         payment_exempt_reason: p.payment_exempt_reason,
         payment_exempt_until: p.payment_exempt_until,
         subscription_expires_at: p.subscription_expires_at,
         organization_id: p.organization_id,
-        organization_name: p.organizations?.name,
+        organization_name: p.organization_id ? orgMap[p.organization_id] : undefined,
         child_count: countMap[p.id] || 0,
         created_at: p.created_at,
       }));
 
       setTherapists(rows);
-    } catch (e) {
-      console.error("useAllTherapists error", e);
+    } catch (e: any) {
+      console.error("useAllTherapists error:", e);
+      setError(e.message || "שגיאה בטעינת נתונים");
     } finally {
       setLoading(false);
     }
@@ -73,5 +92,5 @@ export function useAllTherapists() {
     fetchTherapists();
   }, [fetchTherapists]);
 
-  return { therapists, loading, refetch: fetchTherapists };
+  return { therapists, loading, error, refetch: fetchTherapists };
 }
