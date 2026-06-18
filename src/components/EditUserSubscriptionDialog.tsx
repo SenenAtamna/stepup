@@ -33,7 +33,6 @@ export const EditUserSubscriptionDialog = ({
 }: EditUserSubscriptionDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [subscriptionStatus, setSubscriptionStatus] = useState(therapist.subscription_status || "free");
   const [expiresAt, setExpiresAt] = useState(therapist.subscription_expires_at || "");
   const [exempt, setExempt] = useState(therapist.payment_exempt || false);
   const [exemptReason, setExemptReason] = useState(therapist.payment_exempt_reason || "");
@@ -47,7 +46,7 @@ export const EditUserSubscriptionDialog = ({
       const { error } = await supabase
         .from("profiles")
         .update({
-          subscription_status: subscriptionStatus,
+          subscription_status: "trial",
           subscription_expires_at: expiresAt || null,
           payment_exempt: exempt,
           payment_exempt_reason: exemptReason || null,
@@ -63,13 +62,13 @@ export const EditUserSubscriptionDialog = ({
           therapist_id: therapist.id,
           action_type: "subscription_change",
           old_value: therapist.subscription_status,
-          new_value: subscriptionStatus,
+          new_value: "trial",
           notes: exempt ? `פטור: ${exemptReason}` : undefined,
         });
         await logAuditAction("update_subscription", "profile", therapist.id, {
           name: therapist.full_name,
           old_tier: therapist.subscription_status,
-          new_tier: subscriptionStatus,
+          new_tier: "trial",
           exempt,
           is_admin: isAdmin,
         });
@@ -98,19 +97,8 @@ export const EditUserSubscriptionDialog = ({
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
-          <div className="space-y-2">
-            <Label>חבילה</Label>
-            <Select value={subscriptionStatus} onValueChange={setSubscriptionStatus}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="free">חינם</SelectItem>
-                <SelectItem value="small">Small</SelectItem>
-                <SelectItem value="pro">Pro</SelectItem>
-                <SelectItem value="clinic">קליניקה</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
+            כל המשתמשים נמצאים בתקופת ניסיון עם עד 3 מטופלים.
           </div>
           <div className="space-y-2">
             <Label>תאריך תפוגה</Label>

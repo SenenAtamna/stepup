@@ -36,7 +36,6 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
   const [contactEmail, setContactEmail] = useState("");
   const [maxTherapists, setMaxTherapists] = useState("5");
   const [maxChildren, setMaxChildren] = useState("50");
-  const [subscriptionStatus, setSubscriptionStatus] = useState("free");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +50,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
         contact_email: contactEmail,
         max_therapists: Number(maxTherapists) || 1,
         max_children: Number(maxChildren) || 10,
-        subscription_status: subscriptionStatus,
+        subscription_status: "trial",
       });
 
       if (error) {
@@ -132,19 +131,8 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
               <Input type="number" value={maxChildren} onChange={(e) => setMaxChildren(e.target.value)} />
             </div>
           </div>
-          <div className="space-y-2">
-            <Label>חבילה</Label>
-            <Select value={subscriptionStatus} onValueChange={setSubscriptionStatus}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="free">חינם</SelectItem>
-                <SelectItem value="small">Small</SelectItem>
-                <SelectItem value="pro">Pro</SelectItem>
-                <SelectItem value="clinic">קליניקה</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
+            הארגון יוגדר לתקופת ניסיון.
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור ארגון"}

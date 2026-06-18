@@ -16,9 +16,6 @@ import {
   Menu,
   BookOpen,
   Download,
-  ShieldCheck,
-  ChevronLeft,
-  ArrowUpCircle,
   Shield
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -134,40 +131,25 @@ const DashboardLayout = ({
       </nav>
 
       <div className="pt-4 md:pt-6 space-y-3 md:space-y-4">
-        <div
-          className={`rounded-2xl p-3 md:p-4 border cursor-pointer hover:shadow-md transition-all ${
-            therapist?.isPaid() ? 'bg-green-50 border-green-100' : 'bg-slate-50 border-slate-100'
-          }`}
-          onClick={() => navigate('/pricing')}
-        >
+        <div className="rounded-2xl p-3 md:p-4 border bg-primary/5 border-primary/10">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5 md:gap-2">
-              {therapist?.isPaid() ? <ShieldCheck className="w-3 h-3 text-green-600" /> : <Sparkles className="w-3 h-3 text-slate-400" />}
-              <p className="text-[9px] md:text-[10px] font-bold text-slate-700">חבילת {therapist?.getTierName()}</p>
+              <Sparkles className="w-3 h-3 text-primary" />
+              <p className="text-[9px] md:text-[10px] font-bold text-slate-700">תקופת ניסיון</p>
             </div>
             <p className="text-[9px] md:text-[10px] font-bold">{childCount}/{limit}</p>
           </div>
-          <Progress value={(childCount / limit) * 100} className={`h-1.5 mb-2 ${therapist?.isPaid() ? 'bg-green-200' : 'bg-slate-200'}`} />
-          {isLimitReached && !therapist?.isPaid() && (
-            <p className="text-[8px] md:text-[9px] text-red-500 flex items-center gap-1">
+          <Progress value={(childCount / limit) * 100} className="h-1.5 mb-2 bg-primary/10" />
+          <p className="text-[8px] md:text-[9px] text-slate-500">
+            עד 3 מטופלים פעילים ללא תשלום.
+          </p>
+          {isLimitReached && (
+            <p className="text-[8px] md:text-[9px] text-red-500 flex items-center gap-1 mt-1">
               <AlertCircle className="w-3 h-3" />
-              הגעת למכסת המטופלים
+              הגעת למכסת תקופת הניסיון
             </p>
           )}
-          <div className="mt-2 text-[8px] md:text-[9px] text-primary font-bold flex items-center gap-1">
-            לניהול מנוי ושדרוג <ChevronLeft className="w-2 h-2" />
-          </div>
         </div>
-
-        {therapist?.subscriptionStatus === 'free' && (
-          <Button
-            onClick={() => navigate('/pricing')}
-            className="w-full h-10 md:h-11 text-xs bg-primary text-white rounded-xl shadow-lg shadow-primary/10 gap-2"
-          >
-            <ArrowUpCircle className="w-4 h-4" />
-            שדרג מנוי עכשיו
-          </Button>
-        )}
 
         <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50 h-10 md:h-11 text-sm md:text-base">
           <LogOut className="w-5 h-5" />

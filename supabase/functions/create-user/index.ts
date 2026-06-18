@@ -63,7 +63,7 @@ serve(async (req) => {
         full_name,
         id_number: id_number.trim(),
         is_admin: is_admin === true,
-        subscription_status: subscription_status || 'free',
+        subscription_status: 'trial',
       }
     })
 
@@ -84,7 +84,7 @@ serve(async (req) => {
         license_number,
         institution,
         organization_id,
-        subscription_status: subscription_status || 'free',
+        subscription_status: 'trial',
       })
       .eq('id', authData.user.id)
 

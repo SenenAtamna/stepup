@@ -86,21 +86,20 @@ const AdminOrganizations = () => {
                   <TableHead className="text-right">סוג</TableHead>
                   <TableHead className="text-right">מטפלים / מכסה</TableHead>
                   <TableHead className="text-right">ילדים / מכסה</TableHead>
-                  <TableHead className="text-right">חבילה</TableHead>
-                  <TableHead className="text-right">מחיר חודשי</TableHead>
+                  <TableHead className="text-right">מסלול</TableHead>
                   <TableHead className="text-right">פעולות</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8">
+                    <TableCell colSpan={6} className="text-center py-8">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-slate-400">
+                    <TableCell colSpan={6} className="text-center py-8 text-slate-400">
                       לא נמצאו תוצאות
                     </TableCell>
                   </TableRow>
@@ -121,10 +120,7 @@ const AdminOrganizations = () => {
                       </TableCell>
                       <TableCell>{o.max_children}</TableCell>
                       <TableCell>
-                        <Badge variant="secondary">{o.subscription_status}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        {o.monthly_price ? `₪${o.monthly_price}` : "-"}
+                        <Badge variant="secondary">תקופת ניסיון</Badge>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">

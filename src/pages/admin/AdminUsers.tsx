@@ -54,7 +54,7 @@ const AdminUsers = () => {
   };
 
   const exportCSV = () => {
-    const headers = ["שם", "מספר זהות", "מקצוע", "ארגון", "מטופלים", "חבילה", "פטור"];
+    const headers = ["שם", "מספר זהות", "מקצוע", "ארגון", "מטופלים", "תקופת ניסיון", "פטור"];
     const rows = filtered.map((t) => [
       t.full_name,
       t.id_number,
@@ -74,10 +74,11 @@ const AdminUsers = () => {
   };
 
   const tierLabels: Record<string, string> = {
-    free: "חינם",
-    small: "Small",
-    pro: "Pro",
-    clinic: "קליניקה",
+    trial: "תקופת ניסיון",
+    free: "תקופת ניסיון",
+    small: "תקופת ניסיון",
+    pro: "תקופת ניסיון",
+    clinic: "תקופת ניסיון",
   };
 
   return (
@@ -117,7 +118,7 @@ const AdminUsers = () => {
                   <TableHead className="text-right">מקצוע</TableHead>
                   <TableHead className="text-right">ארגון</TableHead>
                   <TableHead className="text-right">מטופלים</TableHead>
-                  <TableHead className="text-right">חבילה</TableHead>
+                  <TableHead className="text-right">מסלול</TableHead>
                   <TableHead className="text-right">מנהל</TableHead>
                   <TableHead className="text-right">פטור</TableHead>
                   <TableHead className="text-right">פעולות</TableHead>

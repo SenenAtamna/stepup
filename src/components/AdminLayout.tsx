@@ -7,11 +7,9 @@ import {
   LayoutDashboard,
   Users,
   Building2,
-  CreditCard,
   MessageSquare,
   ClipboardList,
   Bell,
-  Calculator,
   Settings,
   LogOut,
   Menu,
@@ -37,11 +35,9 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     { id: "overview", label: "סקירה כללית", icon: LayoutDashboard, path: "/admin" },
     { id: "users", label: "משתמשים", icon: Users, path: "/admin/users" },
     { id: "organizations", label: "ארגונים", icon: Building2, path: "/admin/organizations" },
-    { id: "billing", label: "כספים", icon: CreditCard, path: "/admin/billing" },
     { id: "messages", label: "הודעות", icon: MessageSquare, path: "/admin/messages" },
     { id: "audit", label: "יומן פעולות", icon: ClipboardList, path: "/admin/audit" },
     { id: "alerts", label: "התראות", icon: Bell, path: "/admin/alerts" },
-    { id: "pricing", label: "מחשבון מחיר", icon: Calculator, path: "/admin/pricing-calculator" },
     { id: "settings", label: "הגדרות", icon: Settings, path: "/admin/settings" },
   ];
 

@@ -37,7 +37,6 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   const [licenseNumber, setLicenseNumber] = useState("");
   const [institution, setInstitution] = useState("");
   const [organizationId, setOrganizationId] = useState("");
-  const [subscriptionStatus, setSubscriptionStatus] = useState("free");
   const [isAdmin, setIsAdmin] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -53,7 +52,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
           license_number: licenseNumber,
           institution,
           organization_id: organizationId || null,
-          subscription_status: subscriptionStatus,
+          subscription_status: "trial",
           is_admin: isAdmin,
         },
       });
@@ -71,7 +70,6 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
         setLicenseNumber("");
         setInstitution("");
         setOrganizationId("");
-        setSubscriptionStatus("free");
         setIsAdmin(false);
         onSuccess();
       }
@@ -134,19 +132,8 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-2">
-            <Label>חבילה</Label>
-            <Select value={subscriptionStatus} onValueChange={setSubscriptionStatus}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="free">חינם</SelectItem>
-                <SelectItem value="small">Small</SelectItem>
-                <SelectItem value="pro">Pro</SelectItem>
-                <SelectItem value="clinic">קליניקה</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
+            כל משתמש חדש נכנס אוטומטית לתקופת ניסיון עם עד 3 מטופלים.
           </div>
           <div className="flex items-center gap-2">
             <input

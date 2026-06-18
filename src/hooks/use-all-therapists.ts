@@ -69,7 +69,7 @@ export function useAllTherapists() {
         id_number: p.id_number || "",
         profession: p.profession || "",
         institution: p.institution || "",
-        subscription_status: p.subscription_status || "free",
+        subscription_status: p.subscription_status || "trial",
         payment_exempt: p.payment_exempt || false,
         payment_exempt_reason: p.payment_exempt_reason,
         payment_exempt_until: p.payment_exempt_until,

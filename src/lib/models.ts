@@ -3,7 +3,7 @@
  */
 import { formatAppDate } from "./utils";
 
-export type SubscriptionTier = 'free' | 'small' | 'pro' | 'clinic';
+export type SubscriptionTier = 'trial';
 
 export class Therapist {
   id: string;
@@ -31,7 +31,7 @@ export class Therapist {
     this.profession = data.profession;
     this.licenseNumber = data.license_number;
     this.institution = data.institution;
-    this.subscriptionStatus = data.subscription_status || 'free';
+    this.subscriptionStatus = 'trial';
     this.isAdmin = data.is_admin || false;
     this.organizationId = data.organization_id;
     this.paymentExempt = data.payment_exempt || false;
@@ -45,27 +45,15 @@ export class Therapist {
   }
 
   getLimit(): number {
-    switch (this.subscriptionStatus) {
-      case 'free': return 1;
-      case 'small': return 10;
-      case 'pro': return 20;
-      case 'clinic': return 999;
-      default: return 1;
-    }
+    return 3;
   }
 
   isPaid(): boolean {
-    return this.subscriptionStatus !== 'free';
+    return false;
   }
 
   getTierName(): string {
-    switch (this.subscriptionStatus) {
-      case 'free': return 'חינם';
-      case 'small': return 'Small (10)';
-      case 'pro': return 'Pro (20)';
-      case 'clinic': return 'קליניקה';
-      default: return 'חינם';
-    }
+    return 'תקופת ניסיון';
   }
 }
 

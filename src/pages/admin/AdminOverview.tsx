@@ -6,7 +6,6 @@ import {
   Users,
   Baby,
   Building2,
-  CreditCard,
   TrendingUp,
 } from "lucide-react";
 import { useAdminStats } from "@/hooks/use-admin-stats";
@@ -37,27 +36,22 @@ const AdminOverview = () => {
       color: "bg-amber-50 text-amber-600",
       onClick: () => navigate("/admin/organizations"),
     },
-    {
-      label: "הכנסות מוערכות",
-      value: `₪${(stats?.monthlyRevenue ?? 0).toLocaleString()}`,
-      icon: CreditCard,
-      color: "bg-rose-50 text-rose-600",
-      onClick: () => navigate("/admin/billing"),
-    },
   ];
 
   const tierLabels: Record<string, string> = {
-    free: "חינם",
-    small: "Small",
-    pro: "Pro",
-    clinic: "קליניקה",
+    trial: "תקופת ניסיון",
+    free: "תקופת ניסיון",
+    small: "תקופת ניסיון",
+    pro: "תקופת ניסיון",
+    clinic: "תקופת ניסיון",
   };
 
   const tierColors: Record<string, string> = {
-    free: "bg-slate-100 text-slate-600",
-    small: "bg-blue-100 text-blue-700",
-    pro: "bg-violet-100 text-violet-700",
-    clinic: "bg-emerald-100 text-emerald-700",
+    trial: "bg-primary/10 text-primary",
+    free: "bg-primary/10 text-primary",
+    small: "bg-primary/10 text-primary",
+    pro: "bg-primary/10 text-primary",
+    clinic: "bg-primary/10 text-primary",
   };
 
   return (
@@ -93,12 +87,12 @@ const AdminOverview = () => {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <Card className="border-none">
           <CardHeader>
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-primary" />
-              חלוקת מנויים
+              תקופת ניסיון
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -137,34 +131,6 @@ const AdminOverview = () => {
           </CardContent>
         </Card>
 
-        <Card className="border-none">
-          <CardHeader>
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-primary" />
-              הכנסות לפי חודש
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="space-y-2">
-                <Skeleton className="h-6 w-full" />
-                <Skeleton className="h-6 w-full" />
-                <Skeleton className="h-6 w-full" />
-              </div>
-            ) : stats?.revenueByMonth && stats.revenueByMonth.length > 0 ? (
-              <div className="space-y-3">
-                {stats.revenueByMonth.map((item) => (
-                  <div key={item.month} className="flex items-center justify-between text-sm">
-                    <span className="text-slate-600">{item.month}</span>
-                    <span className="font-bold text-slate-900">₪{item.amount.toLocaleString()}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-slate-400">אין נתוני הכנסות עדיין</p>
-            )}
-          </CardContent>
-        </Card>
       </div>
 
       <Card className="border-none">

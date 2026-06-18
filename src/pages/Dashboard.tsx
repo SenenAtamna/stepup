@@ -16,7 +16,6 @@ import {
   Activity,
   FileText,
   ChevronLeft,
-  ShieldCheck,
   Sparkles
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -218,14 +217,14 @@ const Dashboard = () => {
               </div>
             </CardContent>
           </Card>
-          <Card className={`border-none shadow-sm ${therapist?.isPaid() ? 'bg-green-600' : 'bg-primary'} text-white`}>
+          <Card className="border-none shadow-sm bg-primary text-white">
             <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
               <div className="w-10 h-10 md:w-12 md:h-12 bg-white/10 rounded-2xl flex items-center justify-center shrink-0">
-                {therapist?.isPaid() ? <ShieldCheck className="w-5 h-5 md:w-6 md:h-6" /> : <Sparkles className="w-5 h-5 md:w-6 md:h-6" />}
+                <Sparkles className="w-5 h-5 md:w-6 md:h-6" />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] md:text-xs text-primary-foreground/70 truncate">חבילת מנוי</p>
-                <p className="text-base md:text-lg font-bold truncate">{therapist?.getTierName()}</p>
+                <p className="text-[10px] md:text-xs text-primary-foreground/70 truncate">תקופת ניסיון</p>
+                <p className="text-base md:text-lg font-bold truncate">עד 3 מטופלים בחינם</p>
               </div>
             </CardContent>
           </Card>

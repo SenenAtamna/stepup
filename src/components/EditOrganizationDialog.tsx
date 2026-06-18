@@ -38,8 +38,6 @@ export const EditOrganizationDialog = ({ organization, onSuccess }: EditOrganiza
   const [contactEmail, setContactEmail] = useState(organization.contact_email || "");
   const [maxTherapists, setMaxTherapists] = useState(String(organization.max_therapists || 1));
   const [maxChildren, setMaxChildren] = useState(String(organization.max_children || 10));
-  const [subscriptionStatus, setSubscriptionStatus] = useState(organization.subscription_status || "free");
-  const [monthlyPrice, setMonthlyPrice] = useState(organization.monthly_price ? String(organization.monthly_price) : "");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,8 +54,8 @@ export const EditOrganizationDialog = ({ organization, onSuccess }: EditOrganiza
           contact_email: contactEmail,
           max_therapists: Number(maxTherapists) || 1,
           max_children: Number(maxChildren) || 10,
-          subscription_status: subscriptionStatus,
-          monthly_price: monthlyPrice ? Number(monthlyPrice) : null,
+          subscription_status: "trial",
+          monthly_price: null,
         })
         .eq("id", organization.id);
 
@@ -131,25 +129,8 @@ export const EditOrganizationDialog = ({ organization, onSuccess }: EditOrganiza
               <Input type="number" value={maxChildren} onChange={(e) => setMaxChildren(e.target.value)} />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>חבילה</Label>
-              <Select value={subscriptionStatus} onValueChange={setSubscriptionStatus}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="free">חינם</SelectItem>
-                  <SelectItem value="small">Small</SelectItem>
-                  <SelectItem value="pro">Pro</SelectItem>
-                  <SelectItem value="clinic">קליניקה</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>מחיר חודשי</Label>
-              <Input type="number" value={monthlyPrice} onChange={(e) => setMonthlyPrice(e.target.value)} />
-            </div>
+          <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
+            הארגון מוגדר לתקופת ניסיון בלבד.
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "שמור שינויים"}
