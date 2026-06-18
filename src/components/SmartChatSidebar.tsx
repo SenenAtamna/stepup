@@ -21,7 +21,7 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([
-    { role: 'assistant', content: `שלום! אני העוזר החכם שלך. אני מכיר את כל התיק של המטופל. איך אוכל לעזור לך היום?` }
+    { role: 'assistant', content: `שלום! אני העוזר המקצועי שלך. אני מכיר את כל התיק של המטופל. איך אוכל לעזור לך היום?` }
   ]);
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -41,7 +41,6 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
     setIsLoading(true);
 
     try {
-      // Build clinical context for the AI
       const clinicalContext = {
         patientName: child.name,
         diagnosis: child.diagnosis,
@@ -74,9 +73,7 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
         throw new Error("לא התקבלה תשובה מהשרת");
       }
 
-      // Edge function returns { success: true, data: parsedResult, ... }
       const resultData = response?.data ?? response;
-      
       let answerText = '';
       
       if (typeof resultData === 'string') {
@@ -94,11 +91,9 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
           ...(resultData.recommendations || []).map((r: string) => `• ${r}`)
         ].filter(Boolean).join('\n\n');
       } else {
-        // Fallback: stringify whatever we got (limit length)
         answerText = JSON.stringify(resultData, null, 2).slice(0, 1000);
       }
 
-      // Restore real name in the response
       const finalText = restoreRealName(answerText, child.name);
 
       setMessages(prev => [...prev, { role: 'assistant', content: finalText || "מצטער, לא הצלחתי לעבד את הבקשה." }]);

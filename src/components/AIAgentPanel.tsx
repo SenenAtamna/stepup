@@ -54,11 +54,10 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
   const [activeTab, setActiveTab] = useState("status");
   const [pollCount, setPollCount] = useState(0);
 
-  // Auto-poll when no data exists (AI might still be processing in background)
   useEffect(() => {
     if (loading) return;
     if (reports.length > 0 || insights.length > 0) return;
-    if (pollCount >= 6) return; // Stop after ~30 seconds
+    if (pollCount >= 6) return;
 
     const timer = setTimeout(() => {
       fetchData();
@@ -92,7 +91,6 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
         throw new Error("לא התקבלה תשובה מהשרת");
       }
 
-      // Edge function returns { success: true, data: result, usedFallback, ... }
       const resultData = response?.data ?? response;
       const usedFallback = response?.usedFallback || false;
       const hasError = response?.error || !resultData;
@@ -171,7 +169,6 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
 
   return (
     <div className="space-y-4 md:space-y-6">
-      {/* Header Banner */}
       <Card className={`border ${status.color} overflow-hidden`}>
         <CardContent className="p-4 md:p-6">
           <div className="flex items-start justify-between gap-4">
@@ -225,15 +222,13 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
         </CardContent>
       </Card>
 
-      {/* Polling indicator */}
       {reports.length === 0 && insights.length === 0 && pollCount > 0 && pollCount < 6 && (
         <div className="flex items-center gap-2 text-xs text-slate-400 bg-slate-50 rounded-xl p-3">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          מחפש נתוני AI... (נסיון {pollCount}/6)
+          מחפש נתונים חכמים... (נסיון {pollCount}/6)
         </div>
       )}
 
-      {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="w-full grid grid-cols-3 h-11 md:h-12 rounded-xl bg-slate-100 p-1">
           <TabsTrigger
@@ -274,7 +269,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
             <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
               <BrainCircuit className="w-10 h-10 text-slate-300 mx-auto mb-3" />
               <p className="text-sm text-slate-500 font-medium">
-                עדיין אין נתוני עוזר חכם
+                עדיין אין נתונים חכמים
               </p>
               <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
                 הניתוח הראשוני יתבצע אוטומטית לאחר הוספת מפגשים או נעילת תיעוד. זה עשוי לקחת כדקה.

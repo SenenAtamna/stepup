@@ -39,7 +39,6 @@ const typeLabels = {
   parent_snapshot: 'עדכון להורים'
 };
 
-// Map UI types to edge function internal types
 const typeToEdge: Record<string, string> = {
   iep: 'initial_iep',
   summary: 'progress_check',
@@ -86,7 +85,6 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData
         throw new Error("לא התקבלו נתונים מהשרת");
       }
 
-      // Format the response based on type
       let formattedText = '';
       
       if (type === 'iep' && result.goals) {
@@ -125,7 +123,6 @@ ${(result.trends || []).map((t: string) => `• ${t}`).join('\n')}
 ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}
         `.trim();
       } else {
-        // Fallback: try to format whatever we got
         formattedText = result.summary || result.answer || JSON.stringify(result, null, 2);
       }
       
@@ -154,7 +151,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}
           <DialogHeader>
             <DialogTitle className="text-xl md:text-2xl font-bold flex items-center gap-2">
               <Sparkles className="text-primary w-5 h-5 md:w-6 md:h-6" />
-              עוזר מקצועי חכם: {typeLabels[type]}
+              עוזר מקצועי: {typeLabels[type]}
             </DialogTitle>
             <DialogDescription className="text-right text-xs md:text-sm">
               המערכת מנתחת {initialData.sessions.length} מפגשים מתועדים ואת הפרופיל התפקודי של {childName}.

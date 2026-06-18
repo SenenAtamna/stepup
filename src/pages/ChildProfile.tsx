@@ -75,13 +75,26 @@ const ChildProfile = () => {
   const fetchData = async () => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { navigate('/auth'); return; }
+    if (!user) {
+      navigate('/auth');
+      return;
+    }
+
+    const isAdmin = therapist?.isAdmin === true || user.user_metadata?.is_admin === true;
+    if (isAdmin) {
+      navigate('/admin');
+      return;
+    }
 
     const { count } = await supabase.from('children').select('*', { count: 'exact', head: true });
     setChildCount(count || 0);
 
     const { data: childData, error: childError } = await supabase.from('children').select('*').eq('id', id).single();
-    if (childError) { showError("שגיאה בטעינת נתוני מטופל"); navigate('/dashboard'); return; }
+    if (childError) {
+      showError("שגיאה בטעינת נתוני מטופל");
+      navigate('/dashboard');
+      return;
+    }
     setChild(new Child(childData));
 
     const { data: sessionsData } = await supabase.from('sessions').select('*').eq('child_id', id).order('date', { ascending: false });
@@ -90,7 +103,7 @@ const ChildProfile = () => {
     setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, [id, navigate]);
+  useEffect(() => { fetchData(); }, [id, navigate, therapist]);
 
   const handleToggleChildLock = async () => {
     if (!child) return;
@@ -111,9 +124,8 @@ const ChildProfile = () => {
               type: "initial_iep",
               childId: child.id,
             },
-          }).catch((e) => console.log("Background AI call:", e));
+          }).catch((e) => console.log("Background smart call:", e));
         } catch {
-          // Silently fail - AI is best-effort
         }
       }
     }
@@ -127,7 +139,10 @@ const ChildProfile = () => {
     const newLockState = !session.is_locked;
     const { error } = await supabase.from('sessions').update({ is_locked: newLockState }).eq('id', selectedSessionId);
     if (error) showError("שגיאה בעדכון נעילת המפגש");
-    else { setSessions(sessions.map(s => s.id === selectedSessionId ? { ...s, is_locked: newLockState } : s)); showSuccess(newLockState ? "המפגש ננעל" : "המפגש נפתח"); }
+    else {
+      setSessions(sessions.map(s => s.id === selectedSessionId ? { ...s, is_locked: newLockState } : s));
+      showSuccess(newLockState ? "המפגש ננעל" : "המפגש נפתח");
+    }
     setLockSessionDialogOpen(false);
     setSelectedSessionId(null);
   };
@@ -136,7 +151,10 @@ const ChildProfile = () => {
     if (!selectedSessionId) return;
     const { error } = await supabase.from('sessions').delete().eq('id', selectedSessionId);
     if (error) showError("שגיאה במחיקת המפגש");
-    else { setSessions(sessions.filter(s => s.id !== selectedSessionId)); showSuccess("המפגש נמחק בהצלחה"); }
+    else {
+      setSessions(sessions.filter(s => s.id !== selectedSessionId));
+      showSuccess("המפגש נמחק בהצלחה");
+    }
     setDeleteSessionDialogOpen(false);
     setSelectedSessionId(null);
   };
@@ -146,11 +164,17 @@ const ChildProfile = () => {
     const updatedGoals = child.yearlyGoals.map(g => g.id === goalId ? { ...g, status: newStatus } : g);
     const { error } = await supabase.from('children').update({ yearly_goals: updatedGoals }).eq('id', child.id);
     if (error) showError("שגיאה בעדכון סטטוס המטרה");
-    else { setChild(new Child({ ...child, yearly_goals: updatedGoals })); showSuccess("סטטוס המטרה עודכן"); }
+    else {
+      setChild(new Child({ ...child, yearly_goals: updatedGoals }));
+      showSuccess("סטטוס המטרה עודכן");
+    }
   };
 
   const openSmartGenerator = (type: 'iep' | 'summary' | 'parent_snapshot') => {
-    if (!child?.isLocked) { showError("יש לנעול את תיק המטופל לפני הפקת דוחות"); return; }
+    if (!child?.isLocked) {
+      showError("יש לנעול את תיק המטופל לפני הפקת דוחות");
+      return;
+    }
     setReportType(type);
     setSmartDialogOpen(true);
   };
@@ -162,7 +186,23 @@ const ChildProfile = () => {
     setTimeout(() => setCopiedSessionId(null), 2000);
   };
 
-  if (loading) return <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}><div className="space-y-8"><div className="flex justify-between"><Skeleton className="h-10 w-32" /><div className="flex gap-2"><Skeleton className="h-10 w-32" /><Skeleton className="h-10 w-32" /></div></div><Skeleton className="h-48 w-full rounded-3xl" /></div></DashboardLayout>;
+  if (loading) {
+    return (
+      <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}>
+        <div className="space-y-8">
+          <div className="flex justify-between">
+            <Skeleton className="h-10 w-32" />
+            <div className="flex gap-2">
+              <Skeleton className="h-10 w-32" />
+              <Skeleton className="h-10 w-32" />
+            </div>
+          </div>
+          <Skeleton className="h-48 w-full rounded-3xl" />
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   if (!child) return null;
 
   const filteredSessions = sessions.filter(s =>
@@ -171,7 +211,6 @@ const ChildProfile = () => {
   );
 
   const isProfileComplete = child.isProfileComplete();
-
   const achievedGoals = child.yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = child.yearlyGoals.length > 0 ? (achievedGoals / child.yearlyGoals.length) * 100 : 0;
 
@@ -179,7 +218,10 @@ const ChildProfile = () => {
     <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}>
       <div className="space-y-8 pb-20">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
-          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm"><ArrowRight className="w-4 h-4" />חזרה לרשימת המטופלים</Button>
+          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm">
+            <ArrowRight className="w-4 h-4" />
+            חזרה לרשימת המטופלים
+          </Button>
           <div className="flex flex-wrap gap-2 w-full sm:w-auto">
             <Button variant="outline" className={`gap-2 text-[10px] md:text-xs h-9 md:h-10 ${child.isLocked ? 'border-pink-200 text-pink-600 bg-pink-50/30' : 'opacity-50'}`} onClick={() => openSmartGenerator('parent_snapshot')}>
               <Heart className="w-3 h-3 md:w-4 md:h-4" />
@@ -209,7 +251,9 @@ const ChildProfile = () => {
             <div className={`h-2 ${child.isLocked ? 'bg-primary' : isProfileComplete ? 'bg-green-500' : 'bg-amber-500'}`} />
             <CardContent className="p-4 md:p-6 lg:p-8">
               <div className="flex flex-col md:flex-row gap-4 md:gap-6 items-start">
-                <div className="w-16 h-16 md:w-20 md:h-20 bg-slate-100 rounded-3xl flex items-center justify-center text-xl md:text-2xl font-bold text-primary shrink-0">{child.getInitial()}</div>
+                <div className="w-16 h-16 md:w-20 md:h-20 bg-slate-100 rounded-3xl flex items-center justify-center text-xl md:text-2xl font-bold text-primary shrink-0">
+                  {child.getInitial()}
+                </div>
                 <div className="flex-1 space-y-3 md:space-y-4 w-full">
                   <div className="flex flex-col sm:flex-row justify-between items-start gap-2">
                     <div>
@@ -240,7 +284,12 @@ const ChildProfile = () => {
 
           <div className="space-y-3 md:space-y-4">
             <Card className="border-none shadow-sm bg-primary text-white">
-              <CardHeader className="pb-2 p-4 md:p-6"><CardTitle className="text-xs md:text-sm font-bold flex items-center gap-2"><Target className="w-4 h-4" />התקדמות שנתית</CardTitle></CardHeader>
+              <CardHeader className="pb-2 p-4 md:p-6">
+                <CardTitle className="text-xs md:text-sm font-bold flex items-center gap-2">
+                  <Target className="w-4 h-4" />
+                  התקדמות שנתית
+                </CardTitle>
+              </CardHeader>
               <CardContent className="space-y-3 md:space-y-4 p-4 md:p-6 pt-0">
                 <div className="space-y-2">
                   <div className="flex justify-between text-[10px] md:text-xs"><span>ביצוע מטרות תל"א</span><span>{Math.round(progressPercentage)}%</span></div>
@@ -253,15 +302,24 @@ const ChildProfile = () => {
         </div>
 
         <section className="space-y-3 md:space-y-4">
-          <h2 className="text-lg md:text-xl font-bold flex items-center gap-2"><TrendingUp className="text-primary" />מגמות התקדמות</h2>
-          <Card className="border-none shadow-sm bg-white"><CardContent className="p-4 md:p-6"><SessionProgressChart sessions={sessions} /></CardContent></Card>
+          <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+            <TrendingUp className="text-primary" />
+            מגמות התקדמות
+          </h2>
+          <Card className="border-none shadow-sm bg-white">
+            <CardContent className="p-4 md:p-6">
+              <SessionProgressChart sessions={sessions} />
+            </CardContent>
+          </Card>
         </section>
 
         <ChildFiles childId={child.id} />
 
         <section className="space-y-4">
-
-          <h2 className="text-xl font-bold flex items-center gap-2"><Target className="text-primary" />מעקב מטרות תל"א</h2>
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <Target className="text-primary" />
+            מעקב מטרות תל"א
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {child.yearlyGoals.length > 0 ? (
               child.yearlyGoals.map((goal) => (
@@ -302,7 +360,10 @@ const ChildProfile = () => {
 
         <div className="space-y-4 md:space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
-            <h2 className="text-lg md:text-xl font-bold flex items-center gap-2"><ClipboardList className="text-primary" />תיעוד מפגשים שבועי</h2>
+            <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+              <ClipboardList className="text-primary" />
+              תיעוד מפגשים שבועי
+            </h2>
             <div className="flex items-center gap-2">
               <div className="relative w-full sm:w-64">
                 <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -322,7 +383,10 @@ const ChildProfile = () => {
                 <Card key={s.id} className="border-none shadow-sm group hover:shadow-md transition-all">
                   <CardContent className="p-3 md:p-4">
                     <div className="flex justify-between items-start mb-2">
-                      <div className="flex items-center gap-2"><p className="text-[10px] md:text-xs font-bold text-primary">{formatAppDate(s.date)}</p>{s.is_locked && <Lock className="w-3 h-3 text-primary" />}</div>
+                      <div className="flex items-center gap-2">
+                        <p className="text-[10px] md:text-xs font-bold text-primary">{formatAppDate(s.date)}</p>
+                        {s.is_locked && <Lock className="w-3 h-3 text-primary" />}
+                      </div>
                       <div className="flex items-center gap-1">
                         <Button
                           variant="ghost"
@@ -333,8 +397,17 @@ const ChildProfile = () => {
                         >
                           {copiedSessionId === s.id ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
                         </Button>
-                        <Button variant="ghost" size="icon" className={`h-6 w-6 transition-opacity ${s.is_locked ? 'text-primary' : 'text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100'}`} onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); handleToggleSessionLock(); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}>{s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}</Button>
-                        {!s.is_locked && (<><SessionDialog session={s} childId={child.id} childName={child.name} onSuccess={fetchData} /><Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}><Trash2 className="w-3 h-3" /></Button></>)}
+                        <Button variant="ghost" size="icon" className={`h-6 w-6 transition-opacity ${s.is_locked ? 'text-primary' : 'text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100'}`} onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); handleToggleSessionLock(); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}>
+                          {s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                        </Button>
+                        {!s.is_locked && (
+                          <>
+                            <SessionDialog session={s} childId={child.id} childName={child.name} onSuccess={fetchData} />
+                            <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}>
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </div>
                     <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>

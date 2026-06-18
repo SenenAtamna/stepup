@@ -16,15 +16,10 @@ interface MorningBriefingProps {
 
 const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
   const [briefing, setBriefing] = useState<BriefingData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
 
   useEffect(() => {
     const fetchBriefing = async () => {
       try {
-        setLoading(true);
-        setError(false);
-        
         const { data: response, error: invokeError } = await supabase.functions.invoke('generate-smart-content', {
           body: { 
             type: 'briefing', 
@@ -34,13 +29,11 @@ const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
         
         if (invokeError) throw invokeError;
         
-        // Edge function returns { success: true, data: result, ... }
         const resultData = response?.data || response;
         
         if (resultData && resultData.greeting && resultData.insight) {
           setBriefing(resultData);
         } else {
-          // Fallback briefing if AI is unavailable
           setBriefing({
             greeting: `בוקר טוב${therapistName ? ', ' + therapistName.split(' ')[0] : ''}!`,
             insight: "מוכן ליום טיפולים מקצועי ומוצלח. אל תשכח לעדכן תיעודים בסוף כל מפגש."
@@ -48,20 +41,16 @@ const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
         }
       } catch (err) {
         console.error("Briefing error:", err);
-        setError(true);
-        // Fallback briefing on error
         setBriefing({
           greeting: `בוקר טוב${therapistName ? ', ' + therapistName.split(' ')[0] : ''}!`,
           insight: "מוכן ליום טיפולים מקצועי ומוצלח. אל תשכח לעדכן תיעודים בסוף כל מפגש."
         });
-      } finally {
-        setLoading(false);
       }
     };
     fetchBriefing();
   }, [therapistName]);
 
-  if (loading) {
+  if (!briefing) {
     return (
       <Card className="border-none shadow-sm bg-gradient-to-r from-primary/5 to-transparent">
         <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
@@ -71,8 +60,6 @@ const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
       </Card>
     );
   }
-
-  if (!briefing) return null;
 
   return (
     <Card className="border-none shadow-md bg-gradient-to-r from-primary/10 via-primary/5 to-transparent overflow-hidden relative group cursor-pointer">

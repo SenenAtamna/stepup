@@ -48,6 +48,13 @@ const Dashboard = () => {
         navigate('/auth');
         return;
       }
+
+      const isAdmin = therapist?.isAdmin === true || user.user_metadata?.is_admin === true;
+      if (isAdmin) {
+        navigate('/admin');
+        return;
+      }
+
       const trialStart = user.user_metadata.trial_start || user.created_at;
       const startDate = new Date(trialStart);
       const today = new Date();
@@ -58,7 +65,7 @@ const Dashboard = () => {
       fetchRecentSessions();
     };
     checkAuth();
-  }, [navigate]);
+  }, [navigate, therapist]);
 
   const fetchChildren = async () => {
     setLoading(true);
@@ -182,7 +189,6 @@ const Dashboard = () => {
           <AddChildDialog onSuccess={fetchChildren} disabled={isLimitReached} />
         </header>
 
-        {/* Stats Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
           <Card className="border-none shadow-sm bg-white">
             <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
@@ -230,13 +236,10 @@ const Dashboard = () => {
           </Card>
         </div>
 
-        {/* Morning Briefing Section */}
         <MorningBriefing therapistName={therapist?.name} />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Content Area */}
           <div className="lg:col-span-2 space-y-8">
-            {/* Today's Schedule Section */}
             <section className="space-y-3 md:space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
@@ -275,7 +278,6 @@ const Dashboard = () => {
               </div>
             </section>
 
-            {/* Search & Patient Grid */}
             <section className="space-y-3 md:space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
@@ -340,9 +342,7 @@ const Dashboard = () => {
             </section>
           </div>
 
-          {/* Sidebar Area */}
           <div className="space-y-8">
-            {/* Recent Activity Feed */}
             <Card className="border-none shadow-sm bg-white">
               <CardHeader className="pb-2">
                 <CardTitle className="text-lg flex items-center gap-2">
@@ -377,7 +377,6 @@ const Dashboard = () => {
               </CardContent>
             </Card>
 
-            {/* Quick Resources Card */}
             <Card className="border-none shadow-sm bg-slate-900 text-white overflow-hidden relative">
               <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 rounded-full -mr-16 -mt-16 blur-2xl" />
               <CardContent className="p-6 space-y-4 relative z-10">

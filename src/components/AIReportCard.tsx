@@ -216,7 +216,6 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
       );
     }
 
-    // Fallback: render summary or any text field
     return (
       <div className="text-xs md:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
         {content.summary || content.answer || content.insight || JSON.stringify(content, null, 2)}
@@ -250,7 +249,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
                 </span>
                 <span className="text-[10px] text-slate-400 flex items-center gap-1">
                   <Bot className="w-3 h-3" />
-                  {report.ai_model?.replace(" (fallback)", "")}
+                  מנוע חכם
                 </span>
                 {report.ai_model?.includes("fallback") && (
                   <Badge className="text-[9px] bg-amber-50 text-amber-600 border-amber-200 h-5">
