@@ -32,7 +32,7 @@ const Index = () => {
             <span className="text-primary">חכם, פשוט ומהיר</span>
           </h1>
           <p className="text-base md:text-xl text-slate-600 max-w-2xl mx-auto px-4">
-            StepUp עוזרת למטפלים לנהל מטופלים, לתעד מפגשים, להפיק דוחות ולהשתמש בעוזר AI מקצועי — כרגע בתקופת ניסיון ללא חבילות בתשלום.
+            StepUp עוזרת למטפלים לנהל מטופלים, לתעד מפגשים, להפיק דוחות ולהשתמש בעוזר מקצועי חכם — כרגע בתקופת ניסיון ללא חבילות בתשלום.
           </p>
           <Button size="lg" className="text-base md:text-lg px-8 h-12 md:h-14 rounded-2xl shadow-lg shadow-primary/20" onClick={() => navigate('/auth')}>
             התחבר והתחל
@@ -44,7 +44,7 @@ const Index = () => {
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
           {[
             { icon: Users, title: 'עד 3 מטופלים', text: 'כל מטפל יכול לנהל עד 3 מטופלים פעילים בחינם בתקופת הניסיון.' },
-            { icon: BrainCircuit, title: 'AI מקצועי', text: 'ניתוח התקדמות, תובנות קליניות ודוחות חכמים בלחיצת כפתור.' },
+            { icon: BrainCircuit, title: 'עוזר מקצועי חכם', text: 'ניתוח התקדמות, תובנות קליניות ודוחות חכמים בלחיצת כפתור.' },
             { icon: FileText, title: 'תיעוד ודוחות', text: 'תיק מטופל, תיעוד מפגשים, תל״א ועדכונים להורים במקום אחד.' },
           ].map((item) => (
             <div key={item.title} className="rounded-3xl bg-slate-50 border border-slate-100 p-6 md:p-8">
