@@ -50,12 +50,19 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
   const [sessionDate, setSessionDate] = useState('');
   const [sessionTime, setSessionTime] = useState('');
 
+  // Structured metrics
+  const [engagement, setEngagement] = useState<number>(3);
+  const [childGoals, setChildGoals] = useState<any[]>([]);
+  const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
+
   useEffect(() => {
     if (open) {
       const dateObj = session ? new Date(session.date) : new Date();
       setSessionDate(dateObj.toISOString().split('T')[0]);
       setSessionTime(dateObj.toTimeString().slice(0, 5));
       setWorksheet(session?.worksheet_name || '');
+      setEngagement(session?.engagement_level ?? 3);
+      setSelectedGoals(session?.goal_areas ?? []);
 
       const obs = session?.observations || "";
       const newSelections: Record<string, string> = {};
@@ -77,8 +84,36 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
           setNotes('');
         }
       }
+
+      // Fetch Child Goals
+      const fetchGoals = async () => {
+        try {
+          // Relational yearly_goals check
+          const { data: relGoals } = await supabase
+            .from('yearly_goals')
+            .select('*')
+            .eq('child_id', childId);
+
+          if (relGoals && relGoals.length > 0) {
+            setChildGoals(relGoals);
+          } else {
+            // Fallback JSONB check
+            const { data: childData } = await supabase
+              .from('children')
+              .select('yearly_goals')
+              .eq('id', childId)
+              .single();
+            if (childData?.yearly_goals) {
+              setChildGoals(childData.yearly_goals);
+            }
+          }
+        } catch (e) {
+          console.error("[SessionDialog] Error loading child goals:", e);
+        }
+      };
+      fetchGoals();
     }
-  }, [open, session]);
+  }, [open, session, childId]);
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));
@@ -101,18 +136,33 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
     }
 
     const combinedDateTime = new Date(`${sessionDate}T${sessionTime}`).toISOString();
+    const { data: { user } } = await supabase.auth.getUser();
 
     if (isEdit) {
       const { error } = await supabase
         .from('sessions')
-        .update({ observations: formattedObservations, worksheet_name: worksheet, date: combinedDateTime })
+        .update({ 
+          observations: formattedObservations, 
+          worksheet_name: worksheet, 
+          date: combinedDateTime,
+          engagement_level: engagement,
+          goal_areas: selectedGoals
+        })
         .eq('id', session.id);
       if (error) showError("שגיאה בעדכון המפגש");
       else { showSuccess("המפגש עודכן בהצלחה"); setOpen(false); onSuccess(); }
     } else {
       const { data: insertedSession, error } = await supabase
         .from('sessions')
-        .insert([{ child_id: childId, observations: formattedObservations, worksheet_name: worksheet, date: combinedDateTime }])
+        .insert([{ 
+          child_id: childId, 
+          therapist_id: user?.id || null,
+          observations: formattedObservations, 
+          worksheet_name: worksheet, 
+          date: combinedDateTime,
+          engagement_level: engagement,
+          goal_areas: selectedGoals
+        }])
         .select()
         .single();
       if (error) showError("שגיאה בשמירת המפגש");
@@ -124,7 +174,7 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         setNotes('');
         onSuccess();
 
-        // If this is a newly created session, trigger background progress check
+        // Background progress check trigger
         if (insertedSession?.id) {
           try {
             supabase.functions.invoke('generate-smart-content', {
@@ -183,6 +233,59 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
                 </div>
               ))}
             </div>
+
+            <div className="space-y-2">
+              <Label className="flex items-center justify-between text-slate-700 font-bold text-xs md:text-sm">
+                <span className="flex items-center gap-2">
+                  <Smile className="w-3 h-3 md:w-4 md:h-4 text-primary animate-pulse" />
+                  רמת מעורבות המטופל (1-5)
+                </span>
+                <span className="text-xs text-primary font-black">{engagement} מתוך 5</span>
+              </Label>
+              <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                <input
+                  type="range"
+                  min="1"
+                  max="5"
+                  value={engagement}
+                  onChange={(e) => setEngagement(Number(e.target.value))}
+                  className="flex-1 accent-primary h-2 bg-slate-200 rounded-lg cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {childGoals.length > 0 && (
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
+                  <Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />
+                  מטרות שנשענו במפגש
+                </Label>
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 max-h-[150px] overflow-y-auto">
+                  {childGoals.map((goal) => {
+                    const isChecked = selectedGoals.includes(goal.id);
+                    return (
+                      <label key={goal.id} className="flex items-center gap-3 cursor-pointer p-1.5 rounded hover:bg-slate-100 transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            if (isChecked) {
+                              setSelectedGoals(selectedGoals.filter(id => id !== goal.id));
+                            } else {
+                              setSelectedGoals([...selectedGoals, goal.id]);
+                            }
+                          }}
+                          className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary"
+                        />
+                        <span className="text-xs text-slate-600 font-medium leading-tight">
+                          {goal.description}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><FileSpreadsheet className="w-3 h-3 md:w-4 md:h-4 text-primary" />דף עבודה למפגש</Label>

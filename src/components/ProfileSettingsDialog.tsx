@@ -17,15 +17,20 @@ interface ProfileSettingsDialogProps {
 }
 
 const professions = [
+  "ריפוי בעיסוק",
+  "קלינאית תקשורת",
+  "חינוך (חינוך מיוחד)",
+  "מנתח/ת התנהגות",
+  /* המקצועות הבאים מוסתרים זמנית לעתיד:
   "מרפא/ה בעיסוק",
   "פיזיותרפיסט/ית",
   "קלינאי/ת תקשורת",
-  "מנתח/ת התנהגות",
   "פסיכולוג/ית",
   "מורה חינוך מיוחד",
   "יועץ/ת חינוכי",
   "מרצה/ת תומכת",
   "אחר"
+  */
 ];
 
 const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogProps) => {
@@ -42,11 +47,23 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
 
   useEffect(() => {
     if (therapist) {
+      let mappedProfession = therapist.profession || '';
+      // מיפוי ערכים קודמים לשלושת המקצועות הפעילים
+      if (mappedProfession.includes("ריפוי") || mappedProfession.includes("עיסוק") || mappedProfession.includes("OT") || mappedProfession === "מרפא/ה בעיסוק") {
+        mappedProfession = "ריפוי בעיסוק";
+      } else if (mappedProfession.includes("קלינאי") || mappedProfession.includes("תקשורת") || mappedProfession.includes("SLP")) {
+        mappedProfession = "קלינאית תקשורת";
+      } else if (mappedProfession.includes("חינוך") || mappedProfession === "מחנכת" || mappedProfession === "מחנך" || mappedProfession === "מורה חינוך מיוחד") {
+        mappedProfession = "חינוך (חינוך מיוחד)";
+      } else if (mappedProfession.includes("מנתח") || mappedProfession.includes("התנהגות") || mappedProfession.includes("ABA")) {
+        mappedProfession = "מנתח/ת התנהגות";
+      }
+
       setFormData({
         name: therapist.name || '',
         idNumber: therapist.idNumber || '',
         birthDate: therapist.birthDate || '',
-        profession: therapist.profession || '',
+        profession: mappedProfession,
         licenseNumber: therapist.licenseNumber || '',
         institution: therapist.institution || ''
       });
@@ -57,18 +74,25 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
     e.preventDefault();
     setLoading(true);
 
+    const updatePayload: Record<string, any> = { 
+      id: therapist?.id,
+      full_name: formData.name,
+      id_number: formData.idNumber,
+      license_number: formData.licenseNumber,
+      institution: formData.institution,
+      updated_at: new Date().toISOString()
+    };
+    // Only include birth date and profession if they weren't previously set (i.e. not locked)
+    if (!therapist?.birthDate) {
+      updatePayload.birth_date = formData.birthDate || null;
+    }
+    if (!therapist?.profession) {
+      updatePayload.profession = formData.profession;
+    }
+
     const { error } = await supabase
       .from('profiles')
-      .upsert({ 
-        id: therapist?.id,
-        full_name: formData.name,
-        id_number: formData.idNumber,
-        birth_date: formData.birthDate || null,
-        profession: formData.profession,
-        license_number: formData.licenseNumber,
-        institution: formData.institution,
-        updated_at: new Date().toISOString()
-      });
+      .upsert(updatePayload);
 
     if (error) {
       showError("שגיאה בעדכון הפרופיל");
@@ -134,7 +158,10 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-birth" className="text-xs md:text-sm">תאריך לידה</Label>
+              <Label htmlFor="profile-birth" className="flex items-center gap-1 text-xs md:text-sm">
+                תאריך לידה
+                {therapist?.birthDate && <Lock className="w-3 h-3 text-slate-400" />}
+              </Label>
               <div className="relative">
                 <Calendar className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input
@@ -142,18 +169,23 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                   type="date"
                   value={formData.birthDate}
                   onChange={(e) => setFormData({...formData, birthDate: e.target.value})}
-                  className="pr-10 h-10 md:h-11 text-sm"
+                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.birthDate ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
+                  disabled={Boolean(therapist?.birthDate)}
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs md:text-sm">מקצוע</Label>
+              <Label className="flex items-center gap-1 text-xs md:text-sm">
+                מקצוע
+                {therapist?.profession && <Lock className="w-3 h-3 text-slate-400" />}
+              </Label>
               <Select
                 value={formData.profession}
                 onValueChange={(val) => setFormData({...formData, profession: val})}
+                disabled={Boolean(therapist?.profession)}
               >
-                <SelectTrigger className="w-full h-10 md:h-11 text-sm">
+                <SelectTrigger className={`w-full h-10 md:h-11 text-sm ${therapist?.profession ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}>
                   <div className="flex items-center gap-2">
                     <Briefcase className="h-4 w-4 text-slate-400" />
                     <SelectValue placeholder="בחר מקצוע" />

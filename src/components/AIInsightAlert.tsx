@@ -69,7 +69,8 @@ const AIInsightAlert: React.FC<AIInsightAlertProps> = ({
     <Card
       className={`border ${config.color} ${
         !insight.is_read ? "shadow-sm" : "opacity-70"
-      } transition-all hover:shadow-md`}
+      } transition-all hover:shadow-md text-right`}
+      dir="rtl"
     >
       <CardContent className="p-3 md:p-4">
         <div className="flex items-start gap-3">

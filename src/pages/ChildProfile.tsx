@@ -49,7 +49,8 @@ import ChildFiles from '@/components/ChildFiles';
 import AIAgentPanel from '@/components/AIAgentPanel';
 import { Child, Session } from '@/lib/models';
 import { useTherapist } from '@/hooks/use-therapist';
-import { Search, Copy, Check } from 'lucide-react';
+import { useAIReports } from '@/hooks/use-ai-reports';
+import { Search, Copy, Check, Eye } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 
 const ChildProfile = () => {
@@ -60,12 +61,14 @@ const ChildProfile = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
   const { therapist, refetch: refetchTherapist } = useTherapist();
+  const { reports } = useAIReports(id);
 
   const [childCount, setChildCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const [smartDialogOpen, setSmartDialogOpen] = useState(false);
   const [reportType, setReportType] = useState<'iep' | 'summary' | 'parent_snapshot'>('summary');
+  const [forceIepDialogOpen, setForceIepDialogOpen] = useState(false);
   
   const [lockChildDialogOpen, setLockChildDialogOpen] = useState(false);
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
@@ -95,7 +98,26 @@ const ChildProfile = () => {
       navigate('/dashboard');
       return;
     }
-    setChild(new Child(childData));
+    
+    // Load relational goals with JSONB fallback
+    let relationalGoals: any[] = [];
+    try {
+      const { data: relGoalsData } = await supabase
+        .from('yearly_goals')
+        .select('*')
+        .eq('child_id', id);
+      if (relGoalsData && relGoalsData.length > 0) {
+        relationalGoals = relGoalsData;
+      }
+    } catch (e) {
+      console.log("Could not load relational goals, falling back to JSONB:", e);
+    }
+
+    const childObj = new Child(childData);
+    if (relationalGoals.length > 0) {
+      childObj.yearlyGoals = relationalGoals;
+    }
+    setChild(childObj);
 
     const { data: sessionsData } = await supabase.from('sessions').select('*').eq('child_id', id).order('date', { ascending: false });
     setSessions(sessionsData || []);
@@ -161,11 +183,30 @@ const ChildProfile = () => {
 
   const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
     if (!child || child.isLocked) return;
+
+    let relationalSuccess = false;
+    try {
+      const { error: relError } = await supabase
+        .from('yearly_goals')
+        .update({ status: newStatus })
+        .eq('id', goalId)
+        .eq('child_id', child.id);
+      if (!relError) relationalSuccess = true;
+    } catch (e) {
+      console.log("Could not update relational goal status:", e);
+    }
+
     const updatedGoals = child.yearlyGoals.map(g => g.id === goalId ? { ...g, status: newStatus } : g);
     const { error } = await supabase.from('children').update({ yearly_goals: updatedGoals }).eq('id', child.id);
-    if (error) showError("שגיאה בעדכון סטטוס המטרה");
-    else {
-      setChild(new Child({ ...child, yearly_goals: updatedGoals }));
+    
+    if (error && !relationalSuccess) {
+      showError("שגיאה בעדכון סטטוס המטרה");
+    } else {
+      const updated = {
+        ...child.toDb(),
+        yearly_goals: updatedGoals
+      };
+      setChild(new Child(updated));
       showSuccess("סטטוס המטרה עודכן");
     }
   };
@@ -213,6 +254,8 @@ const ChildProfile = () => {
   const isProfileComplete = child.isProfileComplete();
   const achievedGoals = child.yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = child.yearlyGoals.length > 0 ? (achievedGoals / child.yearlyGoals.length) * 100 : 0;
+  
+  const existingIep = reports.find(r => r.type === 'iep');
 
   return (
     <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}>
@@ -231,10 +274,32 @@ const ChildProfile = () => {
               <FileDown className="w-3 h-3 md:w-4 md:h-4" />
               סיכום טיפול
             </Button>
-            <Button variant={isProfileComplete && child.isLocked ? "default" : "secondary"} className="gap-2 text-[10px] md:text-xs h-9 md:h-10" disabled={!isProfileComplete || !child.isLocked} onClick={() => openSmartGenerator('iep')}>
-              {isProfileComplete && child.isLocked ? <BrainCircuit className="w-3 h-3 md:w-4 md:h-4" /> : <Lock className="w-3 h-3 md:w-4 md:h-4" />}
-              הפקת תל"א
-            </Button>
+            {existingIep ? (
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
+                  // Wait for reports tab implementation or just open generator modal with warning
+                  setForceIepDialogOpen(true);
+                }}>
+                  <Target className="w-3 h-3 md:w-4 md:h-4" />
+                  חדש תל"א
+                </Button>
+                <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
+                  // In MVP, we can open the SmartGeneratorDialog but it won't show the existing one properly yet without modifying it, 
+                  // or we can scroll down to the AI Agent Panel where reports are.
+                  // For now we will rely on AIAgentPanel below to show it.
+                  document.getElementById('ai-agent-panel')?.scrollIntoView({ behavior: 'smooth' });
+                  showSuccess("ראה תל\"א קיים בחלונית הניתוח החכם למטה");
+                }}>
+                  <Eye className="w-3 h-3 md:w-4 md:h-4" />
+                  צפה בתל"א קיים
+                </Button>
+              </div>
+            ) : (
+              <Button variant={isProfileComplete && child.isLocked ? "default" : "secondary"} className="gap-2 text-[10px] md:text-xs h-9 md:h-10" disabled={!isProfileComplete || !child.isLocked} onClick={() => openSmartGenerator('iep')}>
+                {isProfileComplete && child.isLocked ? <BrainCircuit className="w-3 h-3 md:w-4 md:h-4" /> : <Lock className="w-3 h-3 md:w-4 md:h-4" />}
+                הפקת תל"א
+              </Button>
+            )}
           </div>
         </div>
 
@@ -269,7 +334,7 @@ const ChildProfile = () => {
                         {child.isLocked ? <Lock className="w-3 h-3 md:w-4 md:h-4" /> : <Unlock className="w-3 h-3 md:w-4 md:h-4" />}
                         {child.isLocked ? "נעול" : "נעל תיק"}
                       </Button>
-                      {!child.isLocked && <EditChildDialog child={child} onSuccess={fetchData} />}
+                      {!child.isLocked && <EditChildDialog child={child} onSuccess={fetchData} therapistProfession={therapist?.profession} />}
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 md:gap-2">
@@ -451,12 +516,32 @@ const ChildProfile = () => {
         <AlertDialog open={deleteSessionDialogOpen} onOpenChange={setDeleteSessionDialogOpen}>
           <AlertDialogContent dir="rtl">
             <AlertDialogHeader>
-              <AlertDialogTitle className="text-right">מחיקת תיעוד מפגש</AlertDialogTitle>
-              <AlertDialogDescription className="text-right">האם אתה בטוח שברצונך למחוק את תיעוד המפגש?</AlertDialogDescription>
+              <AlertDialogTitle>מחיקת מפגש</AlertDialogTitle>
+              <AlertDialogDescription>
+                האם אתה בטוח שברצונך למחוק מפגש זה? פעולה זו אינה הפיכה.
+              </AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter className="flex-row-reverse gap-2">
-              <AlertDialogAction onClick={handleDeleteSession} className="bg-red-600 hover:bg-red-700">מחק לצמיתות</AlertDialogAction>
-              <AlertDialogCancel onClick={() => setSelectedSessionId(null)}>ביטול</AlertDialogCancel>
+            <AlertDialogFooter className="flex-row-reverse sm:space-x-reverse space-x-2">
+              <AlertDialogCancel>ביטול</AlertDialogCancel>
+              <AlertDialogAction onClick={handleDeleteSession} className="bg-red-500 hover:bg-red-600">מחק</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={forceIepDialogOpen} onOpenChange={setForceIepDialogOpen}>
+          <AlertDialogContent dir="rtl">
+            <AlertDialogHeader>
+              <AlertDialogTitle>יצירת תל"א מחדש</AlertDialogTitle>
+              <AlertDialogDescription>
+                שים לב! למטופל זה כבר קיים תל"א במערכת. יצירת תל"א חדש תדרוש עיבוד מחדש על ידי המערכת. האם להמשיך?
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-row-reverse sm:space-x-reverse space-x-2">
+              <AlertDialogCancel>ביטול</AlertDialogCancel>
+              <AlertDialogAction onClick={() => {
+                setForceIepDialogOpen(false);
+                openSmartGenerator('iep');
+              }} className="bg-primary hover:bg-primary/90">המשך והפק מחדש</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

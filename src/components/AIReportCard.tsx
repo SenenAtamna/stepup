@@ -225,9 +225,10 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
 
   return (
     <Card
-      className={`border shadow-sm transition-all hover:shadow-md ${
+      className={`border shadow-sm transition-all hover:shadow-md text-right ${
         !report.is_read ? "ring-1 ring-primary/10" : "opacity-80"
       }`}
+      dir="rtl"
     >
       <CardHeader className="pb-2 p-3 md:p-4">
         <div className="flex items-start justify-between gap-3">

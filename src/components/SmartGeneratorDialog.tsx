@@ -19,6 +19,7 @@ import {
 import { showSuccess, showError } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
 import { supabase } from '@/lib/supabase';
+import { GOAL_BANK } from '@/utils/goal-bank';
 
 interface SmartGeneratorDialogProps {
   open: boolean;
@@ -36,7 +37,7 @@ const typeLabels = {
   iep: 'תוכנית לימודים אישית (תל"א)',
   summary: 'סיכום טיפול תקופתי',
   report: 'דוח התקדמות מקצועי',
-  parent_snapshot: 'עדכון להורים'
+  parent_snapshot: 'שווח (עדכון להורים)'
 };
 
 const typeToEdge: Record<string, string> = {
@@ -68,21 +69,33 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData
     setIsGenerating(true);
     
     try {
+      let activeGoalBank = GOAL_BANK;
+      if (profession) {
+        const { fetchGoalBankFromDB } = await import('@/utils/goal-bank');
+        activeGoalBank = await fetchGoalBankFromDB(supabase, profession);
+      }
+
       const { data, error } = await supabase.functions.invoke('generate-smart-content', {
         body: { 
           type: typeToEdge[type] || type, 
           childId: initialData.child.id,
           profession: profession || undefined,
           therapistNotes: userInstructions || undefined,
+          goalBank: activeGoalBank,
+          force: true, // Frontend generates on button click, so we force past the edge function soft block
         }
       });
 
       if (error) throw error;
 
+      if (data?.alreadyExists) {
+        throw new Error(data.message || "דוח זה כבר הופק בעבר");
+      }
+
       const result = data?.data;
 
       if (!result) {
-        throw new Error("לא התקבלו נתונים מהשרת");
+        throw new Error(data?.error || "לא התקבלו נתונים מהשרת (מבנה לא תקין)");
       }
 
       let formattedText = '';
@@ -154,7 +167,8 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}
               עוזר מקצועי: {typeLabels[type]}
             </DialogTitle>
             <DialogDescription className="text-right text-xs md:text-sm">
-              המערכת מנתחת {initialData.sessions.length} מפגשים מתועדים ואת הפרופיל התפקודי של {childName}.
+              המערכת מנתחת {initialData.sessions.length} מפגשים מתועדים ואת הפרופיל התפקודי של {childName}
+              {profession ? ` בהתאם לתחום ${profession}` : ''}.
             </DialogDescription>
           </DialogHeader>
 

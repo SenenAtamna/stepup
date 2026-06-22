@@ -23,6 +23,7 @@ import AIReportCard from "./AIReportCard";
 import AIInsightAlert from "./AIInsightAlert";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError, showInfo } from "@/utils/toast";
+import { GOAL_BANK } from "@/utils/goal-bank";
 
 interface AIAgentPanelProps {
   childId: string;
@@ -78,6 +79,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
             type: "progress_check",
             childId,
             profession,
+            goalBank: GOAL_BANK,
           },
         }
       );

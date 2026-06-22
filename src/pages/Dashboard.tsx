@@ -16,7 +16,8 @@ import {
   Activity,
   FileText,
   ChevronLeft,
-  Sparkles
+  Sparkles,
+  Loader2
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
@@ -35,6 +36,9 @@ const Dashboard = () => {
   const [recentSessions, setRecentSessions] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
   const [isDatabaseMissing, setIsDatabaseMissing] = useState(false);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
@@ -67,12 +71,21 @@ const Dashboard = () => {
     checkAuth();
   }, [navigate, therapist]);
 
-  const fetchChildren = async () => {
-    setLoading(true);
+  const fetchChildren = async (p = 0) => {
+    if (p === 0) {
+      setLoading(true);
+    } else {
+      setLoadingMore(true);
+    }
+
+    const from = p * 20;
+    const to = from + 20 - 1;
+
     const { data, error } = await supabase
       .from('children')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .range(from, to);
 
     if (error) {
       const msg = (error.message || '').toLowerCase();
@@ -91,9 +104,16 @@ const Dashboard = () => {
     } else {
       setIsDatabaseMissing(false);
       const childObjects = (data || []).map(item => new Child(item));
-      setChildren(childObjects);
+      if (p === 0) {
+        setChildren(childObjects);
+      } else {
+        setChildren(prev => [...prev, ...childObjects]);
+      }
+      setHasMore((data || []).length === 20);
+      setPage(p);
     }
     setLoading(false);
+    setLoadingMore(false);
   };
 
   const fetchRecentSessions = async () => {
@@ -186,7 +206,7 @@ const Dashboard = () => {
             <h1 className="text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
             <p className="text-sm md:text-base text-slate-500">יש לך {children.length} מטופלים פעילים במערכת.</p>
           </div>
-          <AddChildDialog onSuccess={fetchChildren} disabled={isLimitReached} />
+          <AddChildDialog onSuccess={() => fetchChildren(0)} disabled={isLimitReached} />
         </header>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
@@ -298,43 +318,59 @@ const Dashboard = () => {
               {loading ? (
                 <div className="text-center py-12 md:py-20 text-slate-400 text-sm md:text-base">טוען נתונים...</div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
-                  {filteredChildren.length > 0 ? (
-                    filteredChildren.map((child) => (
-                      <Card
-                        key={child.id}
-                        className="border-none shadow-md hover:shadow-lg transition-shadow cursor-pointer group"
-                      >
-                        <CardHeader className="pb-2 p-4 md:p-6" onClick={() => navigate(`/child/${child.id}`)}>
-                          <div className="flex justify-between items-start">
-                            <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl flex items-center justify-center group-hover:bg-primary/10 transition-colors shrink-0">
-                              <Users className="text-slate-400 group-hover:text-primary w-5 h-5 md:w-6 md:h-6" />
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
+                    {filteredChildren.length > 0 ? (
+                      filteredChildren.map((child) => (
+                        <Card
+                          key={child.id}
+                          className="border-none shadow-md hover:shadow-lg transition-shadow cursor-pointer group"
+                        >
+                          <CardHeader className="pb-2 p-4 md:p-6" onClick={() => navigate(`/child/${child.id}`)}>
+                            <div className="flex justify-between items-start">
+                              <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl flex items-center justify-center group-hover:bg-primary/10 transition-colors shrink-0">
+                                <Users className="text-slate-400 group-hover:text-primary w-5 h-5 md:w-6 md:h-6" />
+                              </div>
+                              <span className="text-[10px] md:text-xs font-medium bg-slate-100 text-slate-500 px-2 py-1 rounded-full">
+                                {child.getAgeDisplay()}
+                              </span>
                             </div>
-                            <span className="text-[10px] md:text-xs font-medium bg-slate-100 text-slate-500 px-2 py-1 rounded-full">
-                              {child.getAgeDisplay()}
-                            </span>
-                          </div>
-                          <CardTitle className="text-lg md:text-xl mt-3 md:mt-4">{child.name}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-4 md:p-6 pt-0">
-                          <p className="text-xs md:text-sm text-slate-500 line-clamp-2 mb-3 md:mb-4" onClick={() => navigate(`/child/${child.id}`)}>
-                            {child.background || "אין רקע רפואי מעודכן"}
-                          </p>
-                          <div className="flex gap-2">
-                            <Button variant="outline" size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
-                            <SessionDialog
-                              childId={child.id}
-                              childName={child.name}
-                              onSuccess={fetchChildren}
-                              trigger={<Button size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10">מפגש חדש</Button>}
-                            />
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))
-                  ) : (
-                    <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200">
-                      <p className="text-sm md:text-base text-slate-400 px-4">לא נמצאו מטופלים. הוסף את המטופל הראשון שלך!</p>
+                            <CardTitle className="text-lg md:text-xl mt-3 md:mt-4">{child.name}</CardTitle>
+                          </CardHeader>
+                          <CardContent className="p-4 md:p-6 pt-0">
+                            <p className="text-xs md:text-sm text-slate-500 line-clamp-2 mb-3 md:mb-4" onClick={() => navigate(`/child/${child.id}`)}>
+                              {child.background || "אין רקע רפואי מעודכן"}
+                            </p>
+                            <div className="flex gap-2">
+                              <Button variant="outline" size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
+                              <SessionDialog
+                                childId={child.id}
+                                childName={child.name}
+                                onSuccess={() => fetchChildren(0)}
+                                trigger={<Button size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10">מפגש חדש</Button>}
+                              />
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))
+                    ) : (
+                      <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200">
+                        <p className="text-sm md:text-base text-slate-400 px-4">לא נמצאו מטופלים. הוסף את המטופל הראשון שלך!</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {hasMore && filteredChildren.length > 0 && (
+                    <div className="flex justify-center pt-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => fetchChildren(page + 1)}
+                        className="rounded-xl px-8 gap-2"
+                        disabled={loadingMore}
+                      >
+                        {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}
+                        טען עוד מטופלים
+                      </Button>
                     </div>
                   )}
                 </div>

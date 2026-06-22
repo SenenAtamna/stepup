@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import { 
   UserCog, 
   Save, 
@@ -17,47 +18,24 @@ import {
   LayoutList,
   Wand2,
   MessageSquare,
-  Lock
+  Lock,
+  Stethoscope
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child, YearlyGoal, ScheduleItem } from '@/lib/models';
 import GoalBankDialog from './GoalBankDialog';
+import { getProfessionFormConfig } from '@/utils/profession-form-config';
 
 interface EditChildDialogProps {
   child: Child;
   onSuccess: () => void;
   trigger?: React.ReactNode;
+  /** Therapist's profession — controls which form fields are shown */
+  therapistProfession?: string | null;
 }
 
-const functionalOptions = {
-  sensory: {
-    label: "ויסות חושי",
-    options: ["מאוזן ותואם גיל", "רגישות יתר למגע", "תת-רגישות למגע", "חיפוש תנועה אינטנסיבי", "הימנעות מתנועה", "קושי בוויסות כוח", "חיפוש גרייה עמוקה", "רגישות לרעש", "רגישות לאור", "בררנות אכילה", "קושי בתכנון תנועה", "מוצפות חושית", "קושי במודעות גוף", "תגובתיות רגשית"]
-  },
-  motorGross: {
-    label: "מוטוריקה גסה",
-    options: ["תואם גיל", "יציבה וזקיפות", "שיווי משקל סטטי/דינמי", "תיאום עין-יד/רגל", "כוח שריר וחגורת כתפיים", "חציית קו אמצע", "סרבול מוטורי", "תיאום דו-צדדי", "קושי בתכנון רצף תנועתי", "סיבולת שרירית נמוכה"]
-  },
-  motorFine: {
-    label: "מוטוריקה עדינה",
-    options: ["תואם גיל", "אחיזת עיפרון", "הפרדת תנועה באצבעות", "כוח כף יד", "דיוק מוטורי", "גזירה לאורך קו", "מניפולציה בתוך היד", "העתקת צורות/אותיות", "תיאום עין-יד", "קצב כתיבה איטי"]
-  },
-  social: {
-    label: "חברתי-רגשי",
-    options: ["תקשורתי ומותאם", "יוזמה חברתית", "הבנת קודים חברתיים", "משחק משותף/תורות", "דחיית סיפוקים", "התמודדות עם תסכול/הפסד", "ביטחון עצמי", "הבעת רגשות מותאמת", "זקוק לתיווך חברתי", "קושי בפתרון קונפליקטים"]
-  },
-  cognitive: {
-    label: "קוגניטיבי",
-    options: ["תואם גיל", "קשב וריכוז", "זיכרון עבודה", "תפקודים ניהוליים", "תפיסה חזותית", "פתרון בעיות", "גמישות מחשבתית", "קצב עיבוד מידע", "קושי במעברים", "זקוק לחזרתיות רבה"]
-  },
-  adl: {
-    label: "עצמאי (ADL)",
-    options: ["עצמאי לחלוטין", "עצמאות בלבוש", "אכילה עצמאית", "היגיינה אישית", "התארגנות עם ציוד", "ניידות במרחב", "זקוק לתזכורות רבות", "תלותי במבוגר", "קושי בארגון סביבה", "קושי בניהול זמן"]
-  }
-};
-
-const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) => {
+const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: EditChildDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -73,16 +51,19 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
   const [yearlyGoals, setYearlyGoals] = useState<YearlyGoal[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
 
+  // Get profession-specific form configuration
+  const formConfig = getProfessionFormConfig(therapistProfession);
+
   useEffect(() => {
     if (open) {
       setFormData({
         name: child.name, gender: child.gender || 'זכר', age: child.age.toString(), diagnosis: child.diagnosis || '', background: child.background || '',
-        sensory: child.sensoryStatus ? child.sensoryStatus.split(', ') : [], sensoryNotes: child.sensoryNotes || '',
-        motorGross: child.motorGrossStatus ? child.motorGrossStatus.split(', ') : [], motorGrossNotes: child.motorGrossNotes || '',
-        motorFine: child.motorFineStatus ? child.motorFineStatus.split(', ') : [], motorFineNotes: child.motorFineNotes || '',
-        social: child.socialStatus ? child.socialStatus.split(', ') : [], socialNotes: child.socialNotes || '',
-        cognitive: child.cognitiveStatus ? child.cognitiveStatus.split(', ') : [], cognitiveNotes: child.cognitiveNotes || '',
-        adl: child.adlStatus ? child.adlStatus.split(', ') : [], adlNotes: child.adlNotes || '',
+        sensory: child.sensoryStatus ? child.sensoryStatus.split(', ').filter(Boolean) : [], sensoryNotes: child.sensoryNotes || '',
+        motorGross: child.motorGrossStatus ? child.motorGrossStatus.split(', ').filter(Boolean) : [], motorGrossNotes: child.motorGrossNotes || '',
+        motorFine: child.motorFineStatus ? child.motorFineStatus.split(', ').filter(Boolean) : [], motorFineNotes: child.motorFineNotes || '',
+        social: child.socialStatus ? child.socialStatus.split(', ').filter(Boolean) : [], socialNotes: child.socialNotes || '',
+        cognitive: child.cognitiveStatus ? child.cognitiveStatus.split(', ').filter(Boolean) : [], cognitiveNotes: child.cognitiveNotes || '',
+        adl: child.adlStatus ? child.adlStatus.split(', ').filter(Boolean) : [], adlNotes: child.adlNotes || '',
         strengths: child.strengths || '', adaptations: child.adaptations || ''
       });
       setYearlyGoals(child.yearlyGoals || []);
@@ -140,6 +121,17 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
     setLoading(false);
   };
 
+  /** Returns the form state array key for a given domain index (0-5) */
+  const getDomainKey = (index: number): keyof typeof formData => {
+    const keys: (keyof typeof formData)[] = ['sensory', 'motorGross', 'motorFine', 'social', 'cognitive', 'adl'];
+    return keys[index];
+  };
+
+  const getDomainNotesKey = (index: number): keyof typeof formData => {
+    const keys: (keyof typeof formData)[] = ['sensoryNotes', 'motorGrossNotes', 'motorFineNotes', 'socialNotes', 'cognitiveNotes', 'adlNotes'];
+    return keys[index];
+  };
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -148,7 +140,15 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
       <DialogContent className="sm:max-w-[950px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-3 md:p-8 space-y-6 md:space-y-8">
           <DialogHeader>
-            <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2"><Wand2 className="text-primary w-5 h-5 md:w-6 md:h-6" />בניית פרופיל חכם להפקת תל"א</DialogTitle>
+            <div className="flex items-center gap-3">
+              <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2"><Wand2 className="text-primary w-5 h-5 md:w-6 md:h-6" />בניית פרופיל חכם להפקת תל"א</DialogTitle>
+              {therapistProfession && (
+                <Badge variant="secondary" className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary border-primary/20 whitespace-nowrap">
+                  <Stethoscope className="w-3 h-3" />
+                  {therapistProfession}
+                </Badge>
+              )}
+            </div>
             <DialogDescription className="text-slate-500 text-right text-xs md:text-sm">{child.isLocked ? "התיק נעול לעריכה." : "מילוי מדויק יאפשר למערכת לבנות תוכנית טיפול מקצועית."}</DialogDescription>
           </DialogHeader>
 
@@ -161,28 +161,84 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
             
             <div className="space-y-2"><Label className="text-xs md:text-sm">אבחנה פורמלית</Label><Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} disabled={child.isLocked} className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
 
+            {/* ── PROFESSION-SPECIFIC FUNCTIONAL DOMAINS ── */}
             <div className="space-y-4 md:space-y-6 border-t pt-4 md:pt-6">
-              <h3 className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base"><Activity className="w-4 h-4 md:w-5 md:h-5 text-primary" />ניתוח תחומי תפקוד (Baseline)</h3>
+              <h3 className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base">
+                <Activity className="w-4 h-4 md:w-5 md:h-5 text-primary" />
+                ניתוח תחומי תפקוד — {formConfig.professionLabel}
+              </h3>
               <div className="space-y-6 md:space-y-8">
-                {Object.entries(functionalOptions).map(([key, config]) => (
-                  <div key={key} className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 bg-slate-50/50 p-3 md:p-5 rounded-2xl border border-slate-100">
-                    <div className="space-y-3 md:space-y-4">
-                      <Label className="text-sm md:text-base font-bold text-primary flex items-center gap-2">{config.label}</Label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
-                        {config.options.map(opt => (
-                          <div key={opt} className="flex items-center space-x-2 space-x-reverse group">
-                            <Checkbox id={`${key}-${opt}`} checked={(formData as any)[key].includes(opt)} onCheckedChange={() => toggleOption(key as any, opt)} disabled={child.isLocked} />
-                            <label htmlFor={`${key}-${opt}`} className={`text-[10px] md:text-xs leading-tight text-slate-600 ${child.isLocked ? '' : 'group-hover:text-primary cursor-pointer'}`}>{opt}</label>
+                {formConfig.domains.map((domain, index) => {
+                  const stateKey = getDomainKey(index);
+                  const notesKey = getDomainNotesKey(index);
+                  return (
+                    <div key={domain.key + index} className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 bg-slate-50/50 p-3 md:p-5 rounded-2xl border border-slate-100">
+                      <div className="space-y-4">
+                        <Label className="text-sm md:text-base font-bold text-primary flex items-center gap-2">{domain.label}</Label>
+                        
+                        {domain.questions && domain.questions.length > 0 ? (
+                          <div className="space-y-3.5">
+                            {domain.questions.map((q) => (
+                              <div key={q.id} className="space-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80 shadow-sm">
+                                <Label className="text-[11px] md:text-xs font-bold text-slate-800 leading-tight block">{q.text}</Label>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5 pt-1">
+                                  {q.options.map(opt => (
+                                    <div key={opt} className="flex items-start space-x-2 space-x-reverse group">
+                                      <Checkbox
+                                        id={`${domain.key}-${index}-${q.id}-${opt}`}
+                                        checked={(formData[stateKey] as string[]).includes(opt)}
+                                        onCheckedChange={() => toggleOption(stateKey, opt)}
+                                        disabled={child.isLocked}
+                                        className="mt-0.5"
+                                      />
+                                      <label
+                                        htmlFor={`${domain.key}-${index}-${q.id}-${opt}`}
+                                        className={`text-[10px] md:text-[11px] leading-tight text-slate-600 ${child.isLocked ? '' : 'group-hover:text-primary cursor-pointer'}`}
+                                      >
+                                        {opt}
+                                      </label>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                        ))}
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80 shadow-sm">
+                            {domain.options.map(opt => (
+                              <div key={opt} className="flex items-start space-x-2 space-x-reverse group">
+                                <Checkbox
+                                  id={`${domain.key}-${index}-${opt}`}
+                                  checked={(formData[stateKey] as string[]).includes(opt)}
+                                  onCheckedChange={() => toggleOption(stateKey, opt)}
+                                  disabled={child.isLocked}
+                                  className="mt-0.5"
+                                />
+                                <label
+                                  htmlFor={`${domain.key}-${index}-${opt}`}
+                                  className={`text-[10px] md:text-xs leading-tight text-slate-600 ${child.isLocked ? '' : 'group-hover:text-primary cursor-pointer'}`}
+                                >
+                                  {opt}
+                                </label>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-[10px] md:text-xs font-bold text-slate-500 flex items-center gap-1">
+                          <MessageSquare className="w-3 h-3" />הערות ידניות ל{domain.label}
+                        </Label>
+                        <Textarea
+                          value={formData[notesKey] as string}
+                          onChange={(e) => setFormData({...formData, [notesKey]: e.target.value})}
+                          disabled={child.isLocked}
+                          className="min-h-[100px] md:min-h-[140px] bg-white border-slate-200 rounded-xl text-xs"
+                        />
                       </div>
                     </div>
-                    <div className="space-y-2">
-                      <Label className="text-[10px] md:text-xs font-bold text-slate-500 flex items-center gap-1"><MessageSquare className="w-3 h-3" />הערות ידניות ל{config.label}</Label>
-                      <Textarea value={(formData as any)[`${key}Notes`]} onChange={(e) => setFormData({...formData, [`${key}Notes`]: e.target.value})} disabled={child.isLocked} className="min-h-[100px] md:min-h-[140px] bg-white border-slate-200 rounded-xl text-xs" />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -191,7 +247,7 @@ const EditChildDialog = ({ child, onSuccess, trigger }: EditChildDialogProps) =>
                 <h3 className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base"><LayoutList className="w-4 h-4 md:w-5 md:h-5 text-primary" />מטרות שנתיות (תל"א)</h3>
                 {!child.isLocked && (
                   <div className="flex gap-2">
-                    <GoalBankDialog onSelect={(goal) => addGoal(goal)} />
+                    <GoalBankDialog onSelect={(goal) => addGoal(goal)} profession={therapistProfession} />
                     <Button type="button" variant="ghost" size="sm" onClick={() => addGoal()} className="text-primary gap-1 text-xs md:text-sm"><Plus className="w-4 h-4" />הוסף מטרה</Button>
                   </div>
                 )}

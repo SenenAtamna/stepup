@@ -136,6 +136,38 @@ export function useAdminStats() {
 
   useEffect(() => {
     fetchStats();
+
+    const channel = supabase
+      .channel("admin-stats-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "profiles" },
+        () => {
+          console.log("[useAdminStats] Profiles changed, refetching stats...");
+          fetchStats();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "children" },
+        () => {
+          console.log("[useAdminStats] Children changed, refetching stats...");
+          fetchStats();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "organizations" },
+        () => {
+          console.log("[useAdminStats] Organizations changed, refetching stats...");
+          fetchStats();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [fetchStats]);
 
   return { stats, loading, error, refetch: fetchStats };

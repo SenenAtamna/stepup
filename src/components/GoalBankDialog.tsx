@@ -7,15 +7,17 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Search, Plus, BookOpen, Check } from 'lucide-react';
-import { GOAL_BANK } from '@/utils/goal-bank';
+import { GOAL_BANK, getGoalBankForProfession } from '@/utils/goal-bank';
 
 interface GoalBankDialogProps {
   onSelect: (goal: string) => void;
+  profession?: string | null;
 }
 
-const GoalBankDialog = ({ onSelect }: GoalBankDialogProps) => {
+const GoalBankDialog = ({ onSelect, profession }: GoalBankDialogProps) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [open, setOpen] = useState(false);
+  const goalBank = getGoalBankForProfession(profession);
 
   const handleSelect = (goal: string) => {
     onSelect(goal);
@@ -47,9 +49,9 @@ const GoalBankDialog = ({ onSelect }: GoalBankDialogProps) => {
           </div>
         </DialogHeader>
 
-        <Tabs defaultValue={Object.keys(GOAL_BANK)[0]} className="flex-1 overflow-hidden flex flex-col">
+        <Tabs defaultValue={Object.keys(goalBank)[0]} className="flex-1 overflow-hidden flex flex-col">
           <TabsList className="mx-6 bg-slate-100 p-1 rounded-xl justify-start overflow-x-auto">
-            {Object.keys(GOAL_BANK).map(category => (
+            {Object.keys(goalBank).map(category => (
               <TabsTrigger key={category} value={category} className="text-xs rounded-lg">
                 {category}
               </TabsTrigger>
@@ -57,7 +59,7 @@ const GoalBankDialog = ({ onSelect }: GoalBankDialogProps) => {
           </TabsList>
 
           <div className="flex-1 overflow-hidden p-6 pt-2">
-            {Object.entries(GOAL_BANK).map(([category, goals]) => (
+            {Object.entries(goalBank).map(([category, goals]) => (
               <TabsContent key={category} value={category} className="h-full mt-0">
                 <ScrollArea className="h-[400px] pr-4">
                   <div className="space-y-2">

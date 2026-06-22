@@ -39,6 +39,77 @@ const AddEventDialog = ({ onSuccess }: AddEventDialogProps) => {
     if (!user) return;
 
     const combinedDateTime = new Date(`${formData.date}T${formData.time}`).toISOString();
+    const proposedStart = new Date(`${formData.date}T${formData.time}`);
+    const proposedEnd = new Date(proposedStart.getTime() + 45 * 60000);
+
+    // 1. Check existing calendar events for overlap
+    const startOfDay = `${formData.date}T00:00:00.000Z`;
+    const endOfDay = `${formData.date}T23:59:59.999Z`;
+
+    let hasConflict = false;
+    let conflictName = "";
+
+    try {
+      const { data: existingEvents } = await supabase
+        .from('calendar_events')
+        .select('title, date')
+        .eq('therapist_id', user.id)
+        .gte('date', startOfDay)
+        .lte('date', endOfDay);
+
+      if (existingEvents) {
+        for (const ev of existingEvents) {
+          const evStart = new Date(ev.date);
+          const evEnd = new Date(evStart.getTime() + 45 * 60000);
+          if (proposedStart < evEnd && proposedEnd > evStart) {
+            hasConflict = true;
+            conflictName = ev.title;
+            break;
+          }
+        }
+      }
+
+      // 2. Check patient recurring schedules for overlap
+      if (!hasConflict) {
+        const daysOfWeek = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+        const dayOfWeek = daysOfWeek[proposedStart.getDay()];
+        const { data: childrenWithSchedules } = await supabase
+          .from('children')
+          .select('name, schedule')
+          .eq('therapist_id', user.id);
+
+        if (childrenWithSchedules) {
+          for (const child of childrenWithSchedules) {
+            const schedule = child.schedule || [];
+            for (const s of schedule) {
+              if (s.day === dayOfWeek && s.startTime) {
+                const [sHour, sMin] = s.startTime.split(':').map(Number);
+                const schedStart = new Date(proposedStart);
+                schedStart.setHours(sHour, sMin, 0, 0);
+                const schedEnd = new Date(schedStart.getTime() + 45 * 60000);
+
+                if (proposedStart < schedEnd && proposedEnd > schedStart) {
+                  hasConflict = true;
+                  conflictName = `טיפול מתוזמן של ${child.name}`;
+                  break;
+                }
+              }
+            }
+            if (hasConflict) break;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("Conflict detection error:", e);
+    }
+
+    if (hasConflict) {
+      const proceed = window.confirm(`שים לב: קיים כבר אירוע/טיפול בשעה זו: "${conflictName}". האם ברצונך לקבוע את האירוע בכל זאת?`);
+      if (!proceed) {
+        setLoading(false);
+        return;
+      }
+    }
 
     const { error } = await supabase
       .from('calendar_events')

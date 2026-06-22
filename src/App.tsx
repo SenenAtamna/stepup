@@ -22,6 +22,7 @@ import AdminAudit from "./pages/admin/AdminAudit";
 import AdminAlerts from "./pages/admin/AdminAlerts";
 import AdminPricingCalculator from "./pages/admin/AdminPricingCalculator";
 import AdminSettings from "./pages/admin/AdminSettings";
+import AdminAITraining from "./pages/admin/AdminAITraining";
 
 const queryClient = new QueryClient();
 
@@ -83,6 +84,11 @@ const App = () => (
               <Route path="/admin/settings" element={
                 <AdminRouteGuard>
                   <AdminLayout><AdminSettings /></AdminLayout>
+                </AdminRouteGuard>
+              } />
+              <Route path="/admin/ai-training" element={
+                <AdminRouteGuard>
+                  <AdminLayout><AdminAITraining /></AdminLayout>
                 </AdminRouteGuard>
               } />
               <Route path="*" element={<NotFound />} />

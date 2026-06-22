@@ -55,11 +55,12 @@ interface GoalBankItem {
 // ==================== CONFIG ====================
 
 const TaskConfig: Record<string, { model: string; temperature: number; maxTokens: number }> = {
-  initial_iep: { model: 'gpt-4o', temperature: 0.5, maxTokens: 8000 },
-  progress_check: { model: 'gpt-4o-mini', temperature: 0.25, maxTokens: 5000 },
-  intervention_alert: { model: 'gpt-4o-mini', temperature: 0.3, maxTokens: 4000 },
-  briefing: { model: 'gpt-4o-mini', temperature: 0.4, maxTokens: 2000 },
-  chat: { model: 'gpt-4o-mini', temperature: 0.5, maxTokens: 3000 },
+  initial_iep:        { model: 'gpt-4o',      temperature: 0.3,  maxTokens: 8000 },
+  progress_check:     { model: 'gpt-4o-mini', temperature: 0.25, maxTokens: 5000 },
+  intervention_alert: { model: 'gpt-4o-mini', temperature: 0.3,  maxTokens: 4000 },
+  briefing:           { model: 'gpt-4o-mini', temperature: 0.35, maxTokens: 2000 },
+  chat:               { model: 'gpt-4o-mini', temperature: 0.45, maxTokens: 3000 },
+  health_check:       { model: 'gpt-4o-mini', temperature: 0.0,  maxTokens: 100  },
 };
 
 // ==================== HELPERS ====================
@@ -73,14 +74,85 @@ function getGenderGrammar(gender: string): { pronoun: string; heShe: string; his
 
 function normalizeProfession(profession?: string): string {
   if (!profession) return 'ריפוי בעיסוק';
-  const map: Record<string, string> = {
-    'ריפוי בעיסוק': 'ריפוי בעיסוק',
-    'קלינאית תקשורת': 'קלינאית תקשורת',
-    'קלינאי תקשורת': 'קלינאית תקשורת',
-    'מחנך': 'מחנך',
-    'מחנכת': 'מחנך',
-  };
-  return map[profession] || profession;
+  if (profession.includes('קלינאי') || profession.includes('תקשורת')) return 'קלינאית תקשורת';
+  if (profession.includes('פיזיו')) return 'פיזיותרפיה';
+  if (profession.includes('ריפוי') || profession.includes('עיסוק')) return 'ריפוי בעיסוק';
+  if (profession.includes('חינוך') || profession.includes('מחנך') || profession.includes('מחנכת') || profession.includes('מורה')) return 'חינוך (חינוך מיוחד)';
+  if (profession.includes('מנתח') || profession.includes('התנהגות') || profession.includes('ABA')) return 'מנתח/ת התנהגות';
+  return profession;
+}
+
+/** Translates a normalized Hebrew profession string to English for AI prompt instructions. */
+function getProfessionEnglish(normalizedProf: string): string {
+  switch (normalizedProf) {
+    case 'קלינאית תקשורת': return 'Speech-Language Pathologist';
+    case 'פיזיותרפיה': return 'Physical Therapist';
+    case 'חינוך (חינוך מיוחד)': return 'Special Education Teacher';
+    case 'מנתח/ת התנהגות': return 'Behavior Analyst';
+    default: return 'Occupational Therapist';
+  }
+}
+
+/**
+ * Returns the 6 functional domain labels for a given therapist profession.
+ * These labels describe what the DB columns actually contain for this therapist type.
+ */
+function getProfessionDomainLabels(profession: string): Array<{ en: string; he: string }> {
+  const prof = normalizeProfession(profession);
+
+  if (prof === 'קלינאית תקשורת') {
+    return [
+      { en: 'Receptive Language', he: 'שפה קולטת' },
+      { en: 'Expressive Language', he: 'שפה ביטויית' },
+      { en: 'Pragmatic Communication', he: 'תקשורת פרגמטית' },
+      { en: 'Speech & Articulation', he: 'דיבור ומבנה' },
+      { en: 'Literacy', he: 'אוריינות / קריאה וכתיבה' },
+      { en: 'Swallowing / Feeding', he: 'בליעה / האכלה' },
+    ];
+  }
+
+  if (prof === 'פיזיותרפיה') {
+    return [
+      { en: 'Posture & Alignment', he: 'יציבה ויישור' },
+      { en: 'Balance & Coordination', he: 'שיווי משקל וקואורדינציה' },
+      { en: 'Muscle Strength & Flexibility', he: 'כוח שריר וגמישות' },
+      { en: 'Gait & Mobility', he: 'הליכה וניידות' },
+      { en: 'Functional Gross Motor', he: 'מוטוריקה גסה תפקודית' },
+      { en: 'Pain & Load Tolerance', he: 'כאב ועמסה' },
+    ];
+  }
+
+  if (prof === 'חינוך (חינוך מיוחד)') {
+    return [
+      { en: 'Academic Skills', he: 'מיומנויות למידה ואקדמיה' },
+      { en: 'Language & Communication', he: 'שפה ותקשורת' },
+      { en: 'Social-Emotional', he: 'חברתי-רגשי' },
+      { en: 'Behavior & Regulation', he: 'התנהגות וויסות עצמי' },
+      { en: 'Fine Motor & Writing', he: 'מוטוריקה עדינה וכתיבה' },
+      { en: 'Independence & Organization', he: 'עצמאות והתארגנות' },
+    ];
+  }
+
+  if (prof === 'מנתח/ת התנהגות') {
+    return [
+      { en: 'Challenging Behavior', he: 'קשיי התנהגות והתנהגות מאתגרת' },
+      { en: 'Functional Communication', he: 'תקשורת פונקציונלית והבעת צרכים' },
+      { en: 'Self-Regulation', he: 'ויסות עצמי והרגעה' },
+      { en: 'Social Skills', he: 'מיומנויות חברתיות' },
+      { en: 'Independence & Daily Living', he: 'עצמאות ומיומנויות יומיומיות (ADL)' },
+      { en: 'Learning & Cooperation', he: 'מיומנויות למידה ושיתוף פעולה' },
+    ];
+  }
+
+  // Default: OT
+  return [
+    { en: 'Sensory Processing', he: 'ויסות חושי' },
+    { en: 'Gross Motor', he: 'מוטוריקה גסה' },
+    { en: 'Fine Motor', he: 'מוטוריקה עדינה' },
+    { en: 'Social-Emotional', he: 'חברתי-רגשי' },
+    { en: 'Cognitive', he: 'קוגניטיבי' },
+    { en: 'Activities of Daily Living (ADL)', he: 'עצמאות יומיומית (ADL)' },
+  ];
 }
 
 function compressSession(session: SessionData): string {
@@ -103,21 +175,27 @@ function compressSession(session: SessionData): string {
 
 function validateJsonResponse(text: string, expectedType: string): any | null {
   try {
-    const parsed = JSON.parse(text);
+    // Strip markdown fences if model forgot to use json_object mode correctly
+    const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    const parsed = JSON.parse(cleaned);
     if (!parsed || typeof parsed !== 'object') return null;
 
-    // Type-specific validation
+    // Type-specific validation — lenient: at least one required key must exist
     if (expectedType === 'initial_iep') {
-      if (!Array.isArray(parsed.goals) || parsed.goals.length === 0) return null;
+      if (!Array.isArray(parsed.goals)) return null;
+      // Allow empty goals array but require the array to exist
       for (const g of parsed.goals) {
-        if (!g.description || !g.category) return null;
+        if (!g.description) return null; // category is optional
       }
     }
     if (expectedType === 'progress_check') {
       if (!Array.isArray(parsed.goal_analysis)) return null;
     }
     if (expectedType === 'intervention_alert') {
-      if (!parsed.alert || !parsed.alert.message) return null;
+      if (!parsed.alert?.message) return null;
+    }
+    if (expectedType === 'health_check') {
+      if (!parsed.status) return null;
     }
 
     return parsed;
@@ -205,45 +283,124 @@ function buildIEPPrompt(
     ? `\n\nTHERAPIST NOTES:\n${therapistNotes}`
     : '';
 
-  return `You are a ${prof} expert creating an annual Individualized Education Program (IEP) in Hebrew.
+  let exampleGoal = '';
+  if (prof === 'קלינאית תקשורת') {
+    exampleGoal = `{
+  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} להפיק משפטים בני 3-4 מילים באופן ספונטני במהלך משחק חופשי",
+  "category": "Expressive Language",
+  "indicators": [
+    "מפיק/ה 10 משפטים שונים במהלך חצי שעה",
+    "משתמש/ת בפעלים מגוונים (לפחות 5 שונים)",
+    "יוזם/ת פנייה באמצעות משפט"
+  ],
+  "strategies": [
+    "מודלינג שפתי מורחב במהלך משחק (expansion)",
+    "מתן אפשרויות בחירה (Choice making) לעידוד הפקה",
+    "השהיה ותיקון עקיף (Recast) של הבעות חלקיות"
+  ],
+  "timeline": "6 חודשים - חודש 1-2: משפטים בני 2 מילים; חודש 3-4: 3 מילים; חודש 5-6: 4 מילים והכללה"
+}`;
+  } else if (prof === 'פיזיותרפיה') {
+    exampleGoal = `{
+  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} לעלות ולרדת מדרגות תוך חילוף רגליים ללא תמיכה במעקה",
+  "category": "Gait & Mobility",
+  "indicators": [
+    "עולה 5 מדרגות בחילוף רגליים ללא הישענות",
+    "יורד/ת מדרגות תוך שמירה על שיווי משקל דינמי",
+    "מבצע/ת מעברים אלו באופן בטיחותי וספונטני"
+  ],
+  "strategies": [
+    "חיזוק שרירי ליבה וגפיים תחתונות",
+    "תרגול עמידה על רגל אחת",
+    "פירוק המטלה לתרגול על מדרגות נמוכות תחילה"
+  ],
+  "timeline": "6 חודשים - חודשיים 1-2: עלייה עם תמיכה אחת; חודשים 3-4: חילוף רגליים בעלייה; חודשים 5-6: ירידה בחילוף"
+}`;
+  } else if (prof === 'חינוך (חינוך מיוחד)') {
+    exampleGoal = `{
+  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} לקרוא מילים דו-הברתיות עם תנועות פשוטות ולענות על שאלות הבנה בסיסיות",
+  "category": "Academic Skills",
+  "indicators": [
+    "קורא/ת 10 מילים חדשות ברמת דיוק של 90%",
+    "משיב/ה נכונה על 3 שאלות הבנה ישירות ('מי', 'מה', 'איפה') מתוך טקסט קצר",
+    "משלים/ה משימת קריאה עצמאית בת 5 דקות"
+  ],
+  "strategies": [
+    "תרגול הדרגתי של קריאה בקול בעזרת כרטיסיות מנוקדות",
+    "שימוש בדף קריאה מוגדל ומרווח למניעת עומס חזותי",
+    "מתן משוב מיידי וחיזוקים חיוביים לשמירת המוטיבציה"
+  ],
+  "timeline": "6 חודשים - חודש 1-2: זיהוי צלילים ופירוק הברות; חודש 3-4: קריאת מילים שלמות; חודש 5-6: קריאת משפטים קצרים והבנה"
+}`;
+  } else if (prof === 'מנתח/ת התנהגות') {
+    exampleGoal = `{
+  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} לבקש באופן עצמאי הפסקה מן הלמידה בעזרת כרטיסיית 'הפסקה' במקום לצעוק או לעזוב את הכיסא",
+  "category": "Functional Communication",
+  "indicators": [
+    "מבקש/ת הפסקה בתוך דקה מרגע הופעת קושי ב-80% מההזדמנויות",
+    "מפחית/ה התפרצויות זעם לימודיות לפחות מ-1 בשבוע",
+    "משתמש/ת בכרטיסייה ללא צורך בתיווך פיזי של המטפל"
+  ],
+  "strategies": [
+    "אימון תקשורת תפקודית (FCT) לזיהוי רגשות מוצפות ושימוש בכרטיסייה",
+    "הכחדה (Extinction) של התנהגות הצעקות על ידי אי-מתן הפסקה בעת צעקה",
+    "מתן חיזוק חיובי מוגבר (Differential Reinforcement) על בקשה נאותה"
+  ],
+  "timeline": "6 חודשים - חודש 1-2: תרגול הבקשה במצב רגוע; חודש 3-4: שימוש עצמאי במצבי קושי קלים; חודש 5-6: הכללה לכל שיעורי הלמידה"
+}`;
+  } else {
+    // Default OT
+    exampleGoal = `{
+  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} לאחוז עיפרון באחיזת טריפוד פונקציונלית לצורך צביעה וכתיבה",
+  "category": "Fine Motor",
+  "indicators": [
+    "מחזיק/ה עיפרון בצבת של 3 אצבעות במשך 5 דקות",
+    "צובע/ת בתוך קווי הגבול ב-80% מהנסיונות",
+    "מעתיק/ה צורות גיאומטריות בדיוק סביר"
+  ],
+  "strategies": [
+    "תרגול יומיומי עם עיפרונות קצרים",
+    "פעילויות חיזוק כף היד (אטבים, פלסטלינה)",
+    "עבודה על משטח משופע"
+  ],
+  "timeline": "6 חודשים - חודש 1-2: ביסוס אחיזה; חודש 3-4: צביעה מדויקת; חודש 5-6: העתקה וכתיבה"
+}`;
+  }
+
+  const profEn = getProfessionEnglish(prof);
+
+  return `You are a ${profEn} (${prof}) expert creating an annual Individualized Education Program (IEP) in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}/${g.hisHer}).
 
 EXAMPLE OF EXCELLENT IEP GOAL:
-{
-  "description": "הילדה תוכל לאחוז עיפרון בצבת תלת-אצבע באופן עצמאי לצורך צביעה וכתיבה",
-  "category": "motor_fine",
-  "indicators": [
-    "מחזיקה עיפרון בצבת של 3 אצבעות במשך 5 דקות רצופות",
-    "צובעת בתוך קווי הגבול ב-80% מהנסיונות",
-    "כותבת את שמה ב-3 אותיות ללא עזרה"
-  ],
-  "strategies": [
-    "תרגול יומיומי עם עיפרונות קצרים ורחבים",
-    "פעילויות חיזוק שרירי כף היד (פלסטלינה, לישה)",
-    "שימוש במכחולים וכלי צבע לפני מעבר לעיפרון"
-  ],
-  "timeline": "6 חודשים - שלב ראשון: אחיזה נכונה; שלב שני: דיוק בצביעה; שלב שלישי: כתיבה"
-}
+${exampleGoal}
 
 PATIENT PROFILE (name anonymized to [PATIENT_NAME]):
 - Gender: ${child.gender} | Age: ${child.age}
 - Diagnosis: ${child.diagnosis || 'Not specified'}
 - Background: ${child.background || 'Not specified'}
 
-FUNCTIONAL DOMAINS:
-1. Sensory: ${child.sensory_status || 'N/A'} | Notes: ${child.sensory_notes || '-'}
-2. Gross Motor: ${child.motor_gross_status || 'N/A'} | Notes: ${child.motor_gross_notes || '-'}
-3. Fine Motor: ${child.motor_fine_status || 'N/A'} | Notes: ${child.motor_fine_notes || '-'}
-4. Social: ${child.social_status || 'N/A'} | Notes: ${child.social_notes || '-'}
-5. Cognitive: ${child.cognitive_status || 'N/A'} | Notes: ${child.cognitive_notes || '-'}
-6. ADL: ${child.adl_status || 'N/A'} | Notes: ${child.adl_notes || '-'}
+FUNCTIONAL DOMAINS (specific to ${profEn} assessment):
+${(() => {
+  const labels = getProfessionDomainLabels(profession);
+  const values = [
+    { status: child.sensory_status, notes: child.sensory_notes },
+    { status: child.motor_gross_status, notes: child.motor_gross_notes },
+    { status: child.motor_fine_status, notes: child.motor_fine_notes },
+    { status: child.social_status, notes: child.social_notes },
+    { status: child.cognitive_status, notes: child.cognitive_notes },
+    { status: child.adl_status, notes: child.adl_notes },
+  ];
+  return labels.map((l, i) => `${i+1}. ${l.en} (${l.he}): ${values[i].status || 'N/A'} | Notes: ${values[i].notes || '-'}`).join('\n');
+})()}
 
 Strengths: ${child.strengths || 'Not specified'}
 Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${previousContext}${notesContext}
 
 INSTRUCTIONS:
-- Create 3-5 measurable annual goals relevant to ${prof}.
+- Create 3-5 measurable annual goals relevant to ${profEn} (${profession}).
+- Goals must be specific to the ${profEn} profession — do NOT include goals outside this profession's scope.
 - Each goal must have: id, description, category, indicators (2-3 measurable), strategies (2-3), timeline.
 - Use the goal bank suggestions as inspiration but tailor to this specific child.
 - All text must match ${child.gender} grammar.
@@ -280,7 +437,25 @@ function buildProgressPrompt(
     ? `\n\nTHERAPIST NOTES:\n${therapistNotes}`
     : '';
 
-  return `You are a ${prof} expert analyzing patient progress against IEP goals in Hebrew.
+  const domainLabels = getProfessionDomainLabels(profession);
+  const domainValuesContext = (() => {
+    const values = [
+      { status: child.sensory_status, notes: child.sensory_notes },
+      { status: child.motor_gross_status, notes: child.motor_gross_notes },
+      { status: child.motor_fine_status, notes: child.motor_fine_notes },
+      { status: child.social_status, notes: child.social_notes },
+      { status: child.cognitive_status, notes: child.cognitive_notes },
+      { status: child.adl_status, notes: child.adl_notes },
+    ];
+    const filled = domainLabels
+      .map((l, i) => values[i].status ? `${l.en} (${l.he}): ${values[i].status}` : null)
+      .filter(Boolean);
+    return filled.length > 0 ? `\n\nBASELINE FUNCTIONAL PROFILE (${prof}):\n${filled.join('\n')}` : '';
+  })();
+
+  const profEn = getProfessionEnglish(prof);
+
+  return `You are a ${profEn} (${prof}) expert analyzing patient progress against IEP goals in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}).
 
@@ -307,11 +482,11 @@ CURRENT GOALS:
 ${goalsText}
 
 RECENT SESSIONS (compressed):
-${compressedSessions}${previousContext}${notesContext}
+${compressedSessions}${domainValuesContext}${previousContext}${notesContext}
 
 INSTRUCTIONS:
 - For each goal: determine status (progressing / stagnant / achieved / not_addressed) with evidence from sessions.
-- Identify 2-3 trends across sessions.
+- Identify 2-3 trends across sessions specific to ${prof} practice.
 - Generate alerts ONLY for concerning patterns or achievements worth noting.
 - Compare to previous report: did recommendations work? What changed?
 - ALL text must match ${child.gender} grammar.
@@ -342,7 +517,9 @@ function buildInterventionPrompt(
     ? `\n\nTHERAPIST NOTES:\n${therapistNotes}`
     : '';
 
-  return `You are a ${prof} expert conducting an intervention analysis in Hebrew.
+  const profEn = getProfessionEnglish(prof);
+
+  return `You are a ${profEn} (${prof}) expert conducting an intervention analysis in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}).
 
@@ -404,10 +581,16 @@ async function callOpenAIWithRetry(
   }
 
   let lastError: string = '';
+  const MAX_ATTEMPTS = 3;
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      console.log(`[generate-smart-content] OpenAI attempt ${attempt} with ${config.model}`);
+      // Exponential backoff: 0ms, 1000ms, 2000ms
+      if (attempt > 1) {
+        await new Promise(r => setTimeout(r, (attempt - 1) * 1000));
+      }
+
+      console.log(`[generate-smart-content] OpenAI attempt ${attempt}/${MAX_ATTEMPTS} model=${config.model} type=${expectedType}`);
 
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -429,40 +612,41 @@ async function callOpenAIWithRetry(
 
       if (!response.ok) {
         const errorText = await response.text();
-        lastError = `HTTP ${response.status}: ${errorText}`;
-        console.warn(`[generate-smart-content] Attempt ${attempt} failed: ${lastError}`);
-        if (attempt === 1) continue;
-        break;
+        lastError = `HTTP ${response.status}: ${errorText.slice(0, 300)}`;
+        console.warn(`[generate-smart-content] Attempt ${attempt} HTTP error: ${lastError}`);
+        // 429 rate limit: always retry; 5xx: retry; 4xx client errors: fail fast
+        if (response.status >= 400 && response.status < 500 && response.status !== 429) break;
+        continue;
       }
 
       const data = await response.json();
       const content = data.choices?.[0]?.message?.content;
+      const usage = data.usage;
+      if (usage) {
+        console.log(`[generate-smart-content] Tokens used: prompt=${usage.prompt_tokens} completion=${usage.completion_tokens} total=${usage.total_tokens}`);
+      }
 
       if (!content) {
         lastError = 'No content in response';
         console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}`);
-        if (attempt === 1) continue;
-        break;
+        continue;
       }
 
       const parsed = validateJsonResponse(content, expectedType);
       if (parsed) {
-        console.log(`[generate-smart-content] Successfully parsed JSON on attempt ${attempt}`);
+        console.log(`[generate-smart-content] ✅ Valid JSON on attempt ${attempt}`);
         return parsed;
       }
 
-      lastError = 'JSON validation failed';
-      console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}. Raw: ${content.slice(0, 500)}`);
-      if (attempt === 1) continue;
+      lastError = `JSON validation failed for type=${expectedType}`;
+      console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}. Raw (first 500): ${content.slice(0, 500)}`);
 
     } catch (err: any) {
       lastError = err.message;
       console.warn(`[generate-smart-content] Attempt ${attempt} exception: ${lastError}`);
-      if (attempt === 1) continue;
     }
   }
 
-  throw new Error(`OpenAI failed after retries: ${lastError}`);
 }
 
 // ==================== MAIN HANDLER ====================
@@ -490,7 +674,7 @@ serve(async (req) => {
     }
 
     const body = await req.json();
-    const { type, childId, profession, therapistNotes } = body;
+    const { type, childId, profession, therapistNotes, goalBank: requestGoalBank, force } = body;
 
     // Normalize client type names to internal types
     const typeNormalization: Record<string, string> = {
@@ -498,10 +682,34 @@ serve(async (req) => {
       'summary': 'progress_check',
       'report': 'progress_check',
       'parent_snapshot': 'progress_check',
+      'health_check': 'health_check',
     };
     const normalizedType = typeNormalization[type] || type;
 
-    console.log(`[generate-smart-content] Request: type=${type} normalized=${normalizedType}, childId=${childId}, user=${user.id}`);
+    console.log(`[generate-smart-content] Request: type=${type} normalized=${normalizedType}, childId=${childId}, user=${user.id}, force=${force}`);
+
+    // ── HEALTH CHECK (fast path, no DB or AI needed beyond a ping) ─────────
+    if (normalizedType === 'health_check') {
+      const start = Date.now();
+      try {
+        const ping = await callOpenAIWithRetry(
+          'You are a health check assistant. Respond only with valid JSON.',
+          'Respond with exactly: {"status":"ok"}',
+          TaskConfig.health_check,
+          'health_check'
+        );
+        const latencyMs = Date.now() - start;
+        return new Response(
+          JSON.stringify({ success: true, data: { ...ping, latencyMs, model: TaskConfig.health_check.model } }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+        );
+      } catch (e: any) {
+        return new Response(
+          JSON.stringify({ success: false, error: e.message, latencyMs: Date.now() - start }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+        );
+      }
+    }
 
     // Fetch child data only if childId is provided (types that need it)
     let childData: any = null;
@@ -522,7 +730,23 @@ serve(async (req) => {
     }
 
     const config = TaskConfig[normalizedType] || TaskConfig.chat;
-    const systemPrompt = buildSystemPrompt();
+
+    // ── Read admin-configured AI system context ──────────────────────────────
+    let adminSystemContext = '';
+    try {
+      const { data: ctxData } = await supabaseClient
+        .from('system_settings')
+        .select('value')
+        .eq('key', 'ai_system_context')
+        .maybeSingle();
+      if (ctxData?.value) {
+        adminSystemContext = `\n\nADMIN CONTEXT (follow these instructions for every report):\n${ctxData.value}`;
+      }
+    } catch (e) {
+      console.log('[generate-smart-content] Could not read ai_system_context:', e);
+    }
+
+    const systemPrompt = buildSystemPrompt() + adminSystemContext;
     let result: any = null;
     let reportType: string;
     let reportTitle: string = '';
@@ -556,22 +780,73 @@ serve(async (req) => {
           return new Response(JSON.stringify({ error: 'childId required for iep' }), { status: 400, headers: corsHeaders });
         }
 
-        // Fetch previous report of same type for context
+        // ── IEP SOFT-BLOCK: check if one already exists ──────────────────────
+        if (!force) {
+          const { data: existingIep } = await supabaseClient
+            .from('ai_reports')
+            .select('id, created_at, title')
+            .eq('child_id', childId)
+            .eq('type', 'iep')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (existingIep) {
+            console.log(`[generate-smart-content] IEP already exists for child ${childId}: ${existingIep.id}`);
+            return new Response(
+              JSON.stringify({
+                success: true,
+                alreadyExists: true,
+                existingReport: { id: existingIep.id, created_at: existingIep.created_at, title: existingIep.title },
+                message: 'IEP already exists. Send force=true to regenerate.',
+              }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+            );
+          }
+        }
+
+        // Fetch previous IEP for context (always, regardless of force flag)
         const { data: prevData } = await supabaseClient
           .from('ai_reports')
           .select('content, created_at')
           .eq('child_id', childId)
-          .eq('type', reportType)
+          .eq('type', 'iep')
           .order('created_at', { ascending: false })
           .limit(1)
-          .single();
+          .maybeSingle();
 
-        // Fetch goal bank if relevant
-        const { data: gbData } = await supabaseClient
-          .from('goal_bank')
-          .select('*')
-          .eq('profession', normalizeProfession(therapistProfession));
-        const goalBank: GoalBankItem[] = gbData || [];
+        // Parse goal bank from body or database
+        let goalBank: GoalBankItem[] = [];
+        if (requestGoalBank) {
+          if (Array.isArray(requestGoalBank)) {
+            goalBank = requestGoalBank;
+          } else if (typeof requestGoalBank === 'object') {
+            goalBank = Object.entries(requestGoalBank).flatMap(([category, goals]) => {
+              if (Array.isArray(goals)) {
+                return goals.map(g => ({
+                  profession: normalizeProfession(therapistProfession),
+                  category,
+                  base_goal: g,
+                  indicators: [],
+                  strategies: []
+                }));
+              }
+              return [];
+            });
+          }
+        }
+
+        if (goalBank.length === 0) {
+          try {
+            const { data: gbData } = await supabaseClient
+              .from('goal_bank')
+              .select('*')
+              .eq('profession', normalizeProfession(therapistProfession));
+            goalBank = gbData || [];
+          } catch (e) {
+            console.log("Could not query goal_bank table:", e);
+          }
+        }
 
         const userPrompt = buildIEPPrompt(childProfile, therapistProfession, goalBank, prevData || undefined, therapistNotes);
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'initial_iep');
@@ -741,7 +1016,10 @@ serve(async (req) => {
           ? `Recent sessions:\n${clinicalData.sessions.map((s: any) => `- ${s.date}: ${s.obs || ''}`).join('\n')}`
           : '';
 
-        const userPrompt = `You are a ${normalizeProfession(therapistProfession)} expert. The patient is a ${chatProfile.gender === 'נקבה' ? 'girl' : 'boy'} aged ${chatProfile.age}.
+        const chatProf = normalizeProfession(therapistProfession);
+        const chatProfEn = getProfessionEnglish(chatProf);
+
+        const userPrompt = `You are a ${chatProfEn} (${chatProf}) expert. The patient is a ${chatProfile.gender === 'נקבה' ? 'girl' : 'boy'} aged ${chatProfile.age}.
 
 Therapist question: ${question || clinicalData?.query || 'No question'}
 
@@ -784,10 +1062,25 @@ Return your answer as JSON in this exact format:
           content: result,
           ai_model: config.model + (usedFallback ? ' (fallback)' : ''),
           is_read: false,
+          // Store the therapist profession for traceability (column may not exist yet — gracefully ignored)
+          ...(therapistProfession ? { therapist_profession: therapistProfession } : {}),
         }]);
 
       if (reportError) {
-        console.error(`[generate-smart-content] Failed to save report: ${reportError.message}`);
+        // If profession column doesn't exist yet, retry without it
+        if (reportError.message?.includes('therapist_profession')) {
+          await supabaseClient.from('ai_reports').insert([{
+            child_id: childId || null,
+            therapist_id: user.id,
+            type: reportType,
+            title: reportTitle.replace('[PATIENT_NAME]', childData?.name || 'מטופל'),
+            content: result,
+            ai_model: config.model + (usedFallback ? ' (fallback)' : ''),
+            is_read: false,
+          }]);
+        } else {
+          console.error(`[generate-smart-content] Failed to save report: ${reportError.message}`);
+        }
       }
     }
 

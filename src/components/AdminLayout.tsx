@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   Shield,
+  BrainCircuit,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -38,6 +39,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     { id: "messages", label: "הודעות", icon: MessageSquare, path: "/admin/messages" },
     { id: "audit", label: "יומן פעולות", icon: ClipboardList, path: "/admin/audit" },
     { id: "alerts", label: "התראות", icon: Bell, path: "/admin/alerts" },
+    { id: "ai-training", label: "אימון AI", icon: BrainCircuit, path: "/admin/ai-training" },
     { id: "settings", label: "הגדרות", icon: Settings, path: "/admin/settings" },
   ];
 

@@ -1,9 +1,8 @@
-"use client";
-
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   FileText,
   Upload,
@@ -36,6 +35,7 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<'date-desc' | 'date-asc' | 'name-asc' | 'name-desc' | 'type'>('date-desc');
 
   const fetchFiles = async () => {
     setLoading(true);
@@ -62,6 +62,13 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+
+    // Validate file size (20MB limit)
+    const maxSizeBytes = 20 * 1024 * 1024;
+    if (file.size > maxSizeBytes) {
+      showError("גודל הקובץ עולה על המגבלה המותרת של 20MB. אנא בחר קובץ קטן יותר.");
+      return;
+    }
 
     // Restrict to document types only
     const allowedTypes = [
@@ -163,34 +170,69 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
     return <FileIcon className="w-5 h-5 text-slate-400" />;
   };
 
+  // Perform client-side sorting of files
+  const sortedFiles = [...files].sort((a, b) => {
+    if (sortBy === 'date-desc') {
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    }
+    if (sortBy === 'date-asc') {
+      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    }
+    if (sortBy === 'name-asc') {
+      return a.file_name.localeCompare(b.file_name, 'he');
+    }
+    if (sortBy === 'name-desc') {
+      return b.file_name.localeCompare(a.file_name, 'he');
+    }
+    if (sortBy === 'type') {
+      return a.file_type.localeCompare(b.file_type);
+    }
+    return 0;
+  });
+
   return (
     <Card className="border-none shadow-sm bg-white overflow-hidden">
-      <CardHeader className="pb-4 flex flex-row items-center justify-between space-y-0 p-4 md:p-6">
+      <CardHeader className="pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 md:p-6">
         <CardTitle className="text-base md:text-lg font-bold flex items-center gap-2">
           <FilePlus className="text-primary w-4 h-4 md:w-5 md:h-5" />
           מסמכים וקבצים
         </CardTitle>
-        <div className="relative">
-          <Input
-            type="file"
-            className="hidden"
-            id="file-upload"
-            onChange={handleFileUpload}
-            disabled={uploading}
-            accept=".pdf,.doc,.docx,.txt"
-          />
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="gap-2 rounded-xl cursor-pointer text-xs md:text-sm"
-            disabled={uploading}
-          >
-            <label htmlFor="file-upload">
-              {uploading ? <Loader2 className="w-3 h-3 md:w-4 md:h-4 animate-spin" /> : <Upload className="w-3 h-3 md:w-4 md:h-4" />}
-              העלאת קובץ
-            </label>
-          </Button>
+        <div className="flex items-center gap-2">
+          <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
+            <SelectTrigger className="w-32 md:w-40 h-9 rounded-xl border-slate-200 text-xs text-slate-500 bg-white">
+              <SelectValue placeholder="מיון לפי..." />
+            </SelectTrigger>
+            <SelectContent dir="rtl">
+              <SelectItem value="date-desc" className="text-xs text-right">תאריך יצירה (חדש קודם)</SelectItem>
+              <SelectItem value="date-asc" className="text-xs text-right">תאריך יצירה (ישן קודם)</SelectItem>
+              <SelectItem value="name-asc" className="text-xs text-right">שם הקובץ (א-ת)</SelectItem>
+              <SelectItem value="name-desc" className="text-xs text-right">שם הקובץ (ת-א)</SelectItem>
+              <SelectItem value="type" className="text-xs text-right">סוג קובץ</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <div className="relative">
+            <Input
+              type="file"
+              className="hidden"
+              id="file-upload"
+              onChange={handleFileUpload}
+              disabled={uploading}
+              accept=".pdf,.doc,.docx,.txt"
+            />
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="gap-2 rounded-xl cursor-pointer text-xs md:text-sm h-9"
+              disabled={uploading}
+            >
+              <label htmlFor="file-upload">
+                {uploading ? <Loader2 className="w-3 h-3 md:w-4 md:h-4 animate-spin" /> : <Upload className="w-3 h-3 md:w-4 md:h-4" />}
+                העלאת קובץ
+              </label>
+            </Button>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="p-4 md:p-6 pt-0">
@@ -198,9 +240,9 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
           <div className="flex justify-center py-8">
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
           </div>
-        ) : files.length > 0 ? (
+        ) : sortedFiles.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-3">
-            {files.map((file) => (
+            {sortedFiles.map((file) => (
               <div
                 key={file.id}
                 className="flex items-center justify-between p-2.5 md:p-3 rounded-2xl border border-slate-100 hover:bg-slate-50 transition-colors group"
