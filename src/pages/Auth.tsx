@@ -13,14 +13,13 @@ import { supabase } from '@/lib/supabase';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   
-  // Login fields
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
 
-  // Signup fields
   const [fullName, setFullName] = useState("");
   const [signupId, setSignupId] = useState("");
   const [profession, setProfession] = useState("ריפוי בעיסוק");
@@ -32,13 +31,11 @@ const Auth = () => {
 
   const formatToEmail = (idVal: string) => `${idVal.trim()}@stepupapp.co`;
 
-  // On mount: check if already logged in and redirect immediately
   useEffect(() => {
     const checkSession = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user) {
-          console.log("[Auth] Existing session found:", session.user.id);
           await checkAdminAndRedirect(session.user);
           return;
         }
@@ -50,25 +47,35 @@ const Auth = () => {
     checkSession();
   }, []);
 
+  const getGoogleRedirectUrl = async () => {
+    try {
+      const { data } = await supabase
+        .from("system_settings")
+        .select("value")
+        .eq("key", "google_auth_redirect_url")
+        .maybeSingle();
+
+      const configuredUrl = data?.value?.trim();
+      if (configuredUrl) {
+        return configuredUrl;
+      }
+    } catch (e) {
+      console.error("[Auth] Could not load google redirect url from settings:", e);
+    }
+
+    return `${window.location.origin}/auth`;
+  };
+
   const checkAdminAndRedirect = async (user: any) => {
     try {
-      // Primary check: profiles table
       const { data: profile } = await supabase
         .from("profiles")
         .select("is_admin, full_name, subscription_status")
         .eq("id", user.id)
         .maybeSingle();
 
-      // Fallback check: user_metadata (set during signup via edge function)
       const isAdminFromMeta = user.user_metadata?.is_admin === true;
       const isAdmin = profile?.is_admin === true || isAdminFromMeta;
-
-      console.log("[Auth] Admin check:", {
-        userId: user.id,
-        profileAdmin: profile?.is_admin,
-        metaAdmin: isAdminFromMeta,
-        final: isAdmin,
-      });
 
       if (isAdmin) {
         navigate('/admin', { replace: true });
@@ -81,13 +88,34 @@ const Auth = () => {
     }
   };
 
+  const handleGoogleAuth = async () => {
+    setGoogleLoading(true);
+    try {
+      const redirectTo = await getGoogleRedirectUrl();
+
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+        },
+      });
+
+      if (error) {
+        throw error;
+      }
+    } catch (err: any) {
+      console.error("[Auth] Google auth error:", err);
+      showError(err.message || "שגיאה בהתחברות עם Google");
+      setGoogleLoading(false);
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
     const email = formatToEmail(id);
     const cleanPassword = password.trim();
-    console.log("[Auth] Attempting login with:", email);
 
     const { data: signInData, error } = await supabase.auth.signInWithPassword({
       email,
@@ -183,30 +211,6 @@ const Auth = () => {
     setIsLoading(false);
   };
 
-  const handleDemoLogin = async () => {
-    setIsLoading(true);
-    const demoEmail = formatToEmail("123456789");
-    const { data: signInData, error } = await supabase.auth.signInWithPassword({
-      email: demoEmail,
-      password: "demo123456",
-    });
-
-    if (error) {
-      showError("שגיאה בכניסת דמו. אנא נסה שוב מאוחר יותר.");
-      setIsLoading(false);
-      return;
-    }
-
-    showSuccess("נכנסת כמשתמש דמו");
-    const user = signInData?.user;
-    if (user) {
-      await checkAdminAndRedirect(user);
-    } else {
-      navigate('/dashboard', { replace: true });
-    }
-  };
-
-  // Branded Loading Skeleton on initial mount
   if (isLoading && !id && !signupId && !password && !signupPassword) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-3 md:p-4 font-sans" dir="rtl">
@@ -269,6 +273,30 @@ const Auth = () => {
           </div>
           
           <CardContent className="space-y-4 md:space-y-6 pt-4 md:pt-6 p-4 md:p-6">
+            {!showForgotPassword && (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full h-11 md:h-12 border-slate-200 bg-white hover:bg-slate-50 text-slate-800 gap-2 text-base md:text-lg rounded-xl"
+                onClick={handleGoogleAuth}
+                disabled={googleLoading || isLoading}
+              >
+                {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 md:w-5 md:h-5" />}
+                המשך עם Google
+              </Button>
+            )}
+
+            {!showForgotPassword && (
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-slate-200"></span>
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-white px-2 text-slate-500">או</span>
+                </div>
+              </div>
+            )}
+
             {showForgotPassword ? (
               <form onSubmit={handleForgotPassword} className="space-y-3 md:space-y-4">
                 <div className="space-y-1 text-center">
@@ -392,9 +420,6 @@ const Auth = () => {
                       <SelectItem value="קלינאית תקשורת" className="text-right">קלינאי תקשורת</SelectItem>
                       <SelectItem value="חינוך (חינוך מיוחד)" className="text-right">חינוך (חינוך מיוחד)</SelectItem>
                       <SelectItem value="מנתח/ת התנהגות" className="text-right">מנתח/ת התנהגות</SelectItem>
-                      {/* מוסתר לעתיד:
-                      <SelectItem value="אחר" className="text-right">אחר</SelectItem>
-                      */}
                     </SelectContent>
                   </Select>
                 </div>
@@ -448,29 +473,6 @@ const Auth = () => {
                   {isLoading ? "יוצר חשבון..." : "הירשם כעת"}
                 </Button>
               </form>
-            )}
-
-            {!showForgotPassword && mode === 'login' && (
-              <>
-                <div className="relative py-2">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t border-slate-200"></span>
-                  </div>
-                  <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-white px-2 text-slate-500">או</span>
-                  </div>
-                </div>
-
-                <Button
-                  variant="outline"
-                  className="w-full h-11 md:h-12 border-primary/20 text-primary hover:bg-primary/5 gap-2 text-base md:text-lg"
-                  onClick={handleDemoLogin}
-                  disabled={isLoading}
-                >
-                  <Sparkles className="w-4 h-4 md:w-5 md:h-5" />
-                  כניסת דמו מהירה
-                </Button>
-              </>
             )}
           </CardContent>
         </Card>
