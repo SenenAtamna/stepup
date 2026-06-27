@@ -1,0 +1,439 @@
+export const SQL_SETUP_SCRIPT = `-- 1. Profiles Table
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name TEXT,
+  id_number TEXT,
+  birth_date DATE,
+  profession TEXT,
+  license_number TEXT,
+  institution TEXT,
+  subscription_status TEXT DEFAULT 'free', -- 'free', 'small', 'pro', 'clinic'
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  PRIMARY KEY (id)
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.profiles TO service_role;
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "profiles_manage_policy" ON public.profiles;
+CREATE POLICY "profiles_manage_policy" ON public.profiles
+FOR ALL TO authenticated
+USING (auth.uid() = id)
+WITH CHECK (auth.uid() = id);
+
+-- 2. Children Table
+CREATE TABLE IF NOT EXISTS public.children (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  gender TEXT DEFAULT 'זכר',
+  age INTEGER,
+  diagnosis TEXT,
+  background TEXT,
+  sensory_status TEXT,
+  sensory_notes TEXT,
+  motor_gross_status TEXT,
+  motor_gross_notes TEXT,
+  motor_fine_status TEXT,
+  motor_fine_notes TEXT,
+  social_status TEXT,
+  social_notes TEXT,
+  cognitive_status TEXT,
+  cognitive_notes TEXT,
+  adl_status TEXT,
+  adl_notes TEXT,
+  strengths TEXT,
+  adaptations TEXT,
+  schedule JSONB DEFAULT '[]',
+  yearly_goals JSONB DEFAULT '[]',
+  is_locked BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.children TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.children TO service_role;
+
+ALTER TABLE public.children ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "children_manage_policy" ON public.children;
+DROP POLICY IF EXISTS "children_select_policy" ON public.children;
+DROP POLICY IF EXISTS "children_insert_policy" ON public.children;
+DROP POLICY IF EXISTS "children_update_policy" ON public.children;
+DROP POLICY IF EXISTS "children_delete_policy" ON public.children;
+
+CREATE POLICY "children_select_policy" ON public.children FOR SELECT TO authenticated
+USING (auth.uid() = therapist_id OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()));
+
+CREATE POLICY "children_insert_policy" ON public.children FOR INSERT TO authenticated
+WITH CHECK (auth.uid() = therapist_id);
+
+CREATE POLICY "children_update_policy" ON public.children FOR UPDATE TO authenticated
+USING (auth.uid() = therapist_id OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
+WITH CHECK (auth.uid() = therapist_id OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()));
+
+CREATE POLICY "children_delete_policy" ON public.children FOR DELETE TO authenticated
+USING (auth.uid() = therapist_id);
+
+-- 3. Child Collaborators Table
+CREATE TABLE IF NOT EXISTS public.child_collaborators (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  collaborator_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  role TEXT DEFAULT 'מטפל שותף',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  UNIQUE(child_id, collaborator_id)
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.child_collaborators TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.child_collaborators TO service_role;
+
+ALTER TABLE public.child_collaborators ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "collaborators_manage_policy" ON public.child_collaborators;
+CREATE POLICY "collaborators_manage_policy" ON public.child_collaborators
+FOR ALL TO authenticated
+USING (EXISTS (SELECT 1 FROM children WHERE id = child_id AND therapist_id = auth.uid()))
+WITH CHECK (EXISTS (SELECT 1 FROM children WHERE id = child_id AND therapist_id = auth.uid()));
+
+-- 4. Sessions Table
+CREATE TABLE IF NOT EXISTS public.sessions (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  therapist_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  observations TEXT,
+  worksheet_name TEXT,
+  engagement_level INTEGER,
+  goal_areas JSONB DEFAULT '[]',
+  date TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  is_locked BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sessions TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sessions TO service_role;
+
+ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "sessions_manage_policy" ON public.sessions;
+DROP POLICY IF EXISTS "sessions_select_policy" ON public.sessions;
+DROP POLICY IF EXISTS "sessions_insert_policy" ON public.sessions;
+DROP POLICY IF EXISTS "sessions_update_policy" ON public.sessions;
+DROP POLICY IF EXISTS "sessions_delete_policy" ON public.sessions;
+
+CREATE POLICY "sessions_select_policy" ON public.sessions FOR SELECT TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "sessions_insert_policy" ON public.sessions FOR INSERT TO authenticated
+WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "sessions_update_policy" ON public.sessions FOR UPDATE TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))))
+WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "sessions_delete_policy" ON public.sessions FOR DELETE TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+-- 5. Calendar Events Table
+CREATE TABLE IF NOT EXISTS public.calendar_events (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  date TIMESTAMP WITH TIME ZONE NOT NULL,
+  type TEXT DEFAULT 'general',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.calendar_events TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.calendar_events TO service_role;
+
+ALTER TABLE public.calendar_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "events_manage_policy" ON public.calendar_events;
+CREATE POLICY "events_manage_policy" ON public.calendar_events
+FOR ALL TO authenticated
+USING (auth.uid() = therapist_id)
+WITH CHECK (auth.uid() = therapist_id);
+
+-- 6. Child Files Table
+CREATE TABLE IF NOT EXISTS public.child_files (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  file_name TEXT NOT NULL,
+  file_url TEXT NOT NULL,
+  file_type TEXT,
+  storage_path TEXT,
+  extracted_text TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.child_files TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.child_files TO service_role;
+
+ALTER TABLE public.child_files ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "files_manage_policy" ON public.child_files;
+CREATE POLICY "files_manage_policy" ON public.child_files
+FOR ALL TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.children
+    WHERE children.id = child_files.child_id
+    AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
+  )
+)
+WITH CHECK (
+  EXISTS (
+    SELECT 1 FROM public.children
+    WHERE children.id = child_files.child_id
+    AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))
+  )
+);
+
+-- 7. Relational Yearly Goals Table
+CREATE TABLE IF NOT EXISTS public.yearly_goals (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  description TEXT NOT NULL,
+  status TEXT DEFAULT 'not_started', -- 'not_started', 'in_progress', 'achieved'
+  category TEXT DEFAULT 'general',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.yearly_goals TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.yearly_goals TO service_role;
+
+ALTER TABLE public.yearly_goals ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "goals_select_policy" ON public.yearly_goals;
+DROP POLICY IF EXISTS "goals_insert_policy" ON public.yearly_goals;
+DROP POLICY IF EXISTS "goals_update_policy" ON public.yearly_goals;
+DROP POLICY IF EXISTS "goals_delete_policy" ON public.yearly_goals;
+
+CREATE POLICY "goals_select_policy" ON public.yearly_goals FOR SELECT TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = yearly_goals.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "goals_insert_policy" ON public.yearly_goals FOR INSERT TO authenticated
+WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = yearly_goals.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "goals_update_policy" ON public.yearly_goals FOR UPDATE TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = yearly_goals.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))))
+WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = yearly_goals.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "goals_delete_policy" ON public.yearly_goals FOR DELETE TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = yearly_goals.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+-- 8. Auto-create profile on signup
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+BEGIN
+  INSERT INTO public.profiles (id, full_name, id_number, subscription_status)
+  VALUES (
+    new.id,
+    new.raw_user_meta_data ->> 'full_name',
+    new.raw_user_meta_data ->> 'id_number',
+    'free'
+  );
+  RETURN new;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- 9. System Settings Table
+CREATE TABLE IF NOT EXISTS public.system_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT ON TABLE public.system_settings TO authenticated;
+GRANT ALL ON TABLE public.system_settings TO service_role;
+
+-- 10. Goal Bank Table
+CREATE TABLE IF NOT EXISTS public.goal_bank (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  profession TEXT NOT NULL,
+  category TEXT NOT NULL,
+  base_goal TEXT NOT NULL,
+  indicators JSONB DEFAULT '[]',
+  strategies JSONB DEFAULT '[]',
+  age_min INTEGER,
+  age_max INTEGER,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT ON TABLE public.goal_bank TO authenticated;
+GRANT ALL ON TABLE public.goal_bank TO service_role;
+
+-- 11. AI Reports Table
+CREATE TABLE IF NOT EXISTS public.ai_reports (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID REFERENCES public.children(id) ON DELETE CASCADE,
+  therapist_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  content JSONB NOT NULL,
+  ai_model TEXT,
+  therapist_profession TEXT,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.ai_reports TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.ai_reports TO service_role;
+
+ALTER TABLE public.ai_reports ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "reports_select_policy" ON public.ai_reports;
+DROP POLICY IF EXISTS "reports_insert_policy" ON public.ai_reports;
+DROP POLICY IF EXISTS "reports_update_policy" ON public.ai_reports;
+DROP POLICY IF EXISTS "reports_delete_policy" ON public.ai_reports;
+
+CREATE POLICY "reports_select_policy" ON public.ai_reports FOR SELECT TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_reports.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "reports_insert_policy" ON public.ai_reports FOR INSERT TO authenticated
+WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_reports.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "reports_update_policy" ON public.ai_reports FOR UPDATE TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_reports.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))))
+WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_reports.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "reports_delete_policy" ON public.ai_reports FOR DELETE TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_reports.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+-- Unique index to prevent duplicate IEPs per child
+CREATE UNIQUE INDEX IF NOT EXISTS unique_iep_per_child ON public.ai_reports (child_id) WHERE type = 'iep';
+
+-- 12. AI Insights Table
+CREATE TABLE IF NOT EXISTS public.ai_insights (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  insight_type TEXT NOT NULL,
+  message TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'info',
+  related_goal_id UUID REFERENCES public.yearly_goals(id) ON DELETE SET NULL,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.ai_insights TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.ai_insights TO service_role;
+
+ALTER TABLE public.ai_insights ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "insights_select_policy" ON public.ai_insights;
+DROP POLICY IF EXISTS "insights_insert_policy" ON public.ai_insights;
+DROP POLICY IF EXISTS "insights_update_policy" ON public.ai_insights;
+DROP POLICY IF EXISTS "insights_delete_policy" ON public.ai_insights;
+
+CREATE POLICY "insights_select_policy" ON public.ai_insights FOR SELECT TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_insights.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "insights_insert_policy" ON public.ai_insights FOR INSERT TO authenticated
+WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_insights.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "insights_update_policy" ON public.ai_insights FOR UPDATE TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_insights.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))))
+WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_insights.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "insights_delete_policy" ON public.ai_insights FOR DELETE TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_insights.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+-- Ensure migrations are applied to existing tables
+ALTER TABLE public.child_files ADD COLUMN IF NOT EXISTS extracted_text TEXT;
+ALTER TABLE public.ai_reports ADD COLUMN IF NOT EXISTS therapist_profession TEXT;
+
+-- Enable RLS on system_settings and goal_bank
+ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.goal_bank ENABLE ROW LEVEL SECURITY;
+
+-- Allow all authenticated users to read settings and goals
+DROP POLICY IF EXISTS "Allow authenticated select system_settings" ON public.system_settings;
+CREATE POLICY "Allow authenticated select system_settings" ON public.system_settings
+FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "Allow authenticated select goal_bank" ON public.goal_bank;
+CREATE POLICY "Allow authenticated select goal_bank" ON public.goal_bank
+FOR SELECT TO authenticated USING (true);
+
+-- Allow admins to manage settings and goals
+DROP POLICY IF EXISTS "Allow admin manage system_settings" ON public.system_settings;
+CREATE POLICY "Allow admin manage system_settings" ON public.system_settings
+FOR ALL TO authenticated
+USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true))
+WITH CHECK (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true));
+
+DROP POLICY IF EXISTS "Allow admin manage goal_bank" ON public.goal_bank;
+CREATE POLICY "Allow admin manage goal_bank" ON public.goal_bank
+FOR ALL TO authenticated
+USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true))
+WITH CHECK (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true));
+
+-- 13. Child Intake Chat Messages Table
+CREATE TABLE IF NOT EXISTS public.intake_chat_messages (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL, -- 'system', 'user', 'assistant'
+  content TEXT NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.intake_chat_messages TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.intake_chat_messages TO service_role;
+
+ALTER TABLE public.intake_chat_messages ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "chat_messages_select_policy" ON public.intake_chat_messages;
+DROP POLICY IF EXISTS "chat_messages_insert_policy" ON public.intake_chat_messages;
+
+CREATE POLICY "chat_messages_select_policy" ON public.intake_chat_messages FOR SELECT TO authenticated
+USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+CREATE POLICY "chat_messages_insert_policy" ON public.intake_chat_messages FOR INSERT TO authenticated
+WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
+
+-- 14. Therapist Templates Table
+CREATE TABLE IF NOT EXISTS public.therapist_templates (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  child_id UUID REFERENCES public.children(id) ON DELETE CASCADE, -- NULL = therapist-wide, set = child-specific
+  name TEXT NOT NULL,
+  type TEXT NOT NULL, -- 'iep' or 'summary'
+  content TEXT NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.therapist_templates TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.therapist_templates TO service_role;
+
+ALTER TABLE public.therapist_templates ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "templates_select_policy" ON public.therapist_templates;
+DROP POLICY IF EXISTS "templates_insert_policy" ON public.therapist_templates;
+DROP POLICY IF EXISTS "templates_update_policy" ON public.therapist_templates;
+DROP POLICY IF EXISTS "templates_delete_policy" ON public.therapist_templates;
+
+CREATE POLICY "templates_select_policy" ON public.therapist_templates FOR SELECT TO authenticated
+USING (auth.uid() = therapist_id);
+
+CREATE POLICY "templates_insert_policy" ON public.therapist_templates FOR INSERT TO authenticated
+WITH CHECK (auth.uid() = therapist_id);
+
+CREATE POLICY "templates_update_policy" ON public.therapist_templates FOR UPDATE TO authenticated
+USING (auth.uid() = therapist_id)
+WITH CHECK (auth.uid() = therapist_id);
+
+CREATE POLICY "templates_delete_policy" ON public.therapist_templates FOR DELETE TO authenticated
+USING (auth.uid() = therapist_id);
+
+-- Migration: add child_id column if it doesn't exist yet
+ALTER TABLE public.therapist_templates ADD COLUMN IF NOT EXISTS child_id UUID REFERENCES public.children(id) ON DELETE CASCADE;
+`;

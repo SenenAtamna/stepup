@@ -1,0 +1,142 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/lib/supabase";
+
+export interface AIReport {
+  id: string;
+  child_id: string;
+  therapist_id: string;
+  type: "iep" | "progress" | "alert" | "summary";
+  title: string;
+  content: unknown;
+  ai_model: string;
+  created_at: string;
+  is_read: boolean;
+}
+
+export interface AIInsight {
+  id: string;
+  child_id: string;
+  insight_type: "progress" | "stagnation" | "achievement" | "suggestion";
+  message: string;
+  severity: "info" | "warning" | "critical";
+  related_goal_id?: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export function useAIReports(childId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  // Query for AI Reports
+  const { 
+    data: reports = [], 
+    isLoading: loadingReports,
+    error: reportsError,
+    refetch: refetchReports
+  } = useQuery<AIReport[]>({
+    queryKey: ["reports", childId],
+    queryFn: async () => {
+      if (!childId) return [];
+      const { data, error } = await supabase
+        .from("ai_reports")
+        .select("*")
+        .eq("child_id", childId)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!childId,
+  });
+
+  // Query for AI Insights
+  const {
+    data: insights = [],
+    isLoading: loadingInsights,
+    error: insightsError,
+    refetch: refetchInsights
+  } = useQuery<AIInsight[]>({
+    queryKey: ["insights", childId],
+    queryFn: async () => {
+      if (!childId) return [];
+      const { data, error } = await supabase
+        .from("ai_insights")
+        .select("*")
+        .eq("child_id", childId)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!childId,
+  });
+
+  // Mutation to mark insight as read
+  const markInsightAsReadMutation = useMutation({
+    mutationFn: async (insightId: string) => {
+      const { error } = await supabase
+        .from("ai_insights")
+        .update({ is_read: true })
+        .eq("id", insightId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["insights", childId] });
+    },
+  });
+
+  // Mutation to mark report as read
+  const markReportAsReadMutation = useMutation({
+    mutationFn: async (reportId: string) => {
+      const { error } = await supabase
+        .from("ai_reports")
+        .update({ is_read: true })
+        .eq("id", reportId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["reports", childId] });
+    },
+  });
+
+  const markInsightAsRead = async (insightId: string) => {
+    await markInsightAsReadMutation.mutateAsync(insightId);
+  };
+
+  const markReportAsRead = async (reportId: string) => {
+    await markReportAsReadMutation.mutateAsync(reportId);
+  };
+
+  const fetchData = async () => {
+    await Promise.all([refetchReports(), refetchInsights()]);
+  };
+
+  const loading = loadingReports || loadingInsights;
+  const errorObj = reportsError || insightsError;
+  const error = errorObj instanceof Error ? errorObj.message : errorObj ? String(errorObj) : null;
+
+  const unreadInsights = insights.filter((i) => !i.is_read);
+  const criticalInsights = insights.filter((i) => i.severity === "critical");
+  const warningInsights = insights.filter((i) => i.severity === "warning");
+
+  const overallStatus =
+    criticalInsights.length > 0
+      ? "critical"
+      : warningInsights.length > 0
+      ? "warning"
+      : "good";
+
+  return {
+    reports,
+    insights,
+    loading,
+    error,
+    fetchData,
+    markInsightAsRead,
+    markReportAsRead,
+    unreadInsights,
+    criticalInsights,
+    warningInsights,
+    overallStatus,
+  };
+}
