@@ -26,3 +26,11 @@ re-run. `noUnusedLocals` is false repo-wide, so dead imports don't error.
 TS18048 errors (`response.data` possibly undefined) that block `tsc --build`
 of that lib, cascading into TS6305 for every artifact that imports it
 (e.g. api-server). Fix is safe optional chaining like `response.data?.[0]`.
+
+**Known pre-existing noise in `@workspace/stepup` typecheck (ignore — not your
+change):** `tsc -p` reports recharts-vs-react-19 JSX type errors in
+`components/SessionProgressChart.tsx` and `components/ui/chart.tsx`
+(TS2607/TS2786/TS2339 on `Tooltip`/`Legend`/`Line` and chart tooltip props),
+plus `components/ui/input-otp.tsx` TS18046 (`inputOTPContext` is unknown).
+These predate current work; a clean stepup typecheck means *no errors outside
+these three files*.
