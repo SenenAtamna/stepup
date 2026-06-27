@@ -271,7 +271,10 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
       }`}
       dir="rtl"
     >
-      <CardHeader className="pb-2 p-3 md:p-4">
+      <CardHeader
+        className="pb-2 p-3 md:p-4 cursor-pointer"
+        onClick={() => setExpanded(!expanded)}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <div className={`p-1.5 rounded-lg shrink-0 ${config.color}`}>
@@ -309,7 +312,10 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
               variant="ghost"
               size="icon"
               className="h-7 w-7 text-slate-400"
-              onClick={() => setExpanded(!expanded)}
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpanded(!expanded);
+              }}
             >
               {expanded ? (
                 <ChevronUp className="w-4 h-4" />

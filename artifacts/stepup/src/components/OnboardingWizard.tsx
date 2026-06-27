@@ -39,6 +39,8 @@ interface OnboardingWizardProps {
   profession?: string | null;
   /** 'profile' = full flow (new child); 'goals' = new annual תל"א (skip profile) */
   startStep?: 'profile' | 'goals';
+  /** Goals from the most recent prior תל"א, used to pre-fill the goal-approval step */
+  priorGoals?: string[];
   onComplete: () => void;
 }
 
@@ -51,6 +53,7 @@ const OnboardingWizard = ({
   child,
   profession,
   startStep = 'profile',
+  priorGoals,
   onComplete,
 }: OnboardingWizardProps) => {
   const formConfig = getProfessionFormConfig(profession);
@@ -75,6 +78,7 @@ const OnboardingWizard = ({
   const [goalBank, setGoalBank] = useState<Record<string, string[]>>({});
   const [loadingBank, setLoadingBank] = useState(false);
   const [approvedGoals, setApprovedGoals] = useState<string[]>([]);
+  const [prefilledFromPrior, setPrefilledFromPrior] = useState(false);
 
   // Result of generation
   const [result, setResult] = useState<any>(null);
@@ -84,7 +88,12 @@ const OnboardingWizard = ({
     if (!open) return;
     setStep(startStep);
     setResult(null);
-    setApprovedGoals([]);
+    const cleanedPrior = (priorGoals || [])
+      .map(g => (typeof g === 'string' ? g.trim() : ''))
+      .filter(Boolean);
+    const usePrior = startStep === 'goals' && cleanedPrior.length > 0;
+    setApprovedGoals(usePrior ? cleanedPrior : []);
+    setPrefilledFromPrior(usePrior);
     setFormData({
       diagnosis: child.diagnosis || '',
       background: child.background || '',
@@ -350,6 +359,16 @@ const OnboardingWizard = ({
                   <strong> המערכת תשתמש אך ורק במטרות שתאשר/י ולא תמציא מטרות חדשות.</strong>
                 </div>
               </div>
+
+              {prefilledFromPrior && (
+                <div className="flex items-start gap-3 bg-primary/5 border border-primary/10 rounded-2xl p-3">
+                  <ListChecks className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <div className="text-[11px] text-slate-600 leading-relaxed">
+                    המטרות מהתל"א הקודם הוקדמו לרשימת המטרות המאושרות לשם המשכיות.
+                    <strong> ניתן לערוך, להסיר או להוסיף מטרות לפני הפקת התל"א החדש.</strong>
+                  </div>
+                </div>
+              )}
 
               {loadingBank ? (
                 <div className="flex items-center justify-center py-10 text-slate-400 gap-2">

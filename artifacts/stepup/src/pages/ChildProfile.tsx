@@ -209,6 +209,18 @@ const ChildProfile = () => {
   const existingIep = reports.find(r => r.type === 'iep');
   const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive');
 
+  // Most recent prior IEP (active, else newest archive) — used to pre-fill the
+  // new annual plan's goal-approval step so continuity is preserved.
+  const mostRecentIep = existingIep ?? iepHistory[0];
+  const priorGoals: string[] = (() => {
+    const content = (mostRecentIep?.content || {}) as Record<string, any>;
+    if (!Array.isArray(content.goals)) return [];
+    return content.goals
+      .map((g: any) => (typeof g === 'string' ? g : g?.description))
+      .map((g: any) => (typeof g === 'string' ? g.trim() : ''))
+      .filter(Boolean);
+  })();
+
   return (
     <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}>
       <div className="space-y-8 pb-20">
@@ -541,6 +553,7 @@ const ChildProfile = () => {
           child={child}
           profession={therapist?.profession}
           startStep={wizardStartStep}
+          priorGoals={priorGoals}
           onComplete={() => {
             queryClient.invalidateQueries({ queryKey: ["child", id] });
             queryClient.invalidateQueries({ queryKey: ["reports", id] });
