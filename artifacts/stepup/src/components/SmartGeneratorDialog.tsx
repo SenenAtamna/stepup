@@ -54,6 +54,7 @@ const typeToEdge: Record<string, string> = {
 const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, initialData, profession }: SmartGeneratorDialogProps) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [draft, setDraft] = useState('');
+  const [generatedContent, setGeneratedContent] = useState<any>(null);
   const [userInstructions, setUserInstructions] = useState('');
   const [step, setStep] = useState<'setup' | 'review'>('setup');
   const [lastGenerated, setLastGenerated] = useState<number>(0);
@@ -73,6 +74,7 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
     if (open) {
       fetchTemplates();
       setDraft('');
+      setGeneratedContent(null);
       setStep('setup');
       setSelectedTemplateId('default');
       setShowNewTemplateForm(false);
@@ -371,6 +373,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
       }
       
       setDraft(formattedText);
+      setGeneratedContent(result);
       setStep('review');
       setLastGenerated(Date.now());
       showSuccess("הטיוטה נוצרה בהצלחה");
@@ -384,7 +387,27 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
 
   const handlePrint = async () => {
     const filename = `${typeLabels[type]}_${childName}.pdf`;
-    await generatePDF(type as any, { ...initialData, summaryText: draft }, filename, childName);
+    if (type === 'iep' && generatedContent) {
+      const child = initialData?.child;
+      await generatePDF(
+        'iep',
+        {
+          childName,
+          age: child?.age,
+          diagnosis: child?.diagnosis,
+          school_year: generatedContent.school_year,
+          summary: generatedContent.summary,
+          present_level: generatedContent.present_level,
+          goals: generatedContent.goals,
+          recommendations: generatedContent.recommendations,
+          parent_recommendations: generatedContent.parent_recommendations,
+        },
+        filename,
+        childName,
+      );
+    } else {
+      await generatePDF(type as any, { ...initialData, summaryText: draft }, filename, childName);
+    }
     onOpenChange(false);
   };
 

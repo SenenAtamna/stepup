@@ -19,21 +19,100 @@ function esc(value: unknown): string {
 
 // HTML report templates (ported from the former Supabase `generate-pdf` Edge Function).
 const templates: Record<string, (data: any) => string> = {
-  iep: (data) => `
-    <div dir="rtl" style="font-family: sans-serif; padding: 40px;">
+  iep: (data) => {
+    // Render a goal that may be a legacy string or the current structured
+    // object ({ category, description, indicators[], strategies[] }). Older
+    // IEPs only stored plain strings, so keep that path working.
+    const renderGoal = (g: any, idx: number) => {
+      if (typeof g === "string") {
+        return `<li style="margin-bottom: 6px;">${esc(g)}</li>`;
+      }
+      const indicators =
+        Array.isArray(g.indicators) && g.indicators.length > 0
+          ? `<div style="font-size: 13px; color: #64748b; margin-top: 4px;"><strong>אינדיקטורים:</strong> ${esc(g.indicators.join(", "))}</div>`
+          : "";
+      const strategies =
+        Array.isArray(g.strategies) && g.strategies.length > 0
+          ? `<div style="font-size: 13px; color: #64748b; margin-top: 4px;"><strong>אסטרטגיות:</strong> ${esc(g.strategies.join(", "))}</div>`
+          : "";
+      return `
+        <div style="background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 10px;">
+          <div style="margin-bottom: 6px;">
+            <span style="font-size: 12px; font-weight: bold; background: #eff6ff; color: #2563eb; padding: 2px 10px; border-radius: 999px;">מטרה ${idx + 1}</span>
+            ${g.category ? `<span style="font-size: 12px; color: #94a3b8; margin-right: 8px;">${esc(g.category)}</span>` : ""}
+          </div>
+          <div style="font-size: 15px; font-weight: 600; color: #1e293b;">${esc(g.description || "")}</div>
+          ${indicators}
+          ${strategies}
+        </div>`;
+    };
+
+    const renderList = (items: any) =>
+      `<ul style="margin: 8px 0; padding-right: 20px; color: #334155;">${(items || [])
+        .map((r: string) => `<li style="margin-bottom: 4px;">${esc(r)}</li>`)
+        .join("")}</ul>`;
+
+    const goals = Array.isArray(data.goals) ? data.goals : [];
+    const recommendations = Array.isArray(data.recommendations)
+      ? data.recommendations
+      : [];
+    const parentRecommendations = Array.isArray(data.parent_recommendations)
+      ? data.parent_recommendations
+      : [];
+
+    return `
+    <div dir="rtl" style="font-family: sans-serif; padding: 40px; color: #1e293b;">
       <h1 style="color: #1e293b; border-bottom: 2px solid #3b82f6; padding-bottom: 10px;">תוכנית לימודים אישית (תל"א) - ${esc(data.childName)}</h1>
+      ${
+        data.school_year
+          ? `<p style="color: #64748b; font-weight: 600; margin-top: 8px;">שנת לימודים: ${esc(data.school_year)}</p>`
+          : ""
+      }
       <div style="margin-top: 20px; background: #f8fafc; padding: 20px; border-radius: 10px;">
-        <h3>פרטי המטופל</h3>
+        <h3 style="margin-top: 0;">פרטי המטופל</h3>
         <p>שם: ${esc(data.childName)}</p>
-        <p>גיל: ${esc(data.age)}</p>
-        <p>אבחנה: ${esc(data.diagnosis)}</p>
+        ${data.age ? `<p>גיל: ${esc(data.age)}</p>` : ""}
+        ${data.diagnosis ? `<p>אבחנה: ${esc(data.diagnosis)}</p>` : ""}
       </div>
+      ${
+        data.summary
+          ? `<div style="margin-top: 30px;">
+        <h3>רקע ותקציר</h3>
+        <p style="line-height: 1.6; color: #334155;">${esc(data.summary)}</p>
+      </div>`
+          : ""
+      }
+      ${
+        data.present_level
+          ? `<div style="margin-top: 30px;">
+        <h3>תפקוד נוכחי לפי תחומים</h3>
+        <p style="line-height: 1.6; color: #334155; white-space: pre-wrap;">${esc(data.present_level)}</p>
+      </div>`
+          : ""
+      }
       <div style="margin-top: 30px;">
         <h3>מטרות שנתיות</h3>
-        <ul>${(data.goals || []).map((g: string) => `<li>${esc(g)}</li>`).join("")}</ul>
+        ${goals.map((g: any, i: number) => renderGoal(g, i)).join("")}
       </div>
+      ${
+        recommendations.length > 0
+          ? `<div style="margin-top: 30px;">
+        <h3>המלצות מקצועיות</h3>
+        ${renderList(recommendations)}
+      </div>`
+          : ""
+      }
+      ${
+        parentRecommendations.length > 0
+          ? `<div style="margin-top: 30px;">
+        <h3>המלצות להורים/בית</h3>
+        ${renderList(parentRecommendations)}
+      </div>`
+          : ""
+      }
     </div>
-  `,
+  `;
+  },
   summary: (data) => `
     <div dir="rtl" style="font-family: sans-serif; padding: 40px;">
       <h1 style="color: #1e293b;">סיכום טיפול תקופתי</h1>
