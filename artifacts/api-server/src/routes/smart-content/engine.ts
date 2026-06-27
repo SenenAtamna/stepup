@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { COMMON_IEP_GUIDELINES, PROFESSION_TEMPLATES } from "./guidelines";
+import { redactText, type RedactionContext } from "./redaction";
 
 // ==================== TYPES ====================
 
@@ -853,10 +854,17 @@ export async function callOpenAIWithRetry(
   systemPrompt: string,
   userPrompt: string,
   config: { model: string; temperature: number; maxTokens: number },
-  expectedType: string
+  expectedType: string,
+  redaction: RedactionContext = {}
 ): Promise<any> {
   let lastError = '';
   const MAX_ATTEMPTS = 3;
+
+  // PHI egress guard: redact patient-identifying details from BOTH prompts
+  // immediately before anything is sent to the AI provider. Structured patterns
+  // are always scrubbed; the patient name is scrubbed when context is provided.
+  const safeSystemPrompt = redactText(systemPrompt, redaction);
+  const safeUserPrompt = redactText(userPrompt, redaction);
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
@@ -873,8 +881,8 @@ export async function callOpenAIWithRetry(
       const response = await openai.chat.completions.create({
         model: config.model,
         messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
+          { role: 'system', content: safeSystemPrompt },
+          { role: 'user', content: safeUserPrompt },
         ],
         ...(isGpt5OrNewer
           ? { max_completion_tokens: config.maxTokens }

@@ -14,6 +14,7 @@ import {
   buildFallbackResponse,
   callOpenAIWithRetry,
 } from "./engine";
+import { redactText, restorePatientName } from "./redaction";
 
 const router: IRouter = Router();
 
@@ -301,7 +302,10 @@ router.post("/generate-smart-content", async (req, res) => {
           userPrompt,
           config,
           "initial_iep",
+          { patientName: childData?.name },
         );
+        // Restore the real patient name into AI output for the therapist.
+        result = restorePatientName(result, childData?.name);
         reportTitle = result.title || `תל"א ראשונית - ${childData.name}`;
 
         // Save goals to child record
@@ -359,7 +363,10 @@ router.post("/generate-smart-content", async (req, res) => {
           userPrompt,
           config,
           "progress_check",
+          { patientName: childData?.name },
         );
+        // Restore the real patient name into AI output for the therapist.
+        result = restorePatientName(result, childData?.name);
         reportTitle = result.title || `ניתוח התקדמות - ${childData.name}`;
 
         // Convert alerts to insights
@@ -430,12 +437,17 @@ router.post("/generate-smart-content", async (req, res) => {
           childProfile,
         );
 
-        // Call OpenAI with the chat history
+        // Call OpenAI with the chat history. PHI egress guard: redact every
+        // message (stored welcome/therapist text may contain the real name).
+        const intakeRedaction = { patientName: childData?.name };
         const apiMessages = [
-          { role: "system", content: intakeSystemPrompt },
+          { role: "system", content: redactText(intakeSystemPrompt, intakeRedaction) },
           ...(dbMessages || [])
             .filter((m) => m.role !== "system")
-            .map((m) => ({ role: m.role, content: m.content })),
+            .map((m) => ({
+              role: m.role,
+              content: redactText(m.content, intakeRedaction),
+            })),
         ];
 
         console.log(
@@ -462,7 +474,12 @@ router.post("/generate-smart-content", async (req, res) => {
           throw new Error("No content received from OpenAI");
         }
 
-        const parsedResult = JSON.parse(responseContent);
+        // Restore the real patient name so the therapist sees it in the reply
+        // and synced profile. Safe: the egress guard re-redacts on every call.
+        const parsedResult = restorePatientName(
+          JSON.parse(responseContent),
+          childData?.name,
+        );
         const assistantMessage =
           parsedResult.message || "הבנתי, תודה על העדכון.";
 
@@ -586,7 +603,10 @@ router.post("/generate-smart-content", async (req, res) => {
           userPrompt,
           config,
           "intervention_alert",
+          { patientName: childData?.name },
         );
+        // Restore the real patient name into AI output for the therapist.
+        result = restorePatientName(result, childData?.name);
         reportTitle = result.title || `התערבות - ${childData.name}`;
 
         if (result.alert) {
@@ -701,7 +721,10 @@ Return your answer as JSON in this exact format:
           userPrompt,
           config,
           "chat",
+          { patientName: childData?.name },
         );
+        // Restore the real patient name into AI output for the therapist.
+        result = restorePatientName(result, childData?.name);
         reportTitle = "תשובת צ'אט";
       } else {
         return res.status(400).json({ error: "Unknown type" });

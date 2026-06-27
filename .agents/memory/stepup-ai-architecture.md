@@ -41,3 +41,16 @@ for consistency. Don't reintroduce edge-function calls for these.
 and `filename`/restored real name are escaped client-side. The ONE intentional exception is
 `worksheet.instructions`, which is trusted hardcoded app HTML (rich tables/lists in HelperPages.tsx)
 and is rendered raw — never feed user input into that field.
+
+**PHI redaction egress guard:** `smart-content/redaction.ts` is the authoritative PHI scrubber. It runs
+INSIDE `engine.ts` `callOpenAIWithRetry` (redacts system+user prompt right before `openai.create`) plus
+directly on the `intake_chat` `apiMessages` in `index.ts` — those are the ONLY two OpenAI egress points
+(briefing is local-compute, no LLM call). So any NEW AI path is auto-guarded for *structured* PHI
+(email/phone/9-digit-ID/keyword-anchored DOB/address/relative) with zero caller effort.
+**Why:** child health data must never leave the system; a single chokepoint beats per-caller redaction.
+**How to apply:** (1) structured identifiers get neutral, non-restorable tokens; (2) the patient NAME is
+the one restorable token (`[PATIENT_NAME]`) and ONLY redacts when the caller passes `{patientName}` ctx —
+so a new caller that wants the name scrubbed MUST pass it and call `restorePatientName(result, name)` on
+output. (3) Restoring the name into persisted report content is safe because every later generation
+re-redacts `previousReport.content`/`chatContext` through the same chokepoint. `privacy.ts` on the web
+client mirrors these patterns but is defense-in-depth ONLY — never rely on it as the control.
