@@ -49,7 +49,7 @@ interface GoalBankItem {
 // ==================== CONFIG ====================
 
 const TaskConfig: Record<string, { model: string; temperature: number; maxTokens: number }> = {
-  initial_iep:        { model: 'gpt-4o',      temperature: 0.3,  maxTokens: 8000 },
+  initial_iep:        { model: 'gpt-5',       temperature: 0.3,  maxTokens: 8000 },
   progress_check:     { model: 'gpt-4o-mini', temperature: 0.25, maxTokens: 5000 },
   intervention_alert: { model: 'gpt-4o-mini', temperature: 0.3,  maxTokens: 4000 },
   briefing:           { model: 'gpt-4o-mini', temperature: 0.35, maxTokens: 2000 },
@@ -867,14 +867,18 @@ export async function callOpenAIWithRetry(
 
       console.log(`[generate-smart-content] OpenAI attempt ${attempt}/${MAX_ATTEMPTS} model=${config.model} type=${expectedType}`);
 
+      // gpt-5 and newer: temperature is not configurable (always 1) and
+      // max_tokens is replaced by max_completion_tokens.
+      const isGpt5OrNewer = /^(gpt-5|o\d)/.test(config.model);
       const response = await openai.chat.completions.create({
         model: config.model,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
-        temperature: config.temperature,
-        max_tokens: config.maxTokens,
+        ...(isGpt5OrNewer
+          ? { max_completion_tokens: config.maxTokens }
+          : { temperature: config.temperature, max_tokens: config.maxTokens }),
         response_format: { type: 'json_object' },
       });
 
