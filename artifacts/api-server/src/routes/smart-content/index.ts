@@ -441,11 +441,19 @@ router.post("/generate-smart-content", async (req, res) => {
         console.log(
           `[generate-smart-content] Calling OpenAI for intake_chat, history size=${apiMessages.length}`,
         );
+        const intakeModel = config.model || "gpt-5-mini";
+        // gpt-5 and newer: temperature is not configurable (always 1) and
+        // max_tokens is replaced by max_completion_tokens.
+        const intakeIsGpt5OrNewer = /^(gpt-5|o\d)/.test(intakeModel);
         const chatCompletion = await openai.chat.completions.create({
-          model: config.model || "gpt-4o-mini",
+          model: intakeModel,
           messages: apiMessages,
-          temperature: config.temperature ?? 0.4,
-          max_tokens: config.maxTokens ?? 3000,
+          ...(intakeIsGpt5OrNewer
+            ? { max_completion_tokens: config.maxTokens ?? 3000 }
+            : {
+                temperature: config.temperature ?? 0.4,
+                max_tokens: config.maxTokens ?? 3000,
+              }),
           response_format: { type: "json_object" },
         });
 

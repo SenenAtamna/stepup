@@ -50,12 +50,12 @@ interface GoalBankItem {
 
 const TaskConfig: Record<string, { model: string; temperature: number; maxTokens: number }> = {
   initial_iep:        { model: 'gpt-5',       temperature: 0.3,  maxTokens: 8000 },
-  progress_check:     { model: 'gpt-4o-mini', temperature: 0.25, maxTokens: 5000 },
-  intervention_alert: { model: 'gpt-4o-mini', temperature: 0.3,  maxTokens: 4000 },
-  briefing:           { model: 'gpt-4o-mini', temperature: 0.35, maxTokens: 2000 },
-  chat:               { model: 'gpt-4o-mini', temperature: 0.45, maxTokens: 3000 },
-  intake_chat:        { model: 'gpt-4o-mini', temperature: 0.4,  maxTokens: 3000 },
-  health_check:       { model: 'gpt-4o-mini', temperature: 0.0,  maxTokens: 100  },
+  progress_check:     { model: 'gpt-5-mini', temperature: 0.25, maxTokens: 5000 },
+  intervention_alert: { model: 'gpt-5-mini', temperature: 0.3,  maxTokens: 4000 },
+  briefing:           { model: 'gpt-5-mini', temperature: 0.35, maxTokens: 2000 },
+  chat:               { model: 'gpt-5-mini', temperature: 0.45, maxTokens: 3000 },
+  intake_chat:        { model: 'gpt-5-mini', temperature: 0.4,  maxTokens: 3000 },
+  health_check:       { model: 'gpt-5-mini', temperature: 0.0,  maxTokens: 100  },
 };
 
 // ==================== HELPERS ====================

@@ -17,8 +17,12 @@ api-server so it runs on Replit infra and uses the Replit OpenAI integration (no
   (`artifacts/stepup/src/lib/smartContent.ts`) attaches the session access token as a Bearer
   header; the server builds a per-request Supabase client with that token (anon key + shared
   `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`). Never use a service-role key here.
-- Models are intentionally gpt-4o / gpt-4o-mini (legacy) — kept because the app already used them.
-  Don't "upgrade" without an explicit request.
+- Models: all smart-content tasks use gpt-5 / gpt-5-mini (upgraded from gpt-4o / gpt-4o-mini).
+  Don't change models without an explicit request.
+- gpt-5/o-series models reject custom `temperature` (must be 1) and use `max_completion_tokens`
+  instead of `max_tokens`. There are TWO chat-completion call sites that must branch on this:
+  `engine.ts` `callOpenAI` (already guarded via `/^(gpt-5|o\d)/`) and the `intake_chat` path in
+  `index.ts`. Any new chat call or model bump must apply the same gpt-5 parameter detection.
 - Response shapes must stay byte-compatible with the old edge function (frontend reads
   `data`, `success`, `alreadyExists`, `childName`, `usedFallback`, etc.).
 
