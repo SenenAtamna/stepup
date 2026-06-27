@@ -14,7 +14,11 @@ import {
   buildFallbackResponse,
   callOpenAIWithRetry,
 } from "./engine";
-import { redactText, restorePatientName } from "./redaction";
+import {
+  redactText,
+  restorePatientName,
+  collectKnownIdentifiers,
+} from "./redaction";
 
 const router: IRouter = Router();
 
@@ -302,7 +306,10 @@ router.post("/generate-smart-content", async (req, res) => {
           userPrompt,
           config,
           "initial_iep",
-          { patientName: childData?.name },
+          {
+            patientName: childData?.name,
+            extraValues: collectKnownIdentifiers(childData),
+          },
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
@@ -363,7 +370,10 @@ router.post("/generate-smart-content", async (req, res) => {
           userPrompt,
           config,
           "progress_check",
-          { patientName: childData?.name },
+          {
+            patientName: childData?.name,
+            extraValues: collectKnownIdentifiers(childData),
+          },
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
@@ -439,7 +449,10 @@ router.post("/generate-smart-content", async (req, res) => {
 
         // Call OpenAI with the chat history. PHI egress guard: redact every
         // message (stored welcome/therapist text may contain the real name).
-        const intakeRedaction = { patientName: childData?.name };
+        const intakeRedaction = {
+          patientName: childData?.name,
+          extraValues: collectKnownIdentifiers(childData),
+        };
         const apiMessages = [
           { role: "system", content: redactText(intakeSystemPrompt, intakeRedaction) },
           ...(dbMessages || [])
@@ -603,7 +616,10 @@ router.post("/generate-smart-content", async (req, res) => {
           userPrompt,
           config,
           "intervention_alert",
-          { patientName: childData?.name },
+          {
+            patientName: childData?.name,
+            extraValues: collectKnownIdentifiers(childData),
+          },
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
@@ -721,7 +737,10 @@ Return your answer as JSON in this exact format:
           userPrompt,
           config,
           "chat",
-          { patientName: childData?.name },
+          {
+            patientName: childData?.name,
+            extraValues: collectKnownIdentifiers(childData),
+          },
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);

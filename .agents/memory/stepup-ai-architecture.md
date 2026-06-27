@@ -42,15 +42,18 @@ and `filename`/restored real name are escaped client-side. The ONE intentional e
 `worksheet.instructions`, which is trusted hardcoded app HTML (rich tables/lists in HelperPages.tsx)
 and is rendered raw — never feed user input into that field.
 
-**PHI redaction egress guard:** `smart-content/redaction.ts` is the authoritative PHI scrubber. It runs
-INSIDE `engine.ts` `callOpenAIWithRetry` (redacts system+user prompt right before `openai.create`) plus
-directly on the `intake_chat` `apiMessages` in `index.ts` — those are the ONLY two OpenAI egress points
-(briefing is local-compute, no LLM call). So any NEW AI path is auto-guarded for *structured* PHI
-(email/phone/9-digit-ID/keyword-anchored DOB/address/relative) with zero caller effort.
-**Why:** child health data must never leave the system; a single chokepoint beats per-caller redaction.
-**How to apply:** (1) structured identifiers get neutral, non-restorable tokens; (2) the patient NAME is
-the one restorable token (`[PATIENT_NAME]`) and ONLY redacts when the caller passes `{patientName}` ctx —
-so a new caller that wants the name scrubbed MUST pass it and call `restorePatientName(result, name)` on
-output. (3) Restoring the name into persisted report content is safe because every later generation
-re-redacts `previousReport.content`/`chatContext` through the same chokepoint. `privacy.ts` on the web
-client mirrors these patterns but is defense-in-depth ONLY — never rely on it as the control.
+**PHI redaction egress guard:** `smart-content/redaction.ts` is the authoritative PHI scrubber, applied at
+the server-side OpenAI chokepoint so every AI path is auto-guarded with zero caller effort. Redacts
+structured identifiers (email, phone, Israeli ID in bare + keyword/separator formats, keyword-anchored DOB,
+address, relatives) to neutral, non-restorable tokens.
+**Why:** child health data must never leave the system; a single egress chokepoint beats per-caller redaction.
+**How to apply:**
+- The patient NAME is the ONE restorable token (`[PATIENT_NAME]`) and only redacts when the caller passes a
+  `{patientName}` context — a caller that wants it scrubbed must pass it AND restore it on the output.
+- Restoring the name into persisted report content is safe because later generations re-redact prior
+  report/chat content through the same chokepoint.
+- Record-driven redaction: pass known related-person/contact values via `extraValues` (helper
+  `collectKnownIdentifiers`) so they're scrubbed verbatim. The `children` table currently has NO structured
+  parent/guardian/sibling/contact columns, so this is defensive/future-proof — related-person names today
+  live only in free text and are caught by the relative pattern.
+- `privacy.ts` on the web client mirrors these patterns but is defense-in-depth ONLY — never the control.

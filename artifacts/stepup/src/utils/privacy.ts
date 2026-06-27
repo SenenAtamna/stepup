@@ -14,7 +14,12 @@ const escapeRegExp = (value: string) =>
 // is defense-in-depth only; the server remains the real control.
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const PHONE_RE = /(?:\+972[-\s.]?|\b0)\d(?:[-\s.]?\d){7,9}\b/g;
-const ID_RE = /\b\d{9}\b/g;
+// Israeli national ID — 9 consecutive digits (no separators).
+const ID_BARE_RE = /\b\d{9}\b/g;
+// ID in additional real-world formats: an ID keyword (HE "תעודת זהות" / "ת.ז" /
+// 'ת"ז' / EN "ID") followed by a digit group with optional separators or prefix.
+const ID_KEYWORD_RE =
+  /(תעודת\s*זהות|מספר\s*זהות|מס['׳]\s*זהות|ת\s*['׳"]\s*ז\.?|ת\s*\.\s*ז\.?|\bID(?:\s*(?:number|no\.?|#))?)([^\d\n]{0,15}?)(\d[\d.\-/]{5,12}\d)/gi;
 const DOB_RE =
   /(תאריך\s*לידה|ת\.?\s*לידה|נולד[הות]?|יום\s*הולדת|date of birth|DOB|born)([^\d\n]{0,12}?)((?:\d{1,2}[./-]){2}\d{2,4})/gi;
 const ADDRESS_RE =
@@ -44,6 +49,32 @@ export const anonymizeChildData = (child: Child, data: any) => {
   const nameRegex = child.name?.trim()
     ? new RegExp(escapeRegExp(child.name.trim()), "gi")
     : null;
+
+  // ערכים מזהים ידועים מרשומת המטופל (שמות הורים/אפוטרופוס/אחים/איש קשר אם קיימים)
+  // — נמחקים מילולית בכל מופע. מראה את הצד השרת (collectKnownIdentifiers).
+  const KNOWN_IDENTIFIER_FIELDS = [
+    "parent_name", "parent_names", "parents_name", "guardian_name", "guardians_name",
+    "mother_name", "father_name", "mom_name", "dad_name",
+    "sibling_name", "sibling_names", "brother_name", "sister_name", "caregiver_name",
+    "contact_name", "emergency_contact", "emergency_contact_name",
+    "parent_phone", "parents_phone", "guardian_phone", "contact_phone", "emergency_phone",
+    "parent_email", "guardian_email", "contact_email",
+    "phone", "email", "address", "home_address",
+  ];
+  const extraValues: string[] = [];
+  const childRecord = child as unknown as Record<string, unknown>;
+  for (const field of KNOWN_IDENTIFIER_FIELDS) {
+    const value = childRecord[field];
+    if (typeof value === "string" && value.trim().length >= 2) {
+      extraValues.push(value.trim());
+    } else if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === "string" && item.trim().length >= 2) {
+          extraValues.push(item.trim());
+        }
+      }
+    }
+  }
   
   const processObject = (obj: any) => {
     for (const key in obj) {
@@ -53,7 +84,11 @@ export const anonymizeChildData = (child: Child, data: any) => {
         // פרטים מזהים מובנים (סדר חשוב: דוא"ל, טלפון, ת"ז)
         processed = processed.replace(EMAIL_RE, "[EMAIL]");
         processed = processed.replace(PHONE_RE, "[PHONE]");
-        processed = processed.replace(ID_RE, ID_TOKEN);
+        processed = processed.replace(
+          ID_KEYWORD_RE,
+          (_m, kw, gap) => `${kw}${gap}${ID_TOKEN}`,
+        );
+        processed = processed.replace(ID_BARE_RE, ID_TOKEN);
 
         // תאריך לידה (רק התאריך שצמוד למילת מפתח)
         processed = processed.replace(
@@ -72,6 +107,14 @@ export const anonymizeChildData = (child: Child, data: any) => {
         // החלפת שם המטופל בטוקן הניתן לשחזור
         if (nameRegex) {
           processed = processed.replace(nameRegex, NAME_TOKEN);
+        }
+
+        // ערכים מזהים ידועים מהרשומה (שמות בני משפחה/איש קשר) — מחיקה מילולית
+        for (const value of extraValues) {
+          processed = processed.replace(
+            new RegExp(escapeRegExp(value), "gi"),
+            "[REDACTED]",
+          );
         }
 
         obj[key] = processed;
