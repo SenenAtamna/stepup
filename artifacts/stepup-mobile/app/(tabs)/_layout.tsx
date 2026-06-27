@@ -20,7 +20,7 @@ function NativeTabLayout() {
         <Label>מטופלים</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="sessions">
-        <Icon sf={{ default: "calendar", selected: "calendar.fill" }} />
+        <Icon sf={{ default: "calendar", selected: "calendar.circle.fill" }} />
         <Label>פגישות</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="progress">

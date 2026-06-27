@@ -39,10 +39,12 @@ export default function VideoTemplate({
   durations = SCENE_DURATIONS,
   loop = true,
   onSceneChange,
+  muted = false,
 }: {
   durations?: Record<string, number>;
   loop?: boolean;
   onSceneChange?: (sceneKey: string) => void;
+  muted?: boolean;
 } = {}) {
   const { currentScene, currentSceneKey } = useVideoPlayer({ durations, loop });
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -59,12 +61,13 @@ export default function VideoTemplate({
     const audio = audioRef.current;
     if (!audio) return;
     audio.volume = 0.45;
+    audio.muted = muted;
     const targetTime = SCENE_START_SEC[baseSceneKey] ?? 0;
     if (Math.abs(audio.currentTime - targetTime) > AUDIO_SEEK_EPSILON_SEC) {
       audio.currentTime = targetTime;
     }
     audio.play().catch(() => {});
-  }, [currentSceneKey, baseSceneKey]);
+  }, [currentSceneKey, baseSceneKey, muted]);
 
   // Persistent background orbs that shift with scene
   const orbPositions = [

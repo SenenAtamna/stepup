@@ -47,8 +47,12 @@ catalog:
   '@tailwindcss/vite': ^4.1.14
   '@tanstack/react-query': ^5.90.21
   '@types/node': ^25.3.3
-  '@types/react': ^19.2.0
-  '@types/react-dom': ^19.2.0
+  # Pinned to 19.1.x to match the react/react-dom runtime (19.1.0) that Expo 54
+  # and the web artifacts share. A single @types/react version across the
+  # monorepo avoids the "two unrelated types" duplicate-React conflict, and 19.2
+  # breaks the Expo/react-native JSX component types.
+  '@types/react': ~19.1.10
+  '@types/react-dom': ~19.1.7
   '@vitejs/plugin-react': ^5.0.4
   class-variance-authority: ^0.7.1
   clsx: ^2.1.1
