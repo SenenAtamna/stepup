@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
-import { HeartPulse, BrainCircuit, FileText, Check, Sparkles, Users } from "lucide-react";
+import { HeartPulse, BrainCircuit, FileText, Check, Sparkles, Users, School } from "lucide-react";
 
 const Index = () => {
   const navigate = useNavigate();
@@ -32,8 +32,16 @@ const Index = () => {
             <span className="text-primary">חכם, פשוט ומהיר</span>
           </h1>
           <p className="text-base md:text-xl text-slate-600 max-w-2xl mx-auto px-4">
-            StepUp עוזרת למטפלים לנהל מטופלים, לתעד מפגשים, להפיק דוחות ולהשתמש בעוזר מקצועי חכם — כרגע בתקופת ניסיון ללא חבילות בתשלום.
+            StepUp עוזרת לאנשי מקצוע פרא-רפואיים — במרפאות ובבתי ספר — לנהל מטופלים ותלמידים, לתעד מפגשים, להפיק דוחות ולהשתמש בעוזר מקצועי חכם.
           </p>
+          <div className="flex flex-wrap justify-center gap-3 text-sm text-slate-500 px-4">
+            <span className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-4 py-1.5">
+              <HeartPulse className="w-4 h-4 text-primary" /> מרפאות וקליניקות
+            </span>
+            <span className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-4 py-1.5">
+              <School className="w-4 h-4 text-primary" /> צוותי חינוך ובתי ספר
+            </span>
+          </div>
           <Button size="lg" className="text-base md:text-lg px-8 h-12 md:h-14 rounded-2xl shadow-lg shadow-primary/20" onClick={() => navigate('/auth')}>
             התחבר והתחל
           </Button>
