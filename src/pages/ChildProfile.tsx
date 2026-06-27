@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -41,16 +42,18 @@ import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import SmartGeneratorDialog from '@/components/SmartGeneratorDialog';
 import DashboardLayout from '@/components/DashboardLayout';
-import SessionProgressChart from '@/components/SessionProgressChart';
+const SessionProgressChart = React.lazy(() => import('@/components/SessionProgressChart'));
 import SmartChatSidebar from '@/components/SmartChatSidebar';
 import ClinicalInsights from '@/components/ClinicalInsights';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
 import ChildFiles from '@/components/ChildFiles';
 import AIAgentPanel from '@/components/AIAgentPanel';
+import ChildTemplates from '@/components/ChildTemplates';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Child, Session } from '@/lib/models';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useAIReports } from '@/hooks/use-ai-reports';
-import { Search, Copy, Check, Eye } from 'lucide-react';
+import { Search, Copy, Check, Eye, LayoutTemplate } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 
 const ChildProfile = () => {
@@ -70,7 +73,6 @@ const ChildProfile = () => {
   const [reportType, setReportType] = useState<'iep' | 'summary' | 'parent_snapshot'>('summary');
   const [forceIepDialogOpen, setForceIepDialogOpen] = useState(false);
   
-  const [lockChildDialogOpen, setLockChildDialogOpen] = useState(false);
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
@@ -89,7 +91,7 @@ const ChildProfile = () => {
       return;
     }
 
-    const { count } = await supabase.from('children').select('*', { count: 'exact', head: true });
+    const { count } = await supabase.from('children').select('*', { count: 'exact', head: true }).eq('therapist_id', user.id);
     setChildCount(count || 0);
 
     const { data: childData, error: childError } = await supabase.from('children').select('*').eq('id', id).single();
@@ -125,34 +127,10 @@ const ChildProfile = () => {
     setLoading(false);
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchData(); }, [id, navigate, therapist]);
 
-  const handleToggleChildLock = async () => {
-    if (!child) return;
-    const newLockState = !child.isLocked;
-    const { error } = await supabase.from('children').update({ is_locked: newLockState }).eq('id', child.id);
-    if (error) showError("שגיאה בעדכון נעילת התיק");
-    else {
-      const updated = child.toDb();
-      updated.is_locked = newLockState;
-      setChild(new Child(updated));
-      showSuccess(newLockState ? "התיק ננעל לעריכה" : "התיק נפתח לעריכה");
 
-      if (newLockState) {
-        showSuccess("התיק ננעל. הניתוח החכם מתבצע ברקע...");
-        try {
-          supabase.functions.invoke('generate-smart-content', {
-            body: {
-              type: "initial_iep",
-              childId: child.id,
-            },
-          }).catch((e) => console.log("Background smart call:", e));
-        } catch {
-        }
-      }
-    }
-    setLockChildDialogOpen(false);
-  };
 
   const handleToggleSessionLock = async () => {
     if (!selectedSessionId) return;
@@ -182,7 +160,7 @@ const ChildProfile = () => {
   };
 
   const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
-    if (!child || child.isLocked) return;
+    if (!child) return;
 
     let relationalSuccess = false;
     try {
@@ -212,10 +190,6 @@ const ChildProfile = () => {
   };
 
   const openSmartGenerator = (type: 'iep' | 'summary' | 'parent_snapshot') => {
-    if (!child?.isLocked) {
-      showError("יש לנעול את תיק המטופל לפני הפקת דוחות");
-      return;
-    }
     setReportType(type);
     setSmartDialogOpen(true);
   };
@@ -266,27 +240,23 @@ const ChildProfile = () => {
             חזרה לרשימת המטופלים
           </Button>
           <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-            <Button variant="outline" className={`gap-2 text-[10px] md:text-xs h-9 md:h-10 ${child.isLocked ? 'border-pink-200 text-pink-600 bg-pink-50/30' : 'opacity-50'}`} onClick={() => openSmartGenerator('parent_snapshot')}>
+            <Button variant="outline" className="gap-2 text-[10px] md:text-xs h-9 md:h-10 border-pink-200 text-pink-600 bg-pink-50/30" onClick={() => openSmartGenerator('parent_snapshot')}>
               <Heart className="w-3 h-3 md:w-4 md:h-4" />
               עדכון להורים
             </Button>
-            <Button variant="outline" className={`gap-2 text-[10px] md:text-xs h-9 md:h-10 ${child.isLocked ? 'border-primary text-primary' : 'opacity-50'}`} onClick={() => openSmartGenerator('summary')}>
+            <Button variant="outline" className="gap-2 text-[10px] md:text-xs h-9 md:h-10 border-primary text-primary" onClick={() => openSmartGenerator('summary')}>
               <FileDown className="w-3 h-3 md:w-4 md:h-4" />
               סיכום טיפול
             </Button>
             {existingIep ? (
               <div className="flex items-center gap-2">
                 <Button variant="secondary" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
-                  // Wait for reports tab implementation or just open generator modal with warning
                   setForceIepDialogOpen(true);
                 }}>
                   <Target className="w-3 h-3 md:w-4 md:h-4" />
                   חדש תל"א
                 </Button>
                 <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
-                  // In MVP, we can open the SmartGeneratorDialog but it won't show the existing one properly yet without modifying it, 
-                  // or we can scroll down to the AI Agent Panel where reports are.
-                  // For now we will rely on AIAgentPanel below to show it.
                   document.getElementById('ai-agent-panel')?.scrollIntoView({ behavior: 'smooth' });
                   showSuccess("ראה תל\"א קיים בחלונית הניתוח החכם למטה");
                 }}>
@@ -295,25 +265,19 @@ const ChildProfile = () => {
                 </Button>
               </div>
             ) : (
-              <Button variant={isProfileComplete && child.isLocked ? "default" : "secondary"} className="gap-2 text-[10px] md:text-xs h-9 md:h-10" disabled={!isProfileComplete || !child.isLocked} onClick={() => openSmartGenerator('iep')}>
-                {isProfileComplete && child.isLocked ? <BrainCircuit className="w-3 h-3 md:w-4 md:h-4" /> : <Lock className="w-3 h-3 md:w-4 md:h-4" />}
+              <Button variant={isProfileComplete ? "default" : "secondary"} className="gap-2 text-[10px] md:text-xs h-9 md:h-10" disabled={!isProfileComplete} onClick={() => openSmartGenerator('iep')}>
+                {isProfileComplete ? <BrainCircuit className="w-3 h-3 md:w-4 md:h-4" /> : <Sparkles className="w-3 h-3 md:w-4 md:h-4" />}
                 הפקת תל"א
               </Button>
             )}
           </div>
         </div>
 
-        {!child.isLocked && (
-          <Alert className="bg-blue-50 border-blue-200 text-blue-900 rounded-2xl">
-            <ShieldCheck className="h-5 w-5 text-blue-600" />
-            <AlertTitle className="font-bold">תיק פתוח לעריכה</AlertTitle>
-            <AlertDescription className="text-sm">כדי להפיק דוחות או תל"א, עליך לנעול את התיק לאחר סיום הזנת הנתונים.</AlertDescription>
-          </Alert>
-        )}
+
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2 border-none shadow-sm overflow-hidden">
-            <div className={`h-2 ${child.isLocked ? 'bg-primary' : isProfileComplete ? 'bg-green-500' : 'bg-amber-500'}`} />
+            <div className="h-2 bg-primary" />
             <CardContent className="p-4 md:p-6 lg:p-8">
               <div className="flex flex-col md:flex-row gap-4 md:gap-6 items-start">
                 <div className="w-16 h-16 md:w-20 md:h-20 bg-slate-100 rounded-3xl flex items-center justify-center text-xl md:text-2xl font-bold text-primary shrink-0">
@@ -324,17 +288,12 @@ const ChildProfile = () => {
                     <div>
                       <div className="flex items-center gap-2">
                         <h1 className="text-xl md:text-2xl font-bold text-slate-900">{child.name}</h1>
-                        {child.isLocked && <Lock className="w-4 h-4 text-primary" />}
                       </div>
                       <p className="text-slate-500 text-xs md:text-sm">{child.getAgeDisplay()} | {child.diagnosis || "ללא אבחנה פורמלית"}</p>
                     </div>
                     <div className="flex gap-2">
                       <CollaboratorsDialog childId={child.id} childName={child.name} />
-                      <Button variant="ghost" size="sm" onClick={() => { if (child.isLocked) handleToggleChildLock(); else setLockChildDialogOpen(true); }} className={`gap-2 rounded-xl text-[10px] md:text-xs h-8 md:h-9 ${child.isLocked ? 'text-primary hover:bg-primary/5' : 'text-slate-400 hover:text-primary'}`}>
-                        {child.isLocked ? <Lock className="w-3 h-3 md:w-4 md:h-4" /> : <Unlock className="w-3 h-3 md:w-4 md:h-4" />}
-                        {child.isLocked ? "נעול" : "נעל תיק"}
-                      </Button>
-                      {!child.isLocked && <EditChildDialog child={child} onSuccess={fetchData} therapistProfession={therapist?.profession} />}
+                      <EditChildDialog child={child} onSuccess={fetchData} therapistProfession={therapist?.profession} />
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 md:gap-2">
@@ -366,139 +325,161 @@ const ChildProfile = () => {
           </div>
         </div>
 
-        <section className="space-y-3 md:space-y-4">
-          <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-            <TrendingUp className="text-primary" />
-            מגמות התקדמות
-          </h2>
-          <Card className="border-none shadow-sm bg-white">
-            <CardContent className="p-4 md:p-6">
-              <SessionProgressChart sessions={sessions} />
-            </CardContent>
-          </Card>
-        </section>
+        <Tabs defaultValue="sessions" className="w-full space-y-6" dir="rtl">
+          <TabsList className="bg-slate-100 p-1 rounded-2xl w-full flex md:inline-flex overflow-x-auto whitespace-nowrap scrollbar-none h-12">
+            <TabsTrigger value="sessions" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
+              <ClipboardList className="w-4 h-4" />
+              מעקב ותיעוד מפגשים
+            </TabsTrigger>
+            <TabsTrigger value="files" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
+              <FileDown className="w-4 h-4" />
+              מסמכים
+            </TabsTrigger>
+            <TabsTrigger value="ai_agent" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
+              <Sparkles className="w-4 h-4" />
+              ניתוח חכם ודוחות
+            </TabsTrigger>
+            <TabsTrigger value="templates" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
+              <LayoutTemplate className="w-4 h-4" />
+              תבניות דוחות
+            </TabsTrigger>
+          </TabsList>
 
-        <ChildFiles childId={child.id} />
+          <TabsContent value="sessions" className="space-y-8 outline-none">
+            <section className="space-y-3 md:space-y-4">
+              <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                <TrendingUp className="text-primary" />
+                מגמות התקדמות
+              </h2>
+              <Card className="border-none shadow-sm bg-white">
+                <CardContent className="p-4 md:p-6">
+                  <React.Suspense fallback={<Skeleton className="h-[280px] md:h-[350px] w-full rounded-2xl animate-pulse" />}>
+                    <SessionProgressChart sessions={sessions} />
+                  </React.Suspense>
+                </CardContent>
+              </Card>
+            </section>
 
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <Target className="text-primary" />
-            מעקב מטרות תל"א
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {child.yearlyGoals.length > 0 ? (
-              child.yearlyGoals.map((goal) => (
-                <Card key={goal.id} className="border-none shadow-sm hover:shadow-md transition-all">
-                  <CardContent className="p-4 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <button onClick={() => updateGoalStatus(goal.id, goal.status === 'achieved' ? 'in_progress' : 'achieved')} disabled={child.isLocked} className={`shrink-0 transition-colors ${child.isLocked ? 'cursor-not-allowed opacity-50' : ''} ${goal.status === 'achieved' ? 'text-green-500' : 'text-slate-300 hover:text-primary'}`}>
-                        {goal.status === 'achieved' ? <CheckCircle2 className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
-                      </button>
-                      <p className={`text-sm font-medium ${goal.status === 'achieved' ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{goal.description}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            ) : (
-              <div className="col-span-full text-center py-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-400 text-sm">טרם הוגדרו מטרות שנתיות.</div>
-            )}
-          </div>
-        </section>
-
-        <section className="space-y-3 md:space-y-4">
-          <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-            <Sparkles className="text-primary" />
-            עוזר מקצועי חכם
-            {therapist?.profession && (
-              <span className="text-xs md:text-sm font-normal text-slate-400">
-                | {therapist.profession}
-              </span>
-            )}
-          </h2>
-          <AIAgentPanel
-            childId={child.id}
-            childName={child.name}
-            profession={therapist?.profession}
-            gender={child.gender}
-          />
-        </section>
-
-        <div className="space-y-4 md:space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
-            <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-              <ClipboardList className="text-primary" />
-              תיעוד מפגשים שבועי
-            </h2>
-            <div className="flex items-center gap-2">
-              <div className="relative w-full sm:w-64">
-                <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
-                <Input
-                  placeholder="חיפוש בתיעוד..."
-                  className="pr-9 h-10 bg-white border-slate-200 rounded-xl text-xs"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
+            <section className="space-y-4">
+              <h2 className="text-xl font-bold flex items-center gap-2">
+                <Target className="text-primary" />
+                מעקב מטרות תל"א
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {child.yearlyGoals.length > 0 ? (
+                  child.yearlyGoals.map((goal) => (
+                    <Card key={goal.id} className="border-none shadow-sm hover:shadow-md transition-all">
+                      <CardContent className="p-4 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          <button onClick={() => updateGoalStatus(goal.id, goal.status === 'achieved' ? 'in_progress' : 'achieved')} className={`shrink-0 transition-colors ${goal.status === 'achieved' ? 'text-green-500' : 'text-slate-300 hover:text-primary'}`}>
+                            {goal.status === 'achieved' ? <CheckCircle2 className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
+                          </button>
+                          <p className={`text-sm font-medium ${goal.status === 'achieved' ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{goal.description}</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))
+                ) : (
+                  <div className="col-span-full text-center py-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-400 text-sm">טרם הוגדרו מטרות שנתיות.</div>
+                )}
               </div>
-              <SessionDialog childId={child.id} childName={child.name} onSuccess={fetchData} />
-            </div>
-          </div>
-          {filteredSessions.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-              {filteredSessions.map((s) => (
-                <Card key={s.id} className="border-none shadow-sm group hover:shadow-md transition-all">
-                  <CardContent className="p-3 md:p-4">
-                    <div className="flex justify-between items-start mb-2">
-                      <div className="flex items-center gap-2">
-                        <p className="text-[10px] md:text-xs font-bold text-primary">{formatAppDate(s.date)}</p>
-                        {s.is_locked && <Lock className="w-3 h-3 text-primary" />}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"
-                          onClick={() => handleCopySession(s)}
-                          title="העתק תיעוד"
-                        >
-                          {copiedSessionId === s.id ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-                        </Button>
-                        <Button variant="ghost" size="icon" className={`h-6 w-6 transition-opacity ${s.is_locked ? 'text-primary' : 'text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100'}`} onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); handleToggleSessionLock(); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}>
-                          {s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                        </Button>
-                        {!s.is_locked && (
-                          <>
-                            <SessionDialog session={s} childId={child.id} childName={child.name} onSuccess={fetchData} />
-                            <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}>
-                              <Trash2 className="w-3 h-3" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm">
-              {searchTerm ? "לא נמצאו מפגשים התואמים לחיפוש." : "טרם תועדו מפגשים."}
-            </div>
-          )}
-        </div>
+            </section>
 
-        <AlertDialog open={lockChildDialogOpen} onOpenChange={setLockChildDialogOpen}>
-          <AlertDialogContent dir="rtl">
-            <AlertDialogHeader>
-              <AlertDialogTitle className="text-right">נעילת תיק מטופל</AlertDialogTitle>
-              <AlertDialogDescription className="text-right">האם אתה בטוח שברצונך לנעול את תיק המטופל? לאחר הנעילה לא ניתן יהיה לערוך את הפרופיל.</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter className="flex-row-reverse gap-2">
-              <AlertDialogAction onClick={handleToggleChildLock} className="bg-primary">נעל תיק</AlertDialogAction>
-              <AlertDialogCancel>ביטול</AlertDialogCancel>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+            <div className="space-y-4 md:space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
+                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                  <ClipboardList className="text-primary" />
+                  תיעוד מפגשים שבועי
+                </h2>
+                <div className="flex items-center gap-2">
+                  <div className="relative w-full sm:w-64">
+                    <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
+                    <Input
+                      placeholder="חיפוש בתיעוד..."
+                      className="pr-9 h-10 bg-white border-slate-200 rounded-xl text-xs"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+                  </div>
+                  <SessionDialog childId={child.id} childName={child.name} onSuccess={fetchData} />
+                </div>
+              </div>
+              {filteredSessions.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                  {filteredSessions.map((s) => (
+                    <Card key={s.id} className="border-none shadow-sm group hover:shadow-md transition-all">
+                      <CardContent className="p-3 md:p-4">
+                        <div className="flex justify-between items-start mb-2">
+                          <div className="flex items-center gap-2">
+                            <p className="text-[10px] md:text-xs font-bold text-primary">{formatAppDate(s.date)}</p>
+                            {s.is_locked && <Lock className="w-3 h-3 text-primary" />}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"
+                              onClick={() => handleCopySession(s)}
+                              title="העתק תיעוד"
+                            >
+                              {copiedSessionId === s.id ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                            </Button>
+                            <Button variant="ghost" size="icon" className={`h-6 w-6 transition-opacity ${s.is_locked ? 'text-primary' : 'text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100'}`} onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); handleToggleSessionLock(); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}>
+                              {s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                            </Button>
+                            {!s.is_locked && (
+                              <>
+                                <SessionDialog session={s} childId={child.id} childName={child.name} onSuccess={fetchData} />
+                                <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}>
+                                  <Trash2 className="w-3 h-3" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm">
+                  {searchTerm ? "לא נמצאו מפגשים התואמים לחיפוש." : "טרם תועדו מפגשים."}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="files" className="outline-none">
+            <ChildFiles childId={child.id} />
+          </TabsContent>
+
+          <TabsContent value="templates" className="outline-none">
+            <ChildTemplates childId={child.id} childName={child.name} />
+          </TabsContent>
+
+          <TabsContent value="ai_agent" className="space-y-6 outline-none">
+            <section className="space-y-3 md:space-y-4">
+              <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                <Sparkles className="text-primary" />
+                עוזר מקצועי חכם
+                {therapist?.profession && (
+                  <span className="text-xs md:text-sm font-normal text-slate-400">
+                    | {therapist.profession}
+                  </span>
+                )}
+              </h2>
+              <AIAgentPanel
+                childId={child.id}
+                childName={child.name}
+                profession={therapist?.profession}
+                gender={child.gender}
+              />
+            </section>
+          </TabsContent>
+        </Tabs>
+
+
 
         <AlertDialog open={lockSessionDialogOpen} onOpenChange={setLockSessionDialogOpen}>
           <AlertDialogContent dir="rtl">
@@ -546,11 +527,12 @@ const ChildProfile = () => {
           </AlertDialogContent>
         </AlertDialog>
 
-        <SmartChatSidebar child={child} sessions={sessions} />
+        <SmartChatSidebar child={child} sessions={sessions} profession={therapist?.profession} />
         <SmartGeneratorDialog 
           open={smartDialogOpen} 
           onOpenChange={setSmartDialogOpen} 
           childName={child.name} 
+          childId={child.id}
           type={reportType} 
           initialData={{ child: child, sessions: sessions }}
           profession={therapist?.profession}

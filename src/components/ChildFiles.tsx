@@ -16,6 +16,16 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
+import { authenticateAndSelectFile, downloadGoogleDriveFile } from '@/utils/google-drive';
+import { extractTextFromDocumentFile } from '@/utils/doc-extractor';
+
+const GoogleDriveIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" {...props}>
+    <path fill="#0066da" d="M15.427 12.986l-6.275 10.835h12.55L24 12.986z"/>
+    <path fill="#00ac47" d="M0 12.986l3.137 5.428 6.015-10.414H3.137z"/>
+    <path fill="#ffba00" d="M9.152 7.572L3.137 18.414h12.29l6.015-10.842z"/>
+  </svg>
+);
 
 interface ChildFilesProps {
   childId: string;
@@ -34,8 +44,8 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
   const [files, setFiles] = useState<ChildFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'date-desc' | 'date-asc' | 'name-asc' | 'name-desc' | 'type'>('date-desc');
+  const isGoogleDriveConfigured = !!(import.meta.env.VITE_GOOGLE_CLIENT_ID && import.meta.env.VITE_GOOGLE_API_KEY);
 
   const fetchFiles = async () => {
     setLoading(true);
@@ -101,6 +111,13 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
         .from('child-documents')
         .getPublicUrl(filePath);
 
+      let extractedText: string | null = null;
+      try {
+        extractedText = await extractTextFromDocumentFile(file);
+      } catch (extractErr) {
+        console.error('[ChildFiles] Text extraction failed:', extractErr);
+      }
+
       // 3. Save metadata to Database
       const { error: dbError } = await supabase
         .from('child_files')
@@ -109,7 +126,8 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
           file_name: file.name,
           file_url: publicUrl,
           file_type: file.type,
-          storage_path: filePath
+          storage_path: filePath,
+          extracted_text: extractedText,
         });
 
       if (dbError) throw dbError;
@@ -122,6 +140,70 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
       setUploading(false);
       // Reset input
       event.target.value = '';
+    }
+  };
+
+  const handleGoogleDriveImport = async () => {
+    try {
+      await authenticateAndSelectFile(async (selection, accessToken) => {
+        setUploading(true);
+        try {
+          const { blob, textContent } = await downloadGoogleDriveFile(
+            selection.id,
+            selection.mimeType,
+            accessToken
+          );
+
+          const originalName = selection.name;
+          const isGoogleDoc = selection.mimeType === 'application/vnd.google-apps.document';
+          const fileExt = isGoogleDoc ? 'pdf' : (originalName.split('.').pop() || 'pdf');
+          const cleanName = isGoogleDoc 
+            ? (originalName.endsWith('.pdf') ? originalName : `${originalName}.pdf`)
+            : originalName;
+          
+          const dbFileName = `${Math.random().toString(36).substring(2)}.${fileExt}`;
+          const filePath = `${childId}/${dbFileName}`;
+
+          const { error: uploadError } = await supabase.storage
+            .from('child-documents')
+            .upload(filePath, blob, {
+              contentType: 'application/pdf',
+            });
+
+          if (uploadError) throw uploadError;
+
+          const { data: { publicUrl } } = supabase.storage
+            .from('child-documents')
+            .getPublicUrl(filePath);
+
+          const { error: dbError } = await supabase
+            .from('child_files')
+            .insert({
+              child_id: childId,
+              file_name: cleanName,
+              file_url: publicUrl,
+              file_type: 'application/pdf',
+              storage_path: filePath,
+              extracted_text: textContent || null
+            });
+
+          if (dbError) throw dbError;
+
+          showSuccess("הקובץ יובא מגוגל דרייב בהצלחה!");
+          fetchFiles();
+        } catch (error: any) {
+          console.error("[GoogleDrive] Import error:", error);
+          showError(`שגיאה בייבוא הקובץ מגוגל דרייב: ${error.message}`);
+        } finally {
+          setUploading(false);
+        }
+      }, () => {
+        setUploading(false);
+      });
+    } catch (error: any) {
+      console.error("[GoogleDrive] Authentication error:", error);
+      showError(`שגיאה בחיבור לגוגל דרייב: ${error.message}`);
+      setUploading(false);
     }
   };
 
@@ -211,26 +293,40 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
             </SelectContent>
           </Select>
 
-          <div className="relative">
-            <Input
-              type="file"
-              className="hidden"
-              id="file-upload"
-              onChange={handleFileUpload}
-              disabled={uploading}
-              accept=".pdf,.doc,.docx,.txt"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Input
+                type="file"
+                className="hidden"
+                id="file-upload"
+                onChange={handleFileUpload}
+                disabled={uploading}
+                accept=".pdf,.doc,.docx,.txt"
+              />
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="gap-2 rounded-xl cursor-pointer text-xs md:text-sm h-9"
+                disabled={uploading}
+              >
+                <label htmlFor="file-upload">
+                  {uploading ? <Loader2 className="w-3 h-3 md:w-4 md:h-4 animate-spin" /> : <Upload className="w-3 h-3 md:w-4 md:h-4" />}
+                  העלאת קובץ
+                </label>
+              </Button>
+            </div>
+
             <Button
-              asChild
               variant="outline"
               size="sm"
-              className="gap-2 rounded-xl cursor-pointer text-xs md:text-sm h-9"
-              disabled={uploading}
+              className={`gap-2 rounded-xl text-xs md:text-sm h-9 border-slate-200 hover:bg-slate-50 ${!isGoogleDriveConfigured ? 'opacity-50 cursor-not-allowed' : ''}`}
+              disabled={uploading || !isGoogleDriveConfigured}
+              onClick={handleGoogleDriveImport}
+              title={!isGoogleDriveConfigured ? "חיבור ל-Google Drive לא מוגדר במערכת" : "ייבוא מ-Drive"}
             >
-              <label htmlFor="file-upload">
-                {uploading ? <Loader2 className="w-3 h-3 md:w-4 md:h-4 animate-spin" /> : <Upload className="w-3 h-3 md:w-4 md:h-4" />}
-                העלאת קובץ
-              </label>
+              {uploading ? <Loader2 className="w-3 h-3 md:w-4 md:h-4 animate-spin" /> : <GoogleDriveIcon className="w-3.5 h-3.5 md:w-4 md:h-4" />}
+              ייבוא מ-Drive
             </Button>
           </div>
         </div>

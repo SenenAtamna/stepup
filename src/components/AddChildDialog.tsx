@@ -74,24 +74,13 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         // Trigger initial AI analysis in background
         if (insertedChild?.id) {
           try {
-            const { data: sessionData } = await supabase.auth.getSession();
-            if (sessionData.session) {
-              showSuccess("המטופל נוסף. הניתוח החכם מתבצע ברקע...");
-              fetch(
-                "https://mdyoupycutjoxxcvyvnd.supabase.co/functions/v1/generate-smart-content",
-                {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${sessionData.session.access_token}`,
-                  },
-                  body: JSON.stringify({
-                    type: "initial_iep",
-                    childId: insertedChild.id,
-                  }),
-                }
-              ).catch((e) => console.log("Background AI call:", e));
-            }
+            showSuccess("המטופל נוסף. הניתוח החכם מתבצע ברקע...");
+            supabase.functions.invoke('generate-smart-content', {
+              body: {
+                type: "initial_iep",
+                childId: insertedChild.id,
+              }
+            }).catch((e) => console.log("Background AI call:", e));
           } catch {
             // Silently fail - AI is best-effort
           }

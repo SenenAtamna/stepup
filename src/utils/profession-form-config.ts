@@ -1059,6 +1059,51 @@ const ABA_CONFIG: ProfessionFormConfig = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// EMOTIONAL THERAPY (רגשי)
+// ─────────────────────────────────────────────────────────────────────────────
+const EMOTIONAL_CONFIG: ProfessionFormConfig = {
+  professionLabel: "טיפול רגשי",
+  domains: [
+    {
+      key: "sensory",
+      label: "רקע אישי, משפחתי ומערכתי",
+      labelEn: "Personal, Family & Systemic Background",
+      options: ["אבחון רלוונטי קיים", "רקע רפואי מורכב", "רקע משפחתי משפיע", "ליווי פסיכיאטרי/תרופתי", "היסטוריית טיפולים קודמת", "טיפול פרטני", "טיפול דיאדי", "טיפול קבוצתי"],
+    },
+    {
+      key: "motorGross",
+      label: "הקשר הטיפולי והתנהגות בחדר",
+      labelEn: "Therapeutic Relationship & Behavior",
+      options: ["אמון וקשר בטוח", "תנודתיות בקשר", "קושי בביסוס אמון", "פתיחות ושיתוף בתכנים אישיים", "היענות לחוקי חדר הטיפולים", "עקביות בהגעה לטיפול", "התנגדות לטיפול"],
+    },
+    {
+      key: "motorFine",
+      label: "ביטוי יצירתי, משחק ושימוש בחומרים",
+      labelEn: "Creative Expression, Play & Materials",
+      options: ["חקירה והנאה מחומרים", "נטייה להצפה חושית/חומרית", "שימוש בדמיון מפותח", "משחק תפקידים לעיבוד רגשות", "משחק הבנייה מותאם", "הימנעות משימוש בחומרים מלכלכים", "אגירת חומרים בחדר"],
+    },
+    {
+      key: "social",
+      label: "תפקוד חברתי (בין-אישי)",
+      labelEn: "Social Functioning",
+      options: ["קשרים טובים עם קבוצת השווים", "יוזמה חברתית מותאמת", "הבנת סיטואציות חברתיות מורכבות", "תפיסת חברות בוגרת", "קושי בהשתלבות חברתית", "זקוק לתיווך חברתי", "נטייה לעימותים"],
+    },
+    {
+      key: "cognitive",
+      label: "תפקוד קוגניטיבי, תקשורתי ושפתי",
+      labelEn: "Cognitive, Communicative & Language",
+      options: ["שליטה ועצמאות בלמידה", "אינטליגנציה גבוהה", "כושר ביטוי וביטוי רגשות מילולי", "יכולת תיאור בוגרת", "קושי בהבעה מילולית של קושי", "שפה תבניתית/הגנתית", "מוטיבציה ללמידה"],
+    },
+    {
+      key: "adl",
+      label: "תפקוד רגשי והתפתחות הזהות",
+      labelEn: "Emotional & Identity Development",
+      options: ["מודעות עצמית גבוהה", "ויסות רגשי תקין", "טריגרים להצפה/חרדה", "התמודדות עם מעברים ושינויים", "ייצוג עצמי חיובי", "מודעות לקשיים/אבחנות", "דימוי עצמי נמוך", "חרדת ביצוע / הימנעות"],
+    },
+  ],
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 // GENERIC FALLBACK (for other professions)
 // ─────────────────────────────────────────────────────────────────────────────
 const GENERIC_CONFIG: ProfessionFormConfig = {
@@ -1123,6 +1168,9 @@ export function getProfessionFormConfig(profession?: string | null): ProfessionF
   }
   if (profession.includes("מנתח") || profession.includes("התנהגות") || profession.includes("ABA")) {
     return ABA_CONFIG;
+  }
+  if (profession.includes("רגש") || profession.includes("תרפי") || profession.includes("טיפול רגשי")) {
+    return EMOTIONAL_CONFIG;
   }
   return GENERIC_CONFIG;
 }

@@ -26,4 +26,6 @@ dist-ssr
 .env
 .env.local
 *.env
+scratch/
+dev-dist/
 

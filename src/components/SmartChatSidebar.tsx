@@ -15,9 +15,10 @@ interface Message {
 interface SmartChatSidebarProps {
   child: any;
   sessions: any[];
+  profession?: string;
 }
 
-const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
+const SmartChatSidebar = ({ child, sessions, profession }: SmartChatSidebarProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([
@@ -61,6 +62,7 @@ const SmartChatSidebar = ({ child, sessions }: SmartChatSidebarProps) => {
           question: userMessage,
           clinicalData: safeData,
           childId: child?.id,
+          profession,
         }
       });
 

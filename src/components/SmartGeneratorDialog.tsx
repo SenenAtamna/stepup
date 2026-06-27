@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
 import { 
   Sparkles, 
   Wand2, 
@@ -25,6 +27,7 @@ interface SmartGeneratorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   childName: string;
+  childId?: string;
   type: 'iep' | 'summary' | 'report' | 'parent_snapshot';
   initialData: {
     child: any;
@@ -37,7 +40,7 @@ const typeLabels = {
   iep: 'תוכנית לימודים אישית (תל"א)',
   summary: 'סיכום טיפול תקופתי',
   report: 'דוח התקדמות מקצועי',
-  parent_snapshot: 'שווח (עדכון להורים)'
+  parent_snapshot: 'דוח (עדכון להורים)'
 };
 
 const typeToEdge: Record<string, string> = {
@@ -47,12 +50,222 @@ const typeToEdge: Record<string, string> = {
   parent_snapshot: 'progress_check',
 };
 
-const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData, profession }: SmartGeneratorDialogProps) => {
+const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, initialData, profession }: SmartGeneratorDialogProps) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [draft, setDraft] = useState('');
   const [userInstructions, setUserInstructions] = useState('');
   const [step, setStep] = useState<'setup' | 'review'>('setup');
   const [lastGenerated, setLastGenerated] = useState<number>(0);
+
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('default');
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(false);
+  const isGoogleDriveConfigured = !!(import.meta.env.VITE_GOOGLE_CLIENT_ID && import.meta.env.VITE_GOOGLE_API_KEY);
+  const [showNewTemplateForm, setShowNewTemplateForm] = useState(false);
+  const [newTemplateName, setNewTemplateName] = useState('');
+  const [newTemplateContent, setNewTemplateContent] = useState('');
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
+  const [isImportingGDrive, setIsImportingGDrive] = useState(false);
+  const [saveForChildOnly, setSaveForChildOnly] = useState(true);
+
+  useEffect(() => {
+    if (open) {
+      fetchTemplates();
+      setDraft('');
+      setStep('setup');
+      setSelectedTemplateId('default');
+      setShowNewTemplateForm(false);
+      setNewTemplateName('');
+      setNewTemplateContent('');
+      setSaveForChildOnly(true);
+    }
+  }, [open, type]);
+
+  const fetchTemplates = async () => {
+    setIsLoadingTemplates(true);
+    try {
+      const resolvedChildId = childId || initialData?.child?.id;
+      const templateType = type === 'iep' ? 'iep' : 'summary';
+
+      // Load child-specific templates
+      let childSpecific: any[] = [];
+      if (resolvedChildId) {
+        const { data: childData, error: childError } = await supabase
+          .from('therapist_templates')
+          .select('*')
+          .eq('type', templateType)
+          .eq('child_id', resolvedChildId)
+          .order('created_at', { ascending: false });
+        if (childError) throw childError;
+        childSpecific = (childData || []).map(t => ({ ...t, _scope: 'child' }));
+      }
+
+      // Load therapist-wide templates (child_id IS NULL)
+      const { data: globalData, error: globalError } = await supabase
+        .from('therapist_templates')
+        .select('*')
+        .eq('type', templateType)
+        .is('child_id', null)
+        .order('created_at', { ascending: false });
+      if (globalError) throw globalError;
+      const global = (globalData || []).map(t => ({ ...t, _scope: 'global' }));
+
+      // Merge: child-specific first, then global
+      setTemplates([...childSpecific, ...global]);
+    } catch (e: any) {
+      console.error("Failed to fetch templates:", e);
+      showError(e.message || "שגיאה בטעינת התבניות");
+    } finally {
+      setIsLoadingTemplates(false);
+    }
+  };
+
+  const handleSaveTemplate = async () => {
+    if (!newTemplateName.trim()) {
+      showError("אנא הזן שם לתבנית");
+      return;
+    }
+    if (!newTemplateContent.trim()) {
+      showError("אנא הזן את תוכן התבנית");
+      return;
+    }
+
+    setIsSavingTemplate(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("לא נמצא משתמש מחובר");
+
+      const resolvedChildId = childId || initialData?.child?.id;
+
+      const { data, error } = await supabase
+        .from('therapist_templates')
+        .insert([{
+          therapist_id: user.id,
+          child_id: (saveForChildOnly && resolvedChildId) ? resolvedChildId : null,
+          name: newTemplateName.trim(),
+          type: type === 'iep' ? 'iep' : 'summary',
+          content: newTemplateContent.trim()
+        }])
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      showSuccess("התבנית נשמרה בהצלחה");
+      setTemplates([data, ...templates]);
+      setSelectedTemplateId(data.id);
+      setShowNewTemplateForm(false);
+      setNewTemplateName('');
+      setNewTemplateContent('');
+    } catch (err: any) {
+      console.error("Failed to save template:", err);
+      showError(err.message || "שגיאה בשמירת התבנית");
+    } finally {
+      setIsSavingTemplate(false);
+    }
+  };
+
+  const handleGoogleDriveImport = async () => {
+    setIsImportingGDrive(true);
+    try {
+      const { authenticateAndSelectFile, downloadGoogleDriveFile } = await import('@/utils/google-drive');
+      await authenticateAndSelectFile(async (selection, accessToken) => {
+        try {
+          showSuccess(`מייבא את: ${selection.name}`);
+          const { textContent } = await downloadGoogleDriveFile(selection.id, selection.mimeType, accessToken);
+          if (textContent) {
+            setNewTemplateContent(textContent);
+            if (!newTemplateName) {
+              setNewTemplateName(selection.name.replace(/\.[^/.]+$/, ""));
+            }
+            showSuccess("התוכן יובא בהצלחה מגוגל דרייב");
+          } else {
+            showError("לא נמצא טקסט לייבוא בקובץ זה");
+          }
+        } catch (err: any) {
+          console.error("Failed to download file from Google Drive:", err);
+          showError(err.message || "שגיאה בהורדת הקובץ מגוגל דרייב");
+        } finally {
+          setIsImportingGDrive(false);
+        }
+      }, () => {
+        setIsImportingGDrive(false);
+      });
+    } catch (err: any) {
+      console.error("Google Drive auth error:", err);
+      showError(err.message || "שגיאה בחיבור לגוגל דרייב");
+      setIsImportingGDrive(false);
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!newTemplateName) {
+      setNewTemplateName(file.name.replace(/\.[^/.]+$/, ""));
+    }
+
+    if (file.name.endsWith('.txt')) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const text = event.target?.result as string;
+        setNewTemplateContent(text || '');
+        showSuccess("קובץ הטקסט נטען בהצלחה");
+      };
+      reader.readAsText(file);
+    } else if (file.name.endsWith('.pdf')) {
+      showSuccess("מפענח את קובץ ה-PDF...");
+      try {
+        const { extractTextFromPdfBlob } = await import('@/utils/google-drive');
+        const text = await extractTextFromPdfBlob(file);
+        if (text) {
+          setNewTemplateContent(text);
+          showSuccess("קובץ ה-PDF פוענח בהצלחה");
+        } else {
+          showError("לא ניתן היה לחלץ טקסט מקובץ ה-PDF");
+        }
+      } catch (err: any) {
+        console.error("PDF parsing error:", err);
+        showError("שגיאה בפענוח ה-PDF. וודא שהקובץ אינו סרוק כתמונה בלבד.");
+      }
+    } else if (file.name.endsWith('.docx') || file.name.endsWith('.doc')) {
+      showSuccess("מפענח את קובץ ה-Word...");
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        const arrayBuffer = event.target?.result as ArrayBuffer;
+        try {
+          if (file.name.endsWith('.docx')) {
+            const mammoth = await import('mammoth');
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            const text = result.value;
+            if (text) {
+              setNewTemplateContent(text);
+              showSuccess("קובץ ה-Word פוענח בהצלחה");
+            } else {
+              showError("לא נמצא טקסט לפענוח בקובץ ה-Word");
+            }
+          } else {
+            // It's a .doc file, use our custom binary parser
+            const { extractTextFromDocBinary } = await import('@/utils/doc-extractor');
+            const text = extractTextFromDocBinary(arrayBuffer);
+            if (text.trim().length > 10) {
+              setNewTemplateContent(text);
+              showSuccess("קובץ ה-Word (.doc) פוענח בהצלחה");
+            } else {
+              showError("לא נמצא טקסט קריא בקובץ ה-Word (.doc)");
+            }
+          }
+        } catch (err: any) {
+          console.error("Word parsing error:", err);
+          showError(`שגיאה בפענוח קובץ ה-Word: ${err?.message || err}`);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      showError("פורמט קובץ לא נתמך. אנא העלה קובץ PDF, TXT או Word בלבד.");
+    }
+  };
 
   const handleGenerate = async () => {
     const now = Date.now();
@@ -75,6 +288,14 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData
         activeGoalBank = await fetchGoalBankFromDB(supabase, profession);
       }
 
+      let customTemplateContent: string | undefined = undefined;
+      if (selectedTemplateId !== 'default') {
+        const selected = templates.find(t => t.id === selectedTemplateId);
+        if (selected) {
+          customTemplateContent = selected.content;
+        }
+      }
+
       const { data, error } = await supabase.functions.invoke('generate-smart-content', {
         body: { 
           type: typeToEdge[type] || type, 
@@ -83,6 +304,7 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, type, initialData
           therapistNotes: userInstructions || undefined,
           goalBank: activeGoalBank,
           force: true, // Frontend generates on button click, so we force past the edge function soft block
+          customTemplateContent,
         }
       });
 
@@ -117,6 +339,13 @@ ${result.goals.map((g: any, i: number) => `${i + 1}. ${g.description || g}
 ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}
         `.trim();
       } else if ((type === 'summary' || type === 'report' || type === 'parent_snapshot') && result.goal_analysis) {
+        let sectionsText = '';
+        if (result.sections && typeof result.sections === 'object') {
+          sectionsText = '\n\n' + Object.entries(result.sections)
+            .map(([sectionName, paragraph]) => `${sectionName}:\n${paragraph}`)
+            .join('\n\n');
+        }
+
         formattedText = `
 ${result.title || typeLabels[type]} - ${childName}
 --------------------------------
@@ -133,7 +362,7 @@ ${result.goal_analysis.map((ga: any) => `• ${ga.goal_description || ''}
 ${(result.trends || []).map((t: string) => `• ${t}`).join('\n')}
 
 המלצות להמשך:
-${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}
+${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sectionsText}
         `.trim();
       } else {
         formattedText = result.summary || result.answer || JSON.stringify(result, null, 2);
@@ -196,6 +425,140 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}
                     השם "{childName}" מוחלף בטוקן אנונימי לפני העיבוד. המידע מעובד בשרת מאובטח ואינו משמש לאימון מודלים ציבוריים.
                   </p>
                 </div>
+              </div>
+
+              <div className="space-y-2 md:space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label className="font-bold text-slate-700 flex items-center gap-2 text-sm md:text-base">
+                    בחר תבנית/פורמט דוח
+                  </Label>
+                  {isLoadingTemplates && (
+                    <span className="text-xs text-slate-400 flex items-center gap-1">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> טוען תבניות...
+                    </span>
+                  )}
+                </div>
+                <select 
+                  value={selectedTemplateId} 
+                  disabled={isLoadingTemplates}
+                  onChange={(e) => {
+                    setSelectedTemplateId(e.target.value);
+                    if (e.target.value === 'new') {
+                      setShowNewTemplateForm(true);
+                    } else {
+                      setShowNewTemplateForm(false);
+                    }
+                  }}
+                  className="flex h-10 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <option value="default">תבנית המערכת (ברירת מחדל)</option>
+                  {templates.map(t => (
+                    <option key={t.id} value={t.id}>
+                      {t._scope === 'child' ? `★ ${t.name}` : t.name}
+                    </option>
+                  ))}
+                  <option value="new" className="text-primary font-bold">+ תבנית מותאמת אישית חדשה...</option>
+                </select>
+
+                {showNewTemplateForm && (
+                  <Card className="p-4 border border-dashed border-primary/20 bg-slate-50/50 rounded-2xl space-y-4 shadow-none">
+                    <h5 className="font-bold text-slate-700 text-xs md:text-sm">יצירת תבנית מותאמת אישית חדשה:</h5>
+                    
+                    <div className="space-y-1">
+                      <Label className="text-xs text-slate-500">שם התבנית (למשל: דוח קופת חולים מכבי)</Label>
+                      <Input 
+                        value={newTemplateName} 
+                        onChange={(e) => setNewTemplateName(e.target.value)} 
+                        placeholder="הזן שם תבנית..." 
+                        className="bg-white border-slate-200 rounded-xl"
+                      />
+                    </div>
+
+                    {(childId || initialData?.child?.id) && (
+                      <div className="flex items-center gap-2 bg-white/50 p-2 rounded-xl border border-slate-100">
+                        <input 
+                          type="checkbox" 
+                          id="save-for-child-only" 
+                          checked={saveForChildOnly} 
+                          onChange={(e) => setSaveForChildOnly(e.target.checked)}
+                          className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                        />
+                        <Label htmlFor="save-for-child-only" className="text-xs text-slate-600 cursor-pointer select-none">
+                          שמור תבנית זו עבור {childName} בלבד
+                        </Label>
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <Label className="text-xs text-slate-500">תוכן התבנית (הזן טקסט עם כותרות, או העלה קובץ, או ייבא מגוגל דרייב):</Label>
+                      <Textarea 
+                        value={newTemplateContent} 
+                        onChange={(e) => setNewTemplateContent(e.target.value)} 
+                        placeholder="הדבק כאן את מבנה הטופס הריק או הדוגמה..."
+                        className="bg-white border-slate-200 min-h-[120px] rounded-xl text-xs"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                      <div className="flex gap-2">
+                        <Button 
+                          type="button" 
+                          variant="outline" 
+                          size="sm" 
+                          onClick={handleGoogleDriveImport}
+                          className={`gap-1.5 h-8 text-[11px] rounded-lg border-green-200 text-green-700 hover:bg-green-50 ${!isGoogleDriveConfigured ? 'opacity-50 cursor-not-allowed' : ''}`}
+                          disabled={isImportingGDrive || !isGoogleDriveConfigured}
+                          title={!isGoogleDriveConfigured ? "חיבור ל-Google Drive לא מוגדר במערכת" : "ייבוא מ-Google Drive"}
+                        >
+                          ייבוא מ-Google Drive
+                        </Button>
+
+                        <div className="relative">
+                          <input 
+                            type="file" 
+                            id="template-file-upload" 
+                            accept=".txt,.pdf,.doc,.docx" 
+                            onChange={handleFileUpload} 
+                            className="hidden" 
+                          />
+                          <Button 
+                            type="button" 
+                            variant="outline" 
+                            size="sm" 
+                            onClick={() => document.getElementById('template-file-upload')?.click()}
+                            className="gap-1.5 h-8 text-[11px] rounded-lg border-blue-200 text-blue-700 hover:bg-blue-50"
+                          >
+                            העלה קובץ (PDF/TXT)
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <Button 
+                          type="button" 
+                          variant="ghost" 
+                          size="sm" 
+                          onClick={() => {
+                            setShowNewTemplateForm(false);
+                            setSelectedTemplateId('default');
+                          }}
+                          className="h-8 text-[11px] rounded-lg"
+                        >
+                          ביטול
+                        </Button>
+                        <Button 
+                          type="button" 
+                          size="sm" 
+                          onClick={handleSaveTemplate}
+                          className="h-8 text-[11px] rounded-lg"
+                          disabled={isSavingTemplate}
+                        >
+                          {isSavingTemplate ? "שומר..." : "שמור תבנית"}
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                )}
               </div>
 
               <div className="space-y-2 md:space-y-3">

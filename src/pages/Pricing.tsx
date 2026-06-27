@@ -23,7 +23,8 @@ const PricingPage = () => {
       }
       const { count } = await supabase
         .from('children')
-        .select('*', { count: 'exact', head: true });
+        .select('*', { count: 'exact', head: true })
+        .eq('therapist_id', user.id);
       setChildCount(count || 0);
     };
     fetchData();

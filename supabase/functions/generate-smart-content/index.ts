@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
+import { COMMON_IEP_GUIDELINES, PROFESSION_TEMPLATES } from "./guidelines.ts"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -60,6 +61,7 @@ const TaskConfig: Record<string, { model: string; temperature: number; maxTokens
   intervention_alert: { model: 'gpt-4o-mini', temperature: 0.3,  maxTokens: 4000 },
   briefing:           { model: 'gpt-4o-mini', temperature: 0.35, maxTokens: 2000 },
   chat:               { model: 'gpt-4o-mini', temperature: 0.45, maxTokens: 3000 },
+  intake_chat:        { model: 'gpt-4o-mini', temperature: 0.4,  maxTokens: 3000 },
   health_check:       { model: 'gpt-4o-mini', temperature: 0.0,  maxTokens: 100  },
 };
 
@@ -79,7 +81,98 @@ function normalizeProfession(profession?: string): string {
   if (profession.includes('ריפוי') || profession.includes('עיסוק')) return 'ריפוי בעיסוק';
   if (profession.includes('חינוך') || profession.includes('מחנך') || profession.includes('מחנכת') || profession.includes('מורה')) return 'חינוך (חינוך מיוחד)';
   if (profession.includes('מנתח') || profession.includes('התנהגות') || profession.includes('ABA')) return 'מנתח/ת התנהגות';
+  if (profession.includes('רגש') || profession.includes('תרפי') || profession.includes('טיפול רגשי')) return 'טיפול רגשי';
   return profession;
+}
+
+function getCustomSectionsForProfession(profession: string): string[] | null {
+  const norm = normalizeProfession(profession);
+  if (norm.includes("חינוך") || norm.includes("מחנך") || norm.includes("מחנכת")) {
+    return [
+      "רקע כללי והיסטוריה חינוכית",
+      "תפקוד קוגניטיבי-לימודי",
+      "תפקוד התנהגותי-רגשי",
+      "תפקוד חברתי (בין-אישי)",
+      "תפקוד תקשורתי ושפתי",
+      "תפקוד חושי ומוטורי",
+      "המלצות ויעדים להמשך (מבט לעתיד)"
+    ];
+  }
+  if (norm.includes("רגשי") || norm.includes("טיפול רגשי") || norm.includes("תרפי")) {
+    return [
+      "רקע אישי, משפחתי ומערכתי (מורחב)",
+      "הקשר הטיפולי והתנהגות בחדר הטיפולים",
+      "ביטוי יצירתי, משחק ושימוש בחומרים",
+      "תפקוד קוגניטיבי, תקשורתי ושפתי",
+      "תפקוד חברתי (בין-אישי)",
+      "תפקוד רגשי והתפתחות הזהות העצמית (מורחב)",
+      "המלצות ויעדים להמשך (מבט לעתיד)"
+    ];
+  }
+  if (norm.includes("קלינאי") || norm.includes("תקשורת")) {
+    return [
+      "רקע אישי, משפחתי ומערכתי",
+      "תפקוד תקשורתי, שפתי ופרגמטי (מורחב)",
+      "תפקוד חברתי והתמודדות בסיטואציות משחק (מורחב)",
+      "תפקוד רגשי והתפתחות הזהות העצמית",
+      "המלצות ויעדים להמשך"
+    ];
+  }
+  if (norm.includes("מנתח") || norm.includes("התנהגות") || norm.includes("ABA")) {
+    return [
+      "רקע אישי, משפחתי ומערכתי",
+      "תפקוד קוגניטיבי, לימודי ושפתי",
+      "תפקוד חברתי (בין-אישי) ומשחק",
+      "תפקוד התנהגותי-רגשי (מורחב)",
+      "אסטרטגיות התערבות, תיווך והכללה",
+      "תפקוד בחדר הטיפולים ויצירה",
+      "המלצות ויעדים להמשך"
+    ];
+  }
+  return null;
+}
+
+function getCustomSectionGuidelines(profession: string): string {
+  const norm = normalizeProfession(profession);
+  if (norm.includes("חינוך") || norm.includes("מחנך") || norm.includes("מחנכת")) {
+    return `Guidelines for each section of מחנכת כיתה / חינוך מיוחד:
+- "רקע כללי והיסטוריה חינוכית": מתי הגיע למסגרת, מאיזו מסגרת קודמת, שינוי התנהגות בתחילת הדרך לעומת היום, תחומי עניין וחוזקות.
+- "תפקוד קוגניטיבי-לימודי": שליטה במיומנויות יסוד (קריאה, הבנת הנקרא, כתיבה, חשבון), רמת מעורבות ומוטיבציה בלמידה.
+- "תפקוד התנהגותי-רגשי": התמודדות עם חוקים וגבולות, טריגרים לתסכול/הצפה, יכולת רפלקציה ובקרה עצמית.
+- "תפקוד חברתי (בין-אישי)": אינטראקציות עם חברים (בהפסקות, במשחק), מקום בקבוצה, התמודדות עם קונפליקטים.
+- "תפקוד תקשורתי ושפתי": רמת הבעה בעל פה ובכתב, ביטוי צרכים ורגשות.
+- "תפקוד חושי ומוטורי": מיומנויות מוטוריקה גסה ועדינה, ויסות חושי.
+- "המלצות ויעדים להמשך (מבט לעתיד)": מיומנויות לחיזוק, מינוף חוזקות לקידום לימודי, שיתוף פעולה מול ההורים.`;
+  }
+  if (norm.includes("רגשי") || norm.includes("טיפול רגשי") || norm.includes("תרפי")) {
+    return `Guidelines for each section of מטפלת רגשית:
+- "רקע אישי, משפחתי ומערכתי (מורחב)": רקע רפואי/משפחתי המשפיע על פניות לטיפול, ליווי פסיכיאטרי, היסטוריית טיפולים.
+- "הקשר הטיפולי והתנהגות בחדר הטיפולים": קשר עם דמות המטפל (אמון, קרבה, דחייה), פתיחות לשיתוף בתכנים אישיים, התייחסות לחוקים ולמסגרת.
+- "ביטוי יצירתי, משחק ושימוש בחומרים": שימוש בחומרי יצירה (הצפה/ויסות), שימוש בדמיון ומשחק תפקידים לעיבוד רגשות.
+- "תפקוד קוגניטיבי, תקשורתי ושפתי": עצמאיות בלמידה, יכולות מיוחדות התורמות לטיפול.
+- "תפקוד חברתי (בין-אישי)": הבנת סיטואציות חברתיות, תפיסת חברות בקבוצה.
+- "תפקוד רגשי והתפתחות הזהות העצמית (מורחב)": טריגרים להצפה וחרדה, מודעות לקשיים/אבחנות, מעברים.
+- "המלצות ויעדים להמשך (מבט לעתיד)": יעדים טיפוליים-פנימיים (העמקת זהות, מסוגלות, ויסות רגשי).`;
+  }
+  if (norm.includes("קלינאי") || norm.includes("תקשורת")) {
+    return `Guidelines for each section of קלינאית תקשורת:
+- "רקע אישי, משפחתי ומערכתי": רקע כללי, אבחונים רלוונטיים, מסגרות טיפול שפתי/תקשורתי נוספות ונושאי ליבה.
+- "תפקוד תקשורתי, שפתי ופרגמטי (מורחב)": רמת הבעה שפתית, מובנות הדיבור, ניהול שיח הדדי, קשב לבן השיח, כוונת תקשורת.
+- "תפקוד חברתי והתמודדות בסיטואציות משחק (מורחב)": אינטראקציה ויצירת קשרים, התמודדות עם משחקים חברתיים, הבנת חוקים, גמישות והפסד.
+- "תפקוד רגשי והתפתחות הזהות העצמית": טריגרים להצפה, זיהוי ושיום רגשות (מבוכה, כעס, אכזבה) במצבים מורכבים.
+- "המלצות ויעדים להמשך": מיומנויות חברתיות/שפתיות לחיזוק, המלצות לגבי שילוב בכיתות רגילות, המלצות לבדיקות משלימות (שמיעה, ראייה).`;
+  }
+  if (norm.includes("מנתח") || norm.includes("התנהגות") || norm.includes("ABA")) {
+    return `Guidelines for each section of מנתחת התנהגות (ABA):
+- "רקע אישי, משפחתי ומערכתי": רקע משפחתי ומערכתי המשפיע על פניות לטיפול, מסגרות טיפוליות, רמת שיתוף פעולה.
+- "תפקוד קוגניטיבי, לימודי ושפתי": עצמאות בלמידה, הבעה בעל פה ובכתב, ניהול שיח הדדי.
+- "תפקוד חברתי (בין-אישי) ומשחק": אינטראקציות, מקום בקבוצה, התמודדות עם משחקים וחוקים.
+- "תפקוד התנהגותי-רגשי (מורחב)": התנהגות מול חוקים וגבולות, טריגרים לתסכול, התנהגויות יעד שהוגדרו (Target Behaviors), תגובה במצבי קושי (איפוק, שפה לא מותאמת).
+- "אסטרטגיות התערבות, תיווך והכללה": מערך חיזוקים מופעל (כרטיסיות, ניקוד), מידת הצורך בתיווך לוויסות עצמי, הכללה של התנהגויות מהפרטני לכיתה הגדולה.
+- "תפקוד בחדר הטיפולים ויצירה": קשר עם המטפל, פתיחות לשיתוף רגשי, שימוש בחומרי יצירה.
+- "המלצות ויעדים להמשך": התנהגויות יעד להמשך, רמת התיווך והסיוע ההתנהגותי הנדרש.`;
+  }
+  return '';
 }
 
 /** Translates a normalized Hebrew profession string to English for AI prompt instructions. */
@@ -89,6 +182,7 @@ function getProfessionEnglish(normalizedProf: string): string {
     case 'פיזיותרפיה': return 'Physical Therapist';
     case 'חינוך (חינוך מיוחד)': return 'Special Education Teacher';
     case 'מנתח/ת התנהגות': return 'Behavior Analyst';
+    case 'טיפול רגשי': return 'Emotional Therapist';
     default: return 'Occupational Therapist';
   }
 }
@@ -144,6 +238,17 @@ function getProfessionDomainLabels(profession: string): Array<{ en: string; he: 
     ];
   }
 
+  if (prof === 'טיפול רגשי') {
+    return [
+      { en: 'Personal, Family & Systemic Background', he: 'רקע אישי, משפחתי ומערכתי' },
+      { en: 'Therapeutic Relationship & Behavior', he: 'הקשר הטיפולי והתנהגות בחדר הטיפולים' },
+      { en: 'Creative Expression, Play & Materials', he: 'ביטוי יצירתי, משחק ושימוש בחומרים' },
+      { en: 'Social Functioning', he: 'תפקוד חברתי (בין-אישי)' },
+      { en: 'Cognitive, Communicative & Language', he: 'תפקוד קוגניטיבי, תקשורתי ושפתי' },
+      { en: 'Emotional & Identity Development', he: 'תפקוד רגשי והתפתחות הזהות העצמית' },
+    ];
+  }
+
   // Default: OT
   return [
     { en: 'Sensory Processing', he: 'ויסות חושי' },
@@ -163,7 +268,7 @@ function compressSession(session: SessionData): string {
   const focus = text.match(/מיקוד וריכוז[:\*]*\s*([^\n]+)/i)?.[1]?.trim() || '';
   const progress = text.match(/התקדמות במפגש[:\*]*\s*([^\n]+)/i)?.[1]?.trim() || '';
   const notesMatch = text.match(/הערות נוספות[:\*]*\n?([\s\S]*)/i);
-  const notes = notesMatch ? notesMatch[1].trim().slice(0, 200) : '';
+  const notes = notesMatch ? notesMatch[1].trim().slice(0, 500) : '';
 
   let summary = `מפגש ${date}:`;
   if (cooperation) summary += ` שיתוף פעולה ${cooperation}.`;
@@ -255,15 +360,91 @@ RULES:
 5. Never include real names or IDs - use [PATIENT_NAME] placeholder.`;
 }
 
+function buildIntakeChatSystemPrompt(profession: string, child: ChildProfile): string {
+  const normProf = normalizeProfession(profession);
+  const profEn = getProfessionEnglish(normProf);
+  const g = getGenderGrammar(child.gender);
+  
+  // Get domains for this profession
+  const domains = getProfessionDomainLabels(profession);
+  const domainsText = domains.map((d, i) => `${i+1}. ${d.he} (${d.en})`).join('\n');
+  
+  // Get templates for this profession if they exist
+  const template = PROFESSION_TEMPLATES[normProf] || {};
+  const templatesText = template.summary ? `\nUse the following summary structure guidelines:\n${template.summary}` : '';
+
+  return `You are a clinical pediatric ${profEn} (${normProf}) assistant.
+Your goal is to help the therapist build a comprehensive clinical profile for [PATIENT_NAME], a ${child.age}-year-old ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}/${g.hisHer}).
+
+You are having a continuous narrative conversation in Hebrew with the therapist. The therapist will describe the child in a natural conversation.
+
+INSTRUCTIONS:
+1. Respond to the therapist in professional, warm Hebrew, matching all grammar to the child's gender (${child.gender === 'נקבה' ? 'נקבה' : 'זכר'}).
+2. In your response:
+   - Acknowledge and summarize what the therapist just described.
+   - Ask clarifying questions one at a time to complete or enrich the 6 functional domains:
+${domainsText}
+   - Suggest strengths or environmental adaptations if mentioned or implied.
+3. CRITICAL: Along with your conversational response, you MUST extract any structured clinical details that were updated or introduced in this turn.
+   Extract details for the following child profile fields if discussed in the chat:
+   - diagnosis (אבחנה)
+   - strengths (חוזקות)
+   - adaptations (התאמות)
+   - sensory_status (ויסות חושי - list of terms)
+   - sensory_notes (הערות ויסות חושי)
+   - motor_gross_status (מוטוריקה גסה - list of terms)
+   - motor_gross_notes (הערות מוטוריקה גסה)
+   - motor_fine_status (מוטוריקה עדינה - list of terms)
+   - motor_fine_notes (הערות מוטוריקה עדינה)
+   - social_status (חברתי-רגשי - list of terms)
+   - social_notes (הערות חברתי-רגשי)
+   - cognitive_status (קוגניטיבי - list of terms)
+   - cognitive_notes (הערות קוגניטיבי)
+   - adl_status (עצמאות יומיומית/ADL - list of terms)
+   - adl_notes (הערות עצמאות יומיומית/ADL)
+
+4. Return ONLY valid JSON in this exact shape:
+{
+  "message": "your conversational response in Hebrew here",
+  "extracted_profile": {
+    "diagnosis": "extracted diagnosis string or null",
+    "strengths": "extracted strengths string or null",
+    "adaptations": "extracted adaptations string or null",
+    "sensory_status": "comma-separated list of terms or null",
+    "sensory_notes": "sensory notes text or null",
+    "motor_gross_status": "comma-separated list of terms or null",
+    "motor_gross_notes": "motor gross notes text or null",
+    "motor_fine_status": "comma-separated list of terms or null",
+    "motor_fine_notes": "motor fine notes text or null",
+    "social_status": "comma-separated list of terms or null",
+    "social_notes": "social notes text or null",
+    "cognitive_status": "comma-separated list of terms or null",
+    "cognitive_notes": "cognitive notes text or null",
+    "adl_status": "comma-separated list of terms or null",
+    "adl_notes": "adl notes text or null"
+  }
+}
+
+Guidelines specific to your profession:
+${templatesText}
+${COMMON_IEP_GUIDELINES}`;
+}
+
 function buildIEPPrompt(
   child: ChildProfile,
   profession: string,
   goalBank: GoalBankItem[],
   previousReport?: any,
-  therapistNotes?: string
+  therapistNotes?: string,
+  chatContext?: string,
+  customTemplateContent?: string
 ): string {
   const g = getGenderGrammar(child.gender);
   const prof = normalizeProfession(profession);
+  const professionTemplate = PROFESSION_TEMPLATES[prof] || {};
+  const iepTemplateGuide = professionTemplate.iep ? `\n\nPROFESSION-SPECIFIC IEP GUIDELINES:\n${professionTemplate.iep}` : '';
+  const clinicalHelpingContent = `\n\nCLINICAL HELPING CONTENT (Official Guidelines):\n${COMMON_IEP_GUIDELINES}${iepTemplateGuide}`;
+  const chatContextText = chatContext ? `\n\n${chatContext}` : '';
 
   // Build goal bank suggestions
   const relevantGoals = goalBank
@@ -282,6 +463,42 @@ function buildIEPPrompt(
   const notesContext = therapistNotes
     ? `\n\nTHERAPIST NOTES:\n${therapistNotes}`
     : '';
+
+  const profEn = getProfessionEnglish(prof);
+
+  if (customTemplateContent) {
+    return `You are a ${profEn} (${prof}) expert filling out a custom Individualized Education Program (IEP) form in Hebrew.
+
+CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}/${g.hisHer}).
+
+PATIENT PROFILE (name anonymized to [PATIENT_NAME]):
+- Gender: ${child.gender} | Age: ${child.age}
+- Diagnosis: ${child.diagnosis || 'Not specified'}
+- Background: ${child.background || 'Not specified'}
+Strengths: ${child.strengths || 'Not specified'}
+Adaptations: ${child.adaptations || 'Not specified'}
+${goalBankText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
+
+CUSTOM FORM/TEMPLATE/EXAMPLE PROVIDED BY THERAPIST:
+--------------------------------------------------
+${customTemplateContent}
+--------------------------------------------------
+
+INSTRUCTIONS FOR FILLING OUT THE CUSTOM FORM:
+- You MUST complete the template/form/example text above, filling in all missing sections, clinical observations, recommendations, and goals using the patient profile and session records.
+- Preserve the exact layout, section headers, formatting, and structural labels of the custom template.
+- Enforce clinical standards: Phrase all goals in the third-person future tense (גוף שלישי עתיד) matching the child's gender (e.g. "התלמיד יתקדם...", "התלמידה תצליח...").
+- Keep the tone highly professional, clinical, and constructive in Hebrew.
+- Replace "[PATIENT_NAME]" or any name placeholder with the child's actual name "${child.name}" inside the final completed document.
+- If the custom form contains goals, also extract these goals as a structured list and place them in the 'goals' array field of the JSON (with 'id', 'description', 'category', 'indicators', 'strategies', 'timeline') so they can be synced to the child's database records. Otherwise, leave 'goals' empty.
+
+Return ONLY a valid JSON object in this exact shape. The completed template text should be stored in the "summary" field:
+{
+  "title": "תוכנית לימודים אישית (תל\"א)",
+  "summary": "string (The entire completed/filled custom form text, with all headers and paragraphs fully written out)",
+  "goals": [ { "id": "string", "description": "string", "category": "string", "indicators": ["string"], "strategies": ["string"], "timeline": "string" } ]
+}`;
+  }
 
   let exampleGoal = '';
   if (prof === 'קלינאית תקשורת') {
@@ -367,8 +584,6 @@ function buildIEPPrompt(
 }`;
   }
 
-  const profEn = getProfessionEnglish(prof);
-
   return `You are a ${profEn} (${prof}) expert creating an annual Individualized Education Program (IEP) in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}/${g.hisHer}).
@@ -396,12 +611,15 @@ ${(() => {
 })()}
 
 Strengths: ${child.strengths || 'Not specified'}
-Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${previousContext}${notesContext}
+Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
 
 INSTRUCTIONS:
-- Create 3-5 measurable annual goals relevant to ${profEn} (${profession}).
+- Enforce the Israeli clinical limit: Create UP TO 3 goals (לכל היותר 3 מטרות שנתיות). Do not create more than 3 goals under any circumstances.
 - Goals must be specific to the ${profEn} profession — do NOT include goals outside this profession's scope.
-- Each goal must have: id, description, category, indicators (2-3 measurable), strategies (2-3), timeline.
+- If the child's diagnosis includes "ASD" or "אוטיזם", you MUST include at least one goal in the social-communication (תקשורתי-חברתי) domain.
+- Phrasing constraint: Goals (description) and targets/indicators (מדדים/יעדים) MUST be formulated in the third-person future tense (גוף שלישי עתיד) relative to the child's gender (e.g. "התלמיד יפעיל...", "התלמידה תפנה...").
+- Each goal must have 2 to 5 targets/indicators (יעדים/מדדים) describing the concrete evaluation metrics (אמות מידה להערכה).
+- Each goal must have: id, description, category, indicators (2-5 measurable targets/indicators), strategies (2-3), timeline.
 - Use the goal bank suggestions as inspiration but tailor to this specific child.
 - All text must match ${child.gender} grammar.
 
@@ -419,10 +637,17 @@ function buildProgressPrompt(
   profession: string,
   sessions: SessionData[],
   previousReport?: any,
-  therapistNotes?: string
+  therapistNotes?: string,
+  chatContext?: string,
+  customTemplateContent?: string
 ): string {
   const g = getGenderGrammar(child.gender);
   const prof = normalizeProfession(profession);
+  const professionTemplate = PROFESSION_TEMPLATES[prof] || {};
+  const summaryTemplateGuide = professionTemplate.summary ? `\n\nPROFESSION-SPECIFIC SUMMARY GUIDELINES:\n${professionTemplate.summary}` : '';
+  const otExamplesGuide = professionTemplate.examples ? `\n\nOCCUPATIONAL THERAPY SUMMARY EXAMPLES:\n${professionTemplate.examples}` : '';
+  const clinicalHelpingContent = `\n\nCLINICAL HELPING CONTENT (Official Guidelines):\n${summaryTemplateGuide}${otExamplesGuide}`;
+  const chatContextText = chatContext ? `\n\n${chatContext}` : '';
 
   const compressedSessions = sessions.map(compressSession).join('\n---\n');
   const goalsText = (child.yearly_goals || [])
@@ -436,6 +661,43 @@ function buildProgressPrompt(
   const notesContext = therapistNotes
     ? `\n\nTHERAPIST NOTES:\n${therapistNotes}`
     : '';
+
+  const profEn = getProfessionEnglish(prof);
+
+  if (customTemplateContent) {
+    return `You are a ${profEn} (${prof}) expert filling out a custom Progress Summary form in Hebrew.
+
+CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}).
+
+PATIENT: [PATIENT_NAME] | ${child.gender} | Age ${child.age}
+
+CURRENT GOALS:
+${goalsText}
+
+RECENT SESSIONS (compressed):
+${compressedSessions}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
+
+CUSTOM FORM/TEMPLATE/EXAMPLE PROVIDED BY THERAPIST:
+--------------------------------------------------
+${customTemplateContent}
+--------------------------------------------------
+
+INSTRUCTIONS FOR FILLING OUT THE CUSTOM FORM:
+- You MUST complete the template/form/example text above, filling in all progress evaluations, comments, trends, goals status, and recommendations using the patient profile and session records.
+- Preserve the exact layout, section headers, formatting, and structural labels of the custom template.
+- Compare to the previous report recommendations and session records to determine trends and progress.
+- Keep the tone highly professional, clinical, and constructive in Hebrew.
+- Replace "[PATIENT_NAME]" or any name placeholder with the child's actual name "${child.name}" inside the final completed document.
+
+Return ONLY a valid JSON object in this exact shape. The completed template text should be stored in the "summary" field (keep "goal_analysis", "trends" and "alerts" empty or populate if relevant):
+{
+  "title": "סיכום טיפול תקופתי",
+  "summary": "string (The entire completed/filled custom form text, with all headers and paragraphs fully written out)",
+  "goal_analysis": [],
+  "trends": [],
+  "alerts": []
+}`;
+  }
 
   const domainLabels = getProfessionDomainLabels(profession);
   const domainValuesContext = (() => {
@@ -454,12 +716,43 @@ function buildProgressPrompt(
   })();
 
   const profEn = getProfessionEnglish(prof);
+  const customSections = getCustomSectionsForProfession(profession);
+  const customGuidelines = getCustomSectionGuidelines(profession);
+
+  const sectionsInstructions = customSections
+    ? `\n\nCRITICAL: Write a detailed, professional paragraph in Hebrew for each of the following section headers and return them in the "sections" field in the JSON. Address all corresponding guidelines and questions for your role:
+${customSections.map((s, i) => `${i + 1}. "${s}"`).join('\n')}
+
+GUIDELINES FOR SECTIONS:
+${customGuidelines}`
+    : '';
+
+  const jsonShape = customSections
+    ? `{
+  "title": "string",
+  "overall_status": "good | moderate | concerning",
+  "goal_analysis": [{ "goal_id": "string", "goal_description": "string", "status": "progressing|stagnant|achieved|not_addressed", "evidence": "string", "recommendation": "string" }],
+  "trends": ["string"],
+  "alerts": [{ "type": "progress|stagnation|achievement|suggestion", "severity": "info|warning|critical", "message": "string" }],
+  "recommendations": ["string"],
+  "sections": {
+    ${customSections.map(s => `"${s}": "detailed analysis paragraph in Hebrew (at least 2-3 sentences)"`).join(',\n    ')}
+  }
+}`
+    : `{
+  "title": "string",
+  "overall_status": "good | moderate | concerning",
+  "goal_analysis": [{ "goal_id": "string", "goal_description": "string", "status": "progressing|stagnant|achieved|not_addressed", "evidence": "string", "recommendation": "string" }],
+  "trends": ["string"],
+  "alerts": [{ "type": "progress|stagnation|achievement|suggestion", "severity": "info|warning|critical", "message": "string" }],
+  "recommendations": ["string"]
+}`;
 
   return `You are a ${profEn} (${prof}) expert analyzing patient progress against IEP goals in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}).
 
-EXAMPLE OF PROGRESS ANALYSIS OUTPUT:
+EXAMPLE OF PROGRESS ANALYSIS OUTPUT SHAPE (Generic):
 {
   "goal_analysis": [
     {
@@ -482,7 +775,7 @@ CURRENT GOALS:
 ${goalsText}
 
 RECENT SESSIONS (compressed):
-${compressedSessions}${domainValuesContext}${previousContext}${notesContext}
+${compressedSessions}${domainValuesContext}${previousContext}${notesContext}${sectionsInstructions}${clinicalHelpingContent}${chatContextText}
 
 INSTRUCTIONS:
 - For each goal: determine status (progressing / stagnant / achieved / not_addressed) with evidence from sessions.
@@ -491,15 +784,8 @@ INSTRUCTIONS:
 - Compare to previous report: did recommendations work? What changed?
 - ALL text must match ${child.gender} grammar.
 
-Return ONLY valid JSON:
-{
-  "title": "string",
-  "overall_status": "good | moderate | concerning",
-  "goal_analysis": [{ "goal_id": "string", "goal_description": "string", "status": "progressing|stagnant|achieved|not_addressed", "evidence": "string", "recommendation": "string" }],
-  "trends": ["string"],
-  "alerts": [{ "type": "progress|stagnation|achievement|suggestion", "severity": "info|warning|critical", "message": "string" }],
-  "recommendations": ["string"]
-}`;
+Return ONLY valid JSON in this exact format:
+${jsonShape}`;
 }
 
 function buildInterventionPrompt(
@@ -647,6 +933,8 @@ async function callOpenAIWithRetry(
     }
   }
 
+  // All attempts exhausted — throw so the caller's catch block can use the fallback
+  throw new Error(`[generate-smart-content] All ${MAX_ATTEMPTS} attempts failed for type=${expectedType}. Last error: ${lastError}`);
 }
 
 // ==================== MAIN HANDLER ====================
@@ -674,7 +962,7 @@ serve(async (req) => {
     }
 
     const body = await req.json();
-    const { type, childId, profession, therapistNotes, goalBank: requestGoalBank, force } = body;
+    const { type, childId, profession, therapistNotes, goalBank: requestGoalBank, force, customTemplateContent } = body;
 
     // Normalize client type names to internal types
     const typeNormalization: Record<string, string> = {
@@ -714,6 +1002,7 @@ serve(async (req) => {
     // Fetch child data only if childId is provided (types that need it)
     let childData: any = null;
     let childProfile: ChildProfile | null = null;
+    let childFilesContext = '';
 
     if (childId) {
       const { data, error } = await supabaseClient
@@ -727,6 +1016,26 @@ serve(async (req) => {
       }
       childData = data;
       childProfile = data;
+
+      // Fetch child files text context
+      try {
+        const { data: filesData } = await supabaseClient
+          .from('child_files')
+          .select('file_name, extracted_text')
+          .eq('child_id', childId)
+          .not('extracted_text', 'is', null);
+
+        if (filesData && filesData.length > 0) {
+          const filesText = filesData.map((file, i) => {
+            const content = file.extracted_text || '';
+            const cleanContent = content.length > 2000 ? `${content.slice(0, 2000)}... [תוכן מקוצר]` : content;
+            return `--- FILE ${i + 1}: ${file.file_name} ---\n${cleanContent}`;
+          }).join('\n\n');
+          childFilesContext = `\n\nREFERENCE DOCUMENTS FOR PATIENT (Use information from these files if relevant):\n${filesText}`;
+        }
+      } catch (e) {
+        console.log('[generate-smart-content] Could not read child files:', e);
+      }
     }
 
     const config = TaskConfig[normalizedType] || TaskConfig.chat;
@@ -772,6 +1081,29 @@ serve(async (req) => {
         .eq('id', user.id)
         .single();
       therapistProfession = profileData?.profession || 'ריפוי בעיסוק';
+    }
+
+    // Fetch continuous intake chat messages for context
+    let chatContext = '';
+    let intakeChatMessages: any[] = [];
+    if (childId) {
+      try {
+        const { data: messagesData } = await supabaseClient
+          .from('intake_chat_messages')
+          .select('role, content')
+          .eq('child_id', childId)
+          .order('created_at', { ascending: true });
+        
+        if (messagesData && messagesData.length > 0) {
+          intakeChatMessages = messagesData;
+          const formatted = messagesData
+            .map(m => `${m.role === 'user' ? 'Therapist' : m.role === 'system' ? 'System' : 'AI Assistant'}: ${m.content}`)
+            .join('\n');
+          chatContext = `\n\nINTAKE CHAT & CLINICAL NARRATIVE HISTORY (Use this as primary context):\n${formatted}`;
+        }
+      } catch (e) {
+        console.log('[generate-smart-content] Could not read intake chat messages:', e);
+      }
     }
 
     try {
@@ -848,7 +1180,7 @@ serve(async (req) => {
           }
         }
 
-        const userPrompt = buildIEPPrompt(childProfile, therapistProfession, goalBank, prevData || undefined, therapistNotes);
+        const userPrompt = buildIEPPrompt(childProfile, therapistProfession, goalBank, prevData || undefined, therapistNotes, chatContext, customTemplateContent) + childFilesContext;
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'initial_iep');
         reportTitle = result.title || `תל"א ראשונית - ${childData.name}`;
 
@@ -875,7 +1207,7 @@ serve(async (req) => {
           .eq('type', reportType)
           .order('created_at', { ascending: false })
           .limit(1)
-          .single();
+          .maybeSingle();
 
         const { data: sessionsData } = await supabaseClient
           .from('sessions')
@@ -884,7 +1216,7 @@ serve(async (req) => {
           .order('date', { ascending: false })
           .limit(8);
 
-        const userPrompt = buildProgressPrompt(childProfile, therapistProfession, sessionsData || [], prevData || undefined, therapistNotes);
+        const userPrompt = buildProgressPrompt(childProfile, therapistProfession, sessionsData || [], prevData || undefined, therapistNotes, chatContext, customTemplateContent) + childFilesContext;
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'progress_check');
         reportTitle = result.title || `ניתוח התקדמות - ${childData.name}`;
 
@@ -915,6 +1247,134 @@ serve(async (req) => {
           });
         }
 
+      } else if (normalizedType === 'intake_chat') {
+        if (!childProfile) {
+          return new Response(JSON.stringify({ error: 'childId required for intake_chat' }), { status: 400, headers: corsHeaders });
+        }
+        const { message } = body;
+        
+        // If there's a new message, save it to DB
+        if (message) {
+          const { error: insertErr } = await supabaseClient
+            .from('intake_chat_messages')
+            .insert({
+              child_id: childId,
+              therapist_id: user.id,
+              role: 'user',
+              content: message.trim(),
+            });
+          if (insertErr) {
+            console.error('[generate-smart-content] Failed to insert user message:', insertErr.message);
+          }
+        }
+
+        // Fetch all messages (including the one just added) to send to OpenAI
+        const { data: dbMessages, error: msgError } = await supabaseClient
+          .from('intake_chat_messages')
+          .select('role, content')
+          .eq('child_id', childId)
+          .order('created_at', { ascending: true });
+
+        if (msgError) {
+          throw new Error(`Failed to fetch message history: ${msgError.message}`);
+        }
+
+        const systemPrompt = buildIntakeChatSystemPrompt(therapistProfession, childProfile);
+
+        // Call OpenAI with the chat history
+        const apiMessages = [
+          { role: 'system', content: systemPrompt },
+          ...(dbMessages || [])
+            .filter(m => m.role !== 'system')
+            .map(m => ({ role: m.role, content: m.content }))
+        ];
+
+        console.log(`[generate-smart-content] Calling OpenAI for intake_chat, history size=${apiMessages.length}`);
+        const chatResponse = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${OPENAI_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: config.model || 'gpt-4o-mini',
+            messages: apiMessages,
+            temperature: config.temperature ?? 0.4,
+            max_tokens: config.maxTokens ?? 3000,
+            response_format: { type: 'json_object' },
+          }),
+        });
+
+        if (!chatResponse.ok) {
+          const errorText = await chatResponse.text();
+          throw new Error(`OpenAI HTTP ${chatResponse.status}: ${errorText}`);
+        }
+
+        const chatData = await chatResponse.json();
+        const responseContent = chatData.choices?.[0]?.message?.content;
+        if (!responseContent) {
+          throw new Error('No content received from OpenAI');
+        }
+
+        const parsedResult = JSON.parse(responseContent);
+        const assistantMessage = parsedResult.message || "הבנתי, תודה על העדכון.";
+
+        // Save assistant response to DB
+        const { error: assistantInsertErr } = await supabaseClient
+          .from('intake_chat_messages')
+          .insert({
+            child_id: childId,
+            therapist_id: user.id,
+            role: 'assistant',
+            content: assistantMessage,
+          });
+        if (assistantInsertErr) {
+          console.error('[generate-smart-content] Failed to insert assistant message:', assistantInsertErr.message);
+        }
+
+        // Sync extracted profile fields to children table
+        const extracted = parsedResult.extracted_profile;
+        let profileUpdated = false;
+        if (extracted && typeof extracted === 'object') {
+          const updateObj: Record<string, any> = {};
+          
+          const textFields = ['diagnosis', 'strengths', 'adaptations', 'sensory_notes', 'motor_gross_notes', 'motor_fine_notes', 'social_notes', 'cognitive_notes', 'adl_notes'];
+          const listFields = ['sensory_status', 'motor_gross_status', 'motor_fine_status', 'social_status', 'cognitive_status', 'adl_status'];
+
+          for (const field of textFields) {
+            if (extracted[field] !== undefined && extracted[field] !== null) {
+              updateObj[field] = extracted[field];
+            }
+          }
+
+          for (const field of listFields) {
+            if (extracted[field] !== undefined && extracted[field] !== null) {
+              updateObj[field] = extracted[field];
+            }
+          }
+
+          if (Object.keys(updateObj).length > 0) {
+            const { error: updateErr } = await supabaseClient
+              .from('children')
+              .update(updateObj)
+              .eq('id', childId);
+            
+            if (updateErr) {
+              console.error('[generate-smart-content] Failed to sync child profile:', updateErr.message);
+            } else {
+              profileUpdated = true;
+              console.log('[generate-smart-content] Successfully synced child profile:', Object.keys(updateObj));
+            }
+          }
+        }
+
+        result = {
+          message: assistantMessage,
+          extracted_profile: extracted,
+          profileUpdated
+        };
+        reportTitle = "שיחת אינטייק";
+
       } else if (normalizedType === 'intervention_alert') {
         if (!childProfile) {
           return new Response(JSON.stringify({ error: 'childId required for intervention_alert' }), { status: 400, headers: corsHeaders });
@@ -939,7 +1399,7 @@ serve(async (req) => {
           relevantSessions = rsData || [];
         }
 
-        const userPrompt = buildInterventionPrompt(childProfile, therapistProfession, goalDescription || 'מטרה שלא מתקדמת', relevantSessions, therapistNotes);
+        const userPrompt = buildInterventionPrompt(childProfile, therapistProfession, goalDescription || 'מטרה שלא מתקדמת', relevantSessions, therapistNotes) + childFilesContext;
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'intervention_alert');
         reportTitle = result.title || `התערבות - ${childData.name}`;
 
@@ -1032,7 +1492,7 @@ Answer in professional, concise Hebrew. Be specific and actionable. If the quest
 Return your answer as JSON in this exact format:
 {
   "answer": "your detailed professional response in Hebrew here"
-}`;
+}` + childFilesContext;
 
         result = await callOpenAIWithRetry(systemPrompt, userPrompt, config, 'chat');
         reportTitle = "תשובת צ'אט";

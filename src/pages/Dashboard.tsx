@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -72,6 +73,9 @@ const Dashboard = () => {
   }, [navigate, therapist]);
 
   const fetchChildren = async (p = 0) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
     if (p === 0) {
       setLoading(true);
     } else {
@@ -84,6 +88,7 @@ const Dashboard = () => {
     const { data, error } = await supabase
       .from('children')
       .select('*')
+      .eq('therapist_id', user.id)
       .order('created_at', { ascending: false })
       .range(from, to);
 
@@ -117,9 +122,13 @@ const Dashboard = () => {
   };
 
   const fetchRecentSessions = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
     const { data } = await supabase
       .from('sessions')
-      .select('*, children(name)')
+      .select('*, children!inner(name, therapist_id)')
+      .eq('children.therapist_id', user.id)
       .order('date', { ascending: false })
       .limit(5);
     setRecentSessions(data || []);

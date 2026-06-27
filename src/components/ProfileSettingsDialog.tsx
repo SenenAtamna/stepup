@@ -74,21 +74,16 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
     e.preventDefault();
     setLoading(true);
 
-    const updatePayload: Record<string, any> = { 
+    const updatePayload: Record<string, string | null | undefined> = { 
       id: therapist?.id,
       full_name: formData.name,
-      id_number: formData.idNumber,
-      license_number: formData.licenseNumber,
-      institution: formData.institution,
+      id_number: formData.idNumber || null,
+      profession: formData.profession || null,
+      license_number: formData.licenseNumber || null,
+      birth_date: formData.birthDate || null,
+      institution: formData.institution || null,
       updated_at: new Date().toISOString()
     };
-    // Only include birth date and profession if they weren't previously set (i.e. not locked)
-    if (!therapist?.birthDate) {
-      updatePayload.birth_date = formData.birthDate || null;
-    }
-    if (!therapist?.profession) {
-      updatePayload.profession = formData.profession;
-    }
 
     const { error } = await supabase
       .from('profiles')
@@ -128,15 +123,16 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
             <div className="space-y-2">
               <Label htmlFor="profile-name" className="flex items-center gap-1 text-xs md:text-sm">
                 שם מלא
-                <Lock className="w-3 h-3 text-slate-400" />
+                {therapist?.name && <Lock className="w-3 h-3 text-slate-400" />}
               </Label>
               <div className="relative">
                 <User className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input
                   id="profile-name"
                   value={formData.name}
-                  className="pr-10 bg-slate-50 text-slate-500 cursor-not-allowed h-10 md:h-11 text-sm"
-                  disabled
+                  onChange={(e) => setFormData({...formData, name: e.target.value})}
+                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.name ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
+                  disabled={Boolean(therapist?.name)}
                 />
               </div>
             </div>
@@ -144,15 +140,16 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
             <div className="space-y-2">
               <Label htmlFor="profile-id" className="flex items-center gap-1 text-xs md:text-sm">
                 מספר זהות
-                <Lock className="w-3 h-3 text-slate-400" />
+                {therapist?.idNumber && <Lock className="w-3 h-3 text-slate-400" />}
               </Label>
               <div className="relative">
                 <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input
                   id="profile-id"
                   value={formData.idNumber}
-                  className="pr-10 bg-slate-50 text-slate-500 cursor-not-allowed h-10 md:h-11 text-sm"
-                  disabled
+                  onChange={(e) => setFormData({...formData, idNumber: e.target.value})}
+                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.idNumber ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
+                  disabled={Boolean(therapist?.idNumber)}
                 />
               </div>
             </div>
@@ -200,29 +197,37 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-license" className="text-xs md:text-sm">מספר רישיון</Label>
+              <Label htmlFor="profile-license" className="flex items-center gap-1 text-xs md:text-sm">
+                מספר רישיון
+                {therapist?.licenseNumber && <Lock className="w-3 h-3 text-slate-400" />}
+              </Label>
               <div className="relative">
                 <ShieldCheck className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input
                   id="profile-license"
                   value={formData.licenseNumber}
                   onChange={(e) => setFormData({...formData, licenseNumber: e.target.value})}
-                  className="pr-10 h-10 md:h-11 text-sm"
+                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.licenseNumber ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                   placeholder="מספר רישיון משרד הבריאות"
+                  disabled={Boolean(therapist?.licenseNumber)}
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-institution" className="text-xs md:text-sm">מוסד לימודים / בית ספר</Label>
+              <Label htmlFor="profile-institution" className="flex items-center gap-1 text-xs md:text-sm">
+                מוסד לימודים / בית ספר
+                {therapist?.institution && <Lock className="w-3 h-3 text-slate-400" />}
+              </Label>
               <div className="relative">
                 <GraduationCap className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input
                   id="profile-institution"
                   value={formData.institution}
                   onChange={(e) => setFormData({...formData, institution: e.target.value})}
-                  className="pr-10 h-10 md:h-11 text-sm"
+                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.institution ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                   placeholder="שם המוסד"
+                  disabled={Boolean(therapist?.institution)}
                 />
               </div>
             </div>

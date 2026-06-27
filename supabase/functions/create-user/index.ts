@@ -23,36 +23,60 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
     )
 
-    const body = await req.json()
-    const { id_number, password, full_name, profession, license_number, institution, organization_id, subscription_status, is_admin } = body
+    const supabaseCaller = createClient(
+      Deno.env.get('SUPABASE_URL') || '',
+      Deno.env.get('SUPABASE_ANON_KEY') || '',
+      { global: { headers: { Authorization: authHeader } } }
+    )
 
-    if (!id_number || !password || !full_name) {
+    const { data: { user: caller } } = await supabaseCaller.auth.getUser()
+
+    let callerIsAdmin = false
+    if (caller) {
+      const { data: callerProfile } = await supabaseAdmin
+        .from('profiles')
+        .select('is_admin')
+        .eq('id', caller.id)
+        .maybeSingle()
+      callerIsAdmin = callerProfile?.is_admin === true
+    }
+
+    const body = await req.json()
+    const { id_number, password, full_name, profession, license_number, institution, organization_id, subscription_status, is_admin, email: userEmail } = body
+
+    if ((!id_number && !userEmail) || !password || !full_name) {
       return new Response(JSON.stringify({ error: 'חסרים שדות חובה' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       })
     }
 
-    const email = `${id_number.trim()}@stepupapp.co`
+    // Only admins may set elevated flags; public signup always gets safe defaults
+    const effectiveIsAdmin = callerIsAdmin && is_admin === true
+    const effectiveSubscriptionStatus = callerIsAdmin && subscription_status ? subscription_status : 'trial'
 
-    const { data: existingUsers, error: existingError } = await supabaseAdmin
-      .from('profiles')
-      .select('id')
-      .eq('id_number', id_number.trim())
+    const email = userEmail ? userEmail.trim().toLowerCase() : `${id_number.trim()}@stepupapp.co`
 
-    if (existingError) {
-      console.error('[create-user] error checking existing user', existingError)
-      return new Response(JSON.stringify({ error: 'שגיאה בבדיקת משתמש קיים' }), {
-        status: 500,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      })
-    }
+    if (id_number) {
+      const { data: existingUsers, error: existingError } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('id_number', id_number.trim())
 
-    if (existingUsers && existingUsers.length > 0) {
-      return new Response(JSON.stringify({ error: 'משתמש עם מספר זהות זה כבר קיים' }), {
-        status: 409,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      })
+      if (existingError) {
+        console.error('[create-user] error checking existing user', existingError)
+        return new Response(JSON.stringify({ error: 'שגיאה בבדיקת משתמש קיים' }), {
+          status: 500,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        })
+      }
+
+      if (existingUsers && existingUsers.length > 0) {
+        return new Response(JSON.stringify({ error: 'משתמש עם מספר זהות זה כבר קיים' }), {
+          status: 409,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        })
+      }
     }
 
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
@@ -61,9 +85,9 @@ serve(async (req) => {
       email_confirm: true,
       user_metadata: {
         full_name,
-        id_number: id_number.trim(),
-        is_admin: is_admin === true,
-        subscription_status: 'trial',
+        id_number: id_number ? id_number.trim() : null,
+        is_admin: effectiveIsAdmin,
+        subscription_status: effectiveSubscriptionStatus,
       }
     })
 
@@ -79,12 +103,13 @@ serve(async (req) => {
       .from('profiles')
       .update({
         full_name,
-        id_number: id_number.trim(),
-        profession,
-        license_number,
-        institution,
-        organization_id,
-        subscription_status: 'trial',
+        id_number: id_number ? id_number.trim() : null,
+        profession: profession || null,
+        license_number: license_number || null,
+        institution: institution || null,
+        organization_id: callerIsAdmin ? organization_id : null,
+        subscription_status: effectiveSubscriptionStatus,
+        is_admin: effectiveIsAdmin,
       })
       .eq('id', authData.user.id)
 

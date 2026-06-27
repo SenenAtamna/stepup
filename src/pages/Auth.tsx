@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { HeartPulse, Lock, CreditCard, Sparkles, Loader2, User, KeyRound, Building, Briefcase } from 'lucide-react';
+
+import { HeartPulse, Lock, CreditCard, Sparkles, Loader2, User, KeyRound, Mail } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 
@@ -21,11 +21,8 @@ const Auth = () => {
   const [password, setPassword] = useState("");
 
   const [fullName, setFullName] = useState("");
-  const [signupId, setSignupId] = useState("");
-  const [profession, setProfession] = useState("ריפוי בעיסוק");
-  const [licenseNumber, setLicenseNumber] = useState("");
-  const [institution, setInstitution] = useState("");
   const [signupPassword, setSignupPassword] = useState("");
+  const [signupEmail, setSignupEmail] = useState("");
 
   const navigate = useNavigate();
 
@@ -114,7 +111,7 @@ const Auth = () => {
     e.preventDefault();
     setIsLoading(true);
 
-    const email = formatToEmail(id);
+    const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
     const cleanPassword = password.trim();
 
     const { data: signInData, error } = await supabase.auth.signInWithPassword({
@@ -143,8 +140,12 @@ const Auth = () => {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (signupId.trim().length < 8) {
-      showError("מספר זהות אינו תקין");
+    if (!fullName.trim()) {
+      showError("אנא הזן שם מלא");
+      return;
+    }
+    if (!signupEmail.trim() || !signupEmail.includes('@')) {
+      showError("אנא הזן כתובת אימייל תקינה");
       return;
     }
     if (signupPassword.trim().length < 6) {
@@ -155,13 +156,10 @@ const Auth = () => {
     setIsLoading(true);
 
     const body = {
-      id_number: signupId.trim(),
       password: signupPassword.trim(),
       full_name: fullName.trim(),
-      profession: profession,
-      license_number: licenseNumber.trim() || undefined,
-      institution: institution.trim() || undefined,
       is_admin: false,
+      email: signupEmail.trim(),
     };
 
     try {
@@ -179,11 +177,16 @@ const Auth = () => {
 
       showSuccess("ההרשמה הושלמה בהצלחה! כעת ניתן להתחבר.");
       setMode('login');
-      setId(signupId);
+      setId(signupEmail.trim());
       setPassword("");
     } catch (err: any) {
       console.error("[Auth] Signup error:", err);
-      showError(err.message || "שגיאה בתהליך ההרשמה");
+      const msg = err.message || "";
+      if (msg.toLowerCase().includes("already registered") || msg.toLowerCase().includes("already exists")) {
+        showError("כתובת האימייל כבר רשומה במערכת. נסה להתחבר.");
+      } else {
+        showError(msg || "שגיאה בתהליך ההרשמה");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -192,12 +195,12 @@ const Auth = () => {
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!id.trim()) {
-      showError("אנא הזן מספר זהות תחילה");
+      showError("אנא הזן אימייל או מספר זהות תחילה");
       return;
     }
     setIsLoading(true);
 
-    const email = formatToEmail(id);
+    const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/auth?type=recovery`,
     });
@@ -211,7 +214,7 @@ const Auth = () => {
     setIsLoading(false);
   };
 
-  if (isLoading && !id && !signupId && !password && !signupPassword) {
+  if (isLoading && !id && !password && !signupEmail && !signupPassword) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-3 md:p-4 font-sans" dir="rtl">
         <div className="w-full max-w-md space-y-6 md:space-y-8 animate-pulse">
@@ -301,15 +304,15 @@ const Auth = () => {
               <form onSubmit={handleForgotPassword} className="space-y-3 md:space-y-4">
                 <div className="space-y-1 text-center">
                   <h3 className="text-lg font-bold text-slate-800">איפוס סיסמה</h3>
-                  <p className="text-xs text-slate-400">איפוס סיסמה מתבצע באמצעות מספר הזהות שלך</p>
+                  <p className="text-xs text-slate-400">איפוס סיסמה מתבצע באמצעות מספר הזהות או האימייל שלך</p>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="forgot-id">מספר זהות</Label>
+                  <Label htmlFor="forgot-id">מספר זהות או אימייל</Label>
                   <div className="relative">
                     <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                     <Input
                       id="forgot-id"
-                      placeholder="הזן מספר זהות"
+                      placeholder="הזן מספר זהות או אימייל"
                       className="pr-10 h-11"
                       value={id}
                       onChange={(e) => setId(e.target.value)}
@@ -335,12 +338,12 @@ const Auth = () => {
             ) : mode === 'login' ? (
               <form onSubmit={handleLogin} className="space-y-3 md:space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="login-id" className="text-sm md:text-base">מספר זהות</Label>
+                  <Label htmlFor="login-id" className="text-sm md:text-base">מספר זהות או אימייל</Label>
                   <div className="relative">
                     <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                     <Input
                       id="login-id"
-                      placeholder="הזן מספר זהות"
+                      placeholder="הזן מספר זהות או אימייל"
                       className="pr-10 h-11 text-sm md:text-base"
                       value={id}
                       onChange={(e) => setId(e.target.value)}
@@ -395,61 +398,18 @@ const Auth = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="signup-id">מספר זהות</Label>
+                  <Label htmlFor="signup-email">כתובת אימייל</Label>
                   <div className="relative">
-                    <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                    <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                     <Input
-                      id="signup-id"
-                      placeholder="הזן מספר זהות"
+                      id="signup-email"
+                      type="email"
+                      placeholder="email@example.com"
                       className="pr-10 h-11"
-                      value={signupId}
-                      onChange={(e) => setSignupId(e.target.value)}
+                      value={signupEmail}
+                      onChange={(e) => setSignupEmail(e.target.value)}
                       required
                     />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>מקצוע</Label>
-                  <Select value={profession} onValueChange={setProfession}>
-                    <SelectTrigger className="h-11 text-right flex-row-reverse">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      <SelectItem value="ריפוי בעיסוק" className="text-right">ריפוי בעיסוק</SelectItem>
-                      <SelectItem value="קלינאית תקשורת" className="text-right">קלינאי תקשורת</SelectItem>
-                      <SelectItem value="חינוך (חינוך מיוחד)" className="text-right">חינוך (חינוך מיוחד)</SelectItem>
-                      <SelectItem value="מנתח/ת התנהגות" className="text-right">מנתח/ת התנהגות</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-license">מספר רישיון (אופציונלי)</Label>
-                    <div className="relative">
-                      <Briefcase className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                      <Input
-                        id="signup-license"
-                        placeholder="מספר רישיון"
-                        className="pr-10 h-11 text-xs"
-                        value={licenseNumber}
-                        onChange={(e) => setLicenseNumber(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-inst">מוסד/קליניקה (אופציונלי)</Label>
-                    <div className="relative">
-                      <Building className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                      <Input
-                        id="signup-inst"
-                        placeholder="שם מוסד"
-                        className="pr-10 h-11 text-xs"
-                        value={institution}
-                        onChange={(e) => setInstitution(e.target.value)}
-                      />
-                    </div>
                   </div>
                 </div>
 

@@ -125,6 +125,18 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Validate date and time before proceeding
+    if (!sessionDate || !sessionTime) {
+      showError("אנא הזן תאריך ושעה תקינים");
+      return;
+    }
+    const parsedDateTime = new Date(`${sessionDate}T${sessionTime}`);
+    if (isNaN(parsedDateTime.getTime())) {
+      showError("התאריך או השעה שהוזנו אינם תקינים");
+      return;
+    }
+
     setLoading(true);
 
     let formattedObservations = metrics
@@ -135,7 +147,7 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
       formattedObservations += `\n\n**מהלך המפגש והערות נוספות:**\n${notes}`;
     }
 
-    const combinedDateTime = new Date(`${sessionDate}T${sessionTime}`).toISOString();
+    const combinedDateTime = parsedDateTime.toISOString();
     const { data: { user } } = await supabase.auth.getUser();
 
     if (isEdit) {
@@ -174,15 +186,23 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         setNotes('');
         onSuccess();
 
-        // Background progress check trigger
+        // Background progress check trigger (only if ≥3 sessions — enough data for analysis)
         if (insertedSession?.id) {
           try {
-            supabase.functions.invoke('generate-smart-content', {
-              body: {
-                type: "progress_check",
-                childId,
-              },
-            }).catch((e) => console.log("Background AI call:", e));
+            supabase
+              .from('sessions')
+              .select('*', { count: 'exact', head: true })
+              .eq('child_id', childId)
+              .then(({ count }) => {
+                if ((count || 0) >= 3) {
+                  supabase.functions.invoke('generate-smart-content', {
+                    body: {
+                      type: "progress_check",
+                      childId,
+                    },
+                  }).catch((e) => console.log("Background AI call:", e));
+                }
+              });
           } catch {
             // Silently fail - AI is best-effort
           }

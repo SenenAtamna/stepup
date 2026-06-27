@@ -7,6 +7,16 @@ import { Input } from "@/components/ui/input";
 import { Loader2, BrainCircuit, Activity, Database, Sparkles, Plus, Trash2, ShieldCheck, CheckCircle2, XCircle } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
+import { authenticateAndSelectFile, downloadGoogleDriveFile } from "@/utils/google-drive";
+
+const GoogleDriveIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" {...props}>
+    <path fill="#0066da" d="M15.427 12.986l-6.275 10.835h12.55L24 12.986z"/>
+    <path fill="#00ac47" d="M0 12.986l3.137 5.428 6.015-10.414H3.137z"/>
+    <path fill="#ffba00" d="M9.152 7.572L3.137 18.414h12.29l6.015-10.842z"/>
+  </svg>
+);
+
 
 const AdminAITraining = () => {
   const [loading, setLoading] = useState(true);
@@ -93,6 +103,44 @@ const AdminAITraining = () => {
       showError("שגיאה בקריאת הקובץ");
     };
     reader.readAsText(file);
+  };
+
+  const handleGoogleDriveImport = async () => {
+    try {
+      await authenticateAndSelectFile(async (selection, accessToken) => {
+        setSavingContext(true);
+        try {
+          const { textContent } = await downloadGoogleDriveFile(
+            selection.id,
+            selection.mimeType,
+            accessToken
+          );
+
+          if (textContent) {
+            const confirmAppend = window.confirm("האם ברצונך להוסיף את תוכן הקובץ מגוגל דרייב להנחיות הקיימות? (לחץ 'ביטול' כדי להחליף את ההנחיות הקיימות)");
+            if (confirmAppend) {
+              setSystemContext(prev => prev ? `${prev}\n\n${textContent}` : textContent);
+            } else {
+              setSystemContext(textContent);
+            }
+            showSuccess("התוכן יובא בהצלחה מגוגל דרייב! לחץ על 'שמור הנחיות' כדי לעדכן את ה-AI.");
+          } else {
+            showError("לא נמצא תוכן טקסט לייבוא בקובץ זה.");
+          }
+        } catch (error: any) {
+          console.error("[GoogleDrive] Import error:", error);
+          showError(`שגיאה בקריאת הקובץ מגוגל דרייב: ${error.message}`);
+        } finally {
+          setSavingContext(false);
+        }
+      }, () => {
+        setSavingContext(false);
+      });
+    } catch (error: any) {
+      console.error("[GoogleDrive] Authentication error:", error);
+      showError(`שגיאה בחיבור לגוגל דרייב: ${error.message}`);
+      setSavingContext(false);
+    }
   };
 
   const handleAddGoal = async () => {
@@ -208,15 +256,28 @@ const AdminAITraining = () => {
 
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 bg-slate-50/50 rounded-xl border border-slate-100">
                   <div className="space-y-0.5">
-                    <Label className="text-xs font-bold text-slate-700">העלה קובץ למידה (txt, md, json)</Label>
-                    <p className="text-[10px] text-slate-400">טען מסמך הנחיות או דוגמאות כדי לעדכן את תיבת הטקסט.</p>
+                    <Label className="text-xs font-bold text-slate-700">טען קובץ הנחיות או דוגמאות</Label>
+                    <p className="text-[10px] text-slate-400">העלה קובץ מקומי או ייבא ישירות מ-Google Drive כדי לעדכן את תיבת הטקסט.</p>
                   </div>
-                  <Input 
-                    type="file" 
-                    accept=".txt,.md,.json" 
-                    onChange={handleFileUpload}
-                    className="max-w-xs text-xs h-9 cursor-pointer bg-white"
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input 
+                      type="file" 
+                      accept=".txt,.md,.json" 
+                      onChange={handleFileUpload}
+                      className="max-w-[180px] text-xs h-9 cursor-pointer bg-white"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-2 rounded-xl text-xs h-9 border-slate-200 hover:bg-slate-50 bg-white"
+                      disabled={savingContext}
+                      onClick={handleGoogleDriveImport}
+                    >
+                      {savingContext ? <Loader2 className="w-3 h-3 animate-spin" /> : <GoogleDriveIcon className="w-3.5 h-3.5" />}
+                      ייבוא מ-Drive
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="flex justify-end">

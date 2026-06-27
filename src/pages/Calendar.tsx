@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -27,19 +28,20 @@ const CalendarPage = () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { navigate('/auth'); return; }
 
-    const { data: childrenData } = await supabase.from('children').select('*');
+    const { data: childrenData } = await supabase.from('children').select('*').eq('therapist_id', user.id);
     const childObjects = (childrenData || []).map(c => new Child(c));
     setChildren(childObjects);
 
-    const { data: sessionsData } = await supabase.from('sessions').select('*, children(name)');
+    const { data: sessionsData } = await supabase.from('sessions').select('*, children!inner(name, therapist_id)').eq('children.therapist_id', user.id);
     setSessions(sessionsData || []);
 
-    const { data: eventsData } = await supabase.from('calendar_events').select('*');
+    const { data: eventsData } = await supabase.from('calendar_events').select('*').eq('therapist_id', user.id);
     setGeneralEvents(eventsData || []);
     
     setLoading(false);
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchData(); }, []);
 
   const daysOfWeek = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];

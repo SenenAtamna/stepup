@@ -142,7 +142,7 @@ Vercel is the ideal host for static SPAs like StepUp.
 
 ### Option B: Deployment to Replit
 
-Replit is suitable for rapid sharing and sandbox workspaces.
+Replit is suitable for rapid sharing and sandbox workspaces. The project is pre-configured with automatic Replit configuration files (`.replit` and `replit.nix`).
 
 1. Create a new Repl on [Replit](https://replit.com).
 2. Select **Import from GitHub** and paste your repository link.
@@ -150,11 +150,7 @@ Replit is suitable for rapid sharing and sandbox workspaces.
 4. Add your secrets:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-5. In your `.replit` config file or the Run command config, ensure it runs:
-   ```bash
-   npm install && npm run dev -- --host 0.0.0.0
-   ```
-   *Note: Using `--host 0.0.0.0` is necessary so Replit's webview proxy can find and serve the Vite development port.*
+5. Click **Run**. Replit will automatically load the environment deps via Nix, install missing dependencies using `pnpm`, and start the Vite server bound to all interfaces on port `8080`.
 
 ---
 
