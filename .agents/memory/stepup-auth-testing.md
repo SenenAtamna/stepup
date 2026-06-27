@@ -33,3 +33,10 @@ keep anon key + forwarded user token for RLS.
 
 The IEP "הפקת תל"א" button is intentionally disabled until `child.isProfileComplete()` is true;
 use "סיכום טיפול" (progress_check) for an ungated AI-generation UI check.
+
+**Seeding schema gotchas (PostgREST):** the `sessions` table stores notes in an `observations`
+column (NOT `obs`) and has NO `therapist_id` column (only `child_id`, `date`, `observations`,
+`engagement_level`, `goal_areas`, ...). `children` requires `therapist_id`+`name`+`gender`+`age`.
+A committed live integration test for the AI endpoint lives at
+`artifacts/api-server/test/smart-content.integration.test.ts` (boots the Express app in-process on
+an ephemeral port, env-gated `describe.skip` when secrets absent) — reuse its seed/cleanup helpers.
