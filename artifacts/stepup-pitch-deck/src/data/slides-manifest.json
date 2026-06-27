@@ -1,0 +1,82 @@
+[
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567801",
+    "position": 1,
+    "filepath": "src/pages/slides/Slide01Cover.tsx",
+    "title": "Cover",
+    "description": "StepUp — clinical management for paramedical teams",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567802",
+    "position": 2,
+    "filepath": "src/pages/slides/Slide02Problem.tsx",
+    "title": "The Paperwork Burden",
+    "description": "Paramedical teams spend hours daily on administrative tasks",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567803",
+    "position": 3,
+    "filepath": "src/pages/slides/Slide03Solution.tsx",
+    "title": "StepUp",
+    "description": "The platform that handles clinical admin automatically",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567804",
+    "position": 4,
+    "filepath": "src/pages/slides/Slide04Sessions.tsx",
+    "title": "Session Management",
+    "description": "Log a full session in under two minutes",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567805",
+    "position": 5,
+    "filepath": "src/pages/slides/Slide05AIReports.tsx",
+    "title": "AI-Generated Reports",
+    "description": "From session data to professional progress report — automatically",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567806",
+    "position": 6,
+    "filepath": "src/pages/slides/Slide06Progress.tsx",
+    "title": "Progress Tracking",
+    "description": "Every patient's goals tracked across every session in real time",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567807",
+    "position": 7,
+    "filepath": "src/pages/slides/Slide07WhoWeServe.tsx",
+    "title": "Who We Serve",
+    "description": "Built for speech, occupational, and physical therapy clinics",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567808",
+    "position": 8,
+    "filepath": "src/pages/slides/Slide08Traction.tsx",
+    "title": "Where We Are Today",
+    "description": "Active beta — free access, all features included",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567809",
+    "position": 9,
+    "filepath": "src/pages/slides/Slide09Pricing.tsx",
+    "title": "Plans & Pricing",
+    "description": "Free beta today, clinic and enterprise plans coming",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567810",
+    "position": 10,
+    "filepath": "src/pages/slides/Slide10CTA.tsx",
+    "title": "Join the Beta",
+    "description": "Start today — free, no credit card required",
+    "speakerNotes": ""
+  }
+]

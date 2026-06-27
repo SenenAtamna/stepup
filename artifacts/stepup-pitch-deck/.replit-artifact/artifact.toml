@@ -1,0 +1,31 @@
+kind = "slides"
+previewPath = "/stepup-pitch-deck/"
+title = "StepUp Pitch Deck"
+version = "1.0.0"
+id = "artifacts/stepup-pitch-deck"
+router = "path"
+
+[[integratedSkills]]
+name = "slides"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/stepup-pitch-deck/" ]
+localPort = 23653
+
+[services.development]
+run = "pnpm --filter @workspace/stepup-pitch-deck run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/stepup-pitch-deck", "run", "build" ]
+publicDir = "artifacts/stepup-pitch-deck/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23653"
+BASE_PATH = "/stepup-pitch-deck/"
