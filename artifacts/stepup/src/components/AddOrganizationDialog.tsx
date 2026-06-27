@@ -56,7 +56,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
       if (error) {
         showError(error.message);
       } else {
-        await logAuditAction("create_organization", "organization", null, { name, type });
+        await logAuditAction("create_organization", "organization", undefined, { name, type });
         showSuccess("הארגון נוצר בהצלחה!");
         setOpen(false);
         setName("");

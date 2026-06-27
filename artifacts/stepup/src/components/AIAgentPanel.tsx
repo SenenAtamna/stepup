@@ -133,7 +133,8 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
     },
   };
 
-  const status = statusConfig[overallStatus];
+  const status =
+    statusConfig[overallStatus as keyof typeof statusConfig] ?? statusConfig.good;
 
   if (loading) {
     return (

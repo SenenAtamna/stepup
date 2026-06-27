@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent } from "@/components/ui/card";
-import { Sparkles, Loader2, Coffee, ChevronLeft, Calendar, FileText, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Sparkles, Loader2, Coffee, ChevronLeft, Calendar, FileText, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { invokeSmartContent } from '@/lib/smartContent';
 
@@ -18,91 +18,106 @@ interface MorningBriefingProps {
 const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
   const [briefing, setBriefing] = useState<BriefingData | null>(null);
   const [loadingStats, setLoadingStats] = useState(true);
+  const [isFallback, setIsFallback] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [stats, setStats] = useState({
     todayPatients: [] as string[],
     unlockedSessionsCount: 0,
     pendingIepReviewsCount: 0
   });
 
-  useEffect(() => {
-    const fetchBriefingAndStats = async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+  const fallbackBriefing = useCallback((): BriefingData => ({
+    greeting: `בוקר טוב${therapistName ? ', ' + therapistName.split(' ')[0] : ''}!`,
+    insight: "מוכן ליום טיפולים מקצועי ומוצלח. אל תשכח לעדכן תיעודים בסוף כל מפגש."
+  }), [therapistName]);
 
-        // 1. Fetch children
-        const { data: children } = await supabase
-          .from('children')
-          .select('id, name, schedule, created_at')
-          .eq('therapist_id', user.id);
+  const loadBriefing = useCallback(async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
 
-        const childList = children || [];
-        const childIds = childList.map(c => c.id);
+      // 1. Fetch children
+      const { data: children } = await supabase
+        .from('children')
+        .select('id, name, schedule, created_at')
+        .eq('therapist_id', user.id);
 
-        // Today's patients
-        const daysMap = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
-        const todayName = daysMap[new Date().getDay()];
-        const todayPatients = childList
-          .filter(c => c.schedule?.some((s: any) => s.day === todayName))
-          .map(c => c.name);
+      const childList = children || [];
+      const childIds = childList.map(c => c.id);
 
-        // 2. Fetch unlocked sessions
-        let unlockedSessionsCount = 0;
-        if (childIds.length > 0) {
-          const { count } = await supabase
-            .from('sessions')
-            .select('*', { count: 'exact', head: true })
-            .in('child_id', childIds)
-            .eq('is_locked', false);
-          unlockedSessionsCount = count || 0;
-        }
+      // Today's patients
+      const daysMap = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+      const todayName = daysMap[new Date().getDay()];
+      const todayPatients = childList
+        .filter(c => c.schedule?.some((s: any) => s.day === todayName))
+        .map(c => c.name);
 
-        // 3. Pending IEP reviews (created more than 6 months/180 days ago)
-        const sixMonthsAgo = new Date();
-        sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-        const pendingIepReviewsCount = childList.filter(c => new Date(c.created_at) < sixMonthsAgo).length;
+      // 2. Fetch unlocked sessions
+      let unlockedSessionsCount = 0;
+      if (childIds.length > 0) {
+        const { count } = await supabase
+          .from('sessions')
+          .select('*', { count: 'exact', head: true })
+          .in('child_id', childIds)
+          .eq('is_locked', false);
+        unlockedSessionsCount = count || 0;
+      }
 
-        setStats({
-          todayPatients,
+      // 3. Pending IEP reviews (created more than 6 months/180 days ago)
+      const sixMonthsAgo = new Date();
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+      const pendingIepReviewsCount = childList.filter(c => new Date(c.created_at) < sixMonthsAgo).length;
+
+      setStats({
+        todayPatients,
+        unlockedSessionsCount,
+        pendingIepReviewsCount
+      });
+
+      // 4. Fetch AI Briefing
+      const { data: response, error: invokeError } = await invokeSmartContent({
+        type: 'briefing',
+        clinicalData: {
+          therapistName: therapistName?.split(' ')[0],
+          todayPatientsCount: todayPatients.length,
           unlockedSessionsCount,
           pendingIepReviewsCount
-        });
-
-        // 4. Fetch AI Briefing
-        const { data: response, error: invokeError } = await invokeSmartContent({
-          type: 'briefing',
-          clinicalData: {
-            therapistName: therapistName?.split(' ')[0],
-            todayPatientsCount: todayPatients.length,
-            unlockedSessionsCount,
-            pendingIepReviewsCount
-          }
-        });
-        
-        if (invokeError) throw invokeError;
-        
-        const resultData = response?.data || response;
-        if (resultData && resultData.greeting && resultData.insight) {
-          setBriefing(resultData);
-        } else {
-          setBriefing({
-            greeting: `בוקר טוב${therapistName ? ', ' + therapistName.split(' ')[0] : ''}!`,
-            insight: "מוכן ליום טיפולים מקצועי ומוצלח. אל תשכח לעדכן תיעודים בסוף כל מפגש."
-          });
         }
-      } catch (err) {
-        console.error("Briefing loading error:", err);
-        setBriefing({
-          greeting: `בוקר טוב${therapistName ? ', ' + therapistName.split(' ')[0] : ''}!`,
-          insight: "מוכן ליום טיפולים מקצועי ומוצלח. אל תשכח לעדכן תיעודים בסוף כל מפגש."
-        });
-      } finally {
-        setLoadingStats(false);
-      }
-    };
+      });
 
-    fetchBriefingAndStats();
-  }, [therapistName]);
+      if (invokeError) throw invokeError;
+
+      const resultData = response?.data || response;
+      const usedFallback = response?.usedFallback || false;
+
+      if (resultData && resultData.greeting && resultData.insight) {
+        // Real AI content arrived. Mark as fallback only if the engine flagged it.
+        setBriefing(resultData);
+        setIsFallback(Boolean(usedFallback));
+      } else {
+        // No usable AI content — use the local fallback and tell the user.
+        setBriefing(fallbackBriefing());
+        setIsFallback(true);
+      }
+    } catch (err) {
+      console.error("Briefing loading error:", err);
+      setBriefing(fallbackBriefing());
+      setIsFallback(true);
+    } finally {
+      setLoadingStats(false);
+    }
+  }, [therapistName, fallbackBriefing]);
+
+  useEffect(() => {
+    loadBriefing();
+  }, [loadBriefing]);
+
+  const handleRetry = useCallback(async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setRetrying(true);
+    await loadBriefing();
+    setRetrying(false);
+  }, [loadBriefing]);
 
   if (loadingStats || !briefing) {
     return (
@@ -132,6 +147,25 @@ const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
               <p className="text-slate-600 text-xs md:text-sm leading-relaxed max-w-2xl">
                 {briefing.insight}
               </p>
+              {isFallback && (
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  disabled={retrying}
+                  className="flex items-center gap-1.5 text-[10px] md:text-xs text-amber-600 hover:text-amber-700 transition-colors disabled:opacity-60"
+                >
+                  {retrying ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <AlertCircle className="w-3 h-3" />
+                  )}
+                  <span>המנוע החכם אינו זמין כעת — מוצג תקציר כללי.</span>
+                  <span className="inline-flex items-center gap-1 font-semibold underline underline-offset-2">
+                    <RefreshCw className="w-3 h-3" />
+                    נסה שוב
+                  </span>
+                </button>
+              )}
             </div>
             <div className="bg-white/50 p-1.5 md:p-2 rounded-full self-center shrink-0">
               <ChevronLeft className="w-4 h-4 md:w-5 md:h-5 text-primary" />

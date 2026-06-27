@@ -101,24 +101,8 @@ const ChildProfile = () => {
       return;
     }
     
-    // Load relational goals with JSONB fallback
-    let relationalGoals: any[] = [];
-    try {
-      const { data: relGoalsData } = await supabase
-        .from('yearly_goals')
-        .select('*')
-        .eq('child_id', id);
-      if (relGoalsData && relGoalsData.length > 0) {
-        relationalGoals = relGoalsData;
-      }
-    } catch (e) {
-      console.log("Could not load relational goals, falling back to JSONB:", e);
-    }
-
+    // Goals live in the children.yearly_goals JSONB column (canonical source).
     const childObj = new Child(childData);
-    if (relationalGoals.length > 0) {
-      childObj.yearlyGoals = relationalGoals;
-    }
     setChild(childObj);
 
     const { data: sessionsData } = await supabase.from('sessions').select('*').eq('child_id', id).order('date', { ascending: false });
@@ -162,22 +146,10 @@ const ChildProfile = () => {
   const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
     if (!child) return;
 
-    let relationalSuccess = false;
-    try {
-      const { error: relError } = await supabase
-        .from('yearly_goals')
-        .update({ status: newStatus })
-        .eq('id', goalId)
-        .eq('child_id', child.id);
-      if (!relError) relationalSuccess = true;
-    } catch (e) {
-      console.log("Could not update relational goal status:", e);
-    }
-
     const updatedGoals = child.yearlyGoals.map(g => g.id === goalId ? { ...g, status: newStatus } : g);
     const { error } = await supabase.from('children').update({ yearly_goals: updatedGoals }).eq('id', child.id);
-    
-    if (error && !relationalSuccess) {
+
+    if (error) {
       showError("שגיאה בעדכון סטטוס המטרה");
     } else {
       const updated = {

@@ -47,8 +47,8 @@ const typeConfig = {
 
 const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => {
   const [expanded, setExpanded] = useState(false);
-  const config = typeConfig[report.type];
-  const content = report.content || {};
+  const config = typeConfig[report.type] ?? typeConfig.summary;
+  const content = (report.content || {}) as Record<string, any>;
 
   const renderContent = () => {
     if (report.type === "iep" && content.goals) {

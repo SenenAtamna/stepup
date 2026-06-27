@@ -23,8 +23,13 @@ self-provision a usable login with only the anon key.
 **Why:** the AI endpoint enforces auth via the forwarded user token and relies on RLS, so any
 real verification needs a genuine confirmed user, not a mock.
 
-**How to apply:** the service-role key is for test/seed scripts ONLY — never wire it into app
-runtime code (the app keeps using anon key + forwarded user token for RLS).
+**How to apply:** the service-role key is for test/seed scripts AND ONE accepted runtime exception —
+the api-server `create-user` route (`POST /api/create-user`). That route is a deliberate "privileged
+island": it lazily creates the service-role client only inside the handler, never exports it, derives
+caller identity from the forwarded JWT, re-reads `profiles.is_admin` server-side, and forces safe
+defaults (`is_admin=false`, `trial`, `null` org) for any non-admin/anonymous caller. It's reachable by
+both admin user-creation AND public self-signup. Everywhere ELSE, never wire service-role into runtime —
+keep anon key + forwarded user token for RLS.
 
 The IEP "הפקת תל"א" button is intentionally disabled until `child.isProfileComplete()` is true;
 use "סיכום טיפול" (progress_check) for an ungated AI-generation UI check.

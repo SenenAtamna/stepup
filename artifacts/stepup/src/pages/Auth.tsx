@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { HeartPulse, Lock, CreditCard, Sparkles, Loader2, User, KeyRound, Mail } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
+import { invokeApi } from '@/lib/apiClient';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -163,9 +164,7 @@ const Auth = () => {
     };
 
     try {
-      const { data, error } = await supabase.functions.invoke('create-user', {
-        body
-      });
+      const { data, error } = await invokeApi('create-user', body, { allowAnon: true });
 
       if (error) throw error;
 

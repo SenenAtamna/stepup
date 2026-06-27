@@ -1,14 +1,21 @@
-import { supabase } from "@/lib/supabase";
+import { invokeApi } from "@/lib/apiClient";
 import { showSuccess, showError } from "./toast";
 import { restoreRealName } from "./privacy";
 
-export type DocType = 'iep' | 'summary' | 'worksheet' | 'report';
+export type DocType = 'iep' | 'summary' | 'parent_snapshot' | 'worksheet' | 'report';
+
+// Escape values interpolated into the preview window's HTML shell to avoid XSS.
+const escapeHtml = (value: string) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
 export const generatePDF = async (type: DocType, data: any, filename: string, realName?: string) => {
   try {
-    const { data: response, error } = await supabase.functions.invoke('generate-pdf', {
-      body: { type, data, filename }
-    });
+    const { data: response, error } = await invokeApi('generate-pdf', { type, data, filename });
 
     if (error) throw error;
 
@@ -16,8 +23,11 @@ export const generatePDF = async (type: DocType, data: any, filename: string, re
       let finalHtml = response.htmlPreview;
       
       if (realName) {
-        finalHtml = restoreRealName(finalHtml, realName);
+        // Escape the real name before restoring it into server-escaped HTML.
+        finalHtml = restoreRealName(finalHtml, escapeHtml(realName));
       }
+
+      const safeFilename = escapeHtml(filename);
 
       const printWindow = window.open('', '_blank');
       if (printWindow) {
@@ -26,7 +36,7 @@ export const generatePDF = async (type: DocType, data: any, filename: string, re
           <html dir="rtl" lang="he">
             <head>
               <meta charset="UTF-8">
-              <title>${filename}</title>
+              <title>${safeFilename}</title>
               <style>
                 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
                 body { 
@@ -82,7 +92,7 @@ export const generatePDF = async (type: DocType, data: any, filename: string, re
             </head>
             <body>
               <div class="no-print-header no-print">
-                <span>תצוגה מקדימה: ${filename}</span>
+                <span>תצוגה מקדימה: ${safeFilename}</span>
                 <button class="print-btn" onclick="window.print()">הדפס מסמך</button>
               </div>
               <div class="page-container">

@@ -86,27 +86,16 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         }
       }
 
-      // Fetch Child Goals
+      // Fetch Child Goals from children.yearly_goals (canonical source)
       const fetchGoals = async () => {
         try {
-          // Relational yearly_goals check
-          const { data: relGoals } = await supabase
-            .from('yearly_goals')
-            .select('*')
-            .eq('child_id', childId);
-
-          if (relGoals && relGoals.length > 0) {
-            setChildGoals(relGoals);
-          } else {
-            // Fallback JSONB check
-            const { data: childData } = await supabase
-              .from('children')
-              .select('yearly_goals')
-              .eq('id', childId)
-              .single();
-            if (childData?.yearly_goals) {
-              setChildGoals(childData.yearly_goals);
-            }
+          const { data: childData } = await supabase
+            .from('children')
+            .select('yearly_goals')
+            .eq('id', childId)
+            .single();
+          if (childData?.yearly_goals) {
+            setChildGoals(childData.yearly_goals);
           }
         } catch (e) {
           console.error("[SessionDialog] Error loading child goals:", e);

@@ -57,7 +57,7 @@ export const SendMessageDialog = ({ organizations, onSuccess }: SendMessageDialo
       if (error) {
         showError(error.message);
       } else {
-        await logAuditAction("send_message", "system_message", null, { title, target_type: targetType });
+        await logAuditAction("send_message", "system_message", undefined, { title, target_type: targetType });
         showSuccess("ההודעה נשלחה בהצלחה!");
         setOpen(false);
         setTitle("");

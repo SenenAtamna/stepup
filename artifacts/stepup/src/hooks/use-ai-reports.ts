@@ -47,6 +47,7 @@ export function useAIReports(childId: string | undefined) {
       return data || [];
     },
     enabled: !!childId,
+    staleTime: 30_000,
   });
 
   // Query for AI Insights
@@ -69,6 +70,7 @@ export function useAIReports(childId: string | undefined) {
       return data || [];
     },
     enabled: !!childId,
+    staleTime: 30_000,
   });
 
   // Mutation to mark insight as read

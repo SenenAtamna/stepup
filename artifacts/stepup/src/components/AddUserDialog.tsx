@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus, Loader2 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { invokeApi } from "@/lib/apiClient";
 import { showSuccess, showError } from "@/utils/toast";
 import { Organization } from "@/lib/models";
 import { logAuditAction } from "@/lib/audit";
@@ -43,18 +43,16 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
     e.preventDefault();
     setLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke("create-user", {
-        body: {
-          id_number: idNumber,
-          password,
-          full_name: fullName,
-          profession,
-          license_number: licenseNumber,
-          institution,
-          organization_id: organizationId || null,
-          subscription_status: "trial",
-          is_admin: isAdmin,
-        },
+      const { data, error } = await invokeApi("create-user", {
+        id_number: idNumber,
+        password,
+        full_name: fullName,
+        profession,
+        license_number: licenseNumber,
+        institution,
+        organization_id: organizationId || null,
+        subscription_status: "trial",
+        is_admin: isAdmin,
       });
 
       if (error || data?.error) {

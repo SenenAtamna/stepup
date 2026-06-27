@@ -22,10 +22,18 @@ api-server so it runs on Replit infra and uses the Replit OpenAI integration (no
 - Response shapes must stay byte-compatible with the old edge function (frontend reads
   `data`, `success`, `alreadyExists`, `childName`, `usedFallback`, etc.).
 
-**Other edge functions are healthy — only `generate-smart-content` was dead.** Probing the
-live Supabase project showed the 503 BOOT_ERROR was isolated, NOT a project-wide degradation:
-`generate-pdf` returns its own 401 "Invalid session" guard and `create-user` returns its own
-400 "חסרים שדות חובה" guard (both messages live in the function source), proving they boot and
-run. They still ship as Supabase Edge Functions (frontend calls `supabase.functions.invoke`
-in `artifacts/stepup/src/utils/pdf.ts` and `AddUserDialog.tsx`/`Auth.tsx`) and do NOT need
-porting to the api-server. Don't port them speculatively unless they actually start failing.
+**`generate-pdf` and `create-user` have ALSO been ported to the api-server** (`POST /api/generate-pdf`,
+`POST /api/create-user`), mirroring the smart-content pattern. The frontend no longer calls
+`supabase.functions.invoke`; all three go through the generic helper `artifacts/stepup/src/lib/apiClient.ts`
+(`invokeApi(route, body, { allowAnon })`), which forwards the session token (or the anon key when
+`allowAnon` is set and there's no session, e.g. public self-signup).
+
+**Why:** consolidate server logic on Replit infra instead of Supabase Edge Functions. Originally only
+`generate-smart-content` was dead (503 BOOT_ERROR); the other two were healthy but were ported anyway
+for consistency. Don't reintroduce edge-function calls for these.
+
+**generate-pdf XSS note:** templates interpolate user/AI data into HTML, then `pdf.ts` renders it via
+`window.open` + `document.write`. All data fields are HTML-escaped server-side (`esc()` in the route)
+and `filename`/restored real name are escaped client-side. The ONE intentional exception is
+`worksheet.instructions`, which is trusted hardcoded app HTML (rich tables/lists in HelperPages.tsx)
+and is rendered raw — never feed user input into that field.
