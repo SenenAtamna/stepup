@@ -1,0 +1,31 @@
+kind = "video"
+previewPath = "/stepup-promo-video/"
+title = "StepUp Promo Video"
+version = "1.0.0"
+id = "artifacts/stepup-promo-video"
+router = "path"
+
+[[integratedSkills]]
+name = "video-js"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/stepup-promo-video/" ]
+localPort = 25719
+
+[services.development]
+run = "pnpm --filter @workspace/stepup-promo-video run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/stepup-promo-video", "run", "build" ]
+publicDir = "artifacts/stepup-promo-video/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25719"
+BASE_PATH = "/stepup-promo-video/"
