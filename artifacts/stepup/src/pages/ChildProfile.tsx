@@ -41,6 +41,8 @@ import { formatAppDate } from '@/lib/utils';
 import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import SmartGeneratorDialog from '@/components/SmartGeneratorDialog';
+import OnboardingWizard from '@/components/OnboardingWizard';
+import AIReportCard from '@/components/AIReportCard';
 import DashboardLayout from '@/components/DashboardLayout';
 const SessionProgressChart = React.lazy(() => import('@/components/SessionProgressChart'));
 import SmartChatSidebar from '@/components/SmartChatSidebar';
@@ -79,6 +81,8 @@ const ChildProfile = () => {
   const [smartDialogOpen, setSmartDialogOpen] = useState(false);
   const [reportType, setReportType] = useState<'iep' | 'summary' | 'parent_snapshot'>('summary');
   const [forceIepDialogOpen, setForceIepDialogOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals'>('profile');
 
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
@@ -162,6 +166,11 @@ const ChildProfile = () => {
     setSmartDialogOpen(true);
   };
 
+  const launchWizard = (startStep: 'profile' | 'goals') => {
+    setWizardStartStep(startStep);
+    setWizardOpen(true);
+  };
+
   const handleCopySession = (session: Session) => {
     navigator.clipboard.writeText(session.observations);
     setCopiedSessionId(session.id);
@@ -198,6 +207,7 @@ const ChildProfile = () => {
   const progressPercentage = child.yearlyGoals.length > 0 ? (achievedGoals / child.yearlyGoals.length) * 100 : 0;
   
   const existingIep = reports.find(r => r.type === 'iep');
+  const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive');
 
   return (
     <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}>
@@ -233,9 +243,9 @@ const ChildProfile = () => {
                 </Button>
               </div>
             ) : (
-              <Button variant={isProfileComplete ? "default" : "secondary"} className="gap-2 text-[10px] md:text-xs h-9 md:h-10" disabled={!isProfileComplete} onClick={() => openSmartGenerator('iep')}>
-                {isProfileComplete ? <BrainCircuit className="w-3 h-3 md:w-4 md:h-4" /> : <Sparkles className="w-3 h-3 md:w-4 md:h-4" />}
-                הפקת תל"א
+              <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => launchWizard('profile')}>
+                <BrainCircuit className="w-3 h-3 md:w-4 md:h-4" />
+                הקמת תל"א
               </Button>
             )}
           </div>
@@ -444,6 +454,26 @@ const ChildProfile = () => {
                 gender={child.gender}
               />
             </section>
+
+            {iepHistory.length > 0 && (
+              <section className="space-y-3 md:space-y-4">
+                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                  <ClipboardList className="text-primary" />
+                  היסטוריית תל"א
+                  <span className="text-xs md:text-sm font-normal text-slate-400">
+                    | {iepHistory.length} תוכניות
+                  </span>
+                </h2>
+                <p className="text-xs text-slate-400">
+                  כל תוכניות העבודה השנתיות שנוצרו עבור {child.name}, לפי שנת לימודים.
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                  {iepHistory.map((report) => (
+                    <AIReportCard key={report.id} report={report} />
+                  ))}
+                </div>
+              </section>
+            )}
           </TabsContent>
         </Tabs>
 
@@ -480,17 +510,17 @@ const ChildProfile = () => {
         <AlertDialog open={forceIepDialogOpen} onOpenChange={setForceIepDialogOpen}>
           <AlertDialogContent dir="rtl">
             <AlertDialogHeader>
-              <AlertDialogTitle>יצירת תל"א מחדש</AlertDialogTitle>
+              <AlertDialogTitle>תל"א חדש לשנה"ל</AlertDialogTitle>
               <AlertDialogDescription>
-                שים לב! למטופל זה כבר קיים תל"א במערכת. יצירת תל"א חדש תדרוש עיבוד מחדש על ידי המערכת. האם להמשיך?
+                למטופל זה כבר קיים תל"א פעיל. יצירת תל"א חדש תעביר את התל"א הקיים להיסטוריה ותפתח תהליך אישור מטרות לשנה החדשה. האם להמשיך?
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter className="flex-row-reverse sm:space-x-reverse space-x-2">
               <AlertDialogCancel>ביטול</AlertDialogCancel>
               <AlertDialogAction onClick={() => {
                 setForceIepDialogOpen(false);
-                openSmartGenerator('iep');
-              }} className="bg-primary hover:bg-primary/90">המשך והפק מחדש</AlertDialogAction>
+                launchWizard('goals');
+              }} className="bg-primary hover:bg-primary/90">המשך לאישור מטרות</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
@@ -504,6 +534,17 @@ const ChildProfile = () => {
           type={reportType} 
           initialData={{ child: child, sessions: sessions }}
           profession={therapist?.profession}
+        />
+        <OnboardingWizard
+          open={wizardOpen}
+          onOpenChange={setWizardOpen}
+          child={child}
+          profession={therapist?.profession}
+          startStep={wizardStartStep}
+          onComplete={() => {
+            queryClient.invalidateQueries({ queryKey: ["child", id] });
+            queryClient.invalidateQueries({ queryKey: ["reports", id] });
+          }}
         />
       </div>
     </DashboardLayout>

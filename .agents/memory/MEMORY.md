@@ -3,3 +3,4 @@
 - [Monorepo typecheck build ordering](monorepo-typecheck.md) — per-artifact typecheck needs lib/* references built first (else TS6305); openai lib has a pre-existing image/client.ts blocker.
 - [StepUp RLS access-control](stepup-rls-access-control.md) — RLS lives only in live Supabase (no repo SQL); 6 protections proven, 1 gap: non-admin can insert billing_history for others.
 - [@types/react version pin](types-react-version.md) — keep one @types/react ~19.1.x repo-wide (matches react 19.1.0); 19.2 breaks Expo JSX types; split versions cause the duplicate-React conflict.
+- [StepUp IEP versioning & wizard](stepup-iep-versioning.md) — annual תל"א: 5 fixed sections (backward-compat), DDL-free yearly archive via iep→iep_archive rename + content.school_year, wizard-gated, approvedGoals (AI never invents), NULL-child default templates.

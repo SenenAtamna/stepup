@@ -276,11 +276,12 @@ CREATE TABLE IF NOT EXISTS public.ai_reports (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   child_id UUID REFERENCES public.children(id) ON DELETE CASCADE,
   therapist_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
-  type TEXT NOT NULL,
+  type TEXT NOT NULL, -- 'iep' (active annual תל"א), 'iep_archive' (prior years), 'progress', 'alert', 'summary'
   title TEXT NOT NULL,
   content JSONB NOT NULL,
   ai_model TEXT,
   therapist_profession TEXT,
+  school_year TEXT, -- e.g. '2025-2026' (also mirrored inside content.school_year)
   is_read BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -308,7 +309,11 @@ WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_reports
 CREATE POLICY "reports_delete_policy" ON public.ai_reports FOR DELETE TO authenticated
 USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_reports.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
 
--- Unique index to prevent duplicate IEPs per child
+-- Migration: add school_year column for yearly תל"א versioning if missing
+ALTER TABLE public.ai_reports ADD COLUMN IF NOT EXISTS school_year TEXT;
+
+-- Unique index to prevent duplicate ACTIVE IEPs per child.
+-- Only one row of type='iep' is allowed; prior years are stored as type='iep_archive'.
 CREATE UNIQUE INDEX IF NOT EXISTS unique_iep_per_child ON public.ai_reports (child_id) WHERE type = 'iep';
 
 -- 12. AI Insights Table
@@ -406,7 +411,10 @@ CREATE TABLE IF NOT EXISTS public.therapist_templates (
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   child_id UUID REFERENCES public.children(id) ON DELETE CASCADE, -- NULL = therapist-wide, set = child-specific
   name TEXT NOT NULL,
-  type TEXT NOT NULL, -- 'iep' or 'summary'
+  -- 'iep' / 'summary' = named child or therapist templates.
+  -- 'iep_default' / 'summary_default' (child_id NULL) = the therapist's own
+  --   default תל"א / סיכום template; content is JSON {template, instructions}.
+  type TEXT NOT NULL,
   content TEXT NOT NULL,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );

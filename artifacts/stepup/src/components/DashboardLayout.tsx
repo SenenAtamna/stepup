@@ -32,6 +32,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
+import TherapistDefaultTemplates from './TherapistDefaultTemplates';
 import { Therapist } from '@/lib/models';
 
 interface DashboardLayoutProps {
@@ -218,6 +219,7 @@ const DashboardLayout = ({
           </Button>
         )}
         <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
+        <TherapistDefaultTemplates />
 
         {deferredPrompt && (
           <Button

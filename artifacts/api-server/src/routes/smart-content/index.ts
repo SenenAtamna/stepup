@@ -54,6 +54,7 @@ router.post("/generate-smart-content", async (req, res) => {
       goalBank: requestGoalBank,
       force,
       customTemplateContent,
+      approvedGoals,
     } = body;
 
     // Normalize client type names to internal types
@@ -183,6 +184,66 @@ router.post("/generate-smart-content", async (req, res) => {
       therapistProfession = profileData?.profession || "ריפוי בעיסוק";
     }
 
+    // Current Hebrew school year (rolls over in August). e.g. "תשפ\"ה / 2025-2026".
+    const computeSchoolYear = (d = new Date()): string => {
+      const m = d.getMonth(); // 0=Jan
+      const y = d.getFullYear();
+      const startYear = m >= 7 ? y : y - 1; // August (7) onward = new school year
+      return `${startYear}-${startYear + 1}`;
+    };
+    const currentSchoolYear = computeSchoolYear();
+
+    // ── Resolve per-therapist DEFAULT template + instructions ────────────────
+    // Stored in therapist_templates as rows with child_id=NULL and
+    // type 'iep_default' / 'summary_default', content = JSON {template,instructions}.
+    let effectiveTemplateContent = customTemplateContent;
+    let effectiveNotes = therapistNotes;
+    {
+      const defaultTypeMap: Record<string, string> = {
+        initial_iep: "iep_default",
+        progress_check: "summary_default",
+      };
+      const defaultType = defaultTypeMap[normalizedType];
+      if (defaultType) {
+        try {
+          const { data: defRow } = await supabaseClient
+            .from("therapist_templates")
+            .select("content")
+            .eq("therapist_id", user.id)
+            .is("child_id", null)
+            .eq("type", defaultType)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (defRow?.content) {
+            let parsed: any = {};
+            try {
+              parsed =
+                typeof defRow.content === "string"
+                  ? JSON.parse(defRow.content)
+                  : defRow.content;
+            } catch {
+              parsed = { template: defRow.content };
+            }
+            // Explicit per-request template wins over the therapist default.
+            if (!effectiveTemplateContent && parsed.template?.trim()) {
+              effectiveTemplateContent = parsed.template.trim();
+            }
+            if (parsed.instructions?.trim()) {
+              effectiveNotes = [parsed.instructions.trim(), therapistNotes]
+                .filter(Boolean)
+                .join("\n\n");
+            }
+          }
+        } catch (e) {
+          console.log(
+            "[generate-smart-content] Could not read therapist default template:",
+            e,
+          );
+        }
+      }
+    }
+
     // Fetch continuous intake chat messages for context
     let chatContext = "";
     let intakeChatMessages: any[] = [];
@@ -218,43 +279,43 @@ router.post("/generate-smart-content", async (req, res) => {
           return res.status(400).json({ error: "childId required for iep" });
         }
 
-        // ── IEP SOFT-BLOCK: check if one already exists ──────────────────────
-        if (!force) {
-          const { data: existingIep } = await supabaseClient
-            .from("ai_reports")
-            .select("id, created_at, title")
-            .eq("child_id", childId)
-            .eq("type", "iep")
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-          if (existingIep) {
-            console.log(
-              `[generate-smart-content] IEP already exists for child ${childId}: ${existingIep.id}`,
-            );
-            return res.status(200).json({
-              success: true,
-              alreadyExists: true,
-              existingReport: {
-                id: existingIep.id,
-                created_at: existingIep.created_at,
-                title: existingIep.title,
-              },
-              message: "IEP already exists. Send force=true to regenerate.",
-            });
-          }
-        }
-
-        // Fetch previous IEP for context (always, regardless of force flag)
-        const { data: prevData } = await supabaseClient
+        // ── YEARLY VERSIONING: at most one ACTIVE iep per child ──────────────
+        // Fetch the current active IEP (if any).
+        const { data: activeIep } = await supabaseClient
           .from("ai_reports")
-          .select("content, created_at")
+          .select("id, created_at, title, content")
           .eq("child_id", childId)
           .eq("type", "iep")
           .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle();
+
+        const activeIepYear = (activeIep?.content as any)?.school_year;
+
+        // Soft-block ONLY when an active IEP already exists for the CURRENT
+        // school year and the caller did not force regeneration.
+        if (activeIep && activeIepYear === currentSchoolYear && !force) {
+          console.log(
+            `[generate-smart-content] IEP for ${currentSchoolYear} already exists for child ${childId}: ${activeIep.id}`,
+          );
+          return res.status(200).json({
+            success: true,
+            alreadyExists: true,
+            existingReport: {
+              id: activeIep.id,
+              created_at: activeIep.created_at,
+              title: activeIep.title,
+            },
+            schoolYear: currentSchoolYear,
+            message:
+              "IEP for the current school year already exists. Send force=true to regenerate.",
+          });
+        }
+
+        // Use the active IEP as previous-context for the new generation.
+        const prevData = activeIep
+          ? { content: activeIep.content, created_at: activeIep.created_at }
+          : null;
 
         // Parse goal bank from body or database
         let goalBank: any[] = [];
@@ -297,9 +358,10 @@ router.post("/generate-smart-content", async (req, res) => {
             therapistProfession,
             goalBank,
             prevData || undefined,
-            therapistNotes,
+            effectiveNotes,
             chatContext,
-            customTemplateContent,
+            effectiveTemplateContent,
+            Array.isArray(approvedGoals) ? approvedGoals : undefined,
           ) + childFilesContext;
         result = await callOpenAIWithRetry(
           systemPrompt,
@@ -314,6 +376,25 @@ router.post("/generate-smart-content", async (req, res) => {
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
         reportTitle = result.title || `תל"א ראשונית - ${childData.name}`;
+
+        // Stamp the school year onto the report content for yearly history.
+        if (result && typeof result === "object") {
+          result.school_year = currentSchoolYear;
+        }
+
+        // Archive the previously-active IEP so only the new one stays active.
+        // (the unique partial index allows only one type='iep' per child.)
+        if (activeIep?.id) {
+          const { error: archiveError } = await supabaseClient
+            .from("ai_reports")
+            .update({ type: "iep_archive" })
+            .eq("id", activeIep.id);
+          if (archiveError) {
+            console.error(
+              `[generate-smart-content] Failed to archive previous IEP ${activeIep.id}: ${archiveError.message}`,
+            );
+          }
+        }
 
         // Save goals to child record
         if (
@@ -361,9 +442,9 @@ router.post("/generate-smart-content", async (req, res) => {
             therapistProfession,
             sessionsData || [],
             prevData || undefined,
-            therapistNotes,
+            effectiveNotes,
             chatContext,
-            customTemplateContent,
+            effectiveTemplateContent,
           ) + childFilesContext;
         result = await callOpenAIWithRetry(
           systemPrompt,

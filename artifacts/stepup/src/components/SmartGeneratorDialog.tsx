@@ -323,19 +323,22 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
       
       if (type === 'iep' && result.goals) {
         formattedText = `
-${result.title || typeLabels[type]} - ${childName}
+${result.title || typeLabels[type]} - ${childName}${result.school_year ? ` (שנת לימודים ${result.school_year})` : ''}
 --------------------------------
-תמצית קלינית:
+רקע ותקציר:
 ${result.summary || ''}
-
+${result.present_level ? `\nתפקוד נוכחי לפי תחומים:\n${result.present_level}\n` : ''}
 מטרות שנתיות:
 ${result.goals.map((g: any, i: number) => `${i + 1}. ${g.description || g}
    אינדיקטורים: ${(g.indicators || []).join(', ')}
    אסטרטגיות: ${(g.strategies || []).join(', ')}
 `).join('\n')}
 
-המלצות:
+המלצות מקצועיות:
 ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}
+${(result.parent_recommendations && result.parent_recommendations.length > 0)
+  ? `\nהמלצות להורים/בית:\n${result.parent_recommendations.map((r: string) => `• ${r}`).join('\n')}`
+  : ''}
         `.trim();
       } else if ((type === 'summary' || type === 'report' || type === 'parent_snapshot') && result.goal_analysis) {
         let sectionsText = '';

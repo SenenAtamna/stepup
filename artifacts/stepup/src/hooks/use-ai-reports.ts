@@ -5,7 +5,7 @@ export interface AIReport {
   id: string;
   child_id: string;
   therapist_id: string;
-  type: "iep" | "progress" | "alert" | "summary";
+  type: "iep" | "iep_archive" | "progress" | "alert" | "summary";
   title: string;
   content: unknown;
   ai_model: string;

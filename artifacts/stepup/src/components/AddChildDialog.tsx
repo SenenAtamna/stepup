@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { UserPlus, AlertCircle, Loader2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
-import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
 
 interface AddChildDialogProps {
@@ -17,6 +17,7 @@ interface AddChildDialogProps {
 }
 
 const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -72,17 +73,10 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         setFormData({ name: '', age: '', gender: 'זכר' });
         onSuccess();
 
-        // Trigger initial AI analysis in background
+        // Navigate to the child profile so the therapist completes the
+        // required onboarding wizard (no auto-fired AI generation).
         if (insertedChild?.id) {
-          try {
-            showSuccess("המטופל נוסף. הניתוח החכם מתבצע ברקע...");
-            invokeSmartContent({
-              type: "initial_iep",
-              childId: insertedChild.id,
-            }).catch((e) => console.log("Background AI call:", e));
-          } catch {
-            // Silently fail - AI is best-effort
-          }
+          navigate(`/child/${insertedChild.id}`);
         }
       }
     } catch (err) {

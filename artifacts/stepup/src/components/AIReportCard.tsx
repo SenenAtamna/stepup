@@ -28,6 +28,11 @@ const typeConfig = {
     label: "תל\"א",
     color: "bg-violet-50 text-violet-700 border-violet-200",
   },
+  iep_archive: {
+    icon: <BrainCircuit className="w-4 h-4" />,
+    label: "תל\"א (היסטוריה)",
+    color: "bg-slate-100 text-slate-500 border-slate-200",
+  },
   progress: {
     icon: <TrendingUp className="w-4 h-4" />,
     label: "התקדמות",
@@ -51,14 +56,37 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
   const content = (report.content || {}) as Record<string, any>;
 
   const renderContent = () => {
-    if (report.type === "iep" && content.goals) {
+    if ((report.type === "iep" || report.type === "iep_archive") && content.goals) {
       return (
         <div className="space-y-3">
-          {content.summary && (
-            <p className="text-xs md:text-sm text-slate-700 leading-relaxed">
-              {content.summary}
-            </p>
+          {content.school_year && (
+            <div className="text-[10px] md:text-xs font-semibold text-slate-500">
+              שנת לימודים: {content.school_year}
+            </div>
           )}
+          {content.summary && (
+            <div>
+              <p className="text-[10px] md:text-xs font-bold text-slate-700 mb-1">
+                רקע ותקציר
+              </p>
+              <p className="text-xs md:text-sm text-slate-700 leading-relaxed">
+                {content.summary}
+              </p>
+            </div>
+          )}
+          {content.present_level && (
+            <div>
+              <p className="text-[10px] md:text-xs font-bold text-slate-700 mb-1">
+                תפקוד נוכחי לפי תחומים
+              </p>
+              <p className="text-xs md:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
+                {content.present_level}
+              </p>
+            </div>
+          )}
+          <p className="text-[10px] md:text-xs font-bold text-slate-700">
+            מטרות שנתיות
+          </p>
           <div className="space-y-2">
             {content.goals.map((goal: any, idx: number) => (
               <div
@@ -94,7 +122,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
           {content.recommendations && content.recommendations.length > 0 && (
             <div className="bg-slate-50 rounded-xl p-3">
               <p className="text-[10px] md:text-xs font-semibold text-slate-700 mb-1">
-                המלצות כלליות
+                המלצות מקצועיות
               </p>
               <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
                 {content.recommendations.map((r: string, i: number) => (
@@ -103,6 +131,19 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
               </ul>
             </div>
           )}
+          {content.parent_recommendations &&
+            content.parent_recommendations.length > 0 && (
+              <div className="bg-pink-50 rounded-xl p-3">
+                <p className="text-[10px] md:text-xs font-semibold text-pink-700 mb-1">
+                  המלצות להורים/בית
+                </p>
+                <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
+                  {content.parent_recommendations.map((r: string, i: number) => (
+                    <li key={i}>• {r}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
         </div>
       );
     }

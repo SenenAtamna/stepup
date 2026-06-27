@@ -308,8 +308,10 @@ export function buildFallbackResponse(type: string, childName: string): any {
     return {
       title: `תל"א ראשונית - ${childName}`,
       summary: "לא ניתן היה ליצור תל\"א אוטומטית מלאה. אנא צור מטרות ידנית או נסה שוב.",
+      present_level: "",
       goals: [],
       recommendations: ["נסה לנתח מחדש מאוחר יותר", "השלם את פרופיל המטופל לפני הניתוח"],
+      parent_recommendations: [],
     };
   }
   if (type === 'progress_check') {
@@ -431,7 +433,8 @@ export function buildIEPPrompt(
   previousReport?: any,
   therapistNotes?: string,
   chatContext?: string,
-  customTemplateContent?: string
+  customTemplateContent?: string,
+  approvedGoals?: string[]
 ): string {
   const g = getGenderGrammar(child.gender);
   const prof = normalizeProfession(profession);
@@ -448,6 +451,11 @@ export function buildIEPPrompt(
 
   const goalBankText = relevantGoals.length > 0
     ? `\n\nGOAL BANK SUGGESTIONS (use/adapt these):\n${relevantGoals.map((gb, i) => `${i + 1}. [${gb.category}] ${gb.base_goal}\n   Indicators: ${gb.indicators?.join(', ')}\n   Strategies: ${gb.strategies?.join(', ')}`).join('\n')}`
+    : '';
+
+  const cleanApprovedGoals = (approvedGoals || []).map(s => (s || '').trim()).filter(Boolean);
+  const approvedGoalsText = cleanApprovedGoals.length > 0
+    ? `\n\nTHERAPIST-APPROVED GOALS (the therapist selected these exact goals from the goal bank — you MUST use them verbatim as the goal descriptions, and MUST NOT invent, add, or replace goals):\n${cleanApprovedGoals.map((d, i) => `${i + 1}. ${d}`).join('\n')}`
     : '';
 
   const previousContext = previousReport?.content
@@ -605,24 +613,39 @@ ${(() => {
 })()}
 
 Strengths: ${child.strengths || 'Not specified'}
-Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
+Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${approvedGoalsText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
+
+The IEP (תל"א) MUST be organized into these five fixed sections:
+1. רקע ותקציר (background & summary) → the "summary" field.
+2. תפקוד נוכחי לפי תחומים (present level of functioning by domain) → the "present_level" field.
+3. מטרות שנתיות (yearly goals) → the "goals" array.
+4. המלצות מקצועיות (professional recommendations) → the "recommendations" array.
+5. המלצות להורים/בית (recommendations for parents/home) → the "parent_recommendations" array.
 
 INSTRUCTIONS:
-- Enforce the Israeli clinical limit: Create UP TO 3 goals (לכל היותר 3 מטרות שנתיות). Do not create more than 3 goals under any circumstances.
+- "summary": a concise professional background & summary paragraph (רקע ותקציר) covering diagnosis, relevant background and the overall clinical picture.
+- "present_level": a description of the child's current level of functioning broken down by the functional domains listed above (תפקוד נוכחי לפי תחומים). Reference each relevant domain.
+${cleanApprovedGoals.length > 0
+  ? `- GOALS ARE FIXED: You MUST use the THERAPIST-APPROVED GOALS listed above, verbatim, as the "description" of each goal. Do NOT invent, add, remove, or rephrase the goal descriptions. Create exactly ${cleanApprovedGoals.length} goal object(s), one per approved goal, in the same order. For each, only generate the supporting category, indicators, strategies and timeline.`
+  : `- Enforce the Israeli clinical limit: Create UP TO 3 goals (לכל היותר 3 מטרות שנתיות). Do not create more than 3 goals under any circumstances.
+- Use the goal bank suggestions as inspiration but tailor to this specific child. Do not invent goals outside the goal bank's clinical scope.`}
 - Goals must be specific to the ${profEn} profession — do NOT include goals outside this profession's scope.
 - If the child's diagnosis includes "ASD" or "אוטיזם", you MUST include at least one goal in the social-communication (תקשורתי-חברתי) domain.
 - Phrasing constraint: Goals (description) and targets/indicators (מדדים/יעדים) MUST be formulated in the third-person future tense (גוף שלישי עתיד) relative to the child's gender (e.g. "התלמיד יפעיל...", "התלמידה תפנה...").
 - Each goal must have 2 to 5 targets/indicators (יעדים/מדדים) describing the concrete evaluation metrics (אמות מידה להערכה).
 - Each goal must have: id, description, category, indicators (2-5 measurable targets/indicators), strategies (2-3), timeline.
-- Use the goal bank suggestions as inspiration but tailor to this specific child.
+- "recommendations": professional recommendations for the therapeutic team (המלצות מקצועיות) as an array of strings.
+- "parent_recommendations": practical recommendations for the parents and the home environment (המלצות להורים/בית) as an array of strings.
 - All text must match ${child.gender} grammar.
 
 Return ONLY valid JSON in this exact shape:
 {
   "title": "string",
-  "summary": "string (professional overview)",
+  "summary": "string (רקע ותקציר — background & summary)",
+  "present_level": "string (תפקוד נוכחי לפי תחומים — present level of functioning by domain)",
   "goals": [ { "id": "string", "description": "string", "category": "string", "indicators": ["string"], "strategies": ["string"], "timeline": "string" } ],
-  "recommendations": ["string"]
+  "recommendations": ["string"],
+  "parent_recommendations": ["string"]
 }`;
 }
 

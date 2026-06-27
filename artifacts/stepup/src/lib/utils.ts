@@ -15,3 +15,14 @@ export function formatAppDate(date: Date | string | number) {
   if (isNaN(d.getTime())) return "";
   return format(d, "dd/MM/yyyy");
 }
+
+/**
+ * שנת הלימודים הנוכחית (מתחלפת באוגוסט). לדוגמה: "2025-2026".
+ * חייב להישאר תואם ל-computeSchoolYear בצד השרת (api-server smart-content).
+ */
+export function getCurrentSchoolYear(date: Date = new Date()): string {
+  const m = date.getMonth(); // 0=ינואר
+  const y = date.getFullYear();
+  const startYear = m >= 7 ? y : y - 1; // אוגוסט (7) ואילך = שנה חדשה
+  return `${startYear}-${startYear + 1}`;
+}
