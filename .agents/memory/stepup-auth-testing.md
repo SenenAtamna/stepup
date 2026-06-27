@@ -1,0 +1,30 @@
+---
+name: StepUp auth & test-user seeding
+description: How to programmatically sign in / seed confirmed test therapists for StepUp e2e testing.
+---
+
+StepUp uses external **Supabase Auth** (not Replit/Clerk). Email/password + Google OAuth.
+Login screen accepts a national-ID shorthand that becomes `<id>@stepupapp.co`, or a full email.
+
+**Email confirmation is ENABLED on the Supabase project.** A plain `signup` (anon key) returns a
+user but NO session, and password sign-in then fails with `email_not_confirmed`. So you cannot
+self-provision a usable login with only the anon key.
+
+**To seed a confirmed test therapist for e2e tests** use the Supabase admin API with the
+`SUPABASE_SERVICE_ROLE_KEY` secret:
+- `POST {VITE_SUPABASE_URL}/auth/v1/admin/users` with `{ email, password, email_confirm: true }`.
+- Then `POST /auth/v1/token?grant_type=password` (anon key) to mint a real user access token.
+- Seed `children`/`sessions` rows via PostgREST with the service-role headers.
+- **`profiles.is_admin` is protected by a DB trigger** ("רק מנהלים יכולים לשנות סטטוס מנהל") and
+  cannot be set even with the service role — don't try to make admin test users that way.
+- Always delete seeded `ai_reports`/`ai_insights`/`intake_chat_messages`/`sessions`/`children`/
+  `profiles` rows and the auth user afterward; leave no `verify_*`/`uitest_*` users behind.
+
+**Why:** the AI endpoint enforces auth via the forwarded user token and relies on RLS, so any
+real verification needs a genuine confirmed user, not a mock.
+
+**How to apply:** the service-role key is for test/seed scripts ONLY — never wire it into app
+runtime code (the app keeps using anon key + forwarded user token for RLS).
+
+The IEP "הפקת תל"א" button is intentionally disabled until `child.isProfileComplete()` is true;
+use "סיכום טיפול" (progress_check) for an ungated AI-generation UI check.

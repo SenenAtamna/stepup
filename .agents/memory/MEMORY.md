@@ -1,1 +1,2 @@
 - [StepUp AI architecture](stepup-ai-architecture.md) — StepUp AI features run through the api-server, not Supabase Edge Functions; uses Replit OpenAI integration + forwarded user token for RLS.
+- [StepUp auth & test-user seeding](stepup-auth-testing.md) — Supabase email confirmation is ON; seed confirmed test therapists via the service-role admin API (is_admin is trigger-protected); clean up after.
