@@ -1,4 +1,3 @@
-// @ts-nocheck
 import type { Request, Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { openai } from "@workspace/integrations-openai-ai-server";
