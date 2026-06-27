@@ -20,118 +20,72 @@ import {
   Sparkles,
   Loader2
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import SessionDialog from '@/components/SessionDialog';
 import DashboardLayout from '@/components/DashboardLayout';
 import MorningBriefing from '@/components/MorningBriefing';
-import { Child } from '@/lib/models';
 import { useTherapist } from '@/hooks/use-therapist';
+import { useChildrenPaginated } from '@/hooks/use-children';
+import { useRecentSessions } from '@/hooks/use-sessions';
+import { useAuth } from '@/components/AuthProvider';
+import { useQueryClient } from '@tanstack/react-query';
+import { isMissingDatabaseError } from '@/lib/query';
 import { SQL_SETUP_SCRIPT } from '@/utils/sql-templates';
 import { formatAppDate } from '@/lib/utils';
 
 const Dashboard = () => {
-  const [children, setChildren] = useState<Child[]>([]);
-  const [recentSessions, setRecentSessions] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [isDatabaseMissing, setIsDatabaseMissing] = useState(false);
   const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user, loading: authLoading } = useAuth();
   const { therapist, refetch: refetchTherapist } = useTherapist();
 
+  const {
+    children,
+    isLoading: childrenLoading,
+    error: childrenError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useChildrenPaginated();
+  const { data: recentSessions = [] } = useRecentSessions(5);
+
+  const loading = authLoading || childrenLoading;
+  const isDatabaseMissing = isMissingDatabaseError(childrenError);
+
   useEffect(() => {
-    const checkAuth = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        navigate('/auth');
-        return;
-      }
-
-      const isAdmin = therapist?.isAdmin === true || user.user_metadata?.is_admin === true;
-      if (isAdmin) {
-        navigate('/admin');
-        return;
-      }
-
-      const trialStart = user.user_metadata.trial_start || user.created_at;
-      const startDate = new Date(trialStart);
-      const today = new Date();
-      const diffTime = today.getTime() - startDate.getTime();
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      setTrialDaysLeft(Math.max(0, 14 - diffDays));
-      fetchChildren();
-      fetchRecentSessions();
-    };
-    checkAuth();
-  }, [navigate, therapist]);
-
-  const fetchChildren = async (p = 0) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    if (p === 0) {
-      setLoading(true);
-    } else {
-      setLoadingMore(true);
+    if (authLoading) return;
+    if (!user) {
+      navigate('/auth');
+      return;
     }
 
-    const from = p * 20;
-    const to = from + 20 - 1;
-
-    const { data, error } = await supabase
-      .from('children')
-      .select('*')
-      .eq('therapist_id', user.id)
-      .order('created_at', { ascending: false })
-      .range(from, to);
-
-    if (error) {
-      const msg = (error.message || '').toLowerCase();
-      const isMissingTable =
-        msg.includes('does not exist') ||
-        msg.includes('relation') ||
-        msg.includes('table') ||
-        error.code === '42P01' ||
-        error.code === 'PGRST204';
-      
-      if (isMissingTable) {
-        setIsDatabaseMissing(true);
-      } else {
-        showError(`שגיאה בטעינת מטופלים: ${error.message}`);
-      }
-    } else {
-      setIsDatabaseMissing(false);
-      const childObjects = (data || []).map(item => new Child(item));
-      if (p === 0) {
-        setChildren(childObjects);
-      } else {
-        setChildren(prev => [...prev, ...childObjects]);
-      }
-      setHasMore((data || []).length === 20);
-      setPage(p);
+    const isAdmin = therapist?.isAdmin === true || user.user_metadata?.is_admin === true;
+    if (isAdmin) {
+      navigate('/admin');
+      return;
     }
-    setLoading(false);
-    setLoadingMore(false);
-  };
 
-  const fetchRecentSessions = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    const trialStart = user.user_metadata?.trial_start || user.created_at;
+    const startDate = new Date(trialStart);
+    const today = new Date();
+    const diffTime = today.getTime() - startDate.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    setTrialDaysLeft(Math.max(0, 14 - diffDays));
+  }, [authLoading, user, therapist, navigate]);
 
-    const { data } = await supabase
-      .from('sessions')
-      .select('*, children!inner(name, therapist_id)')
-      .eq('children.therapist_id', user.id)
-      .order('date', { ascending: false })
-      .limit(5);
-    setRecentSessions(data || []);
+  useEffect(() => {
+    if (childrenError && !isMissingDatabaseError(childrenError)) {
+      showError(`שגיאה בטעינת מטופלים: ${(childrenError as Error).message}`);
+    }
+  }, [childrenError]);
+
+  const refreshAfterSession = () => {
+    queryClient.invalidateQueries({ queryKey: ["sessions"] });
   };
 
   const handleCopySql = () => {
@@ -215,7 +169,7 @@ const Dashboard = () => {
             <h1 className="text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
             <p className="text-sm md:text-base text-slate-500">יש לך {children.length} מטופלים פעילים במערכת.</p>
           </div>
-          <AddChildDialog onSuccess={() => fetchChildren(0)} disabled={isLimitReached} />
+          <AddChildDialog onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })} disabled={isLimitReached} />
         </header>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
@@ -355,7 +309,7 @@ const Dashboard = () => {
                               <SessionDialog
                                 childId={child.id}
                                 childName={child.name}
-                                onSuccess={() => fetchChildren(0)}
+                                onSuccess={refreshAfterSession}
                                 trigger={<Button size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10">מפגש חדש</Button>}
                               />
                             </div>
@@ -369,15 +323,15 @@ const Dashboard = () => {
                     )}
                   </div>
 
-                  {hasMore && filteredChildren.length > 0 && (
+                  {hasNextPage && filteredChildren.length > 0 && (
                     <div className="flex justify-center pt-2">
                       <Button
                         variant="outline"
-                        onClick={() => fetchChildren(page + 1)}
+                        onClick={() => fetchNextPage()}
                         className="rounded-xl px-8 gap-2"
-                        disabled={loadingMore}
+                        disabled={isFetchingNextPage}
                       >
-                        {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}
+                        {isFetchingNextPage && <Loader2 className="w-4 h-4 animate-spin" />}
                         טען עוד מטופלים
                       </Button>
                     </div>

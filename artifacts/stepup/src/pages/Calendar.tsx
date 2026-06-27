@@ -6,43 +6,28 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Child } from '@/lib/models';
 import { useTherapist } from '@/hooks/use-therapist';
-import { supabase } from '@/lib/supabase';
+import { useChildren } from '@/hooks/use-children';
+import { useTherapistSessions } from '@/hooks/use-sessions';
+import { useCalendarEvents } from '@/hooks/use-calendar-events';
+import { useAuth } from '@/components/AuthProvider';
 import { useNavigate } from 'react-router-dom';
 import { format, startOfWeek, addDays, isSameDay } from 'date-fns';
 import { he } from 'date-fns/locale';
 import AddEventDialog from '@/components/AddEventDialog';
 
 const CalendarPage = () => {
-  const [children, setChildren] = useState<Child[]>([]);
-  const [sessions, setSessions] = useState<any[]>([]);
-  const [generalEvents, setGeneralEvents] = useState<any[]>([]);
   const [selectedDate, setSelectedDate] = useState(new Date());
-  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const { user, loading: authLoading } = useAuth();
   const { therapist, refetch: refetchTherapist } = useTherapist();
+  const { data: children = [] } = useChildren();
+  const { data: sessions = [] } = useTherapistSessions();
+  const { data: generalEvents = [], refetch: refetchEvents } = useCalendarEvents();
 
-  const fetchData = async () => {
-    setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { navigate('/auth'); return; }
-
-    const { data: childrenData } = await supabase.from('children').select('*').eq('therapist_id', user.id);
-    const childObjects = (childrenData || []).map(c => new Child(c));
-    setChildren(childObjects);
-
-    const { data: sessionsData } = await supabase.from('sessions').select('*, children!inner(name, therapist_id)').eq('children.therapist_id', user.id);
-    setSessions(sessionsData || []);
-
-    const { data: eventsData } = await supabase.from('calendar_events').select('*').eq('therapist_id', user.id);
-    setGeneralEvents(eventsData || []);
-    
-    setLoading(false);
-  };
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    if (!authLoading && !user) navigate('/auth');
+  }, [authLoading, user, navigate]);
 
   const daysOfWeek = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
   
@@ -124,7 +109,7 @@ const CalendarPage = () => {
             <p className="text-slate-500 text-xs md:text-sm">ניהול לו"ז טיפולים ופגישות כלליות.</p>
           </div>
           <div className="flex items-center gap-2">
-            <AddEventDialog onSuccess={fetchData} />
+            <AddEventDialog onSuccess={() => refetchEvents()} />
             <div className="flex items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-slate-100">
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, -7))}>
                 <ChevronRight className="w-4 h-4" />

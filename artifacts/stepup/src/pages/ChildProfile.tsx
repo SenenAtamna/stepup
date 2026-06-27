@@ -50,69 +50,69 @@ import ChildFiles from '@/components/ChildFiles';
 import AIAgentPanel from '@/components/AIAgentPanel';
 import ChildTemplates from '@/components/ChildTemplates';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Child, Session } from '@/lib/models';
+import { Session } from '@/lib/models';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useAIReports } from '@/hooks/use-ai-reports';
+import { useChild, useChildrenCount } from '@/hooks/use-children';
+import { useChildSessions } from '@/hooks/use-sessions';
+import { useAuth } from '@/components/AuthProvider';
+import { useQueryClient } from '@tanstack/react-query';
 import { Search, Copy, Check, Eye, LayoutTemplate } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 
 const ChildProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [child, setChild] = useState<Child | null>(null);
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
+  const { user, loading: authLoading } = useAuth();
   const { therapist, refetch: refetchTherapist } = useTherapist();
   const { reports } = useAIReports(id);
 
-  const [childCount, setChildCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const { data: childCount = 0 } = useChildrenCount();
+  const { data: child = null, isLoading: childLoading, error: childError } = useChild(id);
+  const { data: sessions = [] } = useChildSessions(id);
+
+  const loading = authLoading || childLoading;
 
   const [smartDialogOpen, setSmartDialogOpen] = useState(false);
   const [reportType, setReportType] = useState<'iep' | 'summary' | 'parent_snapshot'>('summary');
   const [forceIepDialogOpen, setForceIepDialogOpen] = useState(false);
-  
+
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
 
-  const fetchData = async () => {
-    setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
+  // Redirect unauthenticated users to login and admins to the admin area.
+  useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       navigate('/auth');
       return;
     }
-
     const isAdmin = therapist?.isAdmin === true || user.user_metadata?.is_admin === true;
-    if (isAdmin) {
-      navigate('/admin');
-      return;
-    }
+    if (isAdmin) navigate('/admin');
+  }, [authLoading, user, therapist, navigate]);
 
-    const { count } = await supabase.from('children').select('*', { count: 'exact', head: true }).eq('therapist_id', user.id);
-    setChildCount(count || 0);
-
-    const { data: childData, error: childError } = await supabase.from('children').select('*').eq('id', id).single();
-    if (childError) {
+  // If the child fails to load (not found / no access), return to the dashboard.
+  useEffect(() => {
+    if (childError && user) {
       showError("שגיאה בטעינת נתוני מטופל");
       navigate('/dashboard');
-      return;
     }
-    
-    // Goals live in the children.yearly_goals JSONB column (canonical source).
-    const childObj = new Child(childData);
-    setChild(childObj);
+  }, [childError, user, navigate]);
 
-    const { data: sessionsData } = await supabase.from('sessions').select('*').eq('child_id', id).order('date', { ascending: false });
-    setSessions(sessionsData || []);
-
-    setLoading(false);
+  // Child profile edits also surface on the Dashboard/Calendar lists (name, schedule).
+  const invalidateChild = () => {
+    queryClient.invalidateQueries({ queryKey: ["child", id] });
+    queryClient.invalidateQueries({ queryKey: ["children"] });
   };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { fetchData(); }, [id, navigate, therapist]);
+  // Session changes surface in the child view, Dashboard recent activity and Calendar.
+  const invalidateSessions = () => {
+    queryClient.invalidateQueries({ queryKey: ["sessions"] });
+  };
 
 
 
@@ -124,7 +124,7 @@ const ChildProfile = () => {
     const { error } = await supabase.from('sessions').update({ is_locked: newLockState }).eq('id', selectedSessionId);
     if (error) showError("שגיאה בעדכון נעילת המפגש");
     else {
-      setSessions(sessions.map(s => s.id === selectedSessionId ? { ...s, is_locked: newLockState } : s));
+      invalidateSessions();
       showSuccess(newLockState ? "המפגש ננעל" : "המפגש נפתח");
     }
     setLockSessionDialogOpen(false);
@@ -136,7 +136,7 @@ const ChildProfile = () => {
     const { error } = await supabase.from('sessions').delete().eq('id', selectedSessionId);
     if (error) showError("שגיאה במחיקת המפגש");
     else {
-      setSessions(sessions.filter(s => s.id !== selectedSessionId));
+      invalidateSessions();
       showSuccess("המפגש נמחק בהצלחה");
     }
     setDeleteSessionDialogOpen(false);
@@ -152,11 +152,7 @@ const ChildProfile = () => {
     if (error) {
       showError("שגיאה בעדכון סטטוס המטרה");
     } else {
-      const updated = {
-        ...child.toDb(),
-        yearly_goals: updatedGoals
-      };
-      setChild(new Child(updated));
+      queryClient.invalidateQueries({ queryKey: ["child", id] });
       showSuccess("סטטוס המטרה עודכן");
     }
   };
@@ -265,7 +261,7 @@ const ChildProfile = () => {
                     </div>
                     <div className="flex gap-2">
                       <CollaboratorsDialog childId={child.id} childName={child.name} />
-                      <EditChildDialog child={child} onSuccess={fetchData} therapistProfession={therapist?.profession} />
+                      <EditChildDialog child={child} onSuccess={invalidateChild} therapistProfession={therapist?.profession} />
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 md:gap-2">
@@ -373,7 +369,7 @@ const ChildProfile = () => {
                       onChange={(e) => setSearchTerm(e.target.value)}
                     />
                   </div>
-                  <SessionDialog childId={child.id} childName={child.name} onSuccess={fetchData} />
+                  <SessionDialog childId={child.id} childName={child.name} onSuccess={invalidateSessions} />
                 </div>
               </div>
               {filteredSessions.length > 0 ? (
@@ -401,7 +397,7 @@ const ChildProfile = () => {
                             </Button>
                             {!s.is_locked && (
                               <>
-                                <SessionDialog session={s} childId={child.id} childName={child.name} onSuccess={fetchData} />
+                                <SessionDialog session={s} childId={child.id} childName={child.name} onSuccess={invalidateSessions} />
                                 <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}>
                                   <Trash2 className="w-3 h-3" />
                                 </Button>

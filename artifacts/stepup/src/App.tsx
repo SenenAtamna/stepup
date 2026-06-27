@@ -1,12 +1,14 @@
 import React, { Suspense, lazy } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./components/AuthProvider";
 import { AdminRouteGuard } from "./components/AdminRouteGuard";
 import AdminLayout from "./components/AdminLayout";
 import PageLoader from "./components/PageLoader";
+import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
+import { queryClient } from "./lib/query";
 
 // Lazy load pages for code splitting
 const Index = lazy(() => import("./pages/Index"));
@@ -31,8 +33,6 @@ const AdminPricingCalculator = lazy(() => import("./pages/admin/AdminPricingCalc
 const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
 const AdminAITraining = lazy(() => import("./pages/admin/AdminAITraining"));
 
-const queryClient = new QueryClient();
-
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -40,6 +40,7 @@ const App = () => (
         <div dir="rtl" className="min-h-screen font-sans">
           <Sonner dir="rtl" position="top-right" />
           <BrowserRouter>
+            <RouteErrorBoundary>
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<Index />} />
@@ -103,6 +104,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            </RouteErrorBoundary>
           </BrowserRouter>
         </div>
       </TooltipProvider>
