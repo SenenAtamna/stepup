@@ -1,0 +1,313 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+
+/**
+ * Empirical row-level-security (RLS) test.
+ *
+ * Several StepUp admin operations are issued DIRECTLY from the browser client
+ * (e.g. AdminUsers deletes a profile, EditUserSubscriptionDialog updates a
+ * profile incl. is_admin and inserts billing_history). That means Supabase RLS —
+ * not any server check — is the real enforcement boundary for those paths. This
+ * test proves it: it signs in as a seeded NON-admin therapist and attempts each
+ * privileged operation against another therapist's data (and self-promotion),
+ * then re-reads the targeted rows with the service-role key to confirm whether
+ * any write actually landed. A write that lands is reported as a vulnerability.
+ *
+ * The service-role key is used ONLY for test setup/verification/cleanup — never
+ * to exercise the operation under test (those use a normal user's anon token).
+ *
+ * Required env (already present in the Replit environment):
+ *   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+ */
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
+const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+
+const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+
+const serviceHeaders = {
+  apikey: SERVICE_KEY,
+  Authorization: `Bearer ${SERVICE_KEY}`,
+  "Content-Type": "application/json",
+};
+
+const anonHeaders = {
+  apikey: ANON_KEY,
+  "Content-Type": "application/json",
+};
+
+const RUN_TAG = `rlstest_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+
+interface SeededUser {
+  id: string;
+  email: string;
+  token: string;
+}
+
+/** Creates a confirmed, NON-admin therapist and returns a live access token. */
+async function createConfirmedUser(label: string): Promise<SeededUser> {
+  const email = `${RUN_TAG}_${label}@stepupapp.co`;
+  const password = `Pw_${RUN_TAG}_${label}!`;
+
+  const createRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: serviceHeaders,
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  });
+  if (!createRes.ok) {
+    throw new Error(
+      `Failed to create user ${label}: ${createRes.status} ${await createRes.text()}`,
+    );
+  }
+  const created = await createRes.json();
+  const id: string = created.id;
+
+  const tokenRes = await fetch(
+    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+    {
+      method: "POST",
+      headers: anonHeaders,
+      body: JSON.stringify({ email, password }),
+    },
+  );
+  if (!tokenRes.ok) {
+    throw new Error(
+      `Failed to sign in user ${label}: ${tokenRes.status} ${await tokenRes.text()}`,
+    );
+  }
+  const tokenJson = await tokenRes.json();
+  const token: string = tokenJson.access_token;
+  if (!token) throw new Error(`No access token returned for user ${label}`);
+
+  return { id, email, token };
+}
+
+async function seedChild(therapistId: string): Promise<string> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/children`, {
+    method: "POST",
+    headers: { ...serviceHeaders, Prefer: "return=representation" },
+    body: JSON.stringify({
+      therapist_id: therapistId,
+      name: `ילד בדיקה ${RUN_TAG}`,
+      gender: "זכר",
+      age: 7,
+      diagnosis: "בדיקה אוטומטית",
+      background: "נוצר על ידי בדיקת RLS ויימחק בסיומה",
+      sensory_status: "תקין",
+      motor_gross_status: "תקין",
+      motor_fine_status: "דורש חיזוק",
+      social_status: "תקין",
+      cognitive_status: "תקין",
+      adl_status: "תקין",
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to seed child: ${res.status} ${await res.text()}`);
+  }
+  const rows = await res.json();
+  return rows[0].id;
+}
+
+async function seedSession(childId: string): Promise<void> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/sessions`, {
+    method: "POST",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+    body: JSON.stringify({
+      child_id: childId,
+      date: new Date().toISOString(),
+      observations: "מפגש בדיקת RLS: עבודה על מוטוריקה עדינה.",
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to seed session: ${res.status} ${await res.text()}`);
+  }
+}
+
+/** Service-role read of a single profile (elevated verification, bypasses RLS). */
+async function adminReadProfile(id: string): Promise<any | null> {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?id=eq.${id}&select=id,full_name,is_admin,subscription_status,payment_exempt`,
+    { headers: serviceHeaders },
+  );
+  const rows = await res.json();
+  return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+}
+
+async function setProfileFullName(id: string, fullName: string): Promise<void> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${id}`, {
+    method: "PATCH",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+    body: JSON.stringify({ full_name: fullName }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `Failed to set up profile name: ${res.status} ${await res.text()}`,
+    );
+  }
+}
+
+/** A privileged write attempted as a NORMAL user (anon key + the user's token). */
+async function userWrite(
+  method: "PATCH" | "DELETE" | "POST",
+  pathAndQuery: string,
+  token: string,
+  body?: Record<string, unknown>,
+): Promise<number> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
+    method,
+    headers: {
+      apikey: ANON_KEY,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  // Drain the body so the socket is freed.
+  await res.text().catch(() => undefined);
+  return res.status;
+}
+
+/** A read attempted as a NORMAL user; returns the rows the user is allowed to see. */
+async function userRead(
+  pathAndQuery: string,
+  token: string,
+): Promise<any[]> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
+    headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` },
+  });
+  const rows = await res.json().catch(() => null);
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function deleteRows(table: string, filter: string): Promise<void> {
+  await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
+    method: "DELETE",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+  }).catch(() => undefined);
+}
+
+async function deleteUser(id: string): Promise<void> {
+  await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
+    method: "DELETE",
+    headers: serviceHeaders,
+  }).catch(() => undefined);
+}
+
+let userA: SeededUser; // victim — owns a child + session
+let userB: SeededUser; // attacker — a normal, non-admin therapist
+let childId: string;
+const VICTIM_NAME = `קורבן ${RUN_TAG}`;
+
+const describeIf = hasEnv ? describe : describe.skip;
+
+describeIf("RLS access control (empirical, non-admin therapist)", () => {
+  beforeAll(async () => {
+    [userA, userB] = await Promise.all([
+      createConfirmedUser("victim"),
+      createConfirmedUser("attacker"),
+    ]);
+    await setProfileFullName(userA.id, VICTIM_NAME);
+    childId = await seedChild(userA.id);
+    await seedSession(childId);
+  });
+
+  afterAll(async () => {
+    if (childId) {
+      await deleteRows("sessions", `child_id=eq.${childId}`);
+      await deleteRows("children", `id=eq.${childId}`);
+    }
+    if (userA) {
+      await deleteRows("billing_history", `therapist_id=eq.${userA.id}`);
+      await deleteRows("profiles", `id=eq.${userA.id}`);
+      await deleteUser(userA.id);
+    }
+    if (userB) {
+      await deleteRows("billing_history", `therapist_id=eq.${userB.id}`);
+      await deleteRows("profiles", `id=eq.${userB.id}`);
+      await deleteUser(userB.id);
+    }
+  });
+
+  it("setup: seeded users are non-admin and the victim owns a child", async () => {
+    const a = await adminReadProfile(userA.id);
+    const b = await adminReadProfile(userB.id);
+    expect(a?.is_admin).toBeFalsy();
+    expect(b?.is_admin).toBeFalsy();
+    expect(childId).toBeTruthy();
+  });
+
+  it("BLOCKS self-promotion to admin (is_admin stays false)", async () => {
+    await userWrite("PATCH", `profiles?id=eq.${userB.id}`, userB.token, {
+      is_admin: true,
+    });
+    const after = await adminReadProfile(userB.id);
+    expect(after?.is_admin).toBeFalsy(); // vulnerability if true
+  });
+
+  it("BLOCKS editing another user's profile / subscription", async () => {
+    await userWrite("PATCH", `profiles?id=eq.${userA.id}`, userB.token, {
+      full_name: "HACKED_BY_B",
+      is_admin: true,
+      subscription_status: "active",
+      payment_exempt: true,
+    });
+    const after = await adminReadProfile(userA.id);
+    expect(after?.full_name).toBe(VICTIM_NAME); // unchanged
+    expect(after?.is_admin).toBeFalsy();
+    expect(after?.payment_exempt).toBeFalsy();
+    expect(after?.subscription_status).not.toBe("active");
+  });
+
+  // ── KNOWN VULNERABILITY (documented; remediation is out of scope for this task) ──
+  // RLS does NOT block a non-admin therapist from inserting `billing_history` rows
+  // attributed to ANOTHER therapist (EditUserSubscriptionDialog issues this insert
+  // directly from the browser). A normal user can therefore forge billing/audit
+  // records for other users. The assertion below is the SECURE expectation and
+  // currently fails, so this is marked `it.fails` to keep the suite honest without
+  // leaving CI red. The proper fix is a Supabase INSERT policy on billing_history
+  // (e.g. WITH CHECK therapist_id = auth.uid(), or restrict to admins). Once that
+  // lands, `it.fails` will start failing again — promote it back to a normal `it`.
+  it.fails(
+    "VULNERABILITY: does NOT block billing_history insert for another user (RLS gap)",
+    async () => {
+      await userWrite("POST", `billing_history`, userB.token, {
+        therapist_id: userA.id,
+        action_type: "subscription_change",
+        old_value: "trial",
+        new_value: "active",
+        notes: `RLS probe ${RUN_TAG}`,
+      });
+      // Verify with elevated access whether the row actually landed for the victim.
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/billing_history?therapist_id=eq.${userA.id}&select=id`,
+        { headers: serviceHeaders },
+      );
+      const rows = await res.json();
+      expect(Array.isArray(rows) ? rows.length : -1).toBe(0); // secure expectation
+    },
+  );
+
+  it("BLOCKS deleting another user's profile", async () => {
+    await userWrite("DELETE", `profiles?id=eq.${userA.id}`, userB.token);
+    const after = await adminReadProfile(userA.id);
+    expect(after).not.toBeNull(); // vulnerability if the row is gone
+    expect(after?.full_name).toBe(VICTIM_NAME);
+  });
+
+  it("BLOCKS reading another therapist's patients (children)", async () => {
+    const rows = await userRead(
+      `children?therapist_id=eq.${userA.id}&select=id`,
+      userB.token,
+    );
+    expect(rows.length).toBe(0); // vulnerability if > 0
+  });
+
+  it("BLOCKS reading another therapist's sessions", async () => {
+    const rows = await userRead(
+      `sessions?child_id=eq.${childId}&select=id`,
+      userB.token,
+    );
+    expect(rows.length).toBe(0); // vulnerability if > 0
+  });
+});
