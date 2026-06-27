@@ -359,4 +359,166 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       },
     );
   });
+
+  // Yearly תל"א versioning: at most one ACTIVE iep per child. Regenerating must
+  // archive the prior year's plan (type -> 'iep_archive') and persist the new
+  // one — and the AI must build the goals list ONLY from the approved goals.
+  // These assert PERSISTED DB STATE, not just the response envelope, because the
+  // archive+save path previously failed silently while still returning 200.
+  describe("yearly versioning (תל\"א archive on regeneration)", () => {
+    let yvUser: SeededUser;
+    let childHappy: string; // no prior IEP — first-ever plan
+    let childArchive: string; // already has an active IEP — exercises archive
+
+    const APPROVED_GOALS_1 = [
+      "שיפור אחיזת עיפרון תקנית תוך שלושה חודשים",
+      "חיזוק שרירי כף היד לפעילויות יומיום",
+    ];
+    const APPROVED_GOALS_2 = [
+      "שיפור קואורדינציה דו-ידנית במשחקי בנייה",
+      "הגברת סיבולת בכתיבה למשך עשר דקות רצופות",
+      "שיפור דיוק בגזירה לאורך קו מסומן",
+    ];
+
+    beforeAll(async () => {
+      yvUser = await createConfirmedUser("yv");
+      [childHappy, childArchive] = await Promise.all([
+        seedChild(yvUser.id),
+        seedChild(yvUser.id),
+      ]);
+    });
+
+    afterAll(async () => {
+      for (const id of [childHappy, childArchive]) {
+        if (!id) continue;
+        await deleteRows("ai_insights", `child_id=eq.${id}`);
+        await deleteRows("ai_reports", `child_id=eq.${id}`);
+        await deleteRows("children", `id=eq.${id}`);
+      }
+      if (yvUser) {
+        await deleteRows("ai_reports", `therapist_id=eq.${yvUser.id}`);
+        await deleteUser(yvUser.id);
+      }
+    });
+
+    async function fetchChildReports(childId: string): Promise<any[]> {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/ai_reports?child_id=eq.${childId}` +
+          `&select=id,type,content,created_at&order=created_at.asc`,
+        { headers: serviceHeaders },
+      );
+      const rows = await res.json();
+      return Array.isArray(rows) ? rows : [];
+    }
+
+    // Seed a pre-existing ACTIVE iep for a prior school year, simulating a child
+    // who already has last year's תל"א on file. Returns the new row id.
+    async function seedActiveIep(
+      childId: string,
+      schoolYear: string,
+    ): Promise<string> {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/ai_reports`, {
+        method: "POST",
+        headers: { ...serviceHeaders, Prefer: "return=representation" },
+        body: JSON.stringify({
+          child_id: childId,
+          therapist_id: yvUser.id,
+          type: "iep",
+          title: `תל"א ${schoolYear}`,
+          content: {
+            school_year: schoolYear,
+            goals: [{ description: "מטרה משנה קודמת שלא אמורה לחזור" }],
+          },
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(
+          `Failed to seed prior IEP: ${res.status} ${await res.text()}`,
+        );
+      }
+      const rows = await res.json();
+      return rows[0].id;
+    }
+
+    function goalDescriptions(content: any): string[] {
+      const goals = Array.isArray(content?.goals) ? content.goals : [];
+      return goals
+        .map((g: any) =>
+          (typeof g === "string" ? g : (g?.description ?? "")).trim(),
+        )
+        .filter(Boolean);
+    }
+
+    function matches(approved: string, actual: string): boolean {
+      const a = approved.replace(/\s+/g, " ").trim();
+      const b = actual.replace(/\s+/g, " ").trim();
+      return a === b || b.includes(a) || a.includes(b);
+    }
+
+    function assertUsesOnlyApprovedGoals(content: any, approved: string[]) {
+      const descs = goalDescriptions(content);
+      // No extra goals beyond the approved set...
+      expect(descs.length).toBe(approved.length);
+      // ...and every approved goal is present (AI never invents its own).
+      for (const goal of approved) {
+        expect(descs.some((d) => matches(goal, d))).toBe(true);
+      }
+    }
+
+    it("first IEP persists as the active תל\"א using only approved goals", async () => {
+      const { status, json } = await callEndpoint(
+        {
+          type: "initial_iep",
+          childId: childHappy,
+          approvedGoals: APPROVED_GOALS_1,
+          force: true,
+        },
+        yvUser.token,
+      );
+      expect(status).toBe(200);
+      expect(json.success).toBe(true);
+
+      const reports = await fetchChildReports(childHappy);
+      const active = reports.filter((r) => r.type === "iep");
+      expect(active.length).toBe(1);
+      expect(active[0].content?.school_year).toBeTruthy();
+      assertUsesOnlyApprovedGoals(active[0].content, APPROVED_GOALS_1);
+    });
+
+    it("regenerating archives the prior year's תל\"א and keeps exactly one active", async () => {
+      // Child already has last year's active plan on file.
+      const priorId = await seedActiveIep(childArchive, "2024-2025");
+
+      const { status, json } = await callEndpoint(
+        {
+          type: "initial_iep",
+          childId: childArchive,
+          approvedGoals: APPROVED_GOALS_2,
+          force: true,
+        },
+        yvUser.token,
+      );
+      expect(status).toBe(200);
+      expect(json.success).toBe(true);
+
+      const after = await fetchChildReports(childArchive);
+      const active = after.filter((r) => r.type === "iep");
+      const archived = after.filter((r) => r.type === "iep_archive");
+
+      // Exactly one active IEP survives, and it is the NEW row (not the prior).
+      expect(active.length).toBe(1);
+      expect(active[0].id).not.toBe(priorId);
+      expect(active[0].content?.school_year).toBeTruthy();
+
+      // The previously-active IEP is archived (data preserved, not lost) and
+      // retains its original school_year — last year's plan stays on record.
+      const archivedPrior = archived.find((r) => r.id === priorId);
+      expect(archivedPrior).toBeTruthy();
+      expect(archivedPrior.content?.school_year).toBe("2024-2025");
+
+      // The new active IEP uses ONLY the newly approved goal set —
+      // the prior year's seeded goal must NOT reappear.
+      assertUsesOnlyApprovedGoals(active[0].content, APPROVED_GOALS_2);
+    });
+  });
 });

@@ -312,6 +312,14 @@ USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = ai_reports.chil
 -- Migration: add school_year column for yearly תל"א versioning if missing
 ALTER TABLE public.ai_reports ADD COLUMN IF NOT EXISTS school_year TEXT;
 
+-- Migration: drop the legacy type CHECK constraint. Older databases were created
+-- with a constraint that only permitted the original report types and therefore
+-- rejected newer ones such as 'iep_archive' (used to archive a prior year's תל"א).
+-- That rejection caused the yearly-versioning archive step to fail silently. The
+-- template models the type column as free TEXT and relies on unique_iep_per_child
+-- below to enforce the single-active-IEP invariant, so the constraint is removed.
+ALTER TABLE public.ai_reports DROP CONSTRAINT IF EXISTS ai_reports_type_check;
+
 -- Unique index to prevent duplicate ACTIVE IEPs per child.
 -- Only one row of type='iep' is allowed; prior years are stored as type='iep_archive'.
 CREATE UNIQUE INDEX IF NOT EXISTS unique_iep_per_child ON public.ai_reports (child_id) WHERE type = 'iep';

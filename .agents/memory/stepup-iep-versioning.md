@@ -1,6 +1,6 @@
 ---
 name: StepUp IEP (תל"א) yearly versioning & onboarding wizard
-description: How StepUp produces structured annual IEPs — wizard-gated, template-driven, goal-approved, DDL-free.
+description: How StepUp produces structured annual IEPs — wizard-gated, template-driven, goal-approved; yearly archive needs the legacy ai_reports type CHECK constraint dropped.
 ---
 
 StepUp IEPs (תל"א) are annual, versioned, and produced ONLY through a required onboarding
@@ -12,14 +12,24 @@ with the old shape: `summary` (רקע ותקציר), `present_level` (תפקוד
 only had summary/goals/recommendations, so all display code must treat present_level &
 parent_recommendations as optional.
 
-**Yearly versioning (DDL-free):** there is a unique partial index allowing only ONE active
-`type='iep'` per child. On generating a new IEP, the server stamps `content.school_year`
+**Yearly versioning (NOT actually DDL-free — see warning):** there is a unique partial index allowing
+only ONE active `type='iep'` per child. On generating a new IEP, the server stamps `content.school_year`
 (Aug-rollover helper `getCurrentSchoolYear`, shared client `lib/utils.ts` + server `lib/utils.ts`)
 and renames the previously-active row `type='iep'` → `type='iep_archive'`. History = all rows with
 type in (iep, iep_archive). `iep_archive` had to be added to the frontend `AIReport` type union and
 given its own card typeConfig.
-**Why:** keeps one active plan per child while preserving prior years, without a schema migration
-(the live DB is DDL-free; `school_year` column only added to the fresh-install sql template).
+
+**WARNING — the "DDL-free" assumption was WRONG.** Older live Supabase DBs carry a legacy
+`ai_reports_type_check` CHECK constraint that only allowed the original report types and REJECTS
+`iep_archive` (Postgres error 23514). The archive-rename `UPDATE type='iep_archive'` therefore fails;
+the new `type='iep'` insert then collides with `unique_iep_per_child`, so the new-year flow silently
+saves NOTHING while the UI shows success. The fix is DDL: the sql template now drops that constraint
+(`ALTER TABLE ai_reports DROP CONSTRAINT IF EXISTS ai_reports_type_check`), surfaced via the dashboard
+SQL_SETUP_SCRIPT — **an admin must run the updated SQL in Supabase or yearly archiving stays broken.**
+Also note the live `ai_reports.child_id` is NOT NULL (the template models it nullable), so child-less
+`briefing` generations can't be saved — they are best-effort only.
+**Why:** keeps one active plan per child while preserving prior years; but the rename depends on the
+type column accepting `iep_archive`, which legacy DBs do not without the constraint drop.
 
 **Goal approval contract (AI never invents goals):** the wizard's goal step loads a goal bank
 filtered by profession+age, the therapist approves/edits a subset, and those are passed as

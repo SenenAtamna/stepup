@@ -842,6 +842,7 @@ Return your answer as JSON in this exact format:
 
     // Save report to DB (skip for chat)
     if (normalizedType !== "chat") {
+      let saveError: { message?: string } | null = null;
       const { error: reportError } = await supabaseClient
         .from("ai_reports")
         .insert([
@@ -860,10 +861,12 @@ Return your answer as JSON in this exact format:
           },
         ]);
 
-      if (reportError) {
+      saveError = reportError;
+      if (reportError && reportError.message?.includes("therapist_profession")) {
         // If profession column doesn't exist yet, retry without it
-        if (reportError.message?.includes("therapist_profession")) {
-          await supabaseClient.from("ai_reports").insert([
+        const { error: retryError } = await supabaseClient
+          .from("ai_reports")
+          .insert([
             {
               child_id: childId || null,
               therapist_id: user.id,
@@ -877,10 +880,23 @@ Return your answer as JSON in this exact format:
               is_read: false,
             },
           ]);
-        } else {
-          console.error(
-            `[generate-smart-content] Failed to save report: ${reportError.message}`,
-          );
+        saveError = retryError;
+      }
+
+      if (saveError) {
+        console.error(
+          `[generate-smart-content] Failed to save report: ${saveError.message}`,
+        );
+        // Child-scoped reports (e.g. a yearly תל"א) MUST persist — never report
+        // success for an unsaved one, that silently loses data the UI claims was
+        // created. Ephemeral, child-less reports such as the dashboard briefing
+        // are best-effort: their result is still returned even if it isn't saved.
+        if (childId) {
+          return res.status(500).json({
+            error: "save_failed",
+            message:
+              saveError.message || "Failed to save the generated report.",
+          });
         }
       }
     }
