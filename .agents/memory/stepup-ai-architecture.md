@@ -21,3 +21,11 @@ api-server so it runs on Replit infra and uses the Replit OpenAI integration (no
   Don't "upgrade" without an explicit request.
 - Response shapes must stay byte-compatible with the old edge function (frontend reads
   `data`, `success`, `alreadyExists`, `childName`, `usedFallback`, etc.).
+
+**Other edge functions are healthy — only `generate-smart-content` was dead.** Probing the
+live Supabase project showed the 503 BOOT_ERROR was isolated, NOT a project-wide degradation:
+`generate-pdf` returns its own 401 "Invalid session" guard and `create-user` returns its own
+400 "חסרים שדות חובה" guard (both messages live in the function source), proving they boot and
+run. They still ship as Supabase Edge Functions (frontend calls `supabase.functions.invoke`
+in `artifacts/stepup/src/utils/pdf.ts` and `AddUserDialog.tsx`/`Auth.tsx`) and do NOT need
+porting to the api-server. Don't port them speculatively unless they actually start failing.
