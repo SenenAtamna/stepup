@@ -22,6 +22,7 @@ import { useAIReports } from "@/hooks/use-ai-reports";
 import AIReportCard from "./AIReportCard";
 import AIInsightAlert from "./AIInsightAlert";
 import { supabase } from "@/lib/supabase";
+import { invokeSmartContent } from "@/lib/smartContent";
 import { showSuccess, showError, showInfo } from "@/utils/toast";
 import { GOAL_BANK } from "@/utils/goal-bank";
 
@@ -72,17 +73,12 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
     setAnalyzing(true);
     showInfo("הניתוח מתבצע ברקע... התוצאות יופיעו בעוד כדקה");
     try {
-      const { data: response, error: invokeError } = await supabase.functions.invoke(
-        'generate-smart-content',
-        {
-          body: {
-            type: "progress_check",
-            childId,
-            profession,
-            goalBank: GOAL_BANK,
-          },
-        }
-      );
+      const { data: response, error: invokeError } = await invokeSmartContent({
+        type: "progress_check",
+        childId,
+        profession,
+        goalBank: GOAL_BANK,
+      });
 
       if (invokeError) {
         console.error("[AIAgentPanel] Invoke error:", invokeError);

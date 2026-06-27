@@ -1,0 +1,782 @@
+// @ts-nocheck
+import { Router, type IRouter } from "express";
+import { createClient } from "@supabase/supabase-js";
+import { openai } from "@workspace/integrations-openai-ai-server";
+import {
+  TaskConfig,
+  normalizeProfession,
+  getProfessionEnglish,
+  buildSystemPrompt,
+  buildIntakeChatSystemPrompt,
+  buildIEPPrompt,
+  buildProgressPrompt,
+  buildInterventionPrompt,
+  buildFallbackResponse,
+  callOpenAIWithRetry,
+} from "./engine";
+
+const router: IRouter = Router();
+
+router.post("/generate-smart-content", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const supabaseClient = createClient(
+      process.env.VITE_SUPABASE_URL ?? "",
+      process.env.VITE_SUPABASE_ANON_KEY ?? "",
+      {
+        global: { headers: { Authorization: authHeader } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      },
+    );
+
+    const {
+      data: { user },
+    } = await supabaseClient.auth.getUser();
+    if (!user) {
+      return res.status(401).json({ error: "User not found" });
+    }
+
+    const body = req.body || {};
+    const {
+      type,
+      childId,
+      profession,
+      therapistNotes,
+      goalBank: requestGoalBank,
+      force,
+      customTemplateContent,
+    } = body;
+
+    // Normalize client type names to internal types
+    const typeNormalization: Record<string, string> = {
+      iep: "initial_iep",
+      summary: "progress_check",
+      report: "progress_check",
+      parent_snapshot: "progress_check",
+      health_check: "health_check",
+    };
+    const normalizedType = typeNormalization[type] || type;
+
+    console.log(
+      `[generate-smart-content] Request: type=${type} normalized=${normalizedType}, childId=${childId}, user=${user.id}, force=${force}`,
+    );
+
+    // ── HEALTH CHECK (fast path, no DB or AI needed beyond a ping) ─────────
+    if (normalizedType === "health_check") {
+      const start = Date.now();
+      try {
+        const ping = await callOpenAIWithRetry(
+          "You are a health check assistant. Respond only with valid JSON.",
+          'Respond with exactly: {"status":"ok"}',
+          TaskConfig.health_check,
+          "health_check",
+        );
+        const latencyMs = Date.now() - start;
+        return res.status(200).json({
+          success: true,
+          data: { ...ping, latencyMs, model: TaskConfig.health_check.model },
+        });
+      } catch (e: any) {
+        return res.status(200).json({
+          success: false,
+          error: e.message,
+          latencyMs: Date.now() - start,
+        });
+      }
+    }
+
+    // Fetch child data only if childId is provided (types that need it)
+    let childData: any = null;
+    let childProfile: any = null;
+    let childFilesContext = "";
+
+    if (childId) {
+      const { data, error } = await supabaseClient
+        .from("children")
+        .select("*")
+        .eq("id", childId)
+        .single();
+
+      if (error || !data) {
+        return res.status(404).json({ error: "Child not found" });
+      }
+      childData = data;
+      childProfile = data;
+
+      // Fetch child files text context
+      try {
+        const { data: filesData } = await supabaseClient
+          .from("child_files")
+          .select("file_name, extracted_text")
+          .eq("child_id", childId)
+          .not("extracted_text", "is", null);
+
+        if (filesData && filesData.length > 0) {
+          const filesText = filesData
+            .map((file, i) => {
+              const content = file.extracted_text || "";
+              const cleanContent =
+                content.length > 2000
+                  ? `${content.slice(0, 2000)}... [תוכן מקוצר]`
+                  : content;
+              return `--- FILE ${i + 1}: ${file.file_name} ---\n${cleanContent}`;
+            })
+            .join("\n\n");
+          childFilesContext = `\n\nREFERENCE DOCUMENTS FOR PATIENT (Use information from these files if relevant):\n${filesText}`;
+        }
+      } catch (e) {
+        console.log("[generate-smart-content] Could not read child files:", e);
+      }
+    }
+
+    const config = TaskConfig[normalizedType] || TaskConfig.chat;
+
+    // ── Read admin-configured AI system context ──────────────────────────────
+    let adminSystemContext = "";
+    try {
+      const { data: ctxData } = await supabaseClient
+        .from("system_settings")
+        .select("value")
+        .eq("key", "ai_system_context")
+        .maybeSingle();
+      if (ctxData?.value) {
+        adminSystemContext = `\n\nADMIN CONTEXT (follow these instructions for every report):\n${ctxData.value}`;
+      }
+    } catch (e) {
+      console.log("[generate-smart-content] Could not read ai_system_context:", e);
+    }
+
+    const systemPrompt = buildSystemPrompt() + adminSystemContext;
+    let result: any = null;
+    let reportType: string;
+    let reportTitle = "";
+    let insightsToInsert: any[] = [];
+    let usedFallback = false;
+
+    // Map internal type to database type constraint
+    const typeMap: Record<string, string> = {
+      initial_iep: "iep",
+      progress_check: "progress",
+      intervention_alert: "alert",
+      briefing: "summary",
+      chat: "summary",
+    };
+    reportType = typeMap[normalizedType] || "summary";
+
+    // Fetch therapist profession if not provided
+    let therapistProfession = profession;
+    if (!therapistProfession) {
+      const { data: profileData } = await supabaseClient
+        .from("profiles")
+        .select("profession")
+        .eq("id", user.id)
+        .single();
+      therapistProfession = profileData?.profession || "ריפוי בעיסוק";
+    }
+
+    // Fetch continuous intake chat messages for context
+    let chatContext = "";
+    let intakeChatMessages: any[] = [];
+    if (childId) {
+      try {
+        const { data: messagesData } = await supabaseClient
+          .from("intake_chat_messages")
+          .select("role, content")
+          .eq("child_id", childId)
+          .order("created_at", { ascending: true });
+
+        if (messagesData && messagesData.length > 0) {
+          intakeChatMessages = messagesData;
+          const formatted = messagesData
+            .map(
+              (m) =>
+                `${m.role === "user" ? "Therapist" : m.role === "system" ? "System" : "AI Assistant"}: ${m.content}`,
+            )
+            .join("\n");
+          chatContext = `\n\nINTAKE CHAT & CLINICAL NARRATIVE HISTORY (Use this as primary context):\n${formatted}`;
+        }
+      } catch (e) {
+        console.log(
+          "[generate-smart-content] Could not read intake chat messages:",
+          e,
+        );
+      }
+    }
+
+    try {
+      if (normalizedType === "initial_iep") {
+        if (!childProfile) {
+          return res.status(400).json({ error: "childId required for iep" });
+        }
+
+        // ── IEP SOFT-BLOCK: check if one already exists ──────────────────────
+        if (!force) {
+          const { data: existingIep } = await supabaseClient
+            .from("ai_reports")
+            .select("id, created_at, title")
+            .eq("child_id", childId)
+            .eq("type", "iep")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (existingIep) {
+            console.log(
+              `[generate-smart-content] IEP already exists for child ${childId}: ${existingIep.id}`,
+            );
+            return res.status(200).json({
+              success: true,
+              alreadyExists: true,
+              existingReport: {
+                id: existingIep.id,
+                created_at: existingIep.created_at,
+                title: existingIep.title,
+              },
+              message: "IEP already exists. Send force=true to regenerate.",
+            });
+          }
+        }
+
+        // Fetch previous IEP for context (always, regardless of force flag)
+        const { data: prevData } = await supabaseClient
+          .from("ai_reports")
+          .select("content, created_at")
+          .eq("child_id", childId)
+          .eq("type", "iep")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        // Parse goal bank from body or database
+        let goalBank: any[] = [];
+        if (requestGoalBank) {
+          if (Array.isArray(requestGoalBank)) {
+            goalBank = requestGoalBank;
+          } else if (typeof requestGoalBank === "object") {
+            goalBank = Object.entries(requestGoalBank).flatMap(
+              ([category, goals]) => {
+                if (Array.isArray(goals)) {
+                  return goals.map((g) => ({
+                    profession: normalizeProfession(therapistProfession),
+                    category,
+                    base_goal: g,
+                    indicators: [],
+                    strategies: [],
+                  }));
+                }
+                return [];
+              },
+            );
+          }
+        }
+
+        if (goalBank.length === 0) {
+          try {
+            const { data: gbData } = await supabaseClient
+              .from("goal_bank")
+              .select("*")
+              .eq("profession", normalizeProfession(therapistProfession));
+            goalBank = gbData || [];
+          } catch (e) {
+            console.log("Could not query goal_bank table:", e);
+          }
+        }
+
+        const userPrompt =
+          buildIEPPrompt(
+            childProfile,
+            therapistProfession,
+            goalBank,
+            prevData || undefined,
+            therapistNotes,
+            chatContext,
+            customTemplateContent,
+          ) + childFilesContext;
+        result = await callOpenAIWithRetry(
+          systemPrompt,
+          userPrompt,
+          config,
+          "initial_iep",
+        );
+        reportTitle = result.title || `תל"א ראשונית - ${childData.name}`;
+
+        // Save goals to child record
+        if (
+          result.goals &&
+          Array.isArray(result.goals) &&
+          result.goals.length > 0
+        ) {
+          const newGoals = result.goals.map((g: any, idx: number) => ({
+            id: g.id || `goal_${idx + 1}`,
+            description: g.description,
+            status: "not_started" as const,
+            category: g.category || "כללי",
+          }));
+          await supabaseClient
+            .from("children")
+            .update({ yearly_goals: newGoals })
+            .eq("id", childId);
+        }
+      } else if (normalizedType === "progress_check") {
+        if (!childProfile) {
+          return res
+            .status(400)
+            .json({ error: "childId required for progress_check" });
+        }
+
+        const { data: prevData } = await supabaseClient
+          .from("ai_reports")
+          .select("content, created_at")
+          .eq("child_id", childId)
+          .eq("type", reportType)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        const { data: sessionsData } = await supabaseClient
+          .from("sessions")
+          .select("*")
+          .eq("child_id", childId)
+          .order("date", { ascending: false })
+          .limit(8);
+
+        const userPrompt =
+          buildProgressPrompt(
+            childProfile,
+            therapistProfession,
+            sessionsData || [],
+            prevData || undefined,
+            therapistNotes,
+            chatContext,
+            customTemplateContent,
+          ) + childFilesContext;
+        result = await callOpenAIWithRetry(
+          systemPrompt,
+          userPrompt,
+          config,
+          "progress_check",
+        );
+        reportTitle = result.title || `ניתוח התקדמות - ${childData.name}`;
+
+        // Convert alerts to insights
+        if (result.alerts && Array.isArray(result.alerts)) {
+          insightsToInsert = result.alerts.map((alert: any) => ({
+            child_id: childId,
+            insight_type: alert.type || "suggestion",
+            message: alert.message,
+            severity: alert.severity || "info",
+            is_read: false,
+          }));
+        }
+
+        // Auto stagnation alert for 4+ sessions with concerning status
+        const { count: sessionCount } = await supabaseClient
+          .from("sessions")
+          .select("*", { count: "exact", head: true })
+          .eq("child_id", childId);
+
+        if ((sessionCount || 0) >= 4 && result.overall_status === "concerning") {
+          insightsToInsert.push({
+            child_id: childId,
+            insight_type: "stagnation",
+            message: `לאחר ${sessionCount} מפגשים נראה שאין התקדמות משמעותית. מומלץ לשקול שינוי באסטרטגיה הטיפולית.`,
+            severity: "critical",
+            is_read: false,
+          });
+        }
+      } else if (normalizedType === "intake_chat") {
+        if (!childProfile) {
+          return res
+            .status(400)
+            .json({ error: "childId required for intake_chat" });
+        }
+        const { message } = body;
+
+        // If there's a new message, save it to DB
+        if (message) {
+          const { error: insertErr } = await supabaseClient
+            .from("intake_chat_messages")
+            .insert({
+              child_id: childId,
+              therapist_id: user.id,
+              role: "user",
+              content: message.trim(),
+            });
+          if (insertErr) {
+            console.error(
+              "[generate-smart-content] Failed to insert user message:",
+              insertErr.message,
+            );
+          }
+        }
+
+        // Fetch all messages (including the one just added) to send to OpenAI
+        const { data: dbMessages, error: msgError } = await supabaseClient
+          .from("intake_chat_messages")
+          .select("role, content")
+          .eq("child_id", childId)
+          .order("created_at", { ascending: true });
+
+        if (msgError) {
+          throw new Error(`Failed to fetch message history: ${msgError.message}`);
+        }
+
+        const intakeSystemPrompt = buildIntakeChatSystemPrompt(
+          therapistProfession,
+          childProfile,
+        );
+
+        // Call OpenAI with the chat history
+        const apiMessages = [
+          { role: "system", content: intakeSystemPrompt },
+          ...(dbMessages || [])
+            .filter((m) => m.role !== "system")
+            .map((m) => ({ role: m.role, content: m.content })),
+        ];
+
+        console.log(
+          `[generate-smart-content] Calling OpenAI for intake_chat, history size=${apiMessages.length}`,
+        );
+        const chatCompletion = await openai.chat.completions.create({
+          model: config.model || "gpt-4o-mini",
+          messages: apiMessages,
+          temperature: config.temperature ?? 0.4,
+          max_tokens: config.maxTokens ?? 3000,
+          response_format: { type: "json_object" },
+        });
+
+        const responseContent = chatCompletion.choices?.[0]?.message?.content;
+        if (!responseContent) {
+          throw new Error("No content received from OpenAI");
+        }
+
+        const parsedResult = JSON.parse(responseContent);
+        const assistantMessage =
+          parsedResult.message || "הבנתי, תודה על העדכון.";
+
+        // Save assistant response to DB
+        const { error: assistantInsertErr } = await supabaseClient
+          .from("intake_chat_messages")
+          .insert({
+            child_id: childId,
+            therapist_id: user.id,
+            role: "assistant",
+            content: assistantMessage,
+          });
+        if (assistantInsertErr) {
+          console.error(
+            "[generate-smart-content] Failed to insert assistant message:",
+            assistantInsertErr.message,
+          );
+        }
+
+        // Sync extracted profile fields to children table
+        const extracted = parsedResult.extracted_profile;
+        let profileUpdated = false;
+        if (extracted && typeof extracted === "object") {
+          const updateObj: Record<string, any> = {};
+
+          const textFields = [
+            "diagnosis",
+            "strengths",
+            "adaptations",
+            "sensory_notes",
+            "motor_gross_notes",
+            "motor_fine_notes",
+            "social_notes",
+            "cognitive_notes",
+            "adl_notes",
+          ];
+          const listFields = [
+            "sensory_status",
+            "motor_gross_status",
+            "motor_fine_status",
+            "social_status",
+            "cognitive_status",
+            "adl_status",
+          ];
+
+          for (const field of textFields) {
+            if (extracted[field] !== undefined && extracted[field] !== null) {
+              updateObj[field] = extracted[field];
+            }
+          }
+
+          for (const field of listFields) {
+            if (extracted[field] !== undefined && extracted[field] !== null) {
+              updateObj[field] = extracted[field];
+            }
+          }
+
+          if (Object.keys(updateObj).length > 0) {
+            const { error: updateErr } = await supabaseClient
+              .from("children")
+              .update(updateObj)
+              .eq("id", childId);
+
+            if (updateErr) {
+              console.error(
+                "[generate-smart-content] Failed to sync child profile:",
+                updateErr.message,
+              );
+            } else {
+              profileUpdated = true;
+              console.log(
+                "[generate-smart-content] Successfully synced child profile:",
+                Object.keys(updateObj),
+              );
+            }
+          }
+        }
+
+        result = {
+          message: assistantMessage,
+          extracted_profile: extracted,
+          profileUpdated,
+        };
+        reportTitle = "שיחת אינטייק";
+      } else if (normalizedType === "intervention_alert") {
+        if (!childProfile) {
+          return res
+            .status(400)
+            .json({ error: "childId required for intervention_alert" });
+        }
+
+        const { goalDescription, relevantSessionIds } = body;
+        let relevantSessions: any[] = [];
+
+        if (relevantSessionIds && Array.isArray(relevantSessionIds)) {
+          const { data: rsData } = await supabaseClient
+            .from("sessions")
+            .select("*")
+            .in("id", relevantSessionIds);
+          relevantSessions = rsData || [];
+        } else {
+          const { data: rsData } = await supabaseClient
+            .from("sessions")
+            .select("*")
+            .eq("child_id", childId)
+            .order("date", { ascending: false })
+            .limit(4);
+          relevantSessions = rsData || [];
+        }
+
+        const userPrompt =
+          buildInterventionPrompt(
+            childProfile,
+            therapistProfession,
+            goalDescription || "מטרה שלא מתקדמת",
+            relevantSessions,
+            therapistNotes,
+          ) + childFilesContext;
+        result = await callOpenAIWithRetry(
+          systemPrompt,
+          userPrompt,
+          config,
+          "intervention_alert",
+        );
+        reportTitle = result.title || `התערבות - ${childData.name}`;
+
+        if (result.alert) {
+          insightsToInsert = [
+            {
+              child_id: childId,
+              insight_type: result.alert.type || "stagnation",
+              message: result.alert.message,
+              severity: result.alert.severity || "warning",
+              is_read: false,
+            },
+          ];
+        }
+      } else if (normalizedType === "briefing") {
+        const hour = new Date().getHours();
+        let greeting = "בוקר טוב";
+        if (hour >= 12 && hour < 17) greeting = "צהריים טובים";
+        else if (hour >= 17 && hour < 21) greeting = "ערב טוב";
+        else if (hour >= 21 || hour < 5) greeting = "לילה טוב";
+
+        const daysMap = [
+          "ראשון",
+          "שני",
+          "שלישי",
+          "רביעי",
+          "חמישי",
+          "שישי",
+          "שבת",
+        ];
+        const todayName = daysMap[new Date().getDay()];
+
+        const { data: children } = await supabaseClient
+          .from("children")
+          .select("id, name, schedule")
+          .eq("therapist_id", user.id);
+
+        const todayPatients =
+          children?.filter((c: any) =>
+            c.schedule?.some((s: any) => s.day === todayName),
+          ) || [];
+
+        const twoWeeksAgo = new Date();
+        twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+
+        const { data: recentSessions } = await supabaseClient
+          .from("sessions")
+          .select("child_id, date")
+          .in("child_id", children?.map((c: any) => c.id) || [])
+          .gte("date", twoWeeksAgo.toISOString());
+
+        const seenChildIds = new Set(recentSessions?.map((s: any) => s.child_id));
+        const missingPatients = children
+          ?.filter((c: any) => !seenChildIds.has(c.id))
+          .slice(0, 1);
+
+        let insight = "";
+        if (todayPatients.length > 0) {
+          insight = `היום מחכים לך ${todayPatients.length} מטופלים. `;
+        } else {
+          insight = "אין לך מטופלים קבועים שרשומים להיום. ";
+        }
+
+        if (missingPatients && missingPatients.length > 0) {
+          insight += `שים לב ש${missingPatients[0].name} לא הגיע בשבועיים האחרונים.`;
+        } else {
+          insight += "כל המטופלים הגיעו באופן סדיר.";
+        }
+
+        result = {
+          greeting: `${greeting}, ${body.clinicalData?.therapistName || ""}!`,
+          insight,
+        };
+        reportTitle = "סיכום יומי";
+      } else if (normalizedType === "chat") {
+        const { question, clinicalData } = body;
+        // Use childProfile from DB if available, otherwise from clinicalData
+        const chatProfile = childProfile || {
+          gender: clinicalData?.gender || "זכר",
+          age: clinicalData?.age || 0,
+          diagnosis: clinicalData?.diagnosis || "N/A",
+          strengths: clinicalData?.strengths || "N/A",
+          adaptations: clinicalData?.adaptations || "N/A",
+          background: clinicalData?.background || "N/A",
+        };
+
+        const sessionsContext =
+          clinicalData?.sessions && clinicalData.sessions.length > 0
+            ? `Recent sessions:\n${clinicalData.sessions.map((s: any) => `- ${s.date}: ${s.obs || ""}`).join("\n")}`
+            : "";
+
+        const chatProf = normalizeProfession(therapistProfession);
+        const chatProfEn = getProfessionEnglish(chatProf);
+
+        const userPrompt =
+          `You are a ${chatProfEn} (${chatProf}) expert. The patient is a ${chatProfile.gender === "נקבה" ? "girl" : "boy"} aged ${chatProfile.age}.
+
+Therapist question: ${question || clinicalData?.query || "No question"}
+
+Patient background: Diagnosis ${chatProfile.diagnosis || "N/A"}, Strengths: ${chatProfile.strengths || "N/A"}, Adaptations: ${chatProfile.adaptations || "N/A"}, Background: ${chatProfile.background || "N/A"}.
+
+${sessionsContext}
+
+Answer in professional, concise Hebrew. Be specific and actionable. If the question is not related to therapy, politely redirect to therapy topics.
+
+Return your answer as JSON in this exact format:
+{
+  "answer": "your detailed professional response in Hebrew here"
+}` + childFilesContext;
+
+        result = await callOpenAIWithRetry(
+          systemPrompt,
+          userPrompt,
+          config,
+          "chat",
+        );
+        reportTitle = "תשובת צ'אט";
+      } else {
+        return res.status(400).json({ error: "Unknown type" });
+      }
+    } catch (aiError: any) {
+      console.error(
+        `[generate-smart-content] AI call failed: ${aiError.message}`,
+      );
+      // Use fallback
+      const fallbackName = childData?.name || "מטופל";
+      result = buildFallbackResponse(normalizedType, fallbackName);
+      reportTitle = result.title || "דוח חלופי";
+      usedFallback = true;
+    }
+
+    // Save report to DB (skip for chat)
+    if (normalizedType !== "chat") {
+      const { error: reportError } = await supabaseClient
+        .from("ai_reports")
+        .insert([
+          {
+            child_id: childId || null,
+            therapist_id: user.id,
+            type: reportType,
+            title: reportTitle.replace("[PATIENT_NAME]", childData?.name || "מטופל"),
+            content: result,
+            ai_model: config.model + (usedFallback ? " (fallback)" : ""),
+            is_read: false,
+            // Store the therapist profession for traceability (column may not exist yet — gracefully ignored)
+            ...(therapistProfession
+              ? { therapist_profession: therapistProfession }
+              : {}),
+          },
+        ]);
+
+      if (reportError) {
+        // If profession column doesn't exist yet, retry without it
+        if (reportError.message?.includes("therapist_profession")) {
+          await supabaseClient.from("ai_reports").insert([
+            {
+              child_id: childId || null,
+              therapist_id: user.id,
+              type: reportType,
+              title: reportTitle.replace(
+                "[PATIENT_NAME]",
+                childData?.name || "מטופל",
+              ),
+              content: result,
+              ai_model: config.model + (usedFallback ? " (fallback)" : ""),
+              is_read: false,
+            },
+          ]);
+        } else {
+          console.error(
+            `[generate-smart-content] Failed to save report: ${reportError.message}`,
+          );
+        }
+      }
+    }
+
+    // Save insights
+    if (insightsToInsert.length > 0) {
+      const { error: insightsError } = await supabaseClient
+        .from("ai_insights")
+        .insert(insightsToInsert);
+
+      if (insightsError) {
+        console.error(
+          `[generate-smart-content] Failed to save insights: ${insightsError.message}`,
+        );
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+      childName: childData?.name || null,
+      usedFallback,
+    });
+  } catch (error: any) {
+    console.error(`[generate-smart-content] Fatal error: ${error.message}`);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+export default router;

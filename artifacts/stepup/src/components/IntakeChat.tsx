@@ -17,6 +17,7 @@ import {
   BrainCircuit
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { invokeSmartContent } from '@/lib/smartContent';
 import { showError, showSuccess } from '@/utils/toast';
 import { Child } from '@/lib/models';
 
@@ -186,13 +187,11 @@ const IntakeChat = ({ child, profession, onProfileUpdated }: IntakeChatProps) =>
         return;
       }
 
-      const { data: resData, error: invokeError } = await supabase.functions.invoke('generate-smart-content', {
-        body: {
-          type: 'intake_chat',
-          childId: child.id,
-          message: textToSend || undefined,
-          profession: profession || undefined,
-        },
+      const { data: resData, error: invokeError } = await invokeSmartContent({
+        type: 'intake_chat',
+        childId: child.id,
+        message: textToSend || undefined,
+        profession: profession || undefined,
       });
 
       if (invokeError) {

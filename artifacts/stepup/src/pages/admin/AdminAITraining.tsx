@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Loader2, BrainCircuit, Activity, Database, Sparkles, Plus, Trash2, ShieldCheck, CheckCircle2, XCircle } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { invokeSmartContent } from "@/lib/smartContent";
 import { showSuccess, showError } from "@/utils/toast";
 import { authenticateAndSelectFile, downloadGoogleDriveFile } from "@/utils/google-drive";
 
@@ -178,9 +179,7 @@ const AdminAITraining = () => {
     setPingStatus('loading');
     setPingData(null);
     try {
-      const { data, error } = await supabase.functions.invoke('generate-smart-content', {
-        body: { type: 'health_check' }
-      });
+      const { data, error } = await invokeSmartContent({ type: 'health_check' });
       if (error) throw error;
       if (data?.success) {
         setPingStatus('success');

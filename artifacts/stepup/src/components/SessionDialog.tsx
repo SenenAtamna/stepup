@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Pencil, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock, Tag, Save, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
 
 interface SessionDialogProps {
@@ -195,11 +196,9 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
               .eq('child_id', childId)
               .then(({ count }) => {
                 if ((count || 0) >= 3) {
-                  supabase.functions.invoke('generate-smart-content', {
-                    body: {
-                      type: "progress_check",
-                      childId,
-                    },
+                  invokeSmartContent({
+                    type: "progress_check",
+                    childId,
                   }).catch((e) => console.log("Background AI call:", e));
                 }
               });

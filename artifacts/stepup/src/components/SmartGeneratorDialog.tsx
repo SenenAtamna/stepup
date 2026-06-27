@@ -21,6 +21,7 @@ import {
 import { showSuccess, showError } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
 import { supabase } from '@/lib/supabase';
+import { invokeSmartContent } from '@/lib/smartContent';
 import { GOAL_BANK } from '@/utils/goal-bank';
 
 interface SmartGeneratorDialogProps {
@@ -296,16 +297,14 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
         }
       }
 
-      const { data, error } = await supabase.functions.invoke('generate-smart-content', {
-        body: { 
-          type: typeToEdge[type] || type, 
-          childId: initialData.child.id,
-          profession: profession || undefined,
-          therapistNotes: userInstructions || undefined,
-          goalBank: activeGoalBank,
-          force: true, // Frontend generates on button click, so we force past the edge function soft block
-          customTemplateContent,
-        }
+      const { data, error } = await invokeSmartContent({
+        type: typeToEdge[type] || type,
+        childId: initialData.child.id,
+        profession: profession || undefined,
+        therapistNotes: userInstructions || undefined,
+        goalBank: activeGoalBank,
+        force: true, // Frontend generates on button click, so we force past the edge function soft block
+        customTemplateContent,
       });
 
       if (error) throw error;

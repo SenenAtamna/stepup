@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MessageSquare, Send, X, Sparkles, Loader2, Bot, User } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { invokeSmartContent } from '@/lib/smartContent';
 import { anonymizeChildData, restoreRealName } from '@/utils/privacy';
 
 interface Message {
@@ -56,14 +57,12 @@ const SmartChatSidebar = ({ child, sessions, profession }: SmartChatSidebarProps
 
       const safeData = anonymizeChildData(child, clinicalContext);
 
-      const { data: response, error } = await supabase.functions.invoke('generate-smart-content', {
-        body: {
-          type: 'chat',
-          question: userMessage,
-          clinicalData: safeData,
-          childId: child?.id,
-          profession,
-        }
+      const { data: response, error } = await invokeSmartContent({
+        type: 'chat',
+        question: userMessage,
+        clinicalData: safeData,
+        childId: child?.id,
+        profession,
       });
 
       if (error) {

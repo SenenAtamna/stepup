@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { UserPlus, AlertCircle, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
 
 interface AddChildDialogProps {
@@ -75,11 +76,9 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         if (insertedChild?.id) {
           try {
             showSuccess("המטופל נוסף. הניתוח החכם מתבצע ברקע...");
-            supabase.functions.invoke('generate-smart-content', {
-              body: {
-                type: "initial_iep",
-                childId: insertedChild.id,
-              }
+            invokeSmartContent({
+              type: "initial_iep",
+              childId: insertedChild.id,
             }).catch((e) => console.log("Background AI call:", e));
           } catch {
             // Silently fail - AI is best-effort

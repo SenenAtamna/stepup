@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent } from "@/components/ui/card";
 import { Sparkles, Loader2, Coffee, ChevronLeft, Calendar, FileText, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { invokeSmartContent } from '@/lib/smartContent';
 
 interface BriefingData {
   greeting: string;
@@ -68,15 +69,13 @@ const MorningBriefing = ({ therapistName }: MorningBriefingProps) => {
         });
 
         // 4. Fetch AI Briefing
-        const { data: response, error: invokeError } = await supabase.functions.invoke('generate-smart-content', {
-          body: { 
-            type: 'briefing', 
-            clinicalData: { 
-              therapistName: therapistName?.split(' ')[0],
-              todayPatientsCount: todayPatients.length,
-              unlockedSessionsCount,
-              pendingIepReviewsCount
-            } 
+        const { data: response, error: invokeError } = await invokeSmartContent({
+          type: 'briefing',
+          clinicalData: {
+            therapistName: therapistName?.split(' ')[0],
+            todayPatientsCount: todayPatients.length,
+            unlockedSessionsCount,
+            pendingIepReviewsCount
           }
         });
         

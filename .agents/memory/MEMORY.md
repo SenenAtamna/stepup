@@ -1,0 +1,1 @@
+- [StepUp AI architecture](stepup-ai-architecture.md) — StepUp AI features run through the api-server, not Supabase Edge Functions; uses Replit OpenAI integration + forwarded user token for RLS.
