@@ -1,0 +1,199 @@
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { supabase, Child } from '@/lib/supabase';
+import { useAuth } from '@/contexts/AuthContext';
+import { useColors } from '@/hooks/useColors';
+
+export default function PatientsScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const router = useRouter();
+  const [search, setSearch] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const { data: children = [], refetch, isLoading } = useQuery({
+    queryKey: ['children', user?.id],
+    queryFn: async () => {
+      if (!user) return [];
+      const { data, error } = await supabase
+        .from('children')
+        .select('*')
+        .eq('therapist_id', user.id)
+        .order('name', { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as Child[];
+    },
+    enabled: !!user,
+  });
+
+  const filtered = children.filter((c) =>
+    c.name?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await refetch();
+    setRefreshing(false);
+  };
+
+  const s = makeStyles(colors, insets);
+
+  return (
+    <View style={s.container}>
+      <View style={s.header}>
+        <Text style={s.title}>מטופלים</Text>
+        <Text style={s.count}>{children.length} מטופלים</Text>
+      </View>
+
+      <View style={s.searchWrapper}>
+        <Ionicons name="search-outline" size={18} color={colors.mutedForeground} />
+        <TextInput
+          style={s.searchInput}
+          placeholder="חיפוש מטופל..."
+          placeholderTextColor={colors.mutedForeground}
+          value={search}
+          onChangeText={setSearch}
+          testID="search-input"
+        />
+        {search.length > 0 && (
+          <Pressable onPress={() => setSearch('')}>
+            <Ionicons name="close-circle" size={18} color={colors.mutedForeground} />
+          </Pressable>
+        )}
+      </View>
+
+      {isLoading ? (
+        <View style={s.loadingContainer}>
+          <ActivityIndicator color={colors.primary} size="large" />
+        </View>
+      ) : (
+        <FlatList
+          data={filtered}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={s.listContent}
+          showsVerticalScrollIndicator={false}
+          scrollEnabled={!!filtered.length}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+          }
+          ListEmptyComponent={
+            <View style={s.emptyContainer}>
+              <Ionicons name="person-outline" size={48} color={colors.mutedForeground} />
+              <Text style={s.emptyTitle}>
+                {search ? 'לא נמצאו מטופלים' : 'אין מטופלים עדיין'}
+              </Text>
+              <Text style={s.emptySubtitle}>
+                {search ? 'נסה לחפש שם אחר' : 'הוסף מטופלים דרך הממשק הנייד'}
+              </Text>
+            </View>
+          }
+          renderItem={({ item: child }) => {
+            const initials = child.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2) ?? '?';
+            return (
+              <Pressable
+                style={({ pressed }) => [s.patientCard, pressed && s.cardPressed]}
+                onPress={() => router.push(`/patient/${child.id}` as any)}
+                testID={`patient-${child.id}`}
+              >
+                <View style={s.avatar}>
+                  <Text style={s.initials}>{initials}</Text>
+                </View>
+                <View style={s.patientInfo}>
+                  <Text style={s.patientName}>{child.name}</Text>
+                  {child.diagnosis && <Text style={s.patientDiagnosis}>{child.diagnosis}</Text>}
+                  <Text style={s.patientDate}>
+                    נוסף: {new Date(child.created_at).toLocaleDateString('he-IL')}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-back" size={16} color={colors.mutedForeground} />
+              </Pressable>
+            );
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number; bottom: number }) {
+  const topPad = Platform.OS === 'web' ? 67 : insets.top + 16;
+  const bottomPad = Platform.OS === 'web' ? 34 + 84 : insets.bottom + 84;
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: {
+      flexDirection: 'row-reverse',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      paddingHorizontal: 16,
+      paddingTop: topPad,
+      paddingBottom: 12,
+    },
+    title: { fontSize: 26, fontWeight: '700' as const, color: colors.foreground, fontFamily: 'Cairo_700Bold' },
+    count: { fontSize: 13, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular' },
+    searchWrapper: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      marginHorizontal: 16,
+      marginBottom: 12,
+      paddingHorizontal: 12,
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    searchInput: {
+      flex: 1,
+      height: 44,
+      color: colors.foreground,
+      fontFamily: 'Cairo_400Regular',
+      fontSize: 15,
+      textAlign: 'right',
+    },
+    listContent: { paddingHorizontal: 16, paddingBottom: bottomPad },
+    loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    patientCard: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      padding: 14,
+      marginBottom: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    cardPressed: { opacity: 0.7 },
+    avatar: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      backgroundColor: colors.primary + '25',
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginLeft: 12,
+    },
+    initials: { fontSize: 16, fontWeight: '700' as const, color: colors.primary, fontFamily: 'Cairo_700Bold' },
+    patientInfo: { flex: 1, alignItems: 'flex-end' },
+    patientName: { fontSize: 16, fontWeight: '600' as const, color: colors.foreground, fontFamily: 'Cairo_600SemiBold' },
+    patientDiagnosis: { fontSize: 13, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', marginTop: 2 },
+    patientDate: { fontSize: 11, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', marginTop: 3 },
+    emptyContainer: { flex: 1, alignItems: 'center', paddingTop: 80, gap: 10 },
+    emptyTitle: { fontSize: 17, fontWeight: '600' as const, color: colors.foreground, fontFamily: 'Cairo_600SemiBold' },
+    emptySubtitle: { fontSize: 14, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', textAlign: 'center' },
+  });
+}

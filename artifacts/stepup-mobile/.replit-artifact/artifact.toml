@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/stepup-mobile/"
+title = "StepUp Mobile"
+version = "1.0.0"
+id = "artifacts/stepup-mobile"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/stepup-mobile/" ]
+localPort = 25819
+
+[services.development]
+run = "pnpm --filter @workspace/stepup-mobile run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/stepup-mobile", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/stepup-mobile", "run", "serve" ]
+
+[services.env]
+PORT = "25819"
+BASE_PATH = "/stepup-mobile/"

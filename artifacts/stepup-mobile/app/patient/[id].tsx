@@ -1,0 +1,382 @@
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { supabase, Child, Session, YearlyGoal } from '@/lib/supabase';
+import { useAuth } from '@/contexts/AuthContext';
+import { useColors } from '@/hooks/useColors';
+
+export default function PatientDetailScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [activeTab, setActiveTab] = useState<'sessions' | 'goals'>('sessions');
+
+  const { user } = useAuth();
+
+  const { data: child, isLoading: loadingChild } = useQuery({
+    queryKey: ['child', id, user?.id],
+    queryFn: async () => {
+      if (!user) return null;
+      const { data, error } = await supabase
+        .from('children')
+        .select('*')
+        .eq('id', id)
+        .eq('therapist_id', user.id)
+        .single();
+      if (error) throw error;
+      return data as Child;
+    },
+    enabled: !!id && !!user,
+  });
+
+  const { data: sessions = [], isLoading: loadingSessions } = useQuery({
+    queryKey: ['sessions', id, user?.id],
+    queryFn: async () => {
+      if (!user) return [];
+      const { data, error } = await supabase
+        .from('sessions')
+        .select('*')
+        .eq('child_id', id)
+        .eq('therapist_id', user.id)
+        .order('date', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as Session[];
+    },
+    enabled: !!id && !!user,
+  });
+
+  const { data: goals = [], isLoading: loadingGoals } = useQuery({
+    queryKey: ['goals', id, user?.id],
+    queryFn: async () => {
+      if (!user) return [];
+      const { data, error } = await supabase
+        .from('yearly_goals')
+        .select('*')
+        .eq('child_id', id)
+        .eq('therapist_id', user.id)
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as YearlyGoal[];
+    },
+    enabled: !!id && !!user,
+  });
+
+  const s = makeStyles(colors, insets);
+  const loading = loadingChild;
+  const initials = child?.name?.split(' ').map((n) => n[0]).join('').slice(0, 2) ?? '?';
+
+  if (loading) {
+    return (
+      <View style={[s.container, s.centered]}>
+        <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  if (!child) {
+    return (
+      <View style={[s.container, s.centered]}>
+        <Ionicons name="alert-circle-outline" size={48} color={colors.mutedForeground} />
+        <Text style={s.errorText}>לא נמצא מטופל</Text>
+        <Pressable onPress={() => router.back()} style={s.backBtn}>
+          <Text style={s.backBtnText}>חזרה</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.container}>
+      <View style={s.topBar}>
+        <Pressable onPress={() => router.back()} hitSlop={12}>
+          <Ionicons name="chevron-forward" size={24} color={colors.foreground} />
+        </Pressable>
+        <Text style={s.topBarTitle}>פרטי מטופל</Text>
+        <View style={{ width: 24 }} />
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scrollContent}>
+        <View style={s.profileCard}>
+          <View style={s.avatar}>
+            <Text style={s.initials}>{initials}</Text>
+          </View>
+          <Text style={s.patientName}>{child.name}</Text>
+          {child.diagnosis && <Text style={s.patientDiagnosis}>{child.diagnosis}</Text>}
+
+          <View style={s.infoGrid}>
+            {child.age && (
+              <InfoChip icon="person-outline" label="גיל" value={`${child.age} שנים`} colors={colors} />
+            )}
+            <InfoChip
+              icon="calendar-outline"
+              label="נוסף"
+              value={new Date(child.created_at).toLocaleDateString('he-IL')}
+              colors={colors}
+            />
+            <InfoChip
+              icon="document-text-outline"
+              label="פגישות"
+              value={String(sessions.length)}
+              colors={colors}
+            />
+            <InfoChip
+              icon="flag-outline"
+              label="מטרות"
+              value={String(goals.length)}
+              colors={colors}
+            />
+          </View>
+        </View>
+
+        {child.notes && (
+          <View style={s.notesCard}>
+            <Text style={s.notesLabel}>הערות</Text>
+            <Text style={s.notesText}>{child.notes}</Text>
+          </View>
+        )}
+
+        <View style={s.tabRow}>
+          <Pressable
+            style={[s.tab, activeTab === 'sessions' && s.tabActive]}
+            onPress={() => setActiveTab('sessions')}
+          >
+            <Text style={[s.tabText, activeTab === 'sessions' && s.tabTextActive]}>
+              פגישות ({sessions.length})
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[s.tab, activeTab === 'goals' && s.tabActive]}
+            onPress={() => setActiveTab('goals')}
+          >
+            <Text style={[s.tabText, activeTab === 'goals' && s.tabTextActive]}>
+              מטרות ({goals.length})
+            </Text>
+          </Pressable>
+        </View>
+
+        {activeTab === 'sessions' && (
+          <View style={s.listSection}>
+            {loadingSessions ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : sessions.length === 0 ? (
+              <View style={s.emptyState}>
+                <Ionicons name="calendar-clear-outline" size={36} color={colors.mutedForeground} />
+                <Text style={s.emptyText}>אין פגישות עדיין</Text>
+              </View>
+            ) : (
+              sessions.map((session) => (
+                <View key={session.id} style={s.sessionItem}>
+                  <View style={s.sessionDot} />
+                  <View style={s.sessionItemContent}>
+                    <Text style={s.sessionDate}>
+                      {new Date(session.date).toLocaleDateString('he-IL', {
+                        weekday: 'long',
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                      })}
+                    </Text>
+                    {session.notes && (
+                      <Text style={s.sessionNotes} numberOfLines={3}>{session.notes}</Text>
+                    )}
+                    {session.duration && (
+                      <Text style={s.sessionDuration}>{session.duration} דקות</Text>
+                    )}
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
+        )}
+
+        {activeTab === 'goals' && (
+          <View style={s.listSection}>
+            {loadingGoals ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : goals.length === 0 ? (
+              <View style={s.emptyState}>
+                <Ionicons name="flag-outline" size={36} color={colors.mutedForeground} />
+                <Text style={s.emptyText}>אין מטרות עדיין</Text>
+              </View>
+            ) : (
+              goals.map((goal) => {
+                const statusColors: Record<string, string> = {
+                  completed: '#34c78a',
+                  in_progress: '#f5a623',
+                  not_started: '#8a9bb0',
+                };
+                const statusLabels: Record<string, string> = {
+                  completed: 'הושלם',
+                  in_progress: 'בתהליך',
+                  not_started: 'טרם התחיל',
+                };
+                const sc = statusColors[goal.status ?? 'not_started'] ?? '#8a9bb0';
+                const sl = statusLabels[goal.status ?? 'not_started'] ?? 'לא ידוע';
+                return (
+                  <View key={goal.id} style={s.goalItem}>
+                    <View style={s.goalItemHeader}>
+                      <Text style={s.goalTitle} numberOfLines={2}>{goal.title}</Text>
+                      <View style={[s.goalBadge, { backgroundColor: sc + '20' }]}>
+                        <Text style={[s.goalBadgeText, { color: sc }]}>{sl}</Text>
+                      </View>
+                    </View>
+                    {goal.description && (
+                      <Text style={s.goalDesc} numberOfLines={3}>{goal.description}</Text>
+                    )}
+                  </View>
+                );
+              })
+            )}
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+function InfoChip({
+  icon,
+  label,
+  value,
+  colors,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+  colors: ReturnType<typeof useColors>;
+}) {
+  return (
+    <View style={{
+      backgroundColor: colors.secondary,
+      borderRadius: 10,
+      padding: 10,
+      alignItems: 'center',
+      minWidth: 80,
+      flex: 1,
+    }}>
+      <Ionicons name={icon} size={16} color={colors.mutedForeground} />
+      <Text style={{ fontSize: 16, fontWeight: '700' as const, color: colors.foreground, fontFamily: 'Cairo_700Bold', marginTop: 4 }}>{value}</Text>
+      <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular' }}>{label}</Text>
+    </View>
+  );
+}
+
+function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number; bottom: number }) {
+  const topPad = Platform.OS === 'web' ? 67 : insets.top + 12;
+  const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom + 20;
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    centered: { justifyContent: 'center', alignItems: 'center' },
+    topBar: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: topPad,
+      paddingBottom: 12,
+      backgroundColor: colors.background,
+    },
+    topBarTitle: { fontSize: 17, fontWeight: '700' as const, color: colors.foreground, fontFamily: 'Cairo_700Bold' },
+    scrollContent: { paddingBottom: bottomPad, paddingHorizontal: 16 },
+    profileCard: {
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      padding: 20,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 12,
+    },
+    avatar: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      backgroundColor: colors.primary + '25',
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    initials: { fontSize: 26, fontWeight: '700' as const, color: colors.primary, fontFamily: 'Cairo_700Bold' },
+    patientName: { fontSize: 22, fontWeight: '700' as const, color: colors.foreground, fontFamily: 'Cairo_700Bold', marginBottom: 4 },
+    patientDiagnosis: { fontSize: 14, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', marginBottom: 16 },
+    infoGrid: { flexDirection: 'row-reverse', gap: 8, flexWrap: 'wrap', width: '100%' },
+    notesCard: {
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 12,
+    },
+    notesLabel: { fontSize: 13, fontWeight: '700' as const, color: colors.mutedForeground, fontFamily: 'Cairo_700Bold', textAlign: 'right', marginBottom: 8 },
+    notesText: { fontSize: 14, color: colors.foreground, fontFamily: 'Cairo_400Regular', textAlign: 'right', lineHeight: 22 },
+    tabRow: {
+      flexDirection: 'row-reverse',
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      padding: 4,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 12,
+    },
+    tab: {
+      flex: 1,
+      paddingVertical: 8,
+      alignItems: 'center',
+      borderRadius: colors.radius - 4,
+    },
+    tabActive: { backgroundColor: colors.primary },
+    tabText: { fontSize: 14, color: colors.mutedForeground, fontFamily: 'Cairo_600SemiBold' },
+    tabTextActive: { color: colors.primaryForeground },
+    listSection: { gap: 10 },
+    sessionItem: {
+      flexDirection: 'row-reverse',
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    sessionDot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: colors.primary,
+      marginTop: 5,
+      marginLeft: 12,
+    },
+    sessionItemContent: { flex: 1, alignItems: 'flex-end' },
+    sessionDate: { fontSize: 14, fontWeight: '600' as const, color: colors.foreground, fontFamily: 'Cairo_600SemiBold' },
+    sessionNotes: { fontSize: 13, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', marginTop: 4, textAlign: 'right' },
+    sessionDuration: { fontSize: 12, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', marginTop: 4 },
+    goalItem: {
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    goalItemHeader: { flexDirection: 'row-reverse', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
+    goalTitle: { flex: 1, fontSize: 14, fontWeight: '600' as const, color: colors.foreground, fontFamily: 'Cairo_600SemiBold', textAlign: 'right' },
+    goalBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+    goalBadgeText: { fontSize: 11, fontFamily: 'Cairo_600SemiBold' },
+    goalDesc: { fontSize: 13, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', textAlign: 'right' },
+    emptyState: { alignItems: 'center', paddingVertical: 40, gap: 10 },
+    emptyText: { fontSize: 15, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular' },
+    errorText: { fontSize: 17, color: colors.foreground, fontFamily: 'Cairo_600SemiBold', marginTop: 16 },
+    backBtn: { marginTop: 16, paddingHorizontal: 24, paddingVertical: 10, backgroundColor: colors.primary, borderRadius: colors.radius },
+    backBtnText: { color: colors.primaryForeground, fontFamily: 'Cairo_600SemiBold', fontSize: 15 },
+  });
+}
