@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { openai } from "@workspace/integrations-openai-ai-server";
+import { jsonrepair } from "jsonrepair";
 import { COMMON_IEP_GUIDELINES, PROFESSION_TEMPLATES } from "./guidelines";
 import { redactText, type RedactionContext } from "./redaction";
 
@@ -302,6 +303,132 @@ function validateJsonResponse(text: string, expectedType: string): any | null {
     return null;
   }
 }
+
+// ==================== SALVAGE PARSING ====================
+
+const toStr = (v: any): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const toStrArray = (v: any): string[] =>
+  Array.isArray(v) ? v.map(toStr).filter(Boolean) : typeof v === 'string' && v.trim() ? [v.trim()] : [];
+
+/**
+ * Lenient repair + partial acceptance for near-miss AI output.
+ * Called only after strict validation fails: repairs malformed JSON
+ * (trailing commas, truncation, fences, stray text) and keeps whatever
+ * usable content exists (valid goals, summary text) instead of discarding
+ * the entire response in favor of the generic fallback.
+ */
+export function salvageJsonResponse(text: string, expectedType: string): any | null {
+  if (!text || typeof text !== 'string') return null;
+
+  let parsed: any = null;
+  // Candidate texts to try, cheapest first.
+  const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  const inner = firstBrace >= 0 && lastBrace > firstBrace ? cleaned.slice(firstBrace, lastBrace + 1) : cleaned;
+  const candidates = [cleaned, inner, firstBrace >= 0 ? cleaned.slice(firstBrace) : cleaned];
+
+  for (const candidate of candidates) {
+    try {
+      parsed = JSON.parse(candidate);
+      break;
+    } catch {
+      try {
+        // jsonrepair handles trailing commas, unquoted keys, truncated
+        // output (auto-closes braces/brackets), smart quotes, comments, etc.
+        parsed = JSON.parse(jsonrepair(candidate));
+        break;
+      } catch {
+        // try next candidate
+      }
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+
+  // ── Partial acceptance per type: keep valid pieces, fill gaps ──
+  if (expectedType === 'initial_iep') {
+    const rawGoals = Array.isArray(parsed.goals) ? parsed.goals : [];
+    const goals = rawGoals
+      .map((g: any, idx: number) => {
+        if (typeof g === 'string' && g.trim()) {
+          return { id: `goal_${idx + 1}`, description: g.trim(), category: 'כללי', indicators: [], strategies: [], timeline: '' };
+        }
+        if (g && typeof g === 'object' && toStr(g.description).trim()) {
+          return {
+            id: toStr(g.id) || `goal_${idx + 1}`,
+            description: toStr(g.description).trim(),
+            category: toStr(g.category) || 'כללי',
+            indicators: toStrArray(g.indicators),
+            strategies: toStrArray(g.strategies),
+            timeline: toStr(g.timeline),
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
+
+    const summary = toStr(parsed.summary).trim();
+    const presentLevel = toStr(parsed.present_level).trim();
+    // Usable only if we kept at least one real goal or meaningful narrative.
+    if (goals.length === 0 && !summary && !presentLevel) return null;
+
+    return {
+      title: toStr(parsed.title).trim() || undefined,
+      summary,
+      present_level: presentLevel,
+      goals,
+      recommendations: toStrArray(parsed.recommendations),
+      parent_recommendations: toStrArray(parsed.parent_recommendations),
+      _salvaged: true,
+    };
+  }
+
+  if (expectedType === 'progress_check') {
+    const rawGa = Array.isArray(parsed.goal_analysis) ? parsed.goal_analysis : [];
+    const goalAnalysis = rawGa
+      .filter((ga: any) => ga && typeof ga === 'object' && toStr(ga.goal_description || ga.goal_id).trim())
+      .map((ga: any) => ({
+        goal_id: toStr(ga.goal_id),
+        goal_description: toStr(ga.goal_description),
+        status: toStr(ga.status) || 'not_addressed',
+        evidence: toStr(ga.evidence),
+        recommendation: toStr(ga.recommendation),
+      }));
+    const summary = toStr(parsed.summary).trim();
+    const sections = parsed.sections && typeof parsed.sections === 'object' && !Array.isArray(parsed.sections)
+      ? parsed.sections
+      : undefined;
+    if (goalAnalysis.length === 0 && !summary && !sections) return null;
+    return {
+      title: toStr(parsed.title).trim() || undefined,
+      overall_status: toStr(parsed.overall_status) || 'moderate',
+      goal_analysis: goalAnalysis,
+      trends: toStrArray(parsed.trends),
+      alerts: Array.isArray(parsed.alerts)
+        ? parsed.alerts.filter((a: any) => a && typeof a === 'object' && toStr(a.message).trim())
+        : [],
+      recommendations: toStrArray(parsed.recommendations),
+      ...(summary ? { summary } : {}),
+      ...(sections ? { sections } : {}),
+      _salvaged: true,
+    };
+  }
+
+  if (expectedType === 'intervention_alert') {
+    if (!toStr(parsed.alert?.message).trim() && !toStrArray(parsed.possible_causes).length) return null;
+    return { ...parsed, _salvaged: true };
+  }
+
+  if (expectedType === 'chat') {
+    const answer = toStr(parsed.answer || parsed.message || parsed.summary).trim();
+    if (!answer) return null;
+    return { title: toStr(parsed.title) || "תשובת צ'אט", answer, _salvaged: true };
+  }
+
+  // health_check and unknown types: no salvage
+  return null;
+}
+
 
 export function buildFallbackResponse(type: string, childName: string): any {
   if (type === 'initial_iep') {
@@ -929,6 +1056,15 @@ export async function callOpenAIWithRetry(
       if (parsed) {
         console.log(`[generate-smart-content] ✅ Valid JSON on attempt ${attempt}`);
         return parsed;
+      }
+
+      // Strict validation failed — attempt lenient repair + partial acceptance
+      // before burning another (very slow) AI attempt. Keeps usable goals /
+      // narrative instead of discarding a near-miss response.
+      const salvaged = salvageJsonResponse(content, expectedType);
+      if (salvaged) {
+        console.warn(`[generate-smart-content] ⚠️ Strict JSON validation failed on attempt ${attempt}; salvaged usable content for type=${expectedType}`);
+        return salvaged;
       }
 
       lastError = `JSON validation failed for type=${expectedType}`;

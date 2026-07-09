@@ -23,7 +23,8 @@ import {
   ListChecks,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { invokeSmartContent } from '@/lib/smartContent';
+import { invokeSmartContentAsync, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
+import GenerationProgress from '@/components/GenerationProgress';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child } from '@/lib/models';
 import { getProfessionFormConfig } from '@/utils/profession-form-config';
@@ -62,6 +63,7 @@ const OnboardingWizard = ({
   const [step, setStep] = useState<WizardStep>(startStep);
   const [savingProfile, setSavingProfile] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [genStage, setGenStage] = useState<GenerationStage>('starting');
 
   const [formData, setFormData] = useState({
     diagnosis: '', background: '',
@@ -106,6 +108,31 @@ const OnboardingWizard = ({
       strengths: child.strengths || '', adaptations: child.adaptations || '',
     });
   }, [open, child, startStep]);
+
+  // Resume an in-flight תל"א generation (page refreshed / wizard reopened mid-run).
+  useEffect(() => {
+    if (!open) return;
+    if (!getPendingJob(child.id, 'initial_iep')) return;
+    setStep('goals');
+    setGenerating(true);
+    setGenStage('collecting');
+    resumePendingJob(child.id, 'initial_iep', setGenStage)
+      .then((res) => {
+        if (!res) return;
+        if (res.error) throw res.error;
+        const generated = res.data?.data;
+        if (!generated) throw new Error(res.data?.error || 'לא התקבלו נתונים מהשרת');
+        setResult(generated);
+        setStep('review');
+        showSuccess('התל"א נוצר בהצלחה');
+      })
+      .catch((err: any) => {
+        console.error('IEP generation resume error:', err);
+        showError(err?.message || 'שגיאה ביצירת התל"א');
+      })
+      .finally(() => setGenerating(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, child.id]);
 
   // Load profession+age filtered goal bank when entering the goals step
   useEffect(() => {
@@ -181,20 +208,27 @@ const OnboardingWizard = ({
 
   // ── Step 2: generate from approved goals ──
   const handleGenerate = async () => {
+    if (generating) return; // double-click guard (server also dedupes per child+type)
     const cleanedGoals = approvedGoals.map(g => g.trim()).filter(Boolean);
     if (cleanedGoals.length === 0) {
       showError('יש לאשר לפחות מטרה אחת מבנק המטרות');
       return;
     }
     setGenerating(true);
+    setGenStage('starting');
     try {
-      const { data, error } = await invokeSmartContent({
-        type: 'initial_iep',
-        childId: child.id,
-        profession: profession || undefined,
-        approvedGoals: cleanedGoals,
-        force: true,
-      });
+      // Runs as a background job on the server with stage polling — survives
+      // proxy timeouts, page refreshes and double-clicks on long AI calls.
+      const { data, error } = await invokeSmartContentAsync(
+        {
+          type: 'initial_iep',
+          childId: child.id,
+          profession: profession || undefined,
+          approvedGoals: cleanedGoals,
+          force: true,
+        },
+        { onStage: setGenStage },
+      );
       if (error) throw error;
       const generated = data?.data;
       if (!generated) {
@@ -438,9 +472,11 @@ const OnboardingWizard = ({
                 </div>
               )}
 
+              {generating && <GenerationProgress stage={genStage} />}
+
               <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
                 {startStep === 'profile' ? (
-                  <Button variant="outline" onClick={() => setStep('profile')} className="h-11 rounded-2xl gap-2 text-sm">
+                  <Button variant="outline" onClick={() => setStep('profile')} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm">
                     <ArrowRight className="w-4 h-4" />חזרה לפרופיל
                   </Button>
                 ) : (

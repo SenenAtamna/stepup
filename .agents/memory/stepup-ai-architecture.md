@@ -42,6 +42,21 @@ and `filename`/restored real name are escaped client-side. The ONE intentional e
 `worksheet.instructions`, which is trusted hardcoded app HTML (rich tables/lists in HelperPages.tsx)
 and is rendered raw — never feed user input into that field.
 
+**Async job + polling for long generations:** slow smart-content types (IEP, progress check —
+20–130s AI calls) run as background jobs: POST with `async:true` → 202 `{jobId}`, client polls
+`GET /api/smart-content-jobs/:jobId` (stages collecting → ai → saving → done). The sync path still
+exists for fast types and tests.
+**Why:** browser/proxy timeouts killed long synchronous requests; the job keeps running server-side
+even if the client dies mid-generation (verified e2e).
+**How to apply:**
+- Jobs are in-memory with per-(user,child,type) dedupe — a second POST while one is in flight
+  reuses the same job (double-click guard). Server restart loses jobs → client gets 404
+  `job_not_found` and recovers by checking `ai_reports` for a freshly saved report.
+- Client persists the pending jobId in localStorage (`stepup_genjob_<childId>_<edgeType>`, 30min
+  TTL) so refresh/reopen resumes polling; ChildProfile also resumes on mount.
+- Lenient JSON salvage (`salvageJsonResponse` in engine.ts, jsonrepair-based) runs after strict
+  validation fails, before the generic fallback; salvaged payloads carry `_salvaged:true`.
+
 **PHI redaction egress guard:** `smart-content/redaction.ts` is the authoritative PHI scrubber, applied at
 the server-side OpenAI chokepoint so every AI path is auto-guarded with zero caller effort. Redacts
 structured identifiers (email, phone, Israeli ID in bare + keyword/separator formats, keyword-anchored DOB,

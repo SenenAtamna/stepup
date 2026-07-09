@@ -21,7 +21,8 @@ import {
 import { showSuccess, showError } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
 import { supabase } from '@/lib/supabase';
-import { invokeSmartContent } from '@/lib/smartContent';
+import { invokeSmartContentAsync, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
+import GenerationProgress from '@/components/GenerationProgress';
 import { GOAL_BANK } from '@/utils/goal-bank';
 
 interface SmartGeneratorDialogProps {
@@ -51,8 +52,29 @@ const typeToEdge: Record<string, string> = {
   parent_snapshot: 'progress_check',
 };
 
+// Per-child smart defaults (last used template + instructions), kept locally.
+const prefsKey = (childId: string, type: string) => `stepup_genprefs_${childId}_${type}`;
+
+const loadPrefs = (childId: string, type: string): { templateId?: string; instructions?: string } => {
+  try {
+    const raw = localStorage.getItem(prefsKey(childId, type));
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const savePrefs = (childId: string, type: string, prefs: { templateId?: string; instructions?: string }) => {
+  try {
+    localStorage.setItem(prefsKey(childId, type), JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+};
+
 const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, initialData, profession }: SmartGeneratorDialogProps) => {
   const [isGenerating, setIsGenerating] = useState(false);
+  const [genStage, setGenStage] = useState<GenerationStage>('starting');
   const [draft, setDraft] = useState('');
   const [generatedContent, setGeneratedContent] = useState<any>(null);
   const [userInstructions, setUserInstructions] = useState('');
@@ -71,17 +93,45 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
   const [saveForChildOnly, setSaveForChildOnly] = useState(true);
 
   useEffect(() => {
-    if (open) {
-      fetchTemplates();
-      setDraft('');
-      setGeneratedContent(null);
-      setStep('setup');
-      setSelectedTemplateId('default');
-      setShowNewTemplateForm(false);
-      setNewTemplateName('');
-      setNewTemplateContent('');
-      setSaveForChildOnly(true);
+    if (!open) return;
+    const resolvedChildId = childId || initialData?.child?.id;
+
+    setDraft('');
+    setGeneratedContent(null);
+    setStep('setup');
+    setShowNewTemplateForm(false);
+    setNewTemplateName('');
+    setNewTemplateContent('');
+    setSaveForChildOnly(true);
+
+    // Smart defaults: restore the last template + instructions used for this child+type.
+    const prefs = resolvedChildId ? loadPrefs(resolvedChildId, type) : {};
+    setUserInstructions(prefs.instructions || '');
+    setSelectedTemplateId('default');
+    fetchTemplates().then((list) => {
+      if (prefs.templateId && (list || []).some((t: any) => t.id === prefs.templateId)) {
+        setSelectedTemplateId(prefs.templateId);
+      }
+    });
+
+    // Resume an in-flight generation (dialog reopened / page refreshed mid-run).
+    const edgeType = typeToEdge[type] || type;
+    if (resolvedChildId && getPendingJob(resolvedChildId, edgeType)) {
+      setIsGenerating(true);
+      setGenStage('collecting');
+      resumePendingJob(resolvedChildId, edgeType, setGenStage)
+        .then((res) => {
+          if (!res) return;
+          if (res.error) throw res.error;
+          handleGenerationResult(res.data);
+        })
+        .catch((error: any) => {
+          console.error('Smart generation resume error:', error);
+          showError(error?.message || 'שגיאה ביצירת הדוח');
+        })
+        .finally(() => setIsGenerating(false));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, type]);
 
   const fetchTemplates = async () => {
@@ -114,10 +164,13 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
       const global = (globalData || []).map(t => ({ ...t, _scope: 'global' }));
 
       // Merge: child-specific first, then global
-      setTemplates([...childSpecific, ...global]);
+      const merged = [...childSpecific, ...global];
+      setTemplates(merged);
+      return merged;
     } catch (e: any) {
       console.error("Failed to fetch templates:", e);
       showError(e.message || "שגיאה בטעינת התבניות");
+      return [];
     } finally {
       setIsLoadingTemplates(false);
     }
@@ -270,60 +323,22 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
     }
   };
 
-  const handleGenerate = async () => {
-    const now = Date.now();
-    if (now - lastGenerated < 10000) {
-      showError("אנא המתן 10 שניות בין בקשות");
-      return;
+  // Shared between a fresh generation and a resumed job: formats the server
+  // payload into an editable draft and moves the dialog to the review step.
+  const handleGenerationResult = (data: any) => {
+    if (data?.alreadyExists) {
+      throw new Error(data.message || "דוח זה כבר הופק בעבר");
     }
 
-    if (!initialData.child?.id) {
-      showError("חסר מזהה מטופל");
-      return;
+    const result = data?.data;
+
+    if (!result) {
+      throw new Error(data?.error || "לא התקבלו נתונים מהשרת (מבנה לא תקין)");
     }
 
-    setIsGenerating(true);
-    
-    try {
-      let activeGoalBank = GOAL_BANK;
-      if (profession) {
-        const { fetchGoalBankFromDB } = await import('@/utils/goal-bank');
-        activeGoalBank = await fetchGoalBankFromDB(supabase, profession);
-      }
+    let formattedText = '';
 
-      let customTemplateContent: string | undefined = undefined;
-      if (selectedTemplateId !== 'default') {
-        const selected = templates.find(t => t.id === selectedTemplateId);
-        if (selected) {
-          customTemplateContent = selected.content;
-        }
-      }
-
-      const { data, error } = await invokeSmartContent({
-        type: typeToEdge[type] || type,
-        childId: initialData.child.id,
-        profession: profession || undefined,
-        therapistNotes: userInstructions || undefined,
-        goalBank: activeGoalBank,
-        force: true, // Frontend generates on button click, so we force past the edge function soft block
-        customTemplateContent,
-      });
-
-      if (error) throw error;
-
-      if (data?.alreadyExists) {
-        throw new Error(data.message || "דוח זה כבר הופק בעבר");
-      }
-
-      const result = data?.data;
-
-      if (!result) {
-        throw new Error(data?.error || "לא התקבלו נתונים מהשרת (מבנה לא תקין)");
-      }
-
-      let formattedText = '';
-      
-      if (type === 'iep' && result.goals) {
+    if (type === 'iep' && result.goals) {
         formattedText = `
 ${result.title || typeLabels[type]} - ${childName}${result.school_year ? ` (שנת לימודים ${result.school_year})` : ''}
 --------------------------------
@@ -371,12 +386,69 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
       } else {
         formattedText = result.summary || result.answer || JSON.stringify(result, null, 2);
       }
-      
-      setDraft(formattedText);
-      setGeneratedContent(result);
-      setStep('review');
-      setLastGenerated(Date.now());
-      showSuccess("הטיוטה נוצרה בהצלחה");
+
+    setDraft(formattedText);
+    setGeneratedContent(result);
+    setStep('review');
+    setLastGenerated(Date.now());
+    showSuccess("הטיוטה נוצרה בהצלחה");
+  };
+
+  const handleGenerate = async () => {
+    if (isGenerating) return; // double-click guard (server also dedupes per child+type)
+
+    const now = Date.now();
+    if (now - lastGenerated < 10000) {
+      showError("אנא המתן 10 שניות בין בקשות");
+      return;
+    }
+
+    if (!initialData.child?.id) {
+      showError("חסר מזהה מטופל");
+      return;
+    }
+
+    setIsGenerating(true);
+    setGenStage('starting');
+
+    try {
+      let activeGoalBank = GOAL_BANK;
+      if (profession) {
+        const { fetchGoalBankFromDB } = await import('@/utils/goal-bank');
+        activeGoalBank = await fetchGoalBankFromDB(supabase, profession);
+      }
+
+      let customTemplateContent: string | undefined = undefined;
+      if (selectedTemplateId !== 'default') {
+        const selected = templates.find(t => t.id === selectedTemplateId);
+        if (selected) {
+          customTemplateContent = selected.content;
+        }
+      }
+
+      // Remember this child's defaults for next time.
+      savePrefs(initialData.child.id, type, {
+        templateId: selectedTemplateId !== 'default' ? selectedTemplateId : undefined,
+        instructions: userInstructions || undefined,
+      });
+
+      // Runs as a background job on the server with stage polling — survives
+      // proxy timeouts, page refreshes and double-clicks on long AI calls.
+      const { data, error } = await invokeSmartContentAsync(
+        {
+          type: typeToEdge[type] || type,
+          childId: initialData.child.id,
+          profession: profession || undefined,
+          therapistNotes: userInstructions || undefined,
+          goalBank: activeGoalBank,
+          force: true, // Frontend generates on button click, so we force past the server soft block
+          customTemplateContent,
+        },
+        { onStage: setGenStage },
+      );
+
+      if (error) throw error;
+      handleGenerationResult(data);
     } catch (error: any) {
       console.error("Smart generation error:", error);
       showError(error.message || "שגיאה בתקשורת עם שרת המערכת");
@@ -599,13 +671,15 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
                 />
               </div>
               
+              {isGenerating && <GenerationProgress stage={genStage} />}
+
               <Button
                 onClick={handleGenerate}
                 className="w-full h-12 md:h-14 text-base md:text-lg gap-2 shadow-lg shadow-primary/20 rounded-2xl"
                 disabled={isGenerating}
               >
                 {isGenerating ? <Loader2 className="w-4 h-4 md:w-5 md:h-5 animate-spin" /> : <Wand2 className="w-4 h-4 md:w-5 md:h-5" />}
-                {isGenerating ? "מנתח נתונים ומנסח טיוטה..." : "צור טיוטה חכמה"}
+                {isGenerating ? "יוצר טיוטה חכמה..." : "צור טיוטה חכמה"}
               </Button>
             </div>
           ) : (

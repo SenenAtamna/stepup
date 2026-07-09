@@ -12,8 +12,7 @@ export async function invokeSmartContent(
   body: Record<string, unknown>,
 ): Promise<{ data: any; error: any }> {
   try {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData.session?.access_token;
+    const token = await getAccessToken();
     if (!token) {
       return { data: null, error: new Error("חיבור פג תוקף, אנא התחבר מחדש") };
     }
@@ -47,5 +46,297 @@ export async function invokeSmartContent(
     return { data: json, error: null };
   } catch (err: any) {
     return { data: null, error: err };
+  }
+}
+
+// ═══════════════════════ ASYNC JOB API ═══════════════════════
+//
+// Long generations (a תל"א can take 2+ minutes) run as a server-side job:
+// the server returns a job id immediately and the client polls for the
+// result. This survives browser/proxy timeouts, page refreshes, and
+// double-clicks (the server reuses an in-flight job per child+type).
+
+export type GenerationStage = "starting" | "collecting" | "ai" | "saving";
+
+/** Hebrew labels for the staged progress indicator. */
+export const STAGE_LABELS: Record<GenerationStage, string> = {
+  starting: "מתחיל...",
+  collecting: "אוסף נתונים",
+  ai: "מנתח עם AI",
+  saving: "שומר",
+};
+
+export const STAGE_ORDER: GenerationStage[] = ["collecting", "ai", "saving"];
+
+interface PendingJobRecord {
+  jobId: string;
+  childId: string;
+  type: string;
+  startedAt: number;
+}
+
+const jobStorageKey = (childId: string, type: string) =>
+  `stepup_genjob_${childId}_${type}`;
+
+export function getPendingJob(
+  childId: string,
+  type: string,
+): PendingJobRecord | null {
+  try {
+    const raw = localStorage.getItem(jobStorageKey(childId, type));
+    if (!raw) return null;
+    const rec = JSON.parse(raw) as PendingJobRecord;
+    if (!rec?.jobId) return null;
+    // Ignore records older than 30 minutes (server keeps finished jobs ~30m).
+    if (Date.now() - (rec.startedAt || 0) > 30 * 60 * 1000) {
+      clearPendingJob(childId, type);
+      return null;
+    }
+    return rec;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingJob(childId: string, type: string) {
+  try {
+    localStorage.removeItem(jobStorageKey(childId, type));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function savePendingJob(rec: PendingJobRecord) {
+  try {
+    localStorage.setItem(jobStorageKey(rec.childId, rec.type), JSON.stringify(rec));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function getAccessToken(): Promise<string | null> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  return sessionData.session?.access_token ?? null;
+}
+
+async function fetchJson(
+  url: string,
+  init: RequestInit,
+): Promise<{ ok: boolean; status: number; json: any }> {
+  const response = await fetch(url, init);
+  let json: any = null;
+  try {
+    json = await response.json();
+  } catch {
+    // non-JSON response (e.g. proxy error page)
+  }
+  return { ok: response.ok, status: response.status, json };
+}
+
+/**
+ * Starts (or re-attaches to) a server-side generation job and polls until it
+ * finishes. Returns `{ data, error }` with the same payload shape as the sync
+ * `invokeSmartContent`, so call sites can switch with minimal changes.
+ *
+ * - `onStage` fires whenever the server-reported stage changes.
+ * - The pending job is persisted in localStorage per child+type so a page
+ *   refresh can resume polling instead of starting a duplicate.
+ */
+export async function invokeSmartContentAsync(
+  body: Record<string, unknown> & { type: string; childId: string },
+  options: { onStage?: (stage: GenerationStage) => void } = {},
+): Promise<{ data: any; error: any }> {
+  const { onStage } = options;
+  try {
+    const token = await getAccessToken();
+    if (!token) {
+      return { data: null, error: new Error("חיבור פג תוקף, אנא התחבר מחדש") };
+    }
+
+    onStage?.("starting");
+
+    // Reuse a pending job for this child+type if one is already in flight
+    // (e.g. dialog reopened or page refreshed mid-generation).
+    let jobId: string | null = null;
+    let startedAt = Date.now();
+    const pending = getPendingJob(body.childId, body.type);
+    if (pending) {
+      jobId = pending.jobId;
+      startedAt = pending.startedAt;
+    }
+
+    if (!jobId) {
+      const start = await fetchJson(
+        `${import.meta.env.BASE_URL}api/generate-smart-content`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ ...body, async: true }),
+        },
+      );
+      if (!start.ok || !start.json?.jobId) {
+        return {
+          data: null,
+          error: new Error(start.json?.error || `HTTP ${start.status}`),
+        };
+      }
+      jobId = start.json.jobId as string;
+      startedAt = start.json.startedAt || Date.now();
+      savePendingJob({ jobId, childId: body.childId, type: body.type, startedAt });
+    }
+
+    return await pollJobUntilDone(jobId, body.childId, body.type, startedAt, onStage);
+  } catch (err: any) {
+    return { data: null, error: err };
+  }
+}
+
+/**
+ * Resume polling an already-started job (used after a page refresh).
+ * If the server no longer knows the job (restart), falls back to checking
+ * ai_reports for a report created after the job started.
+ */
+export async function resumePendingJob(
+  childId: string,
+  type: string,
+  onStage?: (stage: GenerationStage) => void,
+): Promise<{ data: any; error: any } | null> {
+  const pending = getPendingJob(childId, type);
+  if (!pending) return null;
+  return pollJobUntilDone(pending.jobId, childId, type, pending.startedAt, onStage);
+}
+
+const POLL_INTERVAL_MS = 2500;
+const POLL_BUDGET_MS = 8 * 60 * 1000; // generous: AI can take 2+ minutes
+
+async function pollJobUntilDone(
+  jobId: string,
+  childId: string,
+  type: string,
+  startedAt: number,
+  onStage?: (stage: GenerationStage) => void,
+): Promise<{ data: any; error: any }> {
+  const deadline = Date.now() + POLL_BUDGET_MS;
+  let lastStage: string | null = null;
+  let consecutiveNetworkErrors = 0;
+
+  while (Date.now() < deadline) {
+    let token: string | null = null;
+    try {
+      token = await getAccessToken();
+    } catch {
+      // treat as transient
+    }
+    if (!token) {
+      return { data: null, error: new Error("חיבור פג תוקף, אנא התחבר מחדש") };
+    }
+
+    try {
+      const poll = await fetchJson(
+        `${import.meta.env.BASE_URL}api/smart-content-jobs/${jobId}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+
+      if (poll.status === 404) {
+        // Server restarted and lost the job. The finished report (if any) is
+        // still durable in ai_reports — check for one created after job start.
+        clearPendingJob(childId, type);
+        const recovered = await recoverFromReports(childId, type, startedAt);
+        if (recovered) return { data: recovered, error: null };
+        return {
+          data: null,
+          error: new Error("השרת הופעל מחדש במהלך היצירה. אנא נסה שוב."),
+        };
+      }
+
+      if (poll.ok && poll.json) {
+        consecutiveNetworkErrors = 0;
+        const stage = poll.json.stage as string;
+        if (stage !== lastStage && (stage === "collecting" || stage === "ai" || stage === "saving")) {
+          lastStage = stage;
+          onStage?.(stage as GenerationStage);
+        }
+        if (stage === "done") {
+          clearPendingJob(childId, type);
+          const resultStatus = poll.json.resultStatus;
+          if (typeof resultStatus === "number" && resultStatus >= 400) {
+            return {
+              data: null,
+              error: new Error(
+                poll.json.result?.error || poll.json.result?.message || "שגיאה ביצירת הדוח",
+              ),
+            };
+          }
+          return { data: poll.json.result, error: null };
+        }
+        if (stage === "error") {
+          clearPendingJob(childId, type);
+          return {
+            data: null,
+            error: new Error(
+              poll.json.result?.error || poll.json.error || "שגיאה ביצירת הדוח",
+            ),
+          };
+        }
+      }
+    } catch {
+      // Transient network error (e.g. brief offline) — keep polling; the job
+      // continues server-side regardless.
+      consecutiveNetworkErrors++;
+      if (consecutiveNetworkErrors > 20) {
+        return {
+          data: null,
+          error: new Error("אבד הקשר עם השרת. הדוח ימשיך להיווצר ברקע ויופיע בפרופיל המטופל."),
+        };
+      }
+    }
+
+    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+  }
+
+  return {
+    data: null,
+    error: new Error("היצירה נמשכת זמן רב מהרגיל. הדוח יופיע בפרופיל המטופל כשיושלם."),
+  };
+}
+
+/** Map client type names to the ai_reports.type column values. */
+const REPORT_TYPE_MAP: Record<string, string> = {
+  iep: "iep",
+  initial_iep: "iep",
+  summary: "progress",
+  report: "progress",
+  parent_snapshot: "progress",
+  progress_check: "progress",
+};
+
+/**
+ * Fallback recovery: look in ai_reports for a report of the right type
+ * created after the job started (server saves the finished report there).
+ */
+async function recoverFromReports(
+  childId: string,
+  type: string,
+  startedAt: number,
+): Promise<any | null> {
+  try {
+    const reportType = REPORT_TYPE_MAP[type];
+    if (!reportType) return null;
+    const { data } = await supabase
+      .from("ai_reports")
+      .select("id, content, title, created_at")
+      .eq("child_id", childId)
+      .eq("type", reportType)
+      .gte("created_at", new Date(startedAt - 60_000).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!data) return null;
+    return { success: true, data: data.content, recovered: true };
+  } catch {
+    return null;
   }
 }

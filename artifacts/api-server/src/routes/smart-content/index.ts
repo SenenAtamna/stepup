@@ -19,33 +19,52 @@ import {
   restorePatientName,
   collectKnownIdentifiers,
 } from "./redaction";
+import {
+  createJob,
+  findActiveJob,
+  getJob,
+  setJobStage,
+  finishJob,
+  failJob,
+  type JobStage,
+} from "./jobs";
 
 const router: IRouter = Router();
 
-router.post("/generate-smart-content", async (req, res) => {
+// Normalize client type names to internal types. Shared by the generation
+// logic AND the async job dedupe keying so aliases (e.g. "summary" vs
+// "progress_check") map to the same in-flight job.
+const TYPE_NORMALIZATION: Record<string, string> = {
+  iep: "initial_iep",
+  summary: "progress_check",
+  report: "progress_check",
+  parent_snapshot: "progress_check",
+  health_check: "health_check",
+};
+
+function makeSupabaseClient(authHeader: string) {
+  return createClient(
+    process.env.VITE_SUPABASE_URL ?? "",
+    process.env.VITE_SUPABASE_ANON_KEY ?? "",
+    {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  );
+}
+
+/**
+ * Core generation logic, decoupled from Express so it can run either
+ * synchronously (legacy path) or as a background job with polling.
+ * Returns `{ status, payload }` mirroring the previous HTTP responses.
+ */
+async function executeSmartContent(
+  supabaseClient: any,
+  user: any,
+  body: any,
+  onProgress: (stage: JobStage) => void = () => {},
+): Promise<{ status: number; payload: any }> {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) {
-      return res.status(401).json({ error: "Unauthorized" });
-    }
-
-    const supabaseClient = createClient(
-      process.env.VITE_SUPABASE_URL ?? "",
-      process.env.VITE_SUPABASE_ANON_KEY ?? "",
-      {
-        global: { headers: { Authorization: authHeader } },
-        auth: { persistSession: false, autoRefreshToken: false },
-      },
-    );
-
-    const {
-      data: { user },
-    } = await supabaseClient.auth.getUser();
-    if (!user) {
-      return res.status(401).json({ error: "User not found" });
-    }
-
-    const body = req.body || {};
     const {
       type,
       childId,
@@ -57,15 +76,7 @@ router.post("/generate-smart-content", async (req, res) => {
       approvedGoals,
     } = body;
 
-    // Normalize client type names to internal types
-    const typeNormalization: Record<string, string> = {
-      iep: "initial_iep",
-      summary: "progress_check",
-      report: "progress_check",
-      parent_snapshot: "progress_check",
-      health_check: "health_check",
-    };
-    const normalizedType = typeNormalization[type] || type;
+    const normalizedType = TYPE_NORMALIZATION[type] || type;
 
     console.log(
       `[generate-smart-content] Request: type=${type} normalized=${normalizedType}, childId=${childId}, user=${user.id}, force=${force}`,
@@ -82,18 +93,20 @@ router.post("/generate-smart-content", async (req, res) => {
           "health_check",
         );
         const latencyMs = Date.now() - start;
-        return res.status(200).json({
+        return { status: 200, payload: {
           success: true,
           data: { ...ping, latencyMs, model: TaskConfig.health_check.model },
-        });
+        } };
       } catch (e: any) {
-        return res.status(200).json({
+        return { status: 200, payload: {
           success: false,
           error: e.message,
           latencyMs: Date.now() - start,
-        });
+        } };
       }
     }
+
+    onProgress("collecting");
 
     // Fetch child data only if childId is provided (types that need it)
     let childData: any = null;
@@ -108,7 +121,7 @@ router.post("/generate-smart-content", async (req, res) => {
         .single();
 
       if (error || !data) {
-        return res.status(404).json({ error: "Child not found" });
+        return { status: 404, payload: { error: "Child not found" } };
       }
       childData = data;
       childProfile = data;
@@ -273,10 +286,12 @@ router.post("/generate-smart-content", async (req, res) => {
       }
     }
 
+    onProgress("ai");
+
     try {
       if (normalizedType === "initial_iep") {
         if (!childProfile) {
-          return res.status(400).json({ error: "childId required for iep" });
+          return { status: 400, payload: { error: "childId required for iep" } };
         }
 
         // ── YEARLY VERSIONING: at most one ACTIVE iep per child ──────────────
@@ -298,7 +313,7 @@ router.post("/generate-smart-content", async (req, res) => {
           console.log(
             `[generate-smart-content] IEP for ${currentSchoolYear} already exists for child ${childId}: ${activeIep.id}`,
           );
-          return res.status(200).json({
+          return { status: 200, payload: {
             success: true,
             alreadyExists: true,
             existingReport: {
@@ -309,7 +324,7 @@ router.post("/generate-smart-content", async (req, res) => {
             schoolYear: currentSchoolYear,
             message:
               "IEP for the current school year already exists. Send force=true to regenerate.",
-          });
+          } };
         }
 
         // Use the active IEP as previous-context for the new generation.
@@ -415,9 +430,7 @@ router.post("/generate-smart-content", async (req, res) => {
         }
       } else if (normalizedType === "progress_check") {
         if (!childProfile) {
-          return res
-            .status(400)
-            .json({ error: "childId required for progress_check" });
+          return { status: 400, payload: { error: "childId required for progress_check" } };
         }
 
         const { data: prevData } = await supabaseClient
@@ -488,9 +501,7 @@ router.post("/generate-smart-content", async (req, res) => {
         }
       } else if (normalizedType === "intake_chat") {
         if (!childProfile) {
-          return res
-            .status(400)
-            .json({ error: "childId required for intake_chat" });
+          return { status: 400, payload: { error: "childId required for intake_chat" } };
         }
         const { message } = body;
 
@@ -660,9 +671,7 @@ router.post("/generate-smart-content", async (req, res) => {
         reportTitle = "שיחת אינטייק";
       } else if (normalizedType === "intervention_alert") {
         if (!childProfile) {
-          return res
-            .status(400)
-            .json({ error: "childId required for intervention_alert" });
+          return { status: 400, payload: { error: "childId required for intervention_alert" } };
         }
 
         const { goalDescription, relevantSessionIds } = body;
@@ -827,7 +836,7 @@ Return your answer as JSON in this exact format:
         result = restorePatientName(result, childData?.name);
         reportTitle = "תשובת צ'אט";
       } else {
-        return res.status(400).json({ error: "Unknown type" });
+        return { status: 400, payload: { error: "Unknown type" } };
       }
     } catch (aiError: any) {
       console.error(
@@ -839,6 +848,8 @@ Return your answer as JSON in this exact format:
       reportTitle = result.title || "דוח חלופי";
       usedFallback = true;
     }
+
+    onProgress("saving");
 
     // Save report to DB (skip for chat)
     if (normalizedType !== "chat") {
@@ -892,11 +903,11 @@ Return your answer as JSON in this exact format:
         // created. Ephemeral, child-less reports such as the dashboard briefing
         // are best-effort: their result is still returned even if it isn't saved.
         if (childId) {
-          return res.status(500).json({
+          return { status: 500, payload: {
             error: "save_failed",
             message:
               saveError.message || "Failed to save the generated report.",
-          });
+          } };
         }
       }
     }
@@ -914,14 +925,135 @@ Return your answer as JSON in this exact format:
       }
     }
 
-    return res.status(200).json({
+    return { status: 200, payload: {
       success: true,
       data: result,
       childName: childData?.name || null,
       usedFallback,
-    });
+    } };
   } catch (error: any) {
     console.error(`[generate-smart-content] Fatal error: ${error.message}`);
+    return { status: 500, payload: { error: error.message } };
+  }
+}
+
+router.post("/generate-smart-content", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const supabaseClient = makeSupabaseClient(authHeader);
+    const {
+      data: { user },
+    } = await supabaseClient.auth.getUser();
+    if (!user) {
+      return res.status(401).json({ error: "User not found" });
+    }
+
+    const body = req.body || {};
+
+    // ── ASYNC JOB PATH ──────────────────────────────────────────────────────
+    // Client sends async=true: start the generation in the background and
+    // return a job id immediately. The client polls GET /smart-content-jobs/:id.
+    // This removes browser/proxy timeout risk on 2+ minute AI calls and makes
+    // the result recoverable after a page refresh.
+    if (body.async) {
+      const rawType = String(body.type || "");
+      const jobType = TYPE_NORMALIZATION[rawType] || rawType;
+      const jobChildId = body.childId ? String(body.childId) : null;
+
+      // Duplicate guard: if a generation for this user+child+type is already
+      // in flight, return that job instead of starting a second one.
+      const existing = findActiveJob(user.id, jobChildId, jobType);
+      if (existing) {
+        console.log(
+          `[generate-smart-content] Reusing in-flight job ${existing.id} for user=${user.id} child=${jobChildId} type=${jobType}`,
+        );
+        return res.status(202).json({
+          jobId: existing.id,
+          stage: existing.stage,
+          startedAt: existing.createdAt,
+          reused: true,
+        });
+      }
+
+      const job = createJob(user.id, jobChildId, jobType);
+      console.log(
+        `[generate-smart-content] Started job ${job.id} for user=${user.id} child=${jobChildId} type=${jobType}`,
+      );
+
+      // Fire and forget — job state carries the outcome.
+      executeSmartContent(supabaseClient, user, body, (stage) =>
+        setJobStage(job.id, stage),
+      )
+        .then((result) => finishJob(job.id, result))
+        .catch((err: any) => {
+          console.error(
+            `[generate-smart-content] Job ${job.id} crashed: ${err?.message}`,
+          );
+          failJob(job.id, err?.message || "Generation failed");
+        });
+
+      return res.status(202).json({
+        jobId: job.id,
+        stage: job.stage,
+        startedAt: job.createdAt,
+        reused: false,
+      });
+    }
+
+    // ── SYNC PATH (legacy) ──────────────────────────────────────────────────
+    const outcome = await executeSmartContent(supabaseClient, user, body);
+    return res.status(outcome.status).json(outcome.payload);
+  } catch (error: any) {
+    console.error(`[generate-smart-content] Fatal error: ${error.message}`);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+// Poll a background generation job. Returns stage while running; when done,
+// returns the same payload shape the sync route would have returned.
+router.get("/smart-content-jobs/:jobId", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const supabaseClient = makeSupabaseClient(authHeader);
+    const {
+      data: { user },
+    } = await supabaseClient.auth.getUser();
+    if (!user) {
+      return res.status(401).json({ error: "User not found" });
+    }
+
+    const job = getJob(req.params.jobId);
+    if (!job || job.userId !== user.id) {
+      // Unknown job (e.g. server restarted). The client falls back to
+      // checking ai_reports for a report created after the job started.
+      return res.status(404).json({ error: "job_not_found" });
+    }
+
+    if (job.stage === "done" || job.stage === "error") {
+      return res.status(200).json({
+        jobId: job.id,
+        stage: job.stage,
+        startedAt: job.createdAt,
+        finishedAt: job.finishedAt,
+        resultStatus: job.result?.status ?? null,
+        result: job.result?.payload ?? null,
+        error: job.error,
+      });
+    }
+
+    return res.status(200).json({
+      jobId: job.id,
+      stage: job.stage,
+      startedAt: job.createdAt,
+    });
+  } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }
 });

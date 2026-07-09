@@ -36,6 +36,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { getPendingJob, resumePendingJob } from '@/lib/smartContent';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
 import SessionDialog from '@/components/SessionDialog';
@@ -106,6 +107,36 @@ const ChildProfile = () => {
       navigate('/dashboard');
     }
   }, [childError, user, navigate]);
+
+  // Track whether a generator dialog is open, so the background resume below
+  // doesn't duplicate the toast the dialog itself shows on completion.
+  const generatorOpenRef = React.useRef(false);
+  useEffect(() => {
+    generatorOpenRef.current = smartDialogOpen || wizardOpen;
+  }, [smartDialogOpen, wizardOpen]);
+
+  // Refresh recovery: if a generation job was in flight when the page was
+  // refreshed/left, resume polling it in the background so the finished
+  // plan/report appears on return to the child profile.
+  useEffect(() => {
+    if (!id || !user) return;
+    for (const jobType of ['initial_iep', 'progress_check']) {
+      if (!getPendingJob(id, jobType)) continue;
+      resumePendingJob(id, jobType)
+        .then((res) => {
+          if (!res || res.error || !res.data) return;
+          queryClient.invalidateQueries({ queryKey: ["reports", id] });
+          queryClient.invalidateQueries({ queryKey: ["child", id] });
+          if (!generatorOpenRef.current) {
+            showSuccess(jobType === 'initial_iep' ? 'התל"א שהופק ברקע מוכן' : 'הדוח שהופק ברקע מוכן');
+          }
+        })
+        .catch(() => {
+          // Silent: the dialog surfaces errors when the user retries.
+        });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, user]);
 
   // Child profile edits also surface on the Dashboard/Calendar lists (name, schedule).
   const invalidateChild = () => {
