@@ -34,8 +34,18 @@ type column accepting `iep_archive`, which legacy DBs do not without the constra
 **Goal approval contract (AI never invents goals):** the wizard's goal step loads a goal bank
 filtered by profession+age, the therapist approves/edits a subset, and those are passed as
 `approvedGoals` in the generate body. When `approvedGoals` is present the prompt forces the AI to
-use them verbatim as the goals list. The wizard refetches reports via react-query keys
-`["reports", childId]` and `["child", id]` (NOT "ai-reports").
+use them verbatim as the goals list. CAUTION: the IEP prompt has TWO branches (plain and
+custom-template); the custom-template branch once silently dropped approvedGoals and the AI invented
+goals — any prompt-branch change must keep the verbatim approvedGoals block in EVERY branch. The
+wizard refetches reports via react-query keys `["reports", childId]` and `["child", id]` (NOT "ai-reports").
+
+**One-click renewal:** "תל"א חדש" opens the wizard directly at a `generate` step when approved goals
+already exist (prior active IEP goals or children.yearly_goals); template auto-resolves child template
+→ last-used localStorage pref → server default; template/instructions live in a collapsed optional
+advanced section. Falls back to the goals step only when no approved goals exist. Generation
+auto-starts after a short cancelable countdown (opening advanced options / stop button cancels).
+Lesson: never fire the auto-start from inside a setState updater — trigger it from an effect that
+re-checks the armed flag, so a cancel landing in the same render batch always beats the timer.
 
 **Per-therapist default templates (DDL-free):** stored as `therapist_templates` rows with
 `child_id = NULL` and `type` in (`iep_default`, `summary_default`); the row `content` is a JSON

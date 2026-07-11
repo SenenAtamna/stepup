@@ -81,9 +81,8 @@ const ChildProfile = () => {
 
   const [smartDialogOpen, setSmartDialogOpen] = useState(false);
   const [reportType, setReportType] = useState<'iep' | 'summary' | 'parent_snapshot'>('summary');
-  const [forceIepDialogOpen, setForceIepDialogOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals'>('profile');
+  const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
 
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
@@ -197,7 +196,7 @@ const ChildProfile = () => {
     setSmartDialogOpen(true);
   };
 
-  const launchWizard = (startStep: 'profile' | 'goals') => {
+  const launchWizard = (startStep: 'profile' | 'goals' | 'generate') => {
     setWizardStartStep(startStep);
     setWizardOpen(true);
   };
@@ -245,8 +244,15 @@ const ChildProfile = () => {
   const mostRecentIep = existingIep ?? iepHistory[0];
   const priorGoals: string[] = (() => {
     const content = (mostRecentIep?.content || {}) as Record<string, any>;
-    if (!Array.isArray(content.goals)) return [];
-    return content.goals
+    if (Array.isArray(content.goals) && content.goals.length > 0) {
+      const fromIep = content.goals
+        .map((g: any) => (typeof g === 'string' ? g : g?.description))
+        .map((g: any) => (typeof g === 'string' ? g.trim() : ''))
+        .filter(Boolean);
+      if (fromIep.length > 0) return fromIep;
+    }
+    // Fallback: approved goals stored on the child (intake / manual entry).
+    return (child?.yearlyGoals || [])
       .map((g: any) => (typeof g === 'string' ? g : g?.description))
       .map((g: any) => (typeof g === 'string' ? g.trim() : ''))
       .filter(Boolean);
@@ -272,10 +278,12 @@ const ChildProfile = () => {
             {existingIep ? (
               <div className="flex items-center gap-2">
                 <Button variant="secondary" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
-                  setForceIepDialogOpen(true);
+                  // One-click new annual plan: approved goals + auto template.
+                  // Only if goals are missing do we ask for goal approval.
+                  launchWizard(priorGoals.length > 0 ? 'generate' : 'goals');
                 }}>
                   <Target className="w-3 h-3 md:w-4 md:h-4" />
-                  חדש תל"א
+                  תל"א חדש
                 </Button>
                 <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
                   document.getElementById('ai-agent-panel')?.scrollIntoView({ behavior: 'smooth' });
@@ -286,7 +294,12 @@ const ChildProfile = () => {
                 </Button>
               </div>
             ) : (
-              <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => launchWizard('profile')}>
+              <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
+                // Skip steps whose data already exists: profile → goals → generate.
+                if (!isProfileComplete) launchWizard('profile');
+                else if (priorGoals.length > 0) launchWizard('generate');
+                else launchWizard('goals');
+              }}>
                 <BrainCircuit className="w-3 h-3 md:w-4 md:h-4" />
                 הקמת תל"א
               </Button>
@@ -550,24 +563,6 @@ const ChildProfile = () => {
           </AlertDialogContent>
         </AlertDialog>
 
-        <AlertDialog open={forceIepDialogOpen} onOpenChange={setForceIepDialogOpen}>
-          <AlertDialogContent dir="rtl">
-            <AlertDialogHeader>
-              <AlertDialogTitle>תל"א חדש לשנה"ל</AlertDialogTitle>
-              <AlertDialogDescription>
-                למטופל זה כבר קיים תל"א פעיל. יצירת תל"א חדש תעביר את התל"א הקיים להיסטוריה ותפתח תהליך אישור מטרות לשנה החדשה. האם להמשיך?
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter className="flex-row-reverse sm:space-x-reverse space-x-2">
-              <AlertDialogCancel>ביטול</AlertDialogCancel>
-              <AlertDialogAction onClick={() => {
-                setForceIepDialogOpen(false);
-                launchWizard('goals');
-              }} className="bg-primary hover:bg-primary/90">המשך לאישור מטרות</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-
         <SmartChatSidebar child={child} sessions={sessions} profession={therapist?.profession} />
         <SmartGeneratorDialog 
           open={smartDialogOpen} 
@@ -585,6 +580,7 @@ const ChildProfile = () => {
           profession={therapist?.profession}
           startStep={wizardStartStep}
           priorGoals={priorGoals}
+          renewal={!!existingIep}
           onComplete={() => {
             queryClient.invalidateQueries({ queryKey: ["child", id] });
             queryClient.invalidateQueries({ queryKey: ["reports", id] });

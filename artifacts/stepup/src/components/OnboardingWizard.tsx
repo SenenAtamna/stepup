@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Activity,
   Target,
@@ -21,6 +22,11 @@ import {
   ArrowLeft,
   MessageSquare,
   ListChecks,
+  Settings2,
+  ChevronDown,
+  Sparkles,
+  LayoutTemplate,
+  Pencil,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { invokeSmartContentAsync, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
@@ -30,18 +36,30 @@ import { Child } from '@/lib/models';
 import { getProfessionFormConfig } from '@/utils/profession-form-config';
 import { fetchGoalBankFromDB } from '@/utils/goal-bank';
 import { getCurrentSchoolYear } from '@/lib/utils';
+import { loadGenPrefs, saveGenPrefs } from '@/utils/gen-prefs';
+import { fetchIepTemplates, resolveAutoIepTemplate, type IepTemplateRow } from '@/utils/iep-templates';
 
-type WizardStep = 'profile' | 'goals' | 'review';
+type WizardStep = 'profile' | 'goals' | 'generate' | 'review';
+
+// Seconds before one-click generation auto-starts (cancelable grace window).
+const AUTO_START_SECONDS = 5;
 
 interface OnboardingWizardProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   child: Child;
   profession?: string | null;
-  /** 'profile' = full flow (new child); 'goals' = new annual תל"א (skip profile) */
-  startStep?: 'profile' | 'goals';
-  /** Goals from the most recent prior תל"א, used to pre-fill the goal-approval step */
+  /**
+   * 'profile' = full flow (new child);
+   * 'goals' = only goal approval is missing (then generate);
+   * 'generate' = one-click generation — everything is already known
+   *   (approved goals + auto-resolved template), no questions asked.
+   */
+  startStep?: 'profile' | 'goals' | 'generate';
+  /** Approved goals from the most recent prior תל"א / intake, used for one-click generation and goal pre-fill */
   priorGoals?: string[];
+  /** True when an active תל"א exists and will be archived by the new annual plan */
+  renewal?: boolean;
   onComplete: () => void;
 }
 
@@ -55,6 +73,7 @@ const OnboardingWizard = ({
   profession,
   startStep = 'profile',
   priorGoals,
+  renewal = false,
   onComplete,
 }: OnboardingWizardProps) => {
   const formConfig = getProfessionFormConfig(profession);
@@ -82,20 +101,46 @@ const OnboardingWizard = ({
   const [approvedGoals, setApprovedGoals] = useState<string[]>([]);
   const [prefilledFromPrior, setPrefilledFromPrior] = useState(false);
 
+  // Advanced generation options (optional — never required):
+  // template auto-resolution (child template → last used → default) and
+  // free-text instructions, collapsed by default.
+  const [templates, setTemplates] = useState<IepTemplateRow[]>([]);
+  const [templatesLoaded, setTemplatesLoaded] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('auto');
+  const [instructions, setInstructions] = useState('');
+
+  // One-click auto-start: when the wizard opens directly at the generate step
+  // with everything resolved, generation starts automatically after a short
+  // countdown. Opening the advanced options (or editing goals) cancels it.
+  const [autoStartArmed, setAutoStartArmed] = useState(false);
+  const [autoCountdown, setAutoCountdown] = useState<number | null>(null);
+
   // Result of generation
   const [result, setResult] = useState<any>(null);
 
   // Initialize form state from child whenever the wizard opens
   useEffect(() => {
     if (!open) return;
-    setStep(startStep);
-    setResult(null);
     const cleanedPrior = (priorGoals || [])
       .map(g => (typeof g === 'string' ? g.trim() : ''))
       .filter(Boolean);
-    const usePrior = startStep === 'goals' && cleanedPrior.length > 0;
+    // One-click mode needs approved goals; if none exist, ask only for the
+    // missing piece (goal approval) instead.
+    const effectiveStart: WizardStep =
+      startStep === 'generate' && cleanedPrior.length === 0 ? 'goals' : startStep;
+    setStep(effectiveStart);
+    setResult(null);
+    // Arm one-click auto-start only when everything is already known.
+    setAutoStartArmed(effectiveStart === 'generate');
+    const usePrior = (startStep === 'goals' || startStep === 'generate') && cleanedPrior.length > 0;
     setApprovedGoals(usePrior ? cleanedPrior : []);
     setPrefilledFromPrior(usePrior);
+    // Smart defaults: restore last-used instructions; template stays on auto.
+    const prefs = loadGenPrefs(child.id, 'iep');
+    setSelectedTemplateId('auto');
+    setInstructions(prefs.instructions || '');
+    setAdvancedOpen(false);
     setFormData({
       diagnosis: child.diagnosis || '',
       background: child.background || '',
@@ -113,7 +158,8 @@ const OnboardingWizard = ({
   useEffect(() => {
     if (!open) return;
     if (!getPendingJob(child.id, 'initial_iep')) return;
-    setStep('goals');
+    setAutoStartArmed(false);
+    setStep(startStep === 'generate' ? 'generate' : 'goals');
     setGenerating(true);
     setGenStage('collecting');
     resumePendingJob(child.id, 'initial_iep', setGenStage)
@@ -150,6 +196,22 @@ const OnboardingWizard = ({
     };
     load();
   }, [open, step, profession]);
+
+  // Load the therapist's תל"א templates for auto-resolution + advanced options.
+  useEffect(() => {
+    if (!open) return;
+    setTemplatesLoaded(false);
+    fetchIepTemplates(supabase, child.id)
+      .then(setTemplates)
+      .catch(() => setTemplates([]))
+      .finally(() => setTemplatesLoaded(true));
+  }, [open, child.id]);
+
+  // Auto-resolved template: child's own → last used → server/therapist default.
+  const autoTemplate = resolveAutoIepTemplate(templates, child.id);
+  const autoTemplateLabel = autoTemplate
+    ? (autoTemplate._scope === 'child' ? `★ ${autoTemplate.name} (תבנית של ${child.name})` : `${autoTemplate.name} (בשימוש אחרון)`)
+    : 'תבנית ברירת המחדל';
 
   const toggleOption = (field: keyof typeof formData, option: string) => {
     const current = formData[field] as string[];
@@ -206,7 +268,7 @@ const OnboardingWizard = ({
     }
   };
 
-  // ── Step 2: generate from approved goals ──
+  // ── Generate from approved goals (goals step + one-click generate step) ──
   const handleGenerate = async () => {
     if (generating) return; // double-click guard (server also dedupes per child+type)
     const cleanedGoals = approvedGoals.map(g => g.trim()).filter(Boolean);
@@ -217,6 +279,28 @@ const OnboardingWizard = ({
     setGenerating(true);
     setGenStage('starting');
     try {
+      // Resolve the template: explicit choice from advanced options wins,
+      // otherwise auto (child template → last used → server default).
+      let customTemplateContent: string | undefined;
+      if (selectedTemplateId === 'auto') {
+        customTemplateContent = autoTemplate?.content || undefined;
+      } else if (selectedTemplateId !== 'default') {
+        customTemplateContent = templates.find(t => t.id === selectedTemplateId)?.content;
+      }
+
+      // Remember this child's defaults for next time (shared with the report
+      // generator dialog). 'auto' keeps the previously remembered template.
+      const prevPrefs = loadGenPrefs(child.id, 'iep');
+      saveGenPrefs(child.id, 'iep', {
+        templateId:
+          selectedTemplateId === 'auto'
+            ? prevPrefs.templateId
+            : selectedTemplateId !== 'default'
+              ? selectedTemplateId
+              : undefined,
+        instructions: instructions.trim() || undefined,
+      });
+
       // Runs as a background job on the server with stage polling — survives
       // proxy timeouts, page refreshes and double-clicks on long AI calls.
       const { data, error } = await invokeSmartContentAsync(
@@ -225,6 +309,8 @@ const OnboardingWizard = ({
           childId: child.id,
           profession: profession || undefined,
           approvedGoals: cleanedGoals,
+          therapistNotes: instructions.trim() || undefined,
+          customTemplateContent,
           force: true,
         },
         { onStage: setGenStage },
@@ -249,9 +335,101 @@ const OnboardingWizard = ({
     onComplete();
   };
 
-  const stepIndex = step === 'profile' ? 0 : step === 'goals' ? 1 : 2;
-  const totalSteps = startStep === 'goals' ? 2 : 3;
-  const displayIndex = startStep === 'goals' ? stepIndex - 1 : stepIndex;
+  // Keep a ref to the latest handleGenerate so the countdown timer never
+  // fires a stale closure.
+  const handleGenerateRef = useRef(handleGenerate);
+  handleGenerateRef.current = handleGenerate;
+
+  const cancelAutoStart = () => setAutoStartArmed(false);
+
+  // ── One-click auto-start ──
+  // When the wizard opens directly at the generate step, everything is
+  // resolved (approved goals + auto template): start generation automatically
+  // after a short countdown. The countdown is the confirmation window —
+  // opening the advanced options, editing goals, or pressing "עצירה" cancels it.
+  useEffect(() => {
+    if (!open || step !== 'generate' || !autoStartArmed) return;
+    if (!templatesLoaded || generating || result) return;
+    if (getPendingJob(child.id, 'initial_iep')) return;
+    setAutoCountdown(AUTO_START_SECONDS);
+    const iv = setInterval(() => {
+      setAutoCountdown(prev => (prev === null ? prev : Math.max(prev - 1, 0)));
+    }, 1000);
+    return () => {
+      clearInterval(iv);
+      setAutoCountdown(null);
+    };
+  }, [open, step, autoStartArmed, templatesLoaded, generating, result, child.id]);
+
+  // Fire generation only when the countdown reaches zero while still armed —
+  // a cancel that lands in the same render batch always wins over the timer.
+  useEffect(() => {
+    if (autoCountdown !== 0) return;
+    if (!autoStartArmed) return;
+    setAutoStartArmed(false);
+    handleGenerateRef.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoCountdown, autoStartArmed]);
+
+  const stepIndex = step === 'profile' ? 0 : step === 'goals' || step === 'generate' ? 1 : 2;
+  const totalSteps = startStep === 'profile' ? 3 : 2;
+  const displayIndex = startStep === 'profile' ? stepIndex : Math.max(stepIndex - 1, 0);
+
+  // Optional, collapsed advanced options — shared by the goals + generate steps.
+  const advancedSection = (
+    <div className="border border-slate-100 rounded-2xl overflow-hidden">
+      <button
+        type="button"
+        onClick={() => { cancelAutoStart(); setAdvancedOpen(!advancedOpen); }}
+        className="w-full flex items-center justify-between p-3 text-xs font-bold text-slate-500 hover:bg-slate-50 transition-colors"
+      >
+        <span className="flex items-center gap-1.5"><Settings2 className="w-3.5 h-3.5" />אפשרויות מתקדמות (לא חובה)</span>
+        <ChevronDown className={`w-4 h-4 transition-transform ${advancedOpen ? 'rotate-180' : ''}`} />
+      </button>
+      {advancedOpen && (
+        <div className="p-3 pt-1 space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-[11px] font-bold text-slate-500 flex items-center gap-1">
+              <LayoutTemplate className="w-3 h-3" />תבנית תל"א
+            </Label>
+            <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId} dir="rtl">
+              <SelectTrigger className="h-9 rounded-xl bg-slate-50 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">אוטומטי — {autoTemplateLabel}</SelectItem>
+                <SelectItem value="default">תבנית המערכת (ללא התאמה אישית)</SelectItem>
+                {templates.map(t => (
+                  <SelectItem key={t.id} value={t.id}>{t._scope === 'child' ? `★ ${t.name}` : t.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-[11px] font-bold text-slate-500 flex items-center gap-1">
+              <Pencil className="w-3 h-3" />הנחיות מיוחדות
+            </Label>
+            <Textarea
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              placeholder="לדוגמה: דגש על ויסות חושי, ניסוח בשפה פשוטה להורים..."
+              className="min-h-[60px] rounded-xl bg-slate-50 text-xs"
+            />
+          </div>
+          {step === 'generate' && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => { cancelAutoStart(); setStep('goals'); }}
+              disabled={generating}
+              className="text-primary gap-1.5 text-xs h-8"
+            >
+              <Target className="w-3.5 h-3.5" />עריכת המטרות המאושרות
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -260,11 +438,12 @@ const OnboardingWizard = ({
           <DialogHeader>
             <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
               <Wand2 className="text-primary w-5 h-5 md:w-6 md:h-6" />
-              {startStep === 'goals' ? `תל"א חדש לשנת ${schoolYear}` : `אשף הקמת תל"א — ${child.name}`}
+              {startStep === 'profile' ? `אשף הקמת תל"א — ${child.name}` : `תל"א חדש לשנת ${schoolYear}`}
             </DialogTitle>
             <DialogDescription className="text-right text-xs md:text-sm">
               {step === 'profile' && 'שלב 1: מילוי פרופיל תפקודי מדויק עבור בניית התל"א.'}
               {step === 'goals' && 'אישור מטרות מתוך בנק המטרות. המערכת תנסח את התל"א רק על בסיס המטרות שתאשר/י.'}
+              {step === 'generate' && 'הכל מוכן — התל"א יופק על בסיס המטרות המאושרות ופרופיל הילד, ללא שאלות נוספות.'}
               {step === 'review' && 'סקירת התל"א שנוצר. ניתן לצפות בו במלואו בכרטיסיית הניתוח החכם.'}
             </DialogDescription>
           </DialogHeader>
@@ -472,6 +651,8 @@ const OnboardingWizard = ({
                 </div>
               )}
 
+              {advancedSection}
+
               {generating && <GenerationProgress stage={genStage} />}
 
               <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
@@ -485,6 +666,81 @@ const OnboardingWizard = ({
                 <Button onClick={handleGenerate} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
                   {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
                   {generating ? 'יוצר תל"א...' : 'הפק תל"א מהמטרות המאושרות'}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* ── STEP: GENERATE (one-click) ── */}
+          {step === 'generate' && (
+            <div className="space-y-5">
+              {renewal && (
+                <div className="flex items-start gap-3 bg-amber-50 border border-amber-100 rounded-2xl p-3">
+                  <ListChecks className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="text-[11px] text-amber-800 leading-relaxed">
+                    קיים תל"א פעיל לילד/ה. עם ההפקה, התל"א הקיים יועבר אוטומטית להיסטוריית התל"א
+                    והתל"א החדש לשנת {schoolYear} יהפוך לתוכנית הפעילה.
+                  </div>
+                </div>
+              )}
+
+              <Card className="rounded-2xl border border-primary/10 bg-primary/[0.03]">
+                <CardContent className="p-4 space-y-3">
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-primary" />
+                    מה ייכנס לתל"א של {child.name}
+                  </h3>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-bold text-primary flex items-center gap-1">
+                      <Target className="w-3.5 h-3.5" />
+                      {approvedGoals.length} מטרות מאושרות
+                    </p>
+                    <ul className="space-y-1 max-h-[26vh] overflow-y-auto pl-1">
+                      {approvedGoals.map((goal, i) => (
+                        <li key={i} className="text-[11px] text-slate-600 bg-white rounded-xl border border-slate-100 p-2 leading-tight">
+                          • {goal}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                    <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
+                    תבנית: {selectedTemplateId === 'auto'
+                      ? autoTemplateLabel
+                      : selectedTemplateId === 'default'
+                        ? 'תבנית המערכת'
+                        : templates.find(t => t.id === selectedTemplateId)?.name || 'תבנית ברירת המחדל'}
+                  </p>
+                </CardContent>
+              </Card>
+
+              {advancedSection}
+
+              {autoCountdown !== null && !generating && (
+                <div className="flex items-center justify-between gap-3 bg-primary/5 border border-primary/10 rounded-2xl p-3">
+                  <p className="text-xs text-slate-600 flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                    ההפקה תתחיל אוטומטית בעוד {autoCountdown} שניות...
+                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={cancelAutoStart}
+                    className="text-primary text-xs h-8"
+                  >
+                    עצירה — אני רוצה לבדוק קודם
+                  </Button>
+                </div>
+              )}
+
+              {generating && <GenerationProgress stage={genStage} />}
+
+              <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
+                <Button variant="outline" onClick={() => onOpenChange(false)} disabled={generating} className="h-11 rounded-2xl text-sm">ביטול</Button>
+                <Button onClick={() => { cancelAutoStart(); handleGenerate(); }} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
+                  {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
+                  {generating ? 'יוצר תל"א...' : autoCountdown !== null ? `הפק תל"א עכשיו (${autoCountdown})` : `הפק תל"א לשנת ${schoolYear}`}
                 </Button>
               </div>
             </div>

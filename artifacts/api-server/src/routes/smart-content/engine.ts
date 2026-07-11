@@ -606,7 +606,7 @@ PATIENT PROFILE (name anonymized to [PATIENT_NAME]):
 - Background: ${child.background || 'Not specified'}
 Strengths: ${child.strengths || 'Not specified'}
 Adaptations: ${child.adaptations || 'Not specified'}
-${goalBankText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
+${goalBankText}${approvedGoalsText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
 
 CUSTOM FORM/TEMPLATE/EXAMPLE PROVIDED BY THERAPIST:
 --------------------------------------------------
@@ -619,7 +619,8 @@ INSTRUCTIONS FOR FILLING OUT THE CUSTOM FORM:
 - Enforce clinical standards: Phrase all goals in the third-person future tense (גוף שלישי עתיד) matching the child's gender (e.g. "התלמיד יתקדם...", "התלמידה תצליח...").
 - Keep the tone highly professional, clinical, and constructive in Hebrew.
 - Replace "[PATIENT_NAME]" or any name placeholder with the child's actual name "${child.name}" inside the final completed document.
-- If the custom form contains goals, also extract these goals as a structured list and place them in the 'goals' array field of the JSON (with 'id', 'description', 'category', 'indicators', 'strategies', 'timeline') so they can be synced to the child's database records. Otherwise, leave 'goals' empty.
+- If THERAPIST-APPROVED GOALS are provided above, you MUST use them verbatim as the goals of the plan — both inside the completed form text and as the 'goals' array of the JSON (one entry per approved goal, 'description' copied verbatim; you may add 'category', 'indicators', 'strategies', 'timeline'). Do NOT invent, add, or replace goals.
+- Otherwise, if the custom form contains goals, extract these goals as a structured list and place them in the 'goals' array field of the JSON (with 'id', 'description', 'category', 'indicators', 'strategies', 'timeline') so they can be synced to the child's database records. If neither exists, leave 'goals' empty.
 
 Return ONLY a valid JSON object in this exact shape. The completed template text should be stored in the "summary" field:
 {

@@ -24,6 +24,9 @@ import { supabase } from '@/lib/supabase';
 import { invokeSmartContentAsync, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
 import GenerationProgress from '@/components/GenerationProgress';
 import { GOAL_BANK } from '@/utils/goal-bank';
+// Per-child smart defaults (last used template + instructions), kept locally.
+// Shared with the one-click תל"א flow in OnboardingWizard.
+import { loadGenPrefs as loadPrefs, saveGenPrefs as savePrefs } from '@/utils/gen-prefs';
 
 interface SmartGeneratorDialogProps {
   open: boolean;
@@ -50,26 +53,6 @@ const typeToEdge: Record<string, string> = {
   summary: 'progress_check',
   report: 'progress_check',
   parent_snapshot: 'progress_check',
-};
-
-// Per-child smart defaults (last used template + instructions), kept locally.
-const prefsKey = (childId: string, type: string) => `stepup_genprefs_${childId}_${type}`;
-
-const loadPrefs = (childId: string, type: string): { templateId?: string; instructions?: string } => {
-  try {
-    const raw = localStorage.getItem(prefsKey(childId, type));
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-};
-
-const savePrefs = (childId: string, type: string, prefs: { templateId?: string; instructions?: string }) => {
-  try {
-    localStorage.setItem(prefsKey(childId, type), JSON.stringify(prefs));
-  } catch {
-    // ignore storage errors
-  }
 };
 
 const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, initialData, profession }: SmartGeneratorDialogProps) => {
