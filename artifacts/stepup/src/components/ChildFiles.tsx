@@ -18,6 +18,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
 import { authenticateAndSelectFile, downloadGoogleDriveFile } from '@/utils/google-drive';
 import { extractTextFromDocumentFile } from '@/utils/doc-extractor';
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
 
 const GoogleDriveIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" width="1em" height="1em" {...props}>
@@ -45,6 +46,7 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [sortBy, setSortBy] = useState<'date-desc' | 'date-asc' | 'name-asc' | 'name-desc' | 'type'>('date-desc');
+  const [pendingDeleteFile, setPendingDeleteFile] = useState<ChildFile | null>(null);
   const isGoogleDriveConfigured = !!(import.meta.env.VITE_GOOGLE_CLIENT_ID && import.meta.env.VITE_GOOGLE_API_KEY);
 
   const fetchFiles = async () => {
@@ -222,8 +224,6 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
   };
 
   const handleDeleteFile = async (file: ChildFile) => {
-    if (!confirm("האם אתה בטוח שברצונך למחוק קובץ זה?")) return;
-
     try {
       const path = file.storage_path || `${childId}/${file.file_url.split('/').pop()}`;
       
@@ -370,7 +370,7 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7 md:h-8 md:w-8 text-slate-400 hover:text-red-500"
-                    onClick={() => handleDeleteFile(file)}
+                    onClick={() => setPendingDeleteFile(file)}
                     title="מחיקה"
                   >
                     <Trash2 className="w-3.5 h-3.5 md:w-4 md:h-4" />
@@ -385,6 +385,17 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
             <p className="text-[9px] md:text-[10px] text-slate-300 mt-1">ניתן להעלות מסמכי PDF או Word בלבד.</p>
           </div>
         )}
+
+        <ConfirmDeleteDialog
+          open={!!pendingDeleteFile}
+          onOpenChange={(open) => { if (!open) setPendingDeleteFile(null); }}
+          title="מחיקת קובץ"
+          description={`האם אתה בטוח שברצונך למחוק את הקובץ "${pendingDeleteFile?.file_name || ""}"? פעולה זו אינה הפיכה.`}
+          onConfirm={async () => {
+            if (!pendingDeleteFile) return;
+            await handleDeleteFile(pendingDeleteFile);
+          }}
+        />
       </CardContent>
     </Card>
   );

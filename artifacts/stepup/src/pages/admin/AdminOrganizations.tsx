@@ -18,11 +18,13 @@ import { EditOrganizationDialog } from "@/components/EditOrganizationDialog";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { logAuditAction } from "@/lib/audit";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 
 const AdminOrganizations = () => {
   const { organizations, loading, refetch } = useOrganizations();
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   const filtered = organizations.filter(
     (o) =>
@@ -32,7 +34,6 @@ const AdminOrganizations = () => {
   );
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm("האם אתה בטוח שברצונך למחוק ארגון זה?")) return;
     setDeleting(id);
     try {
       const { error } = await supabase.from("organizations").delete().eq("id", id);
@@ -129,7 +130,7 @@ const AdminOrganizations = () => {
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0"
-                            onClick={() => handleDelete(o.id, o.name)}
+                            onClick={() => setPendingDelete({ id: o.id, name: o.name })}
                             disabled={deleting === o.id}
                           >
                             {deleting === o.id ? (
@@ -148,6 +149,17 @@ const AdminOrganizations = () => {
           </div>
         </CardContent>
       </Card>
+
+      <ConfirmDeleteDialog
+        open={!!pendingDelete}
+        onOpenChange={(open) => { if (!open) setPendingDelete(null); }}
+        title="מחיקת ארגון"
+        description={`האם אתה בטוח שברצונך למחוק את הארגון "${pendingDelete?.name || ""}"? פעולה זו אינה הפיכה.`}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          await handleDelete(pendingDelete.id, pendingDelete.name);
+        }}
+      />
     </div>
   );
 };

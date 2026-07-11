@@ -27,6 +27,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import { useTherapist } from '@/hooks/use-therapist';
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
 
 type TemplateType = 'iep' | 'summary';
 
@@ -302,10 +303,10 @@ const TemplateCard = ({
 }) => {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
   const handleDelete = async () => {
-    if (!window.confirm(`למחוק את התבנית "${template.name}"?`)) return;
     setDeleting(true);
     try {
       const { error } = await supabase.from('therapist_templates').delete().eq('id', template.id);
@@ -353,11 +354,19 @@ const TemplateCard = ({
             <Button variant="ghost" size="icon" onClick={() => setEditing(true)} className="h-7 w-7 text-slate-400 hover:text-primary">
               <Edit3 className="w-3.5 h-3.5" />
             </Button>
-            <Button variant="ghost" size="icon" onClick={handleDelete} disabled={deleting} className="h-7 w-7 text-slate-400 hover:text-red-500">
+            <Button variant="ghost" size="icon" onClick={() => setConfirmDeleteOpen(true)} disabled={deleting} className="h-7 w-7 text-slate-400 hover:text-red-500">
               {deleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
             </Button>
           </div>
         </div>
+
+        <ConfirmDeleteDialog
+          open={confirmDeleteOpen}
+          onOpenChange={setConfirmDeleteOpen}
+          title="מחיקת תבנית"
+          description={`האם אתה בטוח שברצונך למחוק את התבנית "${template.name}"? פעולה זו אינה הפיכה.`}
+          onConfirm={handleDelete}
+        />
 
         <p className="text-[11px] text-slate-500 leading-relaxed whitespace-pre-wrap break-words">
           {expanded ? template.content : preview}

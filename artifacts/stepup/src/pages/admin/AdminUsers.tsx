@@ -19,12 +19,14 @@ import { EditUserSubscriptionDialog } from "@/components/EditUserSubscriptionDia
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { logAuditAction } from "@/lib/audit";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 
 const AdminUsers = () => {
   const { therapists, loading, refetch } = useAllTherapists();
   const { organizations } = useOrganizations();
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   const filtered = therapists.filter(
     (t) =>
@@ -35,7 +37,6 @@ const AdminUsers = () => {
   );
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm("האם אתה בטוח שברצונך למחוק משתמש זה?")) return;
     setDeleting(id);
     try {
       const { error } = await supabase.from("profiles").delete().eq("id", id);
@@ -169,7 +170,7 @@ const AdminUsers = () => {
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0"
-                            onClick={() => handleDelete(t.id, t.full_name)}
+                            onClick={() => setPendingDelete({ id: t.id, name: t.full_name })}
                             disabled={deleting === t.id}
                           >
                             {deleting === t.id ? (
@@ -188,6 +189,17 @@ const AdminUsers = () => {
           </div>
         </CardContent>
       </Card>
+
+      <ConfirmDeleteDialog
+        open={!!pendingDelete}
+        onOpenChange={(open) => { if (!open) setPendingDelete(null); }}
+        title="מחיקת משתמש"
+        description={`האם אתה בטוח שברצונך למחוק את המשתמש "${pendingDelete?.name || ""}"? פעולה זו אינה הפיכה.`}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          await handleDelete(pendingDelete.id, pendingDelete.name);
+        }}
+      />
     </div>
   );
 };
