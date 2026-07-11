@@ -33,10 +33,12 @@ import {
   Unlock,
   ShieldCheck,
   Heart,
-  Sparkles
+  Sparkles,
+  Loader2
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getPendingJob, resumePendingJob } from '@/lib/smartContent';
+import { openIepDocx } from '@/utils/iepDocx';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
 import SessionDialog from '@/components/SessionDialog';
@@ -87,6 +89,7 @@ const ChildProfile = () => {
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [openingIepDocx, setOpeningIepDocx] = useState(false);
 
   // Redirect unauthenticated users to login and admins to the admin area.
   useEffect(() => {
@@ -285,12 +288,19 @@ const ChildProfile = () => {
                   <Target className="w-3 h-3 md:w-4 md:h-4" />
                   תל"א חדש
                 </Button>
-                <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
-                  document.getElementById('ai-agent-panel')?.scrollIntoView({ behavior: 'smooth' });
-                  showSuccess("ראה תל\"א קיים בחלונית הניתוח החכם למטה");
+                <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" disabled={openingIepDocx} onClick={async () => {
+                  // Open the stored Word (.docx) file of the active תל"א.
+                  // Created once per plan version; later views are instant.
+                  if (!existingIep || openingIepDocx) return;
+                  setOpeningIepDocx(true);
+                  try {
+                    await openIepDocx(existingIep.id);
+                  } finally {
+                    setOpeningIepDocx(false);
+                  }
                 }}>
-                  <Eye className="w-3 h-3 md:w-4 md:h-4" />
-                  צפה בתל"א קיים
+                  {openingIepDocx ? <Loader2 className="w-3 h-3 md:w-4 md:h-4 animate-spin" /> : <Eye className="w-3 h-3 md:w-4 md:h-4" />}
+                  צפייה תל"א
                 </Button>
               </div>
             ) : (

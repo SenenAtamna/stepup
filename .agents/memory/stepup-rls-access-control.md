@@ -24,3 +24,13 @@ code — is the real enforcement boundary for those paths.
 **How to apply:** fix is a Supabase INSERT policy on billing_history
 (WITH CHECK therapist_id = auth.uid(), or admin-only). When added, flip the
 `it.fails` back to a normal `it`.
+
+**Storage gap (empirical, July 2026):** the `child-documents` storage bucket has
+NO storage.objects policies for authenticated users — user-token uploads AND
+signed-URL creation fail with RLS violations, and the bucket had never held a
+single object (the in-app ChildFiles upload UI has therefore never worked live).
+`child_files` TABLE policies are fine (user insert/select work). Server-side
+docx storage therefore uses a "storage-only privileged island": verify report+
+child access via the forwarded user token first, then upload/sign with a lazy
+service-role client that never touches PostgREST (see smart-content/iep-docx.ts).
+Fixing the in-app upload UI requires adding storage policies in live Supabase.

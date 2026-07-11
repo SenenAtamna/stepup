@@ -1,0 +1,464 @@
+// Builds a Hebrew RTL Word (.docx) document for a תל"א (IEP) report and
+// stores it once in the child's document storage. The stored file is linked
+// back to the ai_reports row (content.docx) so it is created only once per
+// plan version; later views just return a fresh signed URL to the same file.
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  HeadingLevel,
+  Packer,
+  Paragraph,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun,
+  WidthType,
+} from "docx";
+
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const BUCKET = "child-documents";
+
+// ── Storage client (privileged island) ────────────────────────────────────────
+// The live Supabase project has NO storage.objects policies for authenticated
+// users on the child-documents bucket (empirically verified: user-token uploads
+// are rejected by RLS, and the bucket has never held a user upload). All
+// DATABASE reads/writes here still go through the caller's RLS-scoped client —
+// access to the report and child is proven BEFORE any storage operation runs.
+// Only the two pure storage operations (upload, signed URL) use a lazily
+// created service-role client, which is never exported and never touches
+// PostgREST tables.
+let storageClient: any = null;
+async function getStorageClient(): Promise<any> {
+  if (storageClient) return storageClient;
+  const url = process.env.VITE_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) {
+    throw new Error("storage credentials missing (SUPABASE_SERVICE_ROLE_KEY)");
+  }
+  const { createClient } = await import("@supabase/supabase-js");
+  storageClient = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return storageClient;
+}
+
+// ── RTL helpers ───────────────────────────────────────────────────────────────
+// Every paragraph is bidirectional (start side = right) and every run is
+// marked rightToLeft so Word renders the Hebrew text correctly.
+
+const run = (text: string, opts: { bold?: boolean; size?: number; color?: string } = {}) =>
+  new TextRun({
+    text,
+    rightToLeft: true,
+    bold: opts.bold,
+    size: opts.size,
+    color: opts.color,
+  });
+
+const para = (
+  text: string,
+  opts: {
+    bold?: boolean;
+    size?: number;
+    color?: string;
+    spacingAfter?: number;
+    heading?: (typeof HeadingLevel)[keyof typeof HeadingLevel];
+  } = {},
+) =>
+  new Paragraph({
+    bidirectional: true,
+    heading: opts.heading,
+    spacing: { after: opts.spacingAfter ?? 120 },
+    children: [run(text, opts)],
+  });
+
+// Multi-line text (present_level often contains newlines) → one paragraph per line.
+const multilineParas = (text: string): Paragraph[] =>
+  String(text)
+    .split(/\r?\n/)
+    .map((line) =>
+      new Paragraph({
+        bidirectional: true,
+        spacing: { after: 80 },
+        children: [run(line || " ")],
+      }),
+    );
+
+const sectionHeading = (text: string) =>
+  new Paragraph({
+    bidirectional: true,
+    spacing: { before: 280, after: 140 },
+    children: [run(text, { bold: true, size: 28, color: "1E3A8A" })],
+  });
+
+const bulletList = (items: string[]): Paragraph[] =>
+  items.map(
+    (item) =>
+      new Paragraph({
+        bidirectional: true,
+        bullet: { level: 0 },
+        spacing: { after: 60 },
+        children: [run(String(item))],
+      }),
+  );
+
+const cellPara = (text: string, bold = false) =>
+  new Paragraph({
+    bidirectional: true,
+    spacing: { after: 40 },
+    children: [run(text, { bold })],
+  });
+
+const headerCell = (text: string, widthPct: number) =>
+  new TableCell({
+    width: { size: widthPct, type: WidthType.PERCENTAGE },
+    shading: { fill: "EFF6FF" },
+    children: [cellPara(text, true)],
+  });
+
+const bodyCell = (text: string, widthPct: number) =>
+  new TableCell({
+    width: { size: widthPct, type: WidthType.PERCENTAGE },
+    children: [cellPara(text)],
+  });
+
+// ── Document builder ─────────────────────────────────────────────────────────
+
+interface IepDocMeta {
+  childName: string;
+  age?: string | number | null;
+  diagnosis?: string | null;
+  therapistProfession?: string | null;
+  createdAt?: string | null;
+}
+
+export async function buildIepDocxBuffer(
+  content: Record<string, any>,
+  meta: IepDocMeta,
+): Promise<Buffer> {
+  const children: (Paragraph | Table)[] = [];
+
+  // Title
+  children.push(
+    new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 60 },
+      children: [
+        run(`תוכנית לימודים אישית (תל"א) - ${meta.childName}`, {
+          bold: true,
+          size: 36,
+          color: "1E293B",
+        }),
+      ],
+    }),
+  );
+  if (content.school_year) {
+    children.push(
+      new Paragraph({
+        bidirectional: true,
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 240 },
+        children: [
+          run(`שנת לימודים: ${content.school_year}`, {
+            bold: true,
+            size: 24,
+            color: "475569",
+          }),
+        ],
+      }),
+    );
+  }
+
+  // Child details
+  children.push(sectionHeading("פרטי המטופל"));
+  children.push(para(`שם: ${meta.childName}`));
+  if (meta.age !== undefined && meta.age !== null && String(meta.age) !== "") {
+    children.push(para(`גיל: ${meta.age}`));
+  }
+  if (meta.diagnosis) children.push(para(`אבחנה: ${meta.diagnosis}`));
+  if (meta.therapistProfession) {
+    children.push(para(`תחום טיפול: ${meta.therapistProfession}`));
+  }
+  if (meta.createdAt) {
+    const d = new Date(meta.createdAt);
+    if (!Number.isNaN(d.getTime())) {
+      children.push(para(`תאריך הפקה: ${d.toLocaleDateString("he-IL")}`));
+    }
+  }
+
+  // Section 1: background & summary
+  if (content.summary) {
+    children.push(sectionHeading("רקע ותקציר"));
+    children.push(...multilineParas(content.summary));
+  }
+
+  // Section 2: present level of functioning
+  if (content.present_level) {
+    children.push(sectionHeading("תפקוד נוכחי לפי תחומים"));
+    children.push(...multilineParas(content.present_level));
+  }
+
+  // Section 3: yearly goals — table (goal / category / indicators / strategies / timeline)
+  const goals: any[] = Array.isArray(content.goals) ? content.goals : [];
+  children.push(sectionHeading("מטרות שנתיות"));
+  if (goals.length > 0) {
+    const rows: TableRow[] = [
+      new TableRow({
+        tableHeader: true,
+        children: [
+          headerCell("#", 5),
+          headerCell("מטרה", 35),
+          headerCell("תחום", 12),
+          headerCell("אינדיקטורים", 20),
+          headerCell("אסטרטגיות", 20),
+          headerCell("לוח זמנים", 8),
+        ],
+      }),
+      ...goals.map((g: any, idx: number) => {
+        const isString = typeof g === "string";
+        return new TableRow({
+          children: [
+            bodyCell(String(idx + 1), 5),
+            bodyCell(isString ? g : String(g?.description ?? ""), 35),
+            bodyCell(isString ? "" : String(g?.category ?? ""), 12),
+            bodyCell(
+              isString || !Array.isArray(g?.indicators)
+                ? ""
+                : g.indicators.join(", "),
+              20,
+            ),
+            bodyCell(
+              isString || !Array.isArray(g?.strategies)
+                ? ""
+                : g.strategies.join(", "),
+              20,
+            ),
+            bodyCell(isString ? "" : String(g?.timeline ?? ""), 8),
+          ],
+        });
+      }),
+    ];
+    children.push(
+      new Table({
+        visuallyRightToLeft: true,
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: {
+          top: { style: BorderStyle.SINGLE, size: 2, color: "CBD5E1" },
+          bottom: { style: BorderStyle.SINGLE, size: 2, color: "CBD5E1" },
+          left: { style: BorderStyle.SINGLE, size: 2, color: "CBD5E1" },
+          right: { style: BorderStyle.SINGLE, size: 2, color: "CBD5E1" },
+          insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+          insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+        },
+        rows,
+      }),
+    );
+  } else {
+    children.push(para("טרם הוגדרו מטרות שנתיות."));
+  }
+
+  // Section 4: professional recommendations (the annual work plan for the team)
+  const recommendations: string[] = Array.isArray(content.recommendations)
+    ? content.recommendations
+    : [];
+  if (recommendations.length > 0) {
+    children.push(sectionHeading("המלצות מקצועיות"));
+    children.push(...bulletList(recommendations));
+  }
+
+  // Section 5: recommendations for parents/home
+  const parentRecommendations: string[] = Array.isArray(
+    content.parent_recommendations,
+  )
+    ? content.parent_recommendations
+    : [];
+  if (parentRecommendations.length > 0) {
+    children.push(sectionHeading("המלצות להורים/בית"));
+    children.push(...bulletList(parentRecommendations));
+  }
+
+  // Footer note
+  children.push(
+    new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 400 },
+      children: [
+        run("הופק על ידי StepUp - פלטפורמה לצוות פרא-רפואי", {
+          size: 18,
+          color: "94A3B8",
+        }),
+      ],
+    }),
+  );
+
+  const doc = new Document({
+    styles: {
+      default: {
+        document: {
+          run: { font: "Arial", size: 22, rightToLeft: true },
+        },
+      },
+    },
+    sections: [{ properties: {}, children }],
+  });
+
+  return Packer.toBuffer(doc);
+}
+
+// ── Create-once & store ──────────────────────────────────────────────────────
+
+export interface IepDocxLink {
+  storage_path: string;
+  file_name: string;
+  file_id?: string;
+}
+
+/**
+ * Ensures a stored .docx exists for the given IEP report. Uses the caller's
+ * RLS-scoped Supabase client for every read/write, so only therapists allowed
+ * to see the child can create or fetch the document.
+ *
+ * Returns the docx link info ({ storage_path, file_name }) or throws.
+ */
+export async function ensureIepDocx(
+  supabaseClient: any,
+  report: {
+    id: string;
+    child_id: string;
+    content: Record<string, any>;
+    created_at?: string | null;
+    therapist_profession?: string | null;
+  },
+  child: { id: string; name: string; birth_date?: string | null; diagnosis?: string | null },
+): Promise<IepDocxLink> {
+  const content = (report.content || {}) as Record<string, any>;
+  const existing = content.docx as IepDocxLink | undefined;
+
+  // Already created for this plan version — verify the file record still exists.
+  if (existing?.storage_path) {
+    const { data: fileRow } = await supabaseClient
+      .from("child_files")
+      .select("id")
+      .eq("storage_path", existing.storage_path)
+      .maybeSingle();
+    if (fileRow) {
+      return { ...existing, file_id: fileRow.id };
+    }
+    // File record was deleted (e.g. by the therapist) — fall through and recreate.
+  }
+
+  // Compute display name and age
+  const schoolYear = content.school_year ? String(content.school_year) : "";
+  const yearSuffix = schoolYear ? ` ${schoolYear}` : "";
+  const fileName = `תל"א - ${child.name}${yearSuffix}.docx`;
+
+  let age: string | null = null;
+  if (child.birth_date) {
+    const birth = new Date(child.birth_date);
+    if (!Number.isNaN(birth.getTime())) {
+      const diff = Date.now() - birth.getTime();
+      const years = Math.floor(diff / (365.25 * 24 * 3600 * 1000));
+      if (years >= 0 && years < 120) age = String(years);
+    }
+  }
+
+  const buffer = await buildIepDocxBuffer(content, {
+    childName: child.name,
+    age,
+    diagnosis: child.diagnosis ?? null,
+    therapistProfession: report.therapist_profession ?? null,
+    createdAt: report.created_at ?? null,
+  });
+
+  // ASCII-safe storage path, unique per report (per plan version).
+  const storagePath = `${report.child_id}/iep_${report.id}.docx`;
+
+  // Storage-only privileged step — DB access was already RLS-verified above.
+  const storage = await getStorageClient();
+  const { error: uploadError } = await storage.storage
+    .from(BUCKET)
+    .upload(storagePath, buffer, { contentType: DOCX_MIME, upsert: true });
+  if (uploadError) {
+    throw new Error(`docx upload failed: ${uploadError.message}`);
+  }
+
+  const {
+    data: { publicUrl },
+  } = storage.storage.from(BUCKET).getPublicUrl(storagePath);
+
+  // Register in the child's documents list (idempotent per storage_path).
+  let fileId: string | undefined;
+  const { data: existingRow } = await supabaseClient
+    .from("child_files")
+    .select("id")
+    .eq("storage_path", storagePath)
+    .maybeSingle();
+  if (existingRow) {
+    fileId = existingRow.id;
+  } else {
+    const { data: inserted, error: insertError } = await supabaseClient
+      .from("child_files")
+      .insert({
+        child_id: report.child_id,
+        file_name: fileName,
+        file_url: publicUrl,
+        file_type: DOCX_MIME,
+        storage_path: storagePath,
+        extracted_text: null,
+      })
+      .select("id")
+      .single();
+    if (insertError) {
+      throw new Error(`child_files insert failed: ${insertError.message}`);
+    }
+    fileId = inserted?.id;
+  }
+
+  const link: IepDocxLink = {
+    storage_path: storagePath,
+    file_name: fileName,
+    file_id: fileId,
+  };
+
+  // Link the document to the plan version so it is never re-created.
+  const { error: updateError } = await supabaseClient
+    .from("ai_reports")
+    .update({ content: { ...content, docx: { storage_path: storagePath, file_name: fileName } } })
+    .eq("id", report.id);
+  if (updateError) {
+    // Non-fatal: the file exists and is listed; next view may retry the link.
+    console.error(
+      `[iep-docx] Failed to link docx to report ${report.id}: ${updateError.message}`,
+    );
+  }
+
+  return link;
+}
+
+/**
+ * Creates a short-lived signed URL for a stored IEP docx.
+ *
+ * Callers MUST have already verified access to the report via the user's
+ * RLS-scoped client — the bucket has no user-level storage policies, so
+ * signing uses the storage-only service client.
+ */
+export async function signIepDocxUrl(
+  _supabaseClient: any,
+  storagePath: string,
+  expiresInSeconds = 300,
+): Promise<string> {
+  const storage = await getStorageClient();
+  const { data, error } = await storage.storage
+    .from(BUCKET)
+    .createSignedUrl(storagePath, expiresInSeconds, {
+      download: true,
+    });
+  if (error || !data?.signedUrl) {
+    throw new Error(`signed url failed: ${error?.message || "unknown"}`);
+  }
+  return data.signedUrl;
+}

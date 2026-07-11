@@ -13,9 +13,12 @@ import {
   CheckCircle2,
   Calendar,
   Bot,
+  Loader2,
+  FileDown,
 } from "lucide-react";
 import { AIReport } from "@/hooks/use-ai-reports";
 import { formatAppDate } from "@/lib/utils";
+import { openIepDocx } from "@/utils/iepDocx";
 
 interface AIReportCardProps {
   report: AIReport;
@@ -52,8 +55,21 @@ const typeConfig = {
 
 const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => {
   const [expanded, setExpanded] = useState(false);
+  const [downloadingDocx, setDownloadingDocx] = useState(false);
   const config = typeConfig[report.type] ?? typeConfig.summary;
   const content = (report.content || {}) as Record<string, any>;
+  const isIep = report.type === "iep" || report.type === "iep_archive";
+
+  const handleOpenDocx = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (downloadingDocx) return;
+    setDownloadingDocx(true);
+    try {
+      await openIepDocx(report.id);
+    } finally {
+      setDownloadingDocx(false);
+    }
+  };
 
   const renderContent = () => {
     if ((report.type === "iep" || report.type === "iep_archive") && content.goals) {
@@ -307,6 +323,23 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
           <div className="flex items-center gap-1 shrink-0">
             {!report.is_read && (
               <span className="w-2 h-2 bg-primary rounded-full" />
+            )}
+            {isIep && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1 text-[10px] md:text-xs text-violet-700 border-violet-200 hover:bg-violet-50"
+                onClick={handleOpenDocx}
+                disabled={downloadingDocx}
+                title='פתיחת קובץ Word של התל"א'
+              >
+                {downloadingDocx ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <FileDown className="w-3 h-3" />
+                )}
+                צפייה תל"א
+              </Button>
             )}
             <Button
               variant="ghost"

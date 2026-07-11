@@ -28,6 +28,7 @@ import {
   failJob,
   type JobStage,
 } from "./jobs";
+import { ensureIepDocx, signIepDocxUrl } from "./iep-docx";
 
 const router: IRouter = Router();
 
@@ -852,9 +853,11 @@ Return your answer as JSON in this exact format:
     onProgress("saving");
 
     // Save report to DB (skip for chat)
+    let savedReportId: string | null = null;
+    let savedReportCreatedAt: string | null = null;
     if (normalizedType !== "chat") {
       let saveError: { message?: string } | null = null;
-      const { error: reportError } = await supabaseClient
+      const { data: savedReport, error: reportError } = await supabaseClient
         .from("ai_reports")
         .insert([
           {
@@ -870,12 +873,16 @@ Return your answer as JSON in this exact format:
               ? { therapist_profession: therapistProfession }
               : {}),
           },
-        ]);
+        ])
+        .select("id, created_at")
+        .maybeSingle();
 
       saveError = reportError;
+      savedReportId = savedReport?.id ?? null;
+      savedReportCreatedAt = savedReport?.created_at ?? null;
       if (reportError && reportError.message?.includes("therapist_profession")) {
         // If profession column doesn't exist yet, retry without it
-        const { error: retryError } = await supabaseClient
+        const { data: retryReport, error: retryError } = await supabaseClient
           .from("ai_reports")
           .insert([
             {
@@ -890,8 +897,12 @@ Return your answer as JSON in this exact format:
               ai_model: config.model + (usedFallback ? " (fallback)" : ""),
               is_read: false,
             },
-          ]);
+          ])
+          .select("id, created_at")
+          .maybeSingle();
         saveError = retryError;
+        savedReportId = retryReport?.id ?? null;
+        savedReportCreatedAt = retryReport?.created_at ?? null;
       }
 
       if (saveError) {
@@ -908,6 +919,32 @@ Return your answer as JSON in this exact format:
             message:
               saveError.message || "Failed to save the generated report.",
           } };
+        }
+      }
+
+      // Create & store the Word (.docx) version of a תל"א right away so the
+      // first "view" is instant. Best-effort: a failure here must not fail
+      // the generation — the view endpoint backfills on first open.
+      if (!saveError && reportType === "iep" && savedReportId && childData) {
+        try {
+          await ensureIepDocx(
+            supabaseClient,
+            {
+              id: savedReportId,
+              child_id: childId,
+              content: result,
+              created_at: savedReportCreatedAt,
+              therapist_profession: therapistProfession || null,
+            },
+            childData,
+          );
+          console.log(
+            `[generate-smart-content] Created IEP docx for report ${savedReportId}`,
+          );
+        } catch (docxErr: any) {
+          console.error(
+            `[generate-smart-content] IEP docx creation failed (will backfill on first view): ${docxErr?.message}`,
+          );
         }
       }
     }
@@ -1054,6 +1091,70 @@ router.get("/smart-content-jobs/:jobId", async (req, res) => {
       startedAt: job.createdAt,
     });
   } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+// ── IEP Word document (create-once & open) ───────────────────────────────────
+// Returns a short-lived signed URL for the stored .docx of a תל"א report,
+// creating (backfilling) the document on first view for plans generated
+// before this feature existed. All reads/writes go through the caller's
+// RLS-scoped client, so only therapists allowed to see the child succeed.
+router.post("/iep-docx", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const supabaseClient = makeSupabaseClient(authHeader);
+    const {
+      data: { user },
+    } = await supabaseClient.auth.getUser();
+    if (!user) {
+      return res.status(401).json({ error: "User not found" });
+    }
+
+    const reportId = String(req.body?.reportId || "").trim();
+    if (!reportId) {
+      return res.status(400).json({ error: "reportId required" });
+    }
+
+    // RLS enforces access: a therapist without access to the child gets no row.
+    // select("*") keeps this resilient to the optional therapist_profession column.
+    const { data: report, error: reportError } = await supabaseClient
+      .from("ai_reports")
+      .select("*")
+      .eq("id", reportId)
+      .in("type", ["iep", "iep_archive"])
+      .maybeSingle();
+
+    if (reportError || !report || !report.child_id) {
+      return res.status(404).json({ error: "Report not found" });
+    }
+
+    // select("*") — the children table has no birth_date column in some
+    // environments; the docx builder handles missing optional fields.
+    const { data: child, error: childError } = await supabaseClient
+      .from("children")
+      .select("*")
+      .eq("id", report.child_id)
+      .maybeSingle();
+
+    if (childError || !child) {
+      return res.status(404).json({ error: "Child not found" });
+    }
+
+    const link = await ensureIepDocx(supabaseClient, report, child);
+    const signedUrl = await signIepDocxUrl(supabaseClient, link.storage_path);
+
+    return res.status(200).json({
+      signedUrl,
+      fileName: link.file_name,
+      storagePath: link.storage_path,
+    });
+  } catch (error: any) {
+    console.error(`[iep-docx] Error: ${error.message}`);
     return res.status(500).json({ error: error.message });
   }
 });
