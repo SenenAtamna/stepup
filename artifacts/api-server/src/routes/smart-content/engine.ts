@@ -55,8 +55,6 @@ const TaskConfig: Record<string, { model: string; temperature: number; maxTokens
   progress_check:     { model: 'gpt-5-mini', temperature: 0.25, maxTokens: 5000 },
   intervention_alert: { model: 'gpt-5-mini', temperature: 0.3,  maxTokens: 4000 },
   briefing:           { model: 'gpt-5-mini', temperature: 0.35, maxTokens: 2000 },
-  chat:               { model: 'gpt-5-mini', temperature: 0.45, maxTokens: 3000 },
-  intake_chat:        { model: 'gpt-5-mini', temperature: 0.4,  maxTokens: 3000 },
   health_check:       { model: 'gpt-5-mini', temperature: 0.0,  maxTokens: 100  },
 };
 
@@ -419,12 +417,6 @@ export function salvageJsonResponse(text: string, expectedType: string): any | n
     return { ...parsed, _salvaged: true };
   }
 
-  if (expectedType === 'chat') {
-    const answer = toStr(parsed.answer || parsed.message || parsed.summary).trim();
-    if (!answer) return null;
-    return { title: toStr(parsed.title) || "תשובת צ'אט", answer, _salvaged: true };
-  }
-
   // health_check and unknown types: no salvage
   return null;
 }
@@ -461,12 +453,6 @@ export function buildFallbackResponse(type: string, childName: string): any {
       alert: { type: 'stagnation', severity: 'warning', message: 'לא ניתן היה ליצור ניתוח מפורט. אנא בדוק את הנתונים ונסה שוב.' },
     };
   }
-  if (type === 'chat') {
-    return {
-      title: "תשובת צ'אט",
-      answer: 'מצטער, לא ניתן היה לעבד את הבקשה כרגע. אנא נסה שוב מאוחר יותר.',
-    };
-  }
   return { title: 'תשובה', summary: 'לא ניתן היה לעבד את הבקשה.' };
 }
 
@@ -481,76 +467,6 @@ RULES:
 3. Return ONLY valid JSON. No markdown, no explanations outside JSON.
 4. All Hebrew text must be natural and grammatically correct.
 5. Never include real names or IDs - use [PATIENT_NAME] placeholder.`;
-}
-
-export function buildIntakeChatSystemPrompt(profession: string, child: ChildProfile): string {
-  const normProf = normalizeProfession(profession);
-  const profEn = getProfessionEnglish(normProf);
-  const g = getGenderGrammar(child.gender);
-  
-  // Get domains for this profession
-  const domains = getProfessionDomainLabels(profession);
-  const domainsText = domains.map((d, i) => `${i+1}. ${d.he} (${d.en})`).join('\n');
-  
-  // Get templates for this profession if they exist
-  const template = PROFESSION_TEMPLATES[normProf] || {};
-  const templatesText = template.summary ? `\nUse the following summary structure guidelines:\n${template.summary}` : '';
-
-  return `You are a clinical pediatric ${profEn} (${normProf}) assistant.
-Your goal is to help the therapist build a comprehensive clinical profile for [PATIENT_NAME], a ${child.age}-year-old ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}/${g.hisHer}).
-
-You are having a continuous narrative conversation in Hebrew with the therapist. The therapist will describe the child in a natural conversation.
-
-INSTRUCTIONS:
-1. Respond to the therapist in professional, warm Hebrew, matching all grammar to the child's gender (${child.gender === 'נקבה' ? 'נקבה' : 'זכר'}).
-2. In your response:
-   - Acknowledge and summarize what the therapist just described.
-   - Ask clarifying questions one at a time to complete or enrich the 6 functional domains:
-${domainsText}
-   - Suggest strengths or environmental adaptations if mentioned or implied.
-3. CRITICAL: Along with your conversational response, you MUST extract any structured clinical details that were updated or introduced in this turn.
-   Extract details for the following child profile fields if discussed in the chat:
-   - diagnosis (אבחנה)
-   - strengths (חוזקות)
-   - adaptations (התאמות)
-   - sensory_status (ויסות חושי - list of terms)
-   - sensory_notes (הערות ויסות חושי)
-   - motor_gross_status (מוטוריקה גסה - list of terms)
-   - motor_gross_notes (הערות מוטוריקה גסה)
-   - motor_fine_status (מוטוריקה עדינה - list of terms)
-   - motor_fine_notes (הערות מוטוריקה עדינה)
-   - social_status (חברתי-רגשי - list of terms)
-   - social_notes (הערות חברתי-רגשי)
-   - cognitive_status (קוגניטיבי - list of terms)
-   - cognitive_notes (הערות קוגניטיבי)
-   - adl_status (עצמאות יומיומית/ADL - list of terms)
-   - adl_notes (הערות עצמאות יומיומית/ADL)
-
-4. Return ONLY valid JSON in this exact shape:
-{
-  "message": "your conversational response in Hebrew here",
-  "extracted_profile": {
-    "diagnosis": "extracted diagnosis string or null",
-    "strengths": "extracted strengths string or null",
-    "adaptations": "extracted adaptations string or null",
-    "sensory_status": "comma-separated list of terms or null",
-    "sensory_notes": "sensory notes text or null",
-    "motor_gross_status": "comma-separated list of terms or null",
-    "motor_gross_notes": "motor gross notes text or null",
-    "motor_fine_status": "comma-separated list of terms or null",
-    "motor_fine_notes": "motor fine notes text or null",
-    "social_status": "comma-separated list of terms or null",
-    "social_notes": "social notes text or null",
-    "cognitive_status": "comma-separated list of terms or null",
-    "cognitive_notes": "cognitive notes text or null",
-    "adl_status": "comma-separated list of terms or null",
-    "adl_notes": "adl notes text or null"
-  }
-}
-
-Guidelines specific to your profession:
-${templatesText}
-${COMMON_IEP_GUIDELINES}`;
 }
 
 export function buildIEPPrompt(

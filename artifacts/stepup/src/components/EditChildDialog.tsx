@@ -96,41 +96,6 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
     e.preventDefault();
     setLoading(true);
 
-    // Detect changes to log in chat history
-    const changes: string[] = [];
-    if (formData.name !== child.name) changes.push(`שם מלא: ${formData.name}`);
-    if (formData.gender !== (child.gender || 'זכר')) changes.push(`מגדר: ${formData.gender}`);
-    if (parseInt(formData.age) !== child.age) changes.push(`גיל: ${formData.age}`);
-    if (formData.diagnosis !== (child.diagnosis || '')) changes.push(`אבחנה פורמלית: ${formData.diagnosis || 'אין'}`);
-    if (formData.background !== (child.background || '')) changes.push(`רקע כללי: ${formData.background || 'אין'}`);
-    
-    const sensoryStr = formData.sensory.join(', ');
-    if (sensoryStr !== (child.sensoryStatus || '')) changes.push(`קשיים תחושתיים: ${sensoryStr || 'אין'}`);
-    if (formData.sensoryNotes !== (child.sensoryNotes || '')) changes.push(`הערות תחושה: ${formData.sensoryNotes || 'אין'}`);
-    
-    const motorGrossStr = formData.motorGross.join(', ');
-    if (motorGrossStr !== (child.motorGrossStatus || '')) changes.push(`מוטוריקה גסה: ${motorGrossStr || 'אין'}`);
-    if (formData.motorGrossNotes !== (child.motorGrossNotes || '')) changes.push(`הערות מוטוריקה גסה: ${formData.motorGrossNotes || 'אין'}`);
-    
-    const motorFineStr = formData.motorFine.join(', ');
-    if (motorFineStr !== (child.motorFineStatus || '')) changes.push(`מוטוריקה עדינה: ${motorFineStr || 'אין'}`);
-    if (formData.motorFineNotes !== (child.motorFineNotes || '')) changes.push(`הערות מוטוריקה עדינה: ${formData.motorFineNotes || 'אין'}`);
-    
-    const socialStr = formData.social.join(', ');
-    if (socialStr !== (child.socialStatus || '')) changes.push(`תפקוד חברתי: ${socialStr || 'אין'}`);
-    if (formData.socialNotes !== (child.socialNotes || '')) changes.push(`הערות תפקוד חברתי: ${formData.socialNotes || 'אין'}`);
-    
-    const cognitiveStr = formData.cognitive.join(', ');
-    if (cognitiveStr !== (child.cognitiveStatus || '')) changes.push(`תפקוד קוגניטיבי: ${cognitiveStr || 'אין'}`);
-    if (formData.cognitiveNotes !== (child.cognitiveNotes || '')) changes.push(`הערות קוגניטיבי: ${formData.cognitiveNotes || 'אין'}`);
-    
-    const adlStr = formData.adl.join(', ');
-    if (adlStr !== (child.adlStatus || '')) changes.push(`עצמאות יומיומית (ADL): ${adlStr || 'אין'}`);
-    if (formData.adlNotes !== (child.adlNotes || '')) changes.push(`הערות עצמאות יומיומית: ${formData.adlNotes || 'אין'}`);
-    
-    if (formData.strengths !== (child.strengths || '')) changes.push(`חוזקות: ${formData.strengths || 'אין'}`);
-    if (formData.adaptations !== (child.adaptations || '')) changes.push(`התאמות סביבתיות: ${formData.adaptations || 'אין'}`);
-
     const { error } = await supabase
       .from('children')
       .update({ 
@@ -150,25 +115,6 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
       showError("שגיאה בעדכון הפרופיל");
     } else {
       showSuccess("הפרופיל עודכן בהצלחה!");
-      
-      // Auto-append changes summary to intake chat messages
-      if (changes.length > 0) {
-        try {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (user) {
-            const changeSummary = `עדכון פרטי פרופיל בטופס:\n${changes.map(c => `- ${c}`).join('\n')}`;
-            await supabase.from('intake_chat_messages').insert({
-              child_id: child.id,
-              therapist_id: user.id,
-              role: 'user',
-              content: changeSummary
-            });
-          }
-        } catch (chatErr) {
-          console.error("Failed to append changes to intake chat:", chatErr);
-        }
-      }
-      
       setOpen(false);
       onSuccess();
     }

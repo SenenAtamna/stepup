@@ -48,7 +48,6 @@ import OnboardingWizard from '@/components/OnboardingWizard';
 import AIReportCard from '@/components/AIReportCard';
 import DashboardLayout from '@/components/DashboardLayout';
 const SessionProgressChart = React.lazy(() => import('@/components/SessionProgressChart'));
-import SmartChatSidebar from '@/components/SmartChatSidebar';
 import ClinicalInsights from '@/components/ClinicalInsights';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
 import ChildFiles from '@/components/ChildFiles';
@@ -573,7 +572,6 @@ const ChildProfile = () => {
           </AlertDialogContent>
         </AlertDialog>
 
-        <SmartChatSidebar child={child} sessions={sessions} profession={therapist?.profession} />
         <SmartGeneratorDialog 
           open={smartDialogOpen} 
           onOpenChange={setSmartDialogOpen} 

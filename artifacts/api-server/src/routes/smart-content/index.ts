@@ -1,13 +1,10 @@
 // @ts-nocheck
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
-import { openai } from "@workspace/integrations-openai-ai-server";
 import {
   TaskConfig,
   normalizeProfession,
-  getProfessionEnglish,
   buildSystemPrompt,
-  buildIntakeChatSystemPrompt,
   buildIEPPrompt,
   buildProgressPrompt,
   buildInterventionPrompt,
@@ -15,7 +12,6 @@ import {
   callOpenAIWithRetry,
 } from "./engine";
 import {
-  redactText,
   restorePatientName,
   collectKnownIdentifiers,
 } from "./redaction";
@@ -153,7 +149,7 @@ async function executeSmartContent(
       }
     }
 
-    const config = TaskConfig[normalizedType] || TaskConfig.chat;
+    const config = TaskConfig[normalizedType] || TaskConfig.briefing;
 
     // ── Read admin-configured AI system context ──────────────────────────────
     let adminSystemContext = "";
@@ -183,7 +179,6 @@ async function executeSmartContent(
       progress_check: "progress",
       intervention_alert: "alert",
       briefing: "summary",
-      chat: "summary",
     };
     reportType = typeMap[normalizedType] || "summary";
 
@@ -500,176 +495,6 @@ async function executeSmartContent(
             is_read: false,
           });
         }
-      } else if (normalizedType === "intake_chat") {
-        if (!childProfile) {
-          return { status: 400, payload: { error: "childId required for intake_chat" } };
-        }
-        const { message } = body;
-
-        // If there's a new message, save it to DB
-        if (message) {
-          const { error: insertErr } = await supabaseClient
-            .from("intake_chat_messages")
-            .insert({
-              child_id: childId,
-              therapist_id: user.id,
-              role: "user",
-              content: message.trim(),
-            });
-          if (insertErr) {
-            console.error(
-              "[generate-smart-content] Failed to insert user message:",
-              insertErr.message,
-            );
-          }
-        }
-
-        // Fetch all messages (including the one just added) to send to OpenAI
-        const { data: dbMessages, error: msgError } = await supabaseClient
-          .from("intake_chat_messages")
-          .select("role, content")
-          .eq("child_id", childId)
-          .order("created_at", { ascending: true });
-
-        if (msgError) {
-          throw new Error(`Failed to fetch message history: ${msgError.message}`);
-        }
-
-        const intakeSystemPrompt = buildIntakeChatSystemPrompt(
-          therapistProfession,
-          childProfile,
-        );
-
-        // Call OpenAI with the chat history. PHI egress guard: redact every
-        // message (stored welcome/therapist text may contain the real name).
-        const intakeRedaction = {
-          patientName: childData?.name,
-          extraValues: collectKnownIdentifiers(childData),
-        };
-        const apiMessages = [
-          { role: "system", content: redactText(intakeSystemPrompt, intakeRedaction) },
-          ...(dbMessages || [])
-            .filter((m) => m.role !== "system")
-            .map((m) => ({
-              role: m.role,
-              content: redactText(m.content, intakeRedaction),
-            })),
-        ];
-
-        console.log(
-          `[generate-smart-content] Calling OpenAI for intake_chat, history size=${apiMessages.length}`,
-        );
-        const intakeModel = config.model || "gpt-5-mini";
-        // gpt-5 and newer: temperature is not configurable (always 1) and
-        // max_tokens is replaced by max_completion_tokens.
-        const intakeIsGpt5OrNewer = /^(gpt-5|o\d)/.test(intakeModel);
-        const chatCompletion = await openai.chat.completions.create({
-          model: intakeModel,
-          messages: apiMessages,
-          ...(intakeIsGpt5OrNewer
-            ? { max_completion_tokens: config.maxTokens ?? 3000 }
-            : {
-                temperature: config.temperature ?? 0.4,
-                max_tokens: config.maxTokens ?? 3000,
-              }),
-          response_format: { type: "json_object" },
-        });
-
-        const responseContent = chatCompletion.choices?.[0]?.message?.content;
-        if (!responseContent) {
-          throw new Error("No content received from OpenAI");
-        }
-
-        // Restore the real patient name so the therapist sees it in the reply
-        // and synced profile. Safe: the egress guard re-redacts on every call.
-        const parsedResult = restorePatientName(
-          JSON.parse(responseContent),
-          childData?.name,
-        );
-        const assistantMessage =
-          parsedResult.message || "הבנתי, תודה על העדכון.";
-
-        // Save assistant response to DB
-        const { error: assistantInsertErr } = await supabaseClient
-          .from("intake_chat_messages")
-          .insert({
-            child_id: childId,
-            therapist_id: user.id,
-            role: "assistant",
-            content: assistantMessage,
-          });
-        if (assistantInsertErr) {
-          console.error(
-            "[generate-smart-content] Failed to insert assistant message:",
-            assistantInsertErr.message,
-          );
-        }
-
-        // Sync extracted profile fields to children table
-        const extracted = parsedResult.extracted_profile;
-        let profileUpdated = false;
-        if (extracted && typeof extracted === "object") {
-          const updateObj: Record<string, any> = {};
-
-          const textFields = [
-            "diagnosis",
-            "strengths",
-            "adaptations",
-            "sensory_notes",
-            "motor_gross_notes",
-            "motor_fine_notes",
-            "social_notes",
-            "cognitive_notes",
-            "adl_notes",
-          ];
-          const listFields = [
-            "sensory_status",
-            "motor_gross_status",
-            "motor_fine_status",
-            "social_status",
-            "cognitive_status",
-            "adl_status",
-          ];
-
-          for (const field of textFields) {
-            if (extracted[field] !== undefined && extracted[field] !== null) {
-              updateObj[field] = extracted[field];
-            }
-          }
-
-          for (const field of listFields) {
-            if (extracted[field] !== undefined && extracted[field] !== null) {
-              updateObj[field] = extracted[field];
-            }
-          }
-
-          if (Object.keys(updateObj).length > 0) {
-            const { error: updateErr } = await supabaseClient
-              .from("children")
-              .update(updateObj)
-              .eq("id", childId);
-
-            if (updateErr) {
-              console.error(
-                "[generate-smart-content] Failed to sync child profile:",
-                updateErr.message,
-              );
-            } else {
-              profileUpdated = true;
-              console.log(
-                "[generate-smart-content] Successfully synced child profile:",
-                Object.keys(updateObj),
-              );
-            }
-          }
-        }
-
-        result = {
-          message: assistantMessage,
-          extracted_profile: extracted,
-          profileUpdated,
-        };
-        reportTitle = "שיחת אינטייק";
       } else if (normalizedType === "intervention_alert") {
         if (!childProfile) {
           return { status: 400, payload: { error: "childId required for intervention_alert" } };
@@ -787,55 +612,6 @@ async function executeSmartContent(
           insight,
         };
         reportTitle = "סיכום יומי";
-      } else if (normalizedType === "chat") {
-        const { question, clinicalData } = body;
-        // Use childProfile from DB if available, otherwise from clinicalData
-        const chatProfile = childProfile || {
-          gender: clinicalData?.gender || "זכר",
-          age: clinicalData?.age || 0,
-          diagnosis: clinicalData?.diagnosis || "N/A",
-          strengths: clinicalData?.strengths || "N/A",
-          adaptations: clinicalData?.adaptations || "N/A",
-          background: clinicalData?.background || "N/A",
-        };
-
-        const sessionsContext =
-          clinicalData?.sessions && clinicalData.sessions.length > 0
-            ? `Recent sessions:\n${clinicalData.sessions.map((s: any) => `- ${s.date}: ${s.obs || ""}`).join("\n")}`
-            : "";
-
-        const chatProf = normalizeProfession(therapistProfession);
-        const chatProfEn = getProfessionEnglish(chatProf);
-
-        const userPrompt =
-          `You are a ${chatProfEn} (${chatProf}) expert. The patient is a ${chatProfile.gender === "נקבה" ? "girl" : "boy"} aged ${chatProfile.age}.
-
-Therapist question: ${question || clinicalData?.query || "No question"}
-
-Patient background: Diagnosis ${chatProfile.diagnosis || "N/A"}, Strengths: ${chatProfile.strengths || "N/A"}, Adaptations: ${chatProfile.adaptations || "N/A"}, Background: ${chatProfile.background || "N/A"}.
-
-${sessionsContext}
-
-Answer in professional, concise Hebrew. Be specific and actionable. If the question is not related to therapy, politely redirect to therapy topics.
-
-Return your answer as JSON in this exact format:
-{
-  "answer": "your detailed professional response in Hebrew here"
-}` + childFilesContext;
-
-        result = await callOpenAIWithRetry(
-          systemPrompt,
-          userPrompt,
-          config,
-          "chat",
-          {
-            patientName: childData?.name,
-            extraValues: collectKnownIdentifiers(childData),
-          },
-        );
-        // Restore the real patient name into AI output for the therapist.
-        result = restorePatientName(result, childData?.name);
-        reportTitle = "תשובת צ'אט";
       } else {
         return { status: 400, payload: { error: "Unknown type" } };
       }
@@ -852,100 +628,98 @@ Return your answer as JSON in this exact format:
 
     onProgress("saving");
 
-    // Save report to DB (skip for chat)
+    // Save report to DB
     let savedReportId: string | null = null;
     let savedReportCreatedAt: string | null = null;
-    if (normalizedType !== "chat") {
-      let saveError: { message?: string } | null = null;
-      const { data: savedReport, error: reportError } = await supabaseClient
+    let saveError: { message?: string } | null = null;
+    const { data: savedReport, error: reportError } = await supabaseClient
+      .from("ai_reports")
+      .insert([
+        {
+          child_id: childId || null,
+          therapist_id: user.id,
+          type: reportType,
+          title: reportTitle.replace("[PATIENT_NAME]", childData?.name || "מטופל"),
+          content: result,
+          ai_model: config.model + (usedFallback ? " (fallback)" : ""),
+          is_read: false,
+          // Store the therapist profession for traceability (column may not exist yet — gracefully ignored)
+          ...(therapistProfession
+            ? { therapist_profession: therapistProfession }
+            : {}),
+        },
+      ])
+      .select("id, created_at")
+      .maybeSingle();
+
+    saveError = reportError;
+    savedReportId = savedReport?.id ?? null;
+    savedReportCreatedAt = savedReport?.created_at ?? null;
+    if (reportError && reportError.message?.includes("therapist_profession")) {
+      // If profession column doesn't exist yet, retry without it
+      const { data: retryReport, error: retryError } = await supabaseClient
         .from("ai_reports")
         .insert([
           {
             child_id: childId || null,
             therapist_id: user.id,
             type: reportType,
-            title: reportTitle.replace("[PATIENT_NAME]", childData?.name || "מטופל"),
+            title: reportTitle.replace(
+              "[PATIENT_NAME]",
+              childData?.name || "מטופל",
+            ),
             content: result,
             ai_model: config.model + (usedFallback ? " (fallback)" : ""),
             is_read: false,
-            // Store the therapist profession for traceability (column may not exist yet — gracefully ignored)
-            ...(therapistProfession
-              ? { therapist_profession: therapistProfession }
-              : {}),
           },
         ])
         .select("id, created_at")
         .maybeSingle();
+      saveError = retryError;
+      savedReportId = retryReport?.id ?? null;
+      savedReportCreatedAt = retryReport?.created_at ?? null;
+    }
 
-      saveError = reportError;
-      savedReportId = savedReport?.id ?? null;
-      savedReportCreatedAt = savedReport?.created_at ?? null;
-      if (reportError && reportError.message?.includes("therapist_profession")) {
-        // If profession column doesn't exist yet, retry without it
-        const { data: retryReport, error: retryError } = await supabaseClient
-          .from("ai_reports")
-          .insert([
-            {
-              child_id: childId || null,
-              therapist_id: user.id,
-              type: reportType,
-              title: reportTitle.replace(
-                "[PATIENT_NAME]",
-                childData?.name || "מטופל",
-              ),
-              content: result,
-              ai_model: config.model + (usedFallback ? " (fallback)" : ""),
-              is_read: false,
-            },
-          ])
-          .select("id, created_at")
-          .maybeSingle();
-        saveError = retryError;
-        savedReportId = retryReport?.id ?? null;
-        savedReportCreatedAt = retryReport?.created_at ?? null;
+    if (saveError) {
+      console.error(
+        `[generate-smart-content] Failed to save report: ${saveError.message}`,
+      );
+      // Child-scoped reports (e.g. a yearly תל"א) MUST persist — never report
+      // success for an unsaved one, that silently loses data the UI claims was
+      // created. Ephemeral, child-less reports such as the dashboard briefing
+      // are best-effort: their result is still returned even if it isn't saved.
+      if (childId) {
+        return { status: 500, payload: {
+          error: "save_failed",
+          message:
+            saveError.message || "Failed to save the generated report.",
+        } };
       }
+    }
 
-      if (saveError) {
-        console.error(
-          `[generate-smart-content] Failed to save report: ${saveError.message}`,
+    // Create & store the Word (.docx) version of a תל"א right away so the
+    // first "view" is instant. Best-effort: a failure here must not fail
+    // the generation — the view endpoint backfills on first open.
+    if (!saveError && reportType === "iep" && savedReportId && childData) {
+      try {
+        await ensureIepDocx(
+          supabaseClient,
+          {
+            id: savedReportId,
+            child_id: childId,
+            content: result,
+            created_at: savedReportCreatedAt,
+            therapist_profession: therapistProfession || null,
+          },
+          childData,
         );
-        // Child-scoped reports (e.g. a yearly תל"א) MUST persist — never report
-        // success for an unsaved one, that silently loses data the UI claims was
-        // created. Ephemeral, child-less reports such as the dashboard briefing
-        // are best-effort: their result is still returned even if it isn't saved.
-        if (childId) {
-          return { status: 500, payload: {
-            error: "save_failed",
-            message:
-              saveError.message || "Failed to save the generated report.",
-          } };
-        }
-      }
-
-      // Create & store the Word (.docx) version of a תל"א right away so the
-      // first "view" is instant. Best-effort: a failure here must not fail
-      // the generation — the view endpoint backfills on first open.
-      if (!saveError && reportType === "iep" && savedReportId && childData) {
-        try {
-          await ensureIepDocx(
-            supabaseClient,
-            {
-              id: savedReportId,
-              child_id: childId,
-              content: result,
-              created_at: savedReportCreatedAt,
-              therapist_profession: therapistProfession || null,
-            },
-            childData,
-          );
-          console.log(
-            `[generate-smart-content] Created IEP docx for report ${savedReportId}`,
-          );
-        } catch (docxErr: any) {
-          console.error(
-            `[generate-smart-content] IEP docx creation failed (will backfill on first view): ${docxErr?.message}`,
-          );
-        }
+        console.log(
+          `[generate-smart-content] Created IEP docx for report ${savedReportId}`,
+        );
+      } catch (docxErr: any) {
+        console.error(
+          `[generate-smart-content] IEP docx creation failed (will backfill on first view): ${docxErr?.message}`,
+        );
       }
     }
 

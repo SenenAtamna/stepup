@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 /**
  * Live integration test for the AI smart-content endpoint.
  *
- * All 8 StepUp AI features funnel through a single endpoint
+ * All StepUp AI features funnel through a single endpoint
  * (`POST /api/generate-smart-content`). This test boots the real Express app,
  * signs in as a freshly-seeded confirmed Supabase therapist, and exercises every
  * content type (plus the client-facing aliases) against the live endpoint — which
@@ -205,7 +205,6 @@ describeIf("AI smart-content endpoint (live integration)", () => {
   afterAll(async () => {
     // Clean up every row this test could have created, then the auth users.
     if (childId) {
-      await deleteRows("intake_chat_messages", `child_id=eq.${childId}`);
       await deleteRows("ai_insights", `child_id=eq.${childId}`);
       await deleteRows("ai_reports", `child_id=eq.${childId}`);
       await deleteRows("sessions", `child_id=eq.${childId}`);
@@ -296,33 +295,15 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(typeof json.data?.insight).toBe("string");
     });
 
-    it("chat returns an answer", async () => {
-      const { status, json } = await callEndpoint(
-        {
-          type: "chat",
-          question: "מהי דרך טובה לעבוד על מוטוריקה עדינה?",
-          childId,
-        },
-        userA.token,
-      );
-      expect(status).toBe(200);
-      expect(json.success).toBe(true);
-      expect(json.data && typeof json.data).toBe("object");
-      expect(typeof json.data.answer).toBe("string");
-    });
-
-    it("intake_chat returns an assistant message", async () => {
-      const { status, json } = await callEndpoint(
-        {
-          type: "intake_chat",
-          childId,
-          message: "הילד מתקשה באחיזת עיפרון.",
-        },
-        userA.token,
-      );
-      expect(status).toBe(200);
-      expect(json.success).toBe(true);
-      expect(typeof json.data?.message).toBe("string");
+    it("rejects the removed chat types with 400 Unknown type", async () => {
+      for (const removedType of ["chat", "intake_chat"]) {
+        const { status, json } = await callEndpoint(
+          { type: removedType, childId, question: "שאלה", message: "הודעה" },
+          userA.token,
+        );
+        expect(status).toBe(400);
+        expect(json?.error).toBe("Unknown type");
+      }
     });
 
     it("initial_iep generates an IEP report", async () => {

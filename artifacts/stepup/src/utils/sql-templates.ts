@@ -389,31 +389,7 @@ FOR ALL TO authenticated
 USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true))
 WITH CHECK (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true));
 
--- 13. Child Intake Chat Messages Table
-CREATE TABLE IF NOT EXISTS public.intake_chat_messages (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
-  therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  role TEXT NOT NULL, -- 'system', 'user', 'assistant'
-  content TEXT NOT NULL,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.intake_chat_messages TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.intake_chat_messages TO service_role;
-
-ALTER TABLE public.intake_chat_messages ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS "chat_messages_select_policy" ON public.intake_chat_messages;
-DROP POLICY IF EXISTS "chat_messages_insert_policy" ON public.intake_chat_messages;
-
-CREATE POLICY "chat_messages_select_policy" ON public.intake_chat_messages FOR SELECT TO authenticated
-USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
-
-CREATE POLICY "chat_messages_insert_policy" ON public.intake_chat_messages FOR INSERT TO authenticated
-WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
-
--- 14. Therapist Templates Table
+-- 13. Therapist Templates Table
 CREATE TABLE IF NOT EXISTS public.therapist_templates (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
