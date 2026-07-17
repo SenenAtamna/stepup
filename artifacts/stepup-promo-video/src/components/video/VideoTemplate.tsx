@@ -39,7 +39,7 @@ export default function VideoTemplate({
   durations = SCENE_DURATIONS,
   loop = true,
   onSceneChange,
-  muted = false,
+  muted = true,
 }: {
   durations?: Record<string, number>;
   loop?: boolean;
