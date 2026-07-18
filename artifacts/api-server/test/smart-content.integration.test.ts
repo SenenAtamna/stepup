@@ -308,7 +308,7 @@ describeIf("AI smart-content endpoint (live integration)", () => {
 
     it("initial_iep generates an IEP report", async () => {
       const { status, json } = await callEndpoint(
-        { type: "initial_iep", childId, force: true },
+        { type: "initial_iep", childId, force: true, period: "beginning" },
         userA.token,
       );
       expect(status).toBe(200);
@@ -327,11 +327,18 @@ describeIf("AI smart-content endpoint (live integration)", () => {
     });
 
     // Client-facing aliases that must keep normalizing to internal types.
+    // The 'iep' alias needs a different period than the initial_iep test above,
+    // or the 3-per-year limit would (correctly) block it with a 409.
     it.each(["iep", "summary", "report", "parent_snapshot"])(
       "alias %s is accepted and returns a success envelope",
       async (alias) => {
         const { status, json } = await callEndpoint(
-          { type: alias, childId, force: true },
+          {
+            type: alias,
+            childId,
+            force: true,
+            ...(alias === "iep" ? { period: "mid" } : {}),
+          },
           userA.token,
         );
         expect(status).toBe(200);
@@ -339,6 +346,21 @@ describeIf("AI smart-content endpoint (live integration)", () => {
         expect(json.data && typeof json.data).toBe("object");
       },
     );
+
+    // 3-per-year limit: a תל"א already exists for this school year + period
+    // (created by the initial_iep test above, since archived by the 'iep'
+    // alias run — archived plans still count). Must 409 BEFORE calling the AI,
+    // even with force=true.
+    it("blocks a second תל\"א for the same period in the same school year (409)", async () => {
+      const { status, json } = await callEndpoint(
+        { type: "initial_iep", childId, force: true, period: "beginning" },
+        userA.token,
+      );
+      expect(status).toBe(409);
+      expect(json?.code).toBe("period_exists");
+      expect(json?.existingReport?.id).toBeTruthy();
+      expect(String(json?.error || "")).toContain("תל\"א");
+    });
   });
 
   // Yearly תל"א versioning: at most one ACTIVE iep per child. Regenerating must

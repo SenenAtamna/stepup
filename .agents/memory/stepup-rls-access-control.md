@@ -13,6 +13,8 @@ Empirically PROVEN blocked for a normal (non-admin) therapist:
 - self-promotion to admin (is_admin stays false — trigger-protected)
 - editing / deleting another therapist's profile + subscription fields
 - reading another therapist's children and sessions
+- minting a signed file URL for another therapist's document via
+  POST /api/child-file-url (RLS-scoped child_files SELECT → 404; owner passes)
 
 KNOWN GAP (not yet fixed): a non-admin CAN insert `billing_history` rows
 attributed to ANOTHER therapist (forged billing/audit records). The test encodes

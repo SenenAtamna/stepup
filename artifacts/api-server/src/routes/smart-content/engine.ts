@@ -511,10 +511,22 @@ export function buildIEPPrompt(
 
   const profEn = getProfessionEnglish(prof);
 
+  // Professional pedagogical writing rules — apply to EVERY generated תל"א
+  // (both the default structure and custom therapist templates).
+  const pedagogicalRules = `
+CORE PEDAGOGICAL WRITING RULES (חובה — apply to every sentence of the document):
+1. STUDENT-CENTERED ONLY: The document describes the STUDENT — ${g.hisHer === 'שלה' ? 'her' : 'his'} profile, strengths, functioning and progress. NEVER describe the therapist's actions, treatment methods or clinical techniques (do not write "המטפלת תעבוד על...", "בטיפול נשתמש ב..." and do not name clinical intervention methods). The subject of every sentence is the student.
+2. STRENGTH-BASED FRAMING: Frame every difficulty as an opportunity for growth and learning. Use phrasing like "נמצא/ת בשלבי רכישה של...", "זקוק/ה לחיזוק ב..." — NEVER deficit language such as "לא מסוגל/ת", "נכשל/ת", "סובל/ת מ...". Anchor challenges to existing strengths.
+3. PROFESSIONAL EDUCATIONAL LANGUAGE: Use precise pedagogical terminology where relevant — פיגומים (scaffolding), ויסות (regulation), עצמאות (independence), גמישות מחשבתית (cognitive flexibility), תיווך (mediation), הכללה (generalization).
+4. MEASURABLE OBJECTIVES: Every goal and every indicator must be clear, measurable and actionable — observable behavior + condition + criterion (e.g. "ישלים/תשלים משימה בת 3 שלבים באופן עצמאי במשך 10 דקות, ב-4 מתוך 5 הזדמנויות").
+5. RECOMMENDATIONS AS MEDIATION: Strategies and recommendations are written as recommendations for action and mediation (המלצות לפעולה ותיווך) — supports, scaffolds and environmental adaptations that enable the student to succeed — phrased in educational language, not as clinical treatment procedures.
+6. RESPECTFUL FORMAL TONE: The document must be suitable for presentation to parents and to official educational authorities (הורים וגורמי חינוך רשמיים).`;
+
   if (customTemplateContent) {
     return `You are a ${profEn} (${prof}) expert filling out a custom Individualized Education Program (IEP) form in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}/${g.hisHer}).
+${pedagogicalRules}
 
 PATIENT PROFILE (name anonymized to [PATIENT_NAME]):
 - Gender: ${child.gender} | Age: ${child.age}
@@ -533,7 +545,7 @@ INSTRUCTIONS FOR FILLING OUT THE CUSTOM FORM:
 - You MUST complete the template/form/example text above, filling in all missing sections, clinical observations, recommendations, and goals using the patient profile and session records.
 - Preserve the exact layout, section headers, formatting, and structural labels of the custom template.
 - Enforce clinical standards: Phrase all goals in the third-person future tense (גוף שלישי עתיד) matching the child's gender (e.g. "התלמיד יתקדם...", "התלמידה תצליח...").
-- Keep the tone highly professional, clinical, and constructive in Hebrew.
+- Apply the CORE PEDAGOGICAL WRITING RULES above to all completed text: student-centered, strength-based, measurable, formal tone.
 - Replace "[PATIENT_NAME]" or any name placeholder with the child's actual name "${child.name}" inside the final completed document.
 - If THERAPIST-APPROVED GOALS are provided above, you MUST use them verbatim as the goals of the plan — both inside the completed form text and as the 'goals' array of the JSON (one entry per approved goal, 'description' copied verbatim; you may add 'category', 'indicators', 'strategies', 'timeline'). Do NOT invent, add, or replace goals.
 - Otherwise, if the custom form contains goals, extract these goals as a structured list and place them in the 'goals' array field of the JSON (with 'id', 'description', 'category', 'indicators', 'strategies', 'timeline') so they can be synced to the child's database records. If neither exists, leave 'goals' empty.
@@ -557,9 +569,9 @@ Return ONLY a valid JSON object in this exact shape. The completed template text
     "יוזם/ת פנייה באמצעות משפט"
   ],
   "strategies": [
-    "מודלינג שפתי מורחב במהלך משחק (expansion)",
-    "מתן אפשרויות בחירה (Choice making) לעידוד הפקה",
-    "השהיה ותיקון עקיף (Recast) של הבעות חלקיות"
+    "תיווך שפתי במהלך משחק משותף — הרחבת אמירות קצרות למשפטים שלמים",
+    "הזדמנויות בחירה מובנות המזמנות הפקת משפט עצמאי",
+    "פיגומים שפתיים הדרגתיים והמתנה מכוונת ליוזמה תקשורתית"
   ],
   "timeline": "6 חודשים - חודש 1-2: משפטים בני 2 מילים; חודש 3-4: 3 מילים; חודש 5-6: 4 מילים והכללה"
 }`;
@@ -605,9 +617,9 @@ Return ONLY a valid JSON object in this exact shape. The completed template text
     "משתמש/ת בכרטיסייה ללא צורך בתיווך פיזי של המטפל"
   ],
   "strategies": [
-    "אימון תקשורת תפקודית (FCT) לזיהוי רגשות מוצפות ושימוש בכרטיסייה",
-    "הכחדה (Extinction) של התנהגות הצעקות על ידי אי-מתן הפסקה בעת צעקה",
-    "מתן חיזוק חיובי מוגבר (Differential Reinforcement) על בקשה נאותה"
+    "תיווך לזיהוי סימני עומס רגשי ותרגול השימוש בכרטיסיית ההפסקה בעת רוגע",
+    "סביבה עקבית שבה בקשה נאותה להפסקה נענית באופן מיידי",
+    "חיזוק והכרה בכל שימוש עצמאי בתקשורת תפקודית"
   ],
   "timeline": "6 חודשים - חודש 1-2: תרגול הבקשה במצב רגוע; חודש 3-4: שימוש עצמאי במצבי קושי קלים; חודש 5-6: הכללה לכל שיעורי הלמידה"
 }`;
@@ -633,8 +645,9 @@ Return ONLY a valid JSON object in this exact shape. The completed template text
   return `You are a ${profEn} (${prof}) expert creating an annual Individualized Education Program (IEP) in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}/${g.hisHer}).
+${pedagogicalRules}
 
-EXAMPLE OF EXCELLENT IEP GOAL:
+EXAMPLE OF EXCELLENT IEP GOAL (follow its shape; language must follow the CORE PEDAGOGICAL WRITING RULES):
 ${exampleGoal}
 
 PATIENT PROFILE (name anonymized to [PATIENT_NAME]):
@@ -666,6 +679,9 @@ The IEP (תל"א) MUST be organized into these five fixed sections:
 4. המלצות מקצועיות (professional recommendations) → the "recommendations" array.
 5. המלצות להורים/בית (recommendations for parents/home) → the "parent_recommendations" array.
 
+The pedagogical core of the document maps to three parts:
+(1) מטרות מדידות (measurable objectives) → "goals"; (2) תיאור תפקודי ותצפיות (functional description / observations) → "present_level"; (3) המלצות לפעולה ותיווך (recommendations for action / mediation) → "recommendations" + "parent_recommendations".
+
 INSTRUCTIONS:
 - "summary": a concise professional background & summary paragraph (רקע ותקציר) covering diagnosis, relevant background and the overall clinical picture.
 - "present_level": a description of the child's current level of functioning broken down by the functional domains listed above (תפקוד נוכחי לפי תחומים). Reference each relevant domain.
@@ -677,8 +693,8 @@ ${cleanApprovedGoals.length > 0
 - If the child's diagnosis includes "ASD" or "אוטיזם", you MUST include at least one goal in the social-communication (תקשורתי-חברתי) domain.
 - Phrasing constraint: Goals (description) and targets/indicators (מדדים/יעדים) MUST be formulated in the third-person future tense (גוף שלישי עתיד) relative to the child's gender (e.g. "התלמיד יפעיל...", "התלמידה תפנה...").
 - Each goal must have 2 to 5 targets/indicators (יעדים/מדדים) describing the concrete evaluation metrics (אמות מידה להערכה).
-- Each goal must have: id, description, category, indicators (2-5 measurable targets/indicators), strategies (2-3), timeline.
-- "recommendations": professional recommendations for the therapeutic team (המלצות מקצועיות) as an array of strings.
+- Each goal must have: id, description, category, indicators (2-5 measurable targets/indicators), strategies (2-3, phrased as mediation/scaffolding supports — not clinical treatment procedures), timeline.
+- "recommendations": recommendations for action and mediation for the educational-therapeutic team (המלצות לפעולה ותיווך) as an array of strings — supports and adaptations that enable the student, without naming clinical methods.
 - "parent_recommendations": practical recommendations for the parents and the home environment (המלצות להורים/בית) as an array of strings.
 - All text must match ${child.gender} grammar.
 

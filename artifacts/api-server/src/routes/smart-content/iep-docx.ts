@@ -440,14 +440,15 @@ export async function ensureIepDocx(
 }
 
 /**
- * Creates a short-lived signed URL for a stored IEP docx.
+ * Creates a short-lived signed download URL for ANY object in the
+ * child-documents bucket.
  *
- * Callers MUST have already verified access to the report via the user's
- * RLS-scoped client — the bucket has no user-level storage policies, so
- * signing uses the storage-only service client.
+ * Callers MUST have already verified access via the user's RLS-scoped
+ * client (e.g. by fetching the child_files / ai_reports row with the
+ * forwarded user token) — the bucket has no user-level storage policies,
+ * so signing uses the storage-only service client.
  */
-export async function signIepDocxUrl(
-  _supabaseClient: any,
+export async function signChildDocumentUrl(
   storagePath: string,
   expiresInSeconds = 300,
 ): Promise<string> {
@@ -461,4 +462,19 @@ export async function signIepDocxUrl(
     throw new Error(`signed url failed: ${error?.message || "unknown"}`);
   }
   return data.signedUrl;
+}
+
+/**
+ * Creates a short-lived signed URL for a stored IEP docx.
+ *
+ * Callers MUST have already verified access to the report via the user's
+ * RLS-scoped client — the bucket has no user-level storage policies, so
+ * signing uses the storage-only service client.
+ */
+export async function signIepDocxUrl(
+  _supabaseClient: any,
+  storagePath: string,
+  expiresInSeconds = 300,
+): Promise<string> {
+  return signChildDocumentUrl(storagePath, expiresInSeconds);
 }

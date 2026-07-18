@@ -27,6 +27,7 @@ import { GOAL_BANK } from '@/utils/goal-bank';
 // Per-child smart defaults (last used template + instructions), kept locally.
 // Shared with the one-click תל"א flow in OnboardingWizard.
 import { loadGenPrefs as loadPrefs, saveGenPrefs as savePrefs } from '@/utils/gen-prefs';
+import { IEP_PERIOD_LABELS, IEP_PERIOD_ORDER, inferIepPeriod, type IepPeriod } from '@/utils/iep-period';
 
 interface SmartGeneratorDialogProps {
   open: boolean;
@@ -75,6 +76,9 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
   const [isImportingGDrive, setIsImportingGDrive] = useState(false);
   const [saveForChildOnly, setSaveForChildOnly] = useState(true);
 
+  // תל"א period (מועד): max 3 plans per school year — one per period.
+  const [period, setPeriod] = useState<IepPeriod>(inferIepPeriod());
+
   useEffect(() => {
     if (!open) return;
     const resolvedChildId = childId || initialData?.child?.id;
@@ -86,6 +90,7 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
     setNewTemplateName('');
     setNewTemplateContent('');
     setSaveForChildOnly(true);
+    setPeriod(inferIepPeriod());
 
     // Smart defaults: restore the last template + instructions used for this child+type.
     const prefs = resolvedChildId ? loadPrefs(resolvedChildId, type) : {};
@@ -426,6 +431,8 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
           goalBank: activeGoalBank,
           force: true, // Frontend generates on button click, so we force past the server soft block
           customTemplateContent,
+          // Period only applies to תל"א generation (3-per-year limit).
+          ...(type === 'iep' ? { period } : {}),
         },
         { onStage: setGenStage },
       );
@@ -506,6 +513,34 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
                   </p>
                 </div>
               </div>
+
+              {type === 'iep' && (
+                <div className="space-y-2 md:space-y-3">
+                  <Label className="font-bold text-slate-700 flex items-center gap-2 text-sm md:text-base">
+                    תקופת התל"א
+                  </Label>
+                  <div className="flex flex-wrap gap-2">
+                    {IEP_PERIOD_ORDER.map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setPeriod(p)}
+                        disabled={isGenerating}
+                        className={`px-4 h-9 rounded-xl text-xs md:text-sm font-medium border transition-colors ${
+                          period === p
+                            ? 'bg-primary text-white border-primary shadow-sm'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-primary/40'
+                        }`}
+                      >
+                        {IEP_PERIOD_LABELS[p]}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] md:text-xs text-slate-400">
+                    ניתן להפיק עד 3 תוכניות בשנת לימודים — אחת לכל תקופה (תחילת שנה, אמצע שנה, סוף שנה).
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-2 md:space-y-3">
                 <div className="flex items-center justify-between">

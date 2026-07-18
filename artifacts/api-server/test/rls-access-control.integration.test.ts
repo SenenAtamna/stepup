@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
 
 /**
  * Empirical row-level-security (RLS) test.
@@ -197,6 +199,9 @@ async function deleteUser(id: string): Promise<void> {
 let userA: SeededUser; // victim — owns a child + session
 let userB: SeededUser; // attacker — a normal, non-admin therapist
 let childId: string;
+let victimFileId: string;
+let appServer: Server | null = null;
+let apiBase = "";
 const VICTIM_NAME = `קורבן ${RUN_TAG}`;
 
 const describeIf = hasEnv ? describe : describe.skip;
@@ -210,9 +215,40 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     await setProfileFullName(userA.id, VICTIM_NAME);
     childId = await seedChild(userA.id);
     await seedSession(childId);
+
+    // Seed a child_files row for the victim's child (service role) so the
+    // signed-URL endpoint's authorization can be probed cross-tenant.
+    const fileRes = await fetch(`${SUPABASE_URL}/rest/v1/child_files`, {
+      method: "POST",
+      headers: { ...serviceHeaders, Prefer: "return=representation" },
+      body: JSON.stringify({
+        child_id: childId,
+        file_name: `rls_probe_${RUN_TAG}.txt`,
+        file_url: `${SUPABASE_URL}/storage/v1/object/public/child-documents/${childId}/rls_probe_${RUN_TAG}.txt`,
+        storage_path: `${childId}/rls_probe_${RUN_TAG}.txt`,
+      }),
+    });
+    if (fileRes.ok) {
+      const rows = await fileRes.json();
+      victimFileId = rows[0]?.id;
+    }
+
+    // Boot the real Express app on an ephemeral port for endpoint probes.
+    const { default: app } = await import("../src/app");
+    appServer = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    const { port } = appServer.address() as AddressInfo;
+    apiBase = `http://127.0.0.1:${port}`;
   });
 
   afterAll(async () => {
+    if (appServer) {
+      await new Promise((resolve) => appServer!.close(resolve));
+    }
+    if (victimFileId) {
+      await deleteRows("child_files", `id=eq.${victimFileId}`);
+    }
     if (childId) {
       await deleteRows("sessions", `child_id=eq.${childId}`);
       await deleteRows("children", `id=eq.${childId}`);
@@ -309,5 +345,37 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
       userB.token,
     );
     expect(rows.length).toBe(0); // vulnerability if > 0
+  });
+
+  it("BLOCKS minting a signed file URL for another therapist's document (404)", async () => {
+    expect(victimFileId).toBeTruthy();
+    // The attacker knows (guessed/leaked) the victim's fileId and asks the
+    // server to sign a download URL. The endpoint's only guard is the
+    // RLS-scoped child_files SELECT — this proves it actually denies.
+    const res = await fetch(`${apiBase}/api/child-file-url`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${userB.token}`,
+      },
+      body: JSON.stringify({ fileId: victimFileId }),
+    });
+    const json = await res.json().catch(() => null);
+    expect(res.status).toBe(404); // vulnerability if 200
+    expect(json?.signedUrl).toBeUndefined();
+
+    // Sanity: the OWNER does get past authorization for the same fileId
+    // (may still fail later at storage signing since no real object exists —
+    // but it must NOT be a 404 authorization denial).
+    const ownerRes = await fetch(`${apiBase}/api/child-file-url`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${userA.token}`,
+      },
+      body: JSON.stringify({ fileId: victimFileId }),
+    });
+    expect(ownerRes.status).not.toBe(404);
+    await ownerRes.text().catch(() => undefined);
   });
 });

@@ -211,13 +211,36 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
 
   const handleDownload = async (file: ChildFile) => {
     try {
-      const path = file.storage_path || `${childId}/${file.file_url.split('/').pop()}`;
-      const { data, error } = await supabase.storage
-        .from('child-documents')
-        .createSignedUrl(path, 60);
+      // The child-documents bucket has no user storage policies, so signing
+      // must happen on the server (after RLS verification of the file row).
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        showError("חיבור פג תוקף, אנא התחבר מחדש");
+        return;
+      }
 
-      if (error) throw error;
-      window.open(data.signedUrl, '_blank');
+      const response = await fetch(`${import.meta.env.BASE_URL}api/child-file-url`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ fileId: file.id }),
+      });
+
+      let json: any = null;
+      try {
+        json = await response.json();
+      } catch {
+        // non-JSON response (e.g. proxy error page)
+      }
+
+      if (!response.ok || !json?.signedUrl) {
+        throw new Error(json?.error || `HTTP ${response.status}`);
+      }
+
+      window.open(json.signedUrl, '_blank');
     } catch (error: any) {
       showError(`שגיאה בהורדת קובץ: ${error.message}`);
     }

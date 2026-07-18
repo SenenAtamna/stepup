@@ -1,0 +1,81 @@
+// Signed download URLs for the child's uploaded documents.
+//
+// The child-documents storage bucket has NO storage policies for
+// authenticated users (empirically verified — user-token signed-URL requests
+// fail with "Object not found"). So the browser can never sign a download
+// URL itself. This route verifies the caller can see the file through the
+// RLS-scoped child_files row, then signs the URL with the storage-only
+// service client (same privileged-island pattern as the IEP docx route).
+import { Router, type IRouter } from "express";
+import { createClient } from "@supabase/supabase-js";
+import { signChildDocumentUrl } from "./smart-content/iep-docx";
+
+const router: IRouter = Router();
+
+function makeSupabaseClient(authHeader: string) {
+  return createClient(
+    process.env.VITE_SUPABASE_URL ?? "",
+    process.env.VITE_SUPABASE_ANON_KEY ?? "",
+    {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  );
+}
+
+router.post("/child-file-url", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const supabaseClient = makeSupabaseClient(authHeader);
+    const {
+      data: { user },
+    } = await supabaseClient.auth.getUser();
+    if (!user) {
+      return res.status(401).json({ error: "User not found" });
+    }
+
+    const fileId = String(req.body?.fileId || "").trim();
+    if (!fileId) {
+      return res.status(400).json({ error: "fileId required" });
+    }
+
+    // RLS enforces access: a therapist without access to the child's files
+    // gets no row back.
+    const { data: fileRow, error: fileError } = await supabaseClient
+      .from("child_files")
+      .select("id, child_id, file_name, file_url, storage_path")
+      .eq("id", fileId)
+      .maybeSingle();
+
+    if (fileError || !fileRow) {
+      return res.status(404).json({ error: "File not found" });
+    }
+
+    // Older rows may miss storage_path — derive it from the public URL the
+    // same way the legacy client-side download did.
+    const storagePath =
+      fileRow.storage_path ||
+      (fileRow.file_url
+        ? `${fileRow.child_id}/${String(fileRow.file_url).split("/").pop()}`
+        : "");
+    if (!storagePath) {
+      return res.status(404).json({ error: "File has no storage path" });
+    }
+
+    const signedUrl = await signChildDocumentUrl(storagePath);
+
+    return res.status(200).json({
+      signedUrl,
+      fileName: fileRow.file_name,
+    });
+  } catch (error: any) {
+    console.error(`[child-file-url] Error: ${error.message}`);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+export default router;

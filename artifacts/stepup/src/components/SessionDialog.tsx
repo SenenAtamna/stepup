@@ -62,10 +62,19 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
       setSessionDate(dateObj.toISOString().split('T')[0]);
       setSessionTime(dateObj.toTimeString().slice(0, 5));
       setWorksheet(session?.worksheet_name || '');
-      setEngagement(session?.engagement_level ?? 3);
-      setSelectedGoals(session?.goal_areas ?? []);
 
       const obs = session?.observations || "";
+
+      // Engagement + worked-on goals are encoded inside the observations text
+      // (the live sessions table has no dedicated columns for them).
+      const engMatch = obs.match(/\*\*רמת מעורבות:\*\*\s*(\d)/);
+      setEngagement(engMatch ? parseInt(engMatch[1], 10) : (session?.engagement_level ?? 3));
+      const goalsMatch = obs.match(/\*\*מטרות שנעבדו:\*\*\s*([^\n]+)/);
+      setSelectedGoals(
+        goalsMatch
+          ? goalsMatch[1].split(';').map((s: string) => s.trim()).filter(Boolean)
+          : (session?.goal_areas ?? []),
+      );
       const newSelections: Record<string, string> = {};
       metrics.forEach(m => {
         const match = obs.match(new RegExp(`\\*\\*${m.label}:\\*\\*\\s*([^\\n]+)`));
@@ -80,7 +89,14 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         const lastMetric = metrics[metrics.length - 1].label;
         const parts = obs.split(`**${lastMetric}:**`);
         if (parts.length > 1) {
-          setNotes(parts[1].split('\n').slice(1).join('\n').trim());
+          setNotes(
+            parts[1]
+              .split('\n')
+              .slice(1)
+              .filter((l: string) => !l.startsWith('**רמת מעורבות:**') && !l.startsWith('**מטרות שנעבדו:**'))
+              .join('\n')
+              .trim(),
+          );
         } else {
           setNotes('');
         }
@@ -133,12 +149,18 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
       .map(m => `**${m.label}:** ${selections[m.id] || 'לא צוין'}`)
       .join('\n');
 
+    // Encode engagement + worked-on goals into the observations text —
+    // the live sessions table has no dedicated columns for them.
+    formattedObservations += `\n**רמת מעורבות:** ${engagement}/5`;
+    if (selectedGoals.length > 0) {
+      formattedObservations += `\n**מטרות שנעבדו:** ${selectedGoals.join('; ')}`;
+    }
+
     if (notes.trim()) {
       formattedObservations += `\n\n**מהלך המפגש והערות נוספות:**\n${notes}`;
     }
 
     const combinedDateTime = parsedDateTime.toISOString();
-    const { data: { user } } = await supabase.auth.getUser();
 
     if (isEdit) {
       const { error } = await supabase
@@ -146,9 +168,7 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         .update({ 
           observations: formattedObservations, 
           worksheet_name: worksheet, 
-          date: combinedDateTime,
-          engagement_level: engagement,
-          goal_areas: selectedGoals
+          date: combinedDateTime
         })
         .eq('id', session.id);
       if (error) showError("שגיאה בעדכון המפגש");
@@ -158,12 +178,9 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         .from('sessions')
         .insert([{ 
           child_id: childId, 
-          therapist_id: user?.id || null,
           observations: formattedObservations, 
           worksheet_name: worksheet, 
-          date: combinedDateTime,
-          engagement_level: engagement,
-          goal_areas: selectedGoals
+          date: combinedDateTime
         }])
         .select()
         .single();

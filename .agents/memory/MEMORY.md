@@ -4,3 +4,4 @@
 - [StepUp RLS access-control](stepup-rls-access-control.md) — RLS lives only in live Supabase (no repo SQL); gaps: billing_history insert forgeable; child-documents bucket has NO user storage policies (uploads/signing need service role after RLS check).
 - [@types/react version pin](types-react-version.md) — keep one @types/react ~19.1.x repo-wide (matches react 19.1.0); 19.2 breaks Expo JSX types; split versions cause the duplicate-React conflict.
 - [StepUp IEP versioning & wizard](stepup-iep-versioning.md) — annual תל"א: 5 fixed sections (backward-compat), DDL-free yearly archive via iep→iep_archive rename + content.school_year, wizard-gated, approvedGoals (AI never invents), NULL-child default templates.
+- [StepUp live-schema drift](stepup-live-schema-drift.md) — live sessions/child_files are missing columns sql-templates.ts documents; verify columns before writes, encode extras into text fields.

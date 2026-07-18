@@ -38,6 +38,7 @@ import { fetchGoalBankFromDB } from '@/utils/goal-bank';
 import { getCurrentSchoolYear } from '@/lib/utils';
 import { loadGenPrefs, saveGenPrefs } from '@/utils/gen-prefs';
 import { fetchIepTemplates, resolveAutoIepTemplate, type IepTemplateRow } from '@/utils/iep-templates';
+import { IEP_PERIOD_LABELS, IEP_PERIOD_ORDER, inferIepPeriod, type IepPeriod } from '@/utils/iep-period';
 
 type WizardStep = 'profile' | 'goals' | 'generate' | 'review';
 
@@ -110,6 +111,10 @@ const OnboardingWizard = ({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('auto');
   const [instructions, setInstructions] = useState('');
 
+  // תל"א period (מועד): max 3 plans per school year — one per period.
+  // Defaults to the period matching the current month; the therapist can change it.
+  const [period, setPeriod] = useState<IepPeriod>(inferIepPeriod());
+
   // One-click auto-start: when the wizard opens directly at the generate step
   // with everything resolved, generation starts automatically after a short
   // countdown. Opening the advanced options (or editing goals) cancels it.
@@ -141,6 +146,7 @@ const OnboardingWizard = ({
     setSelectedTemplateId('auto');
     setInstructions(prefs.instructions || '');
     setAdvancedOpen(false);
+    setPeriod(inferIepPeriod());
     setFormData({
       diagnosis: child.diagnosis || '',
       background: child.background || '',
@@ -312,6 +318,7 @@ const OnboardingWizard = ({
           therapistNotes: instructions.trim() || undefined,
           customTemplateContent,
           force: true,
+          period,
         },
         { onStage: setGenStage },
       );
@@ -374,6 +381,33 @@ const OnboardingWizard = ({
   const stepIndex = step === 'profile' ? 0 : step === 'goals' || step === 'generate' ? 1 : 2;
   const totalSteps = startStep === 'profile' ? 3 : 2;
   const displayIndex = startStep === 'profile' ? stepIndex : Math.max(stepIndex - 1, 0);
+
+  // תל"א period selector — shared by the goals + generate steps. Required
+  // labeling: up to 3 plans per school year, one per period (מועד).
+  const periodSection = (
+    <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 bg-slate-50 border border-slate-100 rounded-2xl p-3">
+      <Label className="text-xs font-bold text-slate-600 shrink-0">
+        תקופת התל"א (עד 3 תוכניות בשנה — אחת לכל תקופה):
+      </Label>
+      <div className="flex gap-1.5">
+        {IEP_PERIOD_ORDER.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => { cancelAutoStart(); setPeriod(p); }}
+            disabled={generating}
+            className={`px-3 h-8 rounded-xl text-xs font-medium border transition-colors ${
+              period === p
+                ? 'bg-primary text-white border-primary shadow-sm'
+                : 'bg-white text-slate-600 border-slate-200 hover:border-primary/40'
+            }`}
+          >
+            {IEP_PERIOD_LABELS[p]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   // Optional, collapsed advanced options — shared by the goals + generate steps.
   const advancedSection = (
@@ -651,6 +685,8 @@ const OnboardingWizard = ({
                 </div>
               )}
 
+              {periodSection}
+
               {advancedSection}
 
               {generating && <GenerationProgress stage={genStage} />}
@@ -713,6 +749,8 @@ const OnboardingWizard = ({
                   </p>
                 </CardContent>
               </Card>
+
+              {periodSection}
 
               {advancedSection}
 

@@ -39,6 +39,23 @@ const TYPE_NORMALIZATION: Record<string, string> = {
   health_check: "health_check",
 };
 
+// Lazy service-role client, used ONLY as a fallback for the IEP archive
+// rename after the row's ownership was already verified through the user's
+// RLS-scoped client (same "privileged island" pattern as iep-docx.ts).
+let serviceRoleClient: any = null;
+function getServiceRoleClient() {
+  if (serviceRoleClient) return serviceRoleClient;
+  const url = process.env.VITE_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) {
+    throw new Error("service-role credentials missing (SUPABASE_SERVICE_ROLE_KEY)");
+  }
+  serviceRoleClient = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return serviceRoleClient;
+}
+
 function makeSupabaseClient(authHeader: string) {
   return createClient(
     process.env.VITE_SUPABASE_URL ?? "",
@@ -71,6 +88,7 @@ async function executeSmartContent(
       force,
       customTemplateContent,
       approvedGoals,
+      period: requestPeriod,
     } = body;
 
     const normalizedType = TYPE_NORMALIZATION[type] || type;
@@ -202,6 +220,26 @@ async function executeSmartContent(
     };
     const currentSchoolYear = computeSchoolYear();
 
+    // ── תל"א period (מועד): at most 3 plans per school year ────────────────
+    // Valid periods: beginning (תחילת שנה) / mid (אמצע שנה) / end (סוף שנה).
+    // If the caller didn't specify one, infer it from the current month so
+    // the limit still holds for older clients that don't send a period.
+    const PERIOD_LABELS: Record<string, string> = {
+      beginning: "תחילת שנה",
+      mid: "אמצע שנה",
+      end: "סוף שנה",
+    };
+    const inferPeriod = (d = new Date()): string => {
+      const m = d.getMonth(); // 0=Jan
+      if (m >= 7 && m <= 10) return "beginning"; // Aug-Nov
+      if (m >= 11 || m <= 2) return "mid"; // Dec-Mar
+      return "end"; // Apr-Jul
+    };
+    const iepPeriod: string =
+      typeof requestPeriod === "string" && PERIOD_LABELS[requestPeriod]
+        ? requestPeriod
+        : inferPeriod();
+
     // ── Resolve per-therapist DEFAULT template + instructions ────────────────
     // Stored in therapist_templates as rows with child_id=NULL and
     // type 'iep_default' / 'summary_default', content = JSON {template,instructions}.
@@ -288,6 +326,38 @@ async function executeSmartContent(
       if (normalizedType === "initial_iep") {
         if (!childProfile) {
           return { status: 400, payload: { error: "childId required for iep" } };
+        }
+
+        // ── HARD LIMIT: at most 3 plans per school year, one per period ─────
+        // A תל"א already generated for this school year + period blocks a new
+        // one even with force=true (the therapist must delete the existing
+        // plan first). Older plans without a stamped period don't block.
+        const { data: samePeriodPlan } = await supabaseClient
+          .from("ai_reports")
+          .select("id, created_at, title")
+          .eq("child_id", childId)
+          .in("type", ["iep", "iep_archive"])
+          .eq("content->>school_year", currentSchoolYear)
+          .eq("content->>period", iepPeriod)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (samePeriodPlan) {
+          console.log(
+            `[generate-smart-content] IEP for ${currentSchoolYear} period=${iepPeriod} already exists for child ${childId}: ${samePeriodPlan.id}`,
+          );
+          return { status: 409, payload: {
+            error: `כבר קיימת תל"א ל${PERIOD_LABELS[iepPeriod]} בשנת הלימודים הנוכחית. ניתן להפיק עד 3 תוכניות בשנה — אחת לכל תקופה (תחילת שנה, אמצע שנה, סוף שנה). כדי ליצור תוכנית חדשה לתקופה זו, מחק תחילה את התוכנית הקיימת.`,
+            code: "period_exists",
+            period: iepPeriod,
+            schoolYear: currentSchoolYear,
+            existingReport: {
+              id: samePeriodPlan.id,
+              created_at: samePeriodPlan.created_at,
+              title: samePeriodPlan.title,
+            },
+          } };
         }
 
         // ── YEARLY VERSIONING: at most one ACTIVE iep per child ──────────────
@@ -388,22 +458,75 @@ async function executeSmartContent(
         result = restorePatientName(result, childData?.name);
         reportTitle = result.title || `תל"א ראשונית - ${childData.name}`;
 
-        // Stamp the school year onto the report content for yearly history.
+        // Stamp the school year + period onto the report content for yearly
+        // history and the 3-per-year period limit.
         if (result && typeof result === "object") {
           result.school_year = currentSchoolYear;
+          result.period = iepPeriod;
+          result.period_label = PERIOD_LABELS[iepPeriod];
         }
 
         // Archive the previously-active IEP so only the new one stays active.
         // (the unique partial index allows only one type='iep' per child.)
+        // If archiving fails, the save below would hit the unique constraint
+        // and lose the whole generation — so retry, fall back to the
+        // service-role client (ownership already proven: activeIep was
+        // fetched through the user's RLS-scoped client), and if it still
+        // fails, stop with a clear error instead of a duplicate-key 500.
         if (activeIep?.id) {
-          const { error: archiveError } = await supabaseClient
-            .from("ai_reports")
-            .update({ type: "iep_archive" })
-            .eq("id", activeIep.id);
-          if (archiveError) {
-            console.error(
-              `[generate-smart-content] Failed to archive previous IEP ${activeIep.id}: ${archiveError.message}`,
-            );
+          // NOTE: a PostgREST UPDATE blocked by RLS (or matching zero rows)
+          // returns NO error — so success must be confirmed by an actually
+          // returned row (.select), not by the absence of an error.
+          let archived = false;
+          for (let attempt = 1; attempt <= 2 && !archived; attempt++) {
+            const { data: archivedRows, error: archiveError } =
+              await supabaseClient
+                .from("ai_reports")
+                .update({ type: "iep_archive" })
+                .eq("id", activeIep.id)
+                .select("id");
+            if (!archiveError && archivedRows && archivedRows.length > 0) {
+              archived = true;
+            } else {
+              console.error(
+                `[generate-smart-content] Failed to archive previous IEP ${activeIep.id} (attempt ${attempt}): ${archiveError?.message || "0 rows updated"}`,
+              );
+            }
+          }
+          if (!archived) {
+            try {
+              const admin = getServiceRoleClient();
+              const { data: adminRows, error: adminArchiveError } = await admin
+                .from("ai_reports")
+                .update({ type: "iep_archive" })
+                .eq("id", activeIep.id)
+                .eq("child_id", childId)
+                .select("id");
+              if (!adminArchiveError && adminRows && adminRows.length > 0) {
+                archived = true;
+                console.log(
+                  `[generate-smart-content] Archived previous IEP ${activeIep.id} via service-role fallback`,
+                );
+              } else {
+                console.error(
+                  `[generate-smart-content] Service-role archive fallback failed for IEP ${activeIep.id}: ${adminArchiveError?.message || "0 rows updated"}`,
+                );
+              }
+            } catch (e: any) {
+              console.error(
+                `[generate-smart-content] Service-role archive fallback unavailable: ${e?.message}`,
+              );
+            }
+          }
+          if (!archived) {
+            return {
+              status: 500,
+              payload: {
+                error:
+                  'לא ניתן היה להעביר את התל"א הקודמת לארכיון. אנא נסה שוב בעוד רגע.',
+                code: "archive_failed",
+              },
+            };
           }
         }
 

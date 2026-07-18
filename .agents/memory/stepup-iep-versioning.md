@@ -54,6 +54,21 @@ template → customTemplateContent, instructions → prepended notes. Child-spec
 non-null child_id with type iep/summary, so the NULL-child default rows never collide with existing
 `.eq('type','iep').eq('child_id',childId)` queries.
 
+**3-per-year period limit:** each school year allows at most one IEP per period
+(`beginning`/`mid`/`end`, inferred from month when absent — util mirrored client
+`iep-period.ts` / server smart-content). The server 409s with code
+`period_exists` (Hebrew message in `error`) if an `iep` OR `iep_archive` row
+already has the same `content->>school_year` + period, even with force=true.
+Period + `period_label` are stamped on save. TOCTOU race accepted (no DDL).
+
+**Archive-rename hardening:** PostgREST UPDATEs blocked by RLS or matching 0
+rows return NO error — success must be confirmed via `.select("id")` returning
+a row, never by absence of error. The rename retries 2x with the user client,
+then falls back to service-role (safe: ownership already proven by the
+RLS-scoped fetch of the active IEP), else returns a clean Hebrew
+`archive_failed` error BEFORE the insert (previously a transient failure caused
+a duplicate-key 500 that lost the whole AI generation).
+
 **How to apply:** any change to IEP content shape must stay backward-compatible (optional new
 sections); any new generation path must keep the school_year stamp + archive-rename in lockstep, or
 two active IEPs can exist. Domain intake configs use `questions[]` (each with its own options) for the
