@@ -66,7 +66,21 @@ router.post("/child-file-url", async (req, res) => {
       return res.status(404).json({ error: "File has no storage path" });
     }
 
-    const signedUrl = await signChildDocumentUrl(storagePath);
+    // Defense in depth: the service-role client can sign ANY object key, so
+    // never sign a path outside this row's child namespace (a tampered row
+    // must not become a skeleton key for other children's documents).
+    const normalizedPath = storagePath.replace(/^\/+/, "");
+    if (
+      normalizedPath.includes("..") ||
+      !normalizedPath.startsWith(`${fileRow.child_id}/`)
+    ) {
+      console.error(
+        `[child-file-url] Refused to sign out-of-namespace path for file ${fileId}`,
+      );
+      return res.status(404).json({ error: "File not found" });
+    }
+
+    const signedUrl = await signChildDocumentUrl(normalizedPath);
 
     return res.status(200).json({
       signedUrl,

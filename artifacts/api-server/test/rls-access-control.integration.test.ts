@@ -378,4 +378,42 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     expect(ownerRes.status).not.toBe(404);
     await ownerRes.text().catch(() => undefined);
   });
+
+  it("BLOCKS signing a tampered storage_path outside the child's namespace", async () => {
+    // A child_files row whose storage_path points at ANOTHER child's folder
+    // must never be signed — the service-role signer can reach any object,
+    // so the server must enforce the child_id namespace prefix itself.
+    const otherChildId = "00000000-0000-0000-0000-000000000001";
+    const fileRes = await fetch(`${SUPABASE_URL}/rest/v1/child_files`, {
+      method: "POST",
+      headers: { ...serviceHeaders, Prefer: "return=representation" },
+      body: JSON.stringify({
+        child_id: childId,
+        file_name: `rls_tamper_${RUN_TAG}.txt`,
+        file_url: `${SUPABASE_URL}/storage/v1/object/public/child-documents/${otherChildId}/secret.txt`,
+        storage_path: `${otherChildId}/secret.txt`,
+      }),
+    });
+    expect(fileRes.ok).toBe(true);
+    const rows = await fileRes.json();
+    const tamperedFileId = rows[0]?.id;
+    expect(tamperedFileId).toBeTruthy();
+
+    try {
+      // Even the OWNER of the row must be refused (404, no signedUrl).
+      const res = await fetch(`${apiBase}/api/child-file-url`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${userA.token}`,
+        },
+        body: JSON.stringify({ fileId: tamperedFileId }),
+      });
+      const json = await res.json().catch(() => null);
+      expect(res.status).toBe(404); // vulnerability if a URL was signed
+      expect(json?.signedUrl).toBeUndefined();
+    } finally {
+      await deleteRows("child_files", `id=eq.${tamperedFileId}`);
+    }
+  });
 });
