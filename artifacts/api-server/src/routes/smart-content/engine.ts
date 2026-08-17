@@ -798,10 +798,23 @@ export function buildProgressPrompt(
 
   const profEn = getProfessionEnglish(prof);
 
+  // 17.08 improvement-feedback writing rules — apply to EVERY generated
+  // progress/summary report (default structure and custom templates alike),
+  // since these reports are shown to parents and official staff.
+  const reportWritingRules = `
+CORE REPORT WRITING RULES (חובה — apply to every sentence of the report):
+1. "שפה מקדמת" — HAMBURGER PRINCIPLE for every descriptive passage about the student: open with genuine strengths, character qualities or interests; describe challenges as needs and process — "זקוק/ה ל...", "נמצא/ת בשלב של רכישת...", "נתרם/ת מ..." — NEVER absolute labels ("לא מסוגל/ת", "מפריע/ה", "אגרסיבי/ת", "נכשל/ת", "סובל/ת מ..."); turn every "weakness" into an unmet need; separate the child (always good) from the behavior ("אנו עובדים איתו על..." instead of "הילד אלים"); close with optimism, belief in the child and shared responsibility with the parents.
+2. HEBREW ONLY: The entire report is written in Hebrew. No foreign-language terms or domain names (write "מיומנויות למידה", never English terms).
+3. RECOMMENDATIONS — INVITING LANGUAGE, NOT PASSIVE COMMANDS: NEVER use passive command-style verbs ("יופעל", "יוגדרו", "יוטמע", "תבוצע"). Use inviting recommendation phrasing: "מומלץ ל...", "חשוב להקפיד על...", "כדאי ליצור...".
+4. Any recommendation aimed at the HOME/PARENTS must be phrased through the PARENT'S mediating action, so it is never ambiguous who does what ("מומלץ לתרגל יחד קריאה...", "כדאי שאתם (ההורים) תיצרו סדר יום חזותי..."), in a warm partnership register — never "הילד יקרא..." as an instruction to parents.
+5. Avoid over-technical measurement criteria in parent-facing text ("ב-8 מתוך 10 ניסיונות", "בדיוק של 90%") — describe broad functional outcomes instead.
+6. RESPECTFUL FORMAL TONE: suitable for presentation to parents and official educational authorities, while remaining warm and partnership-oriented.`;
+
   if (customTemplateContent) {
     return `You are a ${profEn} (${prof}) expert filling out a custom Progress Summary form in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}).
+${reportWritingRules}
 
 PATIENT: [PATIENT_NAME] | ${child.gender} | Age ${child.age}
 
@@ -821,6 +834,7 @@ INSTRUCTIONS FOR FILLING OUT THE CUSTOM FORM:
 - Preserve the exact layout, section headers, formatting, and structural labels of the custom template.
 - Compare to the previous report recommendations and session records to determine trends and progress.
 - Keep the tone highly professional, clinical, and constructive in Hebrew.
+- Apply the CORE REPORT WRITING RULES above to all completed text (שפה מקדמת descriptions, inviting recommendation phrasing, Hebrew only).
 - Replace "[PATIENT_NAME]" or any name placeholder with the child's actual name "${child.name}" inside the final completed document.
 
 Return ONLY a valid JSON object in this exact shape. The completed template text should be stored in the "summary" field (keep "goal_analysis", "trends" and "alerts" empty or populate if relevant):
@@ -884,6 +898,7 @@ ${customGuidelines}`
   return `You are a ${profEn} (${prof}) expert analyzing patient progress against IEP goals in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}).
+${reportWritingRules}
 
 EXAMPLE OF PROGRESS ANALYSIS OUTPUT SHAPE (Generic):
 {
@@ -893,7 +908,7 @@ EXAMPLE OF PROGRESS ANALYSIS OUTPUT SHAPE (Generic):
       "goal_description": "אחיזת עיפרון נכונה",
       "status": "progressing",
       "evidence": "ב-3 המפגשים האחרונים הילדה החזיקה עיפרון בצבת תלת-אצבע למשך 10 דקות. ירידה בתיווך הפיזי.",
-      "recommendation": "להמשיך בתרגול יומיומי. להוסיף אתגר של כתיבה על קו"
+      "recommendation": "מומלץ להמשיך בתרגול יומיומי; כדאי להוסיף אתגר של כתיבה על קו"
     }
   ],
   "trends": ["שיפור במוטוריקה עדינה", "עדיין זקוק לתיווך בריכוז"],
@@ -915,6 +930,7 @@ INSTRUCTIONS:
 - Identify 2-3 trends across sessions specific to ${prof} practice.
 - Generate alerts ONLY for concerning patterns or achievements worth noting.
 - Compare to previous report: did recommendations work? What changed?
+- "recommendations", every "recommendation" inside goal_analysis, and every alert "message" must follow the CORE REPORT WRITING RULES above (inviting phrasing, שפה מקדמת, Hebrew only).
 - ALL text must match ${child.gender} grammar.
 
 Return ONLY valid JSON in this exact format:
