@@ -8,6 +8,7 @@
 //   3. Map the export here (e.g. into REPORT_TEMPLATE_LIBRARY).
 import { GOAL_DRAFTING_GUIDELINES } from "./generated/goal-drafting-guidelines";
 import { IEP_PRINCIPLES } from "./generated/iep-principles";
+import { IMPROVEMENT_FEEDBACK_17_08 } from "./generated/improvement-feedback";
 import { IEP_FORMAT_A } from "./generated/iep-format-a";
 import { IEP_FORMAT_B } from "./generated/iep-format-b";
 import { GOALS_AND_OBJECTIVES_BANK } from "./generated/goals-bank";
@@ -23,6 +24,7 @@ export {
   IEP_FORMAT_A,
   IEP_FORMAT_B,
   GOALS_AND_OBJECTIVES_BANK,
+  IMPROVEMENT_FEEDBACK_17_08,
 };
 
 /**
@@ -42,7 +44,10 @@ ${GOAL_DRAFTING_GUIDELINES}
 ${IEP_FORMAT_A}
 
 === פורמט תל"א ב' — תבנית רשמית (דוגמת מבנה ותוכן) ===
-${IEP_FORMAT_B}`;
+${IEP_FORMAT_B}
+
+=== נקודות לשיפור והנחיות ניסוח מחייבות (משוב 17.08 — גובר על כל דוגמה סותרת לעיל) ===
+${IMPROVEMENT_FEEDBACK_17_08}`;
 
 /**
  * Official profession-specific summary-report templates, keyed by the

@@ -554,9 +554,21 @@ CORE PEDAGOGICAL WRITING RULES (חובה — apply to every sentence of the docu
 1. STUDENT-CENTERED ONLY: The document describes the STUDENT — ${g.hisHer === 'שלה' ? 'her' : 'his'} profile, strengths, functioning and progress. NEVER describe the therapist's actions, treatment methods or clinical techniques (do not write "המטפלת תעבוד על...", "בטיפול נשתמש ב..." and do not name clinical intervention methods). The subject of every sentence is the student.
 2. STRENGTH-BASED FRAMING: Frame every difficulty as an opportunity for growth and learning. Use phrasing like "נמצא/ת בשלבי רכישה של...", "זקוק/ה לחיזוק ב..." — NEVER deficit language such as "לא מסוגל/ת", "נכשל/ת", "סובל/ת מ...". Anchor challenges to existing strengths.
 3. PROFESSIONAL EDUCATIONAL LANGUAGE: Use precise pedagogical terminology where relevant — פיגומים (scaffolding), ויסות (regulation), עצמאות (independence), גמישות מחשבתית (cognitive flexibility), תיווך (mediation), הכללה (generalization).
-4. MEASURABLE OBJECTIVES: Every goal and every indicator must be clear, measurable and actionable — observable behavior + condition + criterion (e.g. "ישלים/תשלים משימה בת 3 שלבים באופן עצמאי במשך 10 דקות, ב-4 מתוך 5 הזדמנויות").
-5. RECOMMENDATIONS AS MEDIATION: Strategies and recommendations are written as recommendations for action and mediation (המלצות לפעולה ותיווך) — supports, scaffolds and environmental adaptations that enable the student to succeed — phrased in educational language, not as clinical treatment procedures.
-6. RESPECTFUL FORMAL TONE: The document must be suitable for presentation to parents and to official educational authorities (הורים וגורמי חינוך רשמיים).`;
+4. מטרה vs. יעד — STRICT DISTINCTION:
+   a. The ANNUAL GOAL (מטרת-על, the goal "description") describes a BROAD functional process/capability, NEVER a single point action. It MUST start with a development noun such as "שיפור", "קידום", "ביסוס", "הרחבת", "פיתוח" (e.g. "שיפור מסוגלות התלמיד בארגון סביבת למידה אישית וניהול חפצים אישיים"). NEVER phrase the annual goal as "הוא יוכל ל..." / "התלמיד ילמד ל...".
+   b. Every goal MUST state its domain (תחום: חברתי/לימודי/רגשי/תקשורתי/מוטורי...) — put it in the "category" field in Hebrew.
+   c. Each goal has multiple OBJECTIVES (יעדים אופרטיביים → the "indicators" array). Every objective must be relevant to, and serve, its goal.
+5. OBJECTIVE (יעד/אינדיקטור) PHRASING:
+   a. Start each objective DIRECTLY with the student's operative future-tense action matching the child's gender ("התלמיד יפרוק את הילקוט...", "התלמידה תמתין לתורה...") and put the context at the END of the sentence ("...בהיכנסו לכיתה בבוקר", "...בזמן משחק קבוצתי").
+   b. BROAD FUNCTIONAL OUTCOME ONLY: describe the expected end result in the field. NEVER use over-technical measurement criteria such as "ב-8 מתוך 10 ניסיונות", "X מתוך Y", "בדיוק של 90%", or percentage/trial-count accuracy metrics — they burden parents and are not relevant to all staff.
+   c. Objectives must be broad enough that ANY staff member (מורה, קלינאית, מרפאה בעיסוק) can work on them with their own professional means.
+   d. Each objective is a SEPARATE short bullet string in the array — never one long paragraph.
+6. TIMELINE: One overall realistic time frame per goal — e.g. "3 חודשים", "6 חודשים", "שנת לימודים". NEVER break the timeline down month-by-month ("חודש 1-2: ...").
+7. "שפה מקדמת" — HAMBURGER PRINCIPLE for every student description (summary / present level): open with 2-3 genuine strengths, character qualities or interests (הלחמניה העליונה); describe challenges as needs and process — "זקוק/ה ל...", "נמצא/ת בשלב של רכישת...", "נתרם/ת מ..." — never absolute labels ("לא מסוגל", "מפריע", "אגרסיבי"); turn every "weakness" into a need; separate the child (always good) from the behavior; close with optimism, belief in the child and shared responsibility with the parents (הלחמניה התחתונה).
+8. HEBREW ONLY: The entire document is written in Hebrew. No foreign-language terms or domain names (write "מיומנויות למידה", never English terms).
+9. RECOMMENDATIONS — INVITING LANGUAGE, NOT PASSIVE COMMANDS: NEVER use passive command-style verbs ("יופעל", "יוגדרו", "יוטמע", "תבוצע"). Use inviting recommendation phrasing: "מומלץ ל...", "חשוב להקפיד על...", "כדאי ליצור...". Recommendations are supports, scaffolds and environmental adaptations (המלצות לפעולה ותיווך), not clinical treatment procedures.
+10. PARENT RECOMMENDATIONS — phrase EVERY item through the PARENT'S mediating action, so it is never ambiguous who does what ("מומלץ לתרגל יחד קריאה...", "כדאי שאתם (ההורים) תיצרו סדר יום חזותי..."), in a warm partnership register — never "הילד יקרא..." as an instruction to parents.
+11. RESPECTFUL FORMAL TONE: The document must be suitable for presentation to parents and to official educational authorities (הורים וגורמי חינוך רשמיים).`;
 
   if (customTemplateContent) {
     return `You are a ${profEn} (${prof}) expert filling out a custom Individualized Education Program (IEP) form in Hebrew.
@@ -597,84 +609,84 @@ Return ONLY a valid JSON object in this exact shape. The completed template text
   let exampleGoal = '';
   if (prof === 'קלינאית תקשורת') {
     exampleGoal = `{
-  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} להפיק משפטים בני 3-4 מילים באופן ספונטני במהלך משחק חופשי",
-  "category": "Expressive Language",
+  "description": "הרחבת מסוגלות ${g.heShe === 'היא' ? 'התלמידה' : 'התלמיד'} להפקת משפטים שלמים והבעה מילולית ספונטנית בשיח ובמשחק",
+  "category": "שפה ותקשורת",
   "indicators": [
-    "מפיק/ה 10 משפטים שונים במהלך חצי שעה",
-    "משתמש/ת בפעלים מגוונים (לפחות 5 שונים)",
-    "יוזם/ת פנייה באמצעות משפט"
+    "${g.heShe === 'היא' ? 'התלמידה תפיק' : 'התלמיד יפיק'} משפטים בני 3-4 מילים באופן ספונטני, במהלך משחק חופשי",
+    "${g.heShe === 'היא' ? 'התלמידה תשתמש' : 'התלמיד ישתמש'} בפעלים מגוונים בעת תיאור פעולות, במהלך פעילות משותפת",
+    "${g.heShe === 'היא' ? 'התלמידה תיזום' : 'התלמיד ייזום'} פנייה באמצעות משפט שלם, בעת בקשת עזרה או שיתוף"
   ],
   "strategies": [
     "תיווך שפתי במהלך משחק משותף — הרחבת אמירות קצרות למשפטים שלמים",
     "הזדמנויות בחירה מובנות המזמנות הפקת משפט עצמאי",
     "פיגומים שפתיים הדרגתיים והמתנה מכוונת ליוזמה תקשורתית"
   ],
-  "timeline": "6 חודשים - חודש 1-2: משפטים בני 2 מילים; חודש 3-4: 3 מילים; חודש 5-6: 4 מילים והכללה"
+  "timeline": "6 חודשים"
 }`;
   } else if (prof === 'פיזיותרפיה') {
     exampleGoal = `{
-  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} לעלות ולרדת מדרגות תוך חילוף רגליים ללא תמיכה במעקה",
-  "category": "Gait & Mobility",
+  "description": "שיפור הניידות התפקודית ושיווי המשקל הדינמי של ${g.heShe === 'היא' ? 'התלמידה' : 'התלמיד'} במרחב הבית ספרי",
+  "category": "מוטורי",
   "indicators": [
-    "עולה 5 מדרגות בחילוף רגליים ללא הישענות",
-    "יורד/ת מדרגות תוך שמירה על שיווי משקל דינמי",
-    "מבצע/ת מעברים אלו באופן בטיחותי וספונטני"
+    "${g.heShe === 'היא' ? 'התלמידה תעלה ותרד' : 'התלמיד יעלה ויירד'} במדרגות תוך חילוף רגליים וללא תמיכה במעקה, במעברים בין מרחבי בית הספר",
+    "${g.heShe === 'היא' ? 'התלמידה תשמור' : 'התלמיד ישמור'} על שיווי משקל דינמי בהליכה על משטחים משתנים, במהלך פעילות בחצר",
+    "${g.heShe === 'היא' ? 'התלמידה תבצע' : 'התלמיד יבצע'} מעברים בין ישיבה לעמידה באופן בטיחותי ועצמאי, במהלך סדר היום"
   ],
   "strategies": [
     "חיזוק שרירי ליבה וגפיים תחתונות",
     "תרגול עמידה על רגל אחת",
     "פירוק המטלה לתרגול על מדרגות נמוכות תחילה"
   ],
-  "timeline": "6 חודשים - חודשיים 1-2: עלייה עם תמיכה אחת; חודשים 3-4: חילוף רגליים בעלייה; חודשים 5-6: ירידה בחילוף"
+  "timeline": "6 חודשים"
 }`;
   } else if (prof === 'חינוך (חינוך מיוחד)') {
     exampleGoal = `{
-  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} לקרוא מילים דו-הברתיות עם תנועות פשוטות ולענות על שאלות הבנה בסיסיות",
-  "category": "Academic Skills",
+  "description": "ביסוס מיומנויות הקריאה וההבנה הבסיסית של ${g.heShe === 'היא' ? 'התלמידה' : 'התלמיד'} כתשתית ללמידה עצמאית",
+  "category": "לימודי",
   "indicators": [
-    "קורא/ת 10 מילים חדשות ברמת דיוק של 90%",
-    "משיב/ה נכונה על 3 שאלות הבנה ישירות ('מי', 'מה', 'איפה') מתוך טקסט קצר",
-    "משלים/ה משימת קריאה עצמאית בת 5 דקות"
+    "${g.heShe === 'היא' ? 'התלמידה תקרא' : 'התלמיד יקרא'} מילים דו-הברתיות עם תנועות פשוטות, במהלך משימות קריאה בכיתה",
+    "${g.heShe === 'היא' ? 'התלמידה תשיב' : 'התלמיד ישיב'} על שאלות הבנה ישירות ('מי', 'מה', 'איפה') מתוך טקסט קצר, בסיום הקריאה",
+    "${g.heShe === 'היא' ? 'התלמידה תתמיד' : 'התלמיד יתמיד'} במשימת קריאה עצמאית קצרה, בזמן למידה פרטנית"
   ],
   "strategies": [
     "תרגול הדרגתי של קריאה בקול בעזרת כרטיסיות מנוקדות",
     "שימוש בדף קריאה מוגדל ומרווח למניעת עומס חזותי",
     "מתן משוב מיידי וחיזוקים חיוביים לשמירת המוטיבציה"
   ],
-  "timeline": "6 חודשים - חודש 1-2: זיהוי צלילים ופירוק הברות; חודש 3-4: קריאת מילים שלמות; חודש 5-6: קריאת משפטים קצרים והבנה"
+  "timeline": "6 חודשים"
 }`;
   } else if (prof === 'מנתח/ת התנהגות') {
     exampleGoal = `{
-  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} לבקש באופן עצמאי הפסקה מן הלמידה בעזרת כרטיסיית 'הפסקה' במקום לצעוק או לעזוב את הכיסא",
-  "category": "Functional Communication",
+  "description": "קידום תקשורת תפקודית וויסות עצמי של ${g.heShe === 'היא' ? 'התלמידה' : 'התלמיד'} במצבי עומס ותסכול",
+  "category": "רגשי-תקשורתי",
   "indicators": [
-    "מבקש/ת הפסקה בתוך דקה מרגע הופעת קושי ב-80% מההזדמנויות",
-    "מפחית/ה התפרצויות זעם לימודיות לפחות מ-1 בשבוע",
-    "משתמש/ת בכרטיסייה ללא צורך בתיווך פיזי של המטפל"
+    "${g.heShe === 'היא' ? 'התלמידה תבקש' : 'התלמיד יבקש'} הפסקה באופן מותאם בעזרת כרטיסיית 'הפסקה', בעת הופעת קושי או עומס בלמידה",
+    "${g.heShe === 'היא' ? 'התלמידה תשתמש' : 'התלמיד ישתמש'} בכרטיסייה באופן עצמאי וללא תיווך פיזי, במהלך שיעורי הלמידה",
+    "${g.heShe === 'היא' ? 'התלמידה תבחר' : 'התלמיד יבחר'} בדרך ביטוי מילולית ומקובלת להבעת תסכול, במצבי קונפליקט או קושי"
   ],
   "strategies": [
     "תיווך לזיהוי סימני עומס רגשי ותרגול השימוש בכרטיסיית ההפסקה בעת רוגע",
     "סביבה עקבית שבה בקשה נאותה להפסקה נענית באופן מיידי",
     "חיזוק והכרה בכל שימוש עצמאי בתקשורת תפקודית"
   ],
-  "timeline": "6 חודשים - חודש 1-2: תרגול הבקשה במצב רגוע; חודש 3-4: שימוש עצמאי במצבי קושי קלים; חודש 5-6: הכללה לכל שיעורי הלמידה"
+  "timeline": "6 חודשים"
 }`;
   } else {
     // Default OT
     exampleGoal = `{
-  "description": "${g.heShe} ${g.heShe === 'היא' ? 'תוכל' : 'יוכל'} לאחוז עיפרון באחיזת טריפוד פונקציונלית לצורך צביעה וכתיבה",
-  "category": "Fine Motor",
+  "description": "ביסוס מיומנויות גרפו-מוטוריות ואחיזה פונקציונלית של ${g.heShe === 'היא' ? 'התלמידה' : 'התלמיד'} לצורך השתתפות במטלות כתיבה ויצירה",
+  "category": "מוטוריקה עדינה",
   "indicators": [
-    "מחזיק/ה עיפרון בצבת של 3 אצבעות במשך 5 דקות",
-    "צובע/ת בתוך קווי הגבול ב-80% מהנסיונות",
-    "מעתיק/ה צורות גיאומטריות בדיוק סביר"
+    "${g.heShe === 'היא' ? 'התלמידה תאחז' : 'התלמיד יאחז'} עיפרון באחיזת טריפוד פונקציונלית, במהלך מטלות כתיבה וצביעה בכיתה",
+    "${g.heShe === 'היא' ? 'התלמידה תצבע' : 'התלמיד יצבע'} בתוך קווי הגבול, בעת פעילות יצירה",
+    "${g.heShe === 'היא' ? 'התלמידה תעתיק' : 'התלמיד יעתיק'} צורות וקווים בסיסיים, במהלך משימות גרפו-מוטוריות"
   ],
   "strategies": [
     "תרגול יומיומי עם עיפרונות קצרים",
     "פעילויות חיזוק כף היד (אטבים, פלסטלינה)",
     "עבודה על משטח משופע"
   ],
-  "timeline": "6 חודשים - חודש 1-2: ביסוס אחיזה; חודש 3-4: צביעה מדויקת; חודש 5-6: העתקה וכתיבה"
+  "timeline": "6 חודשים"
 }`;
   }
 
@@ -727,11 +739,12 @@ ${cleanApprovedGoals.length > 0
 - Use the goal bank suggestions as inspiration but tailor to this specific child. Do not invent goals outside the goal bank's clinical scope.`}
 - Goals must be specific to the ${profEn} profession — do NOT include goals outside this profession's scope.
 - If the child's diagnosis includes "ASD" or "אוטיזם", you MUST include at least one goal in the social-communication (תקשורתי-חברתי) domain.
-- Phrasing constraint: Goals (description) and targets/indicators (מדדים/יעדים) MUST be formulated in the third-person future tense (גוף שלישי עתיד) relative to the child's gender (e.g. "התלמיד יפעיל...", "התלמידה תפנה...").
-- Each goal must have 2 to 5 targets/indicators (יעדים/מדדים) describing the concrete evaluation metrics (אמות מידה להערכה).
-- Each goal must have: id, description, category, indicators (2-5 measurable targets/indicators), strategies (2-3, phrased as mediation/scaffolding supports — not clinical treatment procedures), timeline.
-- "recommendations": recommendations for action and mediation for the educational-therapeutic team (המלצות לפעולה ותיווך) as an array of strings — supports and adaptations that enable the student, without naming clinical methods.
-- "parent_recommendations": practical recommendations for the parents and the home environment (המלצות להורים/בית) as an array of strings.
+- Phrasing constraint: the goal "description" is the annual goal (מטרת-על) — a broad functional process starting with a development noun ("שיפור", "קידום", "ביסוס", "הרחבת", "פיתוח"); "category" is the goal's domain in Hebrew (חברתי/לימודי/רגשי/תקשורתי/מוטורי...). Each indicator (יעד אופרטיבי) starts directly with the student's operative future-tense action matching the child's gender ("התלמיד יפרוק...", "התלמידה תפנה...") with the context at the end.
+- Each goal must have 2 to 5 objectives (יעדים אופרטיביים) in "indicators" — separate short bullets describing broad functional outcomes, WITHOUT technical metrics like "X מתוך Y" or percentages.
+- Each goal must have: id, description, category, indicators (2-5 objectives), strategies (2-3, phrased as mediation/scaffolding supports — not clinical treatment procedures), and timeline as ONE overall time frame (e.g. "6 חודשים") with no month-by-month breakdown.
+- "recommendations": recommendations for action and mediation for the educational-therapeutic team (המלצות לפעולה ותיווך) as an array of strings — supports and adaptations that enable the student, without naming clinical methods, phrased invitingly ("מומלץ ל...", "חשוב להקפיד על...", "כדאי...") and never in passive command form ("יופעל", "יוגדרו").
+- "parent_recommendations": practical recommendations for the parents and the home environment (המלצות להורים/בית) as an array of strings — each phrased through the parent's mediating action, in a warm partnership register.
+- "summary" and "present_level" must follow the hamburger principle of "שפה מקדמת" (strengths first, needs-and-process language, optimistic shared-responsibility close).
 - All text must match ${child.gender} grammar.
 
 Return ONLY valid JSON in this exact shape:

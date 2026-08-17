@@ -25,6 +25,7 @@ const MANIFEST = [
   // General תל"א guidance
   { src: "general_guidelines/iep_goal_drafting_guidelines.md", out: "goal-drafting-guidelines.ts", exportName: "GOAL_DRAFTING_GUIDELINES" },
   { src: "general_guidelines/iep_principles_presentation.md", out: "iep-principles.ts", exportName: "IEP_PRINCIPLES" },
+  { src: "general_guidelines/feedback_and_improvement_points.md", out: "improvement-feedback.ts", exportName: "IMPROVEMENT_FEEDBACK_17_08" },
   // Class-teacher תל"א formats + goals bank
   { src: "class_teacher/iep/iep_format_a.md", out: "iep-format-a.ts", exportName: "IEP_FORMAT_A" },
   { src: "class_teacher/iep/iep_format_b.md", out: "iep-format-b.ts", exportName: "IEP_FORMAT_B" },
