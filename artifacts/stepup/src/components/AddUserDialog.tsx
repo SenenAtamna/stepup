@@ -38,6 +38,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   const [institution, setInstitution] = useState("");
   const [organizationId, setOrganizationId] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
+  const [status, setStatus] = useState("trial");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +52,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
         license_number: licenseNumber,
         institution,
         organization_id: organizationId || null,
-        subscription_status: "trial",
+        subscription_status: status,
         is_admin: isAdmin,
       });
 
@@ -69,6 +70,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
         setInstitution("");
         setOrganizationId("");
         setIsAdmin(false);
+        setStatus("trial");
         onSuccess();
       }
     } catch (e: any) {
@@ -130,8 +132,17 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
               </SelectContent>
             </Select>
           </div>
-          <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
-            כל משתמש חדש נכנס אוטומטית לתקופת ניסיון עם עד 3 מטופלים.
+          <div className="space-y-2">
+            <Label>סטטוס מנוי</Label>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="trial">תקופת ניסיון</SelectItem>
+                <SelectItem value="active">פעיל</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div className="flex items-center gap-2">
             <input

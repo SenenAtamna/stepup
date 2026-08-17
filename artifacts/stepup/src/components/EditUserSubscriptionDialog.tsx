@@ -38,6 +38,7 @@ export const EditUserSubscriptionDialog = ({
   const [exemptReason, setExemptReason] = useState(therapist.payment_exempt_reason || "");
   const [exemptUntil, setExemptUntil] = useState(therapist.payment_exempt_until || "");
   const [isAdmin, setIsAdmin] = useState(therapist.is_admin || false);
+  const [status, setStatus] = useState(therapist.subscription_status || "trial");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,7 +47,7 @@ export const EditUserSubscriptionDialog = ({
       const { error } = await supabase
         .from("profiles")
         .update({
-          subscription_status: "trial",
+          subscription_status: status,
           subscription_expires_at: expiresAt || null,
           payment_exempt: exempt,
           payment_exempt_reason: exemptReason || null,
@@ -62,13 +63,13 @@ export const EditUserSubscriptionDialog = ({
           therapist_id: therapist.id,
           action_type: "subscription_change",
           old_value: therapist.subscription_status,
-          new_value: "trial",
+          new_value: status,
           notes: exempt ? `פטור: ${exemptReason}` : undefined,
         });
         await logAuditAction("update_subscription", "profile", therapist.id, {
           name: therapist.full_name,
           old_tier: therapist.subscription_status,
-          new_tier: "trial",
+          new_tier: status,
           exempt,
           is_admin: isAdmin,
         });
@@ -97,8 +98,19 @@ export const EditUserSubscriptionDialog = ({
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
-          <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
-            כל המשתמשים נמצאים בתקופת ניסיון עם עד 3 מטופלים.
+          <div className="space-y-2">
+            <Label>סטטוס מנוי</Label>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="active">פעיל</SelectItem>
+                <SelectItem value="trial">תקופת ניסיון</SelectItem>
+                <SelectItem value="expired">פג תוקף (חסום)</SelectItem>
+                <SelectItem value="cancelled">מבוטל (חסום)</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-2">
             <Label>תאריך תפוגה</Label>
