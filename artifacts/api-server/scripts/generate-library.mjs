@@ -34,6 +34,7 @@ const MANIFEST = [
   { src: "emotional_therapist/emotional_therapy_summary_report.md", out: "report-emotional.ts", exportName: "REPORT_TEMPLATE_EMOTIONAL" },
   { src: "behavior_analyst/behavior_analyst_summary_report.md", out: "report-behavior-analyst.ts", exportName: "REPORT_TEMPLATE_BEHAVIOR_ANALYST" },
   { src: "class_teacher/integrative_functional_report.md", out: "report-class-teacher.ts", exportName: "REPORT_TEMPLATE_CLASS_TEACHER" },
+  { src: "physical_therapist/physiotherapy_summary_report.md", out: "report-physio.ts", exportName: "REPORT_TEMPLATE_PHYSIO" },
 ];
 
 /** Strips the conversion boilerplate: the blockquote header lines

@@ -15,6 +15,7 @@ import { REPORT_TEMPLATE_SLP } from "./generated/report-slp";
 import { REPORT_TEMPLATE_EMOTIONAL } from "./generated/report-emotional";
 import { REPORT_TEMPLATE_BEHAVIOR_ANALYST } from "./generated/report-behavior-analyst";
 import { REPORT_TEMPLATE_CLASS_TEACHER } from "./generated/report-class-teacher";
+import { REPORT_TEMPLATE_PHYSIO } from "./generated/report-physio";
 
 export {
   GOAL_DRAFTING_GUIDELINES,
@@ -54,6 +55,7 @@ const REPORT_TEMPLATE_LIBRARY: Record<string, string> = {
   "טיפול רגשי": REPORT_TEMPLATE_EMOTIONAL,
   "מנתח/ת התנהגות": REPORT_TEMPLATE_BEHAVIOR_ANALYST,
   "חינוך (חינוך מיוחד)": REPORT_TEMPLATE_CLASS_TEACHER,
+  "פיזיותרפיה": REPORT_TEMPLATE_PHYSIO,
 };
 
 /** Returns the official report template for a normalized profession, if one exists in the library. */
