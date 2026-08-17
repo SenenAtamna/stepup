@@ -7,16 +7,18 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
-import { HeartPulse, Lock, CreditCard, Sparkles, Loader2, User, KeyRound, Mail } from 'lucide-react';
+import { HeartPulse, Lock, CreditCard, Sparkles, Loader2, User, KeyRound, Mail, WifiOff } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 import { invokeApi } from '@/lib/apiClient';
+import { isConnectionError, DB_WAKING_UP_MSG } from '@/utils/db-error';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [serviceDown, setServiceDown] = useState(false);
   
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
@@ -29,6 +31,23 @@ const Auth = () => {
 
   const formatToEmail = (idVal: string) => `${idVal.trim()}@stepupapp.co`;
 
+  /** Polls the API deep health endpoint to detect if the DB is reachable. */
+  const checkServiceHealth = async () => {
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/healthz/db`, {
+        signal: AbortSignal.timeout(6000),
+      });
+      if (res.status === 503) {
+        setServiceDown(true);
+      } else {
+        setServiceDown(false);
+      }
+    } catch {
+      // Network failure before reaching the server — flag as down.
+      setServiceDown(true);
+    }
+  };
+
   useEffect(() => {
     const checkSession = async () => {
       try {
@@ -39,10 +58,17 @@ const Auth = () => {
         }
       } catch (e) {
         console.error("[Auth] Session check error:", e);
+        if (isConnectionError(e)) {
+          setServiceDown(true);
+        }
       }
       setIsLoading(false);
     };
     checkSession();
+
+    // Run a health check once on mount so the banner appears immediately when
+    // the DB is paused before the user even attempts to log in.
+    checkServiceHealth();
   }, []);
 
   const getGoogleRedirectUrl = async () => {
@@ -115,27 +141,41 @@ const Auth = () => {
     const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
     const cleanPassword = password.trim();
 
-    const { data: signInData, error } = await supabase.auth.signInWithPassword({
-      email,
-      password: cleanPassword,
-    });
+    try {
+      const { data: signInData, error } = await supabase.auth.signInWithPassword({
+        email,
+        password: cleanPassword,
+      });
 
-    if (error) {
-      if (error.message === "Invalid login credentials") {
-        showError("פרטי הכניסה שגויים. אנא בדוק את מספר הזהות והסיסמה.");
+      if (error) {
+        if (isConnectionError(error)) {
+          setServiceDown(true);
+          showError(DB_WAKING_UP_MSG);
+        } else if (error.message === "Invalid login credentials") {
+          showError("פרטי הכניסה שגויים. אנא בדוק את מספר הזהות והסיסמה.");
+        } else {
+          showError(error.message);
+        }
+        setIsLoading(false);
+        return;
+      }
+
+      showSuccess("ברוך הבא!");
+      const user = signInData?.user;
+      if (user) {
+        await checkAdminAndRedirect(user);
       } else {
-        showError(error.message);
+        navigate('/dashboard', { replace: true });
+      }
+    } catch (err: any) {
+      console.error("[Auth] Login unexpected error:", err);
+      if (isConnectionError(err)) {
+        setServiceDown(true);
+        showError(DB_WAKING_UP_MSG);
+      } else {
+        showError(err.message || "שגיאה בהתחברות");
       }
       setIsLoading(false);
-      return;
-    }
-
-    showSuccess("ברוך הבא!");
-    const user = signInData?.user;
-    if (user) {
-      await checkAdminAndRedirect(user);
-    } else {
-      navigate('/dashboard', { replace: true });
     }
   };
 
@@ -181,7 +221,10 @@ const Auth = () => {
     } catch (err: any) {
       console.error("[Auth] Signup error:", err);
       const msg = err.message || "";
-      if (msg.toLowerCase().includes("already registered") || msg.toLowerCase().includes("already exists")) {
+      if (msg === DB_WAKING_UP_MSG || isConnectionError(err)) {
+        setServiceDown(true);
+        showError(DB_WAKING_UP_MSG);
+      } else if (msg.toLowerCase().includes("already registered") || msg.toLowerCase().includes("already exists")) {
         showError("כתובת האימייל כבר רשומה במערכת. נסה להתחבר.");
       } else {
         showError(msg || "שגיאה בתהליך ההרשמה");
@@ -200,15 +243,29 @@ const Auth = () => {
     setIsLoading(true);
 
     const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/auth?type=recovery`,
-    });
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth?type=recovery`,
+      });
 
-    if (error) {
-      showError(error.message);
-    } else {
-      showSuccess("קישור לאיפוס סיסמה נשלח למנהל המערכת / לתיבת הדואר שלך");
-      setShowForgotPassword(false);
+      if (error) {
+        if (isConnectionError(error)) {
+          setServiceDown(true);
+          showError(DB_WAKING_UP_MSG);
+        } else {
+          showError(error.message);
+        }
+      } else {
+        showSuccess("קישור לאיפוס סיסמה נשלח למנהל המערכת / לתיבת הדואר שלך");
+        setShowForgotPassword(false);
+      }
+    } catch (err: any) {
+      if (isConnectionError(err)) {
+        setServiceDown(true);
+        showError(DB_WAKING_UP_MSG);
+      } else {
+        showError(err.message || "שגיאה בשליחת קישור איפוס");
+      }
     }
     setIsLoading(false);
   };
@@ -248,6 +305,18 @@ const Auth = () => {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-3 md:p-4 font-sans" dir="rtl">
       <div className="w-full max-w-md space-y-6 md:space-y-8">
+        {serviceDown && (
+          <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+            <div className="space-y-0.5">
+              <p className="font-bold">השירות אינו זמין כרגע</p>
+              <p className="text-amber-700">
+                ייתכן שמסד הנתונים מתעורר. אנא נסה שוב בעוד מספר דקות.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="text-center space-y-2">
           <div className="flex justify-center">
             <div className="bg-primary p-2.5 md:p-3 rounded-2xl shadow-lg">

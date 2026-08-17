@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { isConnectionError, DB_WAKING_UP_MSG } from "@/utils/db-error";
 
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as
   | string
@@ -14,6 +15,9 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as
  * the server can enforce RLS / identify the caller. When `allowAnon` is set and
  * there is no active session (e.g. public self-signup), the Supabase anon key is
  * sent instead — the server resolves no user from it and applies safe defaults.
+ *
+ * Connection failures (DB paused, network down) are mapped to a consistent
+ * Hebrew "service is waking up" error so every call-site shows the same message.
  */
 export async function invokeApi(
   route: string,
@@ -52,6 +56,13 @@ export async function invokeApi(
     }
 
     if (!response.ok) {
+      // 503 means the API server detected a DB / Supabase connection failure.
+      if (response.status === 503) {
+        return {
+          data: null,
+          error: new Error(json?.error || DB_WAKING_UP_MSG),
+        };
+      }
       return {
         data: null,
         error: new Error(json?.error || `HTTP ${response.status}`),
@@ -60,6 +71,10 @@ export async function invokeApi(
 
     return { data: json, error: null };
   } catch (err: any) {
+    // Network-level failures (fetch throws) — treat as service unavailable.
+    if (isConnectionError(err)) {
+      return { data: null, error: new Error(DB_WAKING_UP_MSG) };
+    }
     return { data: null, error: err };
   }
 }

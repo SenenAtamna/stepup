@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
+import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 
 const router: IRouter = Router();
 
@@ -132,6 +133,9 @@ router.post("/create-user", async (req, res) => {
           "[create-user] error checking existing user",
           existingError,
         );
+        if (isDbConnectionError(existingError)) {
+          return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+        }
         return res.status(500).json({ error: "שגיאה בבדיקת משתמש קיים" });
       }
 
@@ -157,6 +161,9 @@ router.post("/create-user", async (req, res) => {
 
     if (authError || !authData.user) {
       console.error("[create-user] auth error", authError);
+      if (authError && isDbConnectionError(authError)) {
+        return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      }
       return res
         .status(500)
         .json({ error: authError?.message || "שגיאה ביצירת משתמש" });
@@ -195,6 +202,9 @@ router.post("/create-user", async (req, res) => {
     return res.status(200).json({ success: true, user_id: authData.user.id });
   } catch (err: any) {
     console.error("[create-user] unexpected error", err);
+    if (isDbConnectionError(err)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
     return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
   }
 });
