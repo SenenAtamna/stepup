@@ -2,7 +2,12 @@ import type { Request, Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { jsonrepair } from "jsonrepair";
-import { COMMON_IEP_GUIDELINES, PROFESSION_TEMPLATES } from "./guidelines";
+import { PROFESSION_TEMPLATES } from "./guidelines";
+import {
+  IEP_LIBRARY_GROUNDING,
+  GOALS_AND_OBJECTIVES_BANK,
+  getLibraryReportTemplate,
+} from "./library";
 import { redactText, type RedactionContext } from "./redaction";
 
 // ==================== TYPES ====================
@@ -482,8 +487,14 @@ export function buildIEPPrompt(
   const g = getGenderGrammar(child.gender);
   const prof = normalizeProfession(profession);
   const professionTemplate = PROFESSION_TEMPLATES[prof] || {};
-  const iepTemplateGuide = professionTemplate.iep ? `\n\nPROFESSION-SPECIFIC IEP GUIDELINES:\n${professionTemplate.iep}` : '';
-  const clinicalHelpingContent = `\n\nCLINICAL HELPING CONTENT (Official Guidelines):\n${COMMON_IEP_GUIDELINES}${iepTemplateGuide}`;
+  // The uploaded document library (md/) supersedes the old auto-compiled
+  // class-teacher IEP template — formats A/B are included in the library
+  // grounding below, so only keep profession IEP templates for other roles.
+  const iepTemplateGuide =
+    professionTemplate.iep && prof !== 'חינוך (חינוך מיוחד)'
+      ? `\n\nPROFESSION-SPECIFIC IEP GUIDELINES:\n${professionTemplate.iep}`
+      : '';
+  const clinicalHelpingContent = `\n\nCLINICAL HELPING CONTENT (Official Guidelines — uploaded document library; follow its תל"א principles, goal-phrasing rules and structural conventions):\n${IEP_LIBRARY_GROUNDING}${iepTemplateGuide}`;
   const chatContextText = chatContext ? `\n\n${chatContext}` : '';
 
   // Build goal bank suggestions
@@ -495,6 +506,12 @@ export function buildIEPPrompt(
   const goalBankText = relevantGoals.length > 0
     ? `\n\nGOAL BANK SUGGESTIONS (use/adapt these):\n${relevantGoals.map((gb, i) => `${i + 1}. [${gb.category}] ${gb.base_goal}\n   Indicators: ${gb.indicators?.join(', ')}\n   Strategies: ${gb.strategies?.join(', ')}`).join('\n')}`
     : '';
+
+  // Official goals-and-objectives bank from the uploaded document library —
+  // phrasing/inspiration source material only. Goals remain user-approved:
+  // when approvedGoals are provided they are used verbatim and this bank is
+  // never a license to invent goals.
+  const libraryGoalsBankText = `\n\nOFFICIAL GOALS-AND-OBJECTIVES BANK (בנק מטרות ויעדים — uploaded document library; use ONLY as phrasing guidance and inspiration for goal wording, never to invent goals beyond the therapist's scope or the approved goals):\n${GOALS_AND_OBJECTIVES_BANK}`;
 
   const cleanApprovedGoals = (approvedGoals || []).map(s => (s || '').trim()).filter(Boolean);
   const approvedGoalsText = cleanApprovedGoals.length > 0
@@ -534,7 +551,7 @@ PATIENT PROFILE (name anonymized to [PATIENT_NAME]):
 - Background: ${child.background || 'Not specified'}
 Strengths: ${child.strengths || 'Not specified'}
 Adaptations: ${child.adaptations || 'Not specified'}
-${goalBankText}${approvedGoalsText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
+${goalBankText}${libraryGoalsBankText}${approvedGoalsText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
 
 CUSTOM FORM/TEMPLATE/EXAMPLE PROVIDED BY THERAPIST:
 --------------------------------------------------
@@ -670,7 +687,7 @@ ${(() => {
 })()}
 
 Strengths: ${child.strengths || 'Not specified'}
-Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${approvedGoalsText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
+Adaptations: ${child.adaptations || 'Not specified'}${goalBankText}${libraryGoalsBankText}${approvedGoalsText}${previousContext}${notesContext}${clinicalHelpingContent}${chatContextText}
 
 The IEP (תל"א) MUST be organized into these five fixed sections:
 1. רקע ותקציר (background & summary) → the "summary" field.
@@ -721,7 +738,15 @@ export function buildProgressPrompt(
   const g = getGenderGrammar(child.gender);
   const prof = normalizeProfession(profession);
   const professionTemplate = PROFESSION_TEMPLATES[prof] || {};
-  const summaryTemplateGuide = professionTemplate.summary ? `\n\nPROFESSION-SPECIFIC SUMMARY GUIDELINES:\n${professionTemplate.summary}` : '';
+  // Prefer the official report template from the uploaded document library
+  // (SLP, emotional therapist, behavior analyst, class teacher); professions
+  // without a library template fall back to the older compiled guidelines.
+  const libraryReportTemplate = getLibraryReportTemplate(prof);
+  const summaryTemplateGuide = libraryReportTemplate
+    ? `\n\nOFFICIAL PROFESSION REPORT TEMPLATE (uploaded document library — ground the report's structure, section coverage and question focus in this template):\n${libraryReportTemplate}`
+    : professionTemplate.summary
+      ? `\n\nPROFESSION-SPECIFIC SUMMARY GUIDELINES:\n${professionTemplate.summary}`
+      : '';
   const otExamplesGuide = professionTemplate.examples ? `\n\nOCCUPATIONAL THERAPY SUMMARY EXAMPLES:\n${professionTemplate.examples}` : '';
   const clinicalHelpingContent = `\n\nCLINICAL HELPING CONTENT (Official Guidelines):\n${summaryTemplateGuide}${otExamplesGuide}`;
   const chatContextText = chatContext ? `\n\n${chatContext}` : '';
