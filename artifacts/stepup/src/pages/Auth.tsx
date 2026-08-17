@@ -335,12 +335,10 @@ const Auth = () => {
             >
               כניסה
             </button>
-            <button
-              onClick={() => { setMode('signup'); setShowForgotPassword(false); }}
-              className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${mode === 'signup' && !showForgotPassword ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-            >
-              הרשמה
-            </button>
+            {/* Public self-signup is disabled — accounts are created by the
+                admin only (Admin panel → AddUserDialog). To re-enable, restore
+                the הרשמה tab button here and lift the admin-only restriction in
+                api-server/src/routes/create-user.ts. */}
           </div>
           
           <CardContent className="space-y-4 md:space-y-6 pt-4 md:pt-6 p-4 md:p-6">

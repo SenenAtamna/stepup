@@ -82,6 +82,16 @@ router.post("/create-user", async (req, res) => {
       callerIsAdmin = callerProfile?.is_admin === true;
     }
 
+    // Public self-signup is disabled: only admins may create accounts.
+    // (The web app no longer shows a הרשמה tab; this guard enforces it
+    // server-side. To re-enable self-signup, remove this check and restore
+    // the signup tab in stepup/src/pages/Auth.tsx.)
+    if (!callerIsAdmin) {
+      return res.status(403).json({
+        error: "ההרשמה העצמית סגורה. לקבלת חשבון יש לפנות למנהל המערכת.",
+      });
+    }
+
     const body = req.body || {};
     const id_number =
       typeof body.id_number === "string" ? body.id_number.trim() : "";

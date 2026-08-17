@@ -25,7 +25,7 @@ const Index = () => {
         <div className="max-w-4xl mx-auto text-center space-y-5 md:space-y-7">
           <div className="inline-flex items-center justify-center p-2 bg-primary/10 rounded-full mb-2 md:mb-4">
             <Sparkles className="w-5 h-5 md:w-6 md:h-6 text-primary ml-2" />
-            <span className="text-primary font-medium px-2 text-xs md:text-sm">תקופת ניסיון פתוחה לכולם</span>
+            <span className="text-primary font-medium px-2 text-xs md:text-sm">מערכת חכמה למטפלים ואנשי חינוך</span>
           </div>
           <h1 className="text-3xl sm:text-4xl md:text-6xl font-extrabold text-slate-900 leading-tight px-4">
             ניהול טיפולים <br />
@@ -51,7 +51,7 @@ const Index = () => {
       <section className="py-12 md:py-20 px-4 bg-white">
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
           {[
-            { icon: Users, title: 'עד 3 מטופלים', text: 'כל מטפל יכול לנהל עד 3 מטופלים פעילים בחינם בתקופת הניסיון.' },
+            { icon: Users, title: 'ניהול מטופלים', text: 'תיק אישי לכל מטופל — פרופיל, מטרות, מסמכים ומעקב התקדמות.' },
             { icon: BrainCircuit, title: 'עוזר מקצועי חכם', text: 'ניתוח התקדמות, תובנות קליניות ודוחות חכמים בלחיצת כפתור.' },
             { icon: FileText, title: 'תיעוד ודוחות', text: 'תיק מטופל, תיעוד מפגשים, תל״א ועדכונים להורים במקום אחד.' },
           ].map((item) => (
@@ -68,9 +68,9 @@ const Index = () => {
 
       <section className="py-12 px-4 bg-primary/5">
         <div className="max-w-3xl mx-auto bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-primary/10">
-          <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-4">מסלול פעיל: תקופת ניסיון</h2>
+          <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-4">הצטרפות למערכת</h2>
           <div className="space-y-3">
-            {['אין חבילות בתשלום כרגע', 'עד 3 מטופלים פעילים בחינם לכל מטפל', 'כל הכלים המרכזיים פתוחים בתקופת הניסיון'].map((text) => (
+            {['הגישה למערכת ניתנת בהזמנה אישית', 'לקבלת חשבון יש לפנות למנהל המערכת', 'משתמשים קיימים נכנסים עם הפרטים שקיבלו'].map((text) => (
               <div key={text} className="flex items-center gap-2 text-sm md:text-base text-slate-700">
                 <Check className="w-4 h-4 text-emerald-500" />
                 {text}
