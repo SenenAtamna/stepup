@@ -9,6 +9,7 @@
 import { GOAL_DRAFTING_GUIDELINES } from "./generated/goal-drafting-guidelines";
 import { IEP_PRINCIPLES } from "./generated/iep-principles";
 import { IMPROVEMENT_FEEDBACK_17_08 } from "./generated/improvement-feedback";
+import { COMPREHENSIVE_GOALS_BANK_V2 } from "./generated/comprehensive-goals-bank";
 import { IEP_FORMAT_A } from "./generated/iep-format-a";
 import { IEP_FORMAT_B } from "./generated/iep-format-b";
 import { GOALS_AND_OBJECTIVES_BANK } from "./generated/goals-bank";
@@ -24,6 +25,7 @@ export {
   IEP_FORMAT_A,
   IEP_FORMAT_B,
   GOALS_AND_OBJECTIVES_BANK,
+  COMPREHENSIVE_GOALS_BANK_V2,
   IMPROVEMENT_FEEDBACK_17_08,
 };
 
@@ -66,4 +68,48 @@ const REPORT_TEMPLATE_LIBRARY: Record<string, string> = {
 /** Returns the official report template for a normalized profession, if one exists in the library. */
 export function getLibraryReportTemplate(normalizedProfession: string): string | undefined {
   return REPORT_TEMPLATE_LIBRARY[normalizedProfession];
+}
+
+/**
+ * Comprehensive goals-and-objectives bank V2 (בנק מטרות ויעדים מקיף — גיל רך
+ * ויסודי): maps each normalized profession to its own section of the bank.
+ * Professions without a matching section (e.g. פיזיותרפיה, טיפול רגשי)
+ * intentionally have no entry — callers must omit the bank for them.
+ */
+const GOALS_BANK_V2_SECTION_TITLES: Record<string, string> = {
+  "ריפוי בעיסוק": "## 1. ריפוי בעיסוק",
+  "קלינאית תקשורת": "## 2. קלינאות תקשורת",
+  "חינוך (חינוך מיוחד)": "## 3. חינוך מיוחד",
+  "מנתח/ת התנהגות": "## 4. ניתוח התנהגות",
+};
+
+/**
+ * Strips rigid measurement clauses ("ב-X מתוך Y ...", "בדיוק של N%",
+ * "ב-N% מ...") from prompt-visible bank text so the source examples cannot
+ * contradict the 17.08 writing rules that forbid formulaic metrics.
+ * The md/ source file stays verbatim; only the prompt copy is sanitized.
+ */
+function sanitizeBankMetrics(text: string): string {
+  return text
+    .replace(/,?\s*ב-?\s?\d+\s+מתוך\s+\d+[^.\n]*/g, "")
+    .replace(/,?\s*בדיוק(?:\s+מרבית)?\s+של\s+(?:לפחות\s+)?\d+%[^.\n]*/g, "")
+    .replace(/,?\s*ברמת דיוק של\s+\d+%[^.\n]*/g, "")
+    .replace(/,?\s*ב-\d+%\s+מ[^.,\n]*/g, "")
+    .replace(/ {2,}/g, " ")
+    .replace(/ \./g, ".");
+}
+
+/**
+ * Returns the profession-specific section of the comprehensive goals bank V2,
+ * sanitized for prompt use, or undefined when the profession has no section.
+ */
+export function getGoalsBankV2Section(normalizedProfession: string): string | undefined {
+  const title = GOALS_BANK_V2_SECTION_TITLES[normalizedProfession];
+  if (!title) return undefined;
+  const start = COMPREHENSIVE_GOALS_BANK_V2.indexOf(title);
+  if (start === -1) return undefined;
+  const rest = COMPREHENSIVE_GOALS_BANK_V2.slice(start);
+  const nextHeader = rest.indexOf("\n## ", title.length);
+  const section = nextHeader === -1 ? rest : rest.slice(0, nextHeader);
+  return sanitizeBankMetrics(section.trim());
 }

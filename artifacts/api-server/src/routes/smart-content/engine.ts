@@ -6,6 +6,7 @@ import { PROFESSION_TEMPLATES } from "./guidelines";
 import {
   IEP_LIBRARY_GROUNDING,
   GOALS_AND_OBJECTIVES_BANK,
+  getGoalsBankV2Section,
   getLibraryReportTemplate,
 } from "./library";
 import { redactText, type RedactionContext } from "./redaction";
@@ -530,7 +531,11 @@ export function buildIEPPrompt(
   // phrasing/inspiration source material only. Goals remain user-approved:
   // when approvedGoals are provided they are used verbatim and this bank is
   // never a license to invent goals.
-  const libraryGoalsBankText = `\n\nOFFICIAL GOALS-AND-OBJECTIVES BANK (בנק מטרות ויעדים — uploaded document library; use ONLY as phrasing guidance and inspiration for goal wording, never to invent goals beyond the therapist's scope or the approved goals):\n${GOALS_AND_OBJECTIVES_BANK}`;
+  const goalsBankV2Section = getGoalsBankV2Section(prof);
+  const goalsBankV2Text = goalsBankV2Section
+    ? `\n\nCOMPREHENSIVE GOALS-AND-OBJECTIVES BANK V2 — ${prof} SECTION (בנק מטרות ויעדים מקיף לתל"א ותלפ"י, גיל רך ויסודי; same rules: phrasing guidance and inspiration ONLY, never invent goals beyond the therapist's scope or the approved goals; keep objectives measurable but broad, per the CORE PEDAGOGICAL WRITING RULES):\n${goalsBankV2Section}`
+    : '';
+  const libraryGoalsBankText = `\n\nOFFICIAL GOALS-AND-OBJECTIVES BANK (בנק מטרות ויעדים — uploaded document library; use ONLY as phrasing guidance and inspiration for goal wording, never to invent goals beyond the therapist's scope or the approved goals):\n${GOALS_AND_OBJECTIVES_BANK}${goalsBankV2Text}`;
 
   const cleanApprovedGoals = (approvedGoals || []).map(s => (s || '').trim()).filter(Boolean);
   const approvedGoalsText = cleanApprovedGoals.length > 0
@@ -780,7 +785,11 @@ export function buildProgressPrompt(
       ? `\n\nPROFESSION-SPECIFIC SUMMARY GUIDELINES:\n${professionTemplate.summary}`
       : '';
   const otExamplesGuide = professionTemplate.examples ? `\n\nOCCUPATIONAL THERAPY SUMMARY EXAMPLES:\n${professionTemplate.examples}` : '';
-  const clinicalHelpingContent = `\n\nCLINICAL HELPING CONTENT (Official Guidelines):\n${summaryTemplateGuide}${otExamplesGuide}`;
+  const progressBankSection = getGoalsBankV2Section(prof);
+  const goalsBankReference = progressBankSection
+    ? `\n\nCOMPREHENSIVE GOALS-AND-OBJECTIVES BANK V2 — ${prof} SECTION (בנק מטרות ויעדים מקיף לתל"א ותלפ"י — reference material for understanding the child's goals and phrasing goal-related analysis. Use it ONLY to interpret and phrase progress against the EXISTING goals — never to add or invent goals; follow the CORE REPORT WRITING RULES for all parent-facing phrasing):\n${progressBankSection}`
+    : '';
+  const clinicalHelpingContent = `\n\nCLINICAL HELPING CONTENT (Official Guidelines):\n${summaryTemplateGuide}${otExamplesGuide}${goalsBankReference}`;
   const chatContextText = chatContext ? `\n\n${chatContext}` : '';
 
   const compressedSessions = sessions.map(compressSession).join('\n---\n');
