@@ -363,6 +363,176 @@ describeIf("AI smart-content endpoint (live integration)", () => {
     });
   });
 
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 17.08 writing-rule compliance
+  //
+  // The rules are enforced only by the prompt; model drift or future prompt edits
+  // could silently reintroduce technical metrics ("8 מתוך 10"), passive commands
+  // ("יופעל"), month-by-month timelines, or goal descriptions that do not start
+  // with a development noun. These assertions catch regressions on a live AI call.
+  // ─────────────────────────────────────────────────────────────────────────────
+  describe("17.08 writing-rule compliance (תל\"א)", () => {
+    let rulesUser: SeededUser;
+    let rulesChildId: string;
+    let iepContent: any;
+
+    const GOAL_PREFIXES = [
+      "שיפור",
+      "קידום",
+      "ביסוס",
+      "הרחבת",
+      "פיתוח",
+      "חיזוק",
+    ];
+    const FORBIDDEN_PASSIVES = ["יופעל", "יוגדרו", "יוטמע", "תבוצע"];
+
+    beforeAll(async () => {
+      rulesUser = await createConfirmedUser("rules");
+      rulesChildId = await seedChild(rulesUser.id);
+      await seedSession(rulesChildId);
+
+      // Generate exactly one תל"א; all rule assertions run against this output.
+      const { status, json } = await callEndpoint(
+        {
+          type: "initial_iep",
+          childId: rulesChildId,
+          force: true,
+          period: "beginning",
+        },
+        rulesUser.token,
+      );
+      if (status !== 200 || !json?.success) {
+        throw new Error(
+          `initial_iep failed for 17.08 rules test: HTTP ${status} — ${JSON.stringify(json)}`,
+        );
+      }
+      iepContent = json.data;
+    });
+
+    afterAll(async () => {
+      if (rulesChildId) {
+        await deleteRows("ai_insights", `child_id=eq.${rulesChildId}`);
+        await deleteRows("ai_reports", `child_id=eq.${rulesChildId}`);
+        await deleteRows("sessions", `child_id=eq.${rulesChildId}`);
+        await deleteRows("children", `id=eq.${rulesChildId}`);
+      }
+      if (rulesUser) {
+        await deleteRows("ai_reports", `therapist_id=eq.${rulesUser.id}`);
+        await deleteUser(rulesUser.id);
+      }
+    });
+
+    it("generates at least one goal", () => {
+      const goals = Array.isArray(iepContent?.goals) ? iepContent.goals : [];
+      expect(goals.length, "IEP must contain at least one goal").toBeGreaterThan(
+        0,
+      );
+    });
+
+    it("goal descriptions start with an approved development noun (שיפור/קידום/ביסוס/הרחבת/פיתוח/חיזוק)", () => {
+      const goals = Array.isArray(iepContent?.goals) ? iepContent.goals : [];
+      for (const goal of goals) {
+        const desc: string = (goal?.description ?? "").trim();
+        const ok = GOAL_PREFIXES.some((p) => desc.startsWith(p));
+        expect(
+          ok,
+          `Goal description must start with a development noun but got: "${desc}"`,
+        ).toBe(true);
+      }
+    });
+
+    it("each goal has at least 2 indicators (יעדים אופרטיביים)", () => {
+      const goals = Array.isArray(iepContent?.goals) ? iepContent.goals : [];
+      for (const goal of goals) {
+        const indicators: string[] = Array.isArray(goal?.indicators)
+          ? goal.indicators
+          : [];
+        expect(
+          indicators.length,
+          `Goal "${goal?.description}" must have at least 2 indicators but has ${indicators.length}`,
+        ).toBeGreaterThanOrEqual(2);
+      }
+    });
+
+    it("indicators start with התלמיד or התלמידה", () => {
+      const goals = Array.isArray(iepContent?.goals) ? iepContent.goals : [];
+      for (const goal of goals) {
+        const indicators: string[] = Array.isArray(goal?.indicators)
+          ? goal.indicators
+          : [];
+        for (const ind of indicators) {
+          const trimmed = ind.trim();
+          const ok =
+            trimmed.startsWith("התלמיד") || trimmed.startsWith("התלמידה");
+          expect(
+            ok,
+            `Indicator must start with התלמיד/התלמידה but got: "${trimmed}"`,
+          ).toBe(true);
+        }
+      }
+    });
+
+    it('no numeric "מתוך" metrics or bare percentages anywhere in the output', () => {
+      const allText = JSON.stringify(iepContent ?? {});
+      // Forbidden: "8 מתוך 10", "80%", "75 %", etc.
+      expect(allText).not.toMatch(/\d+\s*מתוך\s*\d+/);
+      expect(allText).not.toMatch(/\d+\s*%/);
+    });
+
+    it("goal timelines use a single overall timeframe, not a month-by-month schedule", () => {
+      const goals = Array.isArray(iepContent?.goals) ? iepContent.goals : [];
+      for (const goal of goals) {
+        const timeline: string = goal?.timeline ?? "";
+        // Forbidden patterns: "חודש 1-2:", "חודש 3:", "חודשים 1-3:".
+        // /חודשים?/ covers both the singular (חודש) and plural (חודשים) forms.
+        expect(
+          timeline,
+          `Timeline must be a single period, not a month-by-month schedule: "${timeline}"`,
+        ).not.toMatch(/חודשים?\s*\d/);
+      }
+    });
+
+    it("recommendations array is non-empty", () => {
+      const recs = Array.isArray(iepContent?.recommendations)
+        ? iepContent.recommendations
+        : [];
+      expect(
+        recs.length,
+        "IEP must include at least one team recommendation",
+      ).toBeGreaterThan(0);
+    });
+
+    it("parent_recommendations array is non-empty", () => {
+      const parentRecs = Array.isArray(iepContent?.parent_recommendations)
+        ? iepContent.parent_recommendations
+        : [];
+      expect(
+        parentRecs.length,
+        "IEP must include at least one parent recommendation",
+      ).toBeGreaterThan(0);
+    });
+
+    it("recommendations do not contain forbidden passive constructions (יופעל/יוגדרו/יוטמע/תבוצע)", () => {
+      const recs: string[] = [
+        ...(Array.isArray(iepContent?.recommendations)
+          ? iepContent.recommendations
+          : []),
+        ...(Array.isArray(iepContent?.parent_recommendations)
+          ? iepContent.parent_recommendations
+          : []),
+      ];
+      for (const rec of recs) {
+        for (const passive of FORBIDDEN_PASSIVES) {
+          expect(
+            rec,
+            `Recommendation must not use passive form "${passive}": "${rec}"`,
+          ).not.toContain(passive);
+        }
+      }
+    });
+
+  });
+
   // Yearly תל"א versioning: at most one ACTIVE iep per child. Regenerating must
   // archive the prior year's plan (type -> 'iep_archive') and persist the new
   // one — and the AI must build the goals list ONLY from the approved goals.
