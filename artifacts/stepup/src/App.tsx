@@ -7,6 +7,7 @@ import { AuthProvider } from "./components/AuthProvider";
 import { AdminRouteGuard } from "./components/AdminRouteGuard";
 import AdminLayout from "./components/AdminLayout";
 import PageLoader from "./components/PageLoader";
+import SubscriptionGate from "./components/SubscriptionGate";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 import { queryClient } from "./lib/query";
 
@@ -45,61 +46,61 @@ const App = () => (
               <Routes>
                 <Route path="/" element={<Index />} />
                 <Route path="/auth" element={<Auth />} />
-                <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/child/:id" element={<ChildProfile />} />
-                <Route path="/helpers" element={<HelperPages />} />
-                <Route path="/calendar" element={<CalendarPage />} />
+                <Route path="/dashboard" element={<SubscriptionGate><Dashboard /></SubscriptionGate>} />
+                <Route path="/child/:id" element={<SubscriptionGate><ChildProfile /></SubscriptionGate>} />
+                <Route path="/helpers" element={<SubscriptionGate><HelperPages /></SubscriptionGate>} />
+                <Route path="/calendar" element={<SubscriptionGate><CalendarPage /></SubscriptionGate>} />
                 <Route path="/pricing" element={<PricingPage />} />
-                <Route path="/templates" element={<Templates />} />
+                <Route path="/templates" element={<SubscriptionGate><Templates /></SubscriptionGate>} />
                 <Route path="/admin" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminOverview /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="/admin/users" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminUsers /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="/admin/organizations" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminOrganizations /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="/admin/billing" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminBilling /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="/admin/messages" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminMessages /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="/admin/audit" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminAudit /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="/admin/alerts" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminAlerts /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="/admin/pricing-calculator" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminPricingCalculator /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="/admin/settings" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminSettings /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="/admin/ai-training" element={
-                  <AdminRouteGuard>
+                  <SubscriptionGate><AdminRouteGuard>
                     <AdminLayout><AdminAITraining /></AdminLayout>
-                  </AdminRouteGuard>
+                  </AdminRouteGuard></SubscriptionGate>
                 } />
                 <Route path="*" element={<NotFound />} />
               </Routes>

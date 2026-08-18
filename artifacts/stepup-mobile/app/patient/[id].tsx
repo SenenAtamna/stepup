@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, Child, Session, YearlyGoal } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,7 +23,10 @@ export default function PatientDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState<'sessions' | 'goals'>('sessions');
 
-  const { user } = useAuth();
+  const { user, subscriptionCheck } = useAuth();
+  // FAIL CLOSED (defense in depth): this screen and its queries require a
+  // positively verified entitlement.
+  const entitled = subscriptionCheck === 'allowed';
 
   const { data: child, isLoading: loadingChild } = useQuery({
     queryKey: ['child', id, user?.id],
@@ -38,7 +41,7 @@ export default function PatientDetailScreen() {
       if (error) throw error;
       return data as Child;
     },
-    enabled: !!id && !!user,
+    enabled: !!id && !!user && entitled,
   });
 
   const { data: sessions = [], isLoading: loadingSessions } = useQuery({
@@ -54,7 +57,7 @@ export default function PatientDetailScreen() {
       if (error) throw error;
       return (data ?? []) as Session[];
     },
-    enabled: !!id && !!user,
+    enabled: !!id && !!user && entitled,
   });
 
   const { data: goals = [], isLoading: loadingGoals } = useQuery({
@@ -70,10 +73,24 @@ export default function PatientDetailScreen() {
       if (error) throw error;
       return (data ?? []) as YearlyGoal[];
     },
-    enabled: !!id && !!user,
+    enabled: !!id && !!user && entitled,
   });
 
   const s = makeStyles(colors, insets);
+
+  // FAIL CLOSED: while entitlement is pending, show only a spinner; if it is
+  // blocked or unverified, leave immediately.
+  if (subscriptionCheck === 'pending') {
+    return (
+      <View style={[s.container, s.centered]}>
+        <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+  if (!entitled) {
+    return <Redirect href="/subscription-inactive" />;
+  }
+
   const loading = loadingChild;
   const initials = child?.name?.split(' ').map((n) => n[0]).join('').slice(0, 2) ?? '?';
 

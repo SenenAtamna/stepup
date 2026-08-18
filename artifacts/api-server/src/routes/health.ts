@@ -40,9 +40,9 @@ router.get("/healthz/db", async (_req, res) => {
       signal: AbortSignal.timeout(5000), // 5 s timeout
     });
 
-    if (response.ok || response.status === 400) {
-      // 400 means PostgREST is up but the bare root isn't a valid query —
-      // that's fine, the DB is reachable.
+    if (response.ok || response.status === 400 || response.status === 401) {
+      // 400/401 mean PostgREST is up but the bare root isn't a valid/authorized
+      // query — that's fine, the DB is reachable.
       return res.json({ status: "ok" });
     }
 

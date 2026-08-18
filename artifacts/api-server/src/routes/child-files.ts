@@ -6,6 +6,7 @@
 // URL itself. This route verifies the caller can see the file through the
 // RLS-scoped child_files row, then signs the URL with the storage-only
 // service client (same privileged-island pattern as the IEP docx route).
+import { checkSubscriptionAccess } from "../lib/subscription";
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { signChildDocumentUrl } from "./smart-content/iep-docx";
@@ -36,6 +37,13 @@ router.post("/child-file-url", async (req, res) => {
     } = await supabaseClient.auth.getUser();
     if (!user) {
       return res.status(401).json({ error: "User not found" });
+    }
+
+    // Blocked subscriptions cannot access stored documents (fails CLOSED on
+    // unverifiable entitlement).
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) {
+      return res.status(subCheck.status).json(subCheck.payload);
     }
 
     const fileId = String(req.body?.fileId || "").trim();

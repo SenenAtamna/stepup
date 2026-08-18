@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import React from 'react';
+import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+
+/**
+ * Route-level regression test: a signed-in session whose profile lookup
+ * fails, is missing, or is blocked must NOT be able to render /dashboard
+ * content via direct navigation — the global SubscriptionGate withholds it.
+ */
+
+// Mutable per-test result of the profiles query.
+let profileResult: { data: any; error: any } = { data: null, error: null };
+
+vi.mock('@/lib/supabase', () => {
+  // user_metadata.is_admin is CLIENT-EDITABLE and must never grant access.
+  const session = { user: { id: 'user-1', user_metadata: { is_admin: true } } };
+  return {
+    supabase: {
+      auth: {
+        getSession: async () => ({ data: { session } }),
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+        signOut: async () => ({}),
+      },
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => profileResult,
+          }),
+        }),
+      }),
+    },
+  };
+});
+
+vi.mock('@/hooks/use-therapist', () => ({
+  // Profile-backed admin flag is FALSE — only profiles.is_admin may exempt.
+  useTherapist: () => ({ therapist: { isAdmin: false }, loading: false }),
+}));
+
+import { AuthProvider } from '@/components/AuthProvider';
+import SubscriptionGate from '@/components/SubscriptionGate';
+import { AdminRouteGuard } from '@/components/AdminRouteGuard';
+
+function renderDashboard() {
+  return render(
+    <AuthProvider>
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <Routes>
+          <Route
+            path="/dashboard"
+            element={
+              <SubscriptionGate>
+                <div>PROTECTED_DASHBOARD_CONTENT</div>
+              </SubscriptionGate>
+            }
+          />
+          <Route path="/auth" element={<div>AUTH_PAGE</div>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
+  );
+}
+
+beforeEach(() => cleanup());
+
+describe('SubscriptionGate route-level fail-closed behavior', () => {
+  it('withholds /dashboard when the profile lookup fails (unverified)', async () => {
+    profileResult = { data: null, error: { message: 'network error' } };
+    renderDashboard();
+    await waitFor(() =>
+      expect(screen.getByText('לא ניתן לאמת את החשבון')).toBeTruthy(),
+    );
+    expect(screen.queryByText('PROTECTED_DASHBOARD_CONTENT')).toBeNull();
+  });
+
+  it('withholds /dashboard when the profile row is missing (unverified)', async () => {
+    profileResult = { data: null, error: null };
+    renderDashboard();
+    await waitFor(() =>
+      expect(screen.getByText('לא ניתן לאמת את החשבון')).toBeTruthy(),
+    );
+    expect(screen.queryByText('PROTECTED_DASHBOARD_CONTENT')).toBeNull();
+  });
+
+  it('shows the inactive screen for an expired user instead of the dashboard', async () => {
+    profileResult = { data: { subscription_status: 'expired', payment_exempt: false, is_admin: false }, error: null };
+    renderDashboard();
+    await waitFor(() => expect(screen.getByText('המנוי אינו פעיל')).toBeTruthy());
+    expect(screen.queryByText('PROTECTED_DASHBOARD_CONTENT')).toBeNull();
+  });
+
+  it('expired user with client-set user_metadata.is_admin still cannot render protected or admin content', async () => {
+    profileResult = { data: { subscription_status: 'expired', payment_exempt: false, is_admin: false }, error: null };
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/admin']}>
+          <Routes>
+            <Route
+              path="/admin"
+              element={
+                <SubscriptionGate>
+                  <AdminRouteGuard>
+                    <div>ADMIN_CONTENT</div>
+                  </AdminRouteGuard>
+                </SubscriptionGate>
+              }
+            />
+            <Route path="/dashboard" element={<div>DASHBOARD_PAGE</div>} />
+            <Route path="/auth" element={<div>AUTH_PAGE</div>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByText('המנוי אינו פעיל')).toBeTruthy());
+    expect(screen.queryByText('ADMIN_CONTENT')).toBeNull();
+  });
+
+  it('renders the dashboard for a verified active user', async () => {
+    profileResult = { data: { subscription_status: 'active', payment_exempt: false, is_admin: false }, error: null };
+    renderDashboard();
+    await waitFor(() =>
+      expect(screen.getByText('PROTECTED_DASHBOARD_CONTENT')).toBeTruthy(),
+    );
+  });
+});

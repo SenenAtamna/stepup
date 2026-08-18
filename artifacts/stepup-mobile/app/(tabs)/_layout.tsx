@@ -1,6 +1,7 @@
 import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
-import { Tabs } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
+import { useAuth } from "@/contexts/AuthContext";
 import { Icon, Label, NativeTabs } from "expo-router/unstable-native-tabs";
 import { SymbolView } from "expo-symbols";
 import { Feather, Ionicons } from "@expo/vector-icons";
@@ -122,6 +123,15 @@ function ClassicTabLayout() {
 }
 
 export default function TabLayout() {
+  // FAIL CLOSED: tabs render only for a positively verified entitlement
+  // (blocked AND unverified users are redirected, even via deep links).
+  const { subscriptionCheck } = useAuth();
+  if (subscriptionCheck === 'pending') {
+    return null;
+  }
+  if (subscriptionCheck !== 'allowed') {
+    return <Redirect href="/subscription-inactive" />;
+  }
   if (isLiquidGlassAvailable()) {
     return <NativeTabLayout />;
   }

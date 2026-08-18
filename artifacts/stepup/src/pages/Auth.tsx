@@ -12,6 +12,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 import { invokeApi } from '@/lib/apiClient';
 import { isConnectionError, DB_WAKING_UP_MSG } from '@/utils/db-error';
+import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -90,25 +91,53 @@ const Auth = () => {
     return `${window.location.origin}/auth`;
   };
 
-  const checkAdminAndRedirect = async (user: any) => {
+  const checkAdminAndRedirect = async (user: any, options?: { welcome?: boolean }) => {
     try {
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("is_admin, full_name, subscription_status")
+        .select("is_admin, full_name, subscription_status, payment_exempt")
         .eq("id", user.id)
         .maybeSingle();
+      if (profileError) throw profileError;
+      // FAIL CLOSED: a missing profile row means the entitlement cannot be
+      // verified — do not admit the user to the dashboard.
+      if (!profile) {
+        console.error("[Auth] No profile row for user — denying (fail closed)");
+        await supabase.auth.signOut();
+        showError("לא ניתן לאמת את סטטוס החשבון. אנא פנה למנהל המערכת.");
+        setIsLoading(false);
+        return;
+      }
 
-      const isAdminFromMeta = user.user_metadata?.is_admin === true;
-      const isAdmin = profile?.is_admin === true || isAdminFromMeta;
+      // Authorization derives ONLY from the server-controlled profiles.is_admin
+      // (user_metadata is client-editable and must never grant exemptions).
+      const isAdmin = profile?.is_admin === true;
 
+      if (!isAdmin && profile && isSubscriptionBlocked(profile.subscription_status, profile.payment_exempt)) {
+        await supabase.auth.signOut();
+        showError(SUBSCRIPTION_INACTIVE_MESSAGE);
+        setIsLoading(false);
+        return;
+      }
+
+      if (options?.welcome) {
+        showSuccess("ברוך הבא!");
+      }
       if (isAdmin) {
         navigate('/admin', { replace: true });
       } else {
         navigate('/dashboard', { replace: true });
       }
     } catch (e) {
-      console.error("[Auth] Admin check error:", e);
-      navigate('/dashboard', { replace: true });
+      // FAIL CLOSED: if the subscription/profile check cannot be completed we
+      // do NOT let the user through to the dashboard — they stay on /auth.
+      console.error("[Auth] Profile/subscription check error:", e);
+      showError(
+        isConnectionError(e)
+          ? DB_WAKING_UP_MSG
+          : "לא ניתן לאמת את סטטוס החשבון כרגע. אנא נסה שוב.",
+      );
+      setIsLoading(false);
     }
   };
 
@@ -160,11 +189,11 @@ const Auth = () => {
         return;
       }
 
-      showSuccess("ברוך הבא!");
       const user = signInData?.user;
       if (user) {
-        await checkAdminAndRedirect(user);
+        await checkAdminAndRedirect(user, { welcome: true });
       } else {
+        showSuccess("ברוך הבא!");
         navigate('/dashboard', { replace: true });
       }
     } catch (err: any) {

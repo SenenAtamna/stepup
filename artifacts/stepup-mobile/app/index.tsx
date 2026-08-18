@@ -4,10 +4,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 
 export default function Index() {
-  const { session, loading } = useAuth();
+  const { session, loading, subscriptionCheck } = useAuth();
   const colors = useColors();
 
-  if (loading) {
+  if (loading || (session && subscriptionCheck === 'pending')) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
         <ActivityIndicator color={colors.primary} size="large" />
@@ -16,6 +16,10 @@ export default function Index() {
   }
 
   if (session) {
+    // FAIL CLOSED: only a positively verified entitlement enters the app.
+    if (subscriptionCheck !== 'allowed') {
+      return <Redirect href="/subscription-inactive" />;
+    }
     return <Redirect href="/(tabs)" />;
   }
 

@@ -1,0 +1,316 @@
+/**
+ * Admin-only subscription management.
+ *
+ * POST /api/admin/update-subscription
+ *   Updates a therapist's subscription_status in profiles AND syncs the
+ *   Supabase Auth ban flag so that ALL Supabase direct-access is blocked for
+ *   expired/cancelled users — not just API routes.
+ *
+ *   When a user's status is set to 'expired' or 'cancelled' their auth user
+ *   record is banned via `auth.admin.updateUserById({ ban_duration })`.
+ *   Supabase rejects every PostgREST / Storage / Auth API call from a banned
+ *   user, even if their JWT has not yet expired. Admins and payment_exempt
+ *   users are never banned.
+ *
+ * POST /api/admin/sync-blocked-users
+ *   One-shot endpoint: syncs the ban flag for every therapist whose current
+ *   profile status is expired/cancelled (catches users that were blocked before
+ *   this feature was deployed). Safe to call multiple times.
+ */
+import { Router, type IRouter } from "express";
+import { createClient } from "@supabase/supabase-js";
+import { isSubscriptionBlocked } from "../lib/subscription";
+import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+
+const router: IRouter = Router();
+
+// ── Ban duration (effectively permanent; far future so it survives token TTL) ──
+// Supabase supports "Xh", "Xm" etc. Using a very large window makes it durable
+// across re-logins. "none" removes the ban.
+const BAN_DURATION_BLOCKED = "876000h"; // 100 years
+const BAN_DURATION_CLEAR = "none";
+
+function makeAdminClient() {
+  const url = process.env.VITE_SUPABASE_URL ?? "";
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (!url || !key) throw new Error("missing supabase env");
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+function makeCallerClient(authHeader: string) {
+  const url = process.env.VITE_SUPABASE_URL ?? "";
+  const anon = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+  return createClient(url, anon, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+/**
+ * Returns true when profile fields indicate the user should be auth-banned.
+ * Mirrors isSubscriptionBlocked but also considers payment_exempt/is_admin.
+ */
+function shouldBan(profile: {
+  subscription_status?: string | null;
+  payment_exempt?: boolean | null;
+  is_admin?: boolean | null;
+}) {
+  return isSubscriptionBlocked(profile);
+}
+
+/**
+ * Apply or remove the Supabase Auth ban for a single user.
+ */
+async function syncAuthBan(
+  adminClient: ReturnType<typeof makeAdminClient>,
+  userId: string,
+  banIt: boolean,
+): Promise<void> {
+  const { error } = await adminClient.auth.admin.updateUserById(userId, {
+    ban_duration: banIt ? BAN_DURATION_BLOCKED : BAN_DURATION_CLEAR,
+  });
+  if (error) {
+    console.error(`[admin-subscription] syncAuthBan(${userId}, ${banIt}) failed:`, error.message);
+    throw error;
+  }
+}
+
+// ── POST /api/admin/update-subscription ──────────────────────────────────────
+router.post("/admin/update-subscription", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const adminClient = makeAdminClient();
+    const callerClient = makeCallerClient(authHeader);
+
+    // Identify caller
+    const { data: { user: caller } } = await callerClient.auth.getUser();
+    if (!caller) return res.status(401).json({ error: "Invalid session" });
+
+    // Verify caller is a DB-backed admin (not user_metadata)
+    const { data: callerProfile } = await adminClient
+      .from("profiles")
+      .select("is_admin")
+      .eq("id", caller.id)
+      .maybeSingle();
+    if (!callerProfile?.is_admin) {
+      return res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
+    }
+
+    const { user_id, subscription_status, subscription_expires_at, payment_exempt,
+            payment_exempt_reason, payment_exempt_until, is_admin: targetIsAdmin,
+            old_status } = req.body || {};
+
+    if (!user_id || typeof user_id !== "string") {
+      return res.status(400).json({ error: "user_id required" });
+    }
+    const ALLOWED_STATUSES = ["active", "trial", "expired", "cancelled"];
+    if (!ALLOWED_STATUSES.includes(subscription_status)) {
+      return res.status(400).json({ error: "Invalid subscription_status" });
+    }
+
+    // Fetch target profile to check exemptions (and keep old values for rollback)
+    const { data: targetProfile, error: profileFetchError } = await adminClient
+      .from("profiles")
+      .select(
+        "id, is_admin, payment_exempt, subscription_status, subscription_expires_at, payment_exempt_reason, payment_exempt_until",
+      )
+      .eq("id", user_id)
+      .maybeSingle();
+
+    if (profileFetchError || !targetProfile) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    // Compute effective ban state using the NEW values
+    const effectiveProfile = {
+      subscription_status,
+      payment_exempt: payment_exempt ?? targetProfile.payment_exempt,
+      is_admin: targetIsAdmin ?? targetProfile.is_admin,
+    };
+    const ban = shouldBan(effectiveProfile);
+    const syncBan = user_id !== caller.id; // never ban the calling admin
+
+    // ── Ordered, compensating profile+ban transition ─────────────────────────
+    // Supabase has no cross-service transaction (profiles table + Auth admin),
+    // so we order operations to always FAIL CLOSED and compensate on partial
+    // failure:
+    //   • Blocking (ban): apply the auth ban FIRST. If the profile update then
+    //     fails, roll the ban back (best effort) and report the error — the
+    //     user is never left "active in profile but banned" silently, and
+    //     never "expired in profile but unbanned".
+    //   • Unblocking (unban): update the profile FIRST, then remove the ban.
+    //     If the unban fails, roll the profile back to its old values (best
+    //     effort) — the user stays consistently blocked rather than being
+    //     marked active while still banned.
+    const newProfileValues = {
+      subscription_status,
+      subscription_expires_at: subscription_expires_at || null,
+      payment_exempt: payment_exempt ?? false,
+      payment_exempt_reason: payment_exempt_reason || null,
+      payment_exempt_until: payment_exempt_until || null,
+      is_admin: targetIsAdmin ?? false,
+    };
+    const oldProfileValues = {
+      subscription_status: targetProfile.subscription_status,
+      subscription_expires_at: targetProfile.subscription_expires_at,
+      payment_exempt: targetProfile.payment_exempt,
+      payment_exempt_reason: targetProfile.payment_exempt_reason,
+      payment_exempt_until: targetProfile.payment_exempt_until,
+      is_admin: targetProfile.is_admin,
+    };
+
+    if (ban && syncBan) {
+      // Ban first — fail before touching the profile if the ban cannot be applied.
+      try {
+        await syncAuthBan(adminClient, user_id, true);
+      } catch (banErr: any) {
+        return res.status(502).json({
+          error: `חסימת המשתמש נכשלה — הסטטוס לא עודכן (${banErr?.message ?? "auth ban failed"})`,
+          code: "auth_ban_failed",
+        });
+      }
+    }
+
+    // Update profile
+    const { error: updateError } = await adminClient
+      .from("profiles")
+      .update(newProfileValues)
+      .eq("id", user_id);
+
+    if (updateError) {
+      // Compensate: if we just banned the user, remove the ban so state stays
+      // consistent with the (unchanged) profile.
+      if (ban && syncBan) {
+        try {
+          await syncAuthBan(adminClient, user_id, false);
+        } catch (rollbackErr: any) {
+          console.error(
+            `[admin-subscription] ban rollback failed for ${user_id}:`,
+            rollbackErr?.message,
+          );
+        }
+      }
+      if (isDbConnectionError(updateError)) {
+        return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      }
+      return res.status(500).json({ error: updateError.message });
+    }
+
+    if (!ban && syncBan) {
+      // Unban after the profile update. On failure, roll the profile back so
+      // the user is not marked active while still auth-banned.
+      try {
+        await syncAuthBan(adminClient, user_id, false);
+      } catch (unbanErr: any) {
+        const { error: rollbackError } = await adminClient
+          .from("profiles")
+          .update(oldProfileValues)
+          .eq("id", user_id);
+        if (rollbackError) {
+          console.error(
+            `[admin-subscription] profile rollback failed for ${user_id}:`,
+            rollbackError.message,
+          );
+        }
+        return res.status(502).json({
+          error: `שחרור החסימה נכשל — הסטטוס לא עודכן (${unbanErr?.message ?? "auth unban failed"})`,
+          code: "auth_unban_failed",
+        });
+      }
+    }
+
+    // Insert billing history (non-fatal if it fails)
+    try {
+      await adminClient.from("billing_history").insert({
+        therapist_id: user_id,
+        action_type: "subscription_change",
+        old_value: old_status ?? null,
+        new_value: subscription_status,
+        notes: payment_exempt ? `פטור: ${payment_exempt_reason ?? ""}` : undefined,
+      });
+    } catch (billingErr) {
+      console.warn("[admin-subscription] billing_history insert failed (non-fatal):", billingErr);
+    }
+
+    return res.status(200).json({
+      success: true,
+      user_id,
+      subscription_status,
+      auth_banned: ban,
+    });
+  } catch (err: any) {
+    console.error("[admin-subscription] update-subscription error:", err);
+    if (isDbConnectionError(err)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(500).json({ error: err.message ?? "שגיאה בלתי צפויה" });
+  }
+});
+
+// ── POST /api/admin/sync-blocked-users ───────────────────────────────────────
+// Syncs auth ban flags for ALL therapists to match their current profile status.
+// Idempotent; safe to call multiple times. Called once on startup by index.ts
+// and also available as an admin-triggered REST endpoint.
+router.post("/admin/sync-blocked-users", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const adminClient = makeAdminClient();
+    const callerClient = makeCallerClient(authHeader);
+
+    const { data: { user: caller } } = await callerClient.auth.getUser();
+    if (!caller) return res.status(401).json({ error: "Invalid session" });
+
+    const { data: callerProfile } = await adminClient
+      .from("profiles")
+      .select("is_admin")
+      .eq("id", caller.id)
+      .maybeSingle();
+    if (!callerProfile?.is_admin) {
+      return res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
+    }
+
+    await runSyncAllProfiles(adminClient);
+    return res.status(200).json({ success: true });
+  } catch (err: any) {
+    console.error("[admin-subscription] sync-blocked-users error:", err);
+    return res.status(500).json({ error: err.message ?? "שגיאה בסנכרון" });
+  }
+});
+
+/**
+ * Exported so server startup can call it without HTTP round-trip.
+ * Reads all profiles and syncs auth ban flag for each.
+ */
+export async function runSyncAllProfiles(
+  adminClient?: ReturnType<typeof makeAdminClient>,
+): Promise<void> {
+  const client = adminClient ?? makeAdminClient();
+  const { data: profiles, error } = await client
+    .from("profiles")
+    .select("id, subscription_status, payment_exempt, is_admin");
+
+  if (error || !profiles) {
+    console.error("[admin-subscription] runSyncAllProfiles: failed to fetch profiles:", error);
+    return;
+  }
+
+  const ops = profiles.map(async (p) => {
+    const ban = shouldBan(p);
+    try {
+      await syncAuthBan(client, p.id, ban);
+    } catch {
+      // non-fatal; log already emitted inside syncAuthBan
+    }
+  });
+
+  await Promise.allSettled(ops);
+  console.log(`[admin-subscription] synced auth ban for ${profiles.length} users`);
+}
+
+export default router;

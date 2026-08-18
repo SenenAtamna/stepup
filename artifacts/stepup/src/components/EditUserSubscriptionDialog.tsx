@@ -17,10 +17,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Pencil, Loader2 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { TherapistRow } from "@/hooks/use-all-therapists";
-import { logAuditAction } from "@/lib/audit";
+import { invokeApi } from "@/lib/apiClient";
 
 interface EditUserSubscriptionDialogProps {
   therapist: TherapistRow;
@@ -44,35 +43,23 @@ export const EditUserSubscriptionDialog = ({
     e.preventDefault();
     setLoading(true);
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          subscription_status: status,
-          subscription_expires_at: expiresAt || null,
-          payment_exempt: exempt,
-          payment_exempt_reason: exemptReason || null,
-          payment_exempt_until: exemptUntil || null,
-          is_admin: isAdmin,
-        })
-        .eq("id", therapist.id);
+      // Route through the API server so it can atomically update the profile
+      // AND sync the Supabase Auth ban flag — blocking ALL direct Supabase
+      // access for expired/cancelled users, not just the app UI.
+      const { error } = await invokeApi("admin/update-subscription", {
+        user_id: therapist.id,
+        subscription_status: status,
+        subscription_expires_at: expiresAt || null,
+        payment_exempt: exempt,
+        payment_exempt_reason: exemptReason || null,
+        payment_exempt_until: exemptUntil || null,
+        is_admin: isAdmin,
+        old_status: therapist.subscription_status,
+      });
 
       if (error) {
         showError(error.message);
       } else {
-        await supabase.from("billing_history").insert({
-          therapist_id: therapist.id,
-          action_type: "subscription_change",
-          old_value: therapist.subscription_status,
-          new_value: status,
-          notes: exempt ? `פטור: ${exemptReason}` : undefined,
-        });
-        await logAuditAction("update_subscription", "profile", therapist.id, {
-          name: therapist.full_name,
-          old_tier: therapist.subscription_status,
-          new_tier: status,
-          exempt,
-          is_admin: isAdmin,
-        });
         showSuccess("המנוי עודכן בהצלחה!");
         setOpen(false);
         onSuccess();

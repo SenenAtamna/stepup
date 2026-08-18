@@ -16,6 +16,7 @@ import {
   restorePatientName,
   collectKnownIdentifiers,
 } from "./redaction";
+import { checkSubscriptionAccess } from "../../lib/subscription";
 import {
   createJob,
   findActiveJob,
@@ -948,6 +949,18 @@ router.post("/generate-smart-content", async (req, res) => {
       return res.status(401).json({ error: "User not found" });
     }
 
+    // Blocked subscriptions (expired/cancelled; admins and payment-exempt
+    // users are never blocked) cannot use AI generation. Checked per-request
+    // so an admin status change takes effect immediately, and fails CLOSED
+    // (503) when the entitlement cannot be verified.
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) {
+      console.log(
+        `[generate-smart-content] Denied user=${user.id} (${subCheck.payload.error}, ${subCheck.status})`,
+      );
+      return res.status(subCheck.status).json(subCheck.payload);
+    }
+
     const body = req.body || {};
 
     // ── ASYNC JOB PATH ──────────────────────────────────────────────────────
@@ -1017,12 +1030,24 @@ router.get("/smart-content-jobs/:jobId", async (req, res) => {
     if (!authHeader) {
       return res.status(401).json({ error: "Unauthorized" });
     }
+
     const supabaseClient = makeSupabaseClient(authHeader);
     const {
       data: { user },
     } = await supabaseClient.auth.getUser();
     if (!user) {
       return res.status(401).json({ error: "User not found" });
+    }
+
+    // Entitlement re-check on every poll: a user whose subscription is
+    // revoked AFTER starting an async job must not receive the paid AI
+    // result. Fails CLOSED (503) when the entitlement cannot be verified.
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) {
+      console.log(
+        `[smart-content-jobs] Denied user=${user.id} (${subCheck.payload.error}, ${subCheck.status})`,
+      );
+      return res.status(subCheck.status).json(subCheck.payload);
     }
 
     const job = getJob(req.params.jobId);
@@ -1072,6 +1097,15 @@ router.post("/iep-docx", async (req, res) => {
     } = await supabaseClient.auth.getUser();
     if (!user) {
       return res.status(401).json({ error: "User not found" });
+    }
+
+    // IEP docx export is a paid feature — same fail-closed subscription gate.
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) {
+      console.log(
+        `[iep-docx] Denied user=${user.id} (${subCheck.payload.error}, ${subCheck.status})`,
+      );
+      return res.status(subCheck.status).json(subCheck.payload);
     }
 
     const reportId = String(req.body?.reportId || "").trim();

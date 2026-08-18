@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
+import { checkSubscriptionAccess } from "../lib/subscription";
 
 const router: IRouter = Router();
 
@@ -206,6 +207,13 @@ router.post("/generate-pdf", async (req, res) => {
     } = await supabaseClient.auth.getUser();
     if (!user) {
       return res.status(401).json({ error: "Invalid session" });
+    }
+
+    // Blocked subscriptions cannot export PDFs. Fails CLOSED (503) when the
+    // entitlement cannot be verified.
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) {
+      return res.status(subCheck.status).json(subCheck.payload);
     }
 
     const { type, data, filename } = req.body || {};

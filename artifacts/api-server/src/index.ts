@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { runSyncAllProfiles } from "./routes/admin-subscription";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +23,12 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  // On startup, sync auth-ban flags for all profiles so existing blocked
+  // users (expired/cancelled) lose Supabase direct access even if they were
+  // set before this feature was deployed. Runs asynchronously; does not block
+  // request handling.
+  runSyncAllProfiles().catch((err) => {
+    logger.warn({ err }, "startup sync-blocked-users failed (non-fatal)");
+  });
 });

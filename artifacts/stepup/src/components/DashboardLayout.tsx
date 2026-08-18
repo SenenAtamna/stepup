@@ -34,6 +34,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
 import TherapistDefaultTemplates from './TherapistDefaultTemplates';
 import { Therapist } from '@/lib/models';
+import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -169,6 +170,29 @@ const DashboardLayout = ({
 
   const limit = therapist?.getLimit() || 1;
   const isLimitReached = childCount >= limit;
+
+  // Blocked subscription (פג תוקף / מבוטל, and not payment-exempt): show a
+  // full-screen "subscription inactive" screen instead of the app.
+  if (
+    therapist &&
+    !therapist.isAdmin &&
+    isSubscriptionBlocked(therapist.subscriptionStatus, therapist.paymentExempt)
+  ) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center space-y-4">
+          <div className="mx-auto w-14 h-14 rounded-full bg-red-50 flex items-center justify-center">
+            <Lock className="w-7 h-7 text-red-500" />
+          </div>
+          <h2 className="text-2xl font-bold text-slate-800">המנוי אינו פעיל</h2>
+          <p className="text-slate-600">{SUBSCRIPTION_INACTIVE_MESSAGE}</p>
+          <Button onClick={handleLogout} variant="outline" className="w-full">
+            התנתקות
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   const navItems = [
     { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard' },

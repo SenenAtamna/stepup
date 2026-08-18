@@ -22,13 +22,11 @@ export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => 
         return;
       }
 
-      // Primary check: profile from useTherapist
-      // Fallback check: user_metadata from auth signup
-      const isAdminFromProfile = therapist?.isAdmin === true;
-      const isAdminFromMeta = user.user_metadata?.is_admin === true;
-      const isAdmin = isAdminFromProfile || isAdminFromMeta;
+      // Authorization derives ONLY from the server-controlled profile row
+      // (user_metadata is client-editable and must never grant admin access).
+      const isAdmin = therapist?.isAdmin === true;
 
-      console.log("[AdminRouteGuard] isAdmin from profile:", isAdminFromProfile, "from metadata:", isAdminFromMeta, "final:", isAdmin);
+      console.log("[AdminRouteGuard] isAdmin from profile:", isAdmin);
 
       if (!isAdmin) {
         console.log("[AdminRouteGuard] Not admin, redirecting to /dashboard");
@@ -47,8 +45,8 @@ export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => 
     );
   }
 
-  // Double-check admin status before rendering
-  const isAdmin = therapist?.isAdmin === true || user?.user_metadata?.is_admin === true;
+  // Double-check admin status before rendering (profile-backed only).
+  const isAdmin = therapist?.isAdmin === true;
   if (!user || !isAdmin) {
     return null;
   }
