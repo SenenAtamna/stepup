@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Pencil, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock, Tag, Save, Loader2 } from 'lucide-react';
+import { Plus, Pencil, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock, Tag, Save, Loader2, Sparkles, Undo2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
@@ -56,8 +56,17 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
   const [childGoals, setChildGoals] = useState<any[]>([]);
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
 
+  // AI note polishing: keep the therapist's original wording so they can revert.
+  const [aiLoading, setAiLoading] = useState(false);
+  const [originalNotes, setOriginalNotes] = useState<string | null>(null);
+
   useEffect(() => {
     if (open) {
+      // Reset AI-polishing state on every (re)open — otherwise a retained
+      // originalNotes from a previous child/session could be regenerated and
+      // saved into the wrong record.
+      setOriginalNotes(null);
+      setAiLoading(false);
       const dateObj = session ? new Date(session.date) : new Date();
       setSessionDate(dateObj.toISOString().split('T')[0]);
       setSessionTime(dateObj.toTimeString().slice(0, 5));
@@ -129,6 +138,64 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
     setNotes(prev => prev ? `${prev}, ${tag}` : tag);
   };
 
+  const hasAnyInput =
+    notes.trim().length > 0 ||
+    Object.values(selections).some(Boolean) ||
+    selectedGoals.length > 0;
+
+  const handleComposeReport = async () => {
+    if (!hasAnyInput) {
+      showError("מלא לפחות שדה אחד לפני ניסוח הדיווח");
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const metricValues: Record<string, string> = {};
+      metrics.forEach(m => {
+        if (selections[m.id]) metricValues[m.label] = selections[m.id];
+      });
+      const goalDescriptions = childGoals
+        .filter(g => selectedGoals.includes(g.id))
+        .map(g => g.description)
+        .filter(Boolean);
+
+      // Regenerate always works from the therapist's ORIGINAL note, not from
+      // a previous AI output — otherwise each round drifts further.
+      const sourceNotes = originalNotes !== null ? originalNotes : notes;
+
+      const { data, error } = await invokeSmartContent({
+        type: "session_note_improvement",
+        childId,
+        sessionDraft: {
+          metrics: metricValues,
+          engagement,
+          goals: goalDescriptions,
+          worksheet: worksheet || undefined,
+          notes: sourceNotes,
+        },
+      });
+
+      if (error || !data?.data?.note) {
+        showError(error?.message || "ניסוח הדיווח נכשל, אנא נסה שוב");
+      } else {
+        if (originalNotes === null) setOriginalNotes(notes);
+        setNotes(data.data.note);
+        showSuccess("הדיווח נוסח מחדש — ניתן לערוך אותו לפני השמירה");
+      }
+    } catch (e: any) {
+      showError(e?.message || "ניסוח הדיווח נכשל");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleRevertNotes = () => {
+    if (originalNotes !== null) {
+      setNotes(originalNotes);
+      setOriginalNotes(null);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -191,6 +258,7 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         setSelections({});
         setWorksheet('');
         setNotes('');
+        setOriginalNotes(null);
         onSuccess();
 
         // Background progress check trigger (only if ≥3 sessions — enough data for analysis)
@@ -331,6 +399,36 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
                 ))}
               </div>
               <Textarea id="notes" placeholder="תאר בקצרה מה היה במפגש..." value={notes} onChange={(e) => setNotes(e.target.value)} className="min-h-[100px] md:min-h-[120px] text-right bg-slate-50 border-slate-200 rounded-2xl text-sm" />
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleComposeReport}
+                  disabled={aiLoading || loading || !hasAnyInput}
+                  className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5"
+                >
+                  {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                </Button>
+                {originalNotes !== null && !aiLoading && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleRevertNotes}
+                      className="gap-1.5 rounded-xl text-xs text-slate-500"
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                      שחזר נוסח מקורי
+                    </Button>
+                    <span className="text-[10px] text-primary/70 bg-primary/5 border border-primary/10 rounded-full px-2 py-0.5">
+                      נוסח על ידי AI — מומלץ לעבור ולערוך לפני שמירה
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className="flex gap-3 pt-4 sticky bottom-0 bg-white pb-2">

@@ -8,6 +8,7 @@ import {
   buildIEPPrompt,
   buildProgressPrompt,
   buildInterventionPrompt,
+  buildSessionNotePrompt,
   buildFallbackResponse,
   callOpenAIWithRetry,
 } from "./engine";
@@ -675,6 +676,67 @@ async function executeSmartContent(
             },
           ];
         }
+      } else if (normalizedType === "session_note_improvement") {
+        // Polish a therapist's session note (דיווח מפגש) into professional
+        // prose. Ephemeral: returns the text only, saves nothing — the
+        // therapist reviews/edits it in the session dialog before saving.
+        if (!childProfile) {
+          return { status: 400, payload: { error: "childId required for session_note_improvement" } };
+        }
+
+        // Server-side subscription gate: blocked users may not consume AI.
+        const { data: callerProfile } = await supabaseClient
+          .from("profiles")
+          .select("subscription_status, payment_exempt")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (
+          !callerProfile?.payment_exempt &&
+          ["expired", "cancelled"].includes(callerProfile?.subscription_status)
+        ) {
+          return { status: 403, payload: {
+            error: "המנוי אינו פעיל. לחידוש הגישה יש לפנות למנהל המערכת.",
+            code: "subscription_blocked",
+          } };
+        }
+
+        const draft = body.sessionDraft || {};
+        const hasInput =
+          (typeof draft.notes === "string" && draft.notes.trim()) ||
+          (draft.metrics && Object.values(draft.metrics).some((v: any) => typeof v === "string" && v.trim())) ||
+          (Array.isArray(draft.goals) && draft.goals.length > 0);
+        if (!hasInput) {
+          return { status: 400, payload: {
+            error: "יש למלא לפחות שדה אחד במפגש לפני ניסוח הדיווח",
+          } };
+        }
+
+        const userPrompt = buildSessionNotePrompt(
+          childProfile,
+          therapistProfession,
+          {
+            metrics: draft.metrics || {},
+            engagement: typeof draft.engagement === "number" ? draft.engagement : undefined,
+            goals: Array.isArray(draft.goals) ? draft.goals : [],
+            worksheet: typeof draft.worksheet === "string" ? draft.worksheet : undefined,
+            notes: typeof draft.notes === "string" ? draft.notes : undefined,
+          },
+        );
+        let noteResult = await callOpenAIWithRetry(
+          systemPrompt,
+          userPrompt,
+          config,
+          "session_note_improvement",
+          {
+            patientName: childData?.name,
+            extraValues: collectKnownIdentifiers(childData),
+          },
+        );
+        noteResult = restorePatientName(noteResult, childData?.name);
+        if (!noteResult?.note || typeof noteResult.note !== "string") {
+          return { status: 500, payload: { error: "ניסוח הדיווח נכשל, אנא נסה שוב" } };
+        }
+        return { status: 200, payload: { success: true, data: { note: noteResult.note } } };
       } else if (normalizedType === "briefing") {
         const hour = new Date().getHours();
         let greeting = "בוקר טוב";
