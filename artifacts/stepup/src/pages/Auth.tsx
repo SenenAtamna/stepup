@@ -7,26 +7,19 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
-import { HeartPulse, Lock, CreditCard, Sparkles, Loader2, User, KeyRound, Mail, WifiOff } from 'lucide-react';
+import { HeartPulse, Lock, CreditCard, WifiOff } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
-import { invokeApi } from '@/lib/apiClient';
 import { isConnectionError, DB_WAKING_UP_MSG } from '@/utils/db-error';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [serviceDown, setServiceDown] = useState(false);
   
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
-
-  const [fullName, setFullName] = useState("");
-  const [signupPassword, setSignupPassword] = useState("");
-  const [signupEmail, setSignupEmail] = useState("");
 
   const navigate = useNavigate();
 
@@ -71,25 +64,6 @@ const Auth = () => {
     // the DB is paused before the user even attempts to log in.
     checkServiceHealth();
   }, []);
-
-  const getGoogleRedirectUrl = async () => {
-    try {
-      const { data } = await supabase
-        .from("system_settings")
-        .select("value")
-        .eq("key", "google_auth_redirect_url")
-        .maybeSingle();
-
-      const configuredUrl = data?.value?.trim();
-      if (configuredUrl) {
-        return configuredUrl;
-      }
-    } catch (e) {
-      console.error("[Auth] Could not load google redirect url from settings:", e);
-    }
-
-    return `${window.location.origin}/auth`;
-  };
 
   const checkAdminAndRedirect = async (user: any, options?: { welcome?: boolean }) => {
     try {
@@ -141,28 +115,6 @@ const Auth = () => {
     }
   };
 
-  const handleGoogleAuth = async () => {
-    setGoogleLoading(true);
-    try {
-      const redirectTo = await getGoogleRedirectUrl();
-
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo,
-        },
-      });
-
-      if (error) {
-        throw error;
-      }
-    } catch (err: any) {
-      console.error("[Auth] Google auth error:", err);
-      showError(err.message || "שגיאה בהתחברות עם Google");
-      setGoogleLoading(false);
-    }
-  };
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -208,61 +160,6 @@ const Auth = () => {
     }
   };
 
-  const handleSignup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fullName.trim()) {
-      showError("אנא הזן שם מלא");
-      return;
-    }
-    if (!signupEmail.trim() || !signupEmail.includes('@')) {
-      showError("אנא הזן כתובת אימייל תקינה");
-      return;
-    }
-    if (signupPassword.trim().length < 6) {
-      showError("הסיסמה חייבת להכיל לפחות 6 תווים");
-      return;
-    }
-
-    setIsLoading(true);
-
-    const body = {
-      password: signupPassword.trim(),
-      full_name: fullName.trim(),
-      is_admin: false,
-      email: signupEmail.trim(),
-    };
-
-    try {
-      const { data, error } = await invokeApi('create-user', body, { allowAnon: true });
-
-      if (error) throw error;
-
-      if (data?.error) {
-        showError(data.error);
-        setIsLoading(false);
-        return;
-      }
-
-      showSuccess("ההרשמה הושלמה בהצלחה! כעת ניתן להתחבר.");
-      setMode('login');
-      setId(signupEmail.trim());
-      setPassword("");
-    } catch (err: any) {
-      console.error("[Auth] Signup error:", err);
-      const msg = err.message || "";
-      if (msg === DB_WAKING_UP_MSG || isConnectionError(err)) {
-        setServiceDown(true);
-        showError(DB_WAKING_UP_MSG);
-      } else if (msg.toLowerCase().includes("already registered") || msg.toLowerCase().includes("already exists")) {
-        showError("כתובת האימייל כבר רשומה במערכת. נסה להתחבר.");
-      } else {
-        showError(msg || "שגיאה בתהליך ההרשמה");
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!id.trim()) {
@@ -299,7 +196,7 @@ const Auth = () => {
     setIsLoading(false);
   };
 
-  if (isLoading && !id && !password && !signupEmail && !signupPassword) {
+  if (isLoading && !id && !password) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-3 md:p-4 font-sans" dir="rtl">
         <div className="w-full max-w-md space-y-6 md:space-y-8 animate-pulse">
@@ -321,8 +218,6 @@ const Auth = () => {
                 <div className="bg-slate-200 h-4 w-16 rounded" />
                 <div className="bg-slate-200 h-11 w-full rounded-xl" />
               </div>
-              <div className="bg-slate-200 h-12 w-full rounded-xl" />
-              <div className="bg-slate-100 h-6 w-full rounded" />
               <div className="bg-slate-200 h-12 w-full rounded-xl" />
             </CardContent>
           </Card>
@@ -359,8 +254,8 @@ const Auth = () => {
         <Card className="border-none shadow-xl overflow-hidden">
           <div className="bg-primary/5 border-b border-slate-100 flex p-1">
             <button
-              onClick={() => { setMode('login'); setShowForgotPassword(false); }}
-              className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${mode === 'login' && !showForgotPassword ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+              onClick={() => setShowForgotPassword(false)}
+              className="flex-1 py-3 text-sm font-bold rounded-xl bg-white text-slate-900 shadow-sm"
             >
               כניסה
             </button>
@@ -371,30 +266,6 @@ const Auth = () => {
           </div>
           
           <CardContent className="space-y-4 md:space-y-6 pt-4 md:pt-6 p-4 md:p-6">
-            {!showForgotPassword && (
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full h-11 md:h-12 border-slate-200 bg-white hover:bg-slate-50 text-slate-800 gap-2 text-base md:text-lg rounded-xl"
-                onClick={handleGoogleAuth}
-                disabled={googleLoading || isLoading}
-              >
-                {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 md:w-5 md:h-5" />}
-                המשך עם Google
-              </Button>
-            )}
-
-            {!showForgotPassword && (
-              <div className="relative py-1">
-                <div className="absolute inset-0 flex items-center">
-                  <span className="w-full border-t border-slate-200"></span>
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-white px-2 text-slate-500">או</span>
-                </div>
-              </div>
-            )}
-
             {showForgotPassword ? (
               <form onSubmit={handleForgotPassword} className="space-y-3 md:space-y-4">
                 <div className="space-y-1 text-center">
@@ -430,7 +301,7 @@ const Auth = () => {
                   </Button>
                 </div>
               </form>
-            ) : mode === 'login' ? (
+            ) : (
               <form onSubmit={handleLogin} className="space-y-3 md:space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="login-id" className="text-sm md:text-base">מספר זהות או אימייל</Label>
@@ -473,59 +344,6 @@ const Auth = () => {
                 </div>
                 <Button type="submit" className="w-full h-11 md:h-12 text-base md:text-lg" disabled={isLoading}>
                   {isLoading ? "מתחבר..." : "כניסה"}
-                </Button>
-              </form>
-            ) : (
-              <form onSubmit={handleSignup} className="space-y-3 md:space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="signup-name">שם מלא</Label>
-                  <div className="relative">
-                    <User className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                    <Input
-                      id="signup-name"
-                      placeholder="הזן שם מלא"
-                      className="pr-10 h-11"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="signup-email">כתובת אימייל</Label>
-                  <div className="relative">
-                    <Mail className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                    <Input
-                      id="signup-email"
-                      type="email"
-                      placeholder="email@example.com"
-                      className="pr-10 h-11"
-                      value={signupEmail}
-                      onChange={(e) => setSignupEmail(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="signup-password">סיסמה חדשה</Label>
-                  <div className="relative">
-                    <KeyRound className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                    <Input
-                      id="signup-password"
-                      type="password"
-                      placeholder="לפחות 6 תווים"
-                      className="pr-10 h-11"
-                      value={signupPassword}
-                      onChange={(e) => setSignupPassword(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <Button type="submit" className="w-full h-11 md:h-12 text-base md:text-lg rounded-xl" disabled={isLoading}>
-                  {isLoading ? "יוצר חשבון..." : "הירשם כעת"}
                 </Button>
               </form>
             )}
