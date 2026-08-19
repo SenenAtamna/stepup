@@ -19,6 +19,7 @@ import { REPORT_TEMPLATE_BEHAVIOR_ANALYST } from "./generated/report-behavior-an
 import { REPORT_TEMPLATE_CLASS_TEACHER } from "./generated/report-class-teacher";
 import { REPORT_TEMPLATE_PHYSIO } from "./generated/report-physio";
 import { PROFESSION_QUESTIONNAIRES } from "./generated/profession-questionnaires";
+import { PROFESSION_SESSION_NOTE_TEMPLATES } from "./generated/profession-session-note-templates";
 
 export {
   GOAL_DRAFTING_GUIDELINES,
@@ -29,6 +30,7 @@ export {
   COMPREHENSIVE_GOALS_BANK_V2,
   IMPROVEMENT_FEEDBACK_17_08,
   PROFESSION_QUESTIONNAIRES,
+  PROFESSION_SESSION_NOTE_TEMPLATES,
 };
 
 export interface LibraryQuestionnaireQuestion {
@@ -83,6 +85,30 @@ export function getLibraryProfessionQuestionnaire(
 ): LibraryProfessionQuestionnaire {
   const key = QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION[normalizedProfession];
   return questionnaireLibrary[key] || questionnaireLibrary.generic;
+}
+
+export interface LibrarySessionNoteTemplate {
+  readonly key: string;
+  readonly professionLabel: string;
+  readonly aliases: readonly string[];
+  readonly content: string;
+}
+
+const sessionNoteTemplateLibrary =
+  PROFESSION_SESSION_NOTE_TEMPLATES as unknown as Record<
+    string,
+    LibrarySessionNoteTemplate
+  >;
+
+/**
+ * Returns only the selected profession's session-note template. Unknown roles
+ * receive the neutral fallback, never another discipline's guidance.
+ */
+export function getLibrarySessionNoteTemplate(
+  normalizedProfession: string,
+): LibrarySessionNoteTemplate {
+  const key = QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION[normalizedProfession];
+  return sessionNoteTemplateLibrary[key] || sessionNoteTemplateLibrary.generic;
 }
 
 /**
@@ -153,7 +179,7 @@ ${selectStrengthSuccessLines(
 /**
  * Official profession-specific summary-report templates, keyed by the
  * normalized profession strings produced by normalizeProfession().
- * Professions without an uploaded template (e.g. ריפוי בעיסוק, פיזיותרפיה)
+ * Professions without an uploaded template (e.g. ריפוי בעיסוק)
  * intentionally have no entry — callers fall back to existing guidance.
  */
 const REPORT_TEMPLATE_LIBRARY: Record<string, string> = {

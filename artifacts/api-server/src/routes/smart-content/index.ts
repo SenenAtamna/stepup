@@ -211,7 +211,7 @@ async function executeSmartContent(
         .select("profession")
         .eq("id", user.id)
         .single();
-      therapistProfession = profileData?.profession || "ריפוי בעיסוק";
+      therapistProfession = profileData?.profession || "כללי";
     }
 
     // Current Hebrew school year (rolls over in August). e.g. "תשפ\"ה / 2025-2026".

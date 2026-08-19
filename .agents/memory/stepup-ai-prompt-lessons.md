@@ -10,3 +10,6 @@ description: Recurring pitfalls when building StepUp AI prompts (17.08 rules com
   **Why:** attractive but unverified praise can be copied from historical/generated/reference context even when the prompt says not to invent.
 - Ephemeral AI results (returned but not saved to ai_reports) should return early from executeSmartContent before the save block; the shared save path assumes a persisted report.
 - Frontend dialogs holding AI state (e.g. original-note backup for revert) MUST reset that state on dialog open + after save — retained state across child switches caused a cross-child PHI risk once already.
+- Evidence-only transformations must explicitly outrank shared positive-framing rules: never require a strength-based opening, optimistic closing, parent content, or next step when the source lacks that evidence.
+  **Why:** a mandatory “hamburger principle” silently conflicts with no-invention rules on sparse or negative-only session notes, even when both instructions look individually reasonable.
+  **How to apply:** declare source faithfulness as highest priority and make every positive, future-facing, home, or recommendation rule conditional on explicit source data.

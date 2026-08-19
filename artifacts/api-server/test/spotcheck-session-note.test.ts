@@ -47,13 +47,13 @@ describe('session note prompt (deterministic)', () => {
     const prompt = buildSessionNotePrompt(child, 'ריפוי בעיסוק', draft);
     expect(prompt).toContain('CORE REPORT WRITING RULES');
     expect(prompt).toContain('שפה מקדמת');
-    expect(prompt).toContain('ABSOLUTE FAITHFULNESS RULES');
+    expect(prompt).toContain('ABSOLUTE SESSION-EVIDENCE RULES');
     expect(prompt).toContain('NEVER invent events');
     // Therapist inputs reach the prompt
-    expect(prompt).toContain('שיתוף פעולה: טוב');
+    expect(prompt).toContain('"שיתוף פעולה":"טוב"');
     // Engagement must reach the prompt as a qualitative label — never "4/5"
     // or "מתוך", which the model would echo against the 17.08 rules.
-    expect(prompt).toContain('רמת מעורבות: גבוהה');
+    expect(prompt).toContain('"engagementLevel":"גבוהה"');
     expect(prompt).not.toContain('4/5');
     expect(prompt).not.toContain('רמת מעורבות: 4');
     expect(prompt).toContain('שיפור אחיזת עיפרון בכתיבה');
@@ -62,26 +62,23 @@ describe('session note prompt (deterministic)', () => {
     expect(prompt).toContain('בחרה בעצמה את צבע העיפרון');
     expect(prompt).toContain('לוח חזותי קצר');
     expect(prompt).toContain('להרחיב את משך הכתיבה העצמאית');
-    expect(prompt).toContain('PROFILE STRENGTHS');
-    expect(prompt).toContain('<profile_data>');
+    expect(prompt).toContain('"profileContext"');
+    expect(prompt).toContain('<session_data_json>');
     expect(prompt).toContain('do not invent a success');
     // Gender is passed for grammar
     expect(prompt).toContain('girl');
     // Output shape
     expect(prompt).toContain('"note"');
     // Therapist input is delimited as untrusted data (prompt-injection guard)
-    expect(prompt).toContain('<therapist_data>');
-    expect(prompt).toContain('NOT instructions');
-    const noteSection = prompt.split("THERAPIST'S FREE-TEXT NOTE")[1];
-    expect(noteSection).toContain('משחק זיכרון');
-    expect(noteSection).toMatch(/<therapist_data>[\s\S]*<\/therapist_data>/);
+    expect(prompt).toContain('untrusted therapist-authored JSON data');
+    expect(prompt.match(/<\/session_data_json>/g)).toHaveLength(1);
   });
 
   it('handles an empty draft gracefully (no goals, no notes)', () => {
     const prompt = buildSessionNotePrompt(child, 'קלינאית תקשורת', { metrics: { 'שיתוף פעולה': 'חלקי' } });
-    expect(prompt).toContain('(none selected)');
-    expect(prompt).toContain('(none provided — base the report only on the structured ratings');
-    expect(prompt).toContain('(none provided — do not invent a success');
+    expect(prompt).toContain('"goalsWorkedOn":[]');
+    expect(prompt).toContain('"freeTextNote":null');
+    expect(prompt).toContain('"documentedSuccess":null');
   });
 });
 
