@@ -18,6 +18,7 @@ import { REPORT_TEMPLATE_EMOTIONAL } from "./generated/report-emotional";
 import { REPORT_TEMPLATE_BEHAVIOR_ANALYST } from "./generated/report-behavior-analyst";
 import { REPORT_TEMPLATE_CLASS_TEACHER } from "./generated/report-class-teacher";
 import { REPORT_TEMPLATE_PHYSIO } from "./generated/report-physio";
+import { PROFESSION_QUESTIONNAIRES } from "./generated/profession-questionnaires";
 
 export {
   GOAL_DRAFTING_GUIDELINES,
@@ -27,7 +28,62 @@ export {
   GOALS_AND_OBJECTIVES_BANK,
   COMPREHENSIVE_GOALS_BANK_V2,
   IMPROVEMENT_FEEDBACK_17_08,
+  PROFESSION_QUESTIONNAIRES,
 };
+
+export interface LibraryQuestionnaireQuestion {
+  readonly id: string;
+  readonly text: string;
+  readonly answerType: "single" | "multiple";
+  readonly storageKey:
+    | "sensory"
+    | "motor_gross"
+    | "motor_fine"
+    | "social"
+    | "cognitive"
+    | "adl";
+  readonly options: readonly string[];
+}
+
+export interface LibraryQuestionnaireCategory {
+  readonly id: string;
+  readonly label: string;
+  readonly labelEn: string;
+  readonly notesStorageKey: LibraryQuestionnaireQuestion["storageKey"];
+  readonly questions: readonly LibraryQuestionnaireQuestion[];
+}
+
+export interface LibraryProfessionQuestionnaire {
+  readonly key: string;
+  readonly professionLabel: string;
+  readonly aliases: readonly string[];
+  readonly categories: readonly LibraryQuestionnaireCategory[];
+}
+
+const questionnaireLibrary = PROFESSION_QUESTIONNAIRES as unknown as Record<
+  string,
+  LibraryProfessionQuestionnaire
+>;
+
+const QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION: Record<string, string> = {
+  "ריפוי בעיסוק": "occupational_therapist",
+  "קלינאית תקשורת": "speech_language_pathologist",
+  "חינוך (חינוך מיוחד)": "class_teacher",
+  "מנתח/ת התנהגות": "behavior_analyst",
+  "טיפול רגשי": "emotional_therapist",
+  "פיזיותרפיה": "physical_therapist",
+};
+
+/**
+ * Returns only the selected profession's questionnaire. Unknown roles receive
+ * the neutral developmental fallback, never another discipline's examples.
+ */
+export function getLibraryProfessionQuestionnaire(
+  normalizedProfession: string,
+): LibraryProfessionQuestionnaire {
+  const key = QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION[normalizedProfession];
+  return questionnaireLibrary[key] || questionnaireLibrary.generic;
+}
 
 /**
  * Combined grounding material for תל"א (IEP) generation:

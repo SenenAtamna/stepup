@@ -9,6 +9,10 @@
 // and writes one generated .ts module per document into
 // src/routes/smart-content/library/generated/.
 //
+// It also parses the profession intake questionnaires under md/ and emits the
+// same typed questionnaire library into both the API and web artifacts. Pass
+// --check to validate sources and generated-file drift without writing files.
+//
 // To add a future document (e.g. an OT report template): drop the .md file
 // under md/, add a MANIFEST entry, re-run this script, and (for report
 // templates) map the profession in library/index.ts.
@@ -20,6 +24,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../../..");
 const mdRoot = join(repoRoot, "md");
 const outDir = resolve(here, "../src/routes/smart-content/library/generated");
+const webOutDir = join(repoRoot, "artifacts/stepup/src/generated");
+const checkOnly = process.argv.includes("--check");
 
 const MANIFEST = [
   // General תל"א guidance
@@ -38,6 +44,38 @@ const MANIFEST = [
   { src: "class_teacher/integrative_functional_report.md", out: "report-class-teacher.ts", exportName: "REPORT_TEMPLATE_CLASS_TEACHER" },
   { src: "physical_therapist/physiotherapy_summary_report.md", out: "report-physio.ts", exportName: "REPORT_TEMPLATE_PHYSIO" },
 ];
+
+const QUESTIONNAIRE_SOURCES = [
+  { src: "occupational_therapist/intake_questionnaire.md", professionKey: "occupational_therapist" },
+  { src: "speech_language_pathologist/intake_questionnaire.md", professionKey: "speech_language_pathologist" },
+  { src: "class_teacher/intake_questionnaire.md", professionKey: "class_teacher" },
+  { src: "behavior_analyst/intake_questionnaire.md", professionKey: "behavior_analyst" },
+  { src: "emotional_therapist/intake_questionnaire.md", professionKey: "emotional_therapist" },
+  { src: "physical_therapist/intake_questionnaire.md", professionKey: "physical_therapist" },
+  { src: "general_guidelines/generic_developmental_intake_questionnaire.md", professionKey: "generic" },
+];
+
+const REQUIRED_CATEGORY_IDS = [
+  "emotional_regulation",
+  "cognitive_executive",
+  "communication_language",
+  "social_participation_play",
+  "sensory_processing",
+  "motor_function",
+  "adaptive_daily_living",
+  "learning_academic_participation",
+  "behavior_independence",
+  "health_safety",
+];
+
+const STORAGE_KEYS = new Set([
+  "sensory",
+  "motor_gross",
+  "motor_fine",
+  "social",
+  "cognitive",
+  "adl",
+]);
 
 /** Strips the conversion boilerplate: the blockquote header lines
  *  ("> **Original Source File:** ...") and the first "---" separator. */
@@ -60,12 +98,165 @@ function stripBoilerplate(md) {
 const escapeForTemplate = (s) =>
   s.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
 
-mkdirSync(outDir, { recursive: true });
+function writeGenerated(path, content) {
+  if (checkOnly) {
+    let existing = "";
+    try {
+      existing = readFileSync(path, "utf8");
+    } catch {
+      throw new Error(`Missing generated file: ${path}`);
+    }
+    if (existing !== content) {
+      throw new Error(`Generated file is stale: ${path}`);
+    }
+    return;
+  }
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
+function parseMetadata(markdown, label) {
+  const professionKey = markdown.match(/^> \*\*Profession Key:\*\* `([^`]+)`\s*$/m)?.[1]?.trim();
+  const professionLabel = markdown.match(/^> \*\*Profession Label:\*\* (.+)\s*$/m)?.[1]?.trim();
+  const aliasesText = markdown.match(/^> \*\*Aliases:\*\* (.+)\s*$/m)?.[1]?.trim();
+  const aliases = aliasesText?.split(";").map((alias) => alias.trim()).filter(Boolean) || [];
+  if (!professionKey || !professionLabel || aliases.length === 0) {
+    throw new Error(`${label}: missing Profession Key, Profession Label, or Aliases metadata`);
+  }
+  return { professionKey, professionLabel, aliases };
+}
+
+function parseQuestionnaire(markdown, source) {
+  const metadata = parseMetadata(markdown, source.src);
+  if (metadata.professionKey !== source.professionKey) {
+    throw new Error(
+      `${source.src}: expected profession key ${source.professionKey}, got ${metadata.professionKey}`,
+    );
+  }
+
+  const categories = [];
+  let currentCategory = null;
+  let currentQuestion = null;
+
+  for (const rawLine of markdown.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.startsWith("## ")) {
+      const parts = line.slice(3).split("|").map((part) => part.trim());
+      if (parts.length !== 4 || parts.some((part) => !part)) {
+        throw new Error(`${source.src}: malformed category heading: ${line}`);
+      }
+      const [id, label, labelEn, notesStorageKey] = parts;
+      if (!STORAGE_KEYS.has(notesStorageKey)) {
+        throw new Error(`${source.src}: invalid category storage key ${notesStorageKey}`);
+      }
+      currentCategory = { id, label, labelEn, notesStorageKey, questions: [] };
+      categories.push(currentCategory);
+      currentQuestion = null;
+      continue;
+    }
+
+    if (line.startsWith("### ")) {
+      if (!currentCategory) {
+        throw new Error(`${source.src}: question appears before a category`);
+      }
+      const parts = line.slice(4).split("|").map((part) => part.trim());
+      if (parts.length !== 4 || parts.some((part) => !part)) {
+        throw new Error(`${source.src}: malformed question heading: ${line}`);
+      }
+      const [id, answerType, storageKey, text] = parts;
+      if (!/^[a-z][a-z0-9_]+$/.test(id)) {
+        throw new Error(`${source.src}: invalid question id ${id}`);
+      }
+      if (!["single", "multiple"].includes(answerType)) {
+        throw new Error(`${source.src}: invalid answer type ${answerType} for ${id}`);
+      }
+      if (!STORAGE_KEYS.has(storageKey)) {
+        throw new Error(`${source.src}: invalid question storage key ${storageKey} for ${id}`);
+      }
+      currentQuestion = { id, text, answerType, storageKey, options: [] };
+      currentCategory.questions.push(currentQuestion);
+      continue;
+    }
+
+    if (line.startsWith("- ") && currentQuestion) {
+      const option = line.slice(2).trim();
+      if (!option) throw new Error(`${source.src}: empty option for ${currentQuestion.id}`);
+      currentQuestion.options.push(option);
+    }
+  }
+
+  const categoryIds = categories.map((category) => category.id);
+  if (JSON.stringify(categoryIds) !== JSON.stringify(REQUIRED_CATEGORY_IDS)) {
+    throw new Error(
+      `${source.src}: categories must exactly match the shared taxonomy in order; got ${categoryIds.join(", ")}`,
+    );
+  }
+
+  for (const category of categories) {
+    if (category.questions.length < 2) {
+      throw new Error(`${source.src}: category ${category.id} must contain at least two questions`);
+    }
+    for (const question of category.questions) {
+      if (question.options.length < 3 || question.options.length > 6) {
+        throw new Error(
+          `${source.src}: ${question.id} must contain 3-6 options; got ${question.options.length}`,
+        );
+      }
+      if (new Set(question.options).size !== question.options.length) {
+        throw new Error(`${source.src}: ${question.id} contains duplicate options`);
+      }
+    }
+  }
+
+  const motorStorageKeys = new Set(
+    categories
+      .find((category) => category.id === "motor_function")
+      ?.questions.map((question) => question.storageKey),
+  );
+  if (!motorStorageKeys.has("motor_gross") || !motorStorageKeys.has("motor_fine")) {
+    throw new Error(`${source.src}: motor_function must cover both gross and fine/oral motor storage`);
+  }
+
+  return {
+    key: metadata.professionKey,
+    professionLabel: metadata.professionLabel,
+    aliases: metadata.aliases,
+    categories,
+  };
+}
+
+function renderQuestionnaireModule(questionnaires) {
+  return `// AUTO-GENERATED from the profession intake questionnaires under md/.\n// Generated by artifacts/api-server/scripts/generate-library.mjs — DO NOT EDIT.\n\nexport const PROFESSION_QUESTIONNAIRES = ${JSON.stringify(questionnaires, null, 2)} as const;\n\nexport type QuestionnaireProfessionKey = keyof typeof PROFESSION_QUESTIONNAIRES;\nexport type GeneratedProfessionQuestionnaire = (typeof PROFESSION_QUESTIONNAIRES)[QuestionnaireProfessionKey];\nexport type GeneratedQuestionnaireCategory = GeneratedProfessionQuestionnaire[\"categories\"][number];\nexport type GeneratedQuestionnaireQuestion = GeneratedQuestionnaireCategory[\"questions\"][number];\n`;
+}
+
 for (const { src, out, exportName } of MANIFEST) {
   const raw = readFileSync(join(mdRoot, src), "utf8");
   const content = stripBoilerplate(raw);
   const ts = `// AUTO-GENERATED from md/${src} by scripts/generate-library.mjs — DO NOT EDIT.\n// Re-run: node scripts/generate-library.mjs (from artifacts/api-server)\n\nexport const ${exportName} = \`${escapeForTemplate(content)}\`;\n`;
-  writeFileSync(join(outDir, out), ts);
-  console.log(`wrote ${out} (${content.length} chars) from md/${src}`);
+  writeGenerated(join(outDir, out), ts);
+  console.log(`${checkOnly ? "checked" : "wrote"} ${out} (${content.length} chars) from md/${src}`);
 }
-console.log("library generation complete");
+
+const questionnaires = {};
+const questionIds = new Set();
+for (const source of QUESTIONNAIRE_SOURCES) {
+  const raw = readFileSync(join(mdRoot, source.src), "utf8");
+  const questionnaire = parseQuestionnaire(raw, source);
+  for (const category of questionnaire.categories) {
+    for (const question of category.questions) {
+      if (questionIds.has(question.id)) {
+        throw new Error(`${source.src}: duplicate question id across library: ${question.id}`);
+      }
+      questionIds.add(question.id);
+    }
+  }
+  questionnaires[questionnaire.key] = questionnaire;
+}
+
+const questionnaireModule = renderQuestionnaireModule(questionnaires);
+writeGenerated(join(outDir, "profession-questionnaires.ts"), questionnaireModule);
+writeGenerated(join(webOutDir, "profession-questionnaires.ts"), questionnaireModule);
+console.log(
+  `${checkOnly ? "checked" : "wrote"} profession-questionnaires.ts (${questionIds.size} questions, ${QUESTIONNAIRE_SOURCES.length} questionnaires) for API and web`,
+);
+console.log(`library generation ${checkOnly ? "check " : ""}complete`);

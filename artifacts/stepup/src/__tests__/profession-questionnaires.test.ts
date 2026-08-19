@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import {
+  getCategoryNote,
+  getUnclassifiedHistoricalNotes,
+  isQuestionOptionSelected,
+  parseStoredStatus,
+  serializeStoredStatus,
+  setCategoryNote,
+  toggleQuestionOption,
+} from "@/utils/questionnaire-storage";
+
+const REQUIRED_CATEGORIES = [
+  "emotional_regulation",
+  "cognitive_executive",
+  "communication_language",
+  "social_participation_play",
+  "sensory_processing",
+  "motor_function",
+  "adaptive_daily_living",
+  "learning_academic_participation",
+  "behavior_independence",
+  "health_safety",
+];
+
+describe("profession questionnaire form config", () => {
+  it.each([
+    ["מרפאה בעיסוק", "occupational_therapist"],
+    ["קלינאי תקשורת", "speech_language_pathologist"],
+    ["מחנכת כיתה", "class_teacher"],
+    ["מנתחת התנהגות", "behavior_analyst"],
+    ["מטפל רגשי", "emotional_therapist"],
+    ["פיזיותרפיסטית", "physical_therapist"],
+  ])("resolves %s to its own questionnaire", (profession, expectedKey) => {
+    const config = getProfessionFormConfig(profession);
+    expect(config.professionKey).toBe(expectedKey);
+    expect(config.domains.map((domain) => domain.id)).toEqual(
+      REQUIRED_CATEGORIES,
+    );
+  });
+
+  it("uses the neutral fallback for missing or unknown professions", () => {
+    expect(getProfessionFormConfig(undefined).professionKey).toBe("generic");
+    expect(getProfessionFormConfig("מקצוע לא מוכר").professionKey).toBe(
+      "generic",
+    );
+  });
+
+  it("stores stable question markers while loading legacy comma values", () => {
+    const question =
+      getProfessionFormConfig("מחנכת כיתה").domains[0].questions[0];
+    const legacy = parseStoredStatus(question.options[0]);
+    expect(isQuestionOptionSelected(legacy, question, question.options[0])).toBe(
+      true,
+    );
+
+    const selected = toggleQuestionOption([], question, question.options[1]);
+    const serialized = serializeStoredStatus(selected);
+    expect(serialized).toBe(
+      `[question:${question.id}] ${question.options[1]}`,
+    );
+    expect(
+      isQuestionOptionSelected(
+        parseStoredStatus(serialized),
+        question,
+        question.options[1],
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps independent notes for categories sharing one DB notes field", () => {
+    let stored = setCategoryNote(
+      "",
+      "class_teacher",
+      "emotional_regulation",
+      "הכנה מראש מסייעת",
+      true,
+    );
+    stored = setCategoryNote(
+      stored,
+      "class_teacher",
+      "social_participation_play",
+      "מצטרף למשחק סביב תחום עניין",
+      false,
+    );
+
+    expect(
+      getCategoryNote(
+        stored,
+        "class_teacher",
+        "emotional_regulation",
+        true,
+      ),
+    ).toBe("הכנה מראש מסייעת");
+    expect(
+      getCategoryNote(
+        stored,
+        "class_teacher",
+        "social_participation_play",
+        false,
+      ),
+    ).toBe("מצטרף למשחק סביב תחום עניין");
+    expect(
+      getCategoryNote(
+        stored,
+        "occupational_therapist",
+        "emotional_regulation",
+        true,
+      ),
+    ).toBe("");
+    expect(stored).toContain(
+      "[category:class_teacher:emotional_regulation]",
+    );
+  });
+
+  it("keeps old unqualified category notes visible but unassigned", () => {
+    const stored =
+      "[category:emotional_regulation]\nהערה היסטורית לשחזור\n[/category]";
+    expect(
+      getCategoryNote(
+        stored,
+        "class_teacher",
+        "emotional_regulation",
+        true,
+      ),
+    ).toBe("");
+    expect(getUnclassifiedHistoricalNotes(stored)).toEqual([
+      {
+        categoryId: "emotional_regulation",
+        note: "הערה היסטורית לשחזור",
+      },
+    ]);
+
+    const withCurrent = setCategoryNote(
+      stored,
+      "class_teacher",
+      "emotional_regulation",
+      "הערה חדשה משויכת",
+      true,
+    );
+    expect(withCurrent).toContain("הערה היסטורית לשחזור");
+    expect(withCurrent).toContain("הערה חדשה משויכת");
+    expect(getUnclassifiedHistoricalNotes(withCurrent)).toHaveLength(1);
+  });
+});

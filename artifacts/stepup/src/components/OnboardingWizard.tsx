@@ -33,7 +33,20 @@ import { invokeSmartContentAsync, resumePendingJob, getPendingJob, type Generati
 import GenerationProgress from '@/components/GenerationProgress';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child } from '@/lib/models';
-import { getProfessionFormConfig } from '@/utils/profession-form-config';
+import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
+import {
+  NOTES_FORM_KEY_BY_STORAGE,
+  STATUS_FORM_KEY_BY_STORAGE,
+  getCategoryNote,
+  getUnclassifiedHistoricalNotes,
+  isPrimaryNotesCategory,
+  isQuestionOptionSelected,
+  parseStoredStatus,
+  serializeStoredStatus,
+  setCategoryNote,
+  toggleQuestionOption,
+  type QuestionnaireStatusFormKey,
+} from '@/utils/questionnaire-storage';
 import { fetchGoalBankFromDB } from '@/utils/goal-bank';
 import { getCurrentSchoolYear } from '@/lib/utils';
 import { loadGenPrefs, saveGenPrefs } from '@/utils/gen-prefs';
@@ -63,9 +76,6 @@ interface OnboardingWizardProps {
   renewal?: boolean;
   onComplete: () => void;
 }
-
-const DOMAIN_STATE_KEYS = ['sensory', 'motorGross', 'motorFine', 'social', 'cognitive', 'adl'] as const;
-const DOMAIN_NOTES_KEYS = ['sensoryNotes', 'motorGrossNotes', 'motorFineNotes', 'socialNotes', 'cognitiveNotes', 'adlNotes'] as const;
 
 const OnboardingWizard = ({
   open,
@@ -150,12 +160,12 @@ const OnboardingWizard = ({
     setFormData({
       diagnosis: child.diagnosis || '',
       background: child.background || '',
-      sensory: child.sensoryStatus ? child.sensoryStatus.split(', ').filter(Boolean) : [], sensoryNotes: child.sensoryNotes || '',
-      motorGross: child.motorGrossStatus ? child.motorGrossStatus.split(', ').filter(Boolean) : [], motorGrossNotes: child.motorGrossNotes || '',
-      motorFine: child.motorFineStatus ? child.motorFineStatus.split(', ').filter(Boolean) : [], motorFineNotes: child.motorFineNotes || '',
-      social: child.socialStatus ? child.socialStatus.split(', ').filter(Boolean) : [], socialNotes: child.socialNotes || '',
-      cognitive: child.cognitiveStatus ? child.cognitiveStatus.split(', ').filter(Boolean) : [], cognitiveNotes: child.cognitiveNotes || '',
-      adl: child.adlStatus ? child.adlStatus.split(', ').filter(Boolean) : [], adlNotes: child.adlNotes || '',
+      sensory: parseStoredStatus(child.sensoryStatus), sensoryNotes: child.sensoryNotes || '',
+      motorGross: parseStoredStatus(child.motorGrossStatus), motorGrossNotes: child.motorGrossNotes || '',
+      motorFine: parseStoredStatus(child.motorFineStatus), motorFineNotes: child.motorFineNotes || '',
+      social: parseStoredStatus(child.socialStatus), socialNotes: child.socialNotes || '',
+      cognitive: parseStoredStatus(child.cognitiveStatus), cognitiveNotes: child.cognitiveNotes || '',
+      adl: parseStoredStatus(child.adlStatus), adlNotes: child.adlNotes || '',
       strengths: child.strengths || '', adaptations: child.adaptations || '',
     });
   }, [open, child, startStep]);
@@ -219,13 +229,15 @@ const OnboardingWizard = ({
     ? (autoTemplate._scope === 'child' ? `★ ${autoTemplate.name} (תבנית של ${child.name})` : `${autoTemplate.name} (בשימוש אחרון)`)
     : 'תבנית ברירת המחדל';
 
-  const toggleOption = (field: keyof typeof formData, option: string) => {
-    const current = formData[field] as string[];
-    if (current.includes(option)) {
-      setFormData({ ...formData, [field]: current.filter(o => o !== option) });
-    } else {
-      setFormData({ ...formData, [field]: [...current, option] });
-    }
+  const toggleOption = (
+    field: QuestionnaireStatusFormKey,
+    question: FormQuestion,
+    option: string,
+  ) => {
+    setFormData((current) => ({
+      ...current,
+      [field]: toggleQuestionOption(current[field], question, option),
+    }));
   };
 
   const toggleApproved = (goal: string) => {
@@ -255,12 +267,12 @@ const OnboardingWizard = ({
         .update({
           diagnosis: formData.diagnosis,
           background: formData.background,
-          sensory_status: formData.sensory.join(', '), sensory_notes: formData.sensoryNotes,
-          motor_gross_status: formData.motorGross.join(', '), motor_gross_notes: formData.motorGrossNotes,
-          motor_fine_status: formData.motorFine.join(', '), motor_fine_notes: formData.motorFineNotes,
-          social_status: formData.social.join(', '), social_notes: formData.socialNotes,
-          cognitive_status: formData.cognitive.join(', '), cognitive_notes: formData.cognitiveNotes,
-          adl_status: formData.adl.join(', '), adl_notes: formData.adlNotes,
+          sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: formData.sensoryNotes,
+          motor_gross_status: serializeStoredStatus(formData.motorGross), motor_gross_notes: formData.motorGrossNotes,
+          motor_fine_status: serializeStoredStatus(formData.motorFine), motor_fine_notes: formData.motorFineNotes,
+          social_status: serializeStoredStatus(formData.social), social_notes: formData.socialNotes,
+          cognitive_status: serializeStoredStatus(formData.cognitive), cognitive_notes: formData.cognitiveNotes,
+          adl_status: serializeStoredStatus(formData.adl), adl_notes: formData.adlNotes,
           strengths: formData.strengths, adaptations: formData.adaptations,
         })
         .eq('id', child.id);
@@ -510,64 +522,94 @@ const OnboardingWizard = ({
                 </h3>
                 <div className="space-y-5">
                   {formConfig.domains.map((domain, index) => {
-                    const stateKey = DOMAIN_STATE_KEYS[index];
-                    const notesKey = DOMAIN_NOTES_KEYS[index];
-                    if (!stateKey) return null;
+                    const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+                    const primaryNotesCategory = isPrimaryNotesCategory(formConfig.domains, index);
+                    const historicalNotes = primaryNotesCategory
+                      ? getUnclassifiedHistoricalNotes(formData[notesKey])
+                      : [];
                     return (
-                      <div key={domain.key + index} className="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-slate-50/50 p-3 md:p-4 rounded-2xl border border-slate-100">
+                      <div
+                        key={domain.id}
+                        className="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-slate-50/50 p-3 md:p-4 rounded-2xl border border-slate-100"
+                        data-testid={`questionnaire-category-${domain.id}`}
+                      >
                         <div className="space-y-3">
                           <Label className="text-sm font-bold text-primary">{domain.label}</Label>
-                          {domain.questions && domain.questions.length > 0 ? (
-                            <div className="space-y-3">
-                              {domain.questions.map((q) => (
-                                <div key={q.id} className="space-y-1.5">
-                                  <p className="text-[10px] md:text-xs font-semibold text-slate-500">{q.text}</p>
+                          <div className="space-y-3">
+                            {domain.questions.map((question) => {
+                              const stateKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
+                              return (
+                                <div key={question.id} className="space-y-1.5">
+                                  <p className="text-[10px] md:text-xs font-semibold text-slate-500">{question.text}</p>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80">
-                                    {q.options.map(opt => (
-                                      <div key={opt} className="flex items-start space-x-2 space-x-reverse group">
+                                    {question.options.map((option) => (
+                                      <div key={option} className="flex items-start space-x-2 space-x-reverse group">
                                         <Checkbox
-                                          id={`wiz-${domain.key}-${index}-${q.id}-${opt}`}
-                                          checked={(formData[stateKey] as string[]).includes(opt)}
-                                          onCheckedChange={() => toggleOption(stateKey, opt)}
+                                          id={`wiz-${question.id}-${option}`}
+                                          checked={isQuestionOptionSelected(formData[stateKey], question, option)}
+                                          onCheckedChange={() => toggleOption(stateKey, question, option)}
                                           className="mt-0.5"
+                                          data-testid={`question-option-${question.id}-${question.options.indexOf(option)}`}
                                         />
-                                        <label htmlFor={`wiz-${domain.key}-${index}-${q.id}-${opt}`} className="text-[10px] md:text-xs leading-tight text-slate-600 group-hover:text-primary cursor-pointer">
-                                          {opt}
+                                        <label htmlFor={`wiz-${question.id}-${option}`} className="text-[10px] md:text-xs leading-tight text-slate-600 group-hover:text-primary cursor-pointer">
+                                          {option}
                                         </label>
                                       </div>
                                     ))}
                                   </div>
                                 </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80">
-                              {domain.options.map(opt => (
-                                <div key={opt} className="flex items-start space-x-2 space-x-reverse group">
-                                  <Checkbox
-                                    id={`wiz-${domain.key}-${index}-${opt}`}
-                                    checked={(formData[stateKey] as string[]).includes(opt)}
-                                    onCheckedChange={() => toggleOption(stateKey, opt)}
-                                    className="mt-0.5"
-                                  />
-                                  <label htmlFor={`wiz-${domain.key}-${index}-${opt}`} className="text-[10px] md:text-xs leading-tight text-slate-600 group-hover:text-primary cursor-pointer">
-                                    {opt}
-                                  </label>
-                                </div>
-                              ))}
-                            </div>
-                          )}
+                              );
+                            })}
+                          </div>
                         </div>
                         <div className="space-y-2">
                           <Label className="text-[10px] md:text-xs font-bold text-slate-500 flex items-center gap-1">
                             <MessageSquare className="w-3 h-3" />פירוט נוסף, הצלחות ותמיכות עוזרות
                           </Label>
                           <Textarea
-                            value={formData[notesKey] as string}
-                            onChange={(e) => setFormData({ ...formData, [notesKey]: e.target.value })}
+                            value={getCategoryNote(
+                              formData[notesKey],
+                              formConfig.professionKey,
+                              domain.id,
+                              primaryNotesCategory,
+                            )}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                [notesKey]: setCategoryNote(
+                                  formData[notesKey],
+                                  formConfig.professionKey,
+                                  domain.id,
+                                  e.target.value,
+                                  primaryNotesCategory,
+                                ),
+                              })
+                            }
                             className="min-h-[90px] bg-white border-slate-200 rounded-xl text-xs"
                             placeholder="פרט/י כאן על הקשיים, אך גם: במה הילד/ה כבר מצליח/ה בתחום זה? איזו תמיכה או סביבה עוזרת לו/לה כיום?"
+                            data-testid={`questionnaire-notes-${domain.id}`}
                           />
+                          {historicalNotes.length > 0 && (
+                            <div
+                              className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[10px] text-amber-950"
+                              data-testid={`historical-notes-${domain.notesStorageKey}`}
+                            >
+                              <p className="font-bold mb-1">
+                                הערות היסטוריות ללא שיוך מקצועי
+                              </p>
+                              <p className="mb-2 text-amber-800">
+                                ההערות נשמרו בפורמט ישן. הן מוצגות לשחזור, אך אינן משויכות אוטומטית לשאלון הנוכחי.
+                              </p>
+                              {historicalNotes.map((historical) => (
+                                <p
+                                  key={historical.categoryId}
+                                  className="whitespace-pre-wrap"
+                                >
+                                  {historical.note}
+                                </p>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
