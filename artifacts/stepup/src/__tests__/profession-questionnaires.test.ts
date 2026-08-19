@@ -46,6 +46,50 @@ describe("profession questionnaire form config", () => {
     );
   });
 
+  it("every question across all questionnaires has answerType multiple", () => {
+    const professions = [
+      "מרפאה בעיסוק",
+      "קלינאי תקשורת",
+      "מחנכת כיתה",
+      "מנתחת התנהגות",
+      "מטפל רגשי",
+      "פיזיותרפיסטית",
+      undefined,
+    ];
+    for (const profession of professions) {
+      const config = getProfessionFormConfig(profession);
+      for (const domain of config.domains) {
+        for (const question of domain.questions) {
+          expect(question.answerType).toBe("multiple");
+        }
+      }
+    }
+  });
+
+  it("allows two options from a formerly-single question to be selected together", () => {
+    // ct_er_01 was previously answerType "single"; now it is "multiple"
+    // so two options can coexist without one clobbering the other.
+    const config = getProfessionFormConfig("מחנכת כיתה");
+    const erDomain = config.domains.find(
+      (d) => d.id === "emotional_regulation",
+    )!;
+    const question = erDomain.questions.find((q) => q.id === "ct_er_01")!;
+    expect(question.answerType).toBe("multiple");
+    // Select options[0] then options[1]; both must survive (multi-select).
+    const afterFirst = toggleQuestionOption([], question, question.options[0]);
+    const afterSecond = toggleQuestionOption(
+      afterFirst,
+      question,
+      question.options[1],
+    );
+    expect(
+      isQuestionOptionSelected(afterSecond, question, question.options[0]),
+    ).toBe(true);
+    expect(
+      isQuestionOptionSelected(afterSecond, question, question.options[1]),
+    ).toBe(true);
+  });
+
   it("stores stable question markers while loading legacy comma values", () => {
     const question =
       getProfessionFormConfig("מחנכת כיתה").domains[0].questions[0];

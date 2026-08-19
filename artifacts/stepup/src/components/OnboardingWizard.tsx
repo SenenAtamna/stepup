@@ -52,8 +52,88 @@ import { getCurrentSchoolYear } from '@/lib/utils';
 import { loadGenPrefs, saveGenPrefs } from '@/utils/gen-prefs';
 import { fetchIepTemplates, resolveAutoIepTemplate, type IepTemplateRow } from '@/utils/iep-templates';
 import { IEP_PERIOD_LABELS, IEP_PERIOD_ORDER, inferIepPeriod, type IepPeriod } from '@/utils/iep-period';
+import { useAuth } from '@/components/AuthProvider';
+import {
+  clearIepWizardDraft,
+  iepWizardDraftKey,
+  loadIepWizardDraft,
+  saveIepWizardDraft,
+  type CategoryNotesMap,
+  type IepWizardDraftPayload,
+  type IepWizardDraftScope,
+} from '@/utils/iep-wizard-draft';
 
 type WizardStep = 'profile' | 'goals' | 'generate' | 'review';
+
+type WizardFormData = {
+  diagnosis: string;
+  background: string;
+  sensory: string[];
+  sensoryNotes: string;
+  motorGross: string[];
+  motorGrossNotes: string;
+  motorFine: string[];
+  motorFineNotes: string;
+  social: string[];
+  socialNotes: string;
+  cognitive: string[];
+  cognitiveNotes: string;
+  adl: string[];
+  adlNotes: string;
+  strengths: string;
+  adaptations: string;
+};
+
+const getInitialFormData = (child: Child): WizardFormData => ({
+  diagnosis: child.diagnosis || '',
+  background: child.background || '',
+  sensory: parseStoredStatus(child.sensoryStatus),
+  sensoryNotes: child.sensoryNotes || '',
+  motorGross: parseStoredStatus(child.motorGrossStatus),
+  motorGrossNotes: child.motorGrossNotes || '',
+  motorFine: parseStoredStatus(child.motorFineStatus),
+  motorFineNotes: child.motorFineNotes || '',
+  social: parseStoredStatus(child.socialStatus),
+  socialNotes: child.socialNotes || '',
+  cognitive: parseStoredStatus(child.cognitiveStatus),
+  cognitiveNotes: child.cognitiveNotes || '',
+  adl: parseStoredStatus(child.adlStatus),
+  adlNotes: child.adlNotes || '',
+  strengths: child.strengths || '',
+  adaptations: child.adaptations || '',
+});
+
+const restoreFormData = (
+  stored: IepWizardDraftPayload['formData'],
+  fallback: WizardFormData,
+): WizardFormData => {
+  const source = stored && typeof stored === 'object' ? stored : {};
+  const text = (key: keyof WizardFormData) =>
+    typeof source[key] === 'string' ? source[key] as string : fallback[key] as string;
+  const selections = (key: keyof WizardFormData) =>
+    Array.isArray(source[key])
+      ? (source[key] as unknown[]).filter((value): value is string => typeof value === 'string')
+      : fallback[key] as string[];
+
+  return {
+    diagnosis: text('diagnosis'),
+    background: text('background'),
+    sensory: selections('sensory'),
+    sensoryNotes: text('sensoryNotes'),
+    motorGross: selections('motorGross'),
+    motorGrossNotes: text('motorGrossNotes'),
+    motorFine: selections('motorFine'),
+    motorFineNotes: text('motorFineNotes'),
+    social: selections('social'),
+    socialNotes: text('socialNotes'),
+    cognitive: selections('cognitive'),
+    cognitiveNotes: text('cognitiveNotes'),
+    adl: selections('adl'),
+    adlNotes: text('adlNotes'),
+    strengths: text('strengths'),
+    adaptations: text('adaptations'),
+  };
+};
 
 // Seconds before one-click generation auto-starts (cancelable grace window).
 const AUTO_START_SECONDS = 5;
@@ -87,6 +167,7 @@ const OnboardingWizard = ({
   renewal = false,
   onComplete,
 }: OnboardingWizardProps) => {
+  const { user } = useAuth();
   const formConfig = getProfessionFormConfig(profession);
   const schoolYear = getCurrentSchoolYear();
 
@@ -95,16 +176,8 @@ const OnboardingWizard = ({
   const [generating, setGenerating] = useState(false);
   const [genStage, setGenStage] = useState<GenerationStage>('starting');
 
-  const [formData, setFormData] = useState({
-    diagnosis: '', background: '',
-    sensory: [] as string[], sensoryNotes: '',
-    motorGross: [] as string[], motorGrossNotes: '',
-    motorFine: [] as string[], motorFineNotes: '',
-    social: [] as string[], socialNotes: '',
-    cognitive: [] as string[], cognitiveNotes: '',
-    adl: [] as string[], adlNotes: '',
-    strengths: '', adaptations: '',
-  });
+  const [formData, setFormData] = useState<WizardFormData>(() => getInitialFormData(child));
+  const [categoryNotes, setCategoryNotes] = useState<CategoryNotesMap>({});
 
   // Goal approval state
   const [goalBank, setGoalBank] = useState<Record<string, string[]>>({});
@@ -133,10 +206,55 @@ const OnboardingWizard = ({
 
   // Result of generation
   const [result, setResult] = useState<any>(null);
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [discardDraftOpen, setDiscardDraftOpen] = useState(false);
+  const initializedDraftKeyRef = useRef<string | null>(null);
+  const draftDiscardedRef = useRef(false);
+
+  const draftScope: IepWizardDraftScope | null = user
+    ? {
+        userId: user.id,
+        childId: child.id,
+        professionKey: formConfig.professionKey,
+        schoolYear,
+        flowStartStep: startStep,
+      }
+    : null;
+  const draftKey = draftScope ? iepWizardDraftKey(draftScope) : null;
+
+  const currentDraftPayload: IepWizardDraftPayload = {
+    currentStep: step,
+    formData,
+    categoryNotes,
+    approvedGoals,
+    prefilledFromPrior,
+    advancedOpen,
+    selectedTemplateId,
+    instructions,
+    period,
+    result,
+  };
+
+  const persistCurrentDraft = () => {
+    if (!open || !draftReady || !draftScope || draftDiscardedRef.current) return;
+    saveIepWizardDraft(draftScope, currentDraftPayload);
+  };
 
   // Initialize form state from child whenever the wizard opens
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initializedDraftKeyRef.current = null;
+      setDraftReady(false);
+      setDraftRestored(false);
+      setDiscardDraftOpen(false);
+      return;
+    }
+    if (!draftScope || !draftKey || initializedDraftKeyRef.current === draftKey) return;
+    initializedDraftKeyRef.current = draftKey;
+    draftDiscardedRef.current = false;
+    setDraftReady(false);
+
     const cleanedPrior = (priorGoals || [])
       .map(g => (typeof g === 'string' ? g.trim() : ''))
       .filter(Boolean);
@@ -144,31 +262,88 @@ const OnboardingWizard = ({
     // missing piece (goal approval) instead.
     const effectiveStart: WizardStep =
       startStep === 'generate' && cleanedPrior.length === 0 ? 'goals' : startStep;
-    setStep(effectiveStart);
-    setResult(null);
-    // Arm one-click auto-start only when everything is already known.
-    setAutoStartArmed(effectiveStart === 'generate');
+    const initialForm = getInitialFormData(child);
+    const draft = loadIepWizardDraft(draftScope);
+    const restoredForm = restoreFormData(draft?.formData, initialForm);
+    const savedStep = draft?.currentStep;
+    const restoredStep: WizardStep =
+      savedStep === 'review' && !draft?.result
+        ? 'goals'
+        : savedStep || effectiveStart;
+    const restoredGoals = Array.isArray(draft?.approvedGoals)
+      ? draft.approvedGoals.filter((goal): goal is string => typeof goal === 'string')
+      : null;
     const usePrior = (startStep === 'goals' || startStep === 'generate') && cleanedPrior.length > 0;
-    setApprovedGoals(usePrior ? cleanedPrior : []);
-    setPrefilledFromPrior(usePrior);
+    const restoredCategoryNotes = Object.fromEntries(
+      formConfig.domains.map((domain, index) => {
+        const savedNote = draft?.categoryNotes?.[domain.id];
+        const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+        return [
+          domain.id,
+          typeof savedNote === 'string'
+            ? savedNote
+            : getCategoryNote(
+                restoredForm[notesKey],
+                formConfig.professionKey,
+                domain.id,
+                isPrimaryNotesCategory(formConfig.domains, index),
+              ),
+        ];
+      }),
+    );
+
+    setStep(restoredStep);
+    setResult(draft?.result ?? null);
+    // A restored generate step never auto-starts a second request. An existing
+    // in-flight job is resumed by the dedicated effect below.
+    setAutoStartArmed(!draft && effectiveStart === 'generate');
+    setApprovedGoals(restoredGoals ?? (usePrior ? cleanedPrior : []));
+    setPrefilledFromPrior(draft?.prefilledFromPrior ?? usePrior);
     // Smart defaults: restore last-used instructions; template stays on auto.
     const prefs = loadGenPrefs(child.id, 'iep');
-    setSelectedTemplateId('auto');
-    setInstructions(prefs.instructions || '');
-    setAdvancedOpen(false);
-    setPeriod(inferIepPeriod());
-    setFormData({
-      diagnosis: child.diagnosis || '',
-      background: child.background || '',
-      sensory: parseStoredStatus(child.sensoryStatus), sensoryNotes: child.sensoryNotes || '',
-      motorGross: parseStoredStatus(child.motorGrossStatus), motorGrossNotes: child.motorGrossNotes || '',
-      motorFine: parseStoredStatus(child.motorFineStatus), motorFineNotes: child.motorFineNotes || '',
-      social: parseStoredStatus(child.socialStatus), socialNotes: child.socialNotes || '',
-      cognitive: parseStoredStatus(child.cognitiveStatus), cognitiveNotes: child.cognitiveNotes || '',
-      adl: parseStoredStatus(child.adlStatus), adlNotes: child.adlNotes || '',
-      strengths: child.strengths || '', adaptations: child.adaptations || '',
-    });
-  }, [open, child, startStep]);
+    setSelectedTemplateId(
+      typeof draft?.selectedTemplateId === 'string' ? draft.selectedTemplateId : 'auto',
+    );
+    setInstructions(
+      typeof draft?.instructions === 'string' ? draft.instructions : prefs.instructions || '',
+    );
+    setAdvancedOpen(draft?.advancedOpen === true);
+    setPeriod(
+      draft?.period && IEP_PERIOD_ORDER.includes(draft.period)
+        ? draft.period
+        : inferIepPeriod(),
+    );
+    setFormData(restoredForm);
+    setCategoryNotes(restoredCategoryNotes);
+    setDraftRestored(Boolean(draft));
+    setDraftReady(true);
+  }, [open, draftKey]);
+
+  // Debounced browser-local autosave. This is intentionally separate from the
+  // existing pending AI job record; generation resume continues to own that flow.
+  useEffect(() => {
+    if (!open || !draftReady || !draftScope || generating || draftDiscardedRef.current) return;
+    const timeout = window.setTimeout(() => {
+      if (draftDiscardedRef.current) return;
+      saveIepWizardDraft(draftScope, currentDraftPayload);
+    }, 300);
+    return () => window.clearTimeout(timeout);
+  }, [
+    open,
+    draftReady,
+    draftKey,
+    generating,
+    step,
+    formData,
+    categoryNotes,
+    approvedGoals,
+    prefilledFromPrior,
+    advancedOpen,
+    selectedTemplateId,
+    instructions,
+    period,
+    result,
+  ]);
 
   // Resume an in-flight תל"א generation (page refreshed / wizard reopened mid-run).
   useEffect(() => {
@@ -258,25 +433,65 @@ const OnboardingWizard = ({
     setApprovedGoals(prev => [...prev, '']);
   };
 
+  const buildFormDataForSave = (): WizardFormData => {
+    const persisted = { ...formData };
+    formConfig.domains.forEach((domain, index) => {
+      const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+      persisted[notesKey] = setCategoryNote(
+        persisted[notesKey],
+        formConfig.professionKey,
+        domain.id,
+        categoryNotes[domain.id] || '',
+        isPrimaryNotesCategory(formConfig.domains, index),
+      );
+    });
+    return persisted;
+  };
+
+  const handleSaveAndClose = () => {
+    if (generating) return;
+    persistCurrentDraft();
+    onOpenChange(false);
+  };
+
+  const handleWizardOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      onOpenChange(true);
+      return;
+    }
+    handleSaveAndClose();
+  };
+
+  const handleDiscardAndClose = () => {
+    if (generating) return;
+    draftDiscardedRef.current = true;
+    if (draftScope) clearIepWizardDraft(draftScope);
+    setDiscardDraftOpen(false);
+    setDraftReady(false);
+    onOpenChange(false);
+  };
+
   // ── Step 1: save profile, advance to goals ──
   const handleSaveProfile = async () => {
     setSavingProfile(true);
     try {
+      const persistedFormData = buildFormDataForSave();
       const { error } = await supabase
         .from('children')
         .update({
-          diagnosis: formData.diagnosis,
-          background: formData.background,
-          sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: formData.sensoryNotes,
-          motor_gross_status: serializeStoredStatus(formData.motorGross), motor_gross_notes: formData.motorGrossNotes,
-          motor_fine_status: serializeStoredStatus(formData.motorFine), motor_fine_notes: formData.motorFineNotes,
-          social_status: serializeStoredStatus(formData.social), social_notes: formData.socialNotes,
-          cognitive_status: serializeStoredStatus(formData.cognitive), cognitive_notes: formData.cognitiveNotes,
-          adl_status: serializeStoredStatus(formData.adl), adl_notes: formData.adlNotes,
-          strengths: formData.strengths, adaptations: formData.adaptations,
+          diagnosis: persistedFormData.diagnosis,
+          background: persistedFormData.background,
+          sensory_status: serializeStoredStatus(persistedFormData.sensory), sensory_notes: persistedFormData.sensoryNotes,
+          motor_gross_status: serializeStoredStatus(persistedFormData.motorGross), motor_gross_notes: persistedFormData.motorGrossNotes,
+          motor_fine_status: serializeStoredStatus(persistedFormData.motorFine), motor_fine_notes: persistedFormData.motorFineNotes,
+          social_status: serializeStoredStatus(persistedFormData.social), social_notes: persistedFormData.socialNotes,
+          cognitive_status: serializeStoredStatus(persistedFormData.cognitive), cognitive_notes: persistedFormData.cognitiveNotes,
+          adl_status: serializeStoredStatus(persistedFormData.adl), adl_notes: persistedFormData.adlNotes,
+          strengths: persistedFormData.strengths, adaptations: persistedFormData.adaptations,
         })
         .eq('id', child.id);
       if (error) throw error;
+      setFormData(persistedFormData);
       showSuccess('הפרופיל נשמר');
       setStep('goals');
     } catch (err: any) {
@@ -350,6 +565,8 @@ const OnboardingWizard = ({
   };
 
   const handleFinish = () => {
+    draftDiscardedRef.current = true;
+    if (draftScope) clearIepWizardDraft(draftScope);
     onOpenChange(false);
     onComplete();
   };
@@ -478,8 +695,13 @@ const OnboardingWizard = ({
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[900px] w-[95vw] max-h-[92vh] overflow-y-auto p-0" dir="rtl">
+    <Dialog open={open} onOpenChange={handleWizardOpenChange}>
+      <DialogContent
+        className="sm:max-w-[900px] w-[95vw] max-h-[92vh] overflow-y-auto p-0"
+        dir="rtl"
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+      >
         <div className="p-4 md:p-7 space-y-5">
           <DialogHeader>
             <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
@@ -502,6 +724,64 @@ const OnboardingWizard = ({
               </div>
             ))}
           </div>
+
+          {draftReady && (
+            <div
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-sky-100 bg-sky-50 p-3"
+              data-testid="iep-draft-status"
+            >
+              <p className="flex items-center gap-2 text-[11px] text-sky-900">
+                <Save className="h-4 w-4 shrink-0 text-sky-600" />
+                {draftRestored
+                  ? 'הטיוטה האחרונה שוחזרה. כל שינוי חדש נשמר אוטומטית בדפדפן זה.'
+                  : 'ההתקדמות נשמרת אוטומטית בדפדפן זה, ואפשר לחזור אליה מאוחר יותר.'}
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setDiscardDraftOpen(true)}
+                disabled={generating}
+                className="h-8 shrink-0 gap-1 text-[11px] text-red-600 hover:bg-red-50 hover:text-red-700"
+                data-testid="discard-iep-draft"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                מחיקת הטיוטה
+              </Button>
+            </div>
+          )}
+
+          {discardDraftOpen && (
+            <div
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-3"
+              role="alert"
+              data-testid="discard-iep-draft-confirmation"
+            >
+              <p className="text-xs text-red-900">
+                למחוק את הטיוטה ולסגור את האשף? לא ניתן לשחזר את ההתקדמות שנמחקה.
+              </p>
+              <div className="flex shrink-0 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDiscardDraftOpen(false)}
+                  className="h-8 text-xs"
+                >
+                  חזרה
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleDiscardAndClose}
+                  className="h-8 bg-red-600 text-xs hover:bg-red-700"
+                  data-testid="confirm-discard-iep-draft"
+                >
+                  מחיקה וסגירה
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* ── STEP: PROFILE ── */}
           {step === 'profile' && (
@@ -567,23 +847,12 @@ const OnboardingWizard = ({
                             <MessageSquare className="w-3 h-3" />פירוט נוסף, הצלחות ותמיכות עוזרות
                           </Label>
                           <Textarea
-                            value={getCategoryNote(
-                              formData[notesKey],
-                              formConfig.professionKey,
-                              domain.id,
-                              primaryNotesCategory,
-                            )}
+                            value={categoryNotes[domain.id] || ''}
                             onChange={(e) =>
-                              setFormData({
-                                ...formData,
-                                [notesKey]: setCategoryNote(
-                                  formData[notesKey],
-                                  formConfig.professionKey,
-                                  domain.id,
-                                  e.target.value,
-                                  primaryNotesCategory,
-                                ),
-                              })
+                              setCategoryNotes((current) => ({
+                                ...current,
+                                [domain.id]: e.target.value,
+                              }))
                             }
                             className="min-h-[90px] bg-white border-slate-200 rounded-xl text-xs"
                             placeholder="פרט/י כאן על הקשיים, אך גם: במה הילד/ה כבר מצליח/ה בתחום זה? איזו תמיכה או סביבה עוזרת לו/לה כיום?"
@@ -629,7 +898,9 @@ const OnboardingWizard = ({
               </div>
 
               <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
-                <Button variant="outline" onClick={() => onOpenChange(false)} className="h-11 rounded-2xl text-sm">ביטול</Button>
+                <Button variant="outline" onClick={handleSaveAndClose} className="h-11 rounded-2xl text-sm">
+                  שמירה וסגירה
+                </Button>
                 <Button onClick={handleSaveProfile} disabled={savingProfile} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
                   {savingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   שמירה והמשך לאישור מטרות
@@ -736,11 +1007,18 @@ const OnboardingWizard = ({
 
               <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
                 {startStep === 'profile' ? (
-                  <Button variant="outline" onClick={() => setStep('profile')} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm">
-                    <ArrowRight className="w-4 h-4" />חזרה לפרופיל
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button variant="outline" onClick={() => setStep('profile')} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm">
+                      <ArrowRight className="w-4 h-4" />חזרה לפרופיל
+                    </Button>
+                    <Button variant="ghost" onClick={handleSaveAndClose} disabled={generating} className="h-11 rounded-2xl text-sm">
+                      שמירה וסגירה
+                    </Button>
+                  </div>
                 ) : (
-                  <Button variant="outline" onClick={() => onOpenChange(false)} className="h-11 rounded-2xl text-sm">ביטול</Button>
+                  <Button variant="outline" onClick={handleSaveAndClose} disabled={generating} className="h-11 rounded-2xl text-sm">
+                    שמירה וסגירה
+                  </Button>
                 )}
                 <Button onClick={handleGenerate} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
                   {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
@@ -818,7 +1096,9 @@ const OnboardingWizard = ({
               {generating && <GenerationProgress stage={genStage} />}
 
               <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
-                <Button variant="outline" onClick={() => onOpenChange(false)} disabled={generating} className="h-11 rounded-2xl text-sm">ביטול</Button>
+                <Button variant="outline" onClick={handleSaveAndClose} disabled={generating} className="h-11 rounded-2xl text-sm">
+                  שמירה וסגירה
+                </Button>
                 <Button onClick={() => { cancelAutoStart(); handleGenerate(); }} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
                   {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
                   {generating ? 'יוצר תל"א...' : autoCountdown !== null ? `הפק תל"א עכשיו (${autoCountdown})` : `הפק תל"א לשנת ${schoolYear}`}
@@ -885,7 +1165,10 @@ const OnboardingWizard = ({
                 </CardContent>
               </Card>
 
-              <div className="flex justify-end gap-3 pt-2 border-t">
+              <div className="flex justify-between gap-3 pt-2 border-t">
+                <Button variant="outline" onClick={handleSaveAndClose} className="h-11 rounded-2xl text-sm">
+                  שמירה וסגירה
+                </Button>
                 <Button onClick={handleFinish} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
                   <CheckCircle2 className="w-4 h-4" />סיום
                 </Button>

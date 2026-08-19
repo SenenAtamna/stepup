@@ -48,6 +48,16 @@ auto-starts after a short cancelable countdown (opening advanced options / stop 
 Lesson: never fire the auto-start from inside a setState updater — trigger it from an effect that
 re-checks the armed flag, so a cancel landing in the same render batch always beats the timer.
 
+**Browser-local wizard drafts:** draft identity is user + child + profession + school year, but NOT
+the flow's starting step. Keep raw per-category note text in the draft/UI and only serialize marked
+notes when the profile is explicitly saved. Draft persistence must remain separate from the pending
+AI generation record; a restored generate step must never re-arm automatic generation.
+**Why:** saving the profile can make the next page load enter at `goals` instead of `profile`, so a
+start-step key would strand the real draft. Per-keystroke note serialization trims trailing spaces,
+and combining draft state with pending-job state risks duplicate plans after reload.
+**How to apply:** any new wizard field belongs in the versioned draft payload; clear drafts on explicit
+discard, successful finish, and sign-out, and re-check discard state inside delayed autosave callbacks.
+
 **Per-therapist default templates (DDL-free):** stored as `therapist_templates` rows with
 `child_id = NULL` and `type` in (`iep_default`, `summary_default`); the row `content` is a JSON
 string `{template, instructions}`. Server resolves these when no per-child custom template is given:

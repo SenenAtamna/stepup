@@ -185,8 +185,10 @@ function parseQuestionnaire(markdown, source) {
       if (!/^[a-z][a-z0-9_]+$/.test(id)) {
         throw new Error(`${source.src}: invalid question id ${id}`);
       }
-      if (!["single", "multiple"].includes(answerType)) {
-        throw new Error(`${source.src}: invalid answer type ${answerType} for ${id}`);
+      if (answerType !== "multiple") {
+        throw new Error(
+          `${source.src}: answer type must be "multiple" for ${id}; got "${answerType}" — all intake questionnaire questions must support multi-select`,
+        );
       }
       if (!STORAGE_KEYS.has(storageKey)) {
         throw new Error(`${source.src}: invalid question storage key ${storageKey} for ${id}`);

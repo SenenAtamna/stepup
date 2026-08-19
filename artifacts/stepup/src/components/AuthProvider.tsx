@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { resolveSubscriptionCheck, SubscriptionCheck } from '@/lib/subscription';
+import { clearAllIepWizardDrafts } from '@/utils/iep-wizard-draft';
 
 interface AuthContextType {
   session: Session | null;
@@ -63,7 +64,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       checkSubscription(session?.user?.id);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        clearAllIepWizardDrafts();
+      }
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);

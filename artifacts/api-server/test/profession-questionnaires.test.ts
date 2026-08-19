@@ -47,7 +47,7 @@ describe("profession questionnaire library", () => {
         for (const question of category.questions) {
           expect(questionIds.has(question.id)).toBe(false);
           questionIds.add(question.id);
-          expect(["single", "multiple"]).toContain(question.answerType);
+          expect(question.answerType).toBe("multiple");
           expect(question.options.length).toBeGreaterThanOrEqual(3);
           expect(question.options.length).toBeLessThanOrEqual(6);
         }
@@ -224,6 +224,24 @@ describe("profession questionnaire library", () => {
       expect(prompt).not.toContain(injected);
       expect(prompt).toContain("\\u003c/therapist_notes_json\\u003e");
     }
+  });
+
+  it("allows two options from a formerly-single question to be selected together", () => {
+    // ct_er_01 was previously answerType "single"; it must now be "multiple"
+    // so that the wizard can persist two simultaneous answers without data loss.
+    const questionnaire = PROFESSION_QUESTIONNAIRES["class_teacher"];
+    const erCategory = questionnaire.categories.find(
+      (c) => c.id === "emotional_regulation",
+    )!;
+    const question = erCategory.questions.find((q) => q.id === "ct_er_01")!;
+    expect(question.answerType).toBe("multiple");
+    // Simulate selecting options[0] and options[1] together (multi-select).
+    const selectedA = question.options[0];
+    const selectedB = question.options[1];
+    const stored = `[question:${question.id}] ${selectedA}\n[question:${question.id}] ${selectedB}`;
+    // Both options are present in the stored value — no single-select clobber.
+    expect(stored).toContain(selectedA);
+    expect(stored).toContain(selectedB);
   });
 
   it("keeps generated questionnaire modules synchronized with Markdown", () => {

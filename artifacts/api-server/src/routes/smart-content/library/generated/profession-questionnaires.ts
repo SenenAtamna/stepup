@@ -21,7 +21,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_er_01",
             "text": "כיצד הילד/ה מגיב/ה לשינויים בלתי צפויים בשגרה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מסתגל/ת בקלות יחסית ועובר/ת לפעילות חדשה",
@@ -34,7 +34,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_er_02",
             "text": "אילו אסטרטגיות עוזרות לילד/ה להירגע כשהוא/היא נסער/ת?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "פינת הרגעה, חפץ מנחם, או פעילות גופנית קצרה",
@@ -68,7 +68,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_ce_01",
             "text": "כיצד הילד/ה מתכנן/ת ומבצע/ת משימה מרובת שלבים?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מתכנן/ת ומבצע/ת באופן עצמאי ובסדר הגיוני",
@@ -81,7 +81,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_ce_02",
             "text": "כיצד הילד/ה מגיב/ה כשנתקל/ת בטעות או קושי במשימה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מנסה שוב בגישה שונה ומתמיד/ה",
@@ -115,7 +115,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_cl_01",
             "text": "כיצד הילד/ה מבטא/ת צרכים ורצונות בסביבת הטיפול?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "בשפה מדוברת ברורה",
@@ -128,7 +128,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_cl_02",
             "text": "כיצד הילד/ה מגיב/ה להוראות מילוליות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "עוקב/ת אחרי הוראות מרובות שלבים ללא קושי",
@@ -162,7 +162,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_sp_01",
             "text": "כיצד הילד/ה יוזם/ת קשר עם בני גילו בפעילות חופשית?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "יוזם/ת קשר בצורה ספונטנית ומשתתף/ת בקבוצה",
@@ -189,7 +189,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_sp_03",
             "text": "כיצד הילד/ה מתנהל/ת כשאינו/ה מנצח/ת במשחק תחרותי?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מקבל/ת את התוצאה בקלות ומוכן/ה לשחק שוב",
@@ -237,7 +237,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_sens_03",
             "text": "כיצד הילד/ה מגיב/ה לפעילות גופנית עצימה בגוף?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "מחפש/ת פעילות כזו ומופיע/ה רגוע/ה לאחריה",
@@ -249,7 +249,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_sens_04",
             "text": "כיצד הילד/ה מגיב/ה לפעילויות הדורשות מודעות גוף ותנועה מדויקת?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "מבצע/ת בקלות ובביטחון",
@@ -269,7 +269,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_mf_gross_01",
             "text": "כיצד הילד/ה מתמצא/ת בחלל ובסביבה הפיזית?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "נע/ה בביטחון, מתכנן/ת מסלול ומתחמק/ת ממכשולים",
@@ -281,7 +281,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_mf_gross_02",
             "text": "מהי רמת הפעילות הגופנית הנראית לעין בזמן הפסקה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "פעיל/ה מאוד, מחפש/ת הזדמנויות לתנועה",
@@ -293,7 +293,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_mf_fine_01",
             "text": "כיצד הילד/ה מחזיק/ה עיפרון או כלי כתיבה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "אחיזה תקינה ויעילה",
@@ -305,7 +305,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_mf_fine_02",
             "text": "מהי איכות הכתיבה של הילד/ה בעת העתקה מהלוח או מגיליון?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "ברורה ומסודרת בגודל ורווח עקביים",
@@ -317,7 +317,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_mf_oral_01",
             "text": "האם הילד/ה מתקשה לאכול מזונות עם מרקם מאתגר (לעיסה, בליעה, ריור)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "אוכל/ת מגוון מרקמים ללא קושי",
@@ -337,7 +337,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_adl_01",
             "text": "מה רמת העצמאות של הילד/ה בהתלבשות (כולל כפתורים, רוכסנים, שרוכים)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מתלבש/ת ומתפשט/ת באופן עצמאי לחלוטין",
@@ -349,7 +349,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_adl_02",
             "text": "כיצד הילד/ה מתפקד/ת בארוחות מבחינת שימוש בכלי אכילה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "משתמש/ת בצלחת, כף, ומזלג בצורה יעילה ועצמאית",
@@ -382,7 +382,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_la_01",
             "text": "כיצד הילד/ה מתמיד/ה בישיבה ועבודה ליד שולחן?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "יושב/ת ומתמקד/ת לאורך כל הפעילות",
@@ -394,7 +394,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_la_02",
             "text": "כיצד הילד/ה מתמודד/ת עם משימות גרפומוטוריות (ציור, עצב, גזירה)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מבצע/ת בהנאה ובמיומנות המתאימה לגיל",
@@ -428,7 +428,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_bi_01",
             "text": "כיצד הילד/ה מגיב/ה כשמתבקש/ת לעצור פעילות מועדפת?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "עוצר/ת לרוב בהבנה עם הכנה מוקדמת",
@@ -440,7 +440,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_bi_02",
             "text": "כיצד הילד/ה מגלה יוזמה בבחירת פעילות או תעסוקה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "בוחר/ת בצורה עצמאית ומשנה לפי עניין",
@@ -474,7 +474,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_hs_01",
             "text": "כיצד הילד/ה מגיב/ה לכאב או אי-נוחות גופנית?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מדווח/ת בצורה ברורה ועצמאית",
@@ -487,7 +487,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ot_hs_02",
             "text": "האם הילד/ה מודע/ת לסכנות בסביבה ופועל/ת בבטיחות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "בדרך כלל נזהר/ת ומזהה סכנה",
@@ -532,7 +532,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_er_01",
             "text": "כיצד הילד מביע אי-נוחות או מצוקה כאשר שפה מדוברת אינה מספיקה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מצביע, מושך ביד, או משתמש במחוות ברורות",
@@ -567,7 +567,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_ce_01",
             "text": "כיצד הילד מבין הוראות מילוליות הכוללות יותר מצעד אחד?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מבין ומבצע הוראות בנות שלושה צעדים ומעלה ללא תמיכה חזותית",
@@ -601,7 +601,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_cl_01",
             "text": "מהי הדרך העיקרית שבה הילד יוזם תקשורת?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "שפה מדוברת — משפטים מלאים ומגוונים",
@@ -615,7 +615,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_cl_02",
             "text": "עד כמה הדיבור של הילד מובן לאנשים שאינם מכירים אותו?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מובן ברובו הגדול גם לזרים",
@@ -643,7 +643,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_cl_04",
             "text": "כיצד הילד מגיב כאשר אינו מובן על ידי בן שיח?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מנסח מחדש, מוסיף הקשר, או מחליף אמצעי תקשורת",
@@ -664,7 +664,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_sp_01",
             "text": "כיצד הילד יוזם שיחה או אינטראקציה עם בני גיל?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "ניגש וסוחף לשיחה או משחק בצורה עצמאית",
@@ -699,7 +699,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_sens_01",
             "text": "כיצד הילד מגיב לרעשי רקע בסביבת למידה או שיחה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "מתמקד ומתקשר בצורה יעילה גם בסביבה רועשת",
@@ -734,7 +734,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_mf_01",
             "text": "כיצד הילד מנווט בסביבת הכיתה או הבית תוך שמירה על קשר תקשורתי?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "מתנועע בחופשיות ומתקשר בו-זמנית ללא קושי",
@@ -747,7 +747,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_mf_02",
             "text": "כיצד הילד משתמש ביד ובאצבעות לתמיכה בתקשורת?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "מצביע בצורה מדויקת על תמונות, סמלים, או כתוב",
@@ -760,7 +760,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_mf_03",
             "text": "כיצד הילד מפיק את קולו ואת אמירותיו מבחינה מוטורית-פהית (אורו-מוטורית)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מפיק דיבור שוטף ורציף ללא מאמץ נראה לעין",
@@ -781,7 +781,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_adl_01",
             "text": "כיצד הילד מבין ומשתמש בשפה בשגרת היום (ארוחה, לבוש, בית שימוש)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מביע צרכים ומגיב להנחיות בשגרת היום בצורה עצמאית",
@@ -816,7 +816,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_la_01",
             "text": "כיצד הילד מבין טקסט קצר הנקרא בקול?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מבין ומגיב לשאלות הבנה אחרי האזנה לסיפור קצר",
@@ -843,7 +843,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_la_03",
             "text": "כיצד הילד משתתף בדיון כיתתי או בשיעור קבוצתי?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מציע רעיונות ותשובות מיוזמתו",
@@ -864,7 +864,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_bi_01",
             "text": "כיצד הילד יוזם תקשורת כדי לבקש עזרה או לפנות לבוגר?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "פונה עצמאית לבוגר ומסביר את צרכו בבירור",
@@ -899,7 +899,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_hs_01",
             "text": "כיצד הילד מדווח על כאב, אי-נוחות גופנית, או מחלה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מדווח במילים ומצביע על אזור הגוף הכואב",
@@ -924,7 +924,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "slp_hs_03",
             "text": "כיצד הילד מתמודד עם מזון מבחינת לעיסה ובליעה (בהיבט האורו-מוטורי)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "לועס ובולע מגוון מרקמים ללא קושי",
@@ -959,7 +959,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_er_01",
             "text": "כיצד התלמיד/ה מתמודד/ת עם שינויים בשגרת הכיתה (מחליפת מורה, שינוי לוח שיעורים)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "עובר/ת לשגרה החדשה בקלות ללא סימני מצוקה",
@@ -972,7 +972,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_er_02",
             "text": "כיצד התלמיד/ה מגיב/ה לאחר טעות או כישלון בפעילות לימודית?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מגיב/ה בגמישות, מנסה שוב או מבקש/ת עזרה",
@@ -1006,7 +1006,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_ce_01",
             "text": "כיצד התלמיד/ה מתנהל/ת עם ניהול חומרי הלמידה והציוד האישי?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "שומר/ת על ארגון עצמאי של תיק, ספרים ומחברות",
@@ -1019,7 +1019,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_ce_02",
             "text": "כיצד התלמיד/ה מבצע/ת הוראות מורכבות בעלות מספר שלבים?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מבצע/ת בהצלחה הוראות של שלושה שלבים ויותר בצורה עצמאית",
@@ -1054,7 +1054,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_cl_01",
             "text": "כיצד התלמיד/ה מעביר/ה מסרים ובקשות לצוות הכיתה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מתקשר/ת בעל-פה בבהירות ובמשפטים שלמים",
@@ -1067,7 +1067,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_cl_02",
             "text": "כיצד התלמיד/ה מגיב/ה להנחיות מילוליות קבוצתיות בכיתה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מגיב/ה להוראה קבוצתית כמו שאר התלמידים",
@@ -1101,7 +1101,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_sp_01",
             "text": "כיצד התלמיד/ה משתלב/ת בפעילות קבוצתית מובנית בכיתה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "משתתף/ת באופן פעיל ומביא/ה תרומה לקבוצה",
@@ -1114,7 +1114,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_sp_02",
             "text": "כיצד התלמיד/ה מתנהל/ת בהפסקות מובנות ובמשחק החופשי?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "יוזם/ת משחק ומזמין/ה עמיתים להשתתף",
@@ -1149,7 +1149,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_sens_01",
             "text": "כיצד התלמיד/ה מגיב/ה לרמת הרעש בכיתה (שיחות, כסאות, צלצולים)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "אינו/ה מושפע/ת לכאורה מרעש רקע כיתתי",
@@ -1162,7 +1162,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_sens_02",
             "text": "כיצד התלמיד/ה מתנהל/ת ביחס לישיבה ממושכת ועמדת הגוף בכיסא?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "יושב/ת בצורה נוחה לאורך פעילות שלמה",
@@ -1197,7 +1197,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_mot_01",
             "text": "כיצד התלמיד/ה מסתדר/ת עם ניווט מרחב הכיתה ומעברים בין חדרים?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "נע/ה בביטחון ובצורה מתואמת בין מרחבי בית הספר",
@@ -1210,7 +1210,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_mot_02",
             "text": "כיצד התלמיד/ה משתתף/ת בפעילות גופנית ובשיעורי חינוך גופני?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "משתתף/ת בפעילות בדרגת אתגר המתאימה לגיל",
@@ -1223,7 +1223,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_mot_03",
             "text": "כיצד התלמיד/ה מתמודד/ת עם משימות כתיבה ביד (עט, עיפרון)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "כותב/ת בקצב ובאיכות המאפשרים תיעוד עצמאי",
@@ -1236,7 +1236,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_mot_04",
             "text": "כיצד התלמיד/ה מסתדר/ת עם גזירה, הדבקה וחיתוך בפעילויות יצירה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "מבצע/ת את הפעילות בצורה עצמאית ומדויקת",
@@ -1257,7 +1257,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_adl_01",
             "text": "כיצד התלמיד/ה מתנהל/ת בשגרות יום-יום בית-ספריות (הכנת ציוד, הגעה לשיעור בזמן)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מתנהל/ת בצורה עצמאית ומסודרת בכל השגרות",
@@ -1270,7 +1270,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_adl_02",
             "text": "כיצד התלמיד/ה מגיב/ה לסיום פעילות ומעבר לפעילות הבאה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "עובר/ת בצורה חלקה ועצמאית",
@@ -1304,7 +1304,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_lap_01",
             "text": "כיצד התלמיד/ה מגיב/ה לחומר לימוד חדש שמוצג בכיתה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "קולט/ת חומר חדש בקצב הכיתה ויכול/ה להכליל",
@@ -1317,7 +1317,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_lap_02",
             "text": "כיצד התלמיד/ה מתמודד/ת עם מטלות הבית ומחזיר/ה אותן?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מחזיר/ה מטלות בעקביות ובאיכות טובה",
@@ -1352,7 +1352,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_bi_01",
             "text": "עד כמה התלמיד/ה נוטל/ת יוזמה ומתחיל/ה משימה בכוחות עצמו/ה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מתחיל/ה משימות ביוזמה ובצורה עצמאית",
@@ -1365,7 +1365,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_bi_02",
             "text": "כיצד התלמיד/ה מגיב/ה לכללי כיתה ולגבולות שמציב הצוות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מכבד/ת כללים ועומד/ת בגבולות באופן עקבי",
@@ -1400,7 +1400,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_hs_01",
             "text": "האם התלמיד/ה מבין/ה ומכבד/ת כללי בטיחות בכיתה ובבית הספר?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מבין/ה ומכבד/ת כללי בטיחות בצורה עקבית",
@@ -1413,7 +1413,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ct_hs_02",
             "text": "כיצד התלמיד/ה מתמודד/ת עם מצוקה גופנית (כאב, עייפות, מחלה)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מבטא/ת מצוקה בצורה ברורה ומופנה לגורם הנכון",
@@ -1461,7 +1461,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_er_01",
             "text": "כיצד הילד/ה מביע/ה מצוקה או אי-נוחות בדרך כלל?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מבטא/ת בדיבור או בתמונות את תחושת אי-הנוחות",
@@ -1488,7 +1488,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_er_03",
             "text": "כיצד הילד/ה מתמודד/ת לאחר אירוע עוצמתי?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "חוזר/ת לתפקוד עצמאי תוך דקות ספורות",
@@ -1509,7 +1509,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_ce_01",
             "text": "כיצד הילד/ה מגיב/ה לשינוי בלתי-מתוכנן בסדר הפעילויות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מסתגל/ת בקלות לשינוי כשמקבל/ת הסבר מראש",
@@ -1536,7 +1536,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_ce_03",
             "text": "כיצד הילד/ה יוזם/ת פעילות עצמאית כשאין הנחיה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "בוחר/ת פעילות מועדפת ומתחיל/ה באופן עצמאי",
@@ -1557,7 +1557,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_cl_01",
             "text": "מהו האמצעי התקשורתי העיקרי שבו הילד/ה משתמש/ת כדי לבקש דברים?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "דיבור מילולי ספונטני",
@@ -1585,7 +1585,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_cl_03",
             "text": "כיצד הילד/ה מגיב/ה כשאינו/ה מובן/ת על ידי האחר?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "חוזר/ת על האמירה",
@@ -1606,7 +1606,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_sp_01",
             "text": "כיצד הילד/ה משחק/ת ביחס לילדים אחרים בדרך כלל?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מביא/ה יוזמה חברתית ומשחק/ת יחד",
@@ -1633,7 +1633,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_sp_03",
             "text": "כיצד הילד/ה מגיב/ה לסיום משחק מועדף?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מסיים/ת ללא קושי כשמתריעים מראש",
@@ -1668,7 +1668,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_sns_02",
             "text": "כיצד הילד/ה מגיב/ה לגירוי חושי בלתי-צפוי (רעש פתאומי, מגע)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "אינו/ה מגיב/ה בצורה בולטת",
@@ -1689,7 +1689,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_mf_01",
             "text": "כיצד הילד/ה מתנהל/ת בסביבה הפיזית בפעילות כיתתית או חצר?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "נע/ה בבטחה ועצמאית בכל סביבה",
@@ -1702,7 +1702,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_mf_02",
             "text": "כיצד הילד/ה מתמודד/ת עם משימות המצריכות מיומנות ידיים (כגון הדבקת תמונות, מיון חפצים)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "מבצע/ת בקלות ובאופן עצמאי",
@@ -1715,7 +1715,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_mf_03",
             "text": "כיצד הילד/ה מפעיל/ה אמצעי תקשורת שדורשים מיומנות ידיים (לוח PECS, מכשיר AAC)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "מפעיל/ה בקלות ובאופן עצמאי",
@@ -1736,7 +1736,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_adl_01",
             "text": "מה רמת העצמאות של הילד/ה בשגרת ההלבשה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "לובש/ת ופושט/ת לבד לחלוטין",
@@ -1763,7 +1763,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_adl_03",
             "text": "כיצד הילד/ה מגיב/ה לשגרה חדשה שמתוספת לסדר יומו/ה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מסתגל/ת לאחר הדגמה אחת-שתיים",
@@ -1784,7 +1784,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_la_01",
             "text": "כיצד הילד/ה מגיב/ה למשימה אקדמית חדשה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מנסה באופן עצמאי לפני שמבקש/ת עזרה",
@@ -1811,7 +1811,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_la_03",
             "text": "מה היכולת של הילד/ה לשמור על קשב במשימה אקדמית מובנית?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "נשאר/ת ממוקד/ת לאורך כל המשימה",
@@ -1832,7 +1832,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_bi_01",
             "text": "כיצד הילד/ה מגיב/ה כשמדחים בקשה שלו/ה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מקבל/ת את הדחייה ועוסק/ת בפעילות חלופית",
@@ -1859,7 +1859,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_bi_03",
             "text": "עד כמה הילד/ה מכליל/ה מיומנויות שנלמדו לסביבות חדשות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מכליל/ה בצורה עצמאית לאחר תרגול בסביבה אחת",
@@ -1879,7 +1879,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_hs_01",
             "text": "כיצד הילד/ה מגיב/ה לכאב או אי-נוחות גופנית?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מתקשר/ת על כאב בדיבור או באמצעי תקשורת",
@@ -1906,7 +1906,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "ba_hs_03",
             "text": "כיצד הילד/ה מגיב/ה להוראות בטיחות (עצור, חכה, בוא אלי)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מגיב/ה עקבי/ת לפקודות בטיחות בסביבות שונות",
@@ -1940,7 +1940,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_er_01",
             "text": "כיצד הילד/ה מזהה ומביע/ה רגשות בהקשר הטיפולי?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מזהה ומכנה רגשות בביטחון ובספונטניות",
@@ -1953,7 +1953,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_er_02",
             "text": "כיצד הילד/ה מגיב/ה לרגע מאתגר רגשית במהלך הפגישה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מצליח/ה להרגע ולחזור לפעילות בכוחות עצמו/ה",
@@ -1988,7 +1988,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_ce_01",
             "text": "כיצד הילד/ה מתכנן/ת ומארגן/ת פעילות יצירתית שהוא/היא בחר/ה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מגיע/ה עם רעיון ומוציא/ה אותו לפועל באופן עצמאי",
@@ -2001,7 +2001,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_ce_02",
             "text": "כיצד הילד/ה מגיב/ה לשינוי בלתי צפוי בפגישה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מסתגל/ת בגמישות ומציע/ה חלופה",
@@ -2022,7 +2022,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_cl_01",
             "text": "כיצד הילד/ה מתקשר/ת עם המטפל/ת במהלך הפגישה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "משתמש/ת בשפה מילולית עשירה ומשוחחת",
@@ -2035,7 +2035,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_cl_02",
             "text": "כיצד הילד/ה מביע/ה צרכים ורצונות בתוך הפגישה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מבטא/ת בבהירות ובאסרטיביות",
@@ -2056,7 +2056,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_sp_01",
             "text": "כיצד הילד/ה מתייחס/ת ליחסים עם המטפל/ת?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "יוזם/ת קשר, שיתוף, ומשחק משותף",
@@ -2069,7 +2069,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_sp_02",
             "text": "כיצד הילד/ה מתאר/ת יחסים עם בני גיל בהקשר של הפגישה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "משתף/ת חוויות חברתיות חיוביות ומדגיש/ה חברויות",
@@ -2104,7 +2104,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_sens_01",
             "text": "כיצד הילד/ה מגיב/ה לחומרים חושיים בפגישה (צבעים, חימר, חול וכד')?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "נמשך/ת ומשתמש/ת בחפשיות ובהנאה",
@@ -2117,7 +2117,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_sens_02",
             "text": "כיצד הילד/ה מגיב/ה לרעש, אור, או גירויים סביבתיים בחדר הטיפול?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "מתמקד/ת היטב ואינו/ה מוסח/ת",
@@ -2138,7 +2138,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_mf_01",
             "text": "כיצד הילד/ה משתמש/ת בגוף ובמרחב בפגישה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "מתנועע/ת בחופשיות ובביטחון בחדר",
@@ -2151,7 +2151,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_mf_02",
             "text": "כיצד הילד/ה מתפקד/ת בכלים של עבודה יצירתית דקה (מכחול, מספריים, עיפרון)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "משתמש/ת בכלים בדייקנות ובנוחות",
@@ -2164,7 +2164,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_mf_03",
             "text": "כיצד הילד/ה מבטא/ת מתח גופני (שרירים, נשימה, יציבה) בפגישה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "נראה/ית רגוע/ה ומשוחרר/ת לאורך הפגישה",
@@ -2185,7 +2185,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_adl_01",
             "text": "כיצד הילד/ה מתאר/ת את יכולתו/ה לנהל שגרה יומית?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מתאר/ת שגרה יציבה ומספקת",
@@ -2198,7 +2198,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_adl_02",
             "text": "כיצד הילד/ה מדבר/ת על שינה ועייפות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מדווח/ת על שינה טובה ואנרגיה מספקת",
@@ -2219,7 +2219,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_la_01",
             "text": "כיצד הילד/ה מתאר/ת את חוויתו/ה בבית הספר?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מדגיש/ה חוויות חיוביות ותחומי עניין",
@@ -2232,7 +2232,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_la_02",
             "text": "כיצד הילד/ה מתמודד/ת עם אתגרים לימודיים לפי תצפיות מהפגישות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מגלה סקרנות ורצון ללמוד גם מקשיים",
@@ -2253,7 +2253,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_bi_01",
             "text": "כמה יוזמה מגלה הילד/ה בפגישות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "יוזם/ת פעילויות ונושאים מרצונו/ה",
@@ -2266,7 +2266,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_bi_02",
             "text": "כיצד הילד/ה מגיב/ה כשדבר מה לא מצליח בפגישה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מתמיד/ה ומחפש/ת דרך אחרת",
@@ -2301,7 +2301,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_hs_01",
             "text": "כיצד הילד/ה מתייחס/ת לגבולות ובטיחות בחדר הטיפול?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מכבד/ת גבולות ומבין/ה את הרציונל",
@@ -2314,7 +2314,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "et_hs_02",
             "text": "כיצד הילד/ה מביע/ה מצוקה גופנית או עייפות בפגישה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מדווח/ת בפתיחות ומבקש/ת הפסקה לפי הצורך",
@@ -2346,7 +2346,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_er_01",
             "text": "כיצד הילד/ה מגיב/ה לפעילות גופנית מאתגרת שדורשת מאמץ (למשל טיפוס, ריצה ארוכה, תרגיל קשה)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מתמיד/ת ומציג/ה מוטיבציה גבוהה גם כשמתקשה",
@@ -2359,7 +2359,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_er_02",
             "text": "כיצד הילד/ה מתאושש/ת לאחר כישלון תנועתי (למשל נפילה, אי-השגת מטרה)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "חוזר/ת לנסות באופן עצמאי תוך זמן קצר",
@@ -2380,7 +2380,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_ce_01",
             "text": "כיצד הילד/ה לומד/ת תנועה או תרגיל חדש?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "לומד/ת מהדגמה חזותית ומחקה ביעילות",
@@ -2414,7 +2414,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_cl_01",
             "text": "כיצד הילד/ה מתקשר/ת כאב, אי-נוחות או עייפות גופנית?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מדווח/ת מילולית במפורש ובצורה ברורה",
@@ -2427,7 +2427,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_cl_02",
             "text": "כיצד הילד/ה מגיב/ה להוראות תנועה מורכבות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מבין/ה ומבצע/ת הוראות מרובות-שלבים בלי קושי",
@@ -2448,7 +2448,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_sp_01",
             "text": "כיצד הילד/ה משתתף/ת בפעילות גופנית קבוצתית (שעור ספורט, הפסקה פעילה)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "משתתף/ת במלואה וביוזמה עצמית",
@@ -2482,7 +2482,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_sen_01",
             "text": "כיצד הילד/ה מגיב/ה למגע גופני במהלך טיפול (מניפולציה, משטוח, תמיכה ידנית)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "מקבל/ת מגע ידנית ישיר ומגיב/ה בשיתוף פעולה מלא",
@@ -2516,7 +2516,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_mf_gross_01",
             "text": "כיצד הילד/ה מתנהל/ת בניווט בחלל — כיתה, מסדרון, מדרגות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "מנווט/ת בצורה עצמאית ובטוחה בכל הסביבות",
@@ -2529,7 +2529,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_mf_gross_02",
             "text": "כיצד מאזן הילד/ה את עצמו/ה בעמידה ובהליכה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "מאזן/ת ביעילות גם על משטחים לא אחידים",
@@ -2542,7 +2542,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_mf_fine_01",
             "text": "כיצד הילד/ה מבצע/ת מטלות מוטוריקה עדינה הנדרשות בשגרה (כפתורים, רוכסן, קשירת שרוכים)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "מבצע/ת באופן עצמאי ובמיומנות",
@@ -2555,7 +2555,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_mf_fine_02",
             "text": "כיצד הילד/ה מחזיק/ה כלי כתיבה ועוסק/ת בכתיבה ידנית?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "אחיזה יציבה ונוחה, כתיבה ברורה",
@@ -2576,7 +2576,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_adl_01",
             "text": "כיצד הילד/ה מתנהל/ת בלבישה ופשיטת בגדים?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "עצמאי/ת לחלוטין כולל כפתורים ורוכסנים",
@@ -2589,7 +2589,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_adl_02",
             "text": "כיצד הילד/ה מתנייד/ת בין מקומות (כיתה לחצר, קומות שונות, טיולים)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מתנייד/ת עצמאית בכל הסביבות בלי קושי",
@@ -2610,7 +2610,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_lap_01",
             "text": "כיצד הילד/ה יושב/ת ומשמר/ת יציבה לאורך שיעור?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "יושב/ת בצורה יציבה ונינוחה לאורך כל השיעור",
@@ -2623,7 +2623,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_lap_02",
             "text": "כיצד הילד/ה מגיע/ה לכלים ולחומרים בשולחן הלימוד?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מושיט/ה ומגיע/ה לכל כלי ביד מועדפת בקלות",
@@ -2644,7 +2644,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_bi_01",
             "text": "כיצד הילד/ה יוזם/ת פעילות גופנית מחוץ לזמן הטיפול?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "יוזם/ת פעילות גופנית פנאי בצורה עצמאית לעיתים קרובות",
@@ -2657,7 +2657,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_bi_02",
             "text": "כיצד הילד/ה מגיב/ה כשנדרש/ת לבקש עזרה בניידות או בתנועה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מבקש/ת עזרה בצורה עצמאית ובביטחון כשצריך/ה",
@@ -2678,7 +2678,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "pt_hs_01",
             "text": "כיצד הילד/ה מזהה/ה ומגיב/ה לסימני עייפות גופנית או כאב במהלך פעילות?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "עוצר/ת מיוזמתו/ה, נח/ה ומדווח/ת כשיש כאב",
@@ -2721,7 +2721,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_er_001",
             "text": "כיצד הילד/ה בדרך כלל מתמודד/ת עם שינויים בלתי צפויים בשגרה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מסתגל/ת בקלות יחסית ועובר/ת לפעילות הבאה",
@@ -2734,7 +2734,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_er_002",
             "text": "מהי הדרך שבה הילד/ה מבטא/ת רגשות חיוביים (כגון שמחה, גאווה, התלהבות)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מבטא/ת באופן מילולי ומשתף/ת אחרים ברגש",
@@ -2769,7 +2769,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_ce_001",
             "text": "כיצד הילד/ה מתכנן/ת ומבצע/ת משימה הדורשת מספר שלבים?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מסוגל/ת לתכנן ולבצע באופן עצמאי",
@@ -2782,7 +2782,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_ce_002",
             "text": "כיצד הילד/ה מגיב/ה כאשר נדרש/ת לעבור מפעילות מועדפת לפעילות אחרת?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "עובר/ת בקלות עם הודעה מראש",
@@ -2816,7 +2816,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_cl_001",
             "text": "כיצד הילד/ה יוזם/ת תקשורת עם מבוגרים מוכרים?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "יוזם/ת שיחה, שאלות או בקשות מילולית",
@@ -2829,7 +2829,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_cl_002",
             "text": "כיצד הילד/ה מבין/ה הוראות מילוליות בסביבה רגילה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מבין/ה הוראות מורכבות הכוללות מספר פעולות",
@@ -2863,7 +2863,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_sp_001",
             "text": "כיצד הילד/ה מצטרף/ת לפעילות קבוצתית עם בני גיל?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "מצטרף/ת ביוזמה עצמית ומשתלב/ת בהצלחה",
@@ -2876,7 +2876,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_sp_002",
             "text": "כיצד הילד/ה מנהל/ת סכסוך קטן עם חבר/ה במשחק?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "social",
             "options": [
               "פותר/ת בצורה מילולית עצמאית",
@@ -2911,7 +2911,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_sens_001",
             "text": "כיצד הילד/ה מגיב/ה לרעשים חזקים ובלתי צפויים בסביבה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "מגיב/ה בצורה מידתית ומתאים/ה את התנהגותו/ה",
@@ -2938,7 +2938,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_sens_003",
             "text": "כיצד הילד/ה מתמודד/ת עם מגע של בגדים, מרקמים או חומרים שונים?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "sensory",
             "options": [
               "מתמודד/ת בנוחות עם מגוון מרקמים",
@@ -2959,7 +2959,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_mf_gross_001",
             "text": "כיצד הילד/ה מתנועע/ת בסביבות שונות (כיתה, מגרש, מסדרון)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "נע/ה בביטחון ובשליטה בסביבות מגוונות",
@@ -2972,7 +2972,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_mf_gross_002",
             "text": "כיצד הילד/ה משתתף/ת בפעילויות גופניות (ריצה, טיפוס, קפיצה)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_gross",
             "options": [
               "משתתף/ת ביוזמה ובהנאה",
@@ -2985,7 +2985,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_mf_fine_001",
             "text": "כיצד הילד/ה מחזיק/ה וסופק/ת כלי כתיבה (עיפרון, עט, מספריים)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "מחזיק/ה בצורה פונקציונלית ועובד/ת בנוחות",
@@ -2998,7 +2998,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_mf_fine_002",
             "text": "כיצד הילד/ה מבצע/ת משימות אצבעות דקות (הידוק כפתורים, חתיכת מספריים, הדבקה)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "motor_fine",
             "options": [
               "מבצע/ת באופן עצמאי בהצלחה",
@@ -3019,7 +3019,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_adl_001",
             "text": "כיצד הילד/ה מבצע/ת שגרת הכנה בוקר (התלבשות, שטיפת שיניים, אריזת תיק)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מבצע/ת באופן עצמאי לחלוטין",
@@ -3032,7 +3032,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_adl_002",
             "text": "כיצד הילד/ה מסתדר/ת בזמן הארוחה בבית הספר?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "פותח/ת מיכלים ואוכל/ת בעצמאות",
@@ -3067,7 +3067,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_la_001",
             "text": "כיצד הילד/ה שומר/ת קשב ועוקב/ת אחרי הוראה קבוצתית בכיתה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "שומר/ת קשב לאורך הפעילות כולה",
@@ -3094,7 +3094,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_la_003",
             "text": "כיצד הילד/ה מגיב/ה לאתגרים לימודיים שקשה לו/לה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "cognitive",
             "options": [
               "מנסה אסטרטגיות שונות בצורה עצמאית",
@@ -3115,7 +3115,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_bi_001",
             "text": "כיצד הילד/ה מתנהג/ת כאשר פעילות מועדפת מגיעה לסיומה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מסיים/ת בצורה שלמה ועובר/ת לפעילות הבאה",
@@ -3142,7 +3142,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_bi_003",
             "text": "כיצד הילד/ה עומד/ת בכללי הכיתה ושגרת הסביבה?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "עומד/ת בכללים באופן עקבי ועצמאי",
@@ -3163,7 +3163,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_hs_001",
             "text": "כיצד הילד/ה מביע/ה צורך גופני (עייפות, רעב, כאב)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מביע/ה מילולית בצורה ברורה",
@@ -3176,7 +3176,7 @@ export const PROFESSION_QUESTIONNAIRES = {
           {
             "id": "gen_hs_002",
             "text": "כיצד הילד/ה מגיב/ה להוראות בטיחות בסביבות שונות (מגרש, כביש, מטבח)?",
-            "answerType": "single",
+            "answerType": "multiple",
             "storageKey": "adl",
             "options": [
               "מבין/ה ומגיב/ה לכללי בטיחות בצורה עצמאית",
