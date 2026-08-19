@@ -93,6 +93,13 @@ const sectionHeading = (text: string) =>
     children: [run(text, { bold: true, size: 28, color: "1E3A8A" })],
   });
 
+const subsectionHeading = (text: string) =>
+  new Paragraph({
+    bidirectional: true,
+    spacing: { before: 180, after: 100 },
+    children: [run(text, { bold: true, size: 24, color: "166534" })],
+  });
+
 const bulletList = (items: string[]): Paragraph[] =>
   items.map(
     (item) =>
@@ -193,6 +200,17 @@ export async function buildIepDocxBuffer(
   if (content.summary) {
     children.push(sectionHeading("רקע ותקציר"));
     children.push(...multilineParas(content.summary));
+  }
+  const strengthsAndSuccesses: string[] = Array.isArray(
+    content.strengths_and_successes,
+  )
+    ? content.strengths_and_successes.filter(
+        (item: unknown) => typeof item === "string" && item.trim(),
+      )
+    : [];
+  if (strengthsAndSuccesses.length > 0) {
+    children.push(subsectionHeading("חוזקות, הצלחות ומשאבים תומכים"));
+    children.push(...bulletList(strengthsAndSuccesses));
   }
 
   // Section 2: present level of functioning

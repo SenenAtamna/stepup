@@ -28,8 +28,9 @@ const metrics = [
 ];
 
 const quickTags = [
-  "קושי במעברים", "זקוק לתיווך פיזי", "מוטיבציה גבוהה", "מוסחות גבוהה",
-  "שיפור באחיזה", "ויסות עצמי טוב", "זקוק להפסקות", "עבודה עצמאית"
+  "מוטיבציה גבוהה", "עבודה עצמאית", "שיתוף פעולה מצוין", "סקרנות ויוזמה",
+  "שיפור באחיזה", "ויסות עצמי טוב", "התמדה במשימה", "שימוש בתיווך חזותי",
+  "תקשורת זורמת", "זקוק להפסקות"
 ];
 
 const availableWorksheets = [
@@ -48,6 +49,10 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [worksheet, setWorksheet] = useState('');
   const [notes, setNotes] = useState('');
+  const [success, setSuccess] = useState('');
+  const [initiative, setInitiative] = useState('');
+  const [helpfulSupport, setHelpfulSupport] = useState('');
+  const [nextStep, setNextStep] = useState('');
   const [sessionDate, setSessionDate] = useState('');
   const [sessionTime, setSessionTime] = useState('');
 
@@ -67,12 +72,28 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
       // saved into the wrong record.
       setOriginalNotes(null);
       setAiLoading(false);
+      setSuccess('');
+      setInitiative('');
+      setHelpfulSupport('');
+      setNextStep('');
       const dateObj = session ? new Date(session.date) : new Date();
       setSessionDate(dateObj.toISOString().split('T')[0]);
       setSessionTime(dateObj.toTimeString().slice(0, 5));
       setWorksheet(session?.worksheet_name || '');
 
       const obs = session?.observations || "";
+
+      const successMatch = obs.match(/\*\*(?:הצלחה מרכזית במפגש|מה הצליח היום):\*\*\s*([^\n]+)/);
+      if (successMatch) setSuccess(successMatch[1].trim());
+
+      const initiativeMatch = obs.match(/\*\*(?:יוזמה או עצמאות שנצפתה|יוזמה ועצמאות):\*\*\s*([^\n]+)/);
+      if (initiativeMatch) setInitiative(initiativeMatch[1].trim());
+
+      const supportMatch = obs.match(/\*\*(?:מה עזר להצלחה|תמיכה שעזרה):\*\*\s*([^\n]+)/);
+      if (supportMatch) setHelpfulSupport(supportMatch[1].trim());
+
+      const nextStepMatch = obs.match(/\*\*הצעד הקטן הבא:\*\*\s*([^\n]+)/);
+      if (nextStepMatch) setNextStep(nextStepMatch[1].trim());
 
       // Engagement + worked-on goals are encoded inside the observations text
       // (the live sessions table has no dedicated columns for them).
@@ -102,7 +123,17 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
             parts[1]
               .split('\n')
               .slice(1)
-              .filter((l: string) => !l.startsWith('**רמת מעורבות:**') && !l.startsWith('**מטרות שנעבדו:**'))
+              .filter((l: string) =>
+                !l.startsWith('**רמת מעורבות:**') &&
+                !l.startsWith('**מטרות שנעבדו:**') &&
+                !l.startsWith('**הצלחה מרכזית במפגש:**') &&
+                !l.startsWith('**מה הצליח היום:**') &&
+                !l.startsWith('**יוזמה או עצמאות שנצפתה:**') &&
+                !l.startsWith('**יוזמה ועצמאות:**') &&
+                !l.startsWith('**מה עזר להצלחה:**') &&
+                !l.startsWith('**תמיכה שעזרה:**') &&
+                !l.startsWith('**הצעד הקטן הבא:**'),
+              )
               .join('\n')
               .trim(),
           );
@@ -141,7 +172,11 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
   const hasAnyInput =
     notes.trim().length > 0 ||
     Object.values(selections).some(Boolean) ||
-    selectedGoals.length > 0;
+    selectedGoals.length > 0 ||
+    success.trim().length > 0 ||
+    initiative.trim().length > 0 ||
+    helpfulSupport.trim().length > 0 ||
+    nextStep.trim().length > 0;
 
   const handleComposeReport = async () => {
     if (!hasAnyInput) {
@@ -171,6 +206,10 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
           engagement,
           goals: goalDescriptions,
           worksheet: worksheet || undefined,
+          success: success.trim() || undefined,
+          initiative: initiative.trim() || undefined,
+          helpfulSupport: helpfulSupport.trim() || undefined,
+          nextStep: nextStep.trim() || undefined,
           notes: sourceNotes,
         },
       });
@@ -222,6 +261,11 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
     if (selectedGoals.length > 0) {
       formattedObservations += `\n**מטרות שנעבדו:** ${selectedGoals.join('; ')}`;
     }
+
+    if (success.trim()) formattedObservations += `\n**הצלחה מרכזית במפגש:** ${success.trim()}`;
+    if (initiative.trim()) formattedObservations += `\n**יוזמה או עצמאות שנצפתה:** ${initiative.trim()}`;
+    if (helpfulSupport.trim()) formattedObservations += `\n**מה עזר להצלחה:** ${helpfulSupport.trim()}`;
+    if (nextStep.trim()) formattedObservations += `\n**הצעד הקטן הבא:** ${nextStep.trim()}`;
 
     if (notes.trim()) {
       formattedObservations += `\n\n**מהלך המפגש והערות נוספות:**\n${notes}`;
@@ -388,7 +432,32 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
               </Select>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3 border-t border-slate-100 pt-4 mt-2">
+              <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
+                <Sparkles className="w-3 h-3 md:w-4 md:h-4 text-amber-500" />
+                נקודות אור וצעדים להמשך
+              </Label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4 bg-slate-50 p-3 md:p-4 rounded-xl border border-slate-100">
+                <div className="space-y-1.5">
+                  <Label className="text-[10px] md:text-xs font-semibold text-slate-600">מה הצליח היום?</Label>
+                  <Input value={success} onChange={(e) => setSuccess(e.target.value)} placeholder="פעילות או רגע של הצלחה..." className="h-9 text-xs md:text-sm bg-white" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[10px] md:text-xs font-semibold text-slate-600">יוזמה ועצמאות</Label>
+                  <Input value={initiative} onChange={(e) => setInitiative(e.target.value)} placeholder="משהו שהילד יזם..." className="h-9 text-xs md:text-sm bg-white" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[10px] md:text-xs font-semibold text-slate-600">איזו תמיכה עזרה?</Label>
+                  <Input value={helpfulSupport} onChange={(e) => setHelpfulSupport(e.target.value)} placeholder="תיווך, התאמה, משחק..." className="h-9 text-xs md:text-sm bg-white" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[10px] md:text-xs font-semibold text-slate-600">הצעד הקטן הבא</Label>
+                  <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="מיקוד למפגש הבא..." className="h-9 text-xs md:text-sm bg-white" />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t border-slate-100 pt-4">
               <div className="flex items-center justify-between">
                 <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">מהלך המפגש והערות נוספות</Label>
                 <span className="text-[9px] md:text-[10px] text-slate-400 flex items-center gap-1"><Tag className="w-3 h-3" /> תגיות מהירות</span>

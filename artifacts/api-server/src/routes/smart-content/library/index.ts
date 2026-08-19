@@ -51,6 +51,49 @@ ${IEP_FORMAT_B}
 === נקודות לשיפור והנחיות ניסוח מחייבות (משוב 17.08 — גובר על כל דוגמה סותרת לעיל) ===
 ${IMPROVEMENT_FEEDBACK_17_08}`;
 
+const STRENGTH_TERMS =
+  /חוזק|חוזקות|הצלח|מסוגל|יכולת|יכולות|עניין|תחומי עניין|יוזמ|עצמא|נקודות אור|משאב|מוטיבציה|שיתוף פעולה/;
+
+function selectStrengthSuccessLines(...sources: string[]): string {
+  const selected = new Set<string>();
+  for (const source of sources) {
+    for (const rawLine of source.split(/\r?\n/)) {
+      const line = rawLine.replace(/^[-*#\s]+/, "").trim();
+      const isDeficitCounterexample =
+        /❌|במקום:|לא מסוגל|נכשל|סובל[הת]? מ/.test(line);
+      if (
+        !isDeficitCounterexample &&
+        line.length >= 24 &&
+        line.length <= 220 &&
+        STRENGTH_TERMS.test(line)
+      ) {
+        selected.add(line);
+      }
+      if (selected.size >= 3) break;
+    }
+    if (selected.size >= 3) break;
+  }
+  return [...selected].join("\n");
+}
+
+/**
+ * Concise cross-flow contract for visible strength/success writing. The
+ * supporting excerpts are selected from the generated copies of the user's
+ * professional md/ library rather than from generic model knowledge.
+ */
+export const STRENGTHS_SUCCESS_GROUNDING = `=== חוזקות והצלחות — חוזה כתיבה משותף המבוסס על ספריית המסמכים המקצועית ===
+- פתח/י בחוזקות, תחומי עניין, יכולות קיימות, יוזמה, עצמאות והשתתפות מוצלחת שיש להן עדות מפורשת בנתונים.
+- ציין/י גם תמיכות, התאמות או תנאים שסייעו להצלחה, כאשר הם מתועדים.
+- הפרד/י בבירור בין הצלחה שנצפתה במפגש לבין חוזקה יציבה שדווחה בפרופיל.
+- אין להסיק או להמציא הצלחה, תכונת אופי או יכולת. כשאין עדות חיובית מספקת, יש להחזיר רשימה קצרה יותר או ריקה.
+
+קטעים רלוונטיים שנבחרו ממסמכי המקור:
+${selectStrengthSuccessLines(
+  IMPROVEMENT_FEEDBACK_17_08,
+  IEP_FORMAT_B,
+  REPORT_TEMPLATE_CLASS_TEACHER,
+)}`;
+
 /**
  * Official profession-specific summary-report templates, keyed by the
  * normalized profession strings produced by normalizeProfession().

@@ -15,6 +15,7 @@ import {
   Bot,
   Loader2,
   FileDown,
+  Sparkles,
 } from "lucide-react";
 import { AIReport } from "@/hooks/use-ai-reports";
 import { formatAppDate } from "@/lib/utils";
@@ -88,6 +89,18 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
               <p className="text-xs md:text-sm text-slate-700 leading-relaxed">
                 {content.summary}
               </p>
+            </div>
+          )}
+          {content.strengths_and_successes && content.strengths_and_successes.length > 0 && (
+            <div className="bg-emerald-50 rounded-xl p-3 border border-emerald-100">
+              <p className="text-[10px] md:text-xs font-semibold text-emerald-800 mb-1 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> חוזקות והצלחות
+              </p>
+              <ul className="text-[10px] md:text-xs text-emerald-700 space-y-0.5">
+                {content.strengths_and_successes.map((s: string, i: number) => (
+                  <li key={i}>• {s}</li>
+                ))}
+              </ul>
             </div>
           )}
           {content.present_level && (
@@ -167,6 +180,18 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
     if (report.type === "progress" && content.goal_analysis) {
       return (
         <div className="space-y-3">
+          {content.strengths_and_successes && content.strengths_and_successes.length > 0 && (
+            <div className="bg-emerald-50 rounded-xl p-3 border border-emerald-100">
+              <p className="text-[10px] md:text-xs font-semibold text-emerald-800 mb-1 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> נקודות אור והצלחות בתקופה זו
+              </p>
+              <ul className="text-[10px] md:text-xs text-emerald-700 space-y-0.5">
+                {content.strengths_and_successes.map((s: string, i: number) => (
+                  <li key={i}>• {s}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {content.trends && content.trends.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {content.trends.map((t: string, i: number) => (

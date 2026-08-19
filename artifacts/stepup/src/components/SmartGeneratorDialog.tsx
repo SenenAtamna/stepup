@@ -325,6 +325,12 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
     }
 
     let formattedText = '';
+    const strengthsText = Array.isArray(result.strengths_and_successes) &&
+      result.strengths_and_successes.length > 0
+      ? `\nחוזקות והצלחות:\n${result.strengths_and_successes
+          .map((s: string) => `• ${s}`)
+          .join('\n')}\n`
+      : '';
 
     if (type === 'iep' && result.goals) {
         formattedText = `
@@ -332,7 +338,8 @@ ${result.title || typeLabels[type]} - ${childName}${result.school_year ? ` (שנ
 --------------------------------
 רקע ותקציר:
 ${result.summary || ''}
-${result.present_level ? `\nתפקוד נוכחי לפי תחומים:\n${result.present_level}\n` : ''}
+${strengthsText}
+${result.present_level ? `תפקוד נוכחי לפי תחומים:\n${result.present_level}\n` : ''}
 מטרות שנתיות:
 ${result.goals.map((g: any, i: number) => `${i + 1}. ${g.description || g}
    אינדיקטורים: ${(g.indicators || []).join(', ')}
@@ -357,7 +364,7 @@ ${(result.parent_recommendations && result.parent_recommendations.length > 0)
 ${result.title || typeLabels[type]} - ${childName}
 --------------------------------
 סטטוס כללי: ${result.overall_status || 'במגמת שיפור'}
-
+${strengthsText}
 ניתוח מטרות:
 ${result.goal_analysis.map((ga: any) => `• ${ga.goal_description || ''}
    סטטוס: ${ga.status || ''}
@@ -459,6 +466,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
           diagnosis: child?.diagnosis,
           school_year: generatedContent.school_year,
           summary: generatedContent.summary,
+          strengths_and_successes: generatedContent.strengths_and_successes,
           present_level: generatedContent.present_level,
           goals: generatedContent.goals,
           recommendations: generatedContent.recommendations,
@@ -468,7 +476,16 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
         childName,
       );
     } else {
-      await generatePDF(type as any, { ...initialData, summaryText: draft }, filename, childName);
+      await generatePDF(
+        type as any,
+        {
+          ...initialData,
+          summaryText: draft,
+          strengths_and_successes: generatedContent?.strengths_and_successes,
+        },
+        filename,
+        childName,
+      );
     }
     onOpenChange(false);
   };

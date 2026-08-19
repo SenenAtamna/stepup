@@ -30,7 +30,12 @@ const child: any = {
 const sessions: any[] = [
   { date: '2026-08-01', duration: 45, observations: 'תרגול פריקת ילקוט עם צ׳קליסט, נדרשו שתי תזכורות', progress_rating: 3 },
   { date: '2026-08-08', duration: 45, observations: 'משחק קופסה בקבוצה, המתין לתורו רוב הזמן, קושי בהפסד', progress_rating: 4 },
-  { date: '2026-08-15', duration: 45, observations: 'ארגון שולחן עצמאי, שיפור ניכר', progress_rating: 4 },
+  {
+    date: '2026-08-15',
+    duration: 45,
+    observations: '**הצלחה מרכזית במפגש:** ארגון שולחן עצמאי\n**יוזמה או עצמאות שנצפתה:** התחיל את המשימה ללא תזכורת\n**מה עזר להצלחה:** סדר יום חזותי',
+    progress_rating: 4,
+  },
 ];
 
 // Phrases the 17.08 rules forbid in generated output.
@@ -48,17 +53,27 @@ describe('17.08 writing rules — progress/summary prompts (deterministic)', () 
     expect(prompt).toContain('HEBREW ONLY');
     expect(prompt).toContain('INVITING LANGUAGE, NOT PASSIVE COMMANDS');
     expect(prompt).toContain("PARENT'S mediating action");
+    expect(prompt).toContain('VISIBLE STRENGTHS AND SUCCESSES CONTRACT');
+    expect(prompt).toContain('סקרן, אוהב בעלי חיים');
+    expect(prompt).toContain('"strengths_and_successes"');
+    expect(prompt).toContain('return [] rather than generic praise');
     // Session context reaches the prompt (compressSession emits per-date
     // summaries; free-text observations only surface via structured fields).
     expect(prompt).toContain('RECENT SESSIONS');
+    expect(prompt).toContain('ארגון שולחן עצמאי');
+    expect(prompt).toContain('התחיל את המשימה ללא תזכורת');
+    expect(prompt).toContain('סדר יום חזותי');
     // The in-prompt example must not model forbidden phrasing.
     expect(prompt).not.toMatch(/"recommendation":\s*"להמשיך/);
+    expect(prompt).not.toContain('ב-3 המפגשים האחרונים');
+    expect(prompt).not.toContain('למשך 10 דקות');
   });
 
   it('custom-template prompt embeds the rules too', () => {
     const prompt = buildProgressPrompt(child, 'קלינאית תקשורת', sessions, undefined, undefined, undefined, 'תבנית דוח: [פרטים]');
     expect(prompt).toContain('CORE REPORT WRITING RULES');
     expect(prompt).toContain('Apply the CORE REPORT WRITING RULES');
+    expect(prompt).toContain('"strengths_and_successes"');
   });
 });
 

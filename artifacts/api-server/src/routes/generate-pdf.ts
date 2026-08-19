@@ -60,6 +60,11 @@ const templates: Record<string, (data: any) => string> = {
     const parentRecommendations = Array.isArray(data.parent_recommendations)
       ? data.parent_recommendations
       : [];
+    const strengthsAndSuccesses = Array.isArray(data.strengths_and_successes)
+      ? data.strengths_and_successes.filter(
+          (item: unknown) => typeof item === "string" && item.trim(),
+        )
+      : [];
 
     return `
     <div dir="rtl" style="font-family: sans-serif; padding: 40px; color: #1e293b;">
@@ -80,6 +85,14 @@ const templates: Record<string, (data: any) => string> = {
           ? `<div style="margin-top: 30px;">
         <h3>רקע ותקציר</h3>
         <p style="line-height: 1.6; color: #334155;">${esc(data.summary)}</p>
+      </div>`
+          : ""
+      }
+      ${
+        strengthsAndSuccesses.length > 0
+          ? `<div style="margin-top: 24px; background: #f0fdf4; border-right: 4px solid #22c55e; padding: 18px 20px; border-radius: 10px;">
+        <h3 style="margin-top: 0; color: #166534;">חוזקות, הצלחות ומשאבים תומכים</h3>
+        ${renderList(strengthsAndSuccesses)}
       </div>`
           : ""
       }
@@ -114,7 +127,15 @@ const templates: Record<string, (data: any) => string> = {
     </div>
   `;
   },
-  summary: (data) => `
+  summary: (data) => {
+    const strengthsAndSuccesses = Array.isArray(data.strengths_and_successes)
+      ? data.strengths_and_successes.filter(
+          (item: unknown) => typeof item === "string" && item.trim(),
+        )
+      : [];
+    const summaryAlreadyIncludesStrengths =
+      /חוזקות\s+והצלחות|נקודות\s+אור/.test(String(data.summaryText || ""));
+    return `
     <div dir="rtl" style="font-family: sans-serif; padding: 40px;">
       <h1 style="color: #1e293b;">סיכום טיפול תקופתי</h1>
       <p>עבור: ${esc(data.childName)}</p>
@@ -123,9 +144,29 @@ const templates: Record<string, (data: any) => string> = {
         <h3>תמצית המפגשים</h3>
         <p style="white-space: pre-wrap;">${esc(data.summaryText)}</p>
       </div>
+      ${
+        strengthsAndSuccesses.length > 0 && !summaryAlreadyIncludesStrengths
+          ? `<div style="margin-top: 20px; background: #f0fdf4; border-right: 4px solid #22c55e; padding: 18px 20px; border-radius: 10px;">
+        <h3 style="color: #166534; margin-top: 0;">חוזקות והצלחות</h3>
+        <ul>${strengthsAndSuccesses.map((item: string) => `<li>${esc(item)}</li>`).join("")}</ul>
+      </div>`
+          : ""
+      }
     </div>
-  `,
-  parent_snapshot: (data) => `
+  `;
+  },
+  parent_snapshot: (data) => {
+    const strengths = Array.isArray(data.strengths_and_successes)
+      ? data.strengths_and_successes
+          .filter((item: unknown) => typeof item === "string" && item.trim())
+          .join(" • ")
+      : typeof data.strengths === "string"
+        ? data.strengths.trim()
+        : "";
+    const homeTip = typeof data.homeTip === "string" ? data.homeTip.trim() : "";
+    const summaryAlreadyIncludesStrengths =
+      /חוזקות\s+והצלחות|נקודות\s+אור/.test(String(data.summaryText || ""));
+    return `
     <div dir="rtl" style="font-family: sans-serif; padding: 40px; background: #fff; border-radius: 20px;">
       <div style="text-align: center; margin-bottom: 40px;">
         <div style="display: inline-block; background: #3b82f6; color: white; padding: 10px 25px; border-radius: 50px; font-weight: bold; margin-bottom: 15px;">
@@ -140,22 +181,35 @@ const templates: Record<string, (data: any) => string> = {
         <p style="color: #334155; line-height: 1.6; font-size: 16px;">${esc(data.summaryText)}</p>
       </div>
 
-      <div style="display: grid; grid-template-cols: 1fr 1fr; gap: 20px; margin-bottom: 30px;">
-        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 20px; border-radius: 20px;">
-          <h4 style="color: #15803d; margin-top: 0;">נקודות אור 💡</h4>
-          <p style="font-size: 14px; color: #166534;">${esc(data.strengths || "הילד מראה מוטיבציה גבוהה ושיתוף פעולה נהדר במשימות.")}</p>
-        </div>
-        <div style="background: #fefce8; border: 1px solid #fef08a; padding: 20px; border-radius: 20px;">
-          <h4 style="color: #a16207; margin-top: 0;">טיפ קטן לבית 🏠</h4>
-          <p style="font-size: 14px; color: #854d0e;">${esc(data.homeTip || "מומלץ להמשיך ולתרגל משחקי כדור קלים לשיפור התיאום.")}</p>
-        </div>
-      </div>
+      ${
+        (strengths && !summaryAlreadyIncludesStrengths) || homeTip
+          ? `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px;">
+        ${
+          strengths && !summaryAlreadyIncludesStrengths
+            ? `<div style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 20px; border-radius: 20px;">
+          <h4 style="color: #15803d; margin-top: 0;">נקודות אור</h4>
+          <p style="font-size: 14px; color: #166534;">${esc(strengths)}</p>
+        </div>`
+            : ""
+        }
+        ${
+          homeTip
+            ? `<div style="background: #fefce8; border: 1px solid #fef08a; padding: 20px; border-radius: 20px;">
+          <h4 style="color: #a16207; margin-top: 0;">טיפ קטן לבית</h4>
+          <p style="font-size: 14px; color: #854d0e;">${esc(homeTip)}</p>
+        </div>`
+            : ""
+        }
+      </div>`
+          : ""
+      }
 
       <div style="text-align: center; color: #94a3b8; font-size: 12px; margin-top: 50px; border-top: 1px solid #f1f5f9; padding-top: 20px;">
         מופק באהבה על ידי StepUp - בשיתוף עם המטפל/ת שלך
       </div>
     </div>
-  `,
+  `;
+  },
   worksheet: (data) => `
     <div dir="rtl" style="font-family: sans-serif; padding: 40px; border: 1px solid #e2e8f0; border-radius: 10px;">
       <div style="text-align: center; margin-bottom: 30px; border-bottom: 2px solid #3b82f6; padding-bottom: 15px;">

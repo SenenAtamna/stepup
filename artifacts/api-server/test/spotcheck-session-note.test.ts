@@ -30,6 +30,10 @@ const draft = {
   goals: ['שיפור אחיזת עיפרון בכתיבה'],
   worksheet: 'תרגילי כתיבה ראשוניים',
   notes: 'עבדנו על אחיזת עיפרון, נועה התקשתה בתחילת המפגש אבל אחרי תיווך קצר עבדה יפה. סיימנו עם משחק זיכרון.',
+  success: 'כתבה את שמה באופן עצמאי',
+  initiative: 'בחרה בעצמה את צבע העיפרון',
+  helpfulSupport: 'לוח חזותי קצר',
+  nextStep: 'להרחיב את משך הכתיבה העצמאית',
 };
 
 const FORBIDDEN = [
@@ -54,6 +58,13 @@ describe('session note prompt (deterministic)', () => {
     expect(prompt).not.toContain('רמת מעורבות: 4');
     expect(prompt).toContain('שיפור אחיזת עיפרון בכתיבה');
     expect(prompt).toContain('משחק זיכרון');
+    expect(prompt).toContain('כתבה את שמה באופן עצמאי');
+    expect(prompt).toContain('בחרה בעצמה את צבע העיפרון');
+    expect(prompt).toContain('לוח חזותי קצר');
+    expect(prompt).toContain('להרחיב את משך הכתיבה העצמאית');
+    expect(prompt).toContain('PROFILE STRENGTHS');
+    expect(prompt).toContain('<profile_data>');
+    expect(prompt).toContain('do not invent a success');
     // Gender is passed for grammar
     expect(prompt).toContain('girl');
     // Output shape
@@ -70,6 +81,7 @@ describe('session note prompt (deterministic)', () => {
     const prompt = buildSessionNotePrompt(child, 'קלינאית תקשורת', { metrics: { 'שיתוף פעולה': 'חלקי' } });
     expect(prompt).toContain('(none selected)');
     expect(prompt).toContain('(none provided — base the report only on the structured ratings');
+    expect(prompt).toContain('(none provided — do not invent a success');
   });
 });
 

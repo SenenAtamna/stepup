@@ -560,12 +560,13 @@ const OnboardingWizard = ({
                         </div>
                         <div className="space-y-2">
                           <Label className="text-[10px] md:text-xs font-bold text-slate-500 flex items-center gap-1">
-                            <MessageSquare className="w-3 h-3" />הערות ידניות
+                            <MessageSquare className="w-3 h-3" />פירוט נוסף, הצלחות ותמיכות עוזרות
                           </Label>
                           <Textarea
                             value={formData[notesKey] as string}
                             onChange={(e) => setFormData({ ...formData, [notesKey]: e.target.value })}
                             className="min-h-[90px] bg-white border-slate-200 rounded-xl text-xs"
+                            placeholder="פרט/י כאן על הקשיים, אך גם: במה הילד/ה כבר מצליח/ה בתחום זה? איזו תמיכה או סביבה עוזרת לו/לה כיום?"
                           />
                         </div>
                       </div>
@@ -576,8 +577,8 @@ const OnboardingWizard = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4">
                 <div className="space-y-2">
-                  <Label className="text-xs md:text-sm">חוזקות</Label>
-                  <Textarea value={formData.strengths} onChange={(e) => setFormData({ ...formData, strengths: e.target.value })} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" />
+                  <Label className="text-xs md:text-sm">חוזקות, תחומי עניין ומה שעובד היטב</Label>
+                  <Textarea value={formData.strengths} onChange={(e) => setFormData({ ...formData, strengths: e.target.value })} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" placeholder="באילו פעילויות הילד/ה משתתף/ת בהצלחה? מה מעורר בו/בה יוזמה? מה עוזר לו/לה להצליח?" />
                 </div>
                 <div className="space-y-2">
                   <Label className="text-xs md:text-sm">התאמות סביבתיות</Label>
