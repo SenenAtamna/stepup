@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { runSyncAllProfiles } from "./routes/admin-subscription";
+import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
 
 const rawPort = process.env["PORT"];
 
@@ -30,5 +31,8 @@ app.listen(port, (err) => {
   // request handling.
   runSyncAllProfiles().catch((err) => {
     logger.warn({ err }, "startup sync-blocked-users failed (non-fatal)");
+  });
+  resumeIncompleteGenerationJobs().catch((err) => {
+    logger.warn({ err }, "startup resume generation jobs failed (non-fatal)");
   });
 });

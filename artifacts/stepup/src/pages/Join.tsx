@@ -1,0 +1,175 @@
+"use client";
+
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { HeartPulse, Loader2 } from "lucide-react";
+import { invokeApi } from "@/lib/apiClient";
+import { showError, showSuccess } from "@/utils/toast";
+import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
+import { useSystemSettings } from "@/hooks/use-system-settings";
+import { SETTING_KEYS } from "@/lib/admin-catalog";
+
+const Join = () => {
+  const navigate = useNavigate();
+  const { getValue } = useSystemSettings();
+  const paymentInstructions = getValue(
+    SETTING_KEYS.paymentInstructions,
+    "לאחר שליחת הבקשה העבירו תשלום ב-BIT או בהעברה בנקאית. המנהל יפתח את החשבון רק אחרי קבלת התשלום.",
+  );
+  const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [profession, setProfession] = useState("");
+  const [institution, setInstitution] = useState("");
+  const [licenseNumber, setLicenseNumber] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profession) {
+      showError("יש לבחור מקצוע");
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data, error } = await invokeApi(
+        "join-request",
+        {
+          full_name: fullName,
+          email,
+          profession,
+          institution,
+          license_number: licenseNumber,
+          notes,
+        },
+        { allowAnon: true },
+      );
+      if (error || data?.error) {
+        showError(data?.error || error?.message || "שגיאה בשליחת הבקשה");
+        return;
+      }
+      setSent(true);
+      showSuccess("הבקשה נשלחה. המנהל ייצור קשר לאחר קבלת התשלום.");
+    } catch (err: any) {
+      showError(err.message || "שגיאה בלתי צפויה");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-4 md:p-8 font-sans" dir="rtl">
+      <div className="max-w-xl mx-auto space-y-6">
+        <div className="flex items-center justify-between">
+          <button className="flex items-center gap-2 text-primary font-bold" onClick={() => navigate("/")}>
+            <div className="bg-primary p-1.5 rounded-lg">
+              <HeartPulse className="w-4 h-4 text-white" />
+            </div>
+            StepUp
+          </button>
+          <Button variant="outline" onClick={() => navigate("/auth")}>
+            כניסה למערכת
+          </Button>
+        </div>
+
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">בקשת הצטרפות</h1>
+          <p className="text-slate-500 text-sm mt-2">
+            שלחו בקשה. לאחר תשלום ב-BIT או בהעברה בנקאית המנהל יפתח לכם גישה וישלח הזמנה מאובטחת לאימייל.
+          </p>
+        </div>
+
+        <Card className="border-none shadow-sm">
+          <CardContent className="p-5 space-y-3">
+            <p className="font-bold text-slate-900">איך משלמים</p>
+            <p className="text-sm text-slate-600 whitespace-pre-wrap">{paymentInstructions}</p>
+          </CardContent>
+        </Card>
+
+        {sent ? (
+          <Card className="border-none">
+            <CardContent className="p-6 space-y-3">
+              <h2 className="text-lg font-bold">הבקשה התקבלה</h2>
+              <p className="text-sm text-slate-600">
+                המנהל יאשר את הגישה אחרי קבלת התשלום. תקבלו מייל עם קישור חד-פעמי להגדרת סיסמה — בלי סיסמה גלויה.
+              </p>
+              <Button onClick={() => navigate("/auth")}>חזרה לכניסה</Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="border-none shadow-sm">
+            <CardContent className="p-6">
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="space-y-2">
+                  <Label>שם מלא</Label>
+                  <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                </div>
+                <div className="space-y-2">
+                  <Label>אימייל לכניסה</Label>
+                  <Input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    dir="ltr"
+                    className="text-left"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>מקצוע</Label>
+                  <Select value={profession} onValueChange={setProfession}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="בחר מקצוע" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {APP_PROFESSION_LABELS.map((label) => (
+                        <SelectItem key={label} value={label}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>מוסד / מקום עבודה</Label>
+                  <Input value={institution} onChange={(e) => setInstitution(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label>מספר רישיון</Label>
+                  <Input value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label>הודעה למנהל (אופציונלי)</Label>
+                  <Textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    rows={3}
+                    placeholder="למשל: שילמתי ב-BIT בתאריך..."
+                  />
+                </div>
+                <Button type="submit" className="w-full h-11" disabled={loading}>
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "שלח בקשת הצטרפות"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default Join;

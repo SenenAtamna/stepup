@@ -7,11 +7,15 @@ export interface TherapistRow {
   id_number: string;
   profession: string;
   institution: string;
+  email?: string;
   subscription_status: string;
   payment_exempt: boolean;
   payment_exempt_reason?: string;
   payment_exempt_until?: string;
   subscription_expires_at?: string;
+  payment_method?: string;
+  payment_status?: string;
+  payment_notes?: string;
   organization_id?: string;
   organization_name?: string;
   child_count: number;
@@ -30,16 +34,29 @@ export function useAllTherapists() {
     try {
       // Fetch profiles - the organizations join may fail silently if RLS blocks it,
       // so we fetch orgs separately
-      const { data: profiles, error: profilesError } = await supabase
+      let { data: profiles, error: profilesError } = await supabase
         .from("profiles")
         .select(`
-          id, full_name, id_number, profession, institution,
+          id, full_name, id_number, email, profession, institution,
           subscription_status, payment_exempt, payment_exempt_reason,
-          payment_exempt_until, subscription_expires_at, organization_id, is_admin, updated_at
+          payment_exempt_until, subscription_expires_at, payment_method,
+          payment_status, payment_notes, organization_id, is_admin, updated_at, created_at
         `)
         .order("updated_at", { ascending: false });
 
-      if (profilesError) throw profilesError;
+      if (profilesError) {
+        const fallback = await supabase
+          .from("profiles")
+          .select(`
+            id, full_name, id_number, profession, institution,
+            subscription_status, payment_exempt, payment_exempt_reason,
+            payment_exempt_until, subscription_expires_at, organization_id, is_admin, updated_at
+          `)
+          .order("updated_at", { ascending: false });
+        if (fallback.error) throw fallback.error;
+        profiles = fallback.data;
+        profilesError = null;
+      }
 
       // Fetch organizations separately for safe mapping
       const { data: orgsData } = await supabase
@@ -69,16 +86,20 @@ export function useAllTherapists() {
         id_number: p.id_number || "",
         profession: p.profession || "",
         institution: p.institution || "",
+        email: p.email || "",
         subscription_status: p.subscription_status || "trial",
         payment_exempt: p.payment_exempt || false,
         payment_exempt_reason: p.payment_exempt_reason,
         payment_exempt_until: p.payment_exempt_until,
         subscription_expires_at: p.subscription_expires_at,
+        payment_method: p.payment_method,
+        payment_status: p.payment_status,
+        payment_notes: p.payment_notes,
         organization_id: p.organization_id,
         organization_name: p.organization_id ? orgMap[p.organization_id] : undefined,
         child_count: countMap[p.id] || 0,
         is_admin: p.is_admin || false,
-        created_at: p.updated_at,
+        created_at: p.created_at || p.updated_at,
       }));
 
       setTherapists(rows);

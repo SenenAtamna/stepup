@@ -1,4 +1,4 @@
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { HeartPulse, ArrowRight } from "lucide-react";
@@ -27,10 +27,10 @@ const NotFound = () => {
           <p className="text-sm text-slate-400">נראה שהגעת לכתובת שלא קיימת במערכת.</p>
         </div>
         <Button asChild className="rounded-xl h-12 px-8 text-base gap-2">
-          <a href="/dashboard">
+          <Link to="/dashboard">
             <ArrowRight className="w-4 h-4" />
             חזרה לדאשבורד
-          </a>
+          </Link>
         </Button>
       </div>
     </div>

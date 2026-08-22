@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -21,6 +22,14 @@ import { invokeApi } from "@/lib/apiClient";
 import { showSuccess, showError } from "@/utils/toast";
 import { Organization } from "@/lib/models";
 import { logAuditAction } from "@/lib/audit";
+import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
+import {
+  DEFAULT_TRIAL_DAYS,
+  PAYMENT_METHODS,
+  PAYMENT_STATUSES,
+  defaultExpiryDate,
+} from "@/lib/admin-catalog";
+import { useSystemSettings } from "@/hooks/use-system-settings";
 
 interface AddUserDialogProps {
   organizations: Organization[];
@@ -28,49 +37,75 @@ interface AddUserDialogProps {
 }
 
 export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) => {
+  const { getNumeric } = useSystemSettings();
+  const trialDays = getNumeric("trial_days", DEFAULT_TRIAL_DAYS);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [idNumber, setIdNumber] = useState("");
-  const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [idNumber, setIdNumber] = useState("");
   const [profession, setProfession] = useState("");
   const [licenseNumber, setLicenseNumber] = useState("");
   const [institution, setInstitution] = useState("");
   const [organizationId, setOrganizationId] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [status, setStatus] = useState("trial");
+  const [expiresAt, setExpiresAt] = useState(defaultExpiryDate(trialDays));
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const [paymentStatus, setPaymentStatus] = useState("unpaid");
+  const [paymentNotes, setPaymentNotes] = useState("");
+
+  const resetForm = () => {
+    setFullName("");
+    setEmail("");
+    setIdNumber("");
+    setProfession("");
+    setLicenseNumber("");
+    setInstitution("");
+    setOrganizationId("");
+    setIsAdmin(false);
+    setStatus("trial");
+    setExpiresAt(defaultExpiryDate(trialDays));
+    setPaymentMethod("");
+    setPaymentStatus("unpaid");
+    setPaymentNotes("");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!profession) {
+      showError("יש לבחור מקצוע מהרשימה");
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await invokeApi("create-user", {
-        id_number: idNumber,
-        password,
+        email,
         full_name: fullName,
+        id_number: idNumber || null,
         profession,
         license_number: licenseNumber,
         institution,
         organization_id: organizationId || null,
         subscription_status: status,
+        subscription_expires_at: expiresAt || null,
+        payment_method: paymentMethod || null,
+        payment_status: paymentStatus,
+        payment_notes: paymentNotes || null,
         is_admin: isAdmin,
       });
 
       if (error || data?.error) {
         showError(data?.error || error?.message || "שגיאה ביצירת משתמש");
       } else {
-        await logAuditAction("create_user", "profile", data?.user_id, { full_name: fullName, id_number: idNumber });
-        showSuccess("המשתמש נוצר בהצלחה!");
+        await logAuditAction("create_user", "profile", data?.user_id, {
+          full_name: fullName,
+          email,
+          invited: true,
+        });
+        showSuccess("המשתמש נוצר ונשלחה הזמנה מאובטחת לאימייל");
         setOpen(false);
-        setIdNumber("");
-        setPassword("");
-        setFullName("");
-        setProfession("");
-        setLicenseNumber("");
-        setInstitution("");
-        setOrganizationId("");
-        setIsAdmin(false);
-        setStatus("trial");
+        resetForm();
         onSuccess();
       }
     } catch (e: any) {
@@ -88,62 +123,137 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
           הוסף משתמש חדש
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md" dir="rtl">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
         <DialogHeader>
           <DialogTitle className="text-right">הוספת משתמש חדש</DialogTitle>
         </DialogHeader>
+        <p className="text-xs text-slate-500">
+          המשתמש יקבל מייל עם קישור חד-פעמי להגדרת סיסמה. הסיסמה אינה נשלחת ואינה נשמרת במייל.
+        </p>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
-          <div className="space-y-2">
-            <Label>שם מלא</Label>
-            <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2 sm:col-span-2">
+              <Label>שם מלא</Label>
+              <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label>אימייל לכניסה</Label>
+              <Input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                dir="ltr"
+                className="text-left"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>מספר זהות (אופציונלי)</Label>
+              <Input value={idNumber} onChange={(e) => setIdNumber(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>מקצוע</Label>
+              <Select value={profession} onValueChange={setProfession}>
+                <SelectTrigger>
+                  <SelectValue placeholder="בחר מקצוע" />
+                </SelectTrigger>
+                <SelectContent>
+                  {APP_PROFESSION_LABELS.map((label) => (
+                    <SelectItem key={label} value={label}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>מספר רישיון</Label>
+              <Input value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>מוסד</Label>
+              <Input value={institution} onChange={(e) => setInstitution(e.target.value)} />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label>ארגון / מוסד במערכת</Label>
+              <Select value={organizationId || "none"} onValueChange={(v) => setOrganizationId(v === "none" ? "" : v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="בחר ארגון (אופציונלי)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">ללא ארגון</SelectItem>
+                  {organizations.map((org) => (
+                    <SelectItem key={org.id} value={org.id}>
+                      {org.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <div className="space-y-2">
-            <Label>מספר זהות</Label>
-            <Input value={idNumber} onChange={(e) => setIdNumber(e.target.value)} required />
+
+          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 space-y-4">
+            <p className="text-sm font-bold text-slate-800">מנוי ותשלום</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>סטטוס מנוי</Label>
+                <Select value={status} onValueChange={setStatus}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="trial">תקופת ניסיון</SelectItem>
+                    <SelectItem value="active">פעיל</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>תוקף עד</Label>
+                <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label>אופן תשלום</Label>
+                <Select value={paymentMethod || "none"} onValueChange={(v) => setPaymentMethod(v === "none" ? "" : v)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="לא צוין" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">לא צוין</SelectItem>
+                    {PAYMENT_METHODS.map((method) => (
+                      <SelectItem key={method.value} value={method.value}>
+                        {method.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>סטטוס תשלום</Label>
+                <Select value={paymentStatus} onValueChange={setPaymentStatus}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PAYMENT_STATUSES.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>הערות תשלום</Label>
+                <Textarea
+                  value={paymentNotes}
+                  onChange={(e) => setPaymentNotes(e.target.value)}
+                  rows={2}
+                  placeholder="מספר אסמכתא, תאריך העברה, הערות פנימיות..."
+                />
+              </div>
+            </div>
           </div>
-          <div className="space-y-2">
-            <Label>סיסמה</Label>
-            <Input type="text" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </div>
-          <div className="space-y-2">
-            <Label>מקצוע</Label>
-            <Input value={profession} onChange={(e) => setProfession(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label>מספר רישיון</Label>
-            <Input value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label>מוסד</Label>
-            <Input value={institution} onChange={(e) => setInstitution(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label>ארגון</Label>
-            <Select value={organizationId} onValueChange={setOrganizationId}>
-              <SelectTrigger>
-                <SelectValue placeholder="בחר ארגון (אופציונלי)" />
-              </SelectTrigger>
-              <SelectContent>
-                {organizations.map((org) => (
-                  <SelectItem key={org.id} value={org.id}>
-                    {org.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>סטטוס מנוי</Label>
-            <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="trial">תקופת ניסיון</SelectItem>
-                <SelectItem value="active">פעיל</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+
           <div className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -155,7 +265,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
             <Label htmlFor="is_admin" className="text-sm cursor-pointer">מנהל מערכת</Label>
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור משתמש"}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור משתמש ושלח הזמנה"}
           </Button>
         </form>
       </DialogContent>

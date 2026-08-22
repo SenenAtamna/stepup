@@ -1,0 +1,229 @@
+import { Router, type IRouter } from "express";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import { parseJoinRequestBody, parseOptionalString } from "../lib/admin-catalog";
+import { inviteAndProvisionUser, parseInviteUserBody } from "../lib/invite-user";
+
+const router: IRouter = Router();
+
+const RATE_LIMIT_MAX = 8;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  if (rateBuckets.size > 5000) {
+    for (const [key, bucket] of rateBuckets) {
+      if (bucket.resetAt <= now) rateBuckets.delete(key);
+    }
+  }
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || bucket.resetAt <= now) {
+    rateBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > RATE_LIMIT_MAX;
+}
+
+function clientIp(req: { headers: Record<string, unknown>; ip?: string }): string {
+  return (
+    (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
+    req.ip ||
+    "unknown"
+  );
+}
+
+function envClients(authHeader?: string) {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL ?? "";
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+  if (!supabaseUrl || !serviceRoleKey || !anonKey) {
+    throw new Error("missing supabase env");
+  }
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const caller = authHeader
+    ? createClient(supabaseUrl, anonKey, {
+        global: { headers: { Authorization: authHeader } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      })
+    : null;
+  return { admin, caller };
+}
+
+async function requireAdmin(
+  admin: SupabaseClient,
+  caller: SupabaseClient | null,
+): Promise<{ ok: true; userId: string } | { ok: false; status: number; error: string }> {
+  if (!caller) return { ok: false, status: 401, error: "Unauthorized" };
+  const {
+    data: { user },
+  } = await caller.auth.getUser();
+  if (!user) return { ok: false, status: 401, error: "Invalid session" };
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("is_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (!profile?.is_admin) {
+    return { ok: false, status: 403, error: "הפעולה מותרת למנהלים בלבד" };
+  }
+  return { ok: true, userId: user.id };
+}
+
+router.post("/join-request", async (req, res) => {
+  try {
+    if (isRateLimited(clientIp(req))) {
+      return res.status(429).json({ error: "יותר מדי בקשות, אנא נסה שוב מאוחר יותר" });
+    }
+
+    const parsed = parseJoinRequestBody(req.body);
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error });
+    }
+    const { email, full_name, profession, institution, license_number, notes } = parsed.value;
+
+    const { admin } = envClients();
+    const { data: existingPending } = await admin
+      .from("join_requests")
+      .select("id")
+      .eq("email", email)
+      .eq("status", "pending")
+      .limit(1);
+
+    if (existingPending && existingPending.length > 0) {
+      return res.status(409).json({ error: "כבר קיימת בקשת הצטרפות ממתינה לאימייל זה" });
+    }
+
+    const { error } = await admin.from("join_requests").insert({
+      full_name,
+      email,
+      profession,
+      institution: institution || null,
+      license_number: license_number || null,
+      notes: notes || null,
+      status: "pending",
+    });
+
+    if (error) {
+      console.error("[join-request] insert failed", error);
+      if (isDbConnectionError(error)) {
+        return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      }
+      return res.status(500).json({ error: "שגיאה בשליחת הבקשה. ודאו שטבלת הבקשות קיימת." });
+    }
+
+    return res.status(200).json({ success: true });
+  } catch (err: any) {
+    console.error("[join-request] unexpected error", err);
+    return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
+  }
+});
+
+router.post("/admin/join-requests", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const { admin, caller } = envClients(authHeader);
+    const gate = await requireAdmin(admin, caller);
+    if (!gate.ok) return res.status(gate.status).json({ error: gate.error });
+
+    const action = parseOptionalString(req.body?.action) || "list";
+
+    if (action === "list") {
+      const { data, error } = await admin
+        .from("join_requests")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+      return res.status(200).json({ requests: data || [] });
+    }
+
+    const id = parseOptionalString(req.body?.id);
+    if (!id) return res.status(400).json({ error: "חסר מזהה בקשה" });
+
+    const { data: request, error: fetchError } = await admin
+      .from("join_requests")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    if (fetchError || !request) {
+      return res.status(404).json({ error: "הבקשה לא נמצאה" });
+    }
+
+    if (action === "reject") {
+      const { error } = await admin
+        .from("join_requests")
+        .update({
+          status: "rejected",
+          reviewed_at: new Date().toISOString(),
+          reviewed_by: gate.userId,
+        })
+        .eq("id", id);
+      if (error) return res.status(500).json({ error: error.message });
+      return res.status(200).json({ success: true });
+    }
+
+    if (action === "approve") {
+      if (request.status !== "pending") {
+        return res.status(409).json({ error: "הבקשה כבר טופלה" });
+      }
+
+      const parsed = parseInviteUserBody({
+        email: request.email,
+        full_name: request.full_name,
+        profession: request.profession,
+        license_number: request.license_number,
+        institution: request.institution,
+        organization_id: req.body?.organization_id,
+        subscription_status: req.body?.subscription_status || "active",
+        subscription_expires_at: req.body?.subscription_expires_at,
+        payment_method: req.body?.payment_method,
+        payment_status: req.body?.payment_status || "paid",
+        payment_notes: req.body?.payment_notes,
+        is_admin: false,
+      });
+      if (!parsed.ok) {
+        return res.status(parsed.status).json({ error: parsed.error });
+      }
+
+      const result = await inviteAndProvisionUser(admin, parsed.value, {
+        callerIsAdmin: true,
+      });
+      if ("error" in result) {
+        return res.status(result.status).json({ error: result.error });
+      }
+
+      const { error } = await admin
+        .from("join_requests")
+        .update({
+          status: "approved",
+          reviewed_at: new Date().toISOString(),
+          reviewed_by: gate.userId,
+          user_id: result.userId,
+        })
+        .eq("id", id);
+      if (error) {
+        console.warn("[join-request] approved user but failed to update request", error);
+      }
+
+      return res.status(200).json({ success: true, user_id: result.userId, invited: true });
+    }
+
+    return res.status(400).json({ error: "פעולה לא מוכרת" });
+  } catch (err: any) {
+    console.error("[admin/join-requests] unexpected error", err);
+    if (isDbConnectionError(err)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
+  }
+});
+
+export default router;

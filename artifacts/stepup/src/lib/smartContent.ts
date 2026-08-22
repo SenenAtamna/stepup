@@ -142,53 +142,137 @@ async function fetchJson(
  * - The pending job is persisted in localStorage per child+type so a page
  *   refresh can resume polling instead of starting a duplicate.
  */
-export async function invokeSmartContentAsync(
+export async function startBackgroundGeneration(
   body: Record<string, unknown> & { type: string; childId: string },
-  options: { onStage?: (stage: GenerationStage) => void } = {},
-): Promise<{ data: any; error: any }> {
-  const { onStage } = options;
+): Promise<{ data: any; error: any; jobId?: string; alreadyDone?: boolean; reused?: boolean }> {
   try {
     const token = await getAccessToken();
     if (!token) {
       return { data: null, error: new Error("חיבור פג תוקף, אנא התחבר מחדש") };
     }
 
-    onStage?.("starting");
-
-    // Reuse a pending job for this child+type if one is already in flight
-    // (e.g. dialog reopened or page refreshed mid-generation).
-    let jobId: string | null = null;
-    let startedAt = Date.now();
     const pending = getPendingJob(body.childId, body.type);
-    if (pending) {
-      jobId = pending.jobId;
-      startedAt = pending.startedAt;
-    }
-
-    if (!jobId) {
-      const start = await fetchJson(
-        `${import.meta.env.BASE_URL}api/generate-smart-content`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ ...body, async: true }),
+    const start = await fetchJson(
+      `${import.meta.env.BASE_URL}api/generate-smart-content`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
-      );
-      if (!start.ok || !start.json?.jobId) {
-        return {
-          data: null,
-          error: new Error(start.json?.error || `HTTP ${start.status}`),
-        };
-      }
-      jobId = start.json.jobId as string;
-      startedAt = start.json.startedAt || Date.now();
-      savePendingJob({ jobId, childId: body.childId, type: body.type, startedAt });
+        body: JSON.stringify({ ...body, async: true }),
+      },
+    );
+
+    if (start.status === 200 && start.json?.alreadyDone) {
+      clearPendingJob(body.childId, body.type);
+      return {
+        data: start.json.result,
+        error: null,
+        jobId: start.json.jobId,
+        alreadyDone: true,
+        reused: true,
+      };
     }
 
-    return await pollJobUntilDone(jobId, body.childId, body.type, startedAt, onStage);
+    if (!start.ok || !start.json?.jobId) {
+      if (pending) {
+        return { data: null, error: null, jobId: pending.jobId, reused: true };
+      }
+      return {
+        data: null,
+        error: new Error(start.json?.error || `HTTP ${start.status}`),
+      };
+    }
+
+    savePendingJob({
+      jobId: start.json.jobId,
+      childId: body.childId,
+      type: body.type,
+      startedAt: start.json.startedAt || Date.now(),
+    });
+    return {
+      data: null,
+      error: null,
+      jobId: start.json.jobId,
+      reused: Boolean(start.json.reused),
+    };
+  } catch (err: any) {
+    return { data: null, error: err };
+  }
+}
+
+export async function startOneClickReport(input: {
+  type: "summary" | "parent_snapshot";
+  childId: string;
+  profession?: string;
+}): Promise<{ error: Error | null }> {
+  const started = await startBackgroundGeneration({
+    type: input.type,
+    childId: input.childId,
+    profession: input.profession,
+    force: true,
+  });
+  return { error: started.error || null };
+}
+
+export async function fetchMyGenerationJobs(): Promise<any[]> {
+  const token = await getAccessToken();
+  if (!token) return [];
+  const res = await fetchJson(`${import.meta.env.BASE_URL}api/smart-content-jobs`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.ok ? res.json?.jobs || [] : [];
+}
+
+export async function fetchGenerationNotifications(unreadOnly = false): Promise<any[]> {
+  const token = await getAccessToken();
+  if (!token) return [];
+  const res = await fetchJson(
+    `${import.meta.env.BASE_URL}api/generation-notifications${unreadOnly ? "?unread=1" : ""}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  return res.ok ? res.json?.notifications || [] : [];
+}
+
+export async function markGenerationNotificationRead(id: string): Promise<void> {
+  const token = await getAccessToken();
+  if (!token) return;
+  await fetchJson(`${import.meta.env.BASE_URL}api/generation-notifications/${id}/read`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function retryGenerationJob(jobId: string): Promise<{ ok: boolean; error?: string }> {
+  const token = await getAccessToken();
+  if (!token) return { ok: false, error: "חיבור פג תוקף, אנא התחבר מחדש" };
+  const res = await fetchJson(`${import.meta.env.BASE_URL}api/smart-content-jobs/${jobId}/retry`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.ok ? { ok: true } : { ok: false, error: res.json?.error || "שגיאה בניסיון חוזר" };
+}
+
+export async function invokeSmartContentAsync(
+  body: Record<string, unknown> & { type: string; childId: string },
+  options: { onStage?: (stage: GenerationStage) => void } = {},
+): Promise<{ data: any; error: any }> {
+  const { onStage } = options;
+  try {
+    onStage?.("starting");
+    const started = await startBackgroundGeneration(body);
+    if (started.error) return { data: null, error: started.error };
+    if (started.alreadyDone) return { data: started.data, error: null };
+    if (!started.jobId) return { data: null, error: new Error("לא התקבל מזהה יצירה") };
+    const pending = getPendingJob(body.childId, body.type);
+    return await pollJobUntilDone(
+      started.jobId,
+      body.childId,
+      body.type,
+      pending?.startedAt || Date.now(),
+      onStage,
+    );
   } catch (err: any) {
     return { data: null, error: err };
   }

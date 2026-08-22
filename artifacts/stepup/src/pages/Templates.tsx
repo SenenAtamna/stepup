@@ -532,8 +532,6 @@ const TemplatesPage = () => {
   return (
     <DashboardLayout
       therapist={therapist}
-      childCount={childCount}
-      trialDaysLeft={trialDaysLeft}
       onProfileUpdate={refetch}
     >
       <div className="max-w-4xl mx-auto space-y-8 pb-10">

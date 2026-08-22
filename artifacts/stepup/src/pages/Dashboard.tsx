@@ -17,14 +17,12 @@ import {
   Activity,
   FileText,
   ChevronLeft,
-  Sparkles,
   Loader2
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import SessionDialog from '@/components/SessionDialog';
-import DashboardLayout from '@/components/DashboardLayout';
 import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useChildrenPaginated } from '@/hooks/use-children';
@@ -34,15 +32,18 @@ import { useQueryClient } from '@tanstack/react-query';
 import { isMissingDatabaseError } from '@/lib/query';
 import { SQL_SETUP_SCRIPT } from '@/utils/sql-templates';
 import { formatAppDate } from '@/lib/utils';
+import { useSystemSettings } from '@/hooks/use-system-settings';
+import { DEFAULT_TRIAL_CHILD_LIMIT, SETTING_KEYS } from '@/lib/admin-catalog';
 
 const Dashboard = () => {
   const [searchTerm, setSearchTerm] = useState("");
-  const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
-  const { therapist, refetch: refetchTherapist } = useTherapist();
+  const { therapist } = useTherapist();
+  const { getNumeric } = useSystemSettings();
+  const trialChildLimit = getNumeric(SETTING_KEYS.trialChildLimit, DEFAULT_TRIAL_CHILD_LIMIT);
 
   const {
     children,
@@ -67,15 +68,7 @@ const Dashboard = () => {
     const isAdmin = therapist?.isAdmin === true || user.user_metadata?.is_admin === true;
     if (isAdmin) {
       navigate('/admin');
-      return;
     }
-
-    const trialStart = user.user_metadata?.trial_start || user.created_at;
-    const startDate = new Date(trialStart);
-    const today = new Date();
-    const diffTime = today.getTime() - startDate.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    setTrialDaysLeft(Math.max(0, 14 - diffDays));
   }, [authLoading, user, therapist, navigate]);
 
   useEffect(() => {
@@ -152,38 +145,21 @@ const Dashboard = () => {
   );
 
   const todaySessions = getTodaySessions();
-  const limit = therapist?.getLimit() || 1;
+  const limit = therapist?.getLimit(trialChildLimit) || trialChildLimit;
   const isLimitReached = children.length >= limit;
   const weeklySessionsCount = children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0);
 
   return (
-    <DashboardLayout
-      therapist={therapist}
-      childCount={children.length}
-      trialDaysLeft={trialDaysLeft}
-      onProfileUpdate={refetchTherapist}
-    >
       <div className="space-y-8">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
           <div>
             <h1 className="text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
-            <p className="text-sm md:text-base text-slate-500">יש לך {children.length} מטופלים פעילים במערכת.</p>
+            <p className="text-sm md:text-base text-slate-500">לוח העבודה היומי שלך.</p>
           </div>
           <AddChildDialog onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })} disabled={isLimitReached} />
         </header>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-          <Card className="border-none shadow-sm bg-white">
-            <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
-              <div className="w-10 h-10 md:w-12 md:h-12 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 shrink-0">
-                <Users className="w-5 h-5 md:w-6 md:h-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] md:text-xs text-slate-500 truncate">סה"כ מטופלים</p>
-                <p className="text-xl md:text-2xl font-bold text-slate-900">{children.length}</p>
-              </div>
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="border-none shadow-sm bg-white">
             <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
               <div className="w-10 h-10 md:w-12 md:h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 shrink-0">
@@ -203,17 +179,6 @@ const Dashboard = () => {
               <div className="min-w-0">
                 <p className="text-[10px] md:text-xs text-slate-500 truncate">מפגשים היום</p>
                 <p className="text-xl md:text-2xl font-bold text-slate-900">{todaySessions.length}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-none shadow-sm bg-primary text-white">
-            <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
-              <div className="w-10 h-10 md:w-12 md:h-12 bg-white/10 rounded-2xl flex items-center justify-center shrink-0">
-                <Sparkles className="w-5 h-5 md:w-6 md:h-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] md:text-xs text-primary-foreground/70 truncate">תקופת ניסיון</p>
-                <p className="text-base md:text-lg font-bold truncate">עד 3 מטופלים בחינם</p>
               </div>
             </CardContent>
           </Card>
@@ -393,7 +358,6 @@ const Dashboard = () => {
           </div>
         </div>
       </div>
-    </DashboardLayout>
   );
 };
 

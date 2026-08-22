@@ -62,6 +62,13 @@ function toFormConfig(key: string): ProfessionFormConfig {
   };
 }
 
+export const APP_PROFESSIONS = ROLE_MATCH_ORDER.map((key) => ({
+  key,
+  label: configs[key].professionLabel,
+}));
+
+export const APP_PROFESSION_LABELS = APP_PROFESSIONS.map((item) => item.label);
+
 /**
  * Resolves the therapist role against aliases stored in the reviewed Markdown
  * questionnaire. Missing or unknown roles deliberately receive the neutral

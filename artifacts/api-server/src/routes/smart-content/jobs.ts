@@ -69,10 +69,11 @@ export function createJob(
   userId: string,
   childId: string | null,
   type: string,
+  id?: string,
 ): SmartContentJob {
   cleanup();
   const job: SmartContentJob = {
-    id: randomUUID(),
+    id: id || randomUUID(),
     userId,
     childId,
     type,

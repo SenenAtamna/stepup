@@ -2,10 +2,9 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -31,59 +30,54 @@ import {
   Circle,
   Lock,
   Unlock,
-  ShieldCheck,
   Heart,
   Sparkles,
   Loader2
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { getPendingJob, resumePendingJob } from '@/lib/smartContent';
-import { openIepDocx } from '@/utils/iepDocx';
+import { getPendingJob, resumePendingJob, startOneClickReport } from '@/lib/smartContent';
+import { openReportDocx } from '@/utils/iepDocx';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
 import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
-import SmartGeneratorDialog from '@/components/SmartGeneratorDialog';
 import OnboardingWizard from '@/components/OnboardingWizard';
 import AIReportCard from '@/components/AIReportCard';
-import DashboardLayout from '@/components/DashboardLayout';
 const SessionProgressChart = React.lazy(() => import('@/components/SessionProgressChart'));
 import ClinicalInsights from '@/components/ClinicalInsights';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
-import ChildFiles from '@/components/ChildFiles';
 import AIAgentPanel from '@/components/AIAgentPanel';
-import ChildTemplates from '@/components/ChildTemplates';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Session } from '@/lib/models';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useAIReports } from '@/hooks/use-ai-reports';
-import { useChild, useChildrenCount } from '@/hooks/use-children';
+import { useChild } from '@/hooks/use-children';
 import { useChildSessions } from '@/hooks/use-sessions';
 import { useAuth } from '@/components/AuthProvider';
 import { useQueryClient } from '@tanstack/react-query';
-import { Search, Copy, Check, Eye, LayoutTemplate } from 'lucide-react';
+import { Search, Copy, Check, Eye } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 
 const ChildProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
   const { user, loading: authLoading } = useAuth();
-  const { therapist, refetch: refetchTherapist } = useTherapist();
+  const { therapist } = useTherapist();
   const { reports } = useAIReports(id);
 
-  const { data: childCount = 0 } = useChildrenCount();
   const { data: child = null, isLoading: childLoading, error: childError } = useChild(id);
   const { data: sessions = [] } = useChildSessions(id);
 
   const loading = authLoading || childLoading;
 
-  const [smartDialogOpen, setSmartDialogOpen] = useState(false);
-  const [reportType, setReportType] = useState<'iep' | 'summary' | 'parent_snapshot'>('summary');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
+  const [activeTab, setActiveTab] = useState(searchParams.get('report') ? 'iep_summaries' : 'sessions');
+  const [creatingKind, setCreatingKind] = useState<'summary' | 'parent_snapshot' | null>(null);
 
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
@@ -113,15 +107,25 @@ const ChildProfile = () => {
   // doesn't duplicate the toast the dialog itself shows on completion.
   const generatorOpenRef = React.useRef(false);
   useEffect(() => {
-    generatorOpenRef.current = smartDialogOpen || wizardOpen;
-  }, [smartDialogOpen, wizardOpen]);
+    generatorOpenRef.current = wizardOpen;
+  }, [wizardOpen]);
+
+  useEffect(() => {
+    if (searchParams.get('report')) setActiveTab('iep_summaries');
+  }, [searchParams]);
 
   // Refresh recovery: if a generation job was in flight when the page was
   // refreshed/left, resume polling it in the background so the finished
   // plan/report appears on return to the child profile.
   useEffect(() => {
     if (!id || !user) return;
-    for (const jobType of ['initial_iep', 'progress_check']) {
+    const jobCopy: Record<string, string> = {
+      initial_iep: 'התל"א שהופק ברקע מוכן',
+      progress_check: 'סיכום הטיפול שהופק ברקע מוכן',
+      summary: 'סיכום הטיפול שהופק ברקע מוכן',
+      parent_snapshot: 'העדכון להורים שהופק ברקע מוכן',
+    };
+    for (const jobType of Object.keys(jobCopy)) {
       if (!getPendingJob(id, jobType)) continue;
       resumePendingJob(id, jobType)
         .then((res) => {
@@ -129,11 +133,11 @@ const ChildProfile = () => {
           queryClient.invalidateQueries({ queryKey: ["reports", id] });
           queryClient.invalidateQueries({ queryKey: ["child", id] });
           if (!generatorOpenRef.current) {
-            showSuccess(jobType === 'initial_iep' ? 'התל"א שהופק ברקע מוכן' : 'הדוח שהופק ברקע מוכן');
+            showSuccess(jobCopy[jobType]);
           }
         })
         .catch(() => {
-          // Silent: the dialog surfaces errors when the user retries.
+          // Silent: the notifier surfaces errors when the user retries.
         });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,9 +197,25 @@ const ChildProfile = () => {
     }
   };
 
-  const openSmartGenerator = (type: 'iep' | 'summary' | 'parent_snapshot') => {
-    setReportType(type);
-    setSmartDialogOpen(true);
+  const startOneClick = async (type: 'summary' | 'parent_snapshot') => {
+    if (!child || creatingKind) return;
+    setCreatingKind(type);
+    setActiveTab('iep_summaries');
+    try {
+      const { error } = await startOneClickReport({
+        type,
+        childId: child.id,
+        profession: therapist?.profession,
+      });
+      if (error) throw error;
+      showSuccess(type === 'parent_snapshot'
+        ? 'העדכון להורים רץ ברקע — אפשר להמשיך לעבוד.'
+        : 'סיכום הטיפול רץ ברקע ויישמר כקובץ Word להורדה.');
+    } catch (err: any) {
+      showError(err?.message || 'שגיאה ביצירת המסמך');
+    } finally {
+      setCreatingKind(null);
+    }
   };
 
   const launchWizard = (startStep: 'profile' | 'goals' | 'generate') => {
@@ -212,7 +232,6 @@ const ChildProfile = () => {
 
   if (loading) {
     return (
-      <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}>
         <div className="space-y-8">
           <div className="flex justify-between">
             <Skeleton className="h-10 w-32" />
@@ -223,7 +242,6 @@ const ChildProfile = () => {
           </div>
           <Skeleton className="h-48 w-full rounded-3xl" />
         </div>
-      </DashboardLayout>
     );
   }
 
@@ -240,6 +258,7 @@ const ChildProfile = () => {
   
   const existingIep = reports.find(r => r.type === 'iep');
   const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive');
+  const summaryReports = reports.filter((r) => r.type === 'progress' || r.type === 'summary');
 
   // Most recent prior IEP (active, else newest archive) — used to pre-fill the
   // new annual plan's goal-approval step so continuity is preserved.
@@ -261,59 +280,12 @@ const ChildProfile = () => {
   })();
 
   return (
-    <DashboardLayout therapist={therapist} childCount={childCount} trialDaysLeft={null} onProfileUpdate={refetchTherapist}>
       <div className="space-y-8 pb-20">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
           <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm">
             <ArrowRight className="w-4 h-4" />
             חזרה לרשימת המטופלים
           </Button>
-          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-            <Button variant="outline" className="gap-2 text-[10px] md:text-xs h-9 md:h-10 border-pink-200 text-pink-600 bg-pink-50/30" onClick={() => openSmartGenerator('parent_snapshot')}>
-              <Heart className="w-3 h-3 md:w-4 md:h-4" />
-              עדכון להורים
-            </Button>
-            <Button variant="outline" className="gap-2 text-[10px] md:text-xs h-9 md:h-10 border-primary text-primary" onClick={() => openSmartGenerator('summary')}>
-              <FileDown className="w-3 h-3 md:w-4 md:h-4" />
-              סיכום טיפול
-            </Button>
-            {existingIep ? (
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
-                  // One-click new annual plan: approved goals + auto template.
-                  // Only if goals are missing do we ask for goal approval.
-                  launchWizard(priorGoals.length > 0 ? 'generate' : 'goals');
-                }}>
-                  <Target className="w-3 h-3 md:w-4 md:h-4" />
-                  תל"א חדש
-                </Button>
-                <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" disabled={openingIepDocx} onClick={async () => {
-                  // Open the stored Word (.docx) file of the active תל"א.
-                  // Created once per plan version; later views are instant.
-                  if (!existingIep || openingIepDocx) return;
-                  setOpeningIepDocx(true);
-                  try {
-                    await openIepDocx(existingIep.id);
-                  } finally {
-                    setOpeningIepDocx(false);
-                  }
-                }}>
-                  {openingIepDocx ? <Loader2 className="w-3 h-3 md:w-4 md:h-4 animate-spin" /> : <Eye className="w-3 h-3 md:w-4 md:h-4" />}
-                  צפייה תל"א
-                </Button>
-              </div>
-            ) : (
-              <Button variant="default" className="gap-2 text-[10px] md:text-xs h-9 md:h-10" onClick={() => {
-                // Skip steps whose data already exists: profile → goals → generate.
-                if (!isProfileComplete) launchWizard('profile');
-                else if (priorGoals.length > 0) launchWizard('generate');
-                else launchWizard('goals');
-              }}>
-                <BrainCircuit className="w-3 h-3 md:w-4 md:h-4" />
-                הקמת תל"א
-              </Button>
-            )}
-          </div>
         </div>
 
 
@@ -368,23 +340,15 @@ const ChildProfile = () => {
           </div>
         </div>
 
-        <Tabs defaultValue="sessions" className="w-full space-y-6" dir="rtl">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-6" dir="rtl">
           <TabsList className="bg-slate-100 p-1 rounded-2xl w-full flex md:inline-flex overflow-x-auto whitespace-nowrap scrollbar-none h-12">
             <TabsTrigger value="sessions" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
               <ClipboardList className="w-4 h-4" />
               מעקב ותיעוד מפגשים
             </TabsTrigger>
-            <TabsTrigger value="files" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
-              <FileDown className="w-4 h-4" />
-              מסמכים
-            </TabsTrigger>
-            <TabsTrigger value="ai_agent" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
-              <Sparkles className="w-4 h-4" />
-              ניתוח חכם ודוחות
-            </TabsTrigger>
-            <TabsTrigger value="templates" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
-              <LayoutTemplate className="w-4 h-4" />
-              תבניות דוחות
+            <TabsTrigger value="iep_summaries" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
+              <Target className="w-4 h-4" />
+              תל"א וסיכומים
             </TabsTrigger>
           </TabsList>
 
@@ -493,24 +457,104 @@ const ChildProfile = () => {
             </div>
           </TabsContent>
 
-          <TabsContent value="files" className="outline-none">
-            <ChildFiles childId={child.id} />
-          </TabsContent>
+          <TabsContent value="iep_summaries" className="space-y-6 outline-none">
+            <section className="space-y-3">
+              <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                <Target className="text-primary" />
+                פעולות מקצועיות
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <Button
+                  variant="outline"
+                  className="h-auto py-4 px-4 rounded-2xl justify-start gap-3 border-pink-200 text-pink-700 bg-pink-50/40"
+                  disabled={creatingKind !== null}
+                  onClick={() => startOneClick('parent_snapshot')}
+                >
+                  {creatingKind === 'parent_snapshot' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Heart className="w-4 h-4" />}
+                  <span className="text-right">
+                    <span className="block text-sm font-bold">עדכון להורים</span>
+                    <span className="block text-[11px] font-normal text-pink-600/80">נוצר בעברית נעימה מנתוני הטיפול</span>
+                  </span>
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-auto py-4 px-4 rounded-2xl justify-start gap-3 border-primary text-primary"
+                  disabled={creatingKind !== null}
+                  onClick={() => startOneClick('summary')}
+                >
+                  {creatingKind === 'summary' ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+                  <span className="text-right">
+                    <span className="block text-sm font-bold">סיכום טיפול</span>
+                    <span className="block text-[11px] font-normal text-primary/70">נשמר כקובץ Word להורדה</span>
+                  </span>
+                </Button>
+                {existingIep ? (
+                  <div className="flex flex-col gap-2">
+                    <Button variant="secondary" className="h-10 rounded-2xl gap-2" onClick={() => launchWizard(priorGoals.length > 0 ? 'generate' : 'goals')}>
+                      <Target className="w-4 h-4" />
+                      תל"א חדש
+                    </Button>
+                    <Button variant="default" className="h-10 rounded-2xl gap-2" disabled={openingIepDocx} onClick={async () => {
+                      if (!existingIep || openingIepDocx) return;
+                      setOpeningIepDocx(true);
+                      try {
+                        await openReportDocx(existingIep.id);
+                      } finally {
+                        setOpeningIepDocx(false);
+                      }
+                    }}>
+                      {openingIepDocx ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+                      צפייה בתל"א
+                    </Button>
+                  </div>
+                ) : (
+                  <Button variant="default" className="h-auto py-4 px-4 rounded-2xl justify-start gap-3" onClick={() => {
+                    if (!isProfileComplete) launchWizard('profile');
+                    else if (priorGoals.length > 0) launchWizard('generate');
+                    else launchWizard('goals');
+                  }}>
+                    <BrainCircuit className="w-4 h-4" />
+                    <span className="text-right">
+                      <span className="block text-sm font-bold">הקמת תל"א</span>
+                      <span className="block text-[11px] font-normal text-primary-foreground/80">לפי ההנחיות המקצועיות</span>
+                    </span>
+                  </Button>
+                )}
+              </div>
+            </section>
 
-          <TabsContent value="templates" className="outline-none">
-            <ChildTemplates childId={child.id} childName={child.name} />
-          </TabsContent>
+            {iepHistory.length > 0 && (
+              <section className="space-y-3 md:space-y-4">
+                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                  <ClipboardList className="text-primary" />
+                  תל"א
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                  {iepHistory.map((report) => (
+                    <AIReportCard key={report.id} report={report} />
+                  ))}
+                </div>
+              </section>
+            )}
 
-          <TabsContent value="ai_agent" className="space-y-6 outline-none">
+            {summaryReports.length > 0 && (
+              <section className="space-y-3 md:space-y-4">
+                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                  <FileDown className="text-primary" />
+                  סיכומים ועדכונים
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                  {summaryReports.map((report) => (
+                    <AIReportCard key={report.id} report={report} />
+                  ))}
+                </div>
+              </section>
+            )}
+
             <section className="space-y-3 md:space-y-4">
               <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                 <Sparkles className="text-primary" />
-                עוזר מקצועי חכם
-                {therapist?.profession && (
-                  <span className="text-xs md:text-sm font-normal text-slate-400">
-                    | {therapist.profession}
-                  </span>
-                )}
+                עוזר מקצועי
               </h2>
               <AIAgentPanel
                 childId={child.id}
@@ -519,26 +563,6 @@ const ChildProfile = () => {
                 gender={child.gender}
               />
             </section>
-
-            {iepHistory.length > 0 && (
-              <section className="space-y-3 md:space-y-4">
-                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-                  <ClipboardList className="text-primary" />
-                  היסטוריית תל"א
-                  <span className="text-xs md:text-sm font-normal text-slate-400">
-                    | {iepHistory.length} תוכניות
-                  </span>
-                </h2>
-                <p className="text-xs text-slate-400">
-                  כל תוכניות העבודה השנתיות שנוצרו עבור {child.name}, לפי שנת לימודים.
-                </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                  {iepHistory.map((report) => (
-                    <AIReportCard key={report.id} report={report} />
-                  ))}
-                </div>
-              </section>
-            )}
           </TabsContent>
         </Tabs>
 
@@ -572,15 +596,6 @@ const ChildProfile = () => {
           </AlertDialogContent>
         </AlertDialog>
 
-        <SmartGeneratorDialog 
-          open={smartDialogOpen} 
-          onOpenChange={setSmartDialogOpen} 
-          childName={child.name} 
-          childId={child.id}
-          type={reportType} 
-          initialData={{ child: child, sessions: sessions }}
-          profession={therapist?.profession}
-        />
         <OnboardingWizard
           open={wizardOpen}
           onOpenChange={setWizardOpen}
@@ -595,7 +610,6 @@ const ChildProfile = () => {
           }}
         />
       </div>
-    </DashboardLayout>
   );
 };
 

@@ -21,6 +21,9 @@ export class Therapist {
   paymentExemptReason?: string;
   paymentExemptUntil?: string;
   subscriptionExpiresAt?: string;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  paymentNotes?: string;
 
   constructor(data: any) {
     this.id = data.id;
@@ -38,24 +41,28 @@ export class Therapist {
     this.paymentExemptReason = data.payment_exempt_reason;
     this.paymentExemptUntil = data.payment_exempt_until;
     this.subscriptionExpiresAt = data.subscription_expires_at;
+    this.paymentMethod = data.payment_method;
+    this.paymentStatus = data.payment_status;
+    this.paymentNotes = data.payment_notes;
   }
 
   getFirstName(): string {
     return this.name.split(' ')[0];
   }
 
-  getLimit(): number {
+  getLimit(trialChildLimit = 3): number {
     switch (this.subscriptionStatus) {
       case 'small':
         return 10;
       case 'pro':
         return 25;
       case 'clinic':
+      case 'active':
         return 1000;
       case 'trial':
       case 'free':
       default:
-        return 3;
+        return trialChildLimit;
     }
   }
 
@@ -150,6 +157,21 @@ export interface SystemSetting {
   key: string;
   value: string;
   updated_at: string;
+}
+
+export interface JoinRequest {
+  id: string;
+  full_name: string;
+  email: string;
+  profession: string;
+  institution?: string;
+  license_number?: string;
+  notes?: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  reviewed_at?: string;
+  reviewed_by?: string;
+  user_id?: string;
 }
 
 export interface AdminStats {

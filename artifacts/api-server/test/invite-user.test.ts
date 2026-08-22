@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { parseInviteUserBody } from "../src/lib/invite-user";
+import {
+  ALLOWED_PROFESSION_LABELS,
+  isAllowedProfession,
+  isValidEmail,
+  parseJoinRequestBody,
+} from "../src/lib/admin-catalog";
+
+describe("parseInviteUserBody", () => {
+  const valid = {
+    email: "therapist@example.com",
+    full_name: "ישראל ישראלי",
+    profession: "ריפוי בעיסוק",
+  };
+
+  it("accepts a complete invite without a password", () => {
+    const parsed = parseInviteUserBody(valid);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.email).toBe("therapist@example.com");
+      expect(parsed.value.subscription_status).toBe("trial");
+      expect(parsed.value.payment_status).toBe("unpaid");
+    }
+  });
+
+  it("rejects a client-supplied password so it cannot be emailed", () => {
+    const parsed = parseInviteUserBody({ ...valid, password: "Secret123" });
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) {
+      expect(parsed.status).toBe(400);
+      expect(parsed.error).toMatch(/סיסמה/);
+    }
+  });
+
+  it("requires name and email", () => {
+    expect(parseInviteUserBody({ full_name: "א" }).ok).toBe(false);
+    expect(parseInviteUserBody({ email: "a@b.com" }).ok).toBe(false);
+  });
+
+  it("rejects unknown professions", () => {
+    const parsed = parseInviteUserBody({ ...valid, profession: "רופא שיניים" });
+    expect(parsed.ok).toBe(false);
+  });
+
+  it("accepts all six professional labels", () => {
+    for (const profession of ALLOWED_PROFESSION_LABELS) {
+      const parsed = parseInviteUserBody({ ...valid, profession });
+      expect(parsed.ok).toBe(true);
+    }
+  });
+
+  it("keeps payment method and notes when valid", () => {
+    const parsed = parseInviteUserBody({
+      ...valid,
+      payment_method: "bit",
+      payment_status: "paid",
+      payment_notes: "BIT 22/08",
+      subscription_status: "active",
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.payment_method).toBe("bit");
+      expect(parsed.value.payment_status).toBe("paid");
+      expect(parsed.value.subscription_status).toBe("active");
+    }
+  });
+});
+
+describe("parseJoinRequestBody", () => {
+  it("accepts a therapist join request for a listed profession", () => {
+    const parsed = parseJoinRequestBody({
+      full_name: "נועה כהן",
+      email: "noa@example.com",
+      profession: "פיזיותרפיה",
+    });
+    expect(parsed.ok).toBe(true);
+  });
+
+  it("rejects a free-text profession", () => {
+    const parsed = parseJoinRequestBody({
+      full_name: "נועה כהן",
+      email: "noa@example.com",
+      profession: "אחר",
+    });
+    expect(parsed.ok).toBe(false);
+  });
+});
+
+describe("admin catalog", () => {
+  it("lists exactly six professions", () => {
+    expect(ALLOWED_PROFESSION_LABELS).toHaveLength(6);
+    expect(isAllowedProfession("פיזיותרפיה")).toBe(true);
+    expect(isAllowedProfession("טיפול רגשי")).toBe(true);
+    expect(isValidEmail("bad")).toBe(false);
+    expect(isValidEmail("ok@stepupapp.co")).toBe(true);
+  });
+});

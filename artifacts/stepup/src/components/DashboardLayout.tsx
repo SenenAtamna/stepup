@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -13,10 +12,8 @@ import {
   HeartPulse,
   Users,
   Calendar,
-  FileText,
   LogOut,
   Sparkles,
-  AlertCircle,
   Menu,
   BookOpen,
   Download,
@@ -27,28 +24,24 @@ import {
   GraduationCap,
   Save,
   Lock,
-  User
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
-import TherapistDefaultTemplates from './TherapistDefaultTemplates';
 import { Therapist } from '@/lib/models';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
+import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
+import { GenerationNotifier } from '@/components/GenerationNotifier';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
   therapist: Therapist | null;
-  childCount: number;
-  trialDaysLeft: number | null;
   onProfileUpdate: () => void;
 }
 
 const DashboardLayout = ({ 
   children, 
   therapist, 
-  childCount, 
-  trialDaysLeft,
   onProfileUpdate 
 }: DashboardLayoutProps) => {
   const navigate = useNavigate();
@@ -75,17 +68,11 @@ const DashboardLayout = ({
 
   useEffect(() => {
     if (therapist) {
-      let mappedProfession = therapist.profession || '';
-      // מיפוי ערכים קודמים לשלושת המקצועות הפעילים
-      if (mappedProfession.includes("ריפוי") || mappedProfession.includes("עיסוק") || mappedProfession.includes("OT") || mappedProfession === "מרפא/ה בעיסוק" || mappedProfession === "מרפא בעיסוק") {
-        mappedProfession = "ריפוי בעיסוק";
-      } else if (mappedProfession.includes("קלינאי") || mappedProfession.includes("תקשורת") || mappedProfession.includes("SLP")) {
-        mappedProfession = "קלינאית תקשורת";
-      } else if (mappedProfession.includes("חינוך") || mappedProfession === "מחנכת" || mappedProfession === "מחנך" || mappedProfession === "מורה חינוך מיוחד") {
-        mappedProfession = "חינוך (חינוך מיוחד)";
-      } else if (mappedProfession.includes("מנתח") || mappedProfession.includes("התנהגות") || mappedProfession.includes("ABA")) {
-        mappedProfession = "מנתח/ת התנהגות";
-      }
+      const config = getProfessionFormConfig(therapist.profession);
+      const mappedProfession =
+        config.professionKey === "generic"
+          ? therapist.profession || ""
+          : config.professionLabel;
 
       setOnboardingData({
         profession: mappedProfession,
@@ -145,12 +132,7 @@ const DashboardLayout = ({
     }
   };
 
-  const professions = [
-    "ריפוי בעיסוק",
-    "קלינאית תקשורת",
-    "חינוך (חינוך מיוחד)",
-    "מנתח/ת התנהגות",
-  ];
+  const professions = APP_PROFESSION_LABELS;
 
   const handleInstall = async () => {
     if (deferredPrompt) {
@@ -167,9 +149,6 @@ const DashboardLayout = ({
     await supabase.auth.signOut();
     navigate('/auth');
   };
-
-  const limit = therapist?.getLimit() || 1;
-  const isLimitReached = childCount >= limit;
 
   // Blocked subscription (פג תוקף / מבוטל, and not payment-exempt): show a
   // full-screen "subscription inactive" screen instead of the app.
@@ -195,10 +174,9 @@ const DashboardLayout = ({
   }
 
   const navItems = [
-    { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard' },
-    { id: 'calendar', label: 'יומן פגישות', icon: Calendar, path: '/calendar' },
-    { id: 'templates', label: 'תבניות דוחות', icon: FileText, path: '/templates' },
-    { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers' },
+    { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard', match: (path: string) => path === '/dashboard' || path.startsWith('/child/') },
+    { id: 'calendar', label: 'יומן פגישות', icon: Calendar, path: '/calendar', match: (path: string) => path === '/calendar' },
+    { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers', match: (path: string) => path === '/helpers' },
   ];
 
   const SidebarContent = () => (
@@ -216,7 +194,7 @@ const DashboardLayout = ({
             key={item.id}
             variant="ghost"
             className={`w-full justify-start gap-3 transition-all h-11 md:h-12 text-sm md:text-base ${
-              location.pathname === item.path
+              item.match(location.pathname)
               ? "bg-primary/5 text-primary font-bold"
               : "text-slate-600 hover:text-primary hover:bg-primary/5"
             }`}
@@ -243,7 +221,6 @@ const DashboardLayout = ({
           </Button>
         )}
         <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
-        <TherapistDefaultTemplates />
 
         {deferredPrompt && (
           <Button
@@ -258,26 +235,9 @@ const DashboardLayout = ({
       </nav>
 
       <div className="pt-4 md:pt-6 space-y-3 md:space-y-4">
-        <div className="rounded-2xl p-3 md:p-4 border bg-primary/5 border-primary/10">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-1.5 md:gap-2">
-              <Sparkles className="w-3 h-3 text-primary" />
-              <p className="text-[9px] md:text-[10px] font-bold text-slate-700">תקופת ניסיון</p>
-            </div>
-            <p className="text-[9px] md:text-[10px] font-bold">{childCount}/{limit}</p>
-          </div>
-          <Progress value={(childCount / limit) * 100} className="h-1.5 mb-2 bg-primary/10" />
-          <p className="text-[8px] md:text-[9px] text-slate-500">
-            עד 3 מטופלים פעילים ללא תשלום.
-          </p>
-          {isLimitReached && (
-            <p className="text-[8px] md:text-[9px] text-red-500 flex items-center gap-1 mt-1">
-              <AlertCircle className="w-3 h-3" />
-              הגעת למכסת תקופת הניסיון
-            </p>
-          )}
+        <div className="flex items-center justify-between">
+          <GenerationNotifier />
         </div>
-
         <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50 h-10 md:h-11 text-sm md:text-base">
           <LogOut className="w-5 h-5" />
           התנתקות
@@ -296,6 +256,8 @@ const DashboardLayout = ({
           </div>
           <span>StepUp</span>
         </div>
+        <div className="flex items-center gap-1">
+          <GenerationNotifier compact />
         <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" className="h-10 w-10">
@@ -306,6 +268,7 @@ const DashboardLayout = ({
             <SidebarContent />
           </SheetContent>
         </Sheet>
+        </div>
       </header>
 
       {/* Desktop Sidebar */}

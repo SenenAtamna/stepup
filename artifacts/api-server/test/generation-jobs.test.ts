@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildDedupeKey,
+  canonicalClientType,
+  classifyGenerationError,
+  decideDuplicate,
+  hashRequest,
+  notificationCopy,
+  resultHref,
+  shouldUseFastFallback,
+  snapshotFromBody,
+} from "../src/lib/generation-jobs";
+
+describe("generation job helpers", () => {
+  it("keeps IEP, summary and parent updates on separate tracks", () => {
+    expect(canonicalClientType("iep")).toBe("iep");
+    expect(canonicalClientType("initial_iep")).toBe("iep");
+    expect(canonicalClientType("summary")).toBe("summary");
+    expect(canonicalClientType("parent_snapshot")).toBe("parent_snapshot");
+    expect(canonicalClientType("progress_check")).toBe("summary");
+  });
+
+  it("hashes the therapist answers so a changed goal is a new request", () => {
+    const a = hashRequest({
+      type: "iep",
+      childId: "c1",
+      approvedGoals: ["לשפר קשב"],
+    });
+    const b = hashRequest({
+      type: "iep",
+      childId: "c1",
+      approvedGoals: ["לשפר קשב", "חיזוק מוטוריקה"],
+    });
+    expect(a).not.toBe(b);
+  });
+
+  it("joins an in-flight duplicate and returns a recent completed result", () => {
+    expect(decideDuplicate({ active: { id: "j1" }, completed: null })).toBe("reuse_active");
+    expect(
+      decideDuplicate({
+        active: null,
+        completed: { id: "j2", finishedAt: Date.now() - 1000 },
+      }),
+    ).toBe("return_completed");
+    expect(
+      decideDuplicate({
+        active: null,
+        completed: { id: "j3", finishedAt: Date.now() - 48 * 60 * 60 * 1000 },
+      }),
+    ).toBe("start_new");
+  });
+
+  it("classifies timeouts as transient and period conflicts as final", () => {
+    expect(classifyGenerationError("ai_timeout")).toBe("transient");
+    expect(classifyGenerationError("429 rate limit")).toBe("transient");
+    expect(classifyGenerationError("period_exists")).toBe("final");
+  });
+
+  it("switches to the fast fallback after a long or empty AI attempt", () => {
+    expect(shouldUseFastFallback({ attempt: 1, elapsedMs: 10_000, emptyAi: true })).toBe(true);
+    expect(shouldUseFastFallback({ attempt: 1, elapsedMs: 95_000 })).toBe(true);
+    expect(shouldUseFastFallback({ attempt: 2, elapsedMs: 5_000, lastError: "timeout" })).toBe(true);
+    expect(shouldUseFastFallback({ attempt: 1, elapsedMs: 5_000 })).toBe(false);
+  });
+
+  it("builds a durable snapshot and a child-report link", () => {
+    const snap = snapshotFromBody({
+      type: "parent_snapshot",
+      childId: "child-1",
+      therapistNotes: "עדכון שבועי",
+      approvedGoals: ["  מטרה  "],
+    });
+    expect(snap.approvedGoals).toEqual(["מטרה"]);
+    expect(buildDedupeKey("u1", snap)).toContain("parent_snapshot");
+    expect(resultHref("child-1", "rep-9")).toBe("/child/child-1?report=rep-9");
+    expect(notificationCopy({ type: "iep", success: true, childName: "דני" }).title).toContain("תל");
+  });
+});

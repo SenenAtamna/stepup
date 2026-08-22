@@ -7,6 +7,7 @@ import {
   buildSystemPrompt,
   buildIEPPrompt,
   buildProgressPrompt,
+  buildParentSnapshotPrompt,
   buildInterventionPrompt,
   buildSessionNotePrompt,
   buildFallbackResponse,
@@ -27,7 +28,25 @@ import {
   failJob,
   type JobStage,
 } from "./jobs";
-import { ensureIepDocx, signIepDocxUrl } from "./iep-docx";
+import { ensureIepDocx, ensureReportDocx, signIepDocxUrl } from "./iep-docx";
+import {
+  FAST_FALLBACK_AFTER_MS,
+  isBackgroundGenerationType,
+  newJobId,
+} from "../../lib/generation-jobs";
+import {
+  findReusableJob,
+  getDurableJob,
+  insertGenerationNotification,
+  listIncompleteJobs,
+  listNotifications,
+  listTherapistJobs,
+  markNotificationRead,
+  persistNewJob,
+  requestToBody,
+  shouldRetryJob,
+  updateDurableJob,
+} from "./durable-jobs";
 
 const router: IRouter = Router();
 
@@ -38,7 +57,7 @@ const TYPE_NORMALIZATION: Record<string, string> = {
   iep: "initial_iep",
   summary: "progress_check",
   report: "progress_check",
-  parent_snapshot: "progress_check",
+  parent_snapshot: "parent_snapshot",
   health_check: "health_check",
 };
 
@@ -80,6 +99,7 @@ async function executeSmartContent(
   user: any,
   body: any,
   onProgress: (stage: JobStage) => void = () => {},
+  options: { aiRetry?: { maxAttempts?: number; overallTimeoutMs?: number } } = {},
 ): Promise<{ status: number; payload: any }> {
   try {
     const {
@@ -198,6 +218,7 @@ async function executeSmartContent(
     const typeMap: Record<string, string> = {
       initial_iep: "iep",
       progress_check: "progress",
+      parent_snapshot: "progress",
       intervention_alert: "alert",
       briefing: "summary",
     };
@@ -250,8 +271,8 @@ async function executeSmartContent(
     let effectiveNotes = therapistNotes;
     {
       const defaultTypeMap: Record<string, string> = {
-        initial_iep: "iep_default",
-        progress_check: "summary_default",
+        // Daily therapist flows use the professional MD library, not a
+        // therapist-authored "default template".
       };
       const defaultType = defaultTypeMap[normalizedType];
       if (defaultType) {
@@ -456,6 +477,7 @@ async function executeSmartContent(
             patientName: childData?.name,
             extraValues: collectKnownIdentifiers(childData),
           },
+          options.aiRetry,
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
@@ -594,10 +616,12 @@ async function executeSmartContent(
             patientName: childData?.name,
             extraValues: collectKnownIdentifiers(childData),
           },
+          options.aiRetry,
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
-        reportTitle = result.title || `ניתוח התקדמות - ${childData.name}`;
+        result.kind = "treatment_summary";
+        reportTitle = result.title || `סיכום טיפול - ${childData.name}`;
 
         // Convert alerts to insights
         if (result.alerts && Array.isArray(result.alerts)) {
@@ -625,6 +649,38 @@ async function executeSmartContent(
             is_read: false,
           });
         }
+      } else if (normalizedType === "parent_snapshot") {
+        if (!childProfile) {
+          return { status: 400, payload: { error: "childId required for parent_snapshot" } };
+        }
+
+        const { data: sessionsData } = await supabaseClient
+          .from("sessions")
+          .select("*")
+          .eq("child_id", childId)
+          .order("date", { ascending: false })
+          .limit(8);
+
+        const userPrompt = buildParentSnapshotPrompt(
+          childProfile,
+          therapistProfession,
+          sessionsData || [],
+          therapistNotes,
+        );
+        result = await callOpenAIWithRetry(
+          systemPrompt,
+          userPrompt,
+          config,
+          "parent_snapshot",
+          {
+            patientName: childData?.name,
+            extraValues: collectKnownIdentifiers(childData),
+          },
+          options.aiRetry,
+        );
+        result = restorePatientName(result, childData?.name);
+        result.kind = "parent_snapshot";
+        reportTitle = result.title || `עדכון להורים - ${childData.name}`;
       } else if (normalizedType === "intervention_alert") {
         if (!childProfile) {
           return { status: 400, payload: { error: "childId required for intervention_alert" } };
@@ -666,6 +722,7 @@ async function executeSmartContent(
             patientName: childData?.name,
             extraValues: collectKnownIdentifiers(childData),
           },
+          options.aiRetry,
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
@@ -932,6 +989,36 @@ async function executeSmartContent(
       }
     }
 
+    if (
+      !saveError &&
+      reportType === "progress" &&
+      savedReportId &&
+      childData &&
+      (normalizedType === "progress_check" || normalizedType === "parent_snapshot")
+    ) {
+      try {
+        await ensureReportDocx(
+          supabaseClient,
+          {
+            id: savedReportId,
+            child_id: childId,
+            type: reportType,
+            content: result,
+            created_at: savedReportCreatedAt,
+            therapist_profession: therapistProfession || null,
+          },
+          childData,
+        );
+        console.log(
+          `[generate-smart-content] Created report docx for ${normalizedType} ${savedReportId}`,
+        );
+      } catch (docxErr: any) {
+        console.error(
+          `[generate-smart-content] Report docx creation failed (will backfill on first view): ${docxErr?.message}`,
+        );
+      }
+    }
+
     // Save insights
     if (insightsToInsert.length > 0) {
       const { error: insightsError } = await supabaseClient
@@ -950,10 +1037,171 @@ async function executeSmartContent(
       data: result,
       childName: childData?.name || null,
       usedFallback,
+      reportId: savedReportId,
     } };
   } catch (error: any) {
     console.error(`[generate-smart-content] Fatal error: ${error.message}`);
     return { status: 500, payload: { error: error.message } };
+  }
+}
+
+function publicJobView(job: {
+  id: string;
+  stage: string;
+  createdAt?: number;
+  created_at?: string;
+  finishedAt?: number | null;
+  finished_at?: string | null;
+  result?: any;
+  error?: string | null;
+  error_message?: string | null;
+  report_id?: string | null;
+}) {
+  const startedAt = job.createdAt ?? (job.created_at ? new Date(job.created_at).getTime() : Date.now());
+  const finishedAt =
+    job.finishedAt ?? (job.finished_at ? new Date(job.finished_at).getTime() : null);
+  const payload = job.result?.payload ?? job.result ?? null;
+  const resultStatus = job.result?.status ?? (job.stage === "error" ? 500 : job.stage === "done" ? 200 : null);
+  return {
+    jobId: job.id,
+    stage: job.stage,
+    startedAt,
+    finishedAt,
+    resultStatus,
+    result: payload,
+    error: job.error ?? job.error_message ?? null,
+    reportId: payload?.reportId ?? job.report_id ?? null,
+  };
+}
+
+async function runGenerationJob(
+  jobId: string,
+  supabaseClient: any,
+  user: any,
+  body: any,
+  opts: { resume?: boolean } = {},
+) {
+  const durable = await getDurableJob(jobId);
+  const attempt = (durable?.attempt_count || 0) + 1;
+  await updateDurableJob(jobId, {
+    status: "running",
+    stage: "collecting",
+    attempt_count: attempt,
+    started_at: durable?.started_at || new Date().toISOString(),
+    error_code: null,
+    error_message: null,
+  });
+
+  const finishDurable = async (result: { status: number; payload: any }) => {
+    finishJob(jobId, result);
+    const ok = result.status < 400;
+    const reportId = result.payload?.reportId ?? null;
+    await updateDurableJob(jobId, {
+      status: ok ? "done" : "error",
+      stage: ok ? "done" : "error",
+      result: result.payload,
+      report_id: reportId,
+      used_fallback: Boolean(result.payload?.usedFallback),
+      error_code: ok ? null : result.payload?.code || "generation_failed",
+      error_message: ok ? null : result.payload?.error || result.payload?.message || "Generation failed",
+      finished_at: new Date().toISOString(),
+    });
+    await insertGenerationNotification({
+      therapistId: user.id,
+      jobId,
+      childId: body.childId ? String(body.childId) : null,
+      type: String(body.type || ""),
+      success: ok,
+      childName: result.payload?.childName,
+      error: ok ? null : result.payload?.error || result.payload?.message,
+      reportId,
+    });
+  };
+
+  try {
+    const result = await executeSmartContent(
+      supabaseClient,
+      user,
+      body,
+      (stage) => {
+        setJobStage(jobId, stage);
+        updateDurableJob(jobId, { stage, status: "running" });
+      },
+      {
+        aiRetry: {
+          maxAttempts: attempt >= 2 ? 1 : 2,
+          overallTimeoutMs: FAST_FALLBACK_AFTER_MS,
+        },
+      },
+    );
+    if (result.status >= 500 && durable && shouldRetryJob({ ...durable, attempt_count: attempt }, result.payload?.error || result.payload?.message)) {
+      await updateDurableJob(jobId, {
+        status: "queued",
+        stage: "queued",
+        error_message: result.payload?.error || result.payload?.message,
+      });
+      setTimeout(() => {
+        runGenerationJob(jobId, supabaseClient, user, body, { resume: true });
+      }, attempt * 2000);
+      return;
+    }
+    await finishDurable(result);
+  } catch (err: any) {
+    const message = err?.message || "Generation failed";
+    if (durable && shouldRetryJob({ ...durable, attempt_count: attempt }, message)) {
+      await updateDurableJob(jobId, {
+        status: "queued",
+        stage: "queued",
+        error_message: message,
+      });
+      setTimeout(() => {
+        runGenerationJob(jobId, supabaseClient, user, body, { resume: true });
+      }, attempt * 2000);
+      return;
+    }
+    failJob(jobId, message);
+    await finishDurable({ status: 500, payload: { error: message } });
+  }
+}
+
+export async function resumeIncompleteGenerationJobs() {
+  try {
+    const jobs = await listIncompleteJobs();
+    if (!jobs.length) return;
+    console.log(`[generate-smart-content] resuming ${jobs.length} incomplete generation jobs`);
+    const admin = getServiceRoleClient();
+    for (const job of jobs) {
+      if (job.attempt_count >= job.max_attempts) {
+        await updateDurableJob(job.id, {
+          status: "error",
+          stage: "error",
+          error_code: "exhausted",
+          error_message: "היצירה נכשלה לאחר כמה ניסיונות. אפשר להמשיך מאותו מידע.",
+          finished_at: new Date().toISOString(),
+        });
+        await insertGenerationNotification({
+          therapistId: job.therapist_id,
+          jobId: job.id,
+          childId: job.child_id,
+          type: job.type,
+          success: false,
+          error: "היצירה נכשלה לאחר כמה ניסיונות. אפשר להמשיך מאותו מידע.",
+        });
+        continue;
+      }
+      if (!getJob(job.id)) {
+        createJob(job.therapist_id, job.child_id, TYPE_NORMALIZATION[job.type] || job.type, job.id);
+      }
+      runGenerationJob(
+        job.id,
+        admin,
+        { id: job.therapist_id },
+        requestToBody(job.request),
+        { resume: true },
+      );
+    }
+  } catch (err: any) {
+    console.warn("[generate-smart-content] resume incomplete jobs failed:", err?.message);
   }
 }
 
@@ -996,13 +1244,44 @@ router.post("/generate-smart-content", async (req, res) => {
       const jobType = TYPE_NORMALIZATION[rawType] || rawType;
       const jobChildId = body.childId ? String(body.childId) : null;
 
-      // Duplicate guard: if a generation for this user+child+type is already
-      // in flight, return that job instead of starting a second one.
+      if (isBackgroundGenerationType(rawType)) {
+        try {
+          const reusable = await findReusableJob(user.id, body);
+          if (reusable.decision === "reuse_active" && reusable.job) {
+            if (!getJob(reusable.job.id)) {
+              createJob(user.id, jobChildId, jobType, reusable.job.id);
+            }
+            return res.status(202).json({
+              jobId: reusable.job.id,
+              stage: reusable.job.stage,
+              startedAt: new Date(reusable.job.created_at).getTime(),
+              reused: true,
+            });
+          }
+          if (reusable.decision === "return_completed" && reusable.job) {
+            return res.status(200).json({
+              jobId: reusable.job.id,
+              stage: "done",
+              alreadyDone: true,
+              reused: true,
+              startedAt: new Date(reusable.job.created_at).getTime(),
+              finishedAt: reusable.job.finished_at
+                ? new Date(reusable.job.finished_at).getTime()
+                : Date.now(),
+              resultStatus: 200,
+              result: reusable.job.result,
+            });
+          }
+        } catch (persistLookupErr: any) {
+          console.warn(
+            "[generate-smart-content] durable lookup failed, using memory dedupe:",
+            persistLookupErr?.message,
+          );
+        }
+      }
+
       const existing = findActiveJob(user.id, jobChildId, jobType);
       if (existing) {
-        console.log(
-          `[generate-smart-content] Reusing in-flight job ${existing.id} for user=${user.id} child=${jobChildId} type=${jobType}`,
-        );
         return res.status(202).json({
           jobId: existing.id,
           stage: existing.stage,
@@ -1011,22 +1290,25 @@ router.post("/generate-smart-content", async (req, res) => {
         });
       }
 
-      const job = createJob(user.id, jobChildId, jobType);
+      const jobId = newJobId();
+      if (isBackgroundGenerationType(rawType)) {
+        try {
+          await persistNewJob({ id: jobId, therapistId: user.id, body });
+        } catch (persistErr: any) {
+          console.error("[generate-smart-content] persist job failed:", persistErr?.message);
+          return res.status(500).json({
+            error: "לא ניתן היה לשמור את בקשת היצירה. נתוני המטפלת נשמרו בפרופיל — נסו שוב.",
+            code: "persist_failed",
+          });
+        }
+      }
+
+      const job = createJob(user.id, jobChildId, jobType, jobId);
       console.log(
         `[generate-smart-content] Started job ${job.id} for user=${user.id} child=${jobChildId} type=${jobType}`,
       );
 
-      // Fire and forget — job state carries the outcome.
-      executeSmartContent(supabaseClient, user, body, (stage) =>
-        setJobStage(job.id, stage),
-      )
-        .then((result) => finishJob(job.id, result))
-        .catch((err: any) => {
-          console.error(
-            `[generate-smart-content] Job ${job.id} crashed: ${err?.message}`,
-          );
-          failJob(job.id, err?.message || "Generation failed");
-        });
+      runGenerationJob(job.id, supabaseClient, user, body, { resume: false });
 
       return res.status(202).json({
         jobId: job.id,
@@ -1073,23 +1355,32 @@ router.get("/smart-content-jobs/:jobId", async (req, res) => {
       return res.status(subCheck.status).json(subCheck.payload);
     }
 
-    const job = getJob(req.params.jobId);
+    let job = getJob(req.params.jobId);
     if (!job || job.userId !== user.id) {
-      // Unknown job (e.g. server restarted). The client falls back to
-      // checking ai_reports for a report created after the job started.
-      return res.status(404).json({ error: "job_not_found" });
+      const durable = await getDurableJob(req.params.jobId);
+      if (!durable || durable.therapist_id !== user.id) {
+        return res.status(404).json({ error: "job_not_found" });
+      }
+      return res.status(200).json(publicJobView({
+        id: durable.id,
+        stage: durable.status === "queued" || durable.status === "running" ? durable.stage : durable.status,
+        created_at: durable.created_at,
+        finished_at: durable.finished_at,
+        result: durable.result,
+        error_message: durable.error_message,
+        report_id: durable.report_id,
+      }));
     }
 
     if (job.stage === "done" || job.stage === "error") {
-      return res.status(200).json({
-        jobId: job.id,
+      return res.status(200).json(publicJobView({
+        id: job.id,
         stage: job.stage,
-        startedAt: job.createdAt,
+        createdAt: job.createdAt,
         finishedAt: job.finishedAt,
-        resultStatus: job.result?.status ?? null,
-        result: job.result?.payload ?? null,
+        result: job.result,
         error: job.error,
-      });
+      }));
     }
 
     return res.status(200).json({
@@ -1097,6 +1388,91 @@ router.get("/smart-content-jobs/:jobId", async (req, res) => {
       stage: job.stage,
       startedAt: job.createdAt,
     });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/smart-content-jobs", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+    const supabaseClient = makeSupabaseClient(authHeader);
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    if (!user) return res.status(401).json({ error: "User not found" });
+    const jobs = await listTherapistJobs(user.id);
+    return res.status(200).json({
+      jobs: jobs.map((job) => publicJobView({
+        id: job.id,
+        stage: job.status === "queued" || job.status === "running" ? job.stage : job.status,
+        created_at: job.created_at,
+        finished_at: job.finished_at,
+        result: job.result,
+        error_message: job.error_message,
+        report_id: job.report_id,
+      })),
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+router.post("/smart-content-jobs/:jobId/retry", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+    const supabaseClient = makeSupabaseClient(authHeader);
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    if (!user) return res.status(401).json({ error: "User not found" });
+    const durable = await getDurableJob(req.params.jobId);
+    if (!durable || durable.therapist_id !== user.id) {
+      return res.status(404).json({ error: "job_not_found" });
+    }
+    if (durable.status !== "error") {
+      return res.status(202).json({ jobId: durable.id, stage: durable.stage, reused: true });
+    }
+    await updateDurableJob(durable.id, {
+      status: "queued",
+      stage: "queued",
+      attempt_count: 0,
+      error_code: null,
+      error_message: null,
+      finished_at: null,
+    });
+    if (!getJob(durable.id)) {
+      createJob(user.id, durable.child_id, TYPE_NORMALIZATION[durable.type] || durable.type, durable.id);
+    }
+    runGenerationJob(durable.id, supabaseClient, user, requestToBody(durable.request), { resume: true });
+    return res.status(202).json({ jobId: durable.id, stage: "queued", reused: false });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/generation-notifications", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+    const supabaseClient = makeSupabaseClient(authHeader);
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    if (!user) return res.status(401).json({ error: "User not found" });
+    const unreadOnly = String(req.query.unread || "") === "1";
+    const notifications = await listNotifications(user.id, unreadOnly);
+    return res.status(200).json({ notifications });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+router.post("/generation-notifications/:id/read", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+    const supabaseClient = makeSupabaseClient(authHeader);
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    if (!user) return res.status(401).json({ error: "User not found" });
+    await markNotificationRead(user.id, req.params.id);
+    return res.status(200).json({ success: true });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }
@@ -1142,7 +1518,7 @@ router.post("/iep-docx", async (req, res) => {
       .from("ai_reports")
       .select("*")
       .eq("id", reportId)
-      .in("type", ["iep", "iep_archive"])
+      .in("type", ["iep", "iep_archive", "progress", "summary"])
       .maybeSingle();
 
     if (reportError || !report || !report.child_id) {
@@ -1161,7 +1537,10 @@ router.post("/iep-docx", async (req, res) => {
       return res.status(404).json({ error: "Child not found" });
     }
 
-    const link = await ensureIepDocx(supabaseClient, report, child);
+    const isIep = report.type === "iep" || report.type === "iep_archive";
+    const link = isIep
+      ? await ensureIepDocx(supabaseClient, report, child)
+      : await ensureReportDocx(supabaseClient, report, child);
     const signedUrl = await signIepDocxUrl(supabaseClient, link.storage_path);
 
     return res.status(200).json({

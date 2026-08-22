@@ -21,6 +21,10 @@ import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { isSubscriptionBlocked } from "../lib/subscription";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import {
+  isAllowedPaymentMethod,
+  isAllowedPaymentStatus,
+} from "../lib/admin-catalog";
 
 const router: IRouter = Router();
 
@@ -102,7 +106,7 @@ router.post("/admin/update-subscription", async (req, res) => {
 
     const { user_id, subscription_status, subscription_expires_at, payment_exempt,
             payment_exempt_reason, payment_exempt_until, is_admin: targetIsAdmin,
-            old_status } = req.body || {};
+            old_status, payment_method, payment_status, payment_notes } = req.body || {};
 
     if (!user_id || typeof user_id !== "string") {
       return res.status(400).json({ error: "user_id required" });
@@ -116,7 +120,7 @@ router.post("/admin/update-subscription", async (req, res) => {
     const { data: targetProfile, error: profileFetchError } = await adminClient
       .from("profiles")
       .select(
-        "id, is_admin, payment_exempt, subscription_status, subscription_expires_at, payment_exempt_reason, payment_exempt_until",
+        "id, is_admin, payment_exempt, subscription_status, subscription_expires_at, payment_exempt_reason, payment_exempt_until, payment_method, payment_status, payment_notes",
       )
       .eq("id", user_id)
       .maybeSingle();
@@ -146,12 +150,26 @@ router.post("/admin/update-subscription", async (req, res) => {
     //     If the unban fails, roll the profile back to its old values (best
     //     effort) — the user stays consistently blocked rather than being
     //     marked active while still banned.
+    const nextPaymentMethod =
+      payment_method === "" || payment_method == null
+        ? null
+        : isAllowedPaymentMethod(String(payment_method))
+          ? payment_method
+          : targetProfile.payment_method;
+    const nextPaymentStatus =
+      payment_status && isAllowedPaymentStatus(String(payment_status))
+        ? payment_status
+        : targetProfile.payment_status ?? "unpaid";
+
     const newProfileValues = {
       subscription_status,
       subscription_expires_at: subscription_expires_at || null,
       payment_exempt: payment_exempt ?? false,
       payment_exempt_reason: payment_exempt_reason || null,
       payment_exempt_until: payment_exempt_until || null,
+      payment_method: nextPaymentMethod,
+      payment_status: nextPaymentStatus,
+      payment_notes: payment_notes || null,
       is_admin: targetIsAdmin ?? false,
     };
     const oldProfileValues = {
@@ -160,6 +178,9 @@ router.post("/admin/update-subscription", async (req, res) => {
       payment_exempt: targetProfile.payment_exempt,
       payment_exempt_reason: targetProfile.payment_exempt_reason,
       payment_exempt_until: targetProfile.payment_exempt_until,
+      payment_method: targetProfile.payment_method,
+      payment_status: targetProfile.payment_status,
+      payment_notes: targetProfile.payment_notes,
       is_admin: targetProfile.is_admin,
     };
 
@@ -230,7 +251,11 @@ router.post("/admin/update-subscription", async (req, res) => {
         action_type: "subscription_change",
         old_value: old_status ?? null,
         new_value: subscription_status,
-        notes: payment_exempt ? `פטור: ${payment_exempt_reason ?? ""}` : undefined,
+        notes: [
+          payment_exempt ? `פטור: ${payment_exempt_reason ?? ""}` : "",
+          nextPaymentMethod ? `תשלום: ${nextPaymentMethod}` : "",
+          payment_notes || "",
+        ].filter(Boolean).join(" | ") || undefined,
       });
     } catch (billingErr) {
       console.warn("[admin-subscription] billing_history insert failed (non-fatal):", billingErr);

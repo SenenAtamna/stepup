@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildInterventionPrompt,
   buildIEPPrompt,
+  buildParentSnapshotPrompt,
   buildProgressPrompt,
   normalizeProfession,
 } from "../src/routes/smart-content/engine";
@@ -210,6 +211,12 @@ describe("profession questionnaire library", () => {
         "חינוך מיוחד",
         [],
         undefined,
+        injected,
+      ),
+      buildParentSnapshotPrompt(
+        child,
+        "חינוך מיוחד",
+        [],
         injected,
       ),
       buildInterventionPrompt(

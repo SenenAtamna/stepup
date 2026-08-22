@@ -16,10 +16,13 @@ import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subs
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [setPasswordMode, setSetPasswordMode] = useState(false);
   const [serviceDown, setServiceDown] = useState(false);
   
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   const navigate = useNavigate();
 
@@ -43,10 +46,23 @@ const Auth = () => {
   };
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const inviteOrRecovery = params.get("type") === "recovery" || params.get("type") === "invite";
+    if (inviteOrRecovery) {
+      setSetPasswordMode(true);
+    }
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setSetPasswordMode(true);
+        setIsLoading(false);
+      }
+    });
+
     const checkSession = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user) {
+        if (session?.user && !inviteOrRecovery) {
           await checkAdminAndRedirect(session.user);
           return;
         }
@@ -63,7 +79,40 @@ const Auth = () => {
     // Run a health check once on mount so the banner appears immediately when
     // the DB is paused before the user even attempts to log in.
     checkServiceHealth();
+    return () => subscription.unsubscribe();
   }, []);
+
+  const handleSetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      showError("הסיסמה חייבת להכיל לפחות 6 תווים");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showError("הסיסמאות אינן תואמות");
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        showError(error.message);
+        setIsLoading(false);
+        return;
+      }
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        await checkAdminAndRedirect(user, { welcome: true });
+      } else {
+        showSuccess("הסיסמה הוגדרה. אפשר להתחבר.");
+        setSetPasswordMode(false);
+        setIsLoading(false);
+      }
+    } catch (err: any) {
+      showError(err.message || "שגיאה בהגדרת סיסמה");
+      setIsLoading(false);
+    }
+  };
 
   const checkAdminAndRedirect = async (user: any, options?: { welcome?: boolean }) => {
     try {
@@ -266,7 +315,43 @@ const Auth = () => {
           </div>
           
           <CardContent className="space-y-4 md:space-y-6 pt-4 md:pt-6 p-4 md:p-6">
-            {showForgotPassword ? (
+            {setPasswordMode ? (
+              <form onSubmit={handleSetPassword} className="space-y-3 md:space-y-4">
+                <div className="space-y-1 text-center">
+                  <h3 className="text-lg font-bold text-slate-800">הגדרת סיסמה</h3>
+                  <p className="text-xs text-slate-400">בחרו סיסמה חדשה לחשבון. הקישור חד-פעמי ומאובטח.</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="new-password">סיסמה חדשה</Label>
+                  <Input
+                    id="new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    className="h-11"
+                    autoComplete="new-password"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirm-password">אימות סיסמה</Label>
+                  <Input
+                    id="confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    className="h-11"
+                    autoComplete="new-password"
+                  />
+                </div>
+                <Button type="submit" className="w-full h-11" disabled={isLoading}>
+                  {isLoading ? "שומר..." : "שמור סיסמה והיכנס"}
+                </Button>
+              </form>
+            ) : showForgotPassword ? (
               <form onSubmit={handleForgotPassword} className="space-y-3 md:space-y-4">
                 <div className="space-y-1 text-center">
                   <h3 className="text-lg font-bold text-slate-800">איפוס סיסמה</h3>
@@ -353,6 +438,13 @@ const Auth = () => {
         <p className="text-center text-slate-400 text-xs md:text-sm px-4">
           פלטפורמת StepUp פועלת בהתאם לתקנות אבטחת המידע הרפואי בישראל
         </p>
+        {!setPasswordMode && (
+          <p className="text-center text-sm">
+            <button type="button" className="text-primary font-bold hover:underline" onClick={() => navigate("/join")}>
+              רוצים להצטרף? שלחו בקשה למנהל
+            </button>
+          </p>
+        )}
       </div>
     </div>
   );

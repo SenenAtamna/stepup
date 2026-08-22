@@ -7,6 +7,8 @@ import { Card, CardContent } from "./ui/card";
 interface Props {
   children: ReactNode;
   onNavigateHome: () => void;
+  /** When this changes after a crash, the boundary recovers without remounting the tree. */
+  resetKey: string;
 }
 
 interface State {
@@ -29,6 +31,12 @@ class RouteErrorBoundaryInner extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Uncaught error in route boundary:", error, errorInfo);
+  }
+
+  public componentDidUpdate(prevProps: Props) {
+    if (this.state.hasError && this.props.resetKey !== prevProps.resetKey) {
+      this.setState({ hasError: false, error: null });
+    }
   }
 
   private handleReset = () => {
@@ -90,7 +98,10 @@ export function RouteErrorBoundary({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
 
   return (
-    <RouteErrorBoundaryInner key={location.pathname} onNavigateHome={() => navigate("/")}>
+    <RouteErrorBoundaryInner
+      resetKey={location.pathname}
+      onNavigateHome={() => navigate("/")}
+    >
       {children}
     </RouteErrorBoundaryInner>
   );

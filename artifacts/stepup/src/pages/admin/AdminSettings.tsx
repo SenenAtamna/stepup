@@ -1,31 +1,61 @@
 import React, { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Loader2, Settings, Sparkles } from "lucide-react";
+import { Loader2, Settings, Sparkles, Banknote } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { useSystemSettings } from "@/hooks/use-system-settings";
+import {
+  DEFAULT_TRIAL_CHILD_LIMIT,
+  DEFAULT_TRIAL_DAYS,
+  SETTING_KEYS,
+} from "@/lib/admin-catalog";
 
 const AdminSettings = () => {
   const { settings, loading, refetch } = useSystemSettings();
   const [saving, setSaving] = useState(false);
+  const [trialDays, setTrialDays] = useState(String(DEFAULT_TRIAL_DAYS));
+  const [childLimit, setChildLimit] = useState(String(DEFAULT_TRIAL_CHILD_LIMIT));
+  const [paymentInstructions, setPaymentInstructions] = useState("");
   const [termsText, setTermsText] = useState("");
 
   React.useEffect(() => {
-    setTermsText(settings.find((s) => s.key === "terms_text")?.value || "");
+    setTrialDays(settings.find((s) => s.key === SETTING_KEYS.trialDays)?.value || String(DEFAULT_TRIAL_DAYS));
+    setChildLimit(
+      settings.find((s) => s.key === SETTING_KEYS.trialChildLimit)?.value ||
+        String(DEFAULT_TRIAL_CHILD_LIMIT),
+    );
+    setPaymentInstructions(settings.find((s) => s.key === SETTING_KEYS.paymentInstructions)?.value || "");
+    setTermsText(settings.find((s) => s.key === SETTING_KEYS.termsText)?.value || "");
   }, [settings]);
 
   const handleSave = async () => {
+    const days = Number(trialDays);
+    const limit = Number(childLimit);
+    if (!Number.isFinite(days) || days < 1) {
+      showError("יש להזין מספר ימים תקין לתקופת הניסיון");
+      return;
+    }
+    if (!Number.isFinite(limit) || limit < 1) {
+      showError("יש להזין מגבלת מטופלים תקינה");
+      return;
+    }
+
     setSaving(true);
     try {
+      const now = new Date().toISOString();
+      const rows = [
+        { key: SETTING_KEYS.trialDays, value: String(Math.round(days)), updated_at: now },
+        { key: SETTING_KEYS.trialChildLimit, value: String(Math.round(limit)), updated_at: now },
+        { key: SETTING_KEYS.paymentInstructions, value: paymentInstructions, updated_at: now },
+        { key: SETTING_KEYS.termsText, value: termsText, updated_at: now },
+      ];
       const { error } = await supabase
         .from("system_settings")
-        .upsert(
-          { key: "terms_text", value: termsText, updated_at: new Date().toISOString() },
-          { onConflict: "key" },
-        );
+        .upsert(rows, { onConflict: "key" });
       if (error) throw error;
 
       showSuccess("ההגדרות נשמרו בהצלחה!");
@@ -41,7 +71,7 @@ const AdminSettings = () => {
     <div className="space-y-6" dir="rtl">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">הגדרות מערכת</h1>
-        <p className="text-slate-500 text-sm mt-1">תקופת ניסיון ותנאי שימוש</p>
+        <p className="text-slate-500 text-sm mt-1">מדיניות מנוי, ניסיון ותשלום ידני</p>
       </div>
 
       {loading ? (
@@ -54,16 +84,48 @@ const AdminSettings = () => {
             <CardHeader>
               <CardTitle className="text-base font-bold flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-primary" />
-                מסלול פעיל
+                מדיניות ניסיון ומנוי
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="rounded-2xl bg-primary/5 border border-primary/10 p-5">
-                <p className="font-bold text-slate-900">תקופת ניסיון</p>
-                <p className="text-sm text-slate-500 mt-1">
-                  כל המשתמשים מוגדרים כרגע במסלול ניסיון בלבד, עם מגבלה של עד 3 מטופלים פעילים בחינם.
-                </p>
+            <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>ימי ניסיון ברירת מחדל</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={trialDays}
+                  onChange={(e) => setTrialDays(e.target.value)}
+                />
+                <p className="text-xs text-slate-400">משמש כתוקף ברירת מחדל למשתמשי ניסיון חדשים.</p>
               </div>
+              <div className="space-y-2">
+                <Label>מגבלת מטופלים בניסיון</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={childLimit}
+                  onChange={(e) => setChildLimit(e.target.value)}
+                />
+                <p className="text-xs text-slate-400">מוצג בדשבורד ובמסך התמחור של המטפל.</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-none">
+            <CardHeader>
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <Banknote className="w-4 h-4 text-primary" />
+                הוראות תשלום (BIT / העברה בנקאית)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Label>הטקסט שמוצג למטפלים בבקשת הצטרפות</Label>
+              <Textarea
+                value={paymentInstructions}
+                onChange={(e) => setPaymentInstructions(e.target.value)}
+                rows={5}
+                placeholder="לדוגמה: העברה בנקאית לחשבון... או תשלום ב-BIT למספר..."
+              />
             </CardContent>
           </Card>
 

@@ -9,10 +9,10 @@
 // and writes one generated .ts module per document into
 // src/routes/smart-content/library/generated/.
 //
-// It also parses the profession intake questionnaires and session-note
-// templates under md/. Questionnaires are emitted to both API and web;
-// session-note templates are emitted to the API. Pass --check to validate
-// sources and generated-file drift without writing files.
+// Questionnaires are emitted to both API and web; session-note templates
+// are emitted to the API. Helper pages get general guidelines plus the
+// current IEP questions (Hebrew-only view of each profession questionnaire).
+// Pass --check to validate sources and generated-file drift without writing files.
 //
 // To add a future document (e.g. an OT report template): drop the .md file
 // under md/, add a MANIFEST entry, re-run this script, and (for report
@@ -64,6 +64,39 @@ const SESSION_NOTE_SOURCES = [
   { src: "emotional_therapist/session_note_template.md", professionKey: "emotional_therapist" },
   { src: "physical_therapist/session_note_template.md", professionKey: "physical_therapist" },
   { src: "general_guidelines/generic_session_note_template.md", professionKey: "generic" },
+];
+
+const HELPER_DOCS = [
+  {
+    src: "general_guidelines/iep_principles_presentation.md",
+    id: "iep_principles",
+    title: 'עקרונות לכתיבת תל"א',
+    category: "הנחיות תל״א",
+  },
+  {
+    src: "general_guidelines/iep_goal_drafting_guidelines.md",
+    id: "iep_goal_drafting",
+    title: 'ניסוח מטרות לתל"א',
+    category: "הנחיות תל״א",
+  },
+  {
+    src: "class_teacher/iep/iep_format_a.md",
+    id: "iep_format_a",
+    title: 'שאלות ומבנה תל"א — פורמט א׳',
+    category: "שאלות תל״א",
+  },
+  {
+    src: "class_teacher/iep/iep_format_b.md",
+    id: "iep_format_b",
+    title: 'שאלות ומבנה תל"א — פורמט ב׳',
+    category: "שאלות תל״א",
+  },
+  {
+    src: "general_guidelines/feedback_and_improvement_points.md",
+    id: "writing_guidelines",
+    title: "הנחיות כתיבה כלליות",
+    category: "הנחיות כלליות",
+  },
 ];
 
 const REQUIRED_SESSION_NOTE_HEADINGS = [
@@ -347,4 +380,65 @@ writeGenerated(
 console.log(
   `${checkOnly ? "checked" : "wrote"} profession-session-note-templates.ts (${SESSION_NOTE_SOURCES.length} templates) for API`,
 );
+
+function extractQuestionnaireIntro(markdown) {
+  const lines = [];
+  for (const line of markdown.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("# ")) continue;
+    if (trimmed.startsWith("> **")) continue;
+    if (trimmed === "---" || trimmed.startsWith("## ")) break;
+    lines.push(line);
+  }
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function renderQuestionnaireHelperMarkdown(questionnaire, intro) {
+  const parts = [`# שאלון תל״א — ${questionnaire.professionLabel}`, ""];
+  if (intro) {
+    parts.push(intro, "");
+  }
+  for (const category of questionnaire.categories) {
+    parts.push(`## ${category.label}`, "");
+    for (const question of category.questions) {
+      parts.push(`### ${question.text}`, "");
+      for (const option of question.options) {
+        parts.push(`- ${option}`);
+      }
+      parts.push("");
+    }
+  }
+  return parts.join("\n").trim();
+}
+
+const helperDocs = [
+  ...HELPER_DOCS.map((doc) => {
+    const raw = readFileSync(join(mdRoot, doc.src), "utf8");
+    return {
+      id: doc.id,
+      title: doc.title,
+      category: doc.category,
+      markdown: stripBoilerplate(raw),
+    };
+  }),
+  ...QUESTIONNAIRE_SOURCES.map((source) => {
+    const questionnaire = questionnaires[source.professionKey];
+    const raw = readFileSync(join(mdRoot, source.src), "utf8");
+    return {
+      id: `iep_questions_${source.professionKey}`,
+      title: `שאלון תל״א — ${questionnaire.professionLabel}`,
+      category: "שאלות תל״א",
+      markdown: renderQuestionnaireHelperMarkdown(
+        questionnaire,
+        extractQuestionnaireIntro(raw),
+      ),
+    };
+  }),
+];
+const helperModule = `// AUTO-GENERATED from md/ by scripts/generate-library.mjs — DO NOT EDIT.\n// Re-run: node scripts/generate-library.mjs (from artifacts/api-server)\n\nexport const HELPER_LIBRARY = ${JSON.stringify(helperDocs, null, 2)} as const;\n\nexport type HelperDocument = (typeof HELPER_LIBRARY)[number];\n`;
+writeGenerated(join(webOutDir, "helper-library.ts"), helperModule);
+console.log(
+  `${checkOnly ? "checked" : "wrote"} helper-library.ts (${helperDocs.length} documents) for web helper pages`,
+);
+
 console.log(`library generation ${checkOnly ? "check " : ""}complete`);

@@ -5,8 +5,6 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus } from 'lucide-react';
-import DashboardLayout from '@/components/DashboardLayout';
-import { useTherapist } from '@/hooks/use-therapist';
 import { useChildren } from '@/hooks/use-children';
 import { useTherapistSessions } from '@/hooks/use-sessions';
 import { useCalendarEvents } from '@/hooks/use-calendar-events';
@@ -20,7 +18,6 @@ const CalendarPage = () => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
-  const { therapist, refetch: refetchTherapist } = useTherapist();
   const { data: children = [] } = useChildren();
   const { data: sessions = [] } = useTherapistSessions();
   const { data: generalEvents = [], refetch: refetchEvents } = useCalendarEvents();
@@ -96,12 +93,6 @@ const CalendarPage = () => {
   const weekDays = Array.from({ length: 7 }).map((_, i) => addDays(weekStart, i));
 
   return (
-    <DashboardLayout
-      therapist={therapist}
-      childCount={children.length}
-      trialDaysLeft={null}
-      onProfileUpdate={refetchTherapist}
-    >
       <div className="space-y-6 md:space-y-8">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
           <div>
@@ -201,7 +192,6 @@ const CalendarPage = () => {
           </Card>
         </section>
       </div>
-    </DashboardLayout>
   );
 };
 

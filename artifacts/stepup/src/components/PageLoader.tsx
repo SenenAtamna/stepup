@@ -1,6 +1,19 @@
 import React from "react";
 import { Sparkles } from "lucide-react";
 
+/** In-layout loader: keeps the sidebar mounted during a route change. */
+export function ContentLoader() {
+  return (
+    <div className="flex flex-col items-center justify-center py-16 md:py-24" dir="rtl">
+      <div className="relative flex items-center justify-center w-16 h-16 mb-4">
+        <div className="absolute inset-0 rounded-full border-4 border-slate-100 border-t-primary animate-spin" />
+        <Sparkles className="w-6 h-6 text-primary animate-pulse" />
+      </div>
+      <p className="text-sm text-slate-500">טוען את המסך...</p>
+    </div>
+  );
+}
+
 export default function PageLoader() {
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-50/80 backdrop-blur-md transition-all duration-300" dir="rtl">

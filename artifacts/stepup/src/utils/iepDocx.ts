@@ -1,14 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { showError, showSuccess } from "@/utils/toast";
 
-/**
- * Opens (downloads) the stored Word (.docx) file of a תל"א report.
- *
- * The server creates the document once per plan version (at generation time,
- * or backfilled on the first view for older plans) and returns a short-lived
- * signed URL. Later calls reuse the stored file, so the download is instant.
- */
-export async function openIepDocx(reportId: string): Promise<boolean> {
+export async function openReportDocx(reportId: string): Promise<boolean> {
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData.session?.access_token;
@@ -37,21 +30,26 @@ export async function openIepDocx(reportId: string): Promise<boolean> {
       throw new Error(json?.error || `HTTP ${response.status}`);
     }
 
-    // Trigger the download via a temporary anchor — the signed URL carries a
-    // download disposition, so this avoids popup blockers entirely.
     const anchor = document.createElement("a");
     anchor.href = json.signedUrl;
-    anchor.download = json.fileName || 'תלא.docx';
+    anchor.download = json.fileName || "מסמך.docx";
     anchor.rel = "noopener";
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
 
-    showSuccess(`המסמך "${json.fileName || 'תל"א'}" ירד למחשב`);
+    showSuccess(`המסמך "${json.fileName || "Word"}" ירד למחשב`);
     return true;
   } catch (err: any) {
-    console.error("[iepDocx] Failed to open IEP docx:", err);
-    showError(err?.message ? `שגיאה בפתיחת קובץ התל"א: ${err.message}` : 'שגיאה בפתיחת קובץ התל"א');
+    console.error("[iepDocx] Failed to open report docx:", err);
+    showError(err?.message ? `שגיאה בפתיחת הקובץ: ${err.message}` : "שגיאה בפתיחת הקובץ");
     return false;
   }
+}
+
+/**
+ * Opens (downloads) the stored Word (.docx) file of a תל"א report.
+ */
+export async function openIepDocx(reportId: string): Promise<boolean> {
+  return openReportDocx(reportId);
 }

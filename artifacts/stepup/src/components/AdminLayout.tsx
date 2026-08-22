@@ -1,5 +1,7 @@
-import React, { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import React, { Suspense, useState } from "react";
+import { useNavigate, useLocation, Outlet } from "react-router-dom";
+import { ContentLoader } from "@/components/PageLoader";
+import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import {
@@ -14,12 +16,11 @@ import {
   LogOut,
   Menu,
   Shield,
-  BrainCircuit,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 interface AdminLayoutProps {
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 const AdminLayout = ({ children }: AdminLayoutProps) => {
@@ -32,15 +33,25 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     navigate("/auth");
   };
 
-  const navItems = [
-    { id: "overview", label: "סקירה כללית", icon: LayoutDashboard, path: "/admin" },
-    { id: "users", label: "משתמשים", icon: Users, path: "/admin/users" },
-    { id: "organizations", label: "ארגונים", icon: Building2, path: "/admin/organizations" },
-    { id: "messages", label: "הודעות", icon: MessageSquare, path: "/admin/messages" },
-    { id: "audit", label: "יומן פעולות", icon: ClipboardList, path: "/admin/audit" },
-    { id: "alerts", label: "התראות", icon: Bell, path: "/admin/alerts" },
-    { id: "ai-training", label: "אימון AI", icon: BrainCircuit, path: "/admin/ai-training" },
-    { id: "settings", label: "הגדרות", icon: Settings, path: "/admin/settings" },
+  const navGroups = [
+    {
+      id: "core",
+      items: [
+        { id: "overview", label: "סקירה כללית", icon: LayoutDashboard, path: "/admin" },
+        { id: "users", label: "משתמשים", icon: Users, path: "/admin/users" },
+        { id: "organizations", label: "מוסדות", icon: Building2, path: "/admin/organizations" },
+        { id: "settings", label: "הגדרות", icon: Settings, path: "/admin/settings" },
+      ],
+    },
+    {
+      id: "ops",
+      label: "מעקב",
+      items: [
+        { id: "messages", label: "הודעות", icon: MessageSquare, path: "/admin/messages" },
+        { id: "audit", label: "יומן פעולות", icon: ClipboardList, path: "/admin/audit" },
+        { id: "alerts", label: "התראות", icon: Bell, path: "/admin/alerts" },
+      ],
+    },
   ];
 
   const SidebarContent = () => (
@@ -61,24 +72,33 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         </span>
       </div>
 
-      <nav className="space-y-1 flex-1">
-        {navItems.map((item) => (
-          <Button
-            key={item.id}
-            variant="ghost"
-            className={`w-full justify-start gap-3 transition-all h-11 text-sm ${
-              location.pathname === item.path
-                ? "bg-primary/10 text-primary font-bold"
-                : "text-slate-600 hover:text-primary hover:bg-primary/5"
-            }`}
-            onClick={() => {
-              navigate(item.path);
-              setIsMobileMenuOpen(false);
-            }}
-          >
-            <item.icon className="w-5 h-5" />
-            {item.label}
-          </Button>
+      <nav className="space-y-5 flex-1">
+        {navGroups.map((group) => (
+          <div key={group.id} className="space-y-1">
+            {group.label ? (
+              <p className="px-3 pb-1 text-[10px] font-bold tracking-wide text-slate-400">
+                {group.label}
+              </p>
+            ) : null}
+            {group.items.map((item) => (
+              <Button
+                key={item.id}
+                variant="ghost"
+                className={`w-full justify-start gap-3 transition-all h-11 text-sm ${
+                  location.pathname === item.path
+                    ? "bg-primary/10 text-primary font-bold"
+                    : "text-slate-600 hover:text-primary hover:bg-primary/5"
+                }`}
+                onClick={() => {
+                  navigate(item.path);
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <item.icon className="w-5 h-5" />
+                {item.label}
+              </Button>
+            ))}
+          </div>
         ))}
       </nav>
 
@@ -111,7 +131,6 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
       className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans overflow-x-hidden max-w-full"
       dir="rtl"
     >
-      {/* Mobile Header */}
       <header className="md:hidden bg-white border-b border-slate-200 p-3 flex items-center justify-between sticky top-0 z-40 w-full max-w-full safe-top">
         <div className="flex items-center gap-2 text-primary font-bold text-lg">
           <div className="bg-primary p-1 rounded-lg">
@@ -134,14 +153,18 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         </Sheet>
       </header>
 
-      {/* Desktop Sidebar */}
       <aside className="hidden md:flex w-64 lg:w-72 bg-white border-l border-slate-200 sticky top-0 h-screen overflow-y-auto shrink-0">
         <SidebarContent />
       </aside>
 
-      {/* Main Content */}
       <main className="flex-1 p-3 md:p-6 lg:p-8 overflow-y-auto min-w-0 max-w-full">
-        <div className="max-w-full overflow-x-hidden">{children}</div>
+        <div className="max-w-full overflow-x-hidden">
+          <RouteErrorBoundary>
+            <Suspense fallback={<ContentLoader />}>
+              {children ?? <Outlet />}
+            </Suspense>
+          </RouteErrorBoundary>
+        </div>
       </main>
     </div>
   );

@@ -496,3 +496,252 @@ export async function signIepDocxUrl(
 ): Promise<string> {
   return signChildDocumentUrl(storagePath, expiresInSeconds);
 }
+
+const STATUS_HE: Record<string, string> = {
+  not_started: "טרם התחיל",
+  in_progress: "בתהליך",
+  achieved: "הושגה",
+  progressing: "מתקדם",
+  stagnant: "ללא שינוי משמעותי",
+  not_addressed: "עדיין לא טופלה",
+  good: "במגמת שיפור",
+  moderate: "התקדמות מתונה",
+  concerning: "דורש תשומת לב",
+};
+
+function hebrewStatus(value?: string | null): string {
+  if (!value) return "";
+  const mapped = STATUS_HE[String(value).trim().toLowerCase().replace(/\s+/g, "_")];
+  if (mapped) return mapped;
+  if (/^[a-z0-9_+\-./ ()]+$/i.test(String(value).trim())) return "";
+  return String(value).trim();
+}
+
+export function buildProgressDocxBuffer(
+  content: Record<string, any>,
+  meta: {
+    childName: string;
+    therapistProfession?: string | null;
+    createdAt?: string | null;
+  },
+): Promise<Buffer> {
+  const isParent = content.kind === "parent_snapshot";
+  const title = isParent
+    ? `עדכון להורים - ${meta.childName}`
+    : `סיכום טיפול - ${meta.childName}`;
+  const children: (Paragraph | Table)[] = [
+    new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 160 },
+      children: [run(title, { bold: true, size: 36, color: "1E3A8A" })],
+    }),
+  ];
+  if (meta.therapistProfession) {
+    children.push(para(`תחום טיפול: ${meta.therapistProfession}`));
+  }
+  if (meta.createdAt) {
+    const d = new Date(meta.createdAt);
+    if (!Number.isNaN(d.getTime())) {
+      children.push(para(`תאריך הפקה: ${d.toLocaleDateString("he-IL")}`));
+    }
+  }
+
+  const overall = hebrewStatus(content.overall_status);
+  if (overall && !isParent) {
+    children.push(sectionHeading("מצב כללי"));
+    children.push(para(overall, { bold: true }));
+  }
+
+  const strengths: string[] = Array.isArray(content.strengths_and_successes)
+    ? content.strengths_and_successes.filter(
+        (item: unknown) => typeof item === "string" && item.trim(),
+      )
+    : [];
+  if (strengths.length > 0) {
+    children.push(subsectionHeading(isParent ? "נקודות אור" : "חוזקות והצלחות"));
+    children.push(...bulletList(strengths));
+  }
+
+  if (content.summary) {
+    children.push(sectionHeading(isParent ? "מה קרה בטיפול" : "תקציר"));
+    children.push(...multilineParas(String(content.summary)));
+  }
+
+  const analysis = Array.isArray(content.goal_analysis) ? content.goal_analysis : [];
+  if (analysis.length > 0 && !isParent) {
+    children.push(sectionHeading("התקדמות במטרות"));
+    for (const ga of analysis) {
+      const status = hebrewStatus(ga?.status);
+      const heading = status
+        ? `${ga?.goal_description || "מטרה"} (${status})`
+        : String(ga?.goal_description || "מטרה");
+      children.push(para(heading, { bold: true }));
+      if (ga?.evidence) children.push(...multilineParas(String(ga.evidence)));
+      if (ga?.recommendation) children.push(para(`המלצה: ${ga.recommendation}`));
+    }
+  }
+
+  const trends: string[] = Array.isArray(content.trends)
+    ? content.trends.filter((t: unknown) => typeof t === "string" && t.trim())
+    : [];
+  if (trends.length > 0 && !isParent) {
+    children.push(sectionHeading("מגמות"));
+    children.push(...bulletList(trends));
+  }
+
+  if (content.sections && typeof content.sections === "object") {
+    for (const [name, paragraph] of Object.entries(content.sections)) {
+      if (!paragraph) continue;
+      children.push(sectionHeading(String(name)));
+      children.push(...multilineParas(String(paragraph)));
+    }
+  }
+
+  const recommendations: string[] = Array.isArray(content.recommendations)
+    ? content.recommendations.filter((r: unknown) => typeof r === "string" && r.trim())
+    : [];
+  if (recommendations.length > 0 && !isParent) {
+    children.push(sectionHeading("המלצות להמשך"));
+    children.push(...bulletList(recommendations));
+  }
+
+  if (content.homeTip) {
+    children.push(sectionHeading("טיפ קטן לבית"));
+    children.push(...multilineParas(String(content.homeTip)));
+  }
+
+  children.push(
+    new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 400 },
+      children: [
+        run("הופק על ידי StepUp - פלטפורמה לצוות פרא-רפואי", {
+          size: 18,
+          color: "94A3B8",
+        }),
+      ],
+    }),
+  );
+
+  const doc = new Document({
+    styles: {
+      default: {
+        document: {
+          run: { font: "Arial", size: 22, rightToLeft: true },
+        },
+      },
+    },
+    sections: [{ properties: {}, children }],
+  });
+  return Packer.toBuffer(doc);
+}
+
+async function storeReportDocx(
+  supabaseClient: any,
+  report: {
+    id: string;
+    child_id: string;
+    content: Record<string, any>;
+  },
+  buffer: Buffer,
+  fileName: string,
+  storagePath: string,
+): Promise<IepDocxLink> {
+  const content = (report.content || {}) as Record<string, any>;
+  const storage = await getStorageClient();
+  const { error: uploadError } = await storage.storage
+    .from(BUCKET)
+    .upload(storagePath, buffer, { contentType: DOCX_MIME, upsert: true });
+  if (uploadError) {
+    throw new Error(`docx upload failed: ${uploadError.message}`);
+  }
+  const {
+    data: { publicUrl },
+  } = storage.storage.from(BUCKET).getPublicUrl(storagePath);
+
+  let fileId: string | undefined;
+  const { data: existingRow } = await supabaseClient
+    .from("child_files")
+    .select("id")
+    .eq("storage_path", storagePath)
+    .maybeSingle();
+  if (existingRow) {
+    fileId = existingRow.id;
+  } else {
+    const { data: inserted, error: insertError } = await supabaseClient
+      .from("child_files")
+      .insert({
+        child_id: report.child_id,
+        file_name: fileName,
+        file_url: publicUrl,
+        file_type: DOCX_MIME,
+        storage_path: storagePath,
+        extracted_text: null,
+      })
+      .select("id")
+      .single();
+    if (insertError) {
+      throw new Error(`child_files insert failed: ${insertError.message}`);
+    }
+    fileId = inserted?.id;
+  }
+
+  const link: IepDocxLink = {
+    storage_path: storagePath,
+    file_name: fileName,
+    file_id: fileId,
+  };
+  const { error: updateError } = await supabaseClient
+    .from("ai_reports")
+    .update({ content: { ...content, docx: { storage_path: storagePath, file_name: fileName } } })
+    .eq("id", report.id);
+  if (updateError) {
+    console.error(
+      `[report-docx] Failed to link docx to report ${report.id}: ${updateError.message}`,
+    );
+  }
+  return link;
+}
+
+/**
+ * Ensures a stored .docx exists for a treatment summary or parent update.
+ */
+export async function ensureReportDocx(
+  supabaseClient: any,
+  report: {
+    id: string;
+    child_id: string;
+    type?: string;
+    content: Record<string, any>;
+    created_at?: string | null;
+    therapist_profession?: string | null;
+  },
+  child: { id: string; name: string; birth_date?: string | null; diagnosis?: string | null },
+): Promise<IepDocxLink> {
+  const content = (report.content || {}) as Record<string, any>;
+  const existing = content.docx as IepDocxLink | undefined;
+  if (existing?.storage_path) {
+    const { data: fileRow } = await supabaseClient
+      .from("child_files")
+      .select("id")
+      .eq("storage_path", existing.storage_path)
+      .maybeSingle();
+    if (fileRow) {
+      return { ...existing, file_id: fileRow.id };
+    }
+  }
+
+  const isParent = content.kind === "parent_snapshot";
+  const fileName = isParent
+    ? `עדכון להורים - ${child.name}.docx`
+    : `סיכום טיפול - ${child.name}.docx`;
+  const storagePath = `${report.child_id}/report_${report.id}.docx`;
+  const buffer = await buildProgressDocxBuffer(content, {
+    childName: child.name,
+    therapistProfession: report.therapist_profession ?? null,
+    createdAt: report.created_at ?? null,
+  });
+  return storeReportDocx(supabaseClient, report, buffer, fileName, storagePath);
+}

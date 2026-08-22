@@ -32,6 +32,7 @@ const AdminUsers = () => {
     (t) =>
       t.full_name?.includes(search) ||
       t.id_number?.includes(search) ||
+      t.email?.includes(search) ||
       t.profession?.includes(search) ||
       t.institution?.includes(search)
   );
@@ -115,6 +116,7 @@ const AdminUsers = () => {
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-right">שם</TableHead>
+                  <TableHead className="text-right">אימייל</TableHead>
                   <TableHead className="text-right">מספר זהות</TableHead>
                   <TableHead className="text-right">מקצוע</TableHead>
                   <TableHead className="text-right">ארגון</TableHead>
@@ -128,13 +130,13 @@ const AdminUsers = () => {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center py-8">
+                    <TableCell colSpan={10} className="text-center py-8">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center py-8 text-slate-400">
+                    <TableCell colSpan={10} className="text-center py-8 text-slate-400">
                       לא נמצאו תוצאות
                     </TableCell>
                   </TableRow>
@@ -142,6 +144,7 @@ const AdminUsers = () => {
                   filtered.map((t) => (
                     <TableRow key={t.id}>
                       <TableCell className="font-medium">{t.full_name}</TableCell>
+                      <TableCell className="text-xs" dir="ltr">{t.email || "-"}</TableCell>
                       <TableCell>{t.id_number}</TableCell>
                       <TableCell>{t.profession || "-"}</TableCell>
                       <TableCell>{t.organization_name || "פרטי"}</TableCell>

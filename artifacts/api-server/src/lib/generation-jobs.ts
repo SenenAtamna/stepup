@@ -1,0 +1,187 @@
+import { createHash, randomUUID } from "node:crypto";
+
+export const BACKGROUND_TYPES = new Set([
+  "iep",
+  "initial_iep",
+  "summary",
+  "report",
+  "parent_snapshot",
+  "progress_check",
+]);
+
+export type JobStatus = "queued" | "running" | "done" | "error";
+export type ErrorClass = "transient" | "final";
+export type DuplicateDecision = "reuse_active" | "return_completed" | "start_new";
+
+export interface GenerationRequestSnapshot {
+  type: string;
+  childId: string | null;
+  profession?: string;
+  therapistNotes?: string;
+  approvedGoals?: string[];
+  customTemplateContent?: string;
+  period?: string;
+  force?: boolean;
+}
+
+export interface DurableJobRecord {
+  id: string;
+  therapist_id: string;
+  child_id: string | null;
+  type: string;
+  dedupe_key: string;
+  request: GenerationRequestSnapshot;
+  status: JobStatus;
+  stage: string;
+  attempt_count: number;
+  max_attempts: number;
+  error_code: string | null;
+  error_message: string | null;
+  result: Record<string, unknown> | null;
+  report_id: string | null;
+  used_fallback: boolean;
+  created_at: string;
+  updated_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export const DEFAULT_MAX_ATTEMPTS = 3;
+export const FAST_FALLBACK_AFTER_MS = 90_000;
+export const COMPLETED_REUSE_MS = 24 * 60 * 60 * 1000;
+export const STALE_RUNNING_MS = 15 * 60 * 1000;
+
+export function canonicalClientType(type: string): string {
+  if (type === "parent_snapshot") return "parent_snapshot";
+  if (type === "iep" || type === "initial_iep") return "iep";
+  if (type === "summary" || type === "report" || type === "progress_check") {
+    return "summary";
+  }
+  return type;
+}
+
+export function isBackgroundGenerationType(type: string): boolean {
+  return BACKGROUND_TYPES.has(type);
+}
+
+export function hashRequest(input: GenerationRequestSnapshot): string {
+  const payload = {
+    type: canonicalClientType(input.type),
+    childId: input.childId || null,
+    period: input.period || "",
+    profession: (input.profession || "").trim(),
+    therapistNotes: (input.therapistNotes || "").trim(),
+    approvedGoals: Array.isArray(input.approvedGoals)
+      ? input.approvedGoals.map((g) => String(g).trim()).filter(Boolean)
+      : [],
+    customTemplateContent: (input.customTemplateContent || "").trim(),
+  };
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 24);
+}
+
+export function buildDedupeKey(
+  userId: string,
+  snapshot: GenerationRequestSnapshot,
+): string {
+  return `${userId}:${snapshot.childId ?? "none"}:${canonicalClientType(snapshot.type)}:${hashRequest(snapshot)}`;
+}
+
+export function classifyGenerationError(message: string | null | undefined): ErrorClass {
+  const text = (message || "").toLowerCase();
+  if (!text) return "transient";
+  if (
+    /timeout|etimedout|econnreset|econnrefused|socket|429|rate limit|5\d\d|unavailable|network|fetch failed|aborted/.test(
+      text,
+    )
+  ) {
+    return "transient";
+  }
+  if (
+    /period_exists|child not found|unauthorized|subscription|חסר|required|validation|400/.test(
+      text,
+    )
+  ) {
+    return "final";
+  }
+  return "transient";
+}
+
+export function shouldUseFastFallback(input: {
+  attempt: number;
+  elapsedMs: number;
+  lastError?: string | null;
+  emptyAi?: boolean;
+}): boolean {
+  if (input.emptyAi) return true;
+  if (input.elapsedMs >= FAST_FALLBACK_AFTER_MS) return true;
+  if (input.attempt >= 2 && classifyGenerationError(input.lastError) === "transient") {
+    return true;
+  }
+  return false;
+}
+
+export function decideDuplicate(input: {
+  active: { id: string } | null;
+  completed: { id: string; finishedAt: number | null; reportId?: string | null } | null;
+  now?: number;
+}): DuplicateDecision {
+  if (input.active) return "reuse_active";
+  const now = input.now ?? Date.now();
+  if (
+    input.completed &&
+    input.completed.finishedAt &&
+    now - input.completed.finishedAt < COMPLETED_REUSE_MS
+  ) {
+    return "return_completed";
+  }
+  return "start_new";
+}
+
+export function notificationCopy(input: {
+  type: string;
+  success: boolean;
+  childName?: string | null;
+  error?: string | null;
+}): { title: string; message: string } {
+  const kind = canonicalClientType(input.type);
+  const label =
+    kind === "iep" ? 'תל"א' : kind === "parent_snapshot" ? "עדכון להורים" : "סיכום טיפול";
+  const child = input.childName ? ` עבור ${input.childName}` : "";
+  if (input.success) {
+    return {
+      title: `${label} מוכן`,
+      message: `${label}${child} מוכן לצפייה.`,
+    };
+  }
+  return {
+    title: `שגיאה ביצירת ${label}`,
+    message: input.error || `יצירת ${label}${child} נכשלה. אפשר להמשיך מאותו מידע.`,
+  };
+}
+
+export function resultHref(childId: string | null, reportId?: string | null): string {
+  if (!childId) return "/dashboard";
+  if (reportId) return `/child/${childId}?report=${reportId}`;
+  return `/child/${childId}`;
+}
+
+export function newJobId(): string {
+  return randomUUID();
+}
+
+export function snapshotFromBody(body: Record<string, unknown>): GenerationRequestSnapshot {
+  const approved = Array.isArray(body.approvedGoals)
+    ? body.approvedGoals.map((g) => String(g).trim()).filter(Boolean)
+    : undefined;
+  return {
+    type: String(body.type || ""),
+    childId: body.childId ? String(body.childId) : null,
+    profession: typeof body.profession === "string" ? body.profession : undefined,
+    therapistNotes: typeof body.therapistNotes === "string" ? body.therapistNotes : undefined,
+    approvedGoals: approved,
+    customTemplateContent:
+      typeof body.customTemplateContent === "string" ? body.customTemplateContent : undefined,
+    period: typeof body.period === "string" ? body.period : undefined,
+    force: body.force === true,
+  };
+}

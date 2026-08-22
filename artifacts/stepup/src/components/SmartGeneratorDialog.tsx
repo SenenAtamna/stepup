@@ -21,13 +21,14 @@ import {
 import { showSuccess, showError } from '@/utils/toast';
 import { generatePDF } from '@/utils/pdf';
 import { supabase } from '@/lib/supabase';
-import { invokeSmartContentAsync, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
+import { startBackgroundGeneration, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
 import GenerationProgress from '@/components/GenerationProgress';
 import { GOAL_BANK } from '@/utils/goal-bank';
 // Per-child smart defaults (last used template + instructions), kept locally.
 // Shared with the one-click תל"א flow in OnboardingWizard.
 import { loadGenPrefs as loadPrefs, saveGenPrefs as savePrefs } from '@/utils/gen-prefs';
 import { IEP_PERIOD_LABELS, IEP_PERIOD_ORDER, inferIepPeriod, type IepPeriod } from '@/utils/iep-period';
+import { hebrewStatus } from '@/lib/status-labels';
 
 interface SmartGeneratorDialogProps {
   open: boolean;
@@ -46,14 +47,14 @@ const typeLabels = {
   iep: 'תוכנית לימודים אישית (תל"א)',
   summary: 'סיכום טיפול תקופתי',
   report: 'דוח התקדמות מקצועי',
-  parent_snapshot: 'דוח (עדכון להורים)'
+  parent_snapshot: 'עדכון להורים'
 };
 
 const typeToEdge: Record<string, string> = {
   iep: 'initial_iep',
-  summary: 'progress_check',
-  report: 'progress_check',
-  parent_snapshot: 'progress_check',
+  summary: 'summary',
+  report: 'summary',
+  parent_snapshot: 'parent_snapshot',
 };
 
 const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, initialData, profession }: SmartGeneratorDialogProps) => {
@@ -363,11 +364,11 @@ ${(result.parent_recommendations && result.parent_recommendations.length > 0)
         formattedText = `
 ${result.title || typeLabels[type]} - ${childName}
 --------------------------------
-סטטוס כללי: ${result.overall_status || 'במגמת שיפור'}
+סטטוס כללי: ${hebrewStatus(result.overall_status) || 'במגמת שיפור'}
 ${strengthsText}
 ניתוח מטרות:
 ${result.goal_analysis.map((ga: any) => `• ${ga.goal_description || ''}
-   סטטוס: ${ga.status || ''}
+   סטטוס: ${hebrewStatus(ga.status) || ''}
    ראיות: ${ga.evidence || ''}
    המלצה: ${ga.recommendation || ''}
 `).join('\n')}
@@ -427,25 +428,24 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
         instructions: userInstructions || undefined,
       });
 
-      // Runs as a background job on the server with stage polling — survives
-      // proxy timeouts, page refreshes and double-clicks on long AI calls.
-      const { data, error } = await invokeSmartContentAsync(
-        {
-          type: typeToEdge[type] || type,
-          childId: initialData.child.id,
-          profession: profession || undefined,
-          therapistNotes: userInstructions || undefined,
-          goalBank: activeGoalBank,
-          force: true, // Frontend generates on button click, so we force past the server soft block
-          customTemplateContent,
-          // Period only applies to תל"א generation (3-per-year limit).
-          ...(type === 'iep' ? { period } : {}),
-        },
-        { onStage: setGenStage },
-      );
+      const { data, error, alreadyDone } = await startBackgroundGeneration({
+        type: typeToEdge[type] || type,
+        childId: initialData.child.id,
+        profession: profession || undefined,
+        therapistNotes: userInstructions || undefined,
+        goalBank: activeGoalBank,
+        force: true,
+        customTemplateContent,
+        ...(type === 'iep' ? { period } : {}),
+      });
 
       if (error) throw error;
-      handleGenerationResult(data);
+      if (alreadyDone) {
+        handleGenerationResult(data);
+        return;
+      }
+      showSuccess("הבקשה נשמרה. היצירה רצה ברקע — אפשר להמשיך לעבוד.");
+      onOpenChange(false);
     } catch (error: any) {
       console.error("Smart generation error:", error);
       showError(error.message || "שגיאה בתקשורת עם שרת המערכת");
@@ -558,140 +558,6 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
                   </p>
                 </div>
               )}
-
-              <div className="space-y-2 md:space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label className="font-bold text-slate-700 flex items-center gap-2 text-sm md:text-base">
-                    בחר תבנית/פורמט דוח
-                  </Label>
-                  {isLoadingTemplates && (
-                    <span className="text-xs text-slate-400 flex items-center gap-1">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> טוען תבניות...
-                    </span>
-                  )}
-                </div>
-                <select 
-                  value={selectedTemplateId} 
-                  disabled={isLoadingTemplates}
-                  onChange={(e) => {
-                    setSelectedTemplateId(e.target.value);
-                    if (e.target.value === 'new') {
-                      setShowNewTemplateForm(true);
-                    } else {
-                      setShowNewTemplateForm(false);
-                    }
-                  }}
-                  className="flex h-10 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <option value="default">תבנית המערכת (ברירת מחדל)</option>
-                  {templates.map(t => (
-                    <option key={t.id} value={t.id}>
-                      {t._scope === 'child' ? `★ ${t.name}` : t.name}
-                    </option>
-                  ))}
-                  <option value="new" className="text-primary font-bold">+ תבנית מותאמת אישית חדשה...</option>
-                </select>
-
-                {showNewTemplateForm && (
-                  <Card className="p-4 border border-dashed border-primary/20 bg-slate-50/50 rounded-2xl space-y-4 shadow-none">
-                    <h5 className="font-bold text-slate-700 text-xs md:text-sm">יצירת תבנית מותאמת אישית חדשה:</h5>
-                    
-                    <div className="space-y-1">
-                      <Label className="text-xs text-slate-500">שם התבנית (למשל: דוח קופת חולים מכבי)</Label>
-                      <Input 
-                        value={newTemplateName} 
-                        onChange={(e) => setNewTemplateName(e.target.value)} 
-                        placeholder="הזן שם תבנית..." 
-                        className="bg-white border-slate-200 rounded-xl"
-                      />
-                    </div>
-
-                    {(childId || initialData?.child?.id) && (
-                      <div className="flex items-center gap-2 bg-white/50 p-2 rounded-xl border border-slate-100">
-                        <input 
-                          type="checkbox" 
-                          id="save-for-child-only" 
-                          checked={saveForChildOnly} 
-                          onChange={(e) => setSaveForChildOnly(e.target.checked)}
-                          className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
-                        />
-                        <Label htmlFor="save-for-child-only" className="text-xs text-slate-600 cursor-pointer select-none">
-                          שמור תבנית זו עבור {childName} בלבד
-                        </Label>
-                      </div>
-                    )}
-
-                    <div className="space-y-2">
-                      <Label className="text-xs text-slate-500">תוכן התבנית (הזן טקסט עם כותרות, או העלה קובץ, או ייבא מגוגל דרייב):</Label>
-                      <Textarea 
-                        value={newTemplateContent} 
-                        onChange={(e) => setNewTemplateContent(e.target.value)} 
-                        placeholder="הדבק כאן את מבנה הטופס הריק או הדוגמה..."
-                        className="bg-white border-slate-200 min-h-[120px] rounded-xl text-xs"
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                      <div className="flex gap-2">
-                        <Button 
-                          type="button" 
-                          variant="outline" 
-                          size="sm" 
-                          onClick={handleGoogleDriveImport}
-                          className={`gap-1.5 h-8 text-[11px] rounded-lg border-green-200 text-green-700 hover:bg-green-50 ${!isGoogleDriveConfigured ? 'opacity-50 cursor-not-allowed' : ''}`}
-                          disabled={isImportingGDrive || !isGoogleDriveConfigured}
-                          title={!isGoogleDriveConfigured ? "חיבור ל-Google Drive לא מוגדר במערכת" : "ייבוא מ-Google Drive"}
-                        >
-                          ייבוא מ-Google Drive
-                        </Button>
-
-                        <div className="relative">
-                          <input 
-                            type="file" 
-                            id="template-file-upload" 
-                            accept=".txt,.pdf,.doc,.docx" 
-                            onChange={handleFileUpload} 
-                            className="hidden" 
-                          />
-                          <Button 
-                            type="button" 
-                            variant="outline" 
-                            size="sm" 
-                            onClick={() => document.getElementById('template-file-upload')?.click()}
-                            className="gap-1.5 h-8 text-[11px] rounded-lg border-blue-200 text-blue-700 hover:bg-blue-50"
-                          >
-                            העלה קובץ (PDF/TXT)
-                          </Button>
-                        </div>
-                      </div>
-
-                      <div className="flex gap-2">
-                        <Button 
-                          type="button" 
-                          variant="ghost" 
-                          size="sm" 
-                          onClick={() => {
-                            setShowNewTemplateForm(false);
-                            setSelectedTemplateId('default');
-                          }}
-                          className="h-8 text-[11px] rounded-lg"
-                        >
-                          ביטול
-                        </Button>
-                        <Button 
-                          type="button" 
-                          size="sm" 
-                          onClick={handleSaveTemplate}
-                          className="h-8 text-[11px] rounded-lg"
-                          disabled={isSavingTemplate}
-                        >
-                          {isSavingTemplate ? "שומר..." : "שמור תבנית"}
-                        </Button>
-                      </div>
-                    </div>
-                  </Card>
-                )}
-              </div>
 
               <div className="space-y-2 md:space-y-3">
                 <Label className="font-bold text-slate-700 flex items-center gap-2 text-sm md:text-base">

@@ -25,11 +25,10 @@ import {
   Settings2,
   ChevronDown,
   Sparkles,
-  LayoutTemplate,
   Pencil,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { invokeSmartContentAsync, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
+import { startBackgroundGeneration, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
 import GenerationProgress from '@/components/GenerationProgress';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child } from '@/lib/models';
@@ -50,7 +49,6 @@ import {
 import { fetchGoalBankFromDB } from '@/utils/goal-bank';
 import { getCurrentSchoolYear } from '@/lib/utils';
 import { loadGenPrefs, saveGenPrefs } from '@/utils/gen-prefs';
-import { fetchIepTemplates, resolveAutoIepTemplate, type IepTemplateRow } from '@/utils/iep-templates';
 import { IEP_PERIOD_LABELS, IEP_PERIOD_ORDER, inferIepPeriod, type IepPeriod } from '@/utils/iep-period';
 import { useAuth } from '@/components/AuthProvider';
 import {
@@ -186,12 +184,9 @@ const OnboardingWizard = ({
   const [prefilledFromPrior, setPrefilledFromPrior] = useState(false);
 
   // Advanced generation options (optional — never required):
-  // template auto-resolution (child template → last used → default) and
-  // free-text instructions, collapsed by default.
-  const [templates, setTemplates] = useState<IepTemplateRow[]>([]);
-  const [templatesLoaded, setTemplatesLoaded] = useState(false);
+  // free-text instructions, collapsed by default. The professional MD
+  // template is applied on the server from the therapist's profession.
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('auto');
   const [instructions, setInstructions] = useState('');
 
   // תל"א period (מועד): max 3 plans per school year — one per period.
@@ -230,7 +225,6 @@ const OnboardingWizard = ({
     approvedGoals,
     prefilledFromPrior,
     advancedOpen,
-    selectedTemplateId,
     instructions,
     period,
     result,
@@ -299,11 +293,7 @@ const OnboardingWizard = ({
     setAutoStartArmed(!draft && effectiveStart === 'generate');
     setApprovedGoals(restoredGoals ?? (usePrior ? cleanedPrior : []));
     setPrefilledFromPrior(draft?.prefilledFromPrior ?? usePrior);
-    // Smart defaults: restore last-used instructions; template stays on auto.
     const prefs = loadGenPrefs(child.id, 'iep');
-    setSelectedTemplateId(
-      typeof draft?.selectedTemplateId === 'string' ? draft.selectedTemplateId : 'auto',
-    );
     setInstructions(
       typeof draft?.instructions === 'string' ? draft.instructions : prefs.instructions || '',
     );
@@ -339,7 +329,6 @@ const OnboardingWizard = ({
     approvedGoals,
     prefilledFromPrior,
     advancedOpen,
-    selectedTemplateId,
     instructions,
     period,
     result,
@@ -387,22 +376,6 @@ const OnboardingWizard = ({
     };
     load();
   }, [open, step, profession]);
-
-  // Load the therapist's תל"א templates for auto-resolution + advanced options.
-  useEffect(() => {
-    if (!open) return;
-    setTemplatesLoaded(false);
-    fetchIepTemplates(supabase, child.id)
-      .then(setTemplates)
-      .catch(() => setTemplates([]))
-      .finally(() => setTemplatesLoaded(true));
-  }, [open, child.id]);
-
-  // Auto-resolved template: child's own → last used → server/therapist default.
-  const autoTemplate = resolveAutoIepTemplate(templates, child.id);
-  const autoTemplateLabel = autoTemplate
-    ? (autoTemplate._scope === 'child' ? `★ ${autoTemplate.name} (תבנית של ${child.name})` : `${autoTemplate.name} (בשימוש אחרון)`)
-    : 'תבנית ברירת המחדל';
 
   const toggleOption = (
     field: QuestionnaireStatusFormKey,
@@ -512,51 +485,58 @@ const OnboardingWizard = ({
     setGenerating(true);
     setGenStage('starting');
     try {
-      // Resolve the template: explicit choice from advanced options wins,
-      // otherwise auto (child template → last used → server default).
-      let customTemplateContent: string | undefined;
-      if (selectedTemplateId === 'auto') {
-        customTemplateContent = autoTemplate?.content || undefined;
-      } else if (selectedTemplateId !== 'default') {
-        customTemplateContent = templates.find(t => t.id === selectedTemplateId)?.content;
-      }
+      const persistedFormData = buildFormDataForSave();
+      const { error: saveError } = await supabase
+        .from('children')
+        .update({
+          diagnosis: persistedFormData.diagnosis,
+          background: persistedFormData.background,
+          sensory_status: serializeStoredStatus(persistedFormData.sensory), sensory_notes: persistedFormData.sensoryNotes,
+          motor_gross_status: serializeStoredStatus(persistedFormData.motorGross), motor_gross_notes: persistedFormData.motorGrossNotes,
+          motor_fine_status: serializeStoredStatus(persistedFormData.motorFine), motor_fine_notes: persistedFormData.motorFineNotes,
+          social_status: serializeStoredStatus(persistedFormData.social), social_notes: persistedFormData.socialNotes,
+          cognitive_status: serializeStoredStatus(persistedFormData.cognitive), cognitive_notes: persistedFormData.cognitiveNotes,
+          adl_status: serializeStoredStatus(persistedFormData.adl), adl_notes: persistedFormData.adlNotes,
+          strengths: persistedFormData.strengths, adaptations: persistedFormData.adaptations,
+          yearly_goals: cleanedGoals.map((description, idx) => ({
+            id: `approved_${idx + 1}`,
+            description,
+            status: 'not_started',
+            category: 'מאושר',
+          })),
+        })
+        .eq('id', child.id);
+      if (saveError) throw saveError;
+      setFormData(persistedFormData);
 
-      // Remember this child's defaults for next time (shared with the report
-      // generator dialog). 'auto' keeps the previously remembered template.
-      const prevPrefs = loadGenPrefs(child.id, 'iep');
       saveGenPrefs(child.id, 'iep', {
-        templateId:
-          selectedTemplateId === 'auto'
-            ? prevPrefs.templateId
-            : selectedTemplateId !== 'default'
-              ? selectedTemplateId
-              : undefined,
+        templateId: undefined,
         instructions: instructions.trim() || undefined,
       });
 
-      // Runs as a background job on the server with stage polling — survives
-      // proxy timeouts, page refreshes and double-clicks on long AI calls.
-      const { data, error } = await invokeSmartContentAsync(
-        {
-          type: 'initial_iep',
-          childId: child.id,
-          profession: profession || undefined,
-          approvedGoals: cleanedGoals,
-          therapistNotes: instructions.trim() || undefined,
-          customTemplateContent,
-          force: true,
-          period,
-        },
-        { onStage: setGenStage },
-      );
+      const { data, error, alreadyDone } = await startBackgroundGeneration({
+        type: 'initial_iep',
+        childId: child.id,
+        profession: profession || undefined,
+        approvedGoals: cleanedGoals,
+        therapistNotes: instructions.trim() || undefined,
+        force: true,
+        period,
+      });
       if (error) throw error;
-      const generated = data?.data;
-      if (!generated) {
-        throw new Error(data?.error || 'לא התקבלו נתונים מהשרת');
+      if (alreadyDone) {
+        const generated = data?.data;
+        if (!generated) throw new Error(data?.error || 'לא התקבלו נתונים מהשרת');
+        setResult(generated);
+        setStep('review');
+        showSuccess('התל"א כבר מוכן — מוצג הדוח הקיים');
+        return;
       }
-      setResult(generated);
-      setStep('review');
-      showSuccess('התל"א נוצר בהצלחה');
+      showSuccess('הבקשה נשמרה. היצירה רצה ברקע — אפשר להמשיך לעבוד.');
+      draftDiscardedRef.current = true;
+      if (draftScope) clearIepWizardDraft(draftScope);
+      onOpenChange(false);
+      onComplete();
     } catch (err: any) {
       showError(err.message || 'שגיאה ביצירת התל"א');
     } finally {
@@ -579,13 +559,12 @@ const OnboardingWizard = ({
   const cancelAutoStart = () => setAutoStartArmed(false);
 
   // ── One-click auto-start ──
-  // When the wizard opens directly at the generate step, everything is
-  // resolved (approved goals + auto template): start generation automatically
-  // after a short countdown. The countdown is the confirmation window —
-  // opening the advanced options, editing goals, or pressing "עצירה" cancels it.
+  // When the wizard opens directly at the generate step with approved goals,
+  // start generation automatically after a short countdown. Opening the
+  // advanced options, editing goals, or pressing "עצירה" cancels it.
   useEffect(() => {
     if (!open || step !== 'generate' || !autoStartArmed) return;
-    if (!templatesLoaded || generating || result) return;
+    if (generating || result) return;
     if (getPendingJob(child.id, 'initial_iep')) return;
     setAutoCountdown(AUTO_START_SECONDS);
     const iv = setInterval(() => {
@@ -595,7 +574,7 @@ const OnboardingWizard = ({
       clearInterval(iv);
       setAutoCountdown(null);
     };
-  }, [open, step, autoStartArmed, templatesLoaded, generating, result, child.id]);
+  }, [open, step, autoStartArmed, generating, result, child.id]);
 
   // Fire generation only when the countdown reaches zero while still armed —
   // a cancel that lands in the same render batch always wins over the timer.
@@ -651,21 +630,6 @@ const OnboardingWizard = ({
       </button>
       {advancedOpen && (
         <div className="p-3 pt-1 space-y-3">
-          <div className="space-y-1.5">
-            <Label className="text-[11px] font-bold text-slate-500 flex items-center gap-1">
-              <LayoutTemplate className="w-3 h-3" />תבנית תל"א
-            </Label>
-            <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId} dir="rtl">
-              <SelectTrigger className="h-9 rounded-xl bg-slate-50 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="auto">אוטומטי — {autoTemplateLabel}</SelectItem>
-                <SelectItem value="default">תבנית המערכת (ללא התאמה אישית)</SelectItem>
-                {templates.map(t => (
-                  <SelectItem key={t.id} value={t.id}>{t._scope === 'child' ? `★ ${t.name}` : t.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
           <div className="space-y-1.5">
             <Label className="text-[11px] font-bold text-slate-500 flex items-center gap-1">
               <Pencil className="w-3 h-3" />הנחיות מיוחדות
@@ -1060,13 +1024,8 @@ const OnboardingWizard = ({
                       ))}
                     </ul>
                   </div>
-                  <p className="text-[11px] text-slate-500 flex items-center gap-1">
-                    <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
-                    תבנית: {selectedTemplateId === 'auto'
-                      ? autoTemplateLabel
-                      : selectedTemplateId === 'default'
-                        ? 'תבנית המערכת'
-                        : templates.find(t => t.id === selectedTemplateId)?.name || 'תבנית ברירת המחדל'}
+                  <p className="text-[11px] text-slate-500">
+                    התוכנית תיכתב לפי ההנחיות המקצועיות של המקצוע שלך.
                   </p>
                 </CardContent>
               </Card>
