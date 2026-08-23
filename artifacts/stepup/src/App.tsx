@@ -11,14 +11,16 @@ import PageLoader from "./components/PageLoader";
 import SubscriptionGate from "./components/SubscriptionGate";
 import { queryClient } from "./lib/query";
 import { getRouterBasename } from "./lib/router";
+import Dashboard from "./pages/Dashboard";
+import ChildProfile from "./pages/ChildProfile";
+import HelperPages from "./pages/HelperPages";
+import CalendarPage from "./pages/Calendar";
 
-// Lazy load pages for code splitting
+// Lazy load marketing / auth / admin pages. Therapist screens are eager so
+// moving between dashboard, child, helpers, and calendar never suspends
+// the whole tree into the full-screen loader.
 const Index = lazy(() => import("./pages/Index"));
 const Auth = lazy(() => import("./pages/Auth"));
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const ChildProfile = lazy(() => import("./pages/ChildProfile"));
-const HelperPages = lazy(() => import("./pages/HelperPages"));
-const CalendarPage = lazy(() => import("./pages/Calendar"));
 const PricingPage = lazy(() => import("./pages/Pricing"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 

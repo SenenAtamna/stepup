@@ -28,6 +28,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
+import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
 import { Therapist } from '@/lib/models';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
 import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
@@ -165,6 +166,7 @@ const DashboardLayout = ({
           </div>
           <h2 className="text-2xl font-bold text-slate-800">המנוי אינו פעיל</h2>
           <p className="text-slate-600">{SUBSCRIPTION_INACTIVE_MESSAGE}</p>
+          <AdminWhatsAppHelp preset="renew" />
           <Button onClick={handleLogout} variant="outline" className="w-full">
             התנתקות
           </Button>
@@ -221,6 +223,7 @@ const DashboardLayout = ({
           </Button>
         )}
         <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
+        <AdminWhatsAppHelp variant="sidebar" />
 
         {deferredPrompt && (
           <Button

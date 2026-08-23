@@ -485,11 +485,13 @@ ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS payment_method TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS payment_status TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS payment_notes TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS phone TEXT;
 
 CREATE TABLE IF NOT EXISTS public.join_requests (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   full_name TEXT NOT NULL,
   email TEXT NOT NULL,
+  phone TEXT,
   profession TEXT NOT NULL,
   institution TEXT,
   license_number TEXT,
@@ -500,6 +502,8 @@ CREATE TABLE IF NOT EXISTS public.join_requests (
   reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
   user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL
 );
+
+ALTER TABLE public.join_requests ADD COLUMN IF NOT EXISTS phone TEXT;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.join_requests TO service_role;
 GRANT SELECT ON TABLE public.join_requests TO authenticated;

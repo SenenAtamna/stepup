@@ -58,6 +58,17 @@ export function isExpiringSoon(expiresAt?: string | null, withinDays = 14): bool
   return expires >= now && expires <= limit;
 }
 
+export function normalizePhone(value: string): string {
+  return value.trim().replace(/[\s\-().]/g, "");
+}
+
+export function isValidPhone(value: string): boolean {
+  const n = normalizePhone(value);
+  if (/^\+972[1-9]\d{7,8}$/.test(n)) return true;
+  if (/^0[1-9]\d{7,8}$/.test(n)) return true;
+  return false;
+}
+
 export function isExpired(expiresAt?: string | null, status?: string | null): boolean {
   if (status === "expired" || status === "cancelled" || status === "canceled") return true;
   if (!expiresAt) return false;

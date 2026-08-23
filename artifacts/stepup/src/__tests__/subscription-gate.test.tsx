@@ -10,23 +10,30 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
  * content via direct navigation — the global SubscriptionGate withholds it.
  */
 
-// Mutable per-test result of the profiles query.
-let profileResult: { data: any; error: any } = { data: null, error: null };
+const { testState } = vi.hoisted(() => ({
+  testState: {
+    profileResult: { data: null as any, error: null as any },
+    session: { user: { id: "user-1", user_metadata: { is_admin: true } } },
+    authCallback: null as ((event: string, nextSession: unknown) => void) | null,
+  },
+}));
 
-vi.mock('@/lib/supabase', () => {
+vi.mock("@/lib/supabase", () => {
   // user_metadata.is_admin is CLIENT-EDITABLE and must never grant access.
-  const session = { user: { id: 'user-1', user_metadata: { is_admin: true } } };
   return {
     supabase: {
       auth: {
-        getSession: async () => ({ data: { session } }),
-        onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+        getSession: async () => ({ data: { session: testState.session } }),
+        onAuthStateChange: (cb: (event: string, nextSession: unknown) => void) => {
+          testState.authCallback = cb;
+          return { data: { subscription: { unsubscribe() {} } } };
+        },
         signOut: async () => ({}),
       },
       from: () => ({
         select: () => ({
           eq: () => ({
-            maybeSingle: async () => profileResult,
+            maybeSingle: async () => testState.profileResult,
           }),
         }),
       }),
@@ -63,11 +70,14 @@ function renderDashboard() {
   );
 }
 
-beforeEach(() => cleanup());
+beforeEach(() => {
+  testState.authCallback = null;
+  cleanup();
+});
 
 describe('SubscriptionGate route-level fail-closed behavior', () => {
   it('withholds /dashboard when the profile lookup fails (unverified)', async () => {
-    profileResult = { data: null, error: { message: 'network error' } };
+    testState.profileResult = { data: null, error: { message: 'network error' } };
     renderDashboard();
     await waitFor(() =>
       expect(screen.getByText('לא ניתן לאמת את החשבון')).toBeTruthy(),
@@ -76,7 +86,7 @@ describe('SubscriptionGate route-level fail-closed behavior', () => {
   });
 
   it('withholds /dashboard when the profile row is missing (unverified)', async () => {
-    profileResult = { data: null, error: null };
+    testState.profileResult = { data: null, error: null };
     renderDashboard();
     await waitFor(() =>
       expect(screen.getByText('לא ניתן לאמת את החשבון')).toBeTruthy(),
@@ -85,14 +95,14 @@ describe('SubscriptionGate route-level fail-closed behavior', () => {
   });
 
   it('shows the inactive screen for an expired user instead of the dashboard', async () => {
-    profileResult = { data: { subscription_status: 'expired', payment_exempt: false, is_admin: false }, error: null };
+    testState.profileResult = { data: { subscription_status: 'expired', payment_exempt: false, is_admin: false }, error: null };
     renderDashboard();
     await waitFor(() => expect(screen.getByText('המנוי אינו פעיל')).toBeTruthy());
     expect(screen.queryByText('PROTECTED_DASHBOARD_CONTENT')).toBeNull();
   });
 
   it('expired user with client-set user_metadata.is_admin still cannot render protected or admin content', async () => {
-    profileResult = { data: { subscription_status: 'expired', payment_exempt: false, is_admin: false }, error: null };
+    testState.profileResult = { data: { subscription_status: 'expired', payment_exempt: false, is_admin: false }, error: null };
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={['/admin']}>
@@ -118,10 +128,21 @@ describe('SubscriptionGate route-level fail-closed behavior', () => {
   });
 
   it('renders the dashboard for a verified active user', async () => {
-    profileResult = { data: { subscription_status: 'active', payment_exempt: false, is_admin: false }, error: null };
+    testState.profileResult = { data: { subscription_status: 'active', payment_exempt: false, is_admin: false }, error: null };
     renderDashboard();
     await waitFor(() =>
       expect(screen.getByText('PROTECTED_DASHBOARD_CONTENT')).toBeTruthy(),
     );
+  });
+
+  it('does not unmount the app on a same-user token refresh (tab focus)', async () => {
+    testState.profileResult = { data: { subscription_status: 'active', payment_exempt: false, is_admin: false }, error: null };
+    renderDashboard();
+    await waitFor(() =>
+      expect(screen.getByText('PROTECTED_DASHBOARD_CONTENT')).toBeTruthy(),
+    );
+    testState.authCallback?.("TOKEN_REFRESHED", testState.session);
+    expect(screen.getByText('PROTECTED_DASHBOARD_CONTENT')).toBeTruthy();
+    expect(screen.queryByText('מכין את מרחב הטיפול שלך...')).toBeNull();
   });
 });

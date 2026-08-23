@@ -76,7 +76,13 @@ export const ApproveJoinRequestDialog = ({
         email: request.email,
         user_id: data?.user_id,
       });
-      showSuccess("הגישה אושרה ונשלחה הזמנה מאובטחת לאימייל");
+      showSuccess(
+        data?.emailed
+          ? "Welcome to StepUp app — הסיסמה נשלחה למייל"
+          : data?.temporary_password
+            ? `המשתמש נוצר. סיסמה זמנית: ${data.temporary_password}`
+            : "הגישה אושרה",
+      );
       setOpen(false);
       onSuccess();
     } catch (err: any) {
@@ -99,10 +105,11 @@ export const ApproveJoinRequestDialog = ({
           <DialogTitle className="text-right">אישור גישה — {request.full_name}</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-slate-500">
-          אשרו רק אחרי שהתקבל תשלום ב-BIT או בהעברה בנקאית. המשתמש יקבל קישור להגדרת סיסמה.
+          אשרו רק אחרי שהתקבל תשלום ב-BIT או בהעברה בנקאית. סיסמה זמנית תיווצר ותישלח למייל.
         </p>
         <div className="rounded-xl bg-slate-50 p-3 text-sm space-y-1">
           <p><span className="text-slate-500">אימייל:</span> {request.email}</p>
+          {request.phone ? <p><span className="text-slate-500">טלפון:</span> {request.phone}</p> : null}
           <p><span className="text-slate-500">מקצוע:</span> {request.profession}</p>
           {request.institution ? <p><span className="text-slate-500">מוסד:</span> {request.institution}</p> : null}
         </div>
@@ -163,7 +170,7 @@ export const ApproveJoinRequestDialog = ({
             />
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "אשר ושלח הזמנה"}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "אשר ושלח סיסמה למייל"}
           </Button>
         </form>
       </DialogContent>

@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import {
+  ADMIN_WHATSAPP_DISPLAY,
+  ADMIN_WHATSAPP_E164,
+  adminWhatsAppUrl,
+  israeliPhoneToE164,
+  whatsAppUrlForNumber,
+} from "@/lib/admin-help";
+
+describe("admin WhatsApp help", () => {
+  it("opens the admin number on WhatsApp", () => {
+    expect(ADMIN_WHATSAPP_DISPLAY).toBe("054-9397798");
+    expect(adminWhatsAppUrl()).toBe(`https://wa.me/${ADMIN_WHATSAPP_E164}`);
+    expect(adminWhatsAppUrl("שלום")).toContain("text=");
+    expect(adminWhatsAppUrl("שלום")).toContain("972549397798");
+  });
+
+  it("converts Israeli numbers for a therapist WhatsApp chat", () => {
+    expect(israeliPhoneToE164("054-9397798")).toBe("972549397798");
+    expect(whatsAppUrlForNumber("050-1234567", "שלום")).toContain("https://wa.me/972501234567");
+    expect(whatsAppUrlForNumber("050-1234567", "שלום")).toContain("text=");
+    expect(whatsAppUrlForNumber("123")).toBeNull();
+  });
+});

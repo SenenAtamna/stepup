@@ -20,6 +20,10 @@ import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { logAuditAction } from "@/lib/audit";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
+import {
+  paymentStatusLabel,
+  subscriptionStatusLabel,
+} from "@/lib/admin-catalog";
 
 const AdminUsers = () => {
   const { therapists, loading, refetch } = useAllTherapists();
@@ -34,7 +38,9 @@ const AdminUsers = () => {
       t.id_number?.includes(search) ||
       t.email?.includes(search) ||
       t.profession?.includes(search) ||
-      t.institution?.includes(search)
+      t.institution?.includes(search) ||
+      t.phone?.includes(search) ||
+      t.phone?.replace(/[\s-]/g, "").includes(search.replace(/[\s-]/g, ""))
   );
 
   const handleDelete = async (id: string, name: string) => {
@@ -56,14 +62,28 @@ const AdminUsers = () => {
   };
 
   const exportCSV = () => {
-    const headers = ["שם", "מספר זהות", "מקצוע", "ארגון", "מטופלים", "תקופת ניסיון", "פטור"];
+    const headers = [
+      "שם",
+      "אימייל",
+      "טלפון",
+      "מספר זהות",
+      "מקצוע",
+      "ארגון",
+      "מטופלים",
+      "סטטוס מנוי",
+      "סטטוס תשלום",
+      "פטור",
+    ];
     const rows = filtered.map((t) => [
       t.full_name,
+      t.email || "",
+      t.phone || "",
       t.id_number,
       t.profession || "",
       t.organization_name || "פרטי",
       t.child_count,
-      t.subscription_status,
+      subscriptionStatusLabel(t.subscription_status),
+      paymentStatusLabel(t.payment_status),
       t.payment_exempt ? "כן" : "לא",
     ]);
     const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
@@ -73,14 +93,6 @@ const AdminUsers = () => {
     a.href = url;
     a.download = "therapists.csv";
     a.click();
-  };
-
-  const tierLabels: Record<string, string> = {
-    trial: "תקופת ניסיון",
-    free: "תקופת ניסיון",
-    small: "תקופת ניסיון",
-    pro: "תקופת ניסיון",
-    clinic: "תקופת ניסיון",
   };
 
   return (
@@ -102,7 +114,7 @@ const AdminUsers = () => {
       <div className="relative">
         <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
         <Input
-          placeholder="חיפוש לפי שם, תז, מקצוע..."
+          placeholder="חיפוש לפי שם, טלפון, אימייל, תז, מקצוע..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pr-10"
@@ -117,26 +129,27 @@ const AdminUsers = () => {
                 <TableRow>
                   <TableHead className="text-right">שם</TableHead>
                   <TableHead className="text-right">אימייל</TableHead>
+                  <TableHead className="text-right">טלפון</TableHead>
                   <TableHead className="text-right">מספר זהות</TableHead>
                   <TableHead className="text-right">מקצוע</TableHead>
                   <TableHead className="text-right">ארגון</TableHead>
                   <TableHead className="text-right">מטופלים</TableHead>
-                  <TableHead className="text-right">מסלול</TableHead>
+                  <TableHead className="text-right">מנוי</TableHead>
+                  <TableHead className="text-right">תשלום</TableHead>
                   <TableHead className="text-right">מנהל</TableHead>
-                  <TableHead className="text-right">פטור</TableHead>
                   <TableHead className="text-right">פעולות</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="text-center py-8">
+                    <TableCell colSpan={11} className="text-center py-8">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="text-center py-8 text-slate-400">
+                    <TableCell colSpan={11} className="text-center py-8 text-slate-400">
                       לא נמצאו תוצאות
                     </TableCell>
                   </TableRow>
@@ -145,25 +158,22 @@ const AdminUsers = () => {
                     <TableRow key={t.id}>
                       <TableCell className="font-medium">{t.full_name}</TableCell>
                       <TableCell className="text-xs" dir="ltr">{t.email || "-"}</TableCell>
+                      <TableCell className="text-xs" dir="ltr">{t.phone || "-"}</TableCell>
                       <TableCell>{t.id_number}</TableCell>
                       <TableCell>{t.profession || "-"}</TableCell>
                       <TableCell>{t.organization_name || "פרטי"}</TableCell>
                       <TableCell>{t.child_count}</TableCell>
                       <TableCell>
-                        <Badge variant="outline">{tierLabels[t.subscription_status] || t.subscription_status}</Badge>
+                        <Badge variant="outline">{subscriptionStatusLabel(t.subscription_status)}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{paymentStatusLabel(t.payment_status)}</Badge>
                       </TableCell>
                       <TableCell>
                         {t.is_admin ? (
                           <Badge className="bg-rose-50 text-rose-700">מנהל</Badge>
                         ) : (
                           <span className="text-slate-400">-</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {t.payment_exempt ? (
-                          <Badge className="bg-amber-50 text-amber-700">כן</Badge>
-                        ) : (
-                          <span className="text-slate-400">לא</span>
                         )}
                       </TableCell>
                       <TableCell>

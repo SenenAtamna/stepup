@@ -35,12 +35,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [subscriptionCheck, setSubscriptionCheck] = useState<SubscriptionCheck>('pending');
   // Monotonic id so a slow, stale lookup can never overwrite a newer result.
   const checkSeq = useRef(0);
+  const userIdRef = useRef<string | undefined>(undefined);
 
-  const checkSubscription = useCallback(async (userId: string | undefined) => {
+  const checkSubscription = useCallback(async (
+    userId: string | undefined,
+    { replaceGate = true }: { replaceGate?: boolean } = {},
+  ) => {
     const seq = ++checkSeq.current;
-    // FAIL CLOSED: reset synchronously so a stale 'allowed' from a previous
-    // session can never admit a newly signed-in (possibly blocked) user.
-    setSubscriptionCheck('pending');
+    // FAIL CLOSED on a new / unknown user: reset synchronously so a stale
+    // 'allowed' can never admit someone else. Same-user token refresh must
+    // NOT flip back to pending — that unmounts the whole therapist shell.
+    if (replaceGate) {
+      setSubscriptionCheck('pending');
+    }
     if (!userId) return; // no session — the gate redirects to /auth anyway
     let next: SubscriptionCheck;
     try {
@@ -58,27 +65,41 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
+      const userId = session?.user?.id;
+      userIdRef.current = userId;
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
-      checkSubscription(session?.user?.id);
+      void checkSubscription(userId, { replaceGate: true });
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
         clearAllIepWizardDrafts();
+        userIdRef.current = undefined;
+        setSession(null);
+        setUser(null);
+        setLoading(false);
+        setSubscriptionCheck('pending');
+        return;
       }
+
+      const nextUserId = session?.user?.id;
+      const sameUser = Boolean(nextUserId) && nextUserId === userIdRef.current;
+      userIdRef.current = nextUserId;
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
-      checkSubscription(session?.user?.id);
+      // TOKEN_REFRESHED / INITIAL_SESSION / tab-focus SIGNED_IN keep the app
+      // mounted and re-check entitlement in the background.
+      void checkSubscription(nextUserId, { replaceGate: !sameUser });
     });
 
     return () => subscription.unsubscribe();
   }, [checkSubscription]);
 
   const refreshSubscription = useCallback(async () => {
-    await checkSubscription(user?.id);
+    await checkSubscription(user?.id, { replaceGate: true });
   }, [checkSubscription, user?.id]);
 
   return (

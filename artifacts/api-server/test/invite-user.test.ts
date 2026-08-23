@@ -24,13 +24,18 @@ describe("parseInviteUserBody", () => {
     }
   });
 
-  it("rejects a client-supplied password so it cannot be emailed", () => {
+  it("rejects a client-supplied password so the server generates one instead", () => {
     const parsed = parseInviteUserBody({ ...valid, password: "Secret123" });
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) {
       expect(parsed.status).toBe(400);
       expect(parsed.error).toMatch(/סיסמה/);
     }
+  });
+
+  it("rejects an invalid phone number when one is provided", () => {
+    const parsed = parseInviteUserBody({ ...valid, phone: "123" });
+    expect(parsed.ok).toBe(false);
   });
 
   it("requires name and email", () => {
@@ -72,15 +77,38 @@ describe("parseJoinRequestBody", () => {
     const parsed = parseJoinRequestBody({
       full_name: "נועה כהן",
       email: "noa@example.com",
+      phone: "050-1234567",
       profession: "פיזיותרפיה",
     });
     expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.phone).toBe("0501234567");
+    }
+  });
+
+  it("requires a valid Israeli phone number", () => {
+    expect(
+      parseJoinRequestBody({
+        full_name: "נועה כהן",
+        email: "noa@example.com",
+        profession: "פיזיותרפיה",
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseJoinRequestBody({
+        full_name: "נועה כהן",
+        email: "noa@example.com",
+        phone: "123",
+        profession: "פיזיותרפיה",
+      }).ok,
+    ).toBe(false);
   });
 
   it("rejects a free-text profession", () => {
     const parsed = parseJoinRequestBody({
       full_name: "נועה כהן",
       email: "noa@example.com",
+      phone: "0501234567",
       profession: "אחר",
     });
     expect(parsed.ok).toBe(false);
@@ -94,5 +122,30 @@ describe("admin catalog", () => {
     expect(isAllowedProfession("טיפול רגשי")).toBe(true);
     expect(isValidEmail("bad")).toBe(false);
     expect(isValidEmail("ok@stepupapp.co")).toBe(true);
+  });
+});
+
+describe("welcome email", () => {
+  it("generates a unique readable temporary password", async () => {
+    const { generateTemporaryPassword } = await import("../src/lib/welcome-email");
+    const first = generateTemporaryPassword();
+    const second = generateTemporaryPassword();
+    expect(first).toMatch(/^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/);
+    expect(first).not.toBe(second);
+  });
+
+  it("writes a Welcome to StepUp app message with the generated password", async () => {
+    const { buildWelcomeEmail } = await import("../src/lib/welcome-email");
+    const email = buildWelcomeEmail({
+      fullName: "נועה",
+      email: "noa@example.com",
+      password: "Abcd-Efgh-2345",
+      loginUrl: "https://stepupapp.co/auth",
+    });
+    expect(email.subject).toBe("Welcome to StepUp app");
+    expect(email.text).toContain("Welcome to StepUp app");
+    expect(email.text).toContain("Abcd-Efgh-2345");
+    expect(email.text).toContain("noa@example.com");
+    expect(email.html).toContain("Welcome to StepUp app");
   });
 });

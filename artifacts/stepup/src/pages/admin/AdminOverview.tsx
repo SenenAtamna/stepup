@@ -1,25 +1,30 @@
-import React from "react";
+import React, { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Users,
-  Baby,
   Building2,
   AlertTriangle,
   Clock,
   UserPlus,
   Settings,
+  Banknote,
+  MessageCircle,
 } from "lucide-react";
 import { useAdminStats } from "@/hooks/use-admin-stats";
 import { useJoinRequests } from "@/hooks/use-join-requests";
-import { useAllTherapists } from "@/hooks/use-all-therapists";
+import { useAllTherapists, TherapistRow } from "@/hooks/use-all-therapists";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { useNavigate } from "react-router-dom";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { ApproveJoinRequestDialog } from "@/components/ApproveJoinRequestDialog";
+import { EditUserSubscriptionDialog } from "@/components/EditUserSubscriptionDialog";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
+import { formatAppDate } from "@/lib/utils";
+import { whatsAppUrlForNumber } from "@/lib/admin-help";
 import {
   isExpired,
   isExpiringSoon,
@@ -28,21 +33,97 @@ import {
   subscriptionStatusLabel,
 } from "@/lib/admin-catalog";
 
+function WhatsAppButton({ phone, name }: { phone?: string; name: string }) {
+  const href = phone
+    ? whatsAppUrlForNumber(phone, `שלום ${name}, בנוגע ל-StepUp`)
+    : null;
+  if (!href) return null;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center justify-center h-8 w-8 rounded-md text-emerald-700 hover:bg-emerald-50"
+      title="וואטסאפ"
+    >
+      <MessageCircle className="w-4 h-4" />
+    </a>
+  );
+}
+
+function TherapistActionRow({
+  therapist,
+  onSuccess,
+  subtitle,
+  badge,
+  badgeClass,
+}: {
+  therapist: TherapistRow;
+  onSuccess: () => void;
+  subtitle: string;
+  badge: string;
+  badgeClass: string;
+}) {
+  return (
+    <div className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
+      <EditUserSubscriptionDialog therapist={therapist} onSuccess={onSuccess}>
+        <button
+          type="button"
+          className="flex-1 min-w-0 text-right flex items-center justify-between py-2 px-2 gap-2 rounded-lg"
+        >
+          <div className="min-w-0">
+            <p className="text-sm font-bold truncate">{therapist.full_name}</p>
+            <p className="text-xs text-slate-500 truncate">{subtitle}</p>
+          </div>
+          <Badge className={`${badgeClass} shrink-0`}>{badge}</Badge>
+        </button>
+      </EditUserSubscriptionDialog>
+      <WhatsAppButton phone={therapist.phone} name={therapist.full_name} />
+    </div>
+  );
+}
+
 const AdminOverview = () => {
   const { stats, loading } = useAdminStats();
   const { pending, loading: requestsLoading, refetch: refetchRequests } = useJoinRequests();
   const { therapists, refetch: refetchTherapists } = useAllTherapists();
   const { organizations } = useOrganizations();
   const navigate = useNavigate();
+  const [rejectId, setRejectId] = useState<string | null>(null);
 
   const expired = therapists.filter((t) => isExpired(t.subscription_expires_at, t.subscription_status));
-  const expiringSoon = therapists.filter(
-    (t) => !isExpired(t.subscription_expires_at, t.subscription_status) && isExpiringSoon(t.subscription_expires_at),
+  const expiredIds = new Set(expired.map((t) => t.id));
+  const unpaid = therapists.filter(
+    (t) =>
+      !expiredIds.has(t.id) &&
+      (t.payment_status === "unpaid" || t.payment_status === "pending"),
   );
-  const unpaid = therapists.filter((t) => t.payment_status === "unpaid" || t.payment_status === "pending");
+  const unpaidIds = new Set(unpaid.map((t) => t.id));
+  const expiringSoon = therapists.filter(
+    (t) =>
+      !expiredIds.has(t.id) &&
+      !unpaidIds.has(t.id) &&
+      isExpiringSoon(t.subscription_expires_at),
+  );
 
-  const rejectRequest = async (id: string) => {
-    const { error } = await invokeApi("admin/join-requests", { action: "reject", id });
+  const statusCounts = therapists.reduce(
+    (acc, t) => {
+      const key = t.subscription_status || "trial";
+      acc[key] = (acc[key] || 0) + 1;
+      return acc;
+    },
+    {} as Record<string, number>,
+  );
+
+  const newest = [...therapists]
+    .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))
+    .slice(0, 5);
+
+  const rejectTarget = pending.find((r) => r.id === rejectId);
+
+  const rejectRequest = async () => {
+    if (!rejectId) return;
+    const { error } = await invokeApi("admin/join-requests", { action: "reject", id: rejectId });
     if (error) {
       showError(error.message);
       return;
@@ -51,42 +132,47 @@ const AdminOverview = () => {
     refetchRequests();
   };
 
-  const statCards = [
+  const queueCards = [
     {
-      label: "מטפלים רשומים",
-      value: stats?.totalTherapists ?? 0,
-      icon: Users,
-      color: "bg-blue-50 text-blue-600",
-      onClick: () => navigate("/admin/users"),
-    },
-    {
+      id: "queue-joins",
       label: "בקשות ממתינות",
       value: pending.length,
       icon: UserPlus,
       color: "bg-rose-50 text-rose-600",
-      onClick: () => navigate("/admin/users"),
     },
     {
-      label: "מטופלים במערכת",
-      value: stats?.totalChildren ?? 0,
-      icon: Baby,
-      color: "bg-emerald-50 text-emerald-600",
+      id: "queue-expired",
+      label: "פג תוקף",
+      value: expired.length,
+      icon: AlertTriangle,
+      color: "bg-rose-50 text-rose-600",
     },
     {
-      label: "מוסדות",
-      value: stats?.totalOrganizations ?? 0,
-      icon: Building2,
+      id: "queue-unpaid",
+      label: "ממתינים לתשלום",
+      value: unpaid.length,
+      icon: Banknote,
+      color: "bg-slate-100 text-slate-700",
+    },
+    {
+      id: "queue-expiring",
+      label: "עומדים לפוג",
+      value: expiringSoon.length,
+      icon: Clock,
       color: "bg-amber-50 text-amber-600",
-      onClick: () => navigate("/admin/organizations"),
     },
   ];
+
+  const scrollTo = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <div className="space-y-6" dir="rtl">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">סקירה כללית</h1>
-          <p className="text-slate-500 text-sm mt-1">פעולות מהירות ומה שדורש טיפול</p>
+          <h1 className="text-2xl font-bold text-slate-900">מה דורש טיפול היום</h1>
+          <p className="text-slate-500 text-sm mt-1">בקשות, תשלום ותוקף מנוי — בלי לעבור בין מסכים</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => navigate("/admin/users")}>
@@ -99,25 +185,21 @@ const AdminOverview = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((card) => (
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {queueCards.map((card) => (
           <Card
-            key={card.label}
+            key={card.id}
             className="cursor-pointer hover:shadow-md transition-all border-none"
-            onClick={card.onClick}
+            onClick={() => scrollTo(card.id)}
           >
-            <CardContent className="p-5">
+            <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-slate-500 font-medium">{card.label}</p>
-                  {loading && card.label !== "בקשות ממתינות" ? (
-                    <Skeleton className="h-8 w-20 mt-1" />
-                  ) : (
-                    <p className="text-2xl font-bold text-slate-900 mt-1">{card.value}</p>
-                  )}
+                  <p className="text-xs text-slate-500 font-medium">{card.label}</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{card.value}</p>
                 </div>
-                <div className={`p-3 rounded-xl ${card.color}`}>
-                  <card.icon className="w-5 h-5" />
+                <div className={`p-2.5 rounded-xl ${card.color}`}>
+                  <card.icon className="w-4 h-4" />
                 </div>
               </div>
             </CardContent>
@@ -125,7 +207,26 @@ const AdminOverview = () => {
         ))}
       </div>
 
-      <Card className="border-none">
+      <div className="flex flex-wrap gap-2 text-xs">
+        {[
+          { key: "active", fallback: "פעיל" },
+          { key: "trial", fallback: "תקופת ניסיון" },
+          { key: "expired", fallback: "פג תוקף" },
+          { key: "cancelled", fallback: "מבוטל" },
+        ].map((item) => (
+          <Badge key={item.key} variant="outline" className="px-3 py-1">
+            {subscriptionStatusLabel(item.key)} · {statusCounts[item.key] || 0}
+          </Badge>
+        ))}
+        <Badge variant="outline" className="px-3 py-1">
+          מטפלים · {stats?.totalTherapists ?? therapists.length}
+        </Badge>
+        <Badge variant="outline" className="px-3 py-1">
+          מוסדות · {stats?.totalOrganizations ?? organizations.length}
+        </Badge>
+      </div>
+
+      <Card className="border-none" id="queue-joins">
         <CardHeader>
           <CardTitle className="text-base font-bold flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-primary" />
@@ -144,12 +245,18 @@ const AdminOverview = () => {
                   <div>
                     <p className="text-sm font-bold text-slate-900">{request.full_name}</p>
                     <p className="text-xs text-slate-500">
-                      {request.email} · {request.profession}
+                      {request.email}
+                      {request.phone ? ` · ${request.phone}` : ""}
+                      {` · ${request.profession}`}
                       {request.institution ? ` · ${request.institution}` : ""}
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      התקבלה {request.created_at ? formatAppDate(request.created_at) : ""}
                     </p>
                     {request.notes ? <p className="text-xs text-slate-400 mt-1">{request.notes}</p> : null}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 items-center">
+                    <WhatsAppButton phone={request.phone} name={request.full_name} />
                     <ApproveJoinRequestDialog
                       request={request}
                       organizations={organizations}
@@ -158,7 +265,12 @@ const AdminOverview = () => {
                         refetchTherapists();
                       }}
                     />
-                    <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => rejectRequest(request.id)}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs"
+                      onClick={() => setRejectId(request.id)}
+                    >
                       דחייה
                     </Button>
                   </div>
@@ -169,8 +281,8 @@ const AdminOverview = () => {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card className="border-none">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card className="border-none" id="queue-expired">
           <CardHeader>
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-rose-500" />
@@ -181,23 +293,115 @@ const AdminOverview = () => {
             {expired.length === 0 ? (
               <p className="text-sm text-slate-400">אין מנויים שפג תוקפם</p>
             ) : (
-              <div className="space-y-2">
-                {expired.slice(0, 6).map((t) => (
-                  <button
+              <div className="space-y-1">
+                {expired.slice(0, 8).map((t) => (
+                  <TherapistActionRow
                     key={t.id}
-                    className="w-full text-right flex items-center justify-between py-2 px-2 rounded-lg hover:bg-slate-50"
-                    onClick={() => navigate("/admin/users")}
-                  >
-                    <div>
-                      <p className="text-sm font-bold">{t.full_name}</p>
-                      <p className="text-xs text-slate-500">{t.profession || "ללא מקצוע"}</p>
-                    </div>
-                    <Badge className="bg-rose-50 text-rose-700">
-                      {subscriptionStatusLabel(t.subscription_status)}
-                    </Badge>
-                  </button>
+                    therapist={t}
+                    onSuccess={refetchTherapists}
+                    subtitle={t.profession || "ללא מקצוע"}
+                    badge={subscriptionStatusLabel(t.subscription_status)}
+                    badgeClass="bg-rose-50 text-rose-700"
+                  />
                 ))}
               </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-none" id="queue-unpaid">
+          <CardHeader>
+            <CardTitle className="text-base font-bold flex items-center gap-2">
+              <Banknote className="w-4 h-4 text-slate-600" />
+              ממתינים לתשלום
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {unpaid.length === 0 ? (
+              <p className="text-sm text-slate-400">אין ממתינים לתשלום</p>
+            ) : (
+              <div className="space-y-1">
+                {unpaid.slice(0, 8).map((t) => (
+                  <TherapistActionRow
+                    key={t.id}
+                    therapist={t}
+                    onSuccess={refetchTherapists}
+                    subtitle={paymentMethodLabel(t.payment_method)}
+                    badge={paymentStatusLabel(t.payment_status)}
+                    badgeClass="bg-slate-100 text-slate-700"
+                  />
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-none" id="queue-expiring">
+          <CardHeader>
+            <CardTitle className="text-base font-bold flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-500" />
+              עומדים לפוג
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {expiringSoon.length === 0 ? (
+              <p className="text-sm text-slate-400">אין מנויים שעומדים לפוג</p>
+            ) : (
+              <div className="space-y-1">
+                {expiringSoon.slice(0, 8).map((t) => (
+                  <TherapistActionRow
+                    key={t.id}
+                    therapist={t}
+                    onSuccess={refetchTherapists}
+                    subtitle={`תוקף: ${t.subscription_expires_at?.slice(0, 10) || ""}`}
+                    badge="עומד לפוג"
+                    badgeClass="bg-amber-50 text-amber-700"
+                  />
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card className="border-none">
+          <CardHeader>
+            <CardTitle className="text-base font-bold flex items-center gap-2">
+              <Users className="w-4 h-4 text-primary" />
+              משתמשים חדשים
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {loading && newest.length === 0 ? (
+              <Skeleton className="h-10 w-full" />
+            ) : newest.length > 0 ? (
+              <div className="divide-y divide-slate-100">
+                {newest.map((t) => (
+                  <EditUserSubscriptionDialog key={t.id} therapist={t} onSuccess={refetchTherapists}>
+                    <button
+                      type="button"
+                      className="flex items-center justify-between py-3 cursor-pointer hover:bg-slate-50 px-2 rounded-lg transition-colors w-full text-right gap-2"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm shrink-0">
+                          {t.full_name?.charAt(0) || "?"}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900 truncate">{t.full_name}</p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {t.profession || "ללא מקצוע"} · {t.organization_name || "פרטי"}
+                            {t.created_at ? ` · ${formatAppDate(t.created_at)}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <Badge variant="outline">{subscriptionStatusLabel(t.subscription_status)}</Badge>
+                    </button>
+                  </EditUserSubscriptionDialog>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-400">אין מטפלים חדשים</p>
             )}
           </CardContent>
         </Card>
@@ -205,87 +409,37 @@ const AdminOverview = () => {
         <Card className="border-none">
           <CardHeader>
             <CardTitle className="text-base font-bold flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-500" />
-              עומדים לפוג / ממתינים לתשלום
+              <Building2 className="w-4 h-4 text-amber-600" />
+              סיכום מערכת
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            {expiringSoon.length === 0 && unpaid.length === 0 ? (
-              <p className="text-sm text-slate-400">אין פריטים שדורשים טיפול</p>
-            ) : (
-              <>
-                {expiringSoon.slice(0, 5).map((t) => (
-                  <button
-                    key={t.id}
-                    className="w-full text-right flex items-center justify-between"
-                    onClick={() => navigate("/admin/users")}
-                  >
-                    <div>
-                      <p className="text-sm font-bold">{t.full_name}</p>
-                      <p className="text-xs text-slate-500">
-                        תוקף: {t.subscription_expires_at?.slice(0, 10)} · {paymentStatusLabel(t.payment_status)}
-                      </p>
-                    </div>
-                    <Badge className="bg-amber-50 text-amber-700">עומד לפוג</Badge>
-                  </button>
-                ))}
-                {unpaid.slice(0, 5).map((t) => (
-                  <button
-                    key={`pay-${t.id}`}
-                    className="w-full text-right flex items-center justify-between"
-                    onClick={() => navigate("/admin/users")}
-                  >
-                    <div>
-                      <p className="text-sm font-bold">{t.full_name}</p>
-                      <p className="text-xs text-slate-500">{paymentMethodLabel(t.payment_method)}</p>
-                    </div>
-                    <Badge className="bg-slate-100 text-slate-700">{paymentStatusLabel(t.payment_status)}</Badge>
-                  </button>
-                ))}
-              </>
-            )}
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex justify-between">
+              <span className="text-slate-500">מטפלים רשומים</span>
+              <span className="font-bold">{stats?.totalTherapists ?? therapists.length}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">מוסדות</span>
+              <span className="font-bold">{stats?.totalOrganizations ?? organizations.length}</span>
+            </div>
+            <Button variant="outline" className="w-full mt-2" onClick={() => navigate("/admin/organizations")}>
+              ניהול מוסדות
+            </Button>
           </CardContent>
         </Card>
       </div>
 
-      <Card className="border-none">
-        <CardHeader>
-          <CardTitle className="text-base font-bold flex items-center gap-2">
-            <Users className="w-4 h-4 text-primary" />
-            משתמשים חדשים
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <Skeleton className="h-10 w-full" />
-          ) : stats?.recentTherapists && stats.recentTherapists.length > 0 ? (
-            <div className="divide-y divide-slate-100">
-              {stats.recentTherapists.map((t: any) => (
-                <div
-                  key={t.id}
-                  className="flex items-center justify-between py-3 cursor-pointer hover:bg-slate-50 px-2 rounded-lg transition-colors"
-                  onClick={() => navigate("/admin/users")}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm">
-                      {t.full_name?.charAt(0) || "?"}
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-slate-900">{t.full_name}</p>
-                      <p className="text-xs text-slate-500">
-                        {t.profession || "ללא מקצוע"} · {t.organizations?.name || "פרטי"}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge variant="outline">{subscriptionStatusLabel(t.subscription_status)}</Badge>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-slate-400">אין מטפלים חדשים</p>
-          )}
-        </CardContent>
-      </Card>
+      <ConfirmDeleteDialog
+        open={!!rejectId}
+        onOpenChange={(open) => {
+          if (!open) setRejectId(null);
+        }}
+        title="דחיית בקשת הצטרפות"
+        description={`לדחות את הבקשה של "${rejectTarget?.full_name || ""}"?`}
+        confirmLabel="דחייה"
+        busyLabel="דוחה..."
+        onConfirm={rejectRequest}
+      />
     </div>
   );
 };

@@ -12,6 +12,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 import { isConnectionError, DB_WAKING_UP_MSG } from '@/utils/db-error';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
+import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -439,11 +440,14 @@ const Auth = () => {
           פלטפורמת StepUp פועלת בהתאם לתקנות אבטחת המידע הרפואי בישראל
         </p>
         {!setPasswordMode && (
-          <p className="text-center text-sm">
-            <button type="button" className="text-primary font-bold hover:underline" onClick={() => navigate("/join")}>
-              רוצים להצטרף? שלחו בקשה למנהל
-            </button>
-          </p>
+          <div className="space-y-3">
+            <p className="text-center text-sm">
+              <button type="button" className="text-primary font-bold hover:underline" onClick={() => navigate("/join")}>
+                רוצים להצטרף? שלחו בקשה למנהל
+              </button>
+            </p>
+            <AdminWhatsAppHelp preset="help" />
+          </div>
         )}
       </div>
     </div>

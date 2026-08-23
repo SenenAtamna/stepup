@@ -6,14 +6,18 @@ import {
   isAllowedPaymentStatus,
   isAllowedProfession,
   isAllowedSubscription,
+  isValidPhone,
+  normalizePhone,
   isValidEmail,
   parseEmail,
   parseOptionalString,
 } from "./admin-catalog";
+import { generateTemporaryPassword, sendWelcomeEmail } from "./welcome-email";
 
 export interface InviteUserInput {
   email: string;
   full_name: string;
+  phone: string;
   profession: string;
   id_number: string;
   license_number: string;
@@ -34,6 +38,8 @@ export function parseInviteUserBody(
   const raw = body || {};
   const email = parseEmail(raw.email);
   const full_name = parseOptionalString(raw.full_name);
+  const phoneRaw = parseOptionalString(raw.phone);
+  const phone = phoneRaw ? normalizePhone(phoneRaw) : "";
   const profession = parseOptionalString(raw.profession);
   const id_number = parseOptionalString(raw.id_number);
   const license_number = parseOptionalString(raw.license_number);
@@ -52,7 +58,7 @@ export function parseInviteUserBody(
     return {
       ok: false,
       status: 400,
-      error: "אין לשלוח סיסמה. המשתמש יגדיר סיסמה בקישור המאובטח במייל.",
+      error: "אין לשלוח סיסמה מהלקוח. המערכת יוצרת סיסמה זמנית ושולחת אותה במייל.",
     };
   }
 
@@ -61,6 +67,9 @@ export function parseInviteUserBody(
   }
   if (!isValidEmail(email)) {
     return { ok: false, status: 400, error: "כתובת האימייל אינה תקינה" };
+  }
+  if (phone && !isValidPhone(phone)) {
+    return { ok: false, status: 400, error: "מספר הטלפון אינו תקין. הזינו מספר ישראלי, למשל 050-1234567" };
   }
   if (options.requireProfession !== false) {
     if (!profession || !isAllowedProfession(profession)) {
@@ -87,6 +96,7 @@ export function parseInviteUserBody(
     value: {
       email,
       full_name,
+      phone,
       profession,
       id_number,
       license_number,
@@ -100,14 +110,6 @@ export function parseInviteUserBody(
       is_admin: raw.is_admin === true,
     },
   };
-}
-
-export function inviteRedirectTo(): string {
-  const base =
-    process.env.APP_PUBLIC_URL ||
-    process.env.APP_URL ||
-    "https://stepupapp.co";
-  return `${base.replace(/\/$/, "")}/auth?type=invite`;
 }
 
 export async function fetchTrialDays(admin: SupabaseClient): Promise<number> {
@@ -140,6 +142,7 @@ export function profileFieldsFromInvite(
     payment_method: input.payment_method,
     payment_status: input.payment_status,
     payment_notes: input.payment_notes,
+    phone: input.phone || null,
     is_admin: options.isAdmin && input.is_admin,
   };
 }
@@ -148,7 +151,10 @@ export async function inviteAndProvisionUser(
   admin: SupabaseClient,
   input: InviteUserInput,
   options: { callerIsAdmin: boolean },
-): Promise<{ userId: string } | { error: string; status: number }> {
+): Promise<
+  | { userId: string; emailed: boolean; temporaryPassword: string }
+  | { error: string; status: number }
+> {
   if (input.id_number) {
     const { data: existingUsers, error: existingError } = await admin
       .from("profiles")
@@ -175,41 +181,43 @@ export async function inviteAndProvisionUser(
     trialDays,
     isAdmin: options.callerIsAdmin,
   });
+  const temporaryPassword = generateTemporaryPassword();
 
-  const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(
-    input.email,
-    {
-      data: {
-        full_name: input.full_name,
-        id_number: input.id_number || null,
-        is_admin: profileValues.is_admin,
-        subscription_status: profileValues.subscription_status,
-      },
-      redirectTo: inviteRedirectTo(),
+  const { data: created, error: createError } = await admin.auth.admin.createUser({
+    email: input.email,
+    password: temporaryPassword,
+    email_confirm: true,
+    user_metadata: {
+      full_name: input.full_name,
+      id_number: input.id_number || null,
+      is_admin: profileValues.is_admin,
+      subscription_status: profileValues.subscription_status,
     },
-  );
+  });
 
-  if (inviteError || !invited.user) {
-    const message = inviteError?.message || "שגיאה בשליחת הזמנה";
+  if (createError || !created?.user) {
+    const message = createError?.message || "שגיאה ביצירת משתמש";
     if (/already|registered|exists/i.test(message)) {
       return { error: "משתמש עם אימייל זה כבר קיים", status: 409 };
     }
     return { error: message, status: 500 };
   }
+  const userId = created.user.id;
 
-  const { email, payment_method, payment_status, payment_notes, ...coreProfile } = {
+  const { email, payment_method, payment_status, payment_notes, phone, ...coreProfile } = {
     ...profileValues,
     email: input.email,
+    phone: input.phone || null,
   };
 
   const { error: profileError } = await admin
     .from("profiles")
     .update(coreProfile)
-    .eq("id", invited.user.id);
+    .eq("id", userId);
 
   if (profileError) {
     try {
-      await admin.auth.admin.deleteUser(invited.user.id);
+      await admin.auth.admin.deleteUser(userId);
     } catch {
       // rollback best-effort
     }
@@ -218,11 +226,24 @@ export async function inviteAndProvisionUser(
 
   const { error: extrasError } = await admin
     .from("profiles")
-    .update({ email, payment_method, payment_status, payment_notes })
-    .eq("id", invited.user.id);
+    .update({ email, payment_method, payment_status, payment_notes, phone })
+    .eq("id", userId);
   if (extrasError) {
     console.warn("[invite-user] optional profile columns not updated:", extrasError.message);
   }
 
-  return { userId: invited.user.id };
+  const mailed = await sendWelcomeEmail({
+    fullName: input.full_name,
+    email: input.email,
+    password: temporaryPassword,
+  });
+  if (!mailed.ok) {
+    console.warn("[invite-user] welcome email was not sent:", mailed.error);
+  }
+
+  return {
+    userId,
+    emailed: mailed.ok,
+    temporaryPassword,
+  };
 }

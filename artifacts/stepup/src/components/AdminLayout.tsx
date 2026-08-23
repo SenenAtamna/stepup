@@ -18,6 +18,8 @@ import {
   Shield,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useJoinRequests } from "@/hooks/use-join-requests";
+import { useSystemAlerts } from "@/hooks/use-system-alerts";
 
 interface AdminLayoutProps {
   children?: React.ReactNode;
@@ -27,6 +29,9 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { pending } = useJoinRequests();
+  const { alerts } = useSystemAlerts();
+  const queueCount = pending.length + alerts.length;
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -96,6 +101,16 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
               >
                 <item.icon className="w-5 h-5" />
                 {item.label}
+                {item.id === "overview" && pending.length > 0 ? (
+                  <span className="ms-auto min-w-[1.25rem] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                    {pending.length}
+                  </span>
+                ) : null}
+                {item.id === "alerts" && queueCount > 0 ? (
+                  <span className="ms-auto min-w-[1.25rem] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                    {queueCount}
+                  </span>
+                ) : null}
               </Button>
             ))}
           </div>

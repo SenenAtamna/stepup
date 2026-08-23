@@ -163,6 +163,7 @@ export interface JoinRequest {
   id: string;
   full_name: string;
   email: string;
+  phone?: string;
   profession: string;
   institution?: string;
   license_number?: string;

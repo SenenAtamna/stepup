@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Loader2 } from "lucide-react";
+import { Plus, Loader2, Copy, Check } from "lucide-react";
 import { invokeApi } from "@/lib/apiClient";
 import { showSuccess, showError } from "@/utils/toast";
 import { Organization } from "@/lib/models";
@@ -28,6 +28,7 @@ import {
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
   defaultExpiryDate,
+  isValidPhone,
 } from "@/lib/admin-catalog";
 import { useSystemSettings } from "@/hooks/use-system-settings";
 
@@ -43,6 +44,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   const [loading, setLoading] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [idNumber, setIdNumber] = useState("");
   const [profession, setProfession] = useState("");
   const [licenseNumber, setLicenseNumber] = useState("");
@@ -54,10 +56,17 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   const [paymentMethod, setPaymentMethod] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("unpaid");
   const [paymentNotes, setPaymentNotes] = useState("");
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    email: string;
+    password: string;
+    emailed: boolean;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const resetForm = () => {
     setFullName("");
     setEmail("");
+    setPhone("");
     setIdNumber("");
     setProfession("");
     setLicenseNumber("");
@@ -69,6 +78,8 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
     setPaymentMethod("");
     setPaymentStatus("unpaid");
     setPaymentNotes("");
+    setCreatedCredentials(null);
+    setCopied(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -77,11 +88,16 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
       showError("יש לבחור מקצוע מהרשימה");
       return;
     }
+    if (!isValidPhone(phone)) {
+      showError("יש למלא מספר טלפון תקין, למשל 050-1234567");
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await invokeApi("create-user", {
         email,
         full_name: fullName,
+        phone,
         id_number: idNumber || null,
         profession,
         license_number: licenseNumber,
@@ -102,10 +118,24 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
           full_name: fullName,
           email,
           invited: true,
+          emailed: Boolean(data?.emailed),
         });
-        showSuccess("המשתמש נוצר ונשלחה הזמנה מאובטחת לאימייל");
-        setOpen(false);
-        resetForm();
+        if (data?.temporary_password) {
+          setCreatedCredentials({
+            email,
+            password: String(data.temporary_password),
+            emailed: Boolean(data.emailed),
+          });
+          showSuccess(
+            data.emailed
+              ? "Welcome to StepUp app — הסיסמה נשלחה למייל"
+              : "המשתמש נוצר. העתיקו את הסיסמה ושלחו אותה ידנית",
+          );
+        } else {
+          showSuccess("המשתמש נוצר ונשלחה סיסמה למייל");
+          setOpen(false);
+          resetForm();
+        }
         onSuccess();
       }
     } catch (e: any) {
@@ -116,7 +146,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) resetForm(); }}>
       <DialogTrigger asChild>
         <Button className="gap-2 h-10 text-sm">
           <Plus className="w-4 h-4" />
@@ -125,10 +155,44 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
         <DialogHeader>
-          <DialogTitle className="text-right">הוספת משתמש חדש</DialogTitle>
+          <DialogTitle className="text-right">
+            {createdCredentials ? "Welcome to StepUp app" : "הוספת משתמש חדש"}
+          </DialogTitle>
         </DialogHeader>
+        {createdCredentials ? (
+          <div className="space-y-4 mt-2">
+            <p className="text-sm text-slate-600">
+              {createdCredentials.emailed
+                ? "סיסמה זמנית נוצרה ונשלחה למייל. אפשר גם להעתיק אותה מכאן."
+                : "המייל לא נשלח אוטומטית. העתיקו את הסיסמה ושלחו אותה למשתמש."}
+            </p>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
+              <p dir="ltr" className="text-left"><span className="text-slate-500">Email:</span> {createdCredentials.email}</p>
+              <p dir="ltr" className="text-left font-mono"><span className="text-slate-500">Password:</span> {createdCredentials.password}</p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full gap-2"
+              onClick={async () => {
+                await navigator.clipboard.writeText(
+                  `Welcome to StepUp app\nEmail: ${createdCredentials.email}\nPassword: ${createdCredentials.password}`,
+                );
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              }}
+            >
+              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copied ? "הועתק" : "העתק פרטי כניסה"}
+            </Button>
+            <Button type="button" className="w-full" onClick={() => { setOpen(false); resetForm(); }}>
+              סגור
+            </Button>
+          </div>
+        ) : (
+        <>
         <p className="text-xs text-slate-500">
-          המשתמש יקבל מייל עם קישור חד-פעמי להגדרת סיסמה. הסיסמה אינה נשלחת ואינה נשמרת במייל.
+          המערכת תיצור סיסמה זמנית ותשלח אותה למייל עם הודעת Welcome to StepUp app.
         </p>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -145,6 +209,20 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
                 required
                 dir="ltr"
                 className="text-left"
+              />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label>מספר טלפון</Label>
+              <Input
+                type="tel"
+                inputMode="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                required
+                dir="ltr"
+                className="text-left"
+                placeholder="050-1234567"
+                autoComplete="tel"
               />
             </div>
             <div className="space-y-2">
@@ -265,9 +343,11 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
             <Label htmlFor="is_admin" className="text-sm cursor-pointer">מנהל מערכת</Label>
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור משתמש ושלח הזמנה"}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור משתמש ושלח סיסמה למייל"}
           </Button>
         </form>
+        </>
+        )}
       </DialogContent>
     </Dialog>
   );

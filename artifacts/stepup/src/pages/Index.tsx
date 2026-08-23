@@ -2,58 +2,126 @@
 
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
-import { HeartPulse, BrainCircuit, FileText, Check, Sparkles, Users, School } from "lucide-react";
+import {
+  HeartPulse,
+  FileText,
+  Check,
+  Sparkles,
+  Users,
+  School,
+  BookOpen,
+  ShieldCheck,
+} from "lucide-react";
+import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
+import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 
 const Index = () => {
   const navigate = useNavigate();
 
   return (
     <div className="min-h-screen bg-white font-sans" dir="rtl">
-      <nav className="border-b border-slate-100 py-3 md:py-4 px-4 md:px-6 flex items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-50">
-        <div className="flex items-center gap-2 text-primary font-bold text-lg md:text-xl cursor-pointer" onClick={() => navigate('/')}>
+      <nav className="border-b border-slate-100 py-3 md:py-4 px-4 md:px-6 flex items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-50 gap-2">
+        <div
+          className="flex items-center gap-2 text-primary font-bold text-lg md:text-xl cursor-pointer shrink-0"
+          onClick={() => navigate("/")}
+        >
           <div className="bg-primary p-1.5 rounded-lg">
             <HeartPulse className="w-4 h-4 md:w-5 md:h-5 text-white" />
           </div>
           <span>StepUp</span>
         </div>
-        <Button onClick={() => navigate('/auth')} className="rounded-full px-4 md:px-6 text-sm md:text-base">
-          כניסה למערכת
-        </Button>
+        <div className="flex items-center gap-2">
+          <AdminWhatsAppHelp variant="nav" preset="join" />
+          <Button
+            variant="ghost"
+            className="hidden sm:inline-flex rounded-full px-4 text-sm"
+            onClick={() => navigate("/join")}
+          >
+            הצטרפות
+          </Button>
+          <Button onClick={() => navigate("/auth")} className="rounded-full px-4 md:px-6 text-sm md:text-base">
+            כניסה
+          </Button>
+        </div>
       </nav>
 
-      <header className="bg-slate-50 border-b border-slate-100 py-14 md:py-20 px-4">
-        <div className="max-w-4xl mx-auto text-center space-y-5 md:space-y-7">
-          <div className="inline-flex items-center justify-center p-2 bg-primary/10 rounded-full mb-2 md:mb-4">
-            <Sparkles className="w-5 h-5 md:w-6 md:h-6 text-primary ml-2" />
-            <span className="text-primary font-medium px-2 text-xs md:text-sm">מערכת חכמה למטפלים ואנשי חינוך</span>
+      <header className="bg-slate-50 border-b border-slate-100 py-12 md:py-20 px-4">
+        <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+          <div className="space-y-5 md:space-y-6 text-center lg:text-right">
+            <div className="inline-flex items-center justify-center p-2 bg-primary/10 rounded-full">
+              <Sparkles className="w-5 h-5 text-primary ml-2" />
+              <span className="text-primary font-medium px-2 text-xs md:text-sm">
+                למטפלים ולאנשי חינוך
+              </span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-slate-900 leading-tight">
+              יום עבודה ברור.
+              <br />
+              <span className="text-primary">תל״א וסיכום בלחיצה.</span>
+            </h1>
+            <p className="text-base md:text-lg text-slate-600 max-w-xl mx-auto lg:mx-0">
+              StepUp מרכזת מטופלים, פגישות ודפי עזר בעברית. מתיק הילד מפיקים סיכום טיפול ועדכון להורים — בלי לבחור תבניות ובלי מונחים באנגלית.
+            </p>
+            <p className="text-sm text-slate-500">
+              תשלום ב-BIT או בהעברה בנקאית. הגישה נפתחת אחרי אישור המנהל.
+            </p>
+            <div className="flex flex-wrap justify-center lg:justify-start gap-3">
+              <Button
+                size="lg"
+                className="text-base px-8 h-12 rounded-2xl shadow-lg shadow-primary/20"
+                onClick={() => navigate("/join")}
+              >
+                בקשת הצטרפות
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="text-base px-8 h-12 rounded-2xl"
+                onClick={() => navigate("/auth")}
+              >
+                כניסה למערכת
+              </Button>
+            </div>
+            <p className="text-xs text-slate-400 flex items-center justify-center lg:justify-start gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              הנתונים נשמרים בישראל, בהתאם להגנת מידע רפואי
+            </p>
           </div>
-          <h1 className="text-3xl sm:text-4xl md:text-6xl font-extrabold text-slate-900 leading-tight px-4">
-            ניהול טיפולים <br />
-            <span className="text-primary">חכם, פשוט ומהיר</span>
-          </h1>
-          <p className="text-base md:text-xl text-slate-600 max-w-2xl mx-auto px-4">
-            StepUp עוזרת לאנשי מקצוע פרא-רפואיים — במרפאות ובבתי ספר — לנהל מטופלים ותלמידים, לתעד מפגשים, להפיק דוחות ולהשתמש בעוזר מקצועי חכם.
-          </p>
-          <div className="flex flex-wrap justify-center gap-3 text-sm text-slate-500 px-4">
-            <span className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-4 py-1.5">
-              <HeartPulse className="w-4 h-4 text-primary" /> מרפאות וקליניקות
-            </span>
-            <span className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-full px-4 py-1.5">
-              <School className="w-4 h-4 text-primary" /> צוותי חינוך ובתי ספר
-            </span>
-          </div>
-          <Button size="lg" className="text-base md:text-lg px-8 h-12 md:h-14 rounded-2xl shadow-lg shadow-primary/20" onClick={() => navigate('/auth')}>
-            התחבר והתחל
-          </Button>
+          <ProductPreview />
         </div>
       </header>
 
-      <section className="py-12 md:py-20 px-4 bg-white">
+      <section className="py-10 px-4 bg-white border-b border-slate-100">
+        <div className="max-w-5xl mx-auto flex flex-wrap justify-center gap-2">
+          {APP_PROFESSION_LABELS.map((label) => (
+            <span
+              key={label}
+              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs md:text-sm text-slate-600"
+            >
+              {label}
+            </span>
+          ))}
+        </div>
+      </section>
+
+      <section className="py-12 md:py-16 px-4 bg-white">
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
           {[
-            { icon: Users, title: 'ניהול מטופלים', text: 'תיק אישי לכל מטופל — פרופיל, מטרות, מסמכים ומעקב התקדמות.' },
-            { icon: BrainCircuit, title: 'עוזר מקצועי חכם', text: 'ניתוח התקדמות, תובנות קליניות ודוחות חכמים בלחיצת כפתור.' },
-            { icon: FileText, title: 'תיעוד ודוחות', text: 'תיק מטופל, תיעוד מפגשים, תל״א ועדכונים להורים במקום אחד.' },
+            {
+              icon: Users,
+              title: "יום עבודה ברור",
+              text: "מטופלים, יומן פגישות ודפי עזר — בלי ספירות, ניסיון או תבניות מיותרות על המסך.",
+            },
+            {
+              icon: FileText,
+              title: "תל״א וסיכומים במקום אחד",
+              text: "מתיק הילד מפיקים סיכום טיפול כקובץ ועדכון קצר להורים, לפי המקצוע והחומר שכבר תיעדתם.",
+            },
+            {
+              icon: BookOpen,
+              title: "דפי עזר בעברית",
+              text: "הנחיות ושאלות לפי מקצוע, מתוך המסמכים המקצועיים שלכם — לא מונחים טכניים באנגלית.",
+            },
           ].map((item) => (
             <div key={item.title} className="rounded-3xl bg-slate-50 border border-slate-100 p-6 md:p-8">
               <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
@@ -68,26 +136,81 @@ const Index = () => {
 
       <section className="py-12 px-4 bg-primary/5">
         <div className="max-w-3xl mx-auto bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-primary/10">
-          <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-4">הצטרפות למערכת</h2>
+          <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-2">הצטרפות למערכת</h2>
+          <p className="text-sm text-slate-500 mb-4">
+            תשלום ב-BIT או בהעברה בנקאית. המנהל פותח גישה רק אחרי קבלת התשלום.
+          </p>
           <div className="space-y-3">
-            {['שלחו בקשת הצטרפות עם המקצוע והאימייל שלכם', 'לאחר תשלום ב-BIT או בהעברה בנקאית המנהל יפתח גישה', 'תקבלו מייל עם קישור מאובטח להגדרת סיסמה — בלי סיסמה גלויה'].map((text) => (
+            {[
+              "שולחים בקשה עם שם, אימייל, טלפון ומקצוע",
+              "משלמים ב-BIT או בהעברה בנקאית",
+              "המנהל מאשר ומגיע מייל Welcome to StepUp app עם סיסמה זמנית",
+            ].map((text) => (
               <div key={text} className="flex items-center gap-2 text-sm md:text-base text-slate-700">
-                <Check className="w-4 h-4 text-emerald-500" />
+                <Check className="w-4 h-4 text-emerald-500 shrink-0" />
                 {text}
               </div>
             ))}
           </div>
-          <Button className="mt-6" onClick={() => navigate('/join')}>
+          <Button className="mt-6" onClick={() => navigate("/join")}>
             שליחת בקשת הצטרפות
           </Button>
+          <div className="mt-4">
+            <AdminWhatsAppHelp preset="join" />
+          </div>
         </div>
       </section>
 
-      <footer className="py-8 md:py-10 border-t border-slate-100 text-center text-slate-400 text-xs md:text-sm px-4">
-        © 2026 StepUp - כל הזכויות שמורות
+      <footer className="py-8 md:py-10 border-t border-slate-100 text-center text-slate-400 text-xs md:text-sm px-4 space-y-2">
+        <div className="flex items-center justify-center gap-3 text-slate-500">
+          <span className="inline-flex items-center gap-1">
+            <HeartPulse className="w-3.5 h-3.5 text-primary" /> מרפאות
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <School className="w-3.5 h-3.5 text-primary" /> בתי ספר
+          </span>
+        </div>
+        <AdminWhatsAppHelp variant="link" />
+        <p>© 2026 StepUp - כל הזכויות שמורות</p>
       </footer>
     </div>
   );
 };
+
+function ProductPreview() {
+  return (
+    <div className="relative mx-auto w-full max-w-md">
+      <div className="rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200/80 overflow-hidden">
+        <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+          <span className="text-sm font-bold">תיק ילד</span>
+          <span className="text-[11px] text-slate-300">תל״א וסיכומים</span>
+        </div>
+        <div className="p-4 space-y-3 bg-slate-50">
+          <div className="rounded-2xl bg-white border border-slate-100 p-3">
+            <p className="text-sm font-bold text-slate-900">נועה כהן</p>
+            <p className="text-xs text-slate-500 mt-0.5">כיתה ב׳ · ריפוי בעיסוק</p>
+          </div>
+          <div className="flex gap-2">
+            <span className="flex-1 text-center text-xs font-bold py-2 rounded-xl bg-primary text-white">
+              תל״א וסיכומים
+            </span>
+            <span className="flex-1 text-center text-xs font-medium py-2 rounded-xl bg-white text-slate-500 border border-slate-200">
+              פגישות
+            </span>
+          </div>
+          <div className="rounded-2xl bg-white border border-slate-100 p-3 space-y-2">
+            <div className="w-full h-10 rounded-xl bg-primary text-white text-sm font-bold flex items-center justify-center">
+              הפק סיכום טיפול
+            </div>
+            <div className="w-full h-10 rounded-xl bg-white border border-slate-200 text-slate-800 text-sm font-bold flex items-center justify-center">
+              עדכון להורים
+            </div>
+            <p className="text-[11px] text-slate-400 text-center">לחיצה אחת, לפי המקצוע והתיעוד</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default Index;

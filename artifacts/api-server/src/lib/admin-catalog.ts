@@ -52,18 +52,35 @@ export function isValidEmail(value: string): boolean {
   return EMAIL_RE.test(value);
 }
 
+/** Strip spaces, dashes and parentheses so 050-123-4567 and +972 50... compare the same. */
+export function normalizePhone(value: string): string {
+  return value.trim().replace(/[\s\-().]/g, "");
+}
+
+/** Israeli mobile/landline (0X…) or +972, 9–10 national digits. */
+export function isValidPhone(value: string): boolean {
+  const n = normalizePhone(value);
+  if (/^\+972[1-9]\d{7,8}$/.test(n)) return true;
+  if (/^0[1-9]\d{7,8}$/.test(n)) return true;
+  return false;
+}
+
 export function parseJoinRequestBody(
   body: Record<string, unknown> | null | undefined,
-): { ok: true; value: { full_name: string; email: string; profession: string; institution: string; license_number: string; notes: string } } | { ok: false; error: string } {
+): { ok: true; value: { full_name: string; email: string; phone: string; profession: string; institution: string; license_number: string; notes: string } } | { ok: false; error: string } {
   const raw = body || {};
   const email = parseEmail(raw.email);
   const full_name = parseOptionalString(raw.full_name);
+  const phone = normalizePhone(parseOptionalString(raw.phone));
   const profession = parseOptionalString(raw.profession);
-  if (!email || !full_name || !profession) {
-    return { ok: false, error: "יש למלא שם, אימייל ומקצוע" };
+  if (!email || !full_name || !phone || !profession) {
+    return { ok: false, error: "יש למלא שם, אימייל, מספר טלפון ומקצוע" };
   }
   if (!isValidEmail(email)) {
     return { ok: false, error: "כתובת האימייל אינה תקינה" };
+  }
+  if (!isValidPhone(phone)) {
+    return { ok: false, error: "מספר הטלפון אינו תקין. הזינו מספר ישראלי, למשל 050-1234567" };
   }
   if (!isAllowedProfession(profession)) {
     return { ok: false, error: "יש לבחור מקצוע מהרשימה" };
@@ -73,6 +90,7 @@ export function parseJoinRequestBody(
     value: {
       full_name,
       email,
+      phone,
       profession,
       institution: parseOptionalString(raw.institution),
       license_number: parseOptionalString(raw.license_number),

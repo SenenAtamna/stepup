@@ -83,7 +83,7 @@ router.post("/join-request", async (req, res) => {
     if (!parsed.ok) {
       return res.status(400).json({ error: parsed.error });
     }
-    const { email, full_name, profession, institution, license_number, notes } = parsed.value;
+    const { email, full_name, phone, profession, institution, license_number, notes } = parsed.value;
 
     const { admin } = envClients();
     const { data: existingPending } = await admin
@@ -100,6 +100,7 @@ router.post("/join-request", async (req, res) => {
     const { error } = await admin.from("join_requests").insert({
       full_name,
       email,
+      phone,
       profession,
       institution: institution || null,
       license_number: license_number || null,
@@ -111,6 +112,11 @@ router.post("/join-request", async (req, res) => {
       console.error("[join-request] insert failed", error);
       if (isDbConnectionError(error)) {
         return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      }
+      if (/phone/i.test(error.message || error.details || "")) {
+        return res.status(500).json({
+          error: "חסרה עמודת טלפון בטבלת הבקשות. הריצו את עדכון מסד הנתונים ואז נסו שוב.",
+        });
       }
       return res.status(500).json({ error: "שגיאה בשליחת הבקשה. ודאו שטבלת הבקשות קיימת." });
     }
@@ -178,6 +184,7 @@ router.post("/admin/join-requests", async (req, res) => {
       const parsed = parseInviteUserBody({
         email: request.email,
         full_name: request.full_name,
+        phone: request.phone,
         profession: request.profession,
         license_number: request.license_number,
         institution: request.institution,
@@ -213,7 +220,13 @@ router.post("/admin/join-requests", async (req, res) => {
         console.warn("[join-request] approved user but failed to update request", error);
       }
 
-      return res.status(200).json({ success: true, user_id: result.userId, invited: true });
+      return res.status(200).json({
+        success: true,
+        user_id: result.userId,
+        invited: true,
+        emailed: result.emailed,
+        temporary_password: result.temporaryPassword,
+      });
     }
 
     return res.status(400).json({ error: "פעולה לא מוכרת" });

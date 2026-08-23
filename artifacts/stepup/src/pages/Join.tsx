@@ -19,7 +19,8 @@ import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { useSystemSettings } from "@/hooks/use-system-settings";
-import { SETTING_KEYS } from "@/lib/admin-catalog";
+import { SETTING_KEYS, isValidPhone } from "@/lib/admin-catalog";
+import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 
 const Join = () => {
   const navigate = useNavigate();
@@ -32,6 +33,7 @@ const Join = () => {
   const [sent, setSent] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [profession, setProfession] = useState("");
   const [institution, setInstitution] = useState("");
   const [licenseNumber, setLicenseNumber] = useState("");
@@ -43,6 +45,10 @@ const Join = () => {
       showError("יש לבחור מקצוע");
       return;
     }
+    if (!isValidPhone(phone)) {
+      showError("יש למלא מספר טלפון תקין, למשל 050-1234567");
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await invokeApi(
@@ -50,6 +56,7 @@ const Join = () => {
         {
           full_name: fullName,
           email,
+          phone,
           profession,
           institution,
           license_number: licenseNumber,
@@ -87,15 +94,17 @@ const Join = () => {
 
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900">בקשת הצטרפות</h1>
-          <p className="text-slate-500 text-sm mt-2">
-            שלחו בקשה. לאחר תשלום ב-BIT או בהעברה בנקאית המנהל יפתח לכם גישה וישלח הזמנה מאובטחת לאימייל.
-          </p>
+            <p className="text-slate-500 text-sm mt-2">
+              שלחו בקשה עם שם, אימייל, טלפון ומקצוע. לאחר תשלום ב-BIT או בהעברה בנקאית המנהל יפתח גישה וישלח מייל Welcome to StepUp app עם סיסמה זמנית.
+            </p>
         </div>
 
         <Card className="border-none shadow-sm">
           <CardContent className="p-5 space-y-3">
             <p className="font-bold text-slate-900">איך משלמים</p>
             <p className="text-sm text-slate-600 whitespace-pre-wrap">{paymentInstructions}</p>
+            <p className="text-sm text-slate-600">צריכים עזרה? כתבו למנהל בוואטסאפ.</p>
+            <AdminWhatsAppHelp preset="join" />
           </CardContent>
         </Card>
 
@@ -104,8 +113,9 @@ const Join = () => {
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-bold">הבקשה התקבלה</h2>
               <p className="text-sm text-slate-600">
-                המנהל יאשר את הגישה אחרי קבלת התשלום. תקבלו מייל עם קישור חד-פעמי להגדרת סיסמה — בלי סיסמה גלויה.
+                המנהל יאשר את הגישה אחרי קבלת התשלום. תקבלו מייל Welcome to StepUp app עם סיסמה זמנית.
               </p>
+              <AdminWhatsAppHelp preset="join" />
               <Button onClick={() => navigate("/auth")}>חזרה לכניסה</Button>
             </CardContent>
           </Card>
@@ -126,6 +136,20 @@ const Join = () => {
                     required
                     dir="ltr"
                     className="text-left"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>מספר טלפון</Label>
+                  <Input
+                    type="tel"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    required
+                    dir="ltr"
+                    className="text-left"
+                    placeholder="050-1234567"
+                    autoComplete="tel"
                   />
                 </div>
                 <div className="space-y-2">

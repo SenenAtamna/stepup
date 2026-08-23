@@ -3,6 +3,7 @@ import {
   DEFAULT_TRIAL_CHILD_LIMIT,
   isExpired,
   isExpiringSoon,
+  isValidPhone,
   paymentMethodLabel,
   paymentStatusLabel,
   subscriptionStatusLabel,
@@ -35,6 +36,13 @@ describe("admin catalog and professions", () => {
     const soon = new Date();
     soon.setDate(soon.getDate() + 5);
     expect(isExpiringSoon(soon.toISOString())).toBe(true);
+  });
+
+  it("accepts Israeli phone numbers and rejects short values", () => {
+    expect(isValidPhone("050-1234567")).toBe(true);
+    expect(isValidPhone("+972501234567")).toBe(true);
+    expect(isValidPhone("123")).toBe(false);
+    expect(isValidPhone("")).toBe(false);
   });
 });
 

@@ -17,6 +17,7 @@ interface ConfirmDeleteDialogProps {
   title: string;
   description: string;
   confirmLabel?: string;
+  busyLabel?: string;
   cancelLabel?: string;
   onConfirm: () => Promise<void> | void;
 }
@@ -27,6 +28,7 @@ const ConfirmDeleteDialog = ({
   title,
   description,
   confirmLabel = "מחק",
+  busyLabel = "מוחק...",
   cancelLabel = "ביטול",
   onConfirm,
 }: ConfirmDeleteDialogProps) => {
@@ -66,7 +68,7 @@ const ConfirmDeleteDialog = ({
             className="bg-red-500 hover:bg-red-600 gap-2"
           >
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-            {busy ? "מוחק..." : confirmLabel}
+            {busy ? busyLabel : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

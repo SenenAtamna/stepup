@@ -30,6 +30,7 @@ import {
 interface EditUserSubscriptionDialogProps {
   therapist: TherapistRow;
   onSuccess: () => void;
+  children?: React.ReactNode;
 }
 
 function toDateInput(value?: string | null): string {
@@ -40,6 +41,7 @@ function toDateInput(value?: string | null): string {
 export const EditUserSubscriptionDialog = ({
   therapist,
   onSuccess,
+  children,
 }: EditUserSubscriptionDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -88,9 +90,11 @@ export const EditUserSubscriptionDialog = ({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-          <Pencil className="w-4 h-4 text-slate-500" />
-        </Button>
+        {children ?? (
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+            <Pencil className="w-4 h-4 text-slate-500" />
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
         <DialogHeader>

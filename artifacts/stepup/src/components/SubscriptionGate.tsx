@@ -11,6 +11,7 @@ import {
   SUBSCRIPTION_INACTIVE_MESSAGE,
   SUBSCRIPTION_UNVERIFIED_MESSAGE,
 } from '@/lib/subscription';
+import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
 
 /**
  * Global FAIL-CLOSED gate for protected routes. Protected content renders
@@ -23,10 +24,24 @@ import {
 const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
   const { session, loading, subscriptionCheck, refreshSubscription } = useAuth();
   const [busy, setBusy] = React.useState(false);
+  const admittedUserIdRef = React.useRef<string | null>(null);
+
+  const sessionUserId = session?.user?.id ?? null;
+  if (sessionUserId && subscriptionCheck === 'allowed') {
+    admittedUserIdRef.current = sessionUserId;
+  }
+  if (!sessionUserId) {
+    admittedUserIdRef.current = null;
+  }
 
   if (loading) return <PageLoader />;
   if (!session) return <Navigate to="/auth" replace />;
-  if (subscriptionCheck === 'pending') return <PageLoader />;
+  // Keep the already-admitted app mounted while a same-user re-check runs
+  // (tab focus / token refresh). First visit and user switches stay pending.
+  if (subscriptionCheck === 'pending') {
+    if (admittedUserIdRef.current === session.user.id) return <>{children}</>;
+    return <PageLoader />;
+  }
 
   if (subscriptionCheck === 'allowed') return <>{children}</>;
 
@@ -61,6 +76,7 @@ const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
         <p className="text-muted-foreground">
           {blocked ? SUBSCRIPTION_INACTIVE_MESSAGE : SUBSCRIPTION_UNVERIFIED_MESSAGE}
         </p>
+        <AdminWhatsAppHelp preset={blocked ? "renew" : "help"} />
         <div className="flex justify-center gap-3">
           {!blocked && (
             <Button onClick={handleRetry} disabled={busy}>

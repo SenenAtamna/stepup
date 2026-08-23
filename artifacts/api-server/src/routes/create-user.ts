@@ -95,6 +95,8 @@ router.post("/create-user", async (req, res) => {
       success: true,
       user_id: result.userId,
       invited: true,
+      emailed: result.emailed,
+      temporary_password: result.temporaryPassword,
     });
   } catch (err: any) {
     console.error("[create-user] unexpected error", err);

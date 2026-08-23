@@ -8,6 +8,7 @@ export interface TherapistRow {
   profession: string;
   institution: string;
   email?: string;
+  phone?: string;
   subscription_status: string;
   payment_exempt: boolean;
   payment_exempt_reason?: string;
@@ -37,7 +38,7 @@ export function useAllTherapists() {
       let { data: profiles, error: profilesError } = await supabase
         .from("profiles")
         .select(`
-          id, full_name, id_number, email, profession, institution,
+          id, full_name, id_number, email, phone, profession, institution,
           subscription_status, payment_exempt, payment_exempt_reason,
           payment_exempt_until, subscription_expires_at, payment_method,
           payment_status, payment_notes, organization_id, is_admin, updated_at, created_at
@@ -87,6 +88,7 @@ export function useAllTherapists() {
         profession: p.profession || "",
         institution: p.institution || "",
         email: p.email || "",
+        phone: p.phone || "",
         subscription_status: p.subscription_status || "trial",
         payment_exempt: p.payment_exempt || false,
         payment_exempt_reason: p.payment_exempt_reason,
