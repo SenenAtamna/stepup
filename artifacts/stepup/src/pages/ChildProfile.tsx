@@ -202,15 +202,27 @@ const ChildProfile = () => {
     setCreatingKind(type);
     setActiveTab('iep_summaries');
     try {
-      const { error } = await startOneClickReport({
+      const { error, alreadyDone } = await startOneClickReport({
         type,
         childId: child.id,
         profession: therapist?.profession,
       });
       if (error) throw error;
+      if (alreadyDone) {
+        queryClient.invalidateQueries({ queryKey: ["reports", id] });
+        showSuccess(type === 'parent_snapshot' ? 'העדכון להורים מוכן' : 'סיכום הטיפול מוכן');
+        return;
+      }
       showSuccess(type === 'parent_snapshot'
         ? 'העדכון להורים רץ ברקע — אפשר להמשיך לעבוד.'
         : 'סיכום הטיפול רץ ברקע ויישמר כקובץ Word להורדה.');
+      resumePendingJob(child.id, type)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ["reports", id] });
+        })
+        .catch(() => {
+          queryClient.invalidateQueries({ queryKey: ["reports", id] });
+        });
     } catch (err: any) {
       showError(userFacingGenerationMessage(err?.message, 'שגיאה ביצירת המסמך'));
     } finally {

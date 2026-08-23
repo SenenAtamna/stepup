@@ -3,6 +3,7 @@ import {
   buildFallbackResponse,
   buildParentSnapshotPrompt,
   buildParentUpdateFromSessions,
+  ensureParentUpdateContent,
   buildProgressPrompt,
   salvageJsonResponse,
 } from "../src/routes/smart-content/engine";
@@ -84,6 +85,32 @@ describe("one-click therapist professional outputs", () => {
     expect(fromSessions?.homeTip).toContain("בחירה");
     expect(buildParentUpdateFromSessions(child, [])).toBeNull();
     expect(buildFallbackResponse("parent_snapshot", "נועה").kind).toBe("parent_snapshot");
+    const ensured = ensureParentUpdateContent(child, [], undefined, {
+      summary: "",
+    });
+    expect(ensured.kind).toBe("parent_snapshot");
+    expect(ensured.summary).toMatch(/עדכון קצר להורים|מפגש/);
+    expect(ensured.summary).toContain("אוהבת שירים");
+  });
+
+  it("salvages a parent update when the model puts the letter in body/paragraphs", () => {
+    const fromBody = salvageJsonResponse(
+      JSON.stringify({
+        title: "עדכון להורים",
+        body: "במפגש האחרון נועה הצטרפה לשיר.",
+      }),
+      "parent_snapshot",
+    );
+    expect(fromBody?.kind).toBe("parent_snapshot");
+    expect(fromBody?.summary).toContain("הצטרפה לשיר");
+
+    const fromParagraphs = salvageJsonResponse(
+      JSON.stringify({
+        paragraphs: ["שלום להורים.", "נועה שיתפה פעולה במעגל."],
+      }),
+      "parent_snapshot",
+    );
+    expect(fromParagraphs?.summary).toContain("שיתפה פעולה");
   });
 
   it("builds a Word document for a treatment summary with Hebrew statuses", async () => {

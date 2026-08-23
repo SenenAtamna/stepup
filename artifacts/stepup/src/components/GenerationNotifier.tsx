@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Bell, Check, CheckCheck, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/AuthProvider";
 import {
   fetchGenerationNotifications,
@@ -52,6 +53,7 @@ function formatRelativeHe(iso?: string): string {
 export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps) => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [activeCount, setActiveCount] = useState(0);
@@ -86,6 +88,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
       persistSeenToastIds(seenToasts.current);
       const msg = generationToastMessage(note);
       if (note.kind === "ready") {
+        queryClient.invalidateQueries({ queryKey: ["reports"] });
         showSuccess(msg, { id: note.id });
       } else if (note.kind === "error") {
         showError(msg, { id: note.id });

@@ -13,7 +13,7 @@ import {
   buildInterventionPrompt,
   buildSessionNotePrompt,
   buildFallbackResponse,
-  buildParentUpdateFromSessions,
+  ensureParentUpdateContent,
   enforceApprovedGoals,
   callOpenAIWithRetry,
 } from "./engine";
@@ -744,8 +744,15 @@ async function executeSmartContent(
           },
           options.aiRetry,
         );
-        result = restorePatientName(result, childData?.name);
-        result.kind = "parent_snapshot";
+        result = restorePatientName(
+          ensureParentUpdateContent(
+            childData,
+            parentSessions,
+            therapistNotes,
+            result,
+          ),
+          childData?.name,
+        );
         reportTitle = result.title || `עדכון להורים - ${childData.name}`;
       } else if (normalizedType === "intervention_alert") {
         if (!childProfile) {
@@ -943,24 +950,10 @@ async function executeSmartContent(
       );
       const fallbackName = childData?.name || "מטופל";
       if (normalizedType === "parent_snapshot") {
-        const fromSessions = buildParentUpdateFromSessions(
-          childData,
-          parentSessions,
-          therapistNotes,
+        result = restorePatientName(
+          ensureParentUpdateContent(childData, parentSessions, therapistNotes),
+          childData?.name,
         );
-        if (!fromSessions) {
-          return {
-            status: 500,
-            payload: {
-              error:
-                'לא ניתן היה ליצור עדכון להורים. תעדו מפגש עם הערות, ואז נסו שוב.',
-              code: "parent_update_failed",
-              message:
-                'לא ניתן היה ליצור עדכון להורים. תעדו מפגש עם הערות, ואז נסו שוב.',
-            },
-          };
-        }
-        result = restorePatientName(fromSessions, childData?.name);
         reportTitle = result.title || `עדכון להורים - ${fallbackName}`;
         usedFallback = true;
       } else {

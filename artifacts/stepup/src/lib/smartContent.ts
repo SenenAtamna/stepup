@@ -229,14 +229,14 @@ export async function startOneClickReport(input: {
   type: "summary" | "parent_snapshot";
   childId: string;
   profession?: string;
-}): Promise<{ error: Error | null }> {
+}): Promise<{ error: Error | null; alreadyDone?: boolean }> {
   const started = await startBackgroundGeneration({
     type: input.type,
     childId: input.childId,
     profession: input.profession,
     force: true,
   });
-  return { error: started.error || null };
+  return { error: started.error || null, alreadyDone: started.alreadyDone };
 }
 
 export async function fetchMyGenerationJobs(): Promise<any[]> {

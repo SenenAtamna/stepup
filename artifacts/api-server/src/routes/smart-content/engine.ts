@@ -534,7 +534,9 @@ function validateJsonResponse(text: string, expectedType: string): any | null {
       parsed.strengths_and_successes = normalizeStrengthsAndSuccesses(parsed.strengths_and_successes);
     }
     if (expectedType === 'parent_snapshot') {
-      if (typeof parsed.summary !== 'string' || !parsed.summary.trim()) return null;
+      const summary = parentSummaryFromParsed(parsed);
+      if (!summary) return null;
+      parsed.summary = summary;
       parsed.strengths_and_successes = normalizeStrengthsAndSuccesses(parsed.strengths_and_successes);
       parsed.kind = 'parent_snapshot';
     }
@@ -558,6 +560,27 @@ const toStrArray = (v: any): string[] =>
   Array.isArray(v) ? v.map(toStr).filter(Boolean) : typeof v === 'string' && v.trim() ? [v.trim()] : [];
 const normalizeStrengthsAndSuccesses = (v: any): string[] =>
   toStrArray(v).map((item) => item.trim()).filter(Boolean);
+
+function parentSummaryFromParsed(parsed: any): string {
+  if (!parsed || typeof parsed !== 'object') return '';
+  const fromArray = Array.isArray(parsed.paragraphs)
+    ? parsed.paragraphs.map(toStr).filter(Boolean).join('\n\n')
+    : Array.isArray(parsed.summary)
+      ? parsed.summary.map(toStr).filter(Boolean).join('\n\n')
+      : '';
+  const nested =
+    parsed.content && typeof parsed.content === 'object' && !Array.isArray(parsed.content)
+      ? toStr(parsed.content.summary)
+      : '';
+  return (
+    toStr(parsed.summary) ||
+    toStr(parsed.body) ||
+    toStr(parsed.text) ||
+    (typeof parsed.content === 'string' ? parsed.content : '') ||
+    nested ||
+    fromArray
+  ).trim();
+}
 
 /**
  * Lenient repair + partial acceptance for near-miss AI output.
@@ -667,14 +690,14 @@ export function salvageJsonResponse(text: string, expectedType: string): any | n
   }
 
   if (expectedType === 'parent_snapshot') {
-    const summary = toStr(parsed.summary).trim();
+    const summary = parentSummaryFromParsed(parsed);
     if (!summary) return null;
     return {
       title: toStr(parsed.title).trim() || 'עדכון להורים',
       kind: 'parent_snapshot',
       summary,
       strengths_and_successes: normalizeStrengthsAndSuccesses(parsed.strengths_and_successes),
-      homeTip: toStr(parsed.homeTip),
+      homeTip: toStr(parsed.homeTip || parsed.home_tip),
       _salvaged: true,
     };
   }
@@ -747,18 +770,34 @@ function sessionNoteBits(session: SessionData): {
     return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("he-IL");
   })();
   const text = session.observations || "";
-  const success =
-    text.match(/(?:הצלחה מרכזית במפגש|מה הצליח היום)[:\*]*\s*([^\n]+)/i)?.[1]?.trim() || "";
-  const nextStep = text.match(/הצעד הקטן הבא[:\*]*\s*([^\n]+)/i)?.[1]?.trim() || "";
-  const notesMatch = text.match(/(?:מהלך המפגש ו)?הערות נוספות[:\*]*\n?([\s\S]*)/i);
-  const notes = notesMatch
-    ? notesMatch[1]
-        .split(/\n+\s*(?:\*\*)?(?:הצלחה מרכזית במפגש|מה הצליח היום|יוזמה או עצמאות שנצפתה|יוזמה ועצמאות|מה עזר להצלחה|תמיכה שעזרה|הצעד הקטן הבא)/i)[0]
-        .trim()
-        .slice(0, 500)
-    : "";
+  const field = (...labels: string[]) => {
+    for (const label of labels) {
+      const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const match = text.match(
+        new RegExp(`(?:\\*\\*)?${escaped}(?:\\*\\*)?\\s*:?\\s*([^\\n]+)`, "i"),
+      );
+      const value = match?.[1]?.replace(/^\*+|\*+$/g, "").trim();
+      if (value) return value;
+    }
+    return "";
+  };
+  const success = field("הצלחה מרכזית במפגש", "מה הצליח היום");
+  const nextStep = field("הצעד הקטן הבא");
+  const notesMatch = text.split(/\*\*מהלך המפגש והערות נוספות:\*\*/);
+  let notes = "";
+  if (notesMatch.length > 1) {
+    notes = notesMatch[1].trim().slice(0, 500);
+  } else {
+    const loose = text.match(/(?:מהלך המפגש ו)?הערות נוספות[:\*]*\s*\n?([\s\S]*)/i);
+    notes = loose
+      ? loose[1]
+          .split(/\n+\s*(?:\*\*)?(?:הצלחה מרכזית במפגש|מה הצליח היום|יוזמה או עצמאות שנצפתה|יוזמה ועצמאות|מה עזר להצלחה|תמיכה שעזרה|הצעד הקטן הבא)/i)[0]
+          .trim()
+          .slice(0, 500)
+      : "";
+  }
   const excerpt =
-    success || notes ? "" : text.replace(/\s+/g, " ").trim().slice(0, 300);
+    success || notes ? "" : text.replace(/\s+/g, " ").trim().slice(0, 400);
   return { date, success, notes, nextStep, excerpt };
 }
 
@@ -811,6 +850,66 @@ export function buildParentUpdateFromSessions(
     summary: paragraphs.join("\n\n"),
     strengths_and_successes: strengths,
     homeTip,
+  };
+}
+
+function isUsableParentSummary(summary?: unknown): boolean {
+  const text = typeof summary === "string" ? summary.trim() : "";
+  if (!text) return false;
+  return !/לא ניתן היה ליצור עדכון להורים/.test(text);
+}
+
+/**
+ * Always produce a parent update the therapist can open. Prefer the model
+ * output, then session notes, then a short letter from the child profile so
+ * "עדכון להורים" is never a failed empty job.
+ */
+export function ensureParentUpdateContent(
+  child: { name?: string | null; strengths?: string | null } | null,
+  sessions: SessionData[] | null | undefined,
+  therapistNotes?: string,
+  aiResult?: any,
+): any {
+  if (aiResult && typeof aiResult === "object" && isUsableParentSummary(aiResult.summary)) {
+    return {
+      ...aiResult,
+      kind: "parent_snapshot",
+      title: aiResult.title || `עדכון להורים - ${child?.name || "מטופל"}`,
+    };
+  }
+  const fromSessions = buildParentUpdateFromSessions(child, sessions, therapistNotes);
+  if (fromSessions) return fromSessions;
+
+  const name = "[PATIENT_NAME]";
+  const count = (sessions || []).length;
+  const strengths = (child?.strengths || "").trim();
+  const lastRaw = sessions?.[0]?.date;
+  const lastDate = lastRaw ? new Date(lastRaw) : null;
+  const lastLabel =
+    lastDate && !Number.isNaN(lastDate.getTime())
+      ? lastDate.toLocaleDateString("he-IL")
+      : "";
+  const paragraphs = [`שלום, להלן עדכון קצר להורים על ${name}.`];
+  if (count > 0) {
+    paragraphs.push(
+      lastLabel
+        ? `בתקופה האחרונה תועדו ${count} מפגשים. המפגש האחרון היה ב-${lastLabel}.`
+        : `בתקופה האחרונה תועדו ${count} מפגשים.`,
+    );
+  } else {
+    paragraphs.push(
+      "עדיין אין תיעוד מפגש מפורט לתקופה זו. נשלח עדכון עשיר יותר אחרי המפגשים הבאים.",
+    );
+  }
+  if (strengths) {
+    paragraphs.push(`מה שתועד כחוזקות ועניין: ${strengths.slice(0, 400)}.`);
+  }
+  return {
+    title: `עדכון להורים - ${child?.name || "מטופל"}`,
+    kind: "parent_snapshot",
+    summary: paragraphs.join("\n\n"),
+    strengths_and_successes: strengths ? [strengths.slice(0, 160)] : [],
+    homeTip: "",
   };
 }
 

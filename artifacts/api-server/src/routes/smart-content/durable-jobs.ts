@@ -100,6 +100,13 @@ export async function findReusableJob(
 
   const jobs = (rows || []).map(mapRow);
   const active = jobs.find((j) => j.status === "queued" || j.status === "running") || null;
+  // One-click buttons send force=true to mint a fresh document. Reuse an
+  // in-flight job to absorb double-clicks, but never return yesterday's
+  // completed result as if a new update had been created.
+  if (snapshot.force) {
+    if (active) return { decision: "reuse_active", job: active };
+    return { decision: "start_new", job: null };
+  }
   const completed =
     jobs.find((j) => j.status === "done" && j.result) || null;
   const decision = decideDuplicate({

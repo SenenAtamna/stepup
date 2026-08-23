@@ -88,6 +88,18 @@ describe("generation job helpers", () => {
     expect(userFacingGenerationError("Success. No rows returned")).toMatch(/[\u0590-\u05FF]/);
     expect(userFacingGenerationError("Success. No rows returned")).not.toMatch(/Success|No rows/i);
     expect(classifyGenerationError("Success. No rows returned")).toBe("final");
-    expect(userFacingGenerationError("PGRST116")).not.toMatch(/PGRST/i);
+    expect(
+      userFacingGenerationError("PGRST116"),
+    ).not.toMatch(/PGRST/i);
+  });
+
+  it("lets force=true start a new parent update instead of returning the last one", () => {
+    const forced = snapshotFromBody({
+      type: "parent_snapshot",
+      childId: "child-1",
+      force: true,
+    });
+    expect(forced.force).toBe(true);
+    expect(forced.type).toBe("parent_snapshot");
   });
 });
