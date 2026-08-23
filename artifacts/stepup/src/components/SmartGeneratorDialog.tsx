@@ -19,6 +19,7 @@ import {
   History
 } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
+import { isEmptyReturningError } from '@/utils/db-error';
 import { userFacingGenerationMessage, isReplaceIepCode, REPLACE_IEP_MESSAGE } from '@/lib/generation-alerts';
 import { generatePDF } from '@/utils/pdf';
 import { supabase } from '@/lib/supabase';
@@ -185,23 +186,21 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
 
       const resolvedChildId = childId || initialData?.child?.id;
 
-      const { data, error } = await supabase
-        .from('therapist_templates')
-        .insert([{
-          therapist_id: user.id,
-          child_id: (saveForChildOnly && resolvedChildId) ? resolvedChildId : null,
-          name: newTemplateName.trim(),
-          type: type === 'iep' ? 'iep' : 'summary',
-          content: newTemplateContent.trim()
-        }])
-        .select()
-        .single();
-
-      if (error) throw error;
+      const templateId = crypto.randomUUID();
+      const row = {
+        id: templateId,
+        therapist_id: user.id,
+        child_id: (saveForChildOnly && resolvedChildId) ? resolvedChildId : null,
+        name: newTemplateName.trim(),
+        type: type === 'iep' ? 'iep' : 'summary',
+        content: newTemplateContent.trim()
+      };
+      const { error } = await supabase.from('therapist_templates').insert([row]);
+      if (error && !isEmptyReturningError(error.message)) throw error;
 
       showSuccess("התבנית נשמרה בהצלחה");
-      setTemplates([data, ...templates]);
-      setSelectedTemplateId(data.id);
+      setTemplates([row, ...templates]);
+      setSelectedTemplateId(templateId);
       setShowNewTemplateForm(false);
       setNewTemplateName('');
       setNewTemplateContent('');

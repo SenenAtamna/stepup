@@ -12,6 +12,7 @@ import { Plus, Pencil, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpread
 import { supabase } from '@/lib/supabase';
 import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
+import { isEmptyReturningError } from '@/utils/db-error';
 import { localDateInput, localTimeInput } from '@/lib/therapist-work';
 
 interface SessionDialogProps {
@@ -314,40 +315,38 @@ const SessionDialog = ({
         onSuccess();
       }
     } else {
-      const { data: insertedSession, error } = await supabase
+      const sessionId = crypto.randomUUID();
+      const { error } = await supabase
         .from('sessions')
         .insert([{
+          id: sessionId,
           child_id: childId,
           observations: formattedObservations,
           worksheet_name: worksheet,
           date: combinedDateTime
-        }])
-        .select()
-        .single();
-      if (error) showError("שגיאה בשמירת המפגש");
+        }]);
+      if (error && !isEmptyReturningError(error.message)) showError("שגיאה בשמירת המפגש");
       else {
-        setSavedSessionId(insertedSession?.id || null);
+        setSavedSessionId(sessionId);
         setJustSaved(true);
         showSuccess("המפגש תועד בהצלחה");
         onSuccess();
 
-        if (insertedSession?.id) {
-          try {
-            supabase
-              .from('sessions')
-              .select('*', { count: 'exact', head: true })
-              .eq('child_id', childId)
-              .then(({ count }) => {
-                if ((count || 0) >= 3) {
-                  invokeSmartContent({
-                    type: "progress_check",
-                    childId,
-                  }).catch((err) => console.log("Background AI call:", err));
-                }
-              });
-          } catch {
-            // Silently fail - AI is best-effort
-          }
+        try {
+          supabase
+            .from('sessions')
+            .select('*', { count: 'exact', head: true })
+            .eq('child_id', childId)
+            .then(({ count }) => {
+              if ((count || 0) >= 3) {
+                invokeSmartContent({
+                  type: "progress_check",
+                  childId,
+                }).catch((err) => console.log("Background AI call:", err));
+              }
+            });
+        } catch {
+          // Silently fail - AI is best-effort
         }
       }
     }

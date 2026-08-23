@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { pingOpenAI } from "@workspace/integrations-openai-ai-server";
 import { Router, type IRouter } from "express";
+import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import {
   TaskConfig,
@@ -991,27 +992,59 @@ async function executeSmartContent(
       is_read: false,
     };
 
+    // Insert without .select(): PostgREST RETURNING is often empty under RLS
+    // ("Success. No rows returned") even when the row was written. We mint
+    // the id, then verify (and if needed insert) with the service-role client.
     const insertReport = async (client: any, includeProfession: boolean) => {
-      const res = await client
-        .from("ai_reports")
-        .insert([
-          {
-            ...reportInsertBase,
-            ...(includeProfession && therapistProfession
-              ? { therapist_profession: therapistProfession }
-              : {}),
-          },
-        ])
-        .select("id, created_at");
-      const row = firstSelectedRow(res.data);
-      if (row?.id) return { data: row, error: null };
-      if (res.error && !isEmptyReturningError(res.error.message)) {
-        return { data: null, error: res.error };
-      }
-      return {
-        data: null,
-        error: res.error || { message: "Success. No rows returned" },
+      const id = randomUUID();
+      const payload = {
+        id,
+        ...reportInsertBase,
+        ...(includeProfession && therapistProfession
+          ? { therapist_profession: therapistProfession }
+          : {}),
       };
+
+      const readById = async (c: any) => {
+        const { data } = await c
+          .from("ai_reports")
+          .select("id, created_at")
+          .eq("id", id)
+          .maybeSingle();
+        return data?.id ? data : null;
+      };
+
+      let admin = null;
+      try {
+        admin = getServiceRoleClient();
+      } catch {
+        admin = null;
+      }
+
+      const { error: userErr } = await client.from("ai_reports").insert([payload]);
+      if (userErr && !isEmptyReturningError(userErr.message)) {
+        return { data: null, error: userErr };
+      }
+
+      let found = await readById(client);
+      if (!found && admin) found = await readById(admin);
+      if (found) return { data: found, error: null };
+
+      if (admin) {
+        const { error: adminErr } = await admin.from("ai_reports").insert([payload]);
+        if (
+          adminErr &&
+          !isEmptyReturningError(adminErr.message) &&
+          !/duplicate key|23505/i.test(adminErr.message || "")
+        ) {
+          return { data: null, error: adminErr };
+        }
+        found = await readById(admin);
+        if (found) return { data: found, error: null };
+        return { data: null, error: adminErr || userErr || { message: "save_failed" } };
+      }
+
+      return { data: null, error: userErr || { message: "save_failed" } };
     };
 
     const findLatestChildReport = async (client: any) => {
@@ -1186,21 +1219,28 @@ async function executeSmartContent(
               type: "iep",
             })
             .eq("id", previousActiveIepId)
-            .eq("child_id", childId)
-            .select("id, created_at");
-          let overwritten = firstSelectedRow(overwriteRes.data);
-          if (!overwritten?.id) {
+            .eq("child_id", childId);
+          let overwritten = null;
+          if (!overwriteRes.error || isEmptyReturningError(overwriteRes.error?.message)) {
             const { data: byId } = await overwriteClient
               .from("ai_reports")
               .select("id, created_at")
               .eq("id", previousActiveIepId)
               .eq("child_id", childId)
               .maybeSingle();
-            if (
-              byId?.id &&
-              (isEmptyReturningError(overwriteRes.error?.message) || !overwriteRes.error)
-            ) {
-              overwritten = byId;
+            if (byId?.id) overwritten = byId;
+            if (!overwritten?.id) {
+              try {
+                const { data: adminRow } = await getServiceRoleClient()
+                  .from("ai_reports")
+                  .select("id, created_at")
+                  .eq("id", previousActiveIepId)
+                  .eq("child_id", childId)
+                  .maybeSingle();
+                if (adminRow?.id) overwritten = adminRow;
+              } catch {
+                // service role may be unavailable
+              }
             }
           }
           if (overwritten?.id) {
@@ -1316,7 +1356,7 @@ async function executeSmartContent(
     } };
   } catch (error: any) {
     console.error(`[generate-smart-content] Fatal error: ${error.message}`);
-    return { status: 500, payload: { error: error.message } };
+    return { status: 500, payload: { error: userFacingGenerationError(error.message) } };
   }
 }
 
@@ -1344,7 +1384,9 @@ function publicJobView(job: {
     finishedAt,
     resultStatus,
     result: payload,
-    error: job.error ?? job.error_message ?? null,
+    error: job.error || job.error_message
+      ? userFacingGenerationError(job.error ?? job.error_message)
+      : null,
     reportId: payload?.reportId ?? job.report_id ?? null,
   };
 }

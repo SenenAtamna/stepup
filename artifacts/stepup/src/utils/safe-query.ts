@@ -1,5 +1,5 @@
 import { showError } from "./toast";
-import { isConnectionError, DB_WAKING_UP_MSG } from "./db-error";
+import { isConnectionError, DB_WAKING_UP_MSG, isEmptyReturningError, EMPTY_RETURNING_HEBREW } from "./db-error";
 
 /**
  * Safely executes a Supabase query promise.
@@ -25,11 +25,7 @@ export async function safeQuery<T>(
       const errMsg = typeof error === 'object' && error !== null && 'message' in error
         ? (error as { message: string }).message
         : "שגיאה בגישה לנתוני המערכת";
-      showError(
-        /no rows returned|pgrst116|cannot coerce the result/i.test(errMsg)
-          ? "השמירה בוצעה אך לא אושרה במסד הנתונים. רעננו את העמוד — אם השינוי לא מופיע, נסו שוב."
-          : errMsg,
-      );
+      showError(isEmptyReturningError(errMsg) ? EMPTY_RETURNING_HEBREW : errMsg);
       return null;
     }
     return data;

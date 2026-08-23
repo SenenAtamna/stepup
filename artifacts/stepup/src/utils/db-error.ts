@@ -40,6 +40,21 @@ export function isConnectionError(err: unknown): boolean {
 export const DB_WAKING_UP_MSG =
   "השירות אינו זמין כרגע. ייתכן שמסד הנתונים מתעורר – אנא נסה שוב בעוד מספר דקות.";
 
+/** PostgREST: write ran but RETURNING / .single() came back empty (often RLS). */
+export const EMPTY_RETURNING_HEBREW =
+  "השמירה בוצעה אך לא אושרה במסד הנתונים. רעננו את העמוד — אם השינוי לא מופיע, נסו שוב.";
+
+export function isEmptyReturningError(message?: string | null): boolean {
+  return /no rows returned|pgrst116|cannot coerce the result/i.test(message || "");
+}
+
+/** Never show PostgREST English like "Success. No rows returned" to therapists. */
+export function sanitizeTherapistError(message: string, fallback?: string): string {
+  const text = (message || "").trim();
+  if (isEmptyReturningError(text)) return EMPTY_RETURNING_HEBREW;
+  return text || fallback || "שגיאה בגישה לנתוני המערכת";
+}
+
 /**
  * If the error is a connection / DB failure, returns the Hebrew waking-up
  * message; otherwise returns null so the caller can fall back to its own

@@ -10,6 +10,7 @@ import { UserPlus, AlertCircle, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
+import { isEmptyReturningError } from '@/utils/db-error';
 
 interface AddChildDialogProps {
   onSuccess: () => void;
@@ -47,20 +48,20 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         return;
       }
 
-      const { data: insertedChild, error } = await supabase
+      const childId = crypto.randomUUID();
+      const { error } = await supabase
         .from('children')
         .insert([
           {
+            id: childId,
             name: formData.name.trim(),
             age: ageNum,
             gender: formData.gender,
             therapist_id: user.id
           }
-        ])
-        .select()
-        .single();
+        ]);
 
-      if (error) {
+      if (error && !isEmptyReturningError(error.message)) {
         console.error("Insert error:", error);
         if (error.message.includes("column \"gender\" does not exist")) {
           showError("מסד הנתונים לא מעודכן. נא להריץ את קוד ה-SQL שמופיע בדף הבית.");
@@ -72,12 +73,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         setOpen(false);
         setFormData({ name: '', age: '', gender: 'זכר' });
         onSuccess();
-
-        // Navigate to the child profile so the therapist completes the
-        // required onboarding wizard (no auto-fired AI generation).
-        if (insertedChild?.id) {
-          navigate(`/child/${insertedChild.id}`);
-        }
+        navigate(`/child/${childId}`);
       }
     } catch (err) {
       showError("חלה שגיאה בלתי צפויה");

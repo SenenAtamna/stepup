@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { sanitizeTherapistError } from "./db-error";
 
 type ToastOpts = { id?: string; duration?: number };
 
@@ -7,7 +8,7 @@ export const showSuccess = (message: string, opts?: ToastOpts) => {
 };
 
 export const showError = (message: string, opts?: ToastOpts) => {
-  toast.error(message, { id: opts?.id, duration: opts?.duration ?? 6500 });
+  toast.error(sanitizeTherapistError(message), { id: opts?.id, duration: opts?.duration ?? 6500 });
 };
 
 export const showInfo = (message: string, opts?: ToastOpts) => {

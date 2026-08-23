@@ -4,6 +4,8 @@
  * Postgres English; never show those verbatim.
  */
 
+import { EMPTY_RETURNING_HEBREW, isEmptyReturningError } from "@/utils/db-error";
+
 export const REPLACE_IEP_CODES = new Set(["already_exists", "period_exists"]);
 
 export const REPLACE_IEP_MESSAGE =
@@ -22,8 +24,8 @@ export function userFacingGenerationMessage(
   const text = (raw || "").trim();
   if (!text) return fallback;
   const lower = text.toLowerCase();
-  if (/no rows returned|pgrst116|cannot coerce the result/.test(lower)) {
-    return "השמירה בוצעה אך לא אושרה במסד הנתונים. רעננו את העמוד — אם המסמך לא מופיע, נסו שוב.";
+  if (isEmptyReturningError(text)) {
+    return EMPTY_RETURNING_HEBREW;
   }
   if (/אין חיבור לשרת|AI_INTEGRATIONS_OPENAI|incorrect api key|invalid_api_key/.test(lower)) {
     return "אין חיבור לשרת ה-AI. בדקו את מפתח AI_INTEGRATIONS_OPENAI_API_KEY ונסו שוב.";

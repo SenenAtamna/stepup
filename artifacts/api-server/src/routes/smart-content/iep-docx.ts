@@ -27,12 +27,7 @@ async function insertChildFileRow(
   row: Record<string, unknown>,
   storagePath: string,
 ): Promise<string | undefined> {
-  const { data, error } = await supabaseClient
-    .from("child_files")
-    .insert(row)
-    .select("id");
-  const inserted = Array.isArray(data) ? data[0] : data;
-  if (inserted?.id) return inserted.id;
+  const { error } = await supabaseClient.from("child_files").insert(row);
   if (error && !isEmptyReturningError(error.message)) {
     throw new Error(`child_files insert failed: ${error.message}`);
   }
