@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    setupFiles: ["./src/load-env.ts"],
     include: ["test/**/*.test.ts"],
     // Live AI generations (gpt-5) routinely take 60-90s and have been observed
     // to spike to ~155s. A 120s per-test cap caused spurious timeouts (and a

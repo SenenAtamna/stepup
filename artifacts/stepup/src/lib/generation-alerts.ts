@@ -22,12 +22,21 @@ export function userFacingGenerationMessage(
   const text = (raw || "").trim();
   if (!text) return fallback;
   const lower = text.toLowerCase();
+  if (/no rows returned|pgrst116|cannot coerce the result/.test(lower)) {
+    return "השמירה בוצעה אך לא אושרה במסד הנתונים. רעננו את העמוד — אם המסמך לא מופיע, נסו שוב.";
+  }
+  if (/אין חיבור לשרת|AI_INTEGRATIONS_OPENAI|incorrect api key|invalid_api_key/.test(lower)) {
+    return "אין חיבור לשרת ה-AI. בדקו את מפתח AI_INTEGRATIONS_OPENAI_API_KEY ונסו שוב.";
+  }
   if (
     /save_failed|failed to save|failed saved|duplicate key|unique_iep_per_child|23505/.test(
       lower,
     )
   ) {
     return 'לא ניתן היה לשמור את התל"א. אם כבר קיימת תוכנית פעילה למטופל, מחקו אותה או נסו שוב בעוד רגע.';
+  }
+  if (/parent_update_failed|לא ניתן היה ליצור עדכון להורים/.test(lower)) {
+    return "לא ניתן היה ליצור עדכון להורים. תעדו מפגש עם הערות, ואז נסו שוב.";
   }
   if (/archive_failed/.test(lower)) {
     return 'לא ניתן היה להעביר את התל"א הקודמת לארכיון. אנא נסו שוב.';

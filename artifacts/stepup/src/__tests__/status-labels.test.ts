@@ -26,5 +26,6 @@ describe("therapist-facing Hebrew status labels", () => {
     expect(hebrewReportKind("progress")).toBe("סיכום טיפול");
     expect(hebrewReportKind("progress", "parent_snapshot")).toBe("עדכון להורים");
     expect(hebrewReportKind("iep")).toContain("תל");
+    expect(hebrewReportKind("summary", "iep_archive")).toContain("תל");
   });
 });

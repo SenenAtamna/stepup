@@ -16,32 +16,7 @@ import {
   searchHelpers,
   type HelperCategoryFilter,
 } from "@/lib/helper-pages";
-
-function markdownToHtml(markdown: string): string {
-  const escaped = markdown
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-  const withHeadings = escaped
-    .replace(/^### (.+)$/gm, "<h3>$1</h3>")
-    .replace(/^## (.+)$/gm, "<h2>$1</h2>")
-    .replace(/^# (.+)$/gm, "<h1>$1</h1>");
-  const withEmphasis = withHeadings
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/^[-*] (.+)$/gm, "<li>$1</li>");
-  return withEmphasis
-    .split(/\n{2,}/)
-    .map((block) => {
-      if (block.includes("<h1>") || block.includes("<h2>") || block.includes("<h3>")) {
-        return block.replace(/\n/g, "");
-      }
-      if (block.includes("<li>")) {
-        return `<ul>${block.replace(/\n/g, "")}</ul>`;
-      }
-      return `<p>${block.replace(/\n/g, "<br/>")}</p>`;
-    })
-    .join("");
-}
+import { helperMarkdownToHtml } from "@/lib/helper-markdown";
 
 const categoryIcon = (category: string) => {
   if (category.includes("שאלות")) return FileText;
@@ -86,7 +61,7 @@ const HelperPages = () => {
   const handleDownload = (title: string, markdown: string) => {
     generatePDF(
       "worksheet",
-      { title, instructions: markdownToHtml(markdown) },
+      { title, instructions: helperMarkdownToHtml(markdown) },
       `${title}.pdf`,
     );
   };
@@ -157,8 +132,9 @@ const HelperPages = () => {
           </CardHeader>
           <CardContent className="p-4 md:p-6 pt-0">
             <div
-              className="prose prose-sm max-w-none text-slate-700 leading-relaxed text-right [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_ul]:list-disc [&_ul]:pr-5"
-              dangerouslySetInnerHTML={{ __html: markdownToHtml(openDoc.markdown) }}
+              dir="rtl"
+              className="helper-doc w-full text-slate-700 leading-7 text-start [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mb-3 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mt-6 [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-2 [&_p]:w-full [&_p]:mb-3 [&_ul]:list-disc [&_ul]:mr-5 [&_ul]:mb-3 [&_li]:mb-1 [&_hr]:my-6 [&_hr]:border-slate-200"
+              dangerouslySetInnerHTML={{ __html: helperMarkdownToHtml(openDoc.markdown) }}
             />
           </CardContent>
         </Card>

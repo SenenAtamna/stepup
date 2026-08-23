@@ -12,6 +12,12 @@ describe("generation alert copy", () => {
     expect(
       userFacingGenerationMessage("Failed to save the generated report.", "גיבוי"),
     ).not.toMatch(/Failed to save/i);
+    expect(userFacingGenerationMessage("Success. No rows returned", "גיבוי")).toMatch(
+      /[\u0590-\u05FF]/,
+    );
+    expect(userFacingGenerationMessage("Success. No rows returned", "גיבוי")).not.toMatch(
+      /Success|No rows/i,
+    );
     expect(
       generationToastMessage({
         kind: "error",
@@ -24,5 +30,14 @@ describe("generation alert copy", () => {
   it("asks the therapist to confirm replacing an existing תל\"א", () => {
     expect(userFacingGenerationMessage("period_exists", "גיבוי")).toBe(REPLACE_IEP_MESSAGE);
     expect(userFacingGenerationMessage("already_exists", "גיבוי")).toBe(REPLACE_IEP_MESSAGE);
+  });
+
+  it("explains a failed parent update in Hebrew", () => {
+    expect(userFacingGenerationMessage("parent_update_failed", "גיבוי")).toMatch(
+      /עדכון להורים/,
+    );
+    expect(userFacingGenerationMessage("parent_update_failed", "גיבוי")).not.toMatch(
+      /parent_update_failed/,
+    );
   });
 });

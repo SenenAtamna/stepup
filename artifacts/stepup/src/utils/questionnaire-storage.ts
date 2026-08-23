@@ -77,6 +77,14 @@ export function serializeStoredStatus(entries: readonly string[]): string {
   return entries.map((entry) => entry.trim()).filter(Boolean).join("\n");
 }
 
+/** Therapist-facing option text only — never the `[question:id]` storage marker. */
+export function displayStoredStatusOptions(value?: string | null): string[] {
+  return parseStoredStatus(value)
+    .map((entry) => decodeQuestionAnswer(entry)?.option || entry)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
 export function isQuestionOptionSelected(
   entries: readonly string[],
   question: FormQuestion,

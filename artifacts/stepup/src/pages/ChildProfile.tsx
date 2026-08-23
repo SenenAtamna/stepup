@@ -39,6 +39,8 @@ import { getPendingJob, resumePendingJob, startOneClickReport } from '@/lib/smar
 import { openReportDocx } from '@/utils/iepDocx';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
+import { isArchivedIepReport } from '@/lib/status-labels';
+import { userFacingGenerationMessage } from '@/lib/generation-alerts';
 import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import OnboardingWizard from '@/components/OnboardingWizard';
@@ -57,6 +59,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useQueryClient } from '@tanstack/react-query';
 import { Search, Copy, Check, Eye } from 'lucide-react';
 import { Input } from "@/components/ui/input";
+import { displayStoredStatusOptions } from '@/utils/questionnaire-storage';
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -183,7 +186,7 @@ const ChildProfile = () => {
   const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
     if (!child) return;
 
-    const updatedGoals = child.yearlyGoals.map(g => g.id === goalId ? { ...g, status: newStatus } : g);
+    const updatedGoals = (child.yearlyGoals || []).map(g => g.id === goalId ? { ...g, status: newStatus } : g);
     const { error } = await supabase.from('children').update({ yearly_goals: updatedGoals }).eq('id', child.id);
 
     if (error) {
@@ -209,7 +212,7 @@ const ChildProfile = () => {
         ? 'העדכון להורים רץ ברקע — אפשר להמשיך לעבוד.'
         : 'סיכום הטיפול רץ ברקע ויישמר כקובץ Word להורדה.');
     } catch (err: any) {
-      showError(err?.message || 'שגיאה ביצירת המסמך');
+      showError(userFacingGenerationMessage(err?.message, 'שגיאה ביצירת המסמך'));
     } finally {
       setCreatingKind(null);
     }
@@ -250,12 +253,13 @@ const ChildProfile = () => {
   );
 
   const isProfileComplete = child.isProfileComplete();
-  const achievedGoals = child.yearlyGoals.filter(g => g.status === 'achieved').length;
-  const progressPercentage = child.yearlyGoals.length > 0 ? (achievedGoals / child.yearlyGoals.length) * 100 : 0;
+  const yearlyGoals = Array.isArray(child.yearlyGoals) ? child.yearlyGoals : [];
+  const achievedGoals = yearlyGoals.filter(g => g.status === 'achieved').length;
+  const progressPercentage = yearlyGoals.length > 0 ? (achievedGoals / yearlyGoals.length) * 100 : 0;
   
   const existingIep = reports.find(r => r.type === 'iep');
-  const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive');
-  const summaryReports = reports.filter((r) => r.type === 'progress' || r.type === 'summary');
+  const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive' || isArchivedIepReport(r));
+  const summaryReports = reports.filter((r) => (r.type === 'progress' || r.type === 'summary') && !isArchivedIepReport(r));
 
   // Most recent prior IEP (active, else newest archive) — used to pre-fill the
   // new annual plan's goal-approval step so continuity is preserved.
@@ -275,6 +279,21 @@ const ChildProfile = () => {
       .map((g: any) => (typeof g === 'string' ? g.trim() : ''))
       .filter(Boolean);
   })();
+
+  const observationChips = [
+    ...displayStoredStatusOptions(child.sensoryStatus).map((label) => ({
+      label,
+      className: "bg-blue-50 text-blue-700",
+    })),
+    ...displayStoredStatusOptions(child.motorGrossStatus).map((label) => ({
+      label,
+      className: "bg-purple-50 text-purple-700",
+    })),
+    ...displayStoredStatusOptions(child.motorFineStatus).map((label) => ({
+      label,
+      className: "bg-green-50 text-green-700",
+    })),
+  ];
 
   return (
       <div className="space-y-8 pb-20">
@@ -309,9 +328,15 @@ const ChildProfile = () => {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 md:gap-2">
-                    {child.sensoryStatus && <span className="text-[9px] md:text-[10px] bg-blue-50 text-blue-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.sensoryStatus}</span>}
-                    {child.motorGrossStatus && <span className="text-[9px] md:text-[10px] bg-purple-50 text-purple-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorGrossStatus}</span>}
-                    {child.motorFineStatus && <span className="text-[9px] md:text-[10px] bg-green-50 text-green-600 px-2 py-1 rounded-full flex items-center gap-1"><Activity className="w-3 h-3" /> {child.motorFineStatus}</span>}
+                    {observationChips.map((chip) => (
+                      <span
+                        key={`${chip.className}-${chip.label}`}
+                        className={`text-[9px] md:text-[10px] px-2 py-1 rounded-full flex items-center gap-1 ${chip.className}`}
+                      >
+                        <Activity className="w-3 h-3 shrink-0" />
+                        {chip.label}
+                      </span>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -370,8 +395,8 @@ const ChildProfile = () => {
                 מעקב מטרות תל"א
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {child.yearlyGoals.length > 0 ? (
-                  child.yearlyGoals.map((goal) => (
+                {yearlyGoals.length > 0 ? (
+                  yearlyGoals.map((goal) => (
                     <Card key={goal.id} className="border-none shadow-sm hover:shadow-md transition-all">
                       <CardContent className="p-4 flex items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
@@ -531,7 +556,11 @@ const ChildProfile = () => {
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                   {iepHistory.map((report) => (
-                    <AIReportCard key={report.id} report={report} />
+                    <AIReportCard
+                      key={report.id}
+                      report={report}
+                      defaultExpanded={searchParams.get("report") === report.id}
+                    />
                   ))}
                 </div>
               </section>
@@ -544,8 +573,15 @@ const ChildProfile = () => {
                   סיכומים ועדכונים
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                  {summaryReports.map((report) => (
-                    <AIReportCard key={report.id} report={report} />
+                  {summaryReports.map((report, index) => (
+                    <AIReportCard
+                      key={report.id}
+                      report={report}
+                      defaultExpanded={
+                        searchParams.get("report") === report.id ||
+                        (searchParams.get("report") === "1" && index === 0)
+                      }
+                    />
                   ))}
                 </div>
               </section>

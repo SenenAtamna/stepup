@@ -65,4 +65,37 @@ router.get("/healthz/db", async (_req, res) => {
   }
 });
 
+router.get("/healthz/openai", async (_req, res) => {
+  try {
+    const { pingOpenAI, isOpenAIConfigured, getOpenAIFastModel } = await import(
+      "@workspace/integrations-openai-ai-server"
+    );
+    if (!isOpenAIConfigured()) {
+      return res.status(503).json({
+        status: "unavailable",
+        message: "AI_INTEGRATIONS_OPENAI_API_KEY is not set",
+      });
+    }
+    const ping = await pingOpenAI(true);
+    if (!ping.ok) {
+      return res.status(503).json({
+        status: "unavailable",
+        error: ping.error,
+        latencyMs: ping.latencyMs,
+        model: getOpenAIFastModel(),
+      });
+    }
+    return res.json({
+      status: "ok",
+      latencyMs: ping.latencyMs,
+      model: ping.model,
+    });
+  } catch (err) {
+    return res.status(503).json({
+      status: "unavailable",
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+});
+
 export default router;

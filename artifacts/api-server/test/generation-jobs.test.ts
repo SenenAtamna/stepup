@@ -85,5 +85,9 @@ describe("generation job helpers", () => {
       /[\u0590-\u05FF]/,
     );
     expect(userFacingGenerationError("Failed to save the generated report.")).toMatch(/[\u0590-\u05FF]/);
+    expect(userFacingGenerationError("Success. No rows returned")).toMatch(/[\u0590-\u05FF]/);
+    expect(userFacingGenerationError("Success. No rows returned")).not.toMatch(/Success|No rows/i);
+    expect(classifyGenerationError("Success. No rows returned")).toBe("final");
+    expect(userFacingGenerationError("PGRST116")).not.toMatch(/PGRST/i);
   });
 });

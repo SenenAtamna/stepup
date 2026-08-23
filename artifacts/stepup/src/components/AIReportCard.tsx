@@ -19,11 +19,16 @@ import {
 import { AIReport } from "@/hooks/use-ai-reports";
 import { formatAppDate } from "@/lib/utils";
 import { openReportDocx } from "@/utils/iepDocx";
-import { hebrewCategory, hebrewReportKind, hebrewStatus } from "@/lib/status-labels";
+import { hebrewCategory, hebrewReportKind, hebrewStatus, isArchivedIepReport } from "@/lib/status-labels";
 
 interface AIReportCardProps {
   report: AIReport;
   onMarkAsRead?: (id: string) => void;
+  defaultExpanded?: boolean;
+}
+
+function asList(value: unknown): any[] {
+  return Array.isArray(value) ? value : [];
 }
 
 const typeConfig = {
@@ -54,15 +59,23 @@ const typeConfig = {
   },
 };
 
-const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => {
-  const [expanded, setExpanded] = useState(false);
+const AIReportCard: React.FC<AIReportCardProps> = ({
+  report,
+  onMarkAsRead,
+  defaultExpanded = false,
+}) => {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [downloadingDocx, setDownloadingDocx] = useState(false);
-  const config = typeConfig[report.type] ?? typeConfig.summary;
+  const config = (isArchivedIepReport(report) ? typeConfig.iep_archive : typeConfig[report.type]) ?? typeConfig.summary;
   const content = (report.content || {}) as Record<string, any>;
-  const kindLabel = hebrewReportKind(report.type, content.kind);
+  const kindLabel = hebrewReportKind(
+    isArchivedIepReport(report) ? "iep_archive" : report.type,
+    content.kind,
+  );
   const canDownloadDocx =
     report.type === "iep" ||
     report.type === "iep_archive" ||
+    isArchivedIepReport(report) ||
     report.type === "progress" ||
     report.type === "summary";
 
@@ -78,7 +91,20 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
   };
 
   const renderContent = () => {
-    if ((report.type === "iep" || report.type === "iep_archive") && content.goals) {
+    const strengths = asList(content.strengths_and_successes);
+    const recommendations = asList(content.recommendations);
+    const parentRecommendations = asList(content.parent_recommendations);
+    const goals = asList(content.goals);
+    const trends = asList(content.trends);
+    const goalAnalysis = asList(content.goal_analysis);
+    const possibleCauses = asList(content.possible_causes);
+    const strategyChanges = asList(content.strategy_changes);
+    const adaptations = asList(content.environmental_adaptations);
+
+    if (
+      (report.type === "iep" || report.type === "iep_archive" || isArchivedIepReport(report)) &&
+      (goals.length > 0 || content.summary)
+    ) {
       return (
         <div className="space-y-3">
           {content.school_year && (
@@ -96,13 +122,13 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
               </p>
             </div>
           )}
-          {content.strengths_and_successes && content.strengths_and_successes.length > 0 && (
+          {strengths.length > 0 && (
             <div className="bg-emerald-50 rounded-xl p-3 border border-emerald-100">
               <p className="text-[10px] md:text-xs font-semibold text-emerald-800 mb-1 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" /> חוזקות והצלחות
               </p>
               <ul className="text-[10px] md:text-xs text-emerald-700 space-y-0.5">
-                {content.strengths_and_successes.map((s: string, i: number) => (
+                {strengths.map((s: string, i: number) => (
                   <li key={i}>• {s}</li>
                 ))}
               </ul>
@@ -118,71 +144,74 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
               </p>
             </div>
           )}
-          <p className="text-[10px] md:text-xs font-bold text-slate-700">
-            מטרות שנתיות
-          </p>
-          <div className="space-y-2">
-            {content.goals.map((goal: any, idx: number) => (
-              <div
-                key={goal.id || idx}
-                className="bg-white rounded-xl p-3 border border-slate-100"
-              >
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] font-bold bg-primary/10 text-primary px-2 py-0.5 rounded-full">
-                    מטרה {idx + 1}
-                  </span>
-                  <span className="text-[10px] text-slate-400">
-                    {hebrewCategory(goal.category)}
-                  </span>
-                </div>
-                <p className="text-xs md:text-sm font-medium text-slate-800 mb-1.5">
-                  {goal.description}
-                </p>
-                {goal.indicators && goal.indicators.length > 0 && (
-                  <div className="text-[10px] md:text-xs text-slate-500 mb-1">
-                    <span className="font-semibold">אינדיקטורים:</span>{" "}
-                    {goal.indicators.join(", ")}
+          {goals.length > 0 && (
+            <>
+              <p className="text-[10px] md:text-xs font-bold text-slate-700">
+                מטרות שנתיות
+              </p>
+              <div className="space-y-2">
+                {goals.map((goal: any, idx: number) => (
+                  <div
+                    key={goal.id || idx}
+                    className="bg-white rounded-xl p-3 border border-slate-100"
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-[10px] font-bold bg-primary/10 text-primary px-2 py-0.5 rounded-full">
+                        מטרה {idx + 1}
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        {hebrewCategory(goal.category)}
+                      </span>
+                    </div>
+                    <p className="text-xs md:text-sm font-medium text-slate-800 mb-1.5">
+                      {goal.description}
+                    </p>
+                    {asList(goal.indicators).length > 0 && (
+                      <div className="text-[10px] md:text-xs text-slate-500 mb-1">
+                        <span className="font-semibold">אינדיקטורים:</span>{" "}
+                        {asList(goal.indicators).join(", ")}
+                      </div>
+                    )}
+                    {asList(goal.strategies).length > 0 && (
+                      <div className="text-[10px] md:text-xs text-slate-500">
+                        <span className="font-semibold">אסטרטגיות:</span>{" "}
+                        {asList(goal.strategies).join(", ")}
+                      </div>
+                    )}
                   </div>
-                )}
-                {goal.strategies && goal.strategies.length > 0 && (
-                  <div className="text-[10px] md:text-xs text-slate-500">
-                    <span className="font-semibold">אסטרטגיות:</span>{" "}
-                    {goal.strategies.join(", ")}
-                  </div>
-                )}
+                ))}
               </div>
-            ))}
-          </div>
-          {content.recommendations && content.recommendations.length > 0 && (
+            </>
+          )}
+          {recommendations.length > 0 && (
             <div className="bg-slate-50 rounded-xl p-3">
               <p className="text-[10px] md:text-xs font-semibold text-slate-700 mb-1">
                 המלצות מקצועיות
               </p>
               <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
-                {content.recommendations.map((r: string, i: number) => (
+                {recommendations.map((r: string, i: number) => (
                   <li key={i}>• {r}</li>
                 ))}
               </ul>
             </div>
           )}
-          {content.parent_recommendations &&
-            content.parent_recommendations.length > 0 && (
-              <div className="bg-pink-50 rounded-xl p-3">
-                <p className="text-[10px] md:text-xs font-semibold text-pink-700 mb-1">
-                  המלצות להורים/בית
-                </p>
-                <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
-                  {content.parent_recommendations.map((r: string, i: number) => (
-                    <li key={i}>• {r}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+          {parentRecommendations.length > 0 && (
+            <div className="bg-pink-50 rounded-xl p-3">
+              <p className="text-[10px] md:text-xs font-semibold text-pink-700 mb-1">
+                המלצות להורים/בית
+              </p>
+              <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
+                {parentRecommendations.map((r: string, i: number) => (
+                  <li key={i}>• {r}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       );
     }
 
-    if (report.type === "progress" && (content.goal_analysis || content.summary || content.kind === "parent_snapshot")) {
+    if (report.type === "progress" && content.kind === "parent_snapshot") {
       return (
         <div className="space-y-3">
           {content.summary && (
@@ -198,21 +227,53 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
               <p className="text-[10px] md:text-xs text-amber-700">{content.homeTip}</p>
             </div>
           )}
-          {content.strengths_and_successes && content.strengths_and_successes.length > 0 && (
+          {strengths.length > 0 && (
             <div className="bg-emerald-50 rounded-xl p-3 border border-emerald-100">
               <p className="text-[10px] md:text-xs font-semibold text-emerald-800 mb-1 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> נקודות אור והצלחות בתקופה זו
+                <Sparkles className="w-3.5 h-3.5" /> נקודות אור
               </p>
               <ul className="text-[10px] md:text-xs text-emerald-700 space-y-0.5">
-                {content.strengths_and_successes.map((s: string, i: number) => (
+                {strengths.map((s: string, i: number) => (
                   <li key={i}>• {s}</li>
                 ))}
               </ul>
             </div>
           )}
-          {content.trends && content.trends.length > 0 && (
+        </div>
+      );
+    }
+
+    if (report.type === "progress" && (goalAnalysis.length > 0 || content.summary)) {
+      return (
+        <div className="space-y-3">
+          {content.summary && (
+            <p className="text-xs md:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
+              {content.summary}
+            </p>
+          )}
+          {content.homeTip && (
+            <div className="bg-amber-50 rounded-xl p-3 border border-amber-100">
+              <p className="text-[10px] md:text-xs font-semibold text-amber-800 mb-1">
+                טיפ קטן לבית
+              </p>
+              <p className="text-[10px] md:text-xs text-amber-700">{content.homeTip}</p>
+            </div>
+          )}
+          {strengths.length > 0 && (
+            <div className="bg-emerald-50 rounded-xl p-3 border border-emerald-100">
+              <p className="text-[10px] md:text-xs font-semibold text-emerald-800 mb-1 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> נקודות אור והצלחות בתקופה זו
+              </p>
+              <ul className="text-[10px] md:text-xs text-emerald-700 space-y-0.5">
+                {strengths.map((s: string, i: number) => (
+                  <li key={i}>• {s}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {trends.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {content.trends.map((t: string, i: number) => (
+              {trends.map((t: string, i: number) => (
                 <Badge
                   key={i}
                   variant="secondary"
@@ -224,7 +285,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
             </div>
           )}
           <div className="space-y-2">
-            {content.goal_analysis.map((ga: any, idx: number) => (
+            {goalAnalysis.map((ga: any, idx: number) => (
               <div
                 key={idx}
                 className={`bg-white rounded-xl p-3 border ${
@@ -276,21 +337,21 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
     if (report.type === "alert") {
       return (
         <div className="space-y-3">
-          {content.possible_causes && (
+          {possibleCauses.length > 0 && (
             <div>
               <p className="text-[10px] md:text-xs font-semibold text-slate-700 mb-1">
                 סיבות אפשריות
               </p>
               <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
-                {content.possible_causes.map((c: string, i: number) => (
+                {possibleCauses.map((c: string, i: number) => (
                   <li key={i}>• {c}</li>
                 ))}
               </ul>
             </div>
           )}
-          {content.strategy_changes && content.strategy_changes.length > 0 && (
+          {strategyChanges.length > 0 && (
             <div className="space-y-2">
-              {content.strategy_changes.map((sc: any, i: number) => (
+              {strategyChanges.map((sc: any, i: number) => (
                 <div key={i} className="bg-white rounded-xl p-3 border border-slate-100">
                   <p className="text-[10px] text-slate-400 line-through mb-0.5">
                     {sc.current}
@@ -305,13 +366,13 @@ const AIReportCard: React.FC<AIReportCardProps> = ({ report, onMarkAsRead }) => 
               ))}
             </div>
           )}
-          {content.environmental_adaptations && (
+          {adaptations.length > 0 && (
             <div className="bg-slate-50 rounded-xl p-3">
               <p className="text-[10px] md:text-xs font-semibold text-slate-700 mb-1">
                 התאמות סביבתיות
               </p>
               <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
-                {content.environmental_adaptations.map((a: string, i: number) => (
+                {adaptations.map((a: string, i: number) => (
                   <li key={i}>• {a}</li>
                 ))}
               </ul>

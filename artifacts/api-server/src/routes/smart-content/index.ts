@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { pingOpenAI } from "@workspace/integrations-openai-ai-server";
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -11,6 +12,7 @@ import {
   buildInterventionPrompt,
   buildSessionNotePrompt,
   buildFallbackResponse,
+  buildParentUpdateFromSessions,
   enforceApprovedGoals,
   callOpenAIWithRetry,
 } from "./engine";
@@ -32,6 +34,7 @@ import { ensureIepDocx, ensureReportDocx, signIepDocxUrl } from "./iep-docx";
 import {
   FAST_FALLBACK_AFTER_MS,
   isBackgroundGenerationType,
+  isEmptyReturningError,
   newJobId,
   userFacingGenerationError,
 } from "../../lib/generation-jobs";
@@ -77,6 +80,103 @@ function getServiceRoleClient() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   return serviceRoleClient;
+}
+
+const TYPE_CHECK_RE = /type_check|check constraint|violates check/i;
+
+function firstSelectedRow(data: any) {
+  if (!data) return null;
+  return Array.isArray(data) ? data[0] : data;
+}
+
+async function renameIepType(
+  client: any,
+  iepId: string,
+  childId: string,
+  nextType: string,
+  extra: Record<string, unknown> = {},
+): Promise<{ ok: boolean; checkFailed: boolean; message: string }> {
+  const { data, error } = await client
+    .from("ai_reports")
+    .update({ type: nextType, ...extra })
+    .eq("id", iepId)
+    .eq("child_id", childId)
+    .select("id");
+  if (!error && data?.length) return { ok: true, checkFailed: false, message: "" };
+  // RLS can apply the UPDATE but leave RETURNING empty ("Success. No rows returned").
+  if (isEmptyReturningError(error?.message) || (!error && !data?.length)) {
+    const { data: row } = await client
+      .from("ai_reports")
+      .select("id, type")
+      .eq("id", iepId)
+      .eq("child_id", childId)
+      .maybeSingle();
+    if (row?.type === nextType) return { ok: true, checkFailed: false, message: "" };
+  }
+  const message = error?.message || "0 rows updated";
+  return {
+    ok: false,
+    checkFailed: TYPE_CHECK_RE.test(message),
+    message,
+  };
+}
+
+/**
+ * Move the active תל"א off type='iep' so a new one can be inserted.
+ * Newer DBs accept 'iep_archive'. Older DBs still have ai_reports_type_check
+ * and only allow iep/progress/alert/summary — fall back to summary + a marker
+ * the UI can treat as history.
+ */
+async function archiveActiveIepRow(input: {
+  userClient: any;
+  childId: string;
+  iepId: string;
+  previousContent?: any;
+}): Promise<{ archived: boolean; archiveType?: string }> {
+  const clients: any[] = [input.userClient];
+  try {
+    clients.push(getServiceRoleClient());
+  } catch (e: any) {
+    console.error(
+      `[generate-smart-content] Service-role archive client unavailable: ${e?.message}`,
+    );
+  }
+
+  for (const client of clients) {
+    const renamed = await renameIepType(client, input.iepId, input.childId, "iep_archive");
+    if (renamed.ok) return { archived: true, archiveType: "iep_archive" };
+    console.error(
+      `[generate-smart-content] Archive to iep_archive failed for ${input.iepId}: ${renamed.message}`,
+    );
+    if (!renamed.checkFailed) continue;
+    break;
+  }
+
+  const stamped =
+    input.previousContent && typeof input.previousContent === "object"
+      ? { ...input.previousContent, kind: "iep_archive", archived_iep: true }
+      : { kind: "iep_archive", archived_iep: true };
+
+  for (const client of clients) {
+    const renamed = await renameIepType(
+      client,
+      input.iepId,
+      input.childId,
+      "summary",
+      { content: stamped },
+    );
+    if (renamed.ok) {
+      console.log(
+        `[generate-smart-content] Archived IEP ${input.iepId} as summary (legacy type check)`,
+      );
+      return { archived: true, archiveType: "summary" };
+    }
+    console.error(
+      `[generate-smart-content] Archive to summary failed for ${input.iepId}: ${renamed.message}`,
+    );
+  }
+
+  return { archived: false };
 }
 
 function makeSupabaseClient(authHeader: string) {
@@ -125,16 +225,19 @@ async function executeSmartContent(
     if (normalizedType === "health_check") {
       const start = Date.now();
       try {
-        const ping = await callOpenAIWithRetry(
-          "You are a health check assistant. Respond only with valid JSON.",
-          'Respond with exactly: {"status":"ok"}',
-          TaskConfig.health_check,
-          "health_check",
-        );
+        const ping = await pingOpenAI(true);
         const latencyMs = Date.now() - start;
+        if (!ping.ok) {
+          return { status: 200, payload: {
+            success: false,
+            error: ping.error || "openai ping failed",
+            latencyMs,
+            model: TaskConfig.health_check.model,
+          } };
+        }
         return { status: 200, payload: {
           success: true,
-          data: { ...ping, latencyMs, model: TaskConfig.health_check.model },
+          data: { status: "ok", latencyMs, model: ping.model || TaskConfig.health_check.model },
         } };
       } catch (e: any) {
         return { status: 200, payload: {
@@ -146,6 +249,9 @@ async function executeSmartContent(
     }
 
     onProgress("collecting");
+
+    let previousActiveIepId: string | null = null;
+    let previousActiveIepContent: any = null;
 
     // Fetch child data only if childId is provided (types that need it)
     let childData: any = null;
@@ -347,6 +453,7 @@ async function executeSmartContent(
 
     onProgress("ai");
 
+    let parentSessions: any[] = [];
     try {
       if (normalizedType === "initial_iep") {
         if (!childProfile) {
@@ -422,6 +529,10 @@ async function executeSmartContent(
         const prevData = activeIep
           ? { content: activeIep.content, created_at: activeIep.created_at }
           : null;
+        if (activeIep?.id) {
+          previousActiveIepId = activeIep.id;
+          previousActiveIepContent = activeIep.content;
+        }
 
         // Parse goal bank from body or database
         let goalBank: any[] = [];
@@ -498,65 +609,17 @@ async function executeSmartContent(
 
         // Archive the previously-active IEP so only the new one stays active.
         // (the unique partial index allows only one type='iep' per child.)
-        // If archiving fails, the save below would hit the unique constraint
-        // and lose the whole generation — so retry, fall back to the
-        // service-role client (ownership already proven: activeIep was
-        // fetched through the user's RLS-scoped client), and if it still
-        // fails, stop with a clear error instead of a duplicate-key 500.
         if (activeIep?.id) {
-          // NOTE: a PostgREST UPDATE blocked by RLS (or matching zero rows)
-          // returns NO error — so success must be confirmed by an actually
-          // returned row (.select), not by the absence of an error.
-          let archived = false;
-          for (let attempt = 1; attempt <= 2 && !archived; attempt++) {
-            const { data: archivedRows, error: archiveError } =
-              await supabaseClient
-                .from("ai_reports")
-                .update({ type: "iep_archive" })
-                .eq("id", activeIep.id)
-                .select("id");
-            if (!archiveError && archivedRows && archivedRows.length > 0) {
-              archived = true;
-            } else {
-              console.error(
-                `[generate-smart-content] Failed to archive previous IEP ${activeIep.id} (attempt ${attempt}): ${archiveError?.message || "0 rows updated"}`,
-              );
-            }
-          }
-          if (!archived) {
-            try {
-              const admin = getServiceRoleClient();
-              const { data: adminRows, error: adminArchiveError } = await admin
-                .from("ai_reports")
-                .update({ type: "iep_archive" })
-                .eq("id", activeIep.id)
-                .eq("child_id", childId)
-                .select("id");
-              if (!adminArchiveError && adminRows && adminRows.length > 0) {
-                archived = true;
-                console.log(
-                  `[generate-smart-content] Archived previous IEP ${activeIep.id} via service-role fallback`,
-                );
-              } else {
-                console.error(
-                  `[generate-smart-content] Service-role archive fallback failed for IEP ${activeIep.id}: ${adminArchiveError?.message || "0 rows updated"}`,
-                );
-              }
-            } catch (e: any) {
-              console.error(
-                `[generate-smart-content] Service-role archive fallback unavailable: ${e?.message}`,
-              );
-            }
-          }
-          if (!archived) {
-            return {
-              status: 500,
-              payload: {
-                error:
-                  'לא ניתן היה להעביר את התל"א הקודמת לארכיון. אנא נסה שוב בעוד רגע.',
-                code: "archive_failed",
-              },
-            };
+          const archived = await archiveActiveIepRow({
+            userClient: supabaseClient,
+            childId,
+            iepId: activeIep.id,
+            previousContent: activeIep.content,
+          });
+          if (!archived.archived) {
+            console.error(
+              `[generate-smart-content] Could not rename previous IEP ${activeIep.id}; will overwrite that row if insert collides`,
+            );
           }
         }
 
@@ -661,11 +724,12 @@ async function executeSmartContent(
           .eq("child_id", childId)
           .order("date", { ascending: false })
           .limit(8);
+        parentSessions = sessionsData || [];
 
         const userPrompt = buildParentSnapshotPrompt(
           childProfile,
           therapistProfession,
-          sessionsData || [],
+          parentSessions,
           therapistNotes,
         );
         result = await callOpenAIWithRetry(
@@ -876,11 +940,33 @@ async function executeSmartContent(
       console.error(
         `[generate-smart-content] AI call failed: ${aiError.message}`,
       );
-      // Use fallback
       const fallbackName = childData?.name || "מטופל";
-      result = buildFallbackResponse(normalizedType, fallbackName);
-      reportTitle = result.title || "דוח חלופי";
-      usedFallback = true;
+      if (normalizedType === "parent_snapshot") {
+        const fromSessions = buildParentUpdateFromSessions(
+          childData,
+          parentSessions,
+          therapistNotes,
+        );
+        if (!fromSessions) {
+          return {
+            status: 500,
+            payload: {
+              error:
+                'לא ניתן היה ליצור עדכון להורים. תעדו מפגש עם הערות, ואז נסו שוב.',
+              code: "parent_update_failed",
+              message:
+                'לא ניתן היה ליצור עדכון להורים. תעדו מפגש עם הערות, ואז נסו שוב.',
+            },
+          };
+        }
+        result = restorePatientName(fromSessions, childData?.name);
+        reportTitle = result.title || `עדכון להורים - ${fallbackName}`;
+        usedFallback = true;
+      } else {
+        result = buildFallbackResponse(normalizedType, fallbackName);
+        reportTitle = result.title || "דוח חלופי";
+        usedFallback = true;
+      }
     }
 
     // Approved goals are therapist-owned data, not model-owned output. Apply
@@ -905,8 +991,8 @@ async function executeSmartContent(
       is_read: false,
     };
 
-    const insertReport = async (client: any, includeProfession: boolean) =>
-      client
+    const insertReport = async (client: any, includeProfession: boolean) => {
+      const res = await client
         .from("ai_reports")
         .insert([
           {
@@ -916,8 +1002,51 @@ async function executeSmartContent(
               : {}),
           },
         ])
+        .select("id, created_at");
+      const row = firstSelectedRow(res.data);
+      if (row?.id) return { data: row, error: null };
+      if (res.error && !isEmptyReturningError(res.error.message)) {
+        return { data: null, error: res.error };
+      }
+      return {
+        data: null,
+        error: res.error || { message: "Success. No rows returned" },
+      };
+    };
+
+    const findLatestChildReport = async (client: any) => {
+      if (!childId) return null;
+      const { data } = await client
+        .from("ai_reports")
         .select("id, created_at")
+        .eq("child_id", childId)
+        .eq("type", reportType)
+        .order("created_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
+      return data?.id ? data : null;
+    };
+
+    const saveAttemptedAt = Date.now();
+
+    const adoptEmptyReturningSave = async (
+      client: any,
+      err?: { message?: string } | null,
+    ) => {
+      if (!isEmptyReturningError(err?.message)) return null;
+      let found = await findLatestChildReport(client);
+      if (!found?.id) {
+        try {
+          found = await findLatestChildReport(getServiceRoleClient());
+        } catch {
+          // service role may be unavailable in some environments
+        }
+      }
+      if (!found?.id) return null;
+      const created = found.created_at ? new Date(found.created_at).getTime() : 0;
+      if (created && created < saveAttemptedAt - 15_000) return null;
+      return found;
+    };
 
     const isUniqueActiveIepCollision = (message?: string) =>
       reportType === "iep" &&
@@ -935,6 +1064,14 @@ async function executeSmartContent(
       saveError = reportError;
       savedReportId = savedReport?.id ?? null;
       savedReportCreatedAt = savedReport?.created_at ?? null;
+      if (!savedReportId) {
+        const adopted = await adoptEmptyReturningSave(supabaseClient, reportError);
+        if (adopted?.id) {
+          saveError = null;
+          savedReportId = adopted.id;
+          savedReportCreatedAt = adopted.created_at ?? null;
+        }
+      }
     }
     if (saveError?.message?.includes("therapist_profession")) {
       const { data: retryReport, error: retryError } = await insertReport(
@@ -944,23 +1081,62 @@ async function executeSmartContent(
       saveError = retryError;
       savedReportId = retryReport?.id ?? null;
       savedReportCreatedAt = retryReport?.created_at ?? null;
+      if (!savedReportId) {
+        const adopted = await adoptEmptyReturningSave(supabaseClient, retryError);
+        if (adopted?.id) {
+          saveError = null;
+          savedReportId = adopted.id;
+          savedReportCreatedAt = adopted.created_at ?? null;
+        }
+      }
     }
 
     // The partial unique index allows only one active type='iep' per child.
     // If archive-rename raced or failed, recover: archive then insert once.
+    // Older DBs reject type=iep_archive — fall back to summary, then overwrite.
     if (saveError && isUniqueActiveIepCollision(saveError.message) && childId) {
       try {
-        const admin = getServiceRoleClient();
-        await admin
-          .from("ai_reports")
-          .update({ type: "iep_archive" })
-          .eq("child_id", childId)
-          .eq("type", "iep");
+        const targetId = previousActiveIepId;
+        if (targetId) {
+          await archiveActiveIepRow({
+            userClient: supabaseClient,
+            childId,
+            iepId: targetId,
+            previousContent: previousActiveIepContent,
+          });
+        } else {
+          const admin = getServiceRoleClient();
+          const { data: leftover } = await admin
+            .from("ai_reports")
+            .select("id, content")
+            .eq("child_id", childId)
+            .eq("type", "iep")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (leftover?.id) {
+            await archiveActiveIepRow({
+              userClient: supabaseClient,
+              childId,
+              iepId: leftover.id,
+              previousContent: leftover.content,
+            });
+            previousActiveIepId = leftover.id;
+          }
+        }
+
+        const insertClient = (() => {
+          try {
+            return getServiceRoleClient();
+          } catch {
+            return supabaseClient;
+          }
+        })();
         const { data: recovered, error: recoveredErr } = await insertReport(
-          admin,
+          insertClient,
           Boolean(therapistProfession),
         );
-        if (!recoveredErr && recovered?.id) {
+        if (recovered?.id) {
           saveError = null;
           savedReportId = recovered.id;
           savedReportCreatedAt = recovered.created_at ?? null;
@@ -969,16 +1145,74 @@ async function executeSmartContent(
           );
         } else if (recoveredErr?.message?.includes("therapist_profession")) {
           const { data: recoveredPlain, error: recoveredPlainErr } =
-            await insertReport(admin, false);
-          if (!recoveredPlainErr && recoveredPlain?.id) {
+            await insertReport(insertClient, false);
+          if (recoveredPlain?.id) {
             saveError = null;
             savedReportId = recoveredPlain.id;
             savedReportCreatedAt = recoveredPlain.created_at ?? null;
           } else {
-            saveError = recoveredPlainErr || recoveredErr;
+            const adopted = await adoptEmptyReturningSave(
+              insertClient,
+              recoveredPlainErr || recoveredErr,
+            );
+            if (adopted?.id) {
+              saveError = null;
+              savedReportId = adopted.id;
+              savedReportCreatedAt = adopted.created_at ?? null;
+            } else {
+              saveError = recoveredPlainErr || recoveredErr;
+            }
           }
         } else {
-          saveError = recoveredErr || saveError;
+          const adopted = await adoptEmptyReturningSave(insertClient, recoveredErr);
+          if (adopted?.id) {
+            saveError = null;
+            savedReportId = adopted.id;
+            savedReportCreatedAt = adopted.created_at ?? null;
+          } else {
+            saveError = recoveredErr || saveError;
+          }
+        }
+
+        if (saveError && previousActiveIepId) {
+          const overwriteClient = insertClient;
+          const overwriteRes = await overwriteClient
+            .from("ai_reports")
+            .update({
+              title: reportInsertBase.title,
+              content: result,
+              ai_model: reportInsertBase.ai_model,
+              is_read: false,
+              type: "iep",
+            })
+            .eq("id", previousActiveIepId)
+            .eq("child_id", childId)
+            .select("id, created_at");
+          let overwritten = firstSelectedRow(overwriteRes.data);
+          if (!overwritten?.id) {
+            const { data: byId } = await overwriteClient
+              .from("ai_reports")
+              .select("id, created_at")
+              .eq("id", previousActiveIepId)
+              .eq("child_id", childId)
+              .maybeSingle();
+            if (
+              byId?.id &&
+              (isEmptyReturningError(overwriteRes.error?.message) || !overwriteRes.error)
+            ) {
+              overwritten = byId;
+            }
+          }
+          if (overwritten?.id) {
+            saveError = null;
+            savedReportId = overwritten.id;
+            savedReportCreatedAt = overwritten.created_at ?? null;
+            console.log(
+              `[generate-smart-content] Overwrote existing IEP ${previousActiveIepId} after archive types were rejected`,
+            );
+          } else {
+            saveError = overwriteRes.error || saveError;
+          }
         }
       } catch (recoverErr: any) {
         console.error(
@@ -1374,7 +1608,10 @@ router.post("/generate-smart-content", async (req, res) => {
     return res.status(outcome.status).json(outcome.payload);
   } catch (error: any) {
     console.error(`[generate-smart-content] Fatal error: ${error.message}`);
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({
+      error: userFacingGenerationError(error.message),
+      code: "generation_failed",
+    });
   }
 });
 

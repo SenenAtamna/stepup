@@ -11,10 +11,7 @@ import {
   TaskConfig,
 } from '../src/routes/smart-content/engine';
 
-const hasOpenAIEnv = Boolean(
-  process.env.AI_INTEGRATIONS_OPENAI_API_KEY &&
-    process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-);
+const hasOpenAIEnv = Boolean(process.env.AI_INTEGRATIONS_OPENAI_API_KEY);
 
 const child: any = {
   name: 'דניאל', gender: 'זכר', age: 8,

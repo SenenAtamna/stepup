@@ -41,7 +41,7 @@ const App = () => (
     <AuthProvider>
       <TooltipProvider>
         <div dir="rtl" className="min-h-screen font-sans">
-      <Sonner dir="rtl" position="top-center" closeButton richColors visibleToasts={3} />
+      <Sonner dir="rtl" position="top-center" offset={16} closeButton richColors visibleToasts={3} />
           <BrowserRouter basename={getRouterBasename()}>
             <Suspense fallback={<PageLoader />}>
               <Routes>

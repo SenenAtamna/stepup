@@ -1,18 +1,14 @@
-import OpenAI from "openai";
+import type OpenAI from "openai";
+import { getOpenAIClient } from "./env";
 
-if (!process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
-  throw new Error(
-    "AI_INTEGRATIONS_OPENAI_BASE_URL must be set. Did you forget to provision the OpenAI AI integration?",
-  );
-}
-
-if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-  throw new Error(
-    "AI_INTEGRATIONS_OPENAI_API_KEY must be set. Did you forget to provision the OpenAI AI integration?",
-  );
-}
-
-export const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+/**
+ * Lazy OpenAI client. Requires `AI_INTEGRATIONS_OPENAI_API_KEY`.
+ * `AI_INTEGRATIONS_OPENAI_BASE_URL` is optional and defaults to api.openai.com.
+ */
+export const openai: OpenAI = new Proxy({} as OpenAI, {
+  get(_target, prop, _receiver) {
+    const client = getOpenAIClient();
+    const value = Reflect.get(client, prop, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
 });

@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { createClient } from "@supabase/supabase-js";
-import { openai } from "@workspace/integrations-openai-ai-server";
+import { openai, getOpenAIFastModel, getOpenAIQualityModel, pingOpenAI, OPENAI_API_KEY_ENV } from "@workspace/integrations-openai-ai-server";
 import { jsonrepair } from "jsonrepair";
 import { PROFESSION_TEMPLATES } from "./guidelines";
 import {
@@ -59,14 +59,17 @@ interface GoalBankItem {
 
 // ==================== CONFIG ====================
 
+const FAST_MODEL = getOpenAIFastModel();
+const QUALITY_MODEL = getOpenAIQualityModel();
+
 const TaskConfig: Record<string, { model: string; temperature: number; maxTokens: number }> = {
-  initial_iep:        { model: 'gpt-5',       temperature: 0.3,  maxTokens: 8000 },
-  progress_check:     { model: 'gpt-5-mini', temperature: 0.25, maxTokens: 5000 },
-  parent_snapshot:    { model: 'gpt-5-mini', temperature: 0.35, maxTokens: 2500 },
-  intervention_alert: { model: 'gpt-5-mini', temperature: 0.3,  maxTokens: 4000 },
-  briefing:           { model: 'gpt-5-mini', temperature: 0.35, maxTokens: 2000 },
-  session_note_improvement: { model: 'gpt-5-mini', temperature: 0.25, maxTokens: 3500 },
-  health_check:       { model: 'gpt-5-mini', temperature: 0.0,  maxTokens: 100  },
+  initial_iep:        { model: QUALITY_MODEL, temperature: 0.3,  maxTokens: 8000 },
+  progress_check:     { model: FAST_MODEL,    temperature: 0.25, maxTokens: 5000 },
+  parent_snapshot:    { model: FAST_MODEL,    temperature: 0.35, maxTokens: 2500 },
+  intervention_alert: { model: FAST_MODEL,    temperature: 0.3,  maxTokens: 4000 },
+  briefing:           { model: FAST_MODEL,    temperature: 0.35, maxTokens: 2000 },
+  session_note_improvement: { model: FAST_MODEL, temperature: 0.25, maxTokens: 3500 },
+  health_check:       { model: FAST_MODEL,    temperature: 0.0,  maxTokens: 100  },
 };
 
 // ==================== HELPERS ====================
@@ -730,6 +733,85 @@ export function buildFallbackResponse(type: string, childName: string): any {
     };
   }
   return { title: 'תשובה', summary: 'לא ניתן היה לעבד את הבקשה.' };
+}
+
+function sessionNoteBits(session: SessionData): {
+  date: string;
+  success: string;
+  notes: string;
+  nextStep: string;
+  excerpt: string;
+} {
+  const date = (() => {
+    const d = new Date(session.date);
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("he-IL");
+  })();
+  const text = session.observations || "";
+  const success =
+    text.match(/(?:הצלחה מרכזית במפגש|מה הצליח היום)[:\*]*\s*([^\n]+)/i)?.[1]?.trim() || "";
+  const nextStep = text.match(/הצעד הקטן הבא[:\*]*\s*([^\n]+)/i)?.[1]?.trim() || "";
+  const notesMatch = text.match(/(?:מהלך המפגש ו)?הערות נוספות[:\*]*\n?([\s\S]*)/i);
+  const notes = notesMatch
+    ? notesMatch[1]
+        .split(/\n+\s*(?:\*\*)?(?:הצלחה מרכזית במפגש|מה הצליח היום|יוזמה או עצמאות שנצפתה|יוזמה ועצמאות|מה עזר להצלחה|תמיכה שעזרה|הצעד הקטן הבא)/i)[0]
+        .trim()
+        .slice(0, 500)
+    : "";
+  const excerpt =
+    success || notes ? "" : text.replace(/\s+/g, " ").trim().slice(0, 300);
+  return { date, success, notes, nextStep, excerpt };
+}
+
+/**
+ * When the model fails, still write a parent update from documented session
+ * notes instead of saving the generic "could not create" placeholder.
+ * Returns null if there is nothing concrete to tell parents.
+ */
+export function buildParentUpdateFromSessions(
+  child: { name?: string | null } | null,
+  sessions: SessionData[] | null | undefined,
+  therapistNotes?: string,
+): any | null {
+  const bits = (sessions || [])
+    .map(sessionNoteBits)
+    .filter((b) => b.success || b.notes || b.excerpt);
+  const extra = (therapistNotes || "").trim();
+  if (bits.length === 0 && !extra) return null;
+
+  const name = "[PATIENT_NAME]";
+  const paragraphs: string[] = [];
+  const first = bits[0];
+  if (first?.success) {
+    const when = first.date ? ` (${first.date})` : "";
+    paragraphs.push(
+      `במפגש האחרון עם ${name}${when} תיעדנו הצלחה: ${first.success.replace(/[.]+$/, "")}.`,
+    );
+  } else {
+    paragraphs.push(
+      `להלן עדכון קצר להורים על המפגשים האחרונים עם ${name}, לפי מה שתועד בטיפול.`,
+    );
+  }
+
+  for (const bit of bits.slice(0, 4)) {
+    const body = (bit.notes || bit.excerpt).replace(/\s+/g, " ").trim();
+    if (!body) continue;
+    paragraphs.push(bit.date ? `${bit.date}: ${body}` : body);
+  }
+  if (extra) paragraphs.push(extra.slice(0, 500));
+
+  const strengths = bits
+    .map((b) => b.success.trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  const homeTip = bits.map((b) => b.nextStep.trim()).find(Boolean) || "";
+
+  return {
+    title: `עדכון להורים - ${child?.name || "מטופל"}`,
+    kind: "parent_snapshot",
+    summary: paragraphs.join("\n\n"),
+    strengths_and_successes: strengths,
+    homeTip,
+  };
 }
 
 /**
@@ -1565,6 +1647,15 @@ export async function callOpenAIWithRetry(
   // are always scrubbed; the patient name is scrubbed when context is provided.
   const safeSystemPrompt = redactText(systemPrompt, redaction);
   const safeUserPrompt = redactText(userPrompt, redaction);
+
+  const connection = await pingOpenAI();
+  if (!connection.ok) {
+    throw new Error(
+      connection.error?.includes(OPENAI_API_KEY_ENV)
+        ? `אין חיבור לשרת ה-AI. בדקו ש-${OPENAI_API_KEY_ENV} מוגדר.`
+        : `אין חיבור לשרת ה-AI (${connection.error || "ping failed"}). נסו שוב בעוד רגע.`,
+    );
+  }
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {

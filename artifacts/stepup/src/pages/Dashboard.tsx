@@ -39,6 +39,7 @@ import { useSystemSettings } from '@/hooks/use-system-settings';
 import { DEFAULT_TRIAL_CHILD_LIMIT, SETTING_KEYS } from '@/lib/admin-catalog';
 import { supabase } from '@/lib/supabase';
 import { startOneClickReport } from '@/lib/smartContent';
+import { userFacingGenerationMessage } from '@/lib/generation-alerts';
 import {
   buildTodayQueue,
   filterChildrenForDashboard,
@@ -153,7 +154,7 @@ const Dashboard = () => {
       );
       navigate(`/child/${childId}?report=1`);
     } catch (err: any) {
-      showError(err?.message || "שגיאה ביצירת המסמך");
+      showError(userFacingGenerationMessage(err?.message, "שגיאה ביצירת המסמך"));
     } finally {
       setCreating(null);
     }

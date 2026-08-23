@@ -16,9 +16,33 @@ import {
   WidthType,
 } from "docx";
 
+import { isEmptyReturningError } from "../../lib/generation-jobs";
+
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const BUCKET = "child-documents";
+
+async function insertChildFileRow(
+  supabaseClient: any,
+  row: Record<string, unknown>,
+  storagePath: string,
+): Promise<string | undefined> {
+  const { data, error } = await supabaseClient
+    .from("child_files")
+    .insert(row)
+    .select("id");
+  const inserted = Array.isArray(data) ? data[0] : data;
+  if (inserted?.id) return inserted.id;
+  if (error && !isEmptyReturningError(error.message)) {
+    throw new Error(`child_files insert failed: ${error.message}`);
+  }
+  const { data: found } = await supabaseClient
+    .from("child_files")
+    .select("id")
+    .eq("storage_path", storagePath)
+    .maybeSingle();
+  return found?.id;
+}
 
 // ── Storage client (privileged island) ────────────────────────────────────────
 // The live Supabase project has NO storage.objects policies for authenticated
@@ -418,22 +442,18 @@ export async function ensureIepDocx(
   if (existingRow) {
     fileId = existingRow.id;
   } else {
-    const { data: inserted, error: insertError } = await supabaseClient
-      .from("child_files")
-      .insert({
+    fileId = await insertChildFileRow(
+      supabaseClient,
+      {
         child_id: report.child_id,
         file_name: fileName,
         file_url: publicUrl,
         file_type: DOCX_MIME,
         storage_path: storagePath,
         extracted_text: null,
-      })
-      .select("id")
-      .single();
-    if (insertError) {
-      throw new Error(`child_files insert failed: ${insertError.message}`);
-    }
-    fileId = inserted?.id;
+      },
+      storagePath,
+    );
   }
 
   const link: IepDocxLink = {
@@ -670,22 +690,18 @@ async function storeReportDocx(
   if (existingRow) {
     fileId = existingRow.id;
   } else {
-    const { data: inserted, error: insertError } = await supabaseClient
-      .from("child_files")
-      .insert({
+    fileId = await insertChildFileRow(
+      supabaseClient,
+      {
         child_id: report.child_id,
         file_name: fileName,
         file_url: publicUrl,
         file_type: DOCX_MIME,
         storage_path: storagePath,
         extracted_text: null,
-      })
-      .select("id")
-      .single();
-    if (insertError) {
-      throw new Error(`child_files insert failed: ${insertError.message}`);
-    }
-    fileId = inserted?.id;
+      },
+      storagePath,
+    );
   }
 
   const link: IepDocxLink = {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HELPER_LIBRARY } from "@/generated/helper-library";
 import { helpersForTherapist, searchHelpers } from "@/lib/helper-pages";
+import { helperMarkdownToHtml, unwrapHelperMarkdown } from "@/lib/helper-markdown";
 
 describe("helper pages MD library", () => {
   it("exposes current IEP questions and general guidelines from md/", () => {
@@ -58,5 +59,29 @@ describe("helper pages MD library", () => {
       expect(ids).not.toContain("iep_format_a");
       expect(ids).not.toContain("iep_format_b");
     }
+  });
+
+  it("unwraps slide-extracted one-word lines into readable Hebrew sentences", () => {
+    const raw = [
+      "## עמוד 1",
+      "",
+      "עקרונות",
+      "לכתיבת",
+      'תל"א',
+      "",
+      "## עמוד 2",
+      "",
+      "- התל\"א נכתבת",
+      'ע"',
+      "י",
+      "מחנכות הכיתה",
+    ].join("\n");
+    const unwrapped = unwrapHelperMarkdown(raw);
+    expect(unwrapped).toContain('עקרונות לכתיבת תל"א');
+    expect(unwrapped).toContain('- התל"א נכתבת ע" י מחנכות הכיתה');
+    expect(unwrapped).toMatch(/## עמוד 1\n\nעקרונות לכתיבת/);
+    const html = helperMarkdownToHtml(raw);
+    expect(html).toContain("<p>עקרונות לכתיבת");
+    expect(html).not.toMatch(/עקרונות<br\/>לכתיבת/);
   });
 });

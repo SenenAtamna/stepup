@@ -63,6 +63,16 @@ export function hebrewCategory(value?: string | null): string {
   return hebrewStatus(value);
 }
 
+/** Prior תל"א stored as iep_archive, or as summary when the DB type check rejects iep_archive. */
+export function isArchivedIepReport(report: {
+  type?: string | null;
+  content?: unknown;
+}): boolean {
+  if (report.type === "iep_archive") return true;
+  const content = (report.content || {}) as { kind?: string; archived_iep?: boolean };
+  return content.archived_iep === true || content.kind === "iep_archive";
+}
+
 export function isTechnicalEnglish(value?: string | null): boolean {
   if (!value) return false;
   const trimmed = String(value).trim();

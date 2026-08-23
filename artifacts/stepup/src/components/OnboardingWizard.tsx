@@ -471,7 +471,7 @@ const OnboardingWizard = ({
       showSuccess('הפרופיל נשמר');
       setStep('goals');
     } catch (err: any) {
-      showError(err.message || 'שגיאה בשמירת הפרופיל');
+      showError(userFacingGenerationMessage(err.message, 'שגיאה בשמירת הפרופיל'));
     } finally {
       setSavingProfile(false);
     }

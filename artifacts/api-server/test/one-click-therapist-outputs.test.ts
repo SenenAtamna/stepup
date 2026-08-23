@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildFallbackResponse,
   buildParentSnapshotPrompt,
+  buildParentUpdateFromSessions,
   buildProgressPrompt,
   salvageJsonResponse,
 } from "../src/routes/smart-content/engine";
@@ -63,11 +64,26 @@ describe("one-click therapist professional outputs", () => {
     expect(salvaged?.summary).toContain("נועה");
   });
 
-  it("falls back to Hebrew copy for a parent update", () => {
-    const fallback = buildFallbackResponse("parent_snapshot", "נועה");
-    expect(fallback.title).toContain("עדכון להורים");
-    expect(fallback.kind).toBe("parent_snapshot");
-    expect(String(fallback.summary)).toMatch(/[\u0590-\u05FF]/);
+  it("builds a parent update from documented sessions when AI is unavailable", () => {
+    const fromSessions = buildParentUpdateFromSessions(
+      child,
+      [
+        {
+          id: "s1",
+          date: "2026-08-23",
+          observations:
+            "הצלחה מרכזית במפגש: הצטרף למעגל בוקר\nהערות נוספות: עבד על תורנות בחלוקת דפים\nהצעד הקטן הבא: לתרגל בחירה בין שני פריטים",
+          is_locked: true,
+          created_at: "2026-08-23T10:00:00Z",
+        },
+      ],
+    );
+    expect(fromSessions?.kind).toBe("parent_snapshot");
+    expect(fromSessions?.summary).toContain("הצטרף למעגל בוקר");
+    expect(fromSessions?.summary).not.toContain("לא ניתן היה ליצור");
+    expect(fromSessions?.homeTip).toContain("בחירה");
+    expect(buildParentUpdateFromSessions(child, [])).toBeNull();
+    expect(buildFallbackResponse("parent_snapshot", "נועה").kind).toBe("parent_snapshot");
   });
 
   it("builds a Word document for a treatment summary with Hebrew statuses", async () => {

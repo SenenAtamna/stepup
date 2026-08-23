@@ -7,6 +7,7 @@ import {
   notificationCopy,
   resultHref,
   snapshotFromBody,
+  isEmptyReturningError,
   type DurableJobRecord,
   type GenerationRequestSnapshot,
   type JobStatus,
@@ -67,13 +68,18 @@ export async function persistNewJob(input: {
     created_at: now,
     updated_at: now,
   };
-  const { data, error } = await adminClient()
+  const admin = adminClient();
+  const { error } = await admin.from("ai_generation_jobs").insert(row);
+  if (error && !isEmptyReturningError(error.message)) {
+    throw new Error(error.message || "failed to persist generation job");
+  }
+  const { data, error: readError } = await admin
     .from("ai_generation_jobs")
-    .insert(row)
     .select("*")
-    .single();
-  if (error || !data) {
-    throw new Error(error?.message || "failed to persist generation job");
+    .eq("id", input.id)
+    .maybeSingle();
+  if (readError || !data) {
+    throw new Error(readError?.message || error?.message || "failed to persist generation job");
   }
   return mapRow(data);
 }

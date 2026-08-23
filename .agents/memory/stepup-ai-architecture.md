@@ -12,13 +12,19 @@ api-server so it runs on Replit infra and uses the Replit OpenAI integration (no
 
 **How to apply:**
 - The server uses the Replit OpenAI integration client (`@workspace/integrations-openai-ai-server`),
-  configured via `AI_INTEGRATIONS_OPENAI_*` env vars. Do not reintroduce a raw `OPENAI_API_KEY`.
+  configured via `AI_INTEGRATIONS_OPENAI_API_KEY` (required) and optional
+  `AI_INTEGRATIONS_OPENAI_BASE_URL` (defaults to https://api.openai.com/v1).
+  Do not reintroduce a raw `OPENAI_API_KEY`.
+- The server pings OpenAI (`models.retrieve` / tiny completion) before every
+  generation. Failed pings fail fast instead of writing placeholder reports.
+- Models: fast path is gpt-4o-mini (parent updates, summaries, notes);
+  yearly תל"א uses gpt-4o. Override with `AI_INTEGRATIONS_OPENAI_FAST_MODEL`
+  / `AI_INTEGRATIONS_OPENAI_QUALITY_MODEL`. gpt-5 is not the default.
 - RLS is preserved by forwarding the caller's Supabase auth token: the frontend helper
   (`artifacts/stepup/src/lib/smartContent.ts`) attaches the session access token as a Bearer
   header; the server builds a per-request Supabase client with that token (anon key + shared
   `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`). Never use a service-role key here.
-- Models: all smart-content tasks use gpt-5 / gpt-5-mini (upgraded from gpt-4o / gpt-4o-mini).
-  Don't change models without an explicit request.
+- Models: fast path is gpt-4o-mini; תל"א uses gpt-4o. Don't change models without an explicit request.
 - gpt-5/o-series models reject custom `temperature` (must be 1) and use `max_completion_tokens`
   instead of `max_tokens`. There are TWO chat-completion call sites that must branch on this:
   `engine.ts` `callOpenAI` (already guarded via `/^(gpt-5|o\d)/`) and the `intake_chat` path in

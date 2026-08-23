@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, Check, CheckCheck, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/components/AuthProvider";
 import {
   fetchGenerationNotifications,
@@ -54,7 +55,6 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [activeCount, setActiveCount] = useState(0);
-  const panelRef = useRef<HTMLDivElement>(null);
   const primed = useRef(false);
   const seenToasts = useRef<Set<string>>(loadSeenToastIds());
 
@@ -100,22 +100,6 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
     return () => window.clearInterval(iv);
   }, [user]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: MouseEvent) => {
-      if (!panelRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   if (!user) return null;
 
   const unread = items.filter((n) => !n.is_read);
@@ -146,28 +130,35 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
   };
 
   return (
-    <div className="relative" ref={panelRef}>
-      <Button
-        variant="ghost"
-        size={compact ? "icon" : "sm"}
-        className={compact ? "h-10 w-10 relative" : "relative h-10 w-full justify-start gap-2"}
-        onClick={() => setOpen((v) => !v)}
-        aria-label="התראות יצירה"
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size={compact ? "icon" : "sm"}
+          className={compact ? "h-10 w-10 relative" : "relative h-10 w-full justify-start gap-2"}
+          aria-label="התראות יצירה"
+        >
+          {activeCount > 0 ? (
+            <Loader2 className="w-4 h-4 animate-spin text-primary" />
+          ) : (
+            <Bell className="w-4 h-4" />
+          )}
+          {!compact && <span>התראות</span>}
+          {unread.length > 0 && (
+            <span className="absolute top-1 left-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-4 text-center">
+              {unread.length > 9 ? "9+" : unread.length}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        side="bottom"
+        sideOffset={8}
+        collisionPadding={16}
+        className="w-[min(22rem,calc(100vw-1.5rem))] max-h-[min(28rem,calc(100vh-5rem))] overflow-y-auto p-3 space-y-2 rounded-2xl bg-white"
+        dir="rtl"
       >
-        {activeCount > 0 ? (
-          <Loader2 className="w-4 h-4 animate-spin text-primary" />
-        ) : (
-          <Bell className="w-4 h-4" />
-        )}
-        {!compact && <span>התראות</span>}
-        {unread.length > 0 && (
-          <span className="absolute top-1 left-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-4 text-center">
-            {unread.length > 9 ? "9+" : unread.length}
-          </span>
-        )}
-      </Button>
-      {open && (
-        <div className="absolute left-0 mt-2 w-80 max-w-[90vw] bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-3 space-y-2" dir="rtl">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold">התראות יצירה</p>
             <div className="flex items-center gap-1">
@@ -237,9 +228,8 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
               })}
             </div>
           )}
-        </div>
-      )}
-    </div>
+      </PopoverContent>
+    </Popover>
   );
 };
 

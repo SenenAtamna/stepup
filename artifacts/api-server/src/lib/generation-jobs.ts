@@ -93,7 +93,7 @@ export function classifyGenerationError(message: string | null | undefined): Err
   // Checked before the generic 5xx pattern so Postgres 23505 is not treated
   // as a retryable HTTP 500.
   if (
-    /period_exists|already_exists|save_failed|archive_failed|failed to save|duplicate key|unique_iep_per_child|23505|child not found|unauthorized|subscription|חסר|required|validation|400|לא ניתן היה לשמור|לא ניתן היה להעביר/.test(
+    /period_exists|already_exists|save_failed|archive_failed|failed to save|duplicate key|unique_iep_per_child|23505|child not found|unauthorized|subscription|חסר|required|validation|400|לא ניתן היה לשמור|לא ניתן היה להעביר|no rows returned|pgrst116|parent_update_failed|אין חיבור לשרת|AI_INTEGRATIONS_OPENAI/.test(
       text,
     )
   ) {
@@ -111,11 +111,27 @@ export function classifyGenerationError(message: string | null | undefined): Err
 
 const HEBREW = /[\u0590-\u05FF]/;
 
+/** PostgREST: write succeeded but RETURNING / .single() got an empty body. */
+export function isEmptyReturningError(message?: string | null): boolean {
+  return /no rows returned|pgrst116|cannot coerce the result to a single json object/i.test(
+    message || "",
+  );
+}
+
 /** Map error codes / Postgres English to a short Hebrew sentence for therapists. */
 export function userFacingGenerationError(error?: string | null): string {
   const text = (error || "").trim();
   if (!text) return 'יצירת המסמך נכשלה. אפשר להמשיך מאותו מידע.';
   const lower = text.toLowerCase();
+  if (isEmptyReturningError(text)) {
+    return "השמירה בוצעה אך לא אושרה במסד הנתונים. רעננו את העמוד — אם המסמך לא מופיע, נסו שוב.";
+  }
+  if (/parent_update_failed/.test(lower)) {
+    return "לא ניתן היה ליצור עדכון להורים. תעדו מפגש עם הערות, ואז נסו שוב.";
+  }
+  if (/אין חיבור לשרת|AI_INTEGRATIONS_OPENAI|openai ping failed|incorrect api key|invalid_api_key/.test(lower)) {
+    return "אין חיבור לשרת ה-AI. בדקו את מפתח AI_INTEGRATIONS_OPENAI_API_KEY ונסו שוב.";
+  }
   if (
     /save_failed|failed to save|failed saved|duplicate key|unique_iep_per_child|23505/.test(lower)
   ) {

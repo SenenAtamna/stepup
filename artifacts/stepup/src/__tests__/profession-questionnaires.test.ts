@@ -8,6 +8,7 @@ import {
   serializeStoredStatus,
   setCategoryNote,
   toggleQuestionOption,
+  displayStoredStatusOptions,
 } from "@/utils/questionnaire-storage";
 
 const REQUIRED_CATEGORIES = [
@@ -110,6 +111,8 @@ describe("profession questionnaire form config", () => {
         question.options[1],
       ),
     ).toBe(true);
+    expect(displayStoredStatusOptions(serialized)).toEqual([question.options[1]]);
+    expect(displayStoredStatusOptions(serialized).join(" ")).not.toMatch(/\[question:/);
   });
 
   it("keeps independent notes for categories sharing one DB notes field", () => {

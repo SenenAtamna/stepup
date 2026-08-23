@@ -22,7 +22,8 @@ import type { AddressInfo } from "node:net";
  *
  * Required env (already present in the Replit environment):
  *   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
- *   AI_INTEGRATIONS_OPENAI_API_KEY, AI_INTEGRATIONS_OPENAI_BASE_URL
+ *   AI_INTEGRATIONS_OPENAI_API_KEY
+ *   (optional) AI_INTEGRATIONS_OPENAI_BASE_URL — defaults to https://api.openai.com/v1
  */
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
@@ -33,8 +34,7 @@ const hasEnv = Boolean(
   SUPABASE_URL &&
     ANON_KEY &&
     SERVICE_KEY &&
-    process.env.AI_INTEGRATIONS_OPENAI_API_KEY &&
-    process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+    process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
 );
 
 const serviceHeaders = {
