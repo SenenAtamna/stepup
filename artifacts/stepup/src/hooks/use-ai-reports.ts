@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/components/AuthProvider";
 
 export interface AIReport {
   id: string;
@@ -22,6 +23,31 @@ export interface AIInsight {
   related_goal_id?: string;
   is_read: boolean;
   created_at: string;
+}
+
+/** Active תל"א rows for the therapist's caseload (dashboard filters / badges). */
+export function useTherapistIeps() {
+  const { user, loading: authLoading } = useAuth();
+
+  return useQuery<AIReport[]>({
+    queryKey: ["reports", "therapist", user?.id],
+    queryFn: async () => {
+      if (!user) return [];
+      const { data, error } = await supabase
+        .from("ai_reports")
+        .select("id, child_id, therapist_id, type, title, content, ai_model, created_at, is_read")
+        .eq("therapist_id", user.id)
+        .eq("type", "iep")
+        .order("created_at", { ascending: false });
+      if (error) {
+        console.error("[useTherapistIeps]", error);
+        return [];
+      }
+      return (data || []) as AIReport[];
+    },
+    enabled: !!user && !authLoading,
+    staleTime: 30_000,
+  });
 }
 
 export function useAIReports(childId: string | undefined) {

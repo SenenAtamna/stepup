@@ -9,6 +9,7 @@ import {
   resultHref,
   shouldUseFastFallback,
   snapshotFromBody,
+  userFacingGenerationError,
 } from "../src/lib/generation-jobs";
 
 describe("generation job helpers", () => {
@@ -54,6 +55,9 @@ describe("generation job helpers", () => {
     expect(classifyGenerationError("ai_timeout")).toBe("transient");
     expect(classifyGenerationError("429 rate limit")).toBe("transient");
     expect(classifyGenerationError("period_exists")).toBe("final");
+    expect(classifyGenerationError("save_failed")).toBe("final");
+    expect(classifyGenerationError("duplicate key value violates unique constraint \"unique_iep_per_child\"")).toBe("final");
+    expect(classifyGenerationError("23505")).toBe("final");
   });
 
   it("switches to the fast fallback after a long or empty AI attempt", () => {
@@ -74,5 +78,12 @@ describe("generation job helpers", () => {
     expect(buildDedupeKey("u1", snap)).toContain("parent_snapshot");
     expect(resultHref("child-1", "rep-9")).toBe("/child/child-1?report=rep-9");
     expect(notificationCopy({ type: "iep", success: true, childName: "דני" }).title).toContain("תל");
+    expect(notificationCopy({ type: "iep", success: false, error: "save_failed" }).message).not.toMatch(
+      /save_failed|Failed to save/i,
+    );
+    expect(notificationCopy({ type: "iep", success: false, error: "save_failed" }).message).toMatch(
+      /[\u0590-\u05FF]/,
+    );
+    expect(userFacingGenerationError("Failed to save the generated report.")).toMatch(/[\u0590-\u05FF]/);
   });
 });

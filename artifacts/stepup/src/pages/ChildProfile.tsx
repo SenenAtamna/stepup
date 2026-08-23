@@ -84,16 +84,13 @@ const ChildProfile = () => {
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [openingIepDocx, setOpeningIepDocx] = useState(false);
 
-  // Redirect unauthenticated users to login and admins to the admin area.
+  // Redirect unauthenticated users to login. Admins stay here — they also treat children.
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
       navigate('/auth');
-      return;
     }
-    const isAdmin = therapist?.isAdmin === true || user.user_metadata?.is_admin === true;
-    if (isAdmin) navigate('/admin');
-  }, [authLoading, user, therapist, navigate]);
+  }, [authLoading, user, navigate]);
 
   // If the child fails to load (not found / no access), return to the dashboard.
   useEffect(() => {
@@ -494,6 +491,9 @@ const ChildProfile = () => {
                       <Target className="w-4 h-4" />
                       תל"א חדש
                     </Button>
+                    <p className="text-[11px] text-amber-800 leading-snug px-1">
+                      כבר קיימת תל"א. להחלפה יש לאשר ולשלוח באשף.
+                    </p>
                     <Button variant="default" className="h-10 rounded-2xl gap-2" disabled={openingIepDocx} onClick={async () => {
                       if (!existingIep || openingIepDocx) return;
                       setOpeningIepDocx(true);

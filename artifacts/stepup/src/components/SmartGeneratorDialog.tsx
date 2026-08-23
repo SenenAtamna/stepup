@@ -19,6 +19,7 @@ import {
   History
 } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
+import { userFacingGenerationMessage, isReplaceIepCode, REPLACE_IEP_MESSAGE } from '@/lib/generation-alerts';
 import { generatePDF } from '@/utils/pdf';
 import { supabase } from '@/lib/supabase';
 import { startBackgroundGeneration, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
@@ -79,6 +80,7 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
 
   // תל"א period (מועד): max 3 plans per school year — one per period.
   const [period, setPeriod] = useState<IepPeriod>(inferIepPeriod());
+  const [replaceNeeded, setReplaceNeeded] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -92,6 +94,7 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
     setNewTemplateContent('');
     setSaveForChildOnly(true);
     setPeriod(inferIepPeriod());
+    setReplaceNeeded(false);
 
     // Smart defaults: restore the last template + instructions used for this child+type.
     const prefs = resolvedChildId ? loadPrefs(resolvedChildId, type) : {};
@@ -116,7 +119,7 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
         })
         .catch((error: any) => {
           console.error('Smart generation resume error:', error);
-          showError(error?.message || 'שגיאה ביצירת הדוח');
+          showError(userFacingGenerationMessage(error?.message, 'שגיאה ביצירת הדוח'));
         })
         .finally(() => setIsGenerating(false));
     }
@@ -428,17 +431,21 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
         instructions: userInstructions || undefined,
       });
 
-      const { data, error, alreadyDone } = await startBackgroundGeneration({
+      const { data, error, alreadyDone, code } = await startBackgroundGeneration({
         type: typeToEdge[type] || type,
         childId: initialData.child.id,
         profession: profession || undefined,
         therapistNotes: userInstructions || undefined,
         goalBank: activeGoalBank,
-        force: true,
+        force: type !== 'iep' || replaceNeeded,
         customTemplateContent,
         ...(type === 'iep' ? { period } : {}),
       });
 
+      if (type === 'iep' && isReplaceIepCode(code)) {
+        setReplaceNeeded(true);
+        return;
+      }
       if (error) throw error;
       if (alreadyDone) {
         handleGenerationResult(data);
@@ -448,7 +455,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
       onOpenChange(false);
     } catch (error: any) {
       console.error("Smart generation error:", error);
-      showError(error.message || "שגיאה בתקשורת עם שרת המערכת");
+      showError(userFacingGenerationMessage(error?.message, "שגיאה בתקשורת עם שרת המערכת"));
     } finally {
       setIsGenerating(false);
     }
@@ -541,7 +548,10 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
                       <button
                         key={p}
                         type="button"
-                        onClick={() => setPeriod(p)}
+                        onClick={() => {
+                          setPeriod(p);
+                          setReplaceNeeded(false);
+                        }}
                         disabled={isGenerating}
                         className={`px-4 h-9 rounded-xl text-xs md:text-sm font-medium border transition-colors ${
                           period === p
@@ -572,6 +582,12 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
                 />
               </div>
               
+              {type === 'iep' && replaceNeeded && (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-sm text-amber-900 leading-relaxed">
+                  {REPLACE_IEP_MESSAGE}
+                </div>
+              )}
+              
               {isGenerating && <GenerationProgress stage={genStage} />}
 
               <Button
@@ -580,7 +596,11 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
                 disabled={isGenerating}
               >
                 {isGenerating ? <Loader2 className="w-4 h-4 md:w-5 md:h-5 animate-spin" /> : <Wand2 className="w-4 h-4 md:w-5 md:h-5" />}
-                {isGenerating ? "יוצר טיוטה חכמה..." : "צור טיוטה חכמה"}
+                {isGenerating
+                  ? "יוצר טיוטה חכמה..."
+                  : type === 'iep' && replaceNeeded
+                    ? 'אישור והחלפת התל"א'
+                    : "צור טיוטה חכמה"}
               </Button>
             </div>
           ) : (

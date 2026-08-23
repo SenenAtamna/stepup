@@ -7,10 +7,12 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Pencil, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock, Tag, Save, Loader2, Sparkles, Undo2 } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Plus, Pencil, ClipboardList, Smile, Target, Zap, TrendingUp, FileSpreadsheet, Calendar, Clock, Tag, Save, Loader2, Sparkles, Undo2, ChevronDown, Lock } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
+import { localDateInput, localTimeInput } from '@/lib/therapist-work';
 
 interface SessionDialogProps {
   childId: string;
@@ -18,6 +20,8 @@ interface SessionDialogProps {
   session?: any;
   onSuccess: () => void;
   trigger?: React.ReactNode;
+  defaultDate?: string;
+  defaultTime?: string;
 }
 
 const metrics = [
@@ -42,10 +46,19 @@ const availableWorksheets = [
   "משחק זיכרון חזותי"
 ];
 
-const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: SessionDialogProps) => {
+const SessionDialog = ({
+  childId,
+  childName,
+  session,
+  onSuccess,
+  trigger,
+  defaultDate,
+  defaultTime,
+}: SessionDialogProps) => {
   const isEdit = !!session;
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [locking, setLocking] = useState(false);
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [worksheet, setWorksheet] = useState('');
   const [notes, setNotes] = useState('');
@@ -55,30 +68,34 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
   const [nextStep, setNextStep] = useState('');
   const [sessionDate, setSessionDate] = useState('');
   const [sessionTime, setSessionTime] = useState('');
+  const [extrasOpen, setExtrasOpen] = useState(false);
+  const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
 
-  // Structured metrics
   const [engagement, setEngagement] = useState<number>(3);
   const [childGoals, setChildGoals] = useState<any[]>([]);
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
 
-  // AI note polishing: keep the therapist's original wording so they can revert.
   const [aiLoading, setAiLoading] = useState(false);
   const [originalNotes, setOriginalNotes] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
-      // Reset AI-polishing state on every (re)open — otherwise a retained
-      // originalNotes from a previous child/session could be regenerated and
-      // saved into the wrong record.
       setOriginalNotes(null);
       setAiLoading(false);
+      setSavedSessionId(session?.id || null);
+      setJustSaved(false);
       setSuccess('');
       setInitiative('');
       setHelpfulSupport('');
       setNextStep('');
       const dateObj = session ? new Date(session.date) : new Date();
-      setSessionDate(dateObj.toISOString().split('T')[0]);
-      setSessionTime(dateObj.toTimeString().slice(0, 5));
+      setSessionDate(defaultDate || (session ? localDateInput(dateObj) : localDateInput(new Date())));
+      setSessionTime(
+        session
+          ? localTimeInput(dateObj)
+          : (defaultTime || localTimeInput(new Date())),
+      );
       setWorksheet(session?.worksheet_name || '');
 
       const obs = session?.observations || "";
@@ -95,8 +112,6 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
       const nextStepMatch = obs.match(/\*\*הצעד הקטן הבא:\*\*\s*([^\n]+)/);
       if (nextStepMatch) setNextStep(nextStepMatch[1].trim());
 
-      // Engagement + worked-on goals are encoded inside the observations text
-      // (the live sessions table has no dedicated columns for them).
       const engMatch = obs.match(/\*\*רמת מעורבות:\*\*\s*(\d)/);
       setEngagement(engMatch ? parseInt(engMatch[1], 10) : (session?.engagement_level ?? 3));
       const goalsMatch = obs.match(/\*\*מטרות שנעבדו:\*\*\s*([^\n]+)/);
@@ -111,6 +126,17 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         if (match) newSelections[m.id] = match[1].trim();
       });
       setSelections(newSelections);
+      setExtrasOpen(
+        Boolean(
+          session && (
+            Object.keys(newSelections).length > 0 ||
+            session.worksheet_name ||
+            successMatch ||
+            initiativeMatch ||
+            supportMatch
+          ),
+        ),
+      );
 
       const notesMatch = obs.split('**מהלך המפגש והערות נוספות:**');
       if (notesMatch.length > 1) {
@@ -138,11 +164,10 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
               .trim(),
           );
         } else {
-          setNotes('');
+          setNotes(obs && !obs.includes('**') ? obs : '');
         }
       }
 
-      // Fetch Child Goals from children.yearly_goals (canonical source)
       const fetchGoals = async () => {
         try {
           const { data: childData } = await supabase
@@ -159,7 +184,7 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
       };
       fetchGoals();
     }
-  }, [open, session, childId]);
+  }, [open, session, childId, defaultDate, defaultTime]);
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));
@@ -194,8 +219,6 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
         .map(g => g.description)
         .filter(Boolean);
 
-      // Regenerate always works from the therapist's ORIGINAL note, not from
-      // a previous AI output — otherwise each round drifts further.
       const sourceNotes = originalNotes !== null ? originalNotes : notes;
 
       const { data, error } = await invokeSmartContent({
@@ -235,28 +258,11 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    // Validate date and time before proceeding
-    if (!sessionDate || !sessionTime) {
-      showError("אנא הזן תאריך ושעה תקינים");
-      return;
-    }
-    const parsedDateTime = new Date(`${sessionDate}T${sessionTime}`);
-    if (isNaN(parsedDateTime.getTime())) {
-      showError("התאריך או השעה שהוזנו אינם תקינים");
-      return;
-    }
-
-    setLoading(true);
-
+  const buildObservations = () => {
     let formattedObservations = metrics
       .map(m => `**${m.label}:** ${selections[m.id] || 'לא צוין'}`)
       .join('\n');
 
-    // Encode engagement + worked-on goals into the observations text —
-    // the live sessions table has no dedicated columns for them.
     formattedObservations += `\n**רמת מעורבות:** ${engagement}/5`;
     if (selectedGoals.length > 0) {
       formattedObservations += `\n**מטרות שנעבדו:** ${selectedGoals.join('; ')}`;
@@ -270,42 +276,61 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
     if (notes.trim()) {
       formattedObservations += `\n\n**מהלך המפגש והערות נוספות:**\n${notes}`;
     }
+    return formattedObservations;
+  };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!sessionDate || !sessionTime) {
+      showError("אנא הזן תאריך ושעה תקינים");
+      return;
+    }
+    const parsedDateTime = new Date(`${sessionDate}T${sessionTime}`);
+    if (isNaN(parsedDateTime.getTime())) {
+      showError("התאריך או השעה שהוזנו אינם תקינים");
+      return;
+    }
+
+    setLoading(true);
+    const formattedObservations = buildObservations();
     const combinedDateTime = parsedDateTime.toISOString();
+    const existingId = session?.id || savedSessionId;
 
-    if (isEdit) {
+    if (existingId) {
       const { error } = await supabase
         .from('sessions')
-        .update({ 
-          observations: formattedObservations, 
-          worksheet_name: worksheet, 
+        .update({
+          observations: formattedObservations,
+          worksheet_name: worksheet,
           date: combinedDateTime
         })
-        .eq('id', session.id);
+        .eq('id', existingId);
       if (error) showError("שגיאה בעדכון המפגש");
-      else { showSuccess("המפגש עודכן בהצלחה"); setOpen(false); onSuccess(); }
+      else {
+        setSavedSessionId(existingId);
+        setJustSaved(true);
+        showSuccess("המפגש עודכן בהצלחה");
+        onSuccess();
+      }
     } else {
       const { data: insertedSession, error } = await supabase
         .from('sessions')
-        .insert([{ 
-          child_id: childId, 
-          observations: formattedObservations, 
-          worksheet_name: worksheet, 
+        .insert([{
+          child_id: childId,
+          observations: formattedObservations,
+          worksheet_name: worksheet,
           date: combinedDateTime
         }])
         .select()
         .single();
       if (error) showError("שגיאה בשמירת המפגש");
       else {
+        setSavedSessionId(insertedSession?.id || null);
+        setJustSaved(true);
         showSuccess("המפגש תועד בהצלחה");
-        setOpen(false);
-        setSelections({});
-        setWorksheet('');
-        setNotes('');
-        setOriginalNotes(null);
         onSuccess();
 
-        // Background progress check trigger (only if ≥3 sessions — enough data for analysis)
         if (insertedSession?.id) {
           try {
             supabase
@@ -317,7 +342,7 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
                   invokeSmartContent({
                     type: "progress_check",
                     childId,
-                  }).catch((e) => console.log("Background AI call:", e));
+                  }).catch((err) => console.log("Background AI call:", err));
                 }
               });
           } catch {
@@ -329,8 +354,30 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
     setLoading(false);
   };
 
+  const handleLockSaved = async () => {
+    if (!savedSessionId) return;
+    setLocking(true);
+    const { error } = await supabase
+      .from('sessions')
+      .update({ is_locked: true })
+      .eq('id', savedSessionId);
+    if (error) {
+      showError("שגיאה בנעילת המפגש");
+    } else {
+      showSuccess('המפגש ננעל — סיימת את היום עם הילד');
+      onSuccess();
+      setOpen(false);
+    }
+    setLocking(false);
+  };
+
+  const closeDialog = (next: boolean) => {
+    setOpen(next);
+    if (!next) setSavedSessionId(session?.id || null);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={closeDialog}>
       <DialogTrigger asChild>
         {trigger || (
           isEdit
@@ -359,107 +406,9 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
-              {metrics.map((m) => (
-                <div key={m.id} className="space-y-2">
-                  <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><m.icon className="w-3 h-3 md:w-4 md:h-4 text-primary" />{m.label}</Label>
-                  <Select value={selections[m.id]} onValueChange={(val) => handleSelect(m.id, val)}>
-                    <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר..." /></SelectTrigger>
-                    <SelectContent dir="rtl">{m.options.map((opt) => <SelectItem key={opt.value} value={opt.value} className="text-right text-xs md:text-sm">{opt.label}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-2">
-              <Label className="flex items-center justify-between text-slate-700 font-bold text-xs md:text-sm">
-                <span className="flex items-center gap-2">
-                  <Smile className="w-3 h-3 md:w-4 md:h-4 text-primary animate-pulse" />
-                  רמת מעורבות המטופל (1-5)
-                </span>
-                <span className="text-xs text-primary font-black">{engagement} מתוך 5</span>
-              </Label>
-              <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                <input
-                  type="range"
-                  min="1"
-                  max="5"
-                  value={engagement}
-                  onChange={(e) => setEngagement(Number(e.target.value))}
-                  className="flex-1 accent-primary h-2 bg-slate-200 rounded-lg cursor-pointer"
-                />
-              </div>
-            </div>
-
-            {childGoals.length > 0 && (
-              <div className="space-y-2">
-                <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
-                  <Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />
-                  מטרות שנשענו במפגש
-                </Label>
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 max-h-[150px] overflow-y-auto">
-                  {childGoals.map((goal) => {
-                    const isChecked = selectedGoals.includes(goal.id);
-                    return (
-                      <label key={goal.id} className="flex items-center gap-3 cursor-pointer p-1.5 rounded hover:bg-slate-100 transition-colors">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => {
-                            if (isChecked) {
-                              setSelectedGoals(selectedGoals.filter(id => id !== goal.id));
-                            } else {
-                              setSelectedGoals([...selectedGoals, goal.id]);
-                            }
-                          }}
-                          className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary"
-                        />
-                        <span className="text-xs text-slate-600 font-medium leading-tight">
-                          {goal.description}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><FileSpreadsheet className="w-3 h-3 md:w-4 md:h-4 text-primary" />דף עבודה למפגש</Label>
-              <Select value={worksheet} onValueChange={setWorksheet}>
-                <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר דף עבודה..." /></SelectTrigger>
-                <SelectContent dir="rtl">{availableWorksheets.map((ws) => <SelectItem key={ws} value={ws} className="text-right text-xs md:text-sm">{ws}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-3 border-t border-slate-100 pt-4 mt-2">
-              <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
-                <Sparkles className="w-3 h-3 md:w-4 md:h-4 text-amber-500" />
-                נקודות אור וצעדים להמשך
-              </Label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4 bg-slate-50 p-3 md:p-4 rounded-xl border border-slate-100">
-                <div className="space-y-1.5">
-                  <Label className="text-[10px] md:text-xs font-semibold text-slate-600">מה הצליח היום?</Label>
-                  <Input value={success} onChange={(e) => setSuccess(e.target.value)} placeholder="פעילות או רגע של הצלחה..." className="h-9 text-xs md:text-sm bg-white" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-[10px] md:text-xs font-semibold text-slate-600">יוזמה ועצמאות</Label>
-                  <Input value={initiative} onChange={(e) => setInitiative(e.target.value)} placeholder="משהו שהילד יזם..." className="h-9 text-xs md:text-sm bg-white" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-[10px] md:text-xs font-semibold text-slate-600">איזו תמיכה עזרה?</Label>
-                  <Input value={helpfulSupport} onChange={(e) => setHelpfulSupport(e.target.value)} placeholder="תיווך, התאמה, משחק..." className="h-9 text-xs md:text-sm bg-white" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-[10px] md:text-xs font-semibold text-slate-600">הצעד הקטן הבא</Label>
-                  <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="מיקוד למפגש הבא..." className="h-9 text-xs md:text-sm bg-white" />
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-3 border-t border-slate-100 pt-4">
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">מהלך המפגש והערות נוספות</Label>
+                <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">מה קרה במפגש</Label>
                 <span className="text-[9px] md:text-[10px] text-slate-400 flex items-center gap-1"><Tag className="w-3 h-3" /> תגיות מהירות</span>
               </div>
               <div className="flex flex-wrap gap-1.5 mb-2">
@@ -500,12 +449,133 @@ const SessionDialog = ({ childId, childName, session, onSuccess, trigger }: Sess
               </div>
             </div>
 
-            <div className="flex gap-3 pt-4 sticky bottom-0 bg-white pb-2">
+            {childGoals.length > 0 && (
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
+                  <Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />
+                  מטרות שנעבדו במפגש
+                </Label>
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 max-h-[150px] overflow-y-auto">
+                  {childGoals.map((goal) => {
+                    const isChecked = selectedGoals.includes(goal.id);
+                    return (
+                      <label key={goal.id} className="flex items-center gap-3 cursor-pointer p-1.5 rounded hover:bg-slate-100 transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            if (isChecked) {
+                              setSelectedGoals(selectedGoals.filter(id => id !== goal.id));
+                            } else {
+                              setSelectedGoals([...selectedGoals, goal.id]);
+                            }
+                          }}
+                          className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary"
+                        />
+                        <span className="text-xs text-slate-600 font-medium leading-tight">
+                          {goal.description}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label className="text-xs md:text-sm font-semibold text-slate-700">הצעד הקטן הבא</Label>
+              <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="מיקוד למפגש הבא..." className="h-10 text-xs md:text-sm bg-slate-50" />
+            </div>
+
+            <Collapsible open={extrasOpen} onOpenChange={setExtrasOpen}>
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="ghost" className="w-full justify-between rounded-xl text-slate-600 h-10">
+                  פרטים נוספים
+                  <ChevronDown className={`w-4 h-4 transition-transform ${extrasOpen ? 'rotate-180' : ''}`} />
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
+                  {metrics.map((m) => (
+                    <div key={m.id} className="space-y-2">
+                      <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><m.icon className="w-3 h-3 md:w-4 md:h-4 text-primary" />{m.label}</Label>
+                      <Select value={selections[m.id]} onValueChange={(val) => handleSelect(m.id, val)}>
+                        <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר..." /></SelectTrigger>
+                        <SelectContent dir="rtl">{m.options.map((opt) => <SelectItem key={opt.value} value={opt.value} className="text-right text-xs md:text-sm">{opt.label}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="flex items-center justify-between text-slate-700 font-bold text-xs md:text-sm">
+                    <span className="flex items-center gap-2">
+                      <Smile className="w-3 h-3 md:w-4 md:h-4 text-primary" />
+                      רמת מעורבות המטופל (1-5)
+                    </span>
+                    <span className="text-xs text-primary font-black">{engagement} מתוך 5</span>
+                  </Label>
+                  <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    <input
+                      type="range"
+                      min="1"
+                      max="5"
+                      value={engagement}
+                      onChange={(e) => setEngagement(Number(e.target.value))}
+                      className="flex-1 accent-primary h-2 bg-slate-200 rounded-lg cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><FileSpreadsheet className="w-3 h-3 md:w-4 md:h-4 text-primary" />דף עבודה למפגש</Label>
+                  <Select value={worksheet} onValueChange={setWorksheet}>
+                    <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר דף עבודה..." /></SelectTrigger>
+                    <SelectContent dir="rtl">{availableWorksheets.map((ws) => <SelectItem key={ws} value={ws} className="text-right text-xs md:text-sm">{ws}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4 bg-slate-50 p-3 md:p-4 rounded-xl border border-slate-100">
+                  <div className="space-y-1.5">
+                    <Label className="text-[10px] md:text-xs font-semibold text-slate-600">מה הצליח היום?</Label>
+                    <Input value={success} onChange={(e) => setSuccess(e.target.value)} placeholder="פעילות או רגע של הצלחה..." className="h-9 text-xs md:text-sm bg-white" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-[10px] md:text-xs font-semibold text-slate-600">יוזמה ועצמאות</Label>
+                    <Input value={initiative} onChange={(e) => setInitiative(e.target.value)} placeholder="משהו שהילד יזם..." className="h-9 text-xs md:text-sm bg-white" />
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label className="text-[10px] md:text-xs font-semibold text-slate-600">איזו תמיכה עזרה?</Label>
+                    <Input value={helpfulSupport} onChange={(e) => setHelpfulSupport(e.target.value)} placeholder="תיווך, התאמה, משחק..." className="h-9 text-xs md:text-sm bg-white" />
+                  </div>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+
+            {justSaved && savedSessionId && !session?.is_locked && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">
+                <p className="text-sm font-bold text-emerald-900">התיעוד נשמר.</p>
+                <p className="text-xs text-emerald-800 leading-relaxed">אפשר לנעול עכשיו אם סיימת את היום עם הילד.</p>
+                <Button
+                  type="button"
+                  className="w-full h-11 rounded-xl gap-2"
+                  onClick={handleLockSaved}
+                  disabled={locking}
+                >
+                  {locking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
+                  נעילה — סיימתי את היום עם הילד
+                </Button>
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-2 sticky bottom-0 bg-white pb-2">
               <Button type="submit" className="flex-1 h-11 md:h-12 text-base md:text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>
                 {loading ? <Loader2 className="w-4 h-4 md:w-5 md:h-5 animate-spin ml-2" /> : <Save className="w-4 h-4 md:w-5 md:h-5 ml-2" />}
-                {loading ? "שומר..." : isEdit ? "עדכן תיעוד מפגש" : "שמור תיעוד מפגש"}
+                {loading ? "שומר..." : savedSessionId ? "עדכן תיעוד" : "שמור תיעוד מפגש"}
               </Button>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-11 md:h-12 rounded-2xl text-sm md:text-base">ביטול</Button>
+              <Button type="button" variant="outline" onClick={() => closeDialog(false)} className="h-11 md:h-12 rounded-2xl text-sm md:text-base">
+                {savedSessionId ? "סגור" : "ביטול"}
+              </Button>
             </div>
           </form>
         </div>

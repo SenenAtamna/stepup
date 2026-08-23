@@ -1,4 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
+import { userFacingGenerationMessage } from "@/lib/generation-alerts";
+
+function generationError(raw: string | null | undefined, fallback: string) {
+  return new Error(userFacingGenerationMessage(raw, fallback));
+}
 
 /**
  * Calls the StepUp API Server's smart-content endpoint, which ports the logic
@@ -39,7 +44,7 @@ export async function invokeSmartContent(
     if (!response.ok) {
       return {
         data: null,
-        error: new Error(json?.error || `HTTP ${response.status}`),
+        error: generationError(json?.error || json?.message, "שגיאה ביצירת המסמך"),
       };
     }
 
@@ -144,7 +149,14 @@ async function fetchJson(
  */
 export async function startBackgroundGeneration(
   body: Record<string, unknown> & { type: string; childId: string },
-): Promise<{ data: any; error: any; jobId?: string; alreadyDone?: boolean; reused?: boolean }> {
+): Promise<{
+  data: any;
+  error: any;
+  jobId?: string;
+  alreadyDone?: boolean;
+  reused?: boolean;
+  code?: string;
+}> {
   try {
     const token = await getAccessToken();
     if (!token) {
@@ -175,13 +187,24 @@ export async function startBackgroundGeneration(
       };
     }
 
+    if (start.status === 409) {
+      return {
+        data: start.json,
+        error: generationError(
+          start.json?.error || start.json?.message,
+          "כבר קיימת תל\"א. אם ברצונך להחליף אותה — אשרי ושלחי.",
+        ),
+        code: start.json?.code,
+      };
+    }
+
     if (!start.ok || !start.json?.jobId) {
       if (pending) {
         return { data: null, error: null, jobId: pending.jobId, reused: true };
       }
       return {
         data: null,
-        error: new Error(start.json?.error || `HTTP ${start.status}`),
+        error: generationError(start.json?.error || start.json?.message, "שגיאה ביצירת המסמך"),
       };
     }
 
@@ -349,8 +372,9 @@ async function pollJobUntilDone(
           if (typeof resultStatus === "number" && resultStatus >= 400) {
             return {
               data: null,
-              error: new Error(
-                poll.json.result?.error || poll.json.result?.message || "שגיאה ביצירת הדוח",
+              error: generationError(
+                poll.json.result?.error || poll.json.result?.message,
+                "שגיאה ביצירת הדוח",
               ),
             };
           }
@@ -360,8 +384,9 @@ async function pollJobUntilDone(
           clearPendingJob(childId, type);
           return {
             data: null,
-            error: new Error(
-              poll.json.result?.error || poll.json.error || "שגיאה ביצירת הדוח",
+            error: generationError(
+              poll.json.result?.error || poll.json.error,
+              "שגיאה ביצירת הדוח",
             ),
           };
         }

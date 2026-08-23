@@ -33,6 +33,7 @@ import {
   FAST_FALLBACK_AFTER_MS,
   isBackgroundGenerationType,
   newJobId,
+  userFacingGenerationError,
 } from "../../lib/generation-jobs";
 import {
   findReusableJob,
@@ -354,8 +355,7 @@ async function executeSmartContent(
 
         // ── HARD LIMIT: at most 3 plans per school year, one per period ─────
         // A תל"א already generated for this school year + period blocks a new
-        // one even with force=true (the therapist must delete the existing
-        // plan first). Older plans without a stamped period don't block.
+        // one until the therapist confirms replacement (force=true).
         const { data: samePeriodPlan } = await supabaseClient
           .from("ai_reports")
           .select("id, created_at, title")
@@ -367,12 +367,12 @@ async function executeSmartContent(
           .limit(1)
           .maybeSingle();
 
-        if (samePeriodPlan) {
+        if (samePeriodPlan && !force) {
           console.log(
             `[generate-smart-content] IEP for ${currentSchoolYear} period=${iepPeriod} already exists for child ${childId}: ${samePeriodPlan.id}`,
           );
           return { status: 409, payload: {
-            error: `כבר קיימת תל"א ל${PERIOD_LABELS[iepPeriod]} בשנת הלימודים הנוכחית. ניתן להפיק עד 3 תוכניות בשנה — אחת לכל תקופה (תחילת שנה, אמצע שנה, סוף שנה). כדי ליצור תוכנית חדשה לתקופה זו, מחק תחילה את התוכנית הקיימת.`,
+            error: `כבר קיימת תל"א ל${PERIOD_LABELS[iepPeriod]} בשנת הלימודים הנוכחית. אם ברצונך להחליף אותה — אשרי את ההחלפה ושלחי.`,
             code: "period_exists",
             period: iepPeriod,
             schoolYear: currentSchoolYear,
@@ -397,23 +397,24 @@ async function executeSmartContent(
 
         const activeIepYear = (activeIep?.content as any)?.school_year;
 
-        // Soft-block ONLY when an active IEP already exists for the CURRENT
-        // school year and the caller did not force regeneration.
+        // Soft-block when an active IEP already exists for the CURRENT school
+        // year until the therapist confirms replacement (force=true).
         if (activeIep && activeIepYear === currentSchoolYear && !force) {
           console.log(
             `[generate-smart-content] IEP for ${currentSchoolYear} already exists for child ${childId}: ${activeIep.id}`,
           );
-          return { status: 200, payload: {
-            success: true,
+          return { status: 409, payload: {
+            success: false,
             alreadyExists: true,
+            code: "already_exists",
             existingReport: {
               id: activeIep.id,
               created_at: activeIep.created_at,
               title: activeIep.title,
             },
             schoolYear: currentSchoolYear,
-            message:
-              "IEP for the current school year already exists. Send force=true to regenerate.",
+            error:
+              'כבר קיימת תל"א פעילה למטופל. אם ברצונך להחליף אותה — אשרי את ההחלפה ושלחי.',
           } };
         }
 
@@ -894,56 +895,96 @@ async function executeSmartContent(
 
     onProgress("saving");
 
-    // Save report to DB
-    let savedReportId: string | null = null;
-    let savedReportCreatedAt: string | null = null;
-    let saveError: { message?: string } | null = null;
-    const { data: savedReport, error: reportError } = await supabaseClient
-      .from("ai_reports")
-      .insert([
-        {
-          child_id: childId || null,
-          therapist_id: user.id,
-          type: reportType,
-          title: reportTitle.replace("[PATIENT_NAME]", childData?.name || "מטופל"),
-          content: result,
-          ai_model: config.model + (usedFallback ? " (fallback)" : ""),
-          is_read: false,
-          // Store the therapist profession for traceability (column may not exist yet — gracefully ignored)
-          ...(therapistProfession
-            ? { therapist_profession: therapistProfession }
-            : {}),
-        },
-      ])
-      .select("id, created_at")
-      .maybeSingle();
+    const reportInsertBase = {
+      child_id: childId || null,
+      therapist_id: user.id,
+      type: reportType,
+      title: reportTitle.replace("[PATIENT_NAME]", childData?.name || "מטופל"),
+      content: result,
+      ai_model: config.model + (usedFallback ? " (fallback)" : ""),
+      is_read: false,
+    };
 
-    saveError = reportError;
-    savedReportId = savedReport?.id ?? null;
-    savedReportCreatedAt = savedReport?.created_at ?? null;
-    if (reportError && reportError.message?.includes("therapist_profession")) {
-      // If profession column doesn't exist yet, retry without it
-      const { data: retryReport, error: retryError } = await supabaseClient
+    const insertReport = async (client: any, includeProfession: boolean) =>
+      client
         .from("ai_reports")
         .insert([
           {
-            child_id: childId || null,
-            therapist_id: user.id,
-            type: reportType,
-            title: reportTitle.replace(
-              "[PATIENT_NAME]",
-              childData?.name || "מטופל",
-            ),
-            content: result,
-            ai_model: config.model + (usedFallback ? " (fallback)" : ""),
-            is_read: false,
+            ...reportInsertBase,
+            ...(includeProfession && therapistProfession
+              ? { therapist_profession: therapistProfession }
+              : {}),
           },
         ])
         .select("id, created_at")
         .maybeSingle();
+
+    const isUniqueActiveIepCollision = (message?: string) =>
+      reportType === "iep" &&
+      /unique_iep_per_child|duplicate key|23505/i.test(message || "");
+
+    // Save report to DB
+    let savedReportId: string | null = null;
+    let savedReportCreatedAt: string | null = null;
+    let saveError: { message?: string } | null = null;
+    {
+      const { data: savedReport, error: reportError } = await insertReport(
+        supabaseClient,
+        true,
+      );
+      saveError = reportError;
+      savedReportId = savedReport?.id ?? null;
+      savedReportCreatedAt = savedReport?.created_at ?? null;
+    }
+    if (saveError?.message?.includes("therapist_profession")) {
+      const { data: retryReport, error: retryError } = await insertReport(
+        supabaseClient,
+        false,
+      );
       saveError = retryError;
       savedReportId = retryReport?.id ?? null;
       savedReportCreatedAt = retryReport?.created_at ?? null;
+    }
+
+    // The partial unique index allows only one active type='iep' per child.
+    // If archive-rename raced or failed, recover: archive then insert once.
+    if (saveError && isUniqueActiveIepCollision(saveError.message) && childId) {
+      try {
+        const admin = getServiceRoleClient();
+        await admin
+          .from("ai_reports")
+          .update({ type: "iep_archive" })
+          .eq("child_id", childId)
+          .eq("type", "iep");
+        const { data: recovered, error: recoveredErr } = await insertReport(
+          admin,
+          Boolean(therapistProfession),
+        );
+        if (!recoveredErr && recovered?.id) {
+          saveError = null;
+          savedReportId = recovered.id;
+          savedReportCreatedAt = recovered.created_at ?? null;
+          console.log(
+            `[generate-smart-content] Recovered IEP save after unique collision for child ${childId}`,
+          );
+        } else if (recoveredErr?.message?.includes("therapist_profession")) {
+          const { data: recoveredPlain, error: recoveredPlainErr } =
+            await insertReport(admin, false);
+          if (!recoveredPlainErr && recoveredPlain?.id) {
+            saveError = null;
+            savedReportId = recoveredPlain.id;
+            savedReportCreatedAt = recoveredPlain.created_at ?? null;
+          } else {
+            saveError = recoveredPlainErr || recoveredErr;
+          }
+        } else {
+          saveError = recoveredErr || saveError;
+        }
+      } catch (recoverErr: any) {
+        console.error(
+          `[generate-smart-content] Unique-IEP recovery failed: ${recoverErr?.message}`,
+        );
+      }
     }
 
     if (saveError) {
@@ -956,9 +997,9 @@ async function executeSmartContent(
       // are best-effort: their result is still returned even if it isn't saved.
       if (childId) {
         return { status: 500, payload: {
-          error: "save_failed",
-          message:
-            saveError.message || "Failed to save the generated report.",
+          error: userFacingGenerationError(saveError.message || "save_failed"),
+          code: "save_failed",
+          message: userFacingGenerationError(saveError.message || "save_failed"),
         } };
       }
     }
@@ -1103,7 +1144,11 @@ async function runGenerationJob(
       report_id: reportId,
       used_fallback: Boolean(result.payload?.usedFallback),
       error_code: ok ? null : result.payload?.code || "generation_failed",
-      error_message: ok ? null : result.payload?.error || result.payload?.message || "Generation failed",
+      error_message: ok
+        ? null
+        : userFacingGenerationError(
+            result.payload?.error || result.payload?.message || result.payload?.code,
+          ),
       finished_at: new Date().toISOString(),
     });
     await insertGenerationNotification({
@@ -1113,7 +1158,11 @@ async function runGenerationJob(
       type: String(body.type || ""),
       success: ok,
       childName: result.payload?.childName,
-      error: ok ? null : result.payload?.error || result.payload?.message,
+      error: ok
+        ? null
+        : userFacingGenerationError(
+            result.payload?.error || result.payload?.message || result.payload?.code,
+          ),
       reportId,
     });
   };
@@ -1134,7 +1183,9 @@ async function runGenerationJob(
         },
       },
     );
-    if (result.status >= 500 && durable && shouldRetryJob({ ...durable, attempt_count: attempt }, result.payload?.error || result.payload?.message)) {
+    const retrySignal =
+      result.payload?.code || result.payload?.error || result.payload?.message;
+    if (result.status >= 500 && durable && shouldRetryJob({ ...durable, attempt_count: attempt }, retrySignal)) {
       await updateDurableJob(jobId, {
         status: "queued",
         stage: "queued",
@@ -1147,7 +1198,7 @@ async function runGenerationJob(
     }
     await finishDurable(result);
   } catch (err: any) {
-    const message = err?.message || "Generation failed";
+    const message = err?.message || "generation_failed";
     if (durable && shouldRetryJob({ ...durable, attempt_count: attempt }, message)) {
       await updateDurableJob(jobId, {
         status: "queued",

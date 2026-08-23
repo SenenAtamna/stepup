@@ -147,11 +147,7 @@ const Auth = () => {
       if (options?.welcome) {
         showSuccess("ברוך הבא!");
       }
-      if (isAdmin) {
-        navigate('/admin', { replace: true });
-      } else {
-        navigate('/dashboard', { replace: true });
-      }
+      navigate('/dashboard', { replace: true });
     } catch (e) {
       // FAIL CLOSED: if the subscription/profile check cannot be completed we
       // do NOT let the user through to the dashboard — they stay on /auth.

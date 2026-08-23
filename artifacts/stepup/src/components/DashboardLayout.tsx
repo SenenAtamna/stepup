@@ -191,6 +191,9 @@ const DashboardLayout = ({
       </div>
 
       <nav className="space-y-1 md:space-y-2 flex-1">
+        <div className="mb-2 md:mb-3">
+          <GenerationNotifier />
+        </div>
         {navItems.map((item) => (
           <Button
             key={item.id}
@@ -238,9 +241,6 @@ const DashboardLayout = ({
       </nav>
 
       <div className="pt-4 md:pt-6 space-y-3 md:space-y-4">
-        <div className="flex items-center justify-between">
-          <GenerationNotifier />
-        </div>
         <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50 h-10 md:h-11 text-sm md:text-base">
           <LogOut className="w-5 h-5" />
           התנתקות

@@ -1,15 +1,17 @@
 import { toast } from "sonner";
 
-export const showSuccess = (message: string) => {
-  toast.success(message);
+type ToastOpts = { id?: string; duration?: number };
+
+export const showSuccess = (message: string, opts?: ToastOpts) => {
+  toast.success(message, { id: opts?.id, duration: opts?.duration ?? 4500 });
 };
 
-export const showError = (message: string) => {
-  toast.error(message);
+export const showError = (message: string, opts?: ToastOpts) => {
+  toast.error(message, { id: opts?.id, duration: opts?.duration ?? 6500 });
 };
 
-export const showInfo = (message: string) => {
-  toast(message, { icon: "ℹ️" });
+export const showInfo = (message: string, opts?: ToastOpts) => {
+  toast(message, { icon: "ℹ️", id: opts?.id, duration: opts?.duration ?? 4000 });
 };
 
 export const showLoading = (message: string) => {

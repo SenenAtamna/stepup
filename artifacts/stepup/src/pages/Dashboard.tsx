@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -12,12 +12,14 @@ import {
   Copy,
   Check,
   Clock,
-  ArrowLeft,
   TrendingUp,
   Activity,
   FileText,
   ChevronLeft,
-  Loader2
+  Loader2,
+  Lock,
+  Heart,
+  FileDown
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
@@ -25,8 +27,9 @@ import AddChildDialog from '@/components/AddChildDialog';
 import SessionDialog from '@/components/SessionDialog';
 import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
-import { useChildrenPaginated } from '@/hooks/use-children';
-import { useRecentSessions } from '@/hooks/use-sessions';
+import { useChildren } from '@/hooks/use-children';
+import { useRecentSessions, useTherapistSessions } from '@/hooks/use-sessions';
+import { useTherapistIeps } from '@/hooks/use-ai-reports';
 import { useAuth } from '@/components/AuthProvider';
 import { useQueryClient } from '@tanstack/react-query';
 import { isMissingDatabaseError } from '@/lib/query';
@@ -34,10 +37,30 @@ import { SQL_SETUP_SCRIPT } from '@/utils/sql-templates';
 import { formatAppDate } from '@/lib/utils';
 import { useSystemSettings } from '@/hooks/use-system-settings';
 import { DEFAULT_TRIAL_CHILD_LIMIT, SETTING_KEYS } from '@/lib/admin-catalog';
+import { supabase } from '@/lib/supabase';
+import { startOneClickReport } from '@/lib/smartContent';
+import {
+  buildTodayQueue,
+  filterChildrenForDashboard,
+  iepBadgeForChild,
+  iepDueCount,
+  IEP_BADGE_LABEL,
+  latestSession,
+  localDateInput,
+  nextMeetingLabel,
+  NOTE_STATUS_LABEL,
+  unlockedSessionCount,
+  type DashboardFilter,
+  type NoteStatus,
+} from '@/lib/therapist-work';
+import type { BriefingFilter } from '@/components/MorningBriefing';
 
 const Dashboard = () => {
   const [searchTerm, setSearchTerm] = useState("");
+  const [filter, setFilter] = useState<DashboardFilter>("all");
   const [copied, setCopied] = useState(false);
+  const [lockingId, setLockingId] = useState<string | null>(null);
+  const [creating, setCreating] = useState<{ childId: string; type: 'summary' | 'parent_snapshot' } | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
@@ -45,15 +68,10 @@ const Dashboard = () => {
   const { getNumeric } = useSystemSettings();
   const trialChildLimit = getNumeric(SETTING_KEYS.trialChildLimit, DEFAULT_TRIAL_CHILD_LIMIT);
 
-  const {
-    children,
-    isLoading: childrenLoading,
-    error: childrenError,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-  } = useChildrenPaginated();
+  const { data: children = [], isLoading: childrenLoading, error: childrenError } = useChildren();
   const { data: recentSessions = [] } = useRecentSessions(5);
+  const { data: allSessions = [] } = useTherapistSessions();
+  const { data: iepReports = [] } = useTherapistIeps();
 
   const loading = authLoading || childrenLoading;
   const isDatabaseMissing = isMissingDatabaseError(childrenError);
@@ -62,14 +80,8 @@ const Dashboard = () => {
     if (authLoading) return;
     if (!user) {
       navigate('/auth');
-      return;
     }
-
-    const isAdmin = therapist?.isAdmin === true || user.user_metadata?.is_admin === true;
-    if (isAdmin) {
-      navigate('/admin');
-    }
-  }, [authLoading, user, therapist, navigate]);
+  }, [authLoading, user, navigate]);
 
   useEffect(() => {
     if (childrenError && !isMissingDatabaseError(childrenError)) {
@@ -79,6 +91,7 @@ const Dashboard = () => {
 
   const refreshAfterSession = () => {
     queryClient.invalidateQueries({ queryKey: ["sessions"] });
+    queryClient.invalidateQueries({ queryKey: ["reports"] });
   };
 
   const handleCopySql = () => {
@@ -88,18 +101,62 @@ const Dashboard = () => {
     showSuccess("הקוד הועתק! הדבק אותו ב-SQL Editor ב-Supabase");
   };
 
-  const getTodaySessions = () => {
-    const daysMap: Record<number, string> = {
-      0: "ראשון", 1: "שני", 2: "שלישי", 3: "רביעי", 4: "חמישי", 5: "שישי", 6: "שבת"
-    };
-    const todayName = daysMap[new Date().getDay()];
-    
-    return children.filter(child => 
-      child.schedule?.some(s => s.day === todayName)
-    ).map(child => ({
-      child,
-      time: child.schedule.find(s => s.day === todayName)?.startTime
-    })).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+  const todayQueue = useMemo(
+    () => buildTodayQueue(children, allSessions),
+    [children, allSessions],
+  );
+  const unlockedCount = useMemo(() => unlockedSessionCount(allSessions), [allSessions]);
+  const pendingIepCount = useMemo(
+    () => iepDueCount(children, iepReports),
+    [children, iepReports],
+  );
+  const filteredChildren = useMemo(
+    () => filterChildrenForDashboard(children, allSessions, iepReports, filter, searchTerm),
+    [children, allSessions, iepReports, filter, searchTerm],
+  );
+
+  const handleBriefingFilter = (next: BriefingFilter) => {
+    if (next === "today") {
+      setFilter("all");
+      document.getElementById("today-queue")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    setFilter(next);
+    document.getElementById("patient-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const lockSession = async (sessionId: string) => {
+    setLockingId(sessionId);
+    const { error } = await supabase.from("sessions").update({ is_locked: true }).eq("id", sessionId);
+    if (error) showError("שגיאה בנעילת המפגש");
+    else {
+      showSuccess("המפגש ננעל");
+      refreshAfterSession();
+    }
+    setLockingId(null);
+  };
+
+  const startReport = async (childId: string, type: "summary" | "parent_snapshot") => {
+    if (creating) return;
+    setCreating({ childId, type });
+    try {
+      const { error } = await startOneClickReport({
+        type,
+        childId,
+        profession: therapist?.profession,
+      });
+      if (error) throw error;
+      showSuccess(
+        type === "parent_snapshot"
+          ? "העדכון להורים רץ ברקע — אפשר להמשיך לעבוד."
+          : "סיכום הטיפול רץ ברקע ויישמר כקובץ Word להורדה.",
+      );
+      navigate(`/child/${childId}?report=1`);
+    } catch (err: any) {
+      showError(err?.message || "שגיאה ביצירת המסמך");
+    } finally {
+      setCreating(null);
+    }
   };
 
   if (isDatabaseMissing) {
@@ -116,14 +173,13 @@ const Dashboard = () => {
           <CardContent className="p-8 space-y-6">
             <div className="space-y-4">
               <p className="text-slate-600">כדי שהאפליקציה תעבוד, עליך להריץ את קוד ה-SQL הבא בלוח הבקרה של Supabase (תחת <b>SQL Editor</b>):</p>
-              
               <div className="relative group">
                 <pre className="bg-slate-900 text-slate-300 p-6 rounded-2xl text-xs overflow-x-auto max-h-[300px] font-mono leading-relaxed">
                   {SQL_SETUP_SCRIPT}
                 </pre>
-                <Button 
-                  size="sm" 
-                  className="absolute top-4 left-4 gap-2" 
+                <Button
+                  size="sm"
+                  className="absolute top-4 left-4 gap-2"
                   onClick={handleCopySql}
                 >
                   {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
@@ -140,14 +196,29 @@ const Dashboard = () => {
     );
   }
 
-  const filteredChildren = children.filter(child => 
-    child.name.includes(searchTerm)
-  );
-
-  const todaySessions = getTodaySessions();
   const limit = therapist?.getLimit(trialChildLimit) || trialChildLimit;
   const isLimitReached = children.length >= limit;
   const weeklySessionsCount = children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0);
+
+  const statusClass = (status: NoteStatus) =>
+    status === "locked"
+      ? "bg-emerald-50 text-emerald-700"
+      : status === "draft"
+        ? "bg-amber-50 text-amber-800"
+        : "bg-slate-100 text-slate-600";
+
+  const iepClass = (badge: ReturnType<typeof iepBadgeForChild>) =>
+    badge === "current"
+      ? "bg-emerald-50 text-emerald-700"
+      : badge === "due"
+        ? "bg-amber-50 text-amber-800"
+        : "bg-rose-50 text-rose-700";
+
+  const filterChips: { id: DashboardFilter; label: string }[] = [
+    { id: "all", label: "הכל" },
+    { id: "unlocked", label: "תיעודים פתוחים" },
+    { id: "no_iep", label: 'אין תל"א' },
+  ];
 
   return (
       <div className="space-y-8">
@@ -178,17 +249,24 @@ const Dashboard = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] md:text-xs text-slate-500 truncate">מפגשים היום</p>
-                <p className="text-xl md:text-2xl font-bold text-slate-900">{todaySessions.length}</p>
+                <p className="text-xl md:text-2xl font-bold text-slate-900">{todayQueue.length}</p>
               </div>
             </CardContent>
           </Card>
         </div>
 
-        <MorningBriefing therapistName={therapist?.name} />
+        <MorningBriefing
+          therapistName={therapist?.name}
+          todayPatients={todayQueue.map((item) => item.childName)}
+          unlockedSessionsCount={unlockedCount}
+          pendingIepReviewsCount={pendingIepCount}
+          activeFilter={filter === "all" ? undefined : filter}
+          onFilter={handleBriefingFilter}
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
-            <section className="space-y-3 md:space-y-4">
+            <section id="today-queue" className="space-y-3 md:space-y-4 scroll-mt-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                   <Clock className="text-primary w-4 h-4 md:w-5 md:h-5" />
@@ -198,35 +276,119 @@ const Dashboard = () => {
                   ללוח המלא <ChevronLeft className="w-3 h-3" />
                 </Button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {todaySessions.length > 0 ? (
-                  todaySessions.map(({ child, time }) => (
-                    <Card key={child.id} className="border-none shadow-sm bg-white hover:shadow-md transition-all cursor-pointer group" onClick={() => navigate(`/child/${child.id}`)}>
-                      <CardContent className="p-4 flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-primary/5 rounded-xl flex items-center justify-center text-primary font-bold">
-                            {time}
+              <div className="grid grid-cols-1 gap-3">
+                {todayQueue.length > 0 ? (
+                  todayQueue.map((item) => {
+                    return (
+                      <Card key={item.childId} className="border-none shadow-sm bg-white">
+                        <CardContent className="p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <button
+                              type="button"
+                              className="flex items-center gap-3 min-w-0 text-right"
+                              onClick={() => navigate(`/child/${item.childId}`)}
+                            >
+                              <div className="w-12 h-12 bg-primary/5 rounded-xl flex items-center justify-center text-primary font-bold shrink-0">
+                                {item.time || "—"}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-slate-800 truncate">{item.childName}</p>
+                                <p className="text-[11px] text-slate-400">
+                                  {item.lastSession
+                                    ? `מפגש אחרון: ${formatAppDate(item.lastSession.date)}`
+                                    : "אין תיעוד קודם"}
+                                </p>
+                              </div>
+                            </button>
+                            <span className={`text-[10px] font-bold px-2 py-1 rounded-full shrink-0 ${statusClass(item.noteStatus)}`}>
+                              {NOTE_STATUS_LABEL[item.noteStatus]}
+                            </span>
                           </div>
-                          <div>
-                            <p className="text-sm font-bold text-slate-800">{child.name}</p>
-                            <p className="text-[10px] text-slate-400">{child.getAgeDisplay()}</p>
+
+                          <div className="flex flex-wrap gap-2">
+                            {item.noteStatus === "draft" && item.todaySession ? (
+                              <SessionDialog
+                                childId={item.childId}
+                                childName={item.childName}
+                                session={item.todaySession}
+                                defaultDate={localDateInput()}
+                                defaultTime={item.time}
+                                onSuccess={refreshAfterSession}
+                                trigger={<Button size="sm" className="h-9 rounded-xl text-xs">המשך טיוטה</Button>}
+                              />
+                            ) : item.noteStatus !== "locked" ? (
+                              <SessionDialog
+                                childId={item.childId}
+                                childName={item.childName}
+                                defaultDate={localDateInput()}
+                                defaultTime={item.time}
+                                onSuccess={refreshAfterSession}
+                                trigger={<Button size="sm" className="h-9 rounded-xl text-xs">תיעוד מפגש</Button>}
+                              />
+                            ) : (
+                              <Button size="sm" variant="outline" className="h-9 rounded-xl text-xs" onClick={() => navigate(`/child/${item.childId}`)}>
+                                תיק מטופל
+                              </Button>
+                            )}
+                            {item.todaySession && !item.todaySession.is_locked && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-9 rounded-xl text-xs gap-1"
+                                disabled={lockingId === item.todaySession.id}
+                                onClick={() => lockSession(item.todaySession!.id)}
+                              >
+                                {lockingId === item.todaySession.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Lock className="w-3 h-3" />}
+                                נעילה
+                              </Button>
+                            )}
                           </div>
-                        </div>
-                        <ArrowLeft className="w-4 h-4 text-slate-300 group-hover:text-primary transition-colors" />
-                      </CardContent>
-                    </Card>
-                  ))
+
+                          {item.todaySession && (item.isLastOfDay || item.noteStatus !== "missing") && (
+                            <div className="flex flex-wrap gap-2 pt-1 border-t border-slate-100">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-9 rounded-xl text-xs gap-1 border-pink-200 text-pink-700"
+                                disabled={creating?.childId === item.childId}
+                                onClick={() => startReport(item.childId, "parent_snapshot")}
+                              >
+                                {creating?.childId === item.childId && creating.type === "parent_snapshot"
+                                  ? <Loader2 className="w-3 h-3 animate-spin" />
+                                  : <Heart className="w-3 h-3" />}
+                                עדכון להורים
+                              </Button>
+                              {item.isLastOfDay && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-9 rounded-xl text-xs gap-1"
+                                  disabled={creating?.childId === item.childId}
+                                  onClick={() => startReport(item.childId, "summary")}
+                                >
+                                  {creating?.childId === item.childId && creating.type === "summary"
+                                    ? <Loader2 className="w-3 h-3 animate-spin" />
+                                    : <FileDown className="w-3 h-3" />}
+                                  סיכום טיפול
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })
                 ) : (
-                  <Card className="col-span-full border-none shadow-sm bg-slate-50/50 border border-dashed border-slate-200">
+                  <Card className="border-none shadow-sm bg-slate-50/50 border border-dashed border-slate-200">
                     <CardContent className="p-6 text-center text-slate-400 text-sm">
-                      אין מפגשים מתוזמנים להיום.
+                      אין מפגשים מתוזמנים להיום. תיעוד מפגש מהרשימה עדיין יופיע כאן.
                     </CardContent>
                   </Card>
                 )}
               </div>
             </section>
 
-            <section className="space-y-3 md:space-y-4">
+            <section id="patient-list" className="space-y-3 md:space-y-4 scroll-mt-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                   <Users className="text-primary w-4 h-4 md:w-5 md:h-5" />
@@ -243,62 +405,89 @@ const Dashboard = () => {
                 </div>
               </div>
 
+              <div className="flex flex-wrap gap-2">
+                {filterChips.map((chip) => (
+                  <Button
+                    key={chip.id}
+                    size="sm"
+                    variant={filter === chip.id ? "default" : "outline"}
+                    className="h-8 rounded-full text-[11px]"
+                    onClick={() => setFilter(chip.id)}
+                  >
+                    {chip.label}
+                  </Button>
+                ))}
+                {filter === "iep_due" && (
+                  <Button size="sm" variant="default" className="h-8 rounded-full text-[11px]" onClick={() => setFilter("all")}>
+                    תל"א לבדיקה
+                  </Button>
+                )}
+              </div>
+
               {loading ? (
                 <div className="text-center py-12 md:py-20 text-slate-400 text-sm md:text-base">טוען נתונים...</div>
               ) : (
-                <div className="space-y-6">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
-                    {filteredChildren.length > 0 ? (
-                      filteredChildren.map((child) => (
-                        <Card
-                          key={child.id}
-                          className="border-none shadow-md hover:shadow-lg transition-shadow cursor-pointer group"
-                        >
-                          <CardHeader className="pb-2 p-4 md:p-6" onClick={() => navigate(`/child/${child.id}`)}>
-                            <div className="flex justify-between items-start">
-                              <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl flex items-center justify-center group-hover:bg-primary/10 transition-colors shrink-0">
-                                <Users className="text-slate-400 group-hover:text-primary w-5 h-5 md:w-6 md:h-6" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
+                  {filteredChildren.length > 0 ? (
+                    filteredChildren.map((child) => {
+                      const last = latestSession(allSessions, child.id);
+                      const iepBadge = iepBadgeForChild(iepReports, child.id);
+                      const nextMeeting = nextMeetingLabel(child.schedule);
+                      const lastStatus: NoteStatus | null = last
+                        ? last.is_locked ? "locked" : "draft"
+                        : null;
+                      return (
+                        <Card key={child.id} className="border-none shadow-md hover:shadow-lg transition-shadow">
+                          <CardHeader className="pb-2 p-4 md:p-6 cursor-pointer" onClick={() => navigate(`/child/${child.id}`)}>
+                            <div className="flex justify-between items-start gap-2">
+                              <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl flex items-center justify-center shrink-0">
+                                <Users className="text-slate-400 w-5 h-5 md:w-6 md:h-6" />
                               </div>
-                              <span className="text-[10px] md:text-xs font-medium bg-slate-100 text-slate-500 px-2 py-1 rounded-full">
-                                {child.getAgeDisplay()}
+                              <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${iepClass(iepBadge)}`}>
+                                {IEP_BADGE_LABEL[iepBadge]}
                               </span>
                             </div>
                             <CardTitle className="text-lg md:text-xl mt-3 md:mt-4">{child.name}</CardTitle>
+                            <p className="text-[11px] text-slate-500 mt-1">
+                              {nextMeeting ? `המפגש הבא: ${nextMeeting}` : "אין לוח שבועי"}
+                              {" · "}
+                              {last
+                                ? `תיעוד אחרון ${formatAppDate(last.date)}${lastStatus ? ` (${NOTE_STATUS_LABEL[lastStatus]})` : ""}`
+                                : "אין תיעוד"}
+                            </p>
                           </CardHeader>
                           <CardContent className="p-4 md:p-6 pt-0">
-                            <p className="text-xs md:text-sm text-slate-500 line-clamp-2 mb-3 md:mb-4" onClick={() => navigate(`/child/${child.id}`)}>
-                              {child.background || "אין רקע רפואי מעודכן"}
-                            </p>
                             <div className="flex gap-2">
                               <Button variant="outline" size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
-                              <SessionDialog
-                                childId={child.id}
-                                childName={child.name}
-                                onSuccess={refreshAfterSession}
-                                trigger={<Button size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10">מפגש חדש</Button>}
-                              />
+                              {iepBadge === "none" || iepBadge === "due" ? (
+                                <Button
+                                  size="sm"
+                                  className="flex-1 text-[10px] md:text-xs h-9 md:h-10"
+                                  onClick={() => navigate(`/child/${child.id}?report=1`)}
+                                >
+                                  {iepBadge === "none" ? 'השלם תל"א' : 'עדכן תל"א'}
+                                </Button>
+                              ) : (
+                                <SessionDialog
+                                  childId={child.id}
+                                  childName={child.name}
+                                  defaultDate={localDateInput()}
+                                  onSuccess={refreshAfterSession}
+                                  trigger={<Button size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10">מפגש</Button>}
+                                />
+                              )}
                             </div>
                           </CardContent>
                         </Card>
-                      ))
-                    ) : (
-                      <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200">
-                        <p className="text-sm md:text-base text-slate-400 px-4">לא נמצאו מטופלים. הוסף את המטופל הראשון שלך!</p>
-                      </div>
-                    )}
-                  </div>
-
-                  {hasNextPage && filteredChildren.length > 0 && (
-                    <div className="flex justify-center pt-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => fetchNextPage()}
-                        className="rounded-xl px-8 gap-2"
-                        disabled={isFetchingNextPage}
-                      >
-                        {isFetchingNextPage && <Loader2 className="w-4 h-4 animate-spin" />}
-                        טען עוד מטופלים
-                      </Button>
+                      );
+                    })
+                  ) : (
+                    <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200">
+                      <p className="text-sm md:text-base text-slate-400 px-4">
+                        {searchTerm || filter !== "all"
+                          ? "אין מטופלים שתואמים לסינון."
+                          : "לא נמצאו מטופלים. הוסף את המטופל הראשון שלך!"}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -318,8 +507,8 @@ const Dashboard = () => {
                 <div className="divide-y divide-slate-100">
                   {recentSessions.length > 0 ? (
                     recentSessions.map((session) => (
-                      <div 
-                        key={session.id} 
+                      <div
+                        key={session.id}
                         className="p-4 hover:bg-slate-50 transition-colors cursor-pointer"
                         onClick={() => navigate(`/child/${session.child_id}`)}
                       >

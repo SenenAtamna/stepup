@@ -347,13 +347,9 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       },
     );
 
-    // 3-per-year limit: a תל"א already exists for this school year + period
-    // (created by the initial_iep test above, since archived by the 'iep'
-    // alias run — archived plans still count). Must 409 BEFORE calling the AI,
-    // even with force=true.
-    it("blocks a second תל\"א for the same period in the same school year (409)", async () => {
+    it("blocks a second תל\"א for the same period until the therapist confirms replace", async () => {
       const { status, json } = await callEndpoint(
-        { type: "initial_iep", childId, force: true, period: "beginning" },
+        { type: "initial_iep", childId, period: "beginning" },
         userA.token,
       );
       expect(status).toBe(409);

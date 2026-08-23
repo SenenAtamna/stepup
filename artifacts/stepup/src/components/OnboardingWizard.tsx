@@ -33,6 +33,7 @@ import GenerationProgress from '@/components/GenerationProgress';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child } from '@/lib/models';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
+import { userFacingGenerationMessage, isReplaceIepCode, REPLACE_IEP_MESSAGE } from '@/lib/generation-alerts';
 import {
   NOTES_FORM_KEY_BY_STORAGE,
   STATUS_FORM_KEY_BY_STORAGE,
@@ -198,6 +199,7 @@ const OnboardingWizard = ({
   // countdown. Opening the advanced options (or editing goals) cancels it.
   const [autoStartArmed, setAutoStartArmed] = useState(false);
   const [autoCountdown, setAutoCountdown] = useState<number | null>(null);
+  const [replaceNeeded, setReplaceNeeded] = useState(false);
 
   // Result of generation
   const [result, setResult] = useState<any>(null);
@@ -290,7 +292,8 @@ const OnboardingWizard = ({
     setResult(draft?.result ?? null);
     // A restored generate step never auto-starts a second request. An existing
     // in-flight job is resumed by the dedicated effect below.
-    setAutoStartArmed(!draft && effectiveStart === 'generate');
+    setAutoStartArmed(!draft && effectiveStart === 'generate' && !renewal);
+    setReplaceNeeded(renewal);
     setApprovedGoals(restoredGoals ?? (usePrior ? cleanedPrior : []));
     setPrefilledFromPrior(draft?.prefilledFromPrior ?? usePrior);
     const prefs = loadGenPrefs(child.id, 'iep');
@@ -354,7 +357,7 @@ const OnboardingWizard = ({
       })
       .catch((err: any) => {
         console.error('IEP generation resume error:', err);
-        showError(err?.message || 'שגיאה ביצירת התל"א');
+        showError(userFacingGenerationMessage(err?.message, 'שגיאה ביצירת התל"א'));
       })
       .finally(() => setGenerating(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -514,15 +517,20 @@ const OnboardingWizard = ({
         instructions: instructions.trim() || undefined,
       });
 
-      const { data, error, alreadyDone } = await startBackgroundGeneration({
+      const { data, error, alreadyDone, code } = await startBackgroundGeneration({
         type: 'initial_iep',
         childId: child.id,
         profession: profession || undefined,
         approvedGoals: cleanedGoals,
         therapistNotes: instructions.trim() || undefined,
-        force: true,
+        force: renewal || replaceNeeded,
         period,
       });
+      if (isReplaceIepCode(code)) {
+        setReplaceNeeded(true);
+        setAutoStartArmed(false);
+        return;
+      }
       if (error) throw error;
       if (alreadyDone) {
         const generated = data?.data;
@@ -538,7 +546,7 @@ const OnboardingWizard = ({
       onOpenChange(false);
       onComplete();
     } catch (err: any) {
-      showError(err.message || 'שגיאה ביצירת התל"א');
+      showError(userFacingGenerationMessage(err?.message, 'שגיאה ביצירת התל"א'));
     } finally {
       setGenerating(false);
     }
@@ -602,7 +610,7 @@ const OnboardingWizard = ({
           <button
             key={p}
             type="button"
-            onClick={() => { cancelAutoStart(); setPeriod(p); }}
+            onClick={() => { cancelAutoStart(); setPeriod(p); setReplaceNeeded(renewal); }}
             disabled={generating}
             className={`px-3 h-8 rounded-xl text-xs font-medium border transition-colors ${
               period === p
@@ -675,7 +683,9 @@ const OnboardingWizard = ({
             <DialogDescription className="text-right text-xs md:text-sm">
               {step === 'profile' && 'שלב 1: מילוי פרופיל תפקודי מדויק עבור בניית התל"א.'}
               {step === 'goals' && 'אישור מטרות מתוך בנק המטרות. המערכת תנסח את התל"א רק על בסיס המטרות שתאשר/י.'}
-              {step === 'generate' && 'הכל מוכן — התל"א יופק על בסיס המטרות המאושרות ופרופיל הילד, ללא שאלות נוספות.'}
+              {step === 'generate' && (replaceNeeded || renewal
+                ? 'כבר קיימת תל"א פעילה. אם ברצונך להחליף אותה — אשרי את ההחלפה ושלחי.'
+                : 'הכל מוכן — התל"א יופק על בסיס המטרות המאושרות ופרופיל הילד, ללא שאלות נוספות.')}
               {step === 'review' && 'סקירת התל"א שנוצר. ניתן לצפות בו במלואו בכרטיסיית הניתוח החכם.'}
             </DialogDescription>
           </DialogHeader>
@@ -967,6 +977,13 @@ const OnboardingWizard = ({
 
               {advancedSection}
 
+              {(renewal || replaceNeeded) && (
+                <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3">
+                  <ListChecks className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="text-[12px] text-amber-900 leading-relaxed">{REPLACE_IEP_MESSAGE}</p>
+                </div>
+              )}
+
               {generating && <GenerationProgress stage={genStage} />}
 
               <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
@@ -986,7 +1003,11 @@ const OnboardingWizard = ({
                 )}
                 <Button onClick={handleGenerate} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
                   {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
-                  {generating ? 'יוצר תל"א...' : 'הפק תל"א מהמטרות המאושרות'}
+                  {generating
+                    ? 'יוצר תל"א...'
+                    : replaceNeeded || renewal
+                      ? 'אישור והחלפת התל"א'
+                      : 'הפק תל"א מהמטרות המאושרות'}
                 </Button>
               </div>
             </div>
@@ -995,12 +1016,11 @@ const OnboardingWizard = ({
           {/* ── STEP: GENERATE (one-click) ── */}
           {step === 'generate' && (
             <div className="space-y-5">
-              {renewal && (
-                <div className="flex items-start gap-3 bg-amber-50 border border-amber-100 rounded-2xl p-3">
+              {(renewal || replaceNeeded) && (
+                <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3">
                   <ListChecks className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div className="text-[11px] text-amber-800 leading-relaxed">
-                    קיים תל"א פעיל לילד/ה. עם ההפקה, התל"א הקיים יועבר אוטומטית להיסטוריית התל"א
-                    והתל"א החדש לשנת {schoolYear} יהפוך לתוכנית הפעילה.
+                  <div className="text-[12px] text-amber-900 leading-relaxed">
+                    {REPLACE_IEP_MESSAGE}
                   </div>
                 </div>
               )}
@@ -1060,7 +1080,13 @@ const OnboardingWizard = ({
                 </Button>
                 <Button onClick={() => { cancelAutoStart(); handleGenerate(); }} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
                   {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
-                  {generating ? 'יוצר תל"א...' : autoCountdown !== null ? `הפק תל"א עכשיו (${autoCountdown})` : `הפק תל"א לשנת ${schoolYear}`}
+                  {generating
+                    ? 'יוצר תל"א...'
+                    : replaceNeeded || renewal
+                      ? 'אישור והחלפת התל"א'
+                      : autoCountdown !== null
+                        ? `הפק תל"א עכשיו (${autoCountdown})`
+                        : `הפק תל"א לשנת ${schoolYear}`}
                 </Button>
               </div>
             </div>

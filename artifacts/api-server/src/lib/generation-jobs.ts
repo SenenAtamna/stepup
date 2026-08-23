@@ -89,6 +89,16 @@ export function buildDedupeKey(
 export function classifyGenerationError(message: string | null | undefined): ErrorClass {
   const text = (message || "").toLowerCase();
   if (!text) return "transient";
+  // Persistence / validation failures must not re-run the expensive AI call.
+  // Checked before the generic 5xx pattern so Postgres 23505 is not treated
+  // as a retryable HTTP 500.
+  if (
+    /period_exists|already_exists|save_failed|archive_failed|failed to save|duplicate key|unique_iep_per_child|23505|child not found|unauthorized|subscription|חסר|required|validation|400|לא ניתן היה לשמור|לא ניתן היה להעביר/.test(
+      text,
+    )
+  ) {
+    return "final";
+  }
   if (
     /timeout|etimedout|econnreset|econnrefused|socket|429|rate limit|5\d\d|unavailable|network|fetch failed|aborted/.test(
       text,
@@ -96,14 +106,29 @@ export function classifyGenerationError(message: string | null | undefined): Err
   ) {
     return "transient";
   }
-  if (
-    /period_exists|child not found|unauthorized|subscription|חסר|required|validation|400/.test(
-      text,
-    )
-  ) {
-    return "final";
-  }
   return "transient";
+}
+
+const HEBREW = /[\u0590-\u05FF]/;
+
+/** Map error codes / Postgres English to a short Hebrew sentence for therapists. */
+export function userFacingGenerationError(error?: string | null): string {
+  const text = (error || "").trim();
+  if (!text) return 'יצירת המסמך נכשלה. אפשר להמשיך מאותו מידע.';
+  const lower = text.toLowerCase();
+  if (
+    /save_failed|failed to save|failed saved|duplicate key|unique_iep_per_child|23505/.test(lower)
+  ) {
+    return 'לא ניתן היה לשמור את התל"א. אם כבר קיימת תוכנית פעילה למטופל, מחקו אותה או נסו שוב בעוד רגע.';
+  }
+  if (/archive_failed/.test(lower)) {
+    return 'לא ניתן היה להעביר את התל"א הקודמת לארכיון. אנא נסו שוב.';
+  }
+  if (/generation failed/.test(lower)) {
+    return 'יצירת המסמך נכשלה. אפשר להמשיך מאותו מידע.';
+  }
+  if (HEBREW.test(text)) return text;
+  return 'יצירת המסמך נכשלה. אפשר להמשיך מאותו מידע.';
 }
 
 export function shouldUseFastFallback(input: {
@@ -155,7 +180,9 @@ export function notificationCopy(input: {
   }
   return {
     title: `שגיאה ביצירת ${label}`,
-    message: input.error || `יצירת ${label}${child} נכשלה. אפשר להמשיך מאותו מידע.`,
+    message: userFacingGenerationError(
+      input.error || `יצירת ${label}${child} נכשלה. אפשר להמשיך מאותו מידע.`,
+    ),
   };
 }
 
