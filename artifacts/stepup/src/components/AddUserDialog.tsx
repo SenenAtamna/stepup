@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Loader2, Copy, Check } from "lucide-react";
+import { Plus, Loader2 } from "lucide-react";
 import { invokeApi } from "@/lib/apiClient";
 import { showSuccess, showError } from "@/utils/toast";
 import { Organization } from "@/lib/models";
@@ -56,12 +56,6 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   const [paymentMethod, setPaymentMethod] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("unpaid");
   const [paymentNotes, setPaymentNotes] = useState("");
-  const [createdCredentials, setCreatedCredentials] = useState<{
-    email: string;
-    password: string;
-    emailed: boolean;
-  } | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const resetForm = () => {
     setFullName("");
@@ -78,8 +72,6 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
     setPaymentMethod("");
     setPaymentStatus("unpaid");
     setPaymentNotes("");
-    setCreatedCredentials(null);
-    setCopied(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -120,22 +112,13 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
           invited: true,
           emailed: Boolean(data?.emailed),
         });
-        if (data?.temporary_password) {
-          setCreatedCredentials({
-            email,
-            password: String(data.temporary_password),
-            emailed: Boolean(data.emailed),
-          });
-          showSuccess(
-            data.emailed
-              ? "Welcome to StepUp app — הסיסמה נשלחה למייל"
-              : "המשתמש נוצר. העתיקו את הסיסמה ושלחו אותה ידנית",
-          );
-        } else {
-          showSuccess("המשתמש נוצר ונשלחה סיסמה למייל");
-          setOpen(false);
-          resetForm();
-        }
+        showSuccess(
+          data?.emailed
+            ? "Welcome to StepUp app — נשלח מייל להגדרת סיסמה"
+            : "המשתמש נוצר",
+        );
+        setOpen(false);
+        resetForm();
         onSuccess();
       }
     } catch (e: any) {
@@ -155,44 +138,10 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
         <DialogHeader>
-          <DialogTitle className="text-right">
-            {createdCredentials ? "Welcome to StepUp app" : "הוספת משתמש חדש"}
-          </DialogTitle>
+          <DialogTitle className="text-right">הוספת משתמש חדש</DialogTitle>
         </DialogHeader>
-        {createdCredentials ? (
-          <div className="space-y-4 mt-2">
-            <p className="text-sm text-slate-600">
-              {createdCredentials.emailed
-                ? "סיסמה זמנית נוצרה ונשלחה למייל. אפשר גם להעתיק אותה מכאן."
-                : "המייל לא נשלח אוטומטית. העתיקו את הסיסמה ושלחו אותה למשתמש."}
-            </p>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
-              <p dir="ltr" className="text-left"><span className="text-slate-500">Email:</span> {createdCredentials.email}</p>
-              <p dir="ltr" className="text-left font-mono"><span className="text-slate-500">Password:</span> {createdCredentials.password}</p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full gap-2"
-              onClick={async () => {
-                await navigator.clipboard.writeText(
-                  `Welcome to StepUp app\nEmail: ${createdCredentials.email}\nPassword: ${createdCredentials.password}`,
-                );
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              }}
-            >
-              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              {copied ? "הועתק" : "העתק פרטי כניסה"}
-            </Button>
-            <Button type="button" className="w-full" onClick={() => { setOpen(false); resetForm(); }}>
-              סגור
-            </Button>
-          </div>
-        ) : (
-        <>
         <p className="text-xs text-slate-500">
-          המערכת תיצור סיסמה זמנית ותשלח אותה למייל עם הודעת Welcome to StepUp app.
+          יישלח מייל Welcome to StepUp app עם קישור לבחירת סיסמה וכניסה.
         </p>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -343,11 +292,9 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
             <Label htmlFor="is_admin" className="text-sm cursor-pointer">מנהל מערכת</Label>
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור משתמש ושלח סיסמה למייל"}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור משתמש ושלח מייל כניסה"}
           </Button>
         </form>
-        </>
-        )}
       </DialogContent>
     </Dialog>
   );

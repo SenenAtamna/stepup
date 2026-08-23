@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { publicAppOrigin } from "./public-app-url";
 
 const PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
@@ -12,11 +13,7 @@ export function generateTemporaryPassword(): string {
 }
 
 export function appLoginUrl(): string {
-  const base =
-    process.env.APP_PUBLIC_URL ||
-    process.env.APP_URL ||
-    "https://stepupapp.co";
-  return `${base.replace(/\/$/, "")}/auth`;
+  return `${publicAppOrigin()}/auth`;
 }
 
 export function mailFromAddress(): string {

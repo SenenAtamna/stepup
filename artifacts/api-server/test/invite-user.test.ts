@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInviteUserBody } from "../src/lib/invite-user";
+import { parseInviteUserBody, inviteRedirectTo, SUPABASE_INVITE_EMAIL_HTML, SUPABASE_INVITE_EMAIL_SUBJECT } from "../src/lib/invite-user";
 import {
   ALLOWED_PROFESSION_LABELS,
   isAllowedProfession,
@@ -147,5 +147,16 @@ describe("welcome email", () => {
     expect(email.text).toContain("Abcd-Efgh-2345");
     expect(email.text).toContain("noa@example.com");
     expect(email.html).toContain("Welcome to StepUp app");
+  });
+
+  it("points the invite email at the Replit app set-password screen", () => {
+    expect(inviteRedirectTo()).toBe(
+      "https://096aa04f-67db-42ef-8314-3f36b5505adf-00-1fbdhuazpivjn.pike.replit.dev/auth?type=invite",
+    );
+    expect(SUPABASE_INVITE_EMAIL_SUBJECT).toBe("Welcome to StepUp app");
+    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("{{ .ConfirmationURL }}");
+    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("Welcome to StepUp app");
+    expect(SUPABASE_INVITE_EMAIL_HTML).toMatch(/[\u0590-\u05FF]/);
+    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("{{ .Email }}");
   });
 });

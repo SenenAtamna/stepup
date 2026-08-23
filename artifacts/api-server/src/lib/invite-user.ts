@@ -12,7 +12,7 @@ import {
   parseEmail,
   parseOptionalString,
 } from "./admin-catalog";
-import { generateTemporaryPassword, sendWelcomeEmail } from "./welcome-email";
+import { publicAppOrigin } from "./public-app-url";
 
 export interface InviteUserInput {
   email: string;
@@ -58,7 +58,7 @@ export function parseInviteUserBody(
     return {
       ok: false,
       status: 400,
-      error: "אין לשלוח סיסמה מהלקוח. המערכת יוצרת סיסמה זמנית ושולחת אותה במייל.",
+      error: "אין לשלוח סיסמה. המטפל יבחר סיסמה בקישור שנשלח במייל.",
     };
   }
 
@@ -112,6 +112,30 @@ export function parseInviteUserBody(
   };
 }
 
+export function inviteRedirectTo(): string {
+  return `${publicAppOrigin()}/auth?type=invite`;
+}
+
+/** Paste into Supabase Auth → Emails → Invite user. Password is chosen via the link. */
+export const SUPABASE_INVITE_EMAIL_SUBJECT = "Welcome to StepUp app";
+
+export const SUPABASE_INVITE_EMAIL_HTML = `<h2>Welcome to StepUp app</h2>
+<p>Hello {{ .Data.full_name }},</p>
+<p>Your therapist account is ready. Click the link below to choose a password and sign in.</p>
+<p><strong>Email:</strong> {{ .Email }}</p>
+<p><a href="{{ .ConfirmationURL }}">Set password and enter StepUp</a></p>
+<p>This link is single-use. After you set a password, sign in at the same page.</p>
+<hr />
+<div dir="rtl">
+  <h2>ברוכים הבאים ל-StepUp</h2>
+  <p>שלום {{ .Data.full_name }},</p>
+  <p>החשבון שלך מוכן. לחצו על הקישור כדי לבחור סיסמה ולהיכנס.</p>
+  <p><strong>אימייל:</strong> {{ .Email }}</p>
+  <p><a href="{{ .ConfirmationURL }}">בחירת סיסמה וכניסה ל-StepUp</a></p>
+  <p>הקישור חד-פעמי. אחרי בחירת הסיסמה אפשר להתחבר מאותו מסך.</p>
+</div>
+`;
+
 export async function fetchTrialDays(admin: SupabaseClient): Promise<number> {
   const { data } = await admin
     .from("system_settings")
@@ -151,10 +175,7 @@ export async function inviteAndProvisionUser(
   admin: SupabaseClient,
   input: InviteUserInput,
   options: { callerIsAdmin: boolean },
-): Promise<
-  | { userId: string; emailed: boolean; temporaryPassword: string }
-  | { error: string; status: number }
-> {
+): Promise<{ userId: string; emailed: boolean } | { error: string; status: number }> {
   if (input.id_number) {
     const { data: existingUsers, error: existingError } = await admin
       .from("profiles")
@@ -181,28 +202,27 @@ export async function inviteAndProvisionUser(
     trialDays,
     isAdmin: options.callerIsAdmin,
   });
-  const temporaryPassword = generateTemporaryPassword();
-
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
-    email: input.email,
-    password: temporaryPassword,
-    email_confirm: true,
-    user_metadata: {
-      full_name: input.full_name,
-      id_number: input.id_number || null,
-      is_admin: profileValues.is_admin,
-      subscription_status: profileValues.subscription_status,
+  const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(
+    input.email,
+    {
+      data: {
+        full_name: input.full_name,
+        id_number: input.id_number || null,
+        is_admin: profileValues.is_admin,
+        subscription_status: profileValues.subscription_status,
+      },
+      redirectTo: inviteRedirectTo(),
     },
-  });
+  );
 
-  if (createError || !created?.user) {
-    const message = createError?.message || "שגיאה ביצירת משתמש";
+  if (inviteError || !invited?.user) {
+    const message = inviteError?.message || "שגיאה בשליחת הזמנה";
     if (/already|registered|exists/i.test(message)) {
       return { error: "משתמש עם אימייל זה כבר קיים", status: 409 };
     }
     return { error: message, status: 500 };
   }
-  const userId = created.user.id;
+  const userId = invited.user.id;
 
   const { email, payment_method, payment_status, payment_notes, phone, ...coreProfile } = {
     ...profileValues,
@@ -232,18 +252,5 @@ export async function inviteAndProvisionUser(
     console.warn("[invite-user] optional profile columns not updated:", extrasError.message);
   }
 
-  const mailed = await sendWelcomeEmail({
-    fullName: input.full_name,
-    email: input.email,
-    password: temporaryPassword,
-  });
-  if (!mailed.ok) {
-    console.warn("[invite-user] welcome email was not sent:", mailed.error);
-  }
-
-  return {
-    userId,
-    emailed: mailed.ok,
-    temporaryPassword,
-  };
+  return { userId, emailed: true };
 }

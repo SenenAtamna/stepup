@@ -225,7 +225,6 @@ router.post("/admin/join-requests", async (req, res) => {
         user_id: result.userId,
         invited: true,
         emailed: result.emailed,
-        temporary_password: result.temporaryPassword,
       });
     }
 
