@@ -150,8 +150,9 @@ describe("welcome email", () => {
   });
 
   it("points the invite email at the Replit app set-password screen", () => {
+    process.env.APP_PUBLIC_URL = "https://app.example.com";
     expect(inviteRedirectTo()).toBe(
-      "https://096aa04f-67db-42ef-8314-3f36b5505adf-00-1fbdhuazpivjn.pike.replit.dev/auth?type=invite",
+      "https://app.example.com/auth?type=invite",
     );
     expect(SUPABASE_INVITE_EMAIL_SUBJECT).toBe("Welcome to StepUp app");
     expect(SUPABASE_INVITE_EMAIL_HTML).toContain("{{ .ConfirmationURL }}");
