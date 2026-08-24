@@ -125,39 +125,16 @@ describe("admin catalog", () => {
   });
 });
 
-describe("welcome email", () => {
-  it("generates a unique readable temporary password", async () => {
-    const { generateTemporaryPassword } = await import("../src/lib/welcome-email");
-    const first = generateTemporaryPassword();
-    const second = generateTemporaryPassword();
-    expect(first).toMatch(/^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/);
-    expect(first).not.toBe(second);
-  });
-
-  it("writes a Welcome to StepUp app message with the generated password", async () => {
-    const { buildWelcomeEmail } = await import("../src/lib/welcome-email");
-    const email = buildWelcomeEmail({
-      fullName: "נועה",
-      email: "noa@example.com",
-      password: "Abcd-Efgh-2345",
-      loginUrl: "https://stepupapp.co/auth",
-    });
-    expect(email.subject).toBe("Welcome to StepUp app");
-    expect(email.text).toContain("Welcome to StepUp app");
-    expect(email.text).toContain("Abcd-Efgh-2345");
-    expect(email.text).toContain("noa@example.com");
-    expect(email.html).toContain("Welcome to StepUp app");
-  });
-
+describe("invite email", () => {
   it("points the invite email at the Replit app set-password screen", () => {
     process.env.APP_PUBLIC_URL = "https://app.example.com";
     expect(inviteRedirectTo()).toBe(
       "https://app.example.com/auth?type=invite",
     );
-    expect(SUPABASE_INVITE_EMAIL_SUBJECT).toBe("Welcome to StepUp app");
+    expect(SUPABASE_INVITE_EMAIL_SUBJECT).toBe("החשבון שלך ב‑StepUp אושר");
     expect(SUPABASE_INVITE_EMAIL_HTML).toContain("{{ .ConfirmationURL }}");
-    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("Welcome to StepUp app");
     expect(SUPABASE_INVITE_EMAIL_HTML).toMatch(/[\u0590-\u05FF]/);
-    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("{{ .Email }}");
+    expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("password");
+    expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("סיסמה:");
   });
 });

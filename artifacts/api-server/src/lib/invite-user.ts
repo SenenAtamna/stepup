@@ -117,22 +117,26 @@ export function inviteRedirectTo(): string {
 }
 
 /** Paste into Supabase Auth → Emails → Invite user. Password is chosen via the link. */
-export const SUPABASE_INVITE_EMAIL_SUBJECT = "Welcome to StepUp app";
+export const SUPABASE_INVITE_EMAIL_SUBJECT = "החשבון שלך ב‑StepUp אושר";
 
-export const SUPABASE_INVITE_EMAIL_HTML = `<h2>Welcome to StepUp app</h2>
-<p>Hello {{ .Data.full_name }},</p>
-<p>Your therapist account is ready. Click the link below to choose a password and sign in.</p>
-<p><strong>Email:</strong> {{ .Email }}</p>
-<p><a href="{{ .ConfirmationURL }}">Set password and enter StepUp</a></p>
-<p>This link is single-use. After you set a password, sign in at the same page.</p>
-<hr />
-<div dir="rtl">
-  <h2>ברוכים הבאים ל-StepUp</h2>
-  <p>שלום {{ .Data.full_name }},</p>
-  <p>החשבון שלך מוכן. לחצו על הקישור כדי לבחור סיסמה ולהיכנס.</p>
-  <p><strong>אימייל:</strong> {{ .Email }}</p>
-  <p><a href="{{ .ConfirmationURL }}">בחירת סיסמה וכניסה ל-StepUp</a></p>
-  <p>הקישור חד-פעמי. אחרי בחירת הסיסמה אפשר להתחבר מאותו מסך.</p>
+export const SUPABASE_INVITE_EMAIL_HTML = `<div
+  dir="rtl"
+  style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;"
+>
+  <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">ברוכים הבאים ל‑StepUp</h1>
+  <p style="font-size:17px;line-height:1.7;">שלום {{ .Data.full_name }},</p>
+  <p style="font-size:16px;line-height:1.7;">החשבון שלך ב‑StepUp אושר והוא מוכן להפעלה.</p>
+  <p style="font-size:16px;line-height:1.7;">לחצו על הכפתור הבא כדי להפעיל את החשבון ולהגדיר סיסמה אישית:</p>
+  <div style="margin:28px 0;text-align:center;">
+    <a
+      href="{{ .ConfirmationURL }}"
+      style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;"
+    >
+      הפעלת החשבון והגדרת סיסמה
+    </a>
+  </div>
+  <p style="font-size:14px;line-height:1.6;color:#64748b;">הקישור אישי, מאובטח וחד-פעמי. אין להעביר אותו לאדם אחר.</p>
+  <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ציפית לקבל הזמנה זו, אפשר להתעלם מההודעה.</p>
 </div>
 `;
 
