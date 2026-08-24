@@ -15,6 +15,7 @@ import {
   Loader2,
   FileDown,
   Sparkles,
+  Share2,
 } from "lucide-react";
 import { AIReport } from "@/hooks/use-ai-reports";
 import { formatAppDate } from "@/lib/utils";
@@ -22,6 +23,7 @@ import { openReportDocx } from "@/utils/iepDocx";
 import { hebrewCategory, hebrewReportKind, hebrewStatus, isArchivedIepReport } from "@/lib/status-labels";
 import type { DocumentDelivery } from "@/lib/smartContent";
 import { canRetryDocumentDelivery, deliveryStatusLabel } from "@/lib/document-delivery";
+import { ReportShareDialog } from "@/components/ReportShareDialog";
 
 interface AIReportCardProps {
   report: AIReport;
@@ -29,6 +31,9 @@ interface AIReportCardProps {
   defaultExpanded?: boolean;
   delivery?: DocumentDelivery;
   onRetryDelivery?: (reportId: string) => Promise<void>;
+  /** Author-only control. Recipient views must set readOnly. */
+  canShare?: boolean;
+  readOnly?: boolean;
 }
 
 function asList(value: unknown): any[] {
@@ -69,6 +74,8 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
   defaultExpanded = false,
   delivery,
   onRetryDelivery,
+  canShare = false,
+  readOnly = false,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [downloadingDocx, setDownloadingDocx] = useState(false);
@@ -452,7 +459,14 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
             {!report.is_read && (
               <span className="w-2 h-2 bg-primary rounded-full" />
             )}
-            {canDownloadDocx && (
+            {!readOnly && canShare && (
+              <ReportShareDialog
+                reportId={report.id}
+                reportTitle={report.title}
+                trigger={<Button variant="outline" size="sm" className="h-7 gap-1 text-[10px] md:text-xs" onClick={(e) => e.stopPropagation()}><Share2 className="w-3 h-3" />שיתוף</Button>}
+              />
+            )}
+            {!readOnly && canDownloadDocx && (
               <Button
                 variant="outline"
                 size="sm"
@@ -469,7 +483,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
                 הורדת Word
               </Button>
             )}
-            {canDownloadDocx && delivery && canRetryDocumentDelivery(delivery.status) && onRetryDelivery && (
+            {!readOnly && canDownloadDocx && delivery && canRetryDocumentDelivery(delivery.status) && onRetryDelivery && (
               <Button
                 variant="outline"
                 size="sm"
@@ -503,7 +517,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
           <ScrollArea className="max-h-[400px]">
             {renderContent()}
           </ScrollArea>
-          {!report.is_read && onMarkAsRead && (
+          {!readOnly && !report.is_read && onMarkAsRead && (
             <Button
               variant="ghost"
               size="sm"

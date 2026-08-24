@@ -25,6 +25,8 @@ const PricingPage = lazy(() => import("./pages/Pricing"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const DocumentDownload = lazy(() => import("./pages/DocumentDownload"));
 const ChildShare = lazy(() => import("./pages/ChildShare"));
+const ReportShare = lazy(() => import("./pages/ReportShare"));
+const SharedWithMe = lazy(() => import("./pages/SharedWithMe"));
 
 // Lazy load admin pages
 const AdminOverview = lazy(() => import("./pages/admin/AdminOverview"));
@@ -52,6 +54,7 @@ const App = () => (
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/document-download" element={<DocumentDownload />} />
                 <Route path="/child-share" element={<ChildShare />} />
+                <Route path="/report-share" element={<ReportShare />} />
                 <Route path="/pricing" element={<PricingPage />} />
                 <Route path="/templates" element={<Navigate to="/helpers" replace />} />
 
@@ -66,6 +69,8 @@ const App = () => (
                   <Route path="/child/:id" element={<ChildProfile />} />
                   <Route path="/helpers" element={<HelperPages />} />
                   <Route path="/calendar" element={<CalendarPage />} />
+                  <Route path="/shared-with-me" element={<SharedWithMe />} />
+                  <Route path="/shared-with-me/:id" element={<SharedWithMe />} />
                 </Route>
 
                 <Route

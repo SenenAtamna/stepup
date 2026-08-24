@@ -1,4 +1,4 @@
-export const SQL_SETUP_SCRIPT = `-- 1. Profiles Table
+const SQL_SETUP_BASE = `-- 1. Profiles Table
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name TEXT,
@@ -714,7 +714,10 @@ AS \$\$
   );
 \$\$;
 
-CREATE OR REPLACE FUNCTION public.can_access_child(p_child_id UUID)
+CREATE OR REPLACE FUNCTION public.can_access_child(
+  p_child_id UUID,
+  p_user_id UUID DEFAULT auth.uid()
+)
 RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = public, pg_temp
 AS \$\$
@@ -722,18 +725,18 @@ AS \$\$
     SELECT 1 FROM public.children c
     WHERE c.id = p_child_id
       AND (
-        c.therapist_id = auth.uid()
+        c.therapist_id = p_user_id
         OR EXISTS (
           SELECT 1 FROM public.child_collaborators cc
-          WHERE cc.child_id = c.id AND cc.collaborator_id = auth.uid()
+          WHERE cc.child_id = c.id AND cc.collaborator_id = p_user_id
         )
       )
   );
 \$\$;
 REVOKE ALL ON FUNCTION public.is_child_owner(UUID) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.can_access_child(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.can_access_child(UUID, UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_child_owner(UUID) TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.can_access_child(UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.can_access_child(UUID, UUID) TO authenticated, service_role;
 
 DROP POLICY IF EXISTS "collaborators_manage_policy" ON public.child_collaborators;
 DROP POLICY IF EXISTS "subscription_gate_child_collaborators" ON public.child_collaborators;
@@ -942,4 +945,61 @@ DROP TRIGGER IF EXISTS guard_child_owner_transfer_trigger ON public.children;
 CREATE TRIGGER guard_child_owner_transfer_trigger
 BEFORE UPDATE ON public.children
 FOR EACH ROW EXECUTE FUNCTION public.guard_child_owner_transfer();
+
+-- 18. Selected ai_report sharing (see migration 20260825120000_report_sharing.sql
+-- for the SECURITY DEFINER RPC definitions; keep this schema in sync with it).
+CREATE TABLE IF NOT EXISTS public.report_share_invitations (
+  id UUID PRIMARY KEY,
+  report_id UUID NOT NULL REFERENCES public.ai_reports(id) ON DELETE CASCADE,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  invited_by UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  recipient_email TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_version INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'accepted', 'expired', 'cancelled', 'revoked')),
+  expires_at TIMESTAMPTZ NOT NULL, sent_at TIMESTAMPTZ, accepted_at TIMESTAMPTZ,
+  accepted_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  cancelled_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS report_share_active_unique
+  ON public.report_share_invitations(report_id, lower(recipient_email)) WHERE status IN ('pending', 'accepted');
+CREATE INDEX IF NOT EXISTS report_share_owner_idx
+  ON public.report_share_invitations(report_id, invited_by, created_at DESC);
+CREATE INDEX IF NOT EXISTS report_share_recipient_idx
+  ON public.report_share_invitations(accepted_by, status);
+ALTER TABLE public.report_share_invitations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.report_share_invitations FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.report_share_invitations TO service_role;
 `;
+
+// Keep this fresh-install companion aligned with
+// 20260825120000_report_sharing.sql. The functions intentionally lock the
+// child before the invitation row and never grant table access to recipients.
+const REPORT_SHARE_RPC_SETUP = String.raw`
+CREATE OR REPLACE FUNCTION public.create_report_share_invitation(p_invitation_id UUID,p_report_id UUID,p_owner_id UUID,p_recipient_email TEXT,p_token_hash TEXT,p_expires_at TIMESTAMPTZ) RETURNS SETOF public.report_share_invitations LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE c UUID; x public.report_share_invitations%ROWTYPE; BEGIN
+ SELECT child_id INTO c FROM public.ai_reports WHERE id=p_report_id; IF c IS NULL THEN RETURN; END IF; PERFORM id FROM public.children WHERE id=c FOR UPDATE;
+ IF NOT EXISTS(SELECT 1 FROM public.ai_reports r JOIN public.profiles p ON p.id=p_owner_id WHERE r.id=p_report_id AND r.child_id=c AND r.therapist_id=p_owner_id AND r.type IN ('iep','iep_archive','progress','summary') AND public.can_access_child(c,p_owner_id) AND (p.subscription_status IN ('active','trial') OR p.payment_exempt OR p.is_admin)) THEN RETURN; END IF;
+ SELECT * INTO x FROM public.report_share_invitations WHERE report_id=p_report_id AND lower(recipient_email)=lower(p_recipient_email) AND status='pending' FOR UPDATE;
+ IF FOUND THEN UPDATE public.report_share_invitations SET token_hash=p_token_hash,token_version=token_version+1,expires_at=p_expires_at,sent_at=NULL,updated_at=now() WHERE id=x.id RETURNING * INTO x;
+ ELSE BEGIN INSERT INTO public.report_share_invitations(id,report_id,child_id,invited_by,recipient_email,token_hash,expires_at) VALUES(p_invitation_id,p_report_id,c,p_owner_id,lower(p_recipient_email),p_token_hash,p_expires_at) RETURNING * INTO x; EXCEPTION WHEN unique_violation THEN RETURN; END; END IF; RETURN NEXT x; END $$;
+CREATE OR REPLACE FUNCTION public.resend_report_share_invitation(p_invitation_id UUID,p_owner_id UUID,p_token_hash TEXT,p_expires_at TIMESTAMPTZ) RETURNS SETOF public.report_share_invitations LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE c UUID; x public.report_share_invitations%ROWTYPE; BEGIN SELECT child_id INTO c FROM public.report_share_invitations WHERE id=p_invitation_id; IF c IS NULL THEN RETURN; END IF; PERFORM id FROM public.children WHERE id=c FOR UPDATE; SELECT * INTO x FROM public.report_share_invitations WHERE id=p_invitation_id AND child_id=c FOR UPDATE;
+ IF NOT FOUND OR x.invited_by<>p_owner_id OR x.status NOT IN ('pending','expired') OR NOT EXISTS(SELECT 1 FROM public.ai_reports r JOIN public.profiles p ON p.id=p_owner_id WHERE r.id=x.report_id AND r.child_id=c AND r.therapist_id=p_owner_id AND r.type IN ('iep','iep_archive','progress','summary') AND public.can_access_child(c,p_owner_id) AND (p.subscription_status IN ('active','trial') OR p.payment_exempt OR p.is_admin)) THEN RETURN; END IF; UPDATE public.report_share_invitations SET status='pending',token_hash=p_token_hash,token_version=token_version+1,expires_at=p_expires_at,sent_at=NULL,cancelled_at=NULL,updated_at=now() WHERE id=x.id RETURNING * INTO x; RETURN NEXT x; END $$;
+CREATE OR REPLACE FUNCTION public.change_report_share_status(p_invitation_id UUID,p_owner_id UUID,p_from TEXT[],p_to TEXT) RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE c UUID; x public.report_share_invitations%ROWTYPE; BEGIN SELECT child_id INTO c FROM public.report_share_invitations WHERE id=p_invitation_id; IF c IS NULL THEN RETURN false; END IF; PERFORM id FROM public.children WHERE id=c FOR UPDATE; SELECT * INTO x FROM public.report_share_invitations WHERE id=p_invitation_id AND child_id=c FOR UPDATE;
+ IF NOT FOUND OR x.invited_by<>p_owner_id OR x.status<>ALL(p_from) OR NOT EXISTS(SELECT 1 FROM public.ai_reports r WHERE r.id=x.report_id AND r.child_id=c AND r.therapist_id=p_owner_id AND public.can_access_child(c,p_owner_id)) THEN RETURN false; END IF; UPDATE public.report_share_invitations SET status=p_to,cancelled_at=CASE WHEN p_to='cancelled' THEN now() ELSE cancelled_at END,revoked_at=CASE WHEN p_to='revoked' THEN now() ELSE revoked_at END,updated_at=now() WHERE id=x.id; RETURN true; END $$;
+CREATE OR REPLACE FUNCTION public.cancel_report_share_invitation(p_invitation_id UUID,p_owner_id UUID) RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER SET search_path=public,pg_temp AS $$ SELECT public.change_report_share_status(p_invitation_id,p_owner_id,ARRAY['pending'],'cancelled') $$;
+CREATE OR REPLACE FUNCTION public.revoke_report_share_invitation(p_invitation_id UUID,p_owner_id UUID) RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER SET search_path=public,pg_temp AS $$ SELECT public.change_report_share_status(p_invitation_id,p_owner_id,ARRAY['pending','accepted'],'revoked') $$;
+CREATE OR REPLACE FUNCTION public.accept_report_share(p_token_hash TEXT) RETURNS TABLE(share_id UUID,shared_report_id UUID,already_accepted BOOLEAN) LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE c UUID; x public.report_share_invitations%ROWTYPE; e TEXT:=lower(coalesce((SELECT email FROM auth.users WHERE id=auth.uid()),'')); BEGIN IF auth.uid() IS NULL OR e='' THEN RETURN; END IF; SELECT child_id INTO c FROM public.report_share_invitations WHERE token_hash=p_token_hash; IF c IS NULL THEN RETURN; END IF; PERFORM id FROM public.children WHERE id=c FOR UPDATE; SELECT * INTO x FROM public.report_share_invitations WHERE token_hash=p_token_hash AND child_id=c FOR UPDATE;
+ IF NOT FOUND OR lower(x.recipient_email)<>e OR NOT public.check_subscription_allowed() OR NOT EXISTS(SELECT 1 FROM public.ai_reports WHERE id=x.report_id AND child_id=c AND therapist_id=x.invited_by AND type IN ('iep','iep_archive','progress','summary')) OR NOT public.can_access_child(c,x.invited_by) THEN RETURN; END IF; IF x.status='accepted' AND x.accepted_by=auth.uid() THEN RETURN QUERY SELECT x.id,x.report_id,true; RETURN; END IF; IF x.status<>'pending' OR x.expires_at<=now() THEN IF x.status='pending' THEN UPDATE public.report_share_invitations SET status='expired',updated_at=now() WHERE id=x.id; END IF; RETURN; END IF; UPDATE public.report_share_invitations SET status='accepted',accepted_by=auth.uid(),accepted_at=now(),updated_at=now() WHERE id=x.id; RETURN QUERY SELECT x.id,x.report_id,false; END $$;
+CREATE OR REPLACE FUNCTION public.decline_report_share(p_token_hash TEXT) RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE c UUID; x public.report_share_invitations%ROWTYPE; e TEXT:=lower(coalesce((SELECT email FROM auth.users WHERE id=auth.uid()),'')); BEGIN IF auth.uid() IS NULL OR e='' THEN RETURN false; END IF; SELECT child_id INTO c FROM public.report_share_invitations WHERE token_hash=p_token_hash; IF c IS NULL THEN RETURN false; END IF; PERFORM id FROM public.children WHERE id=c FOR UPDATE; SELECT * INTO x FROM public.report_share_invitations WHERE token_hash=p_token_hash AND child_id=c FOR UPDATE; IF NOT FOUND OR x.status<>'pending' OR lower(x.recipient_email)<>e THEN RETURN false; END IF; UPDATE public.report_share_invitations SET status='cancelled',cancelled_at=now(),updated_at=now() WHERE id=x.id; RETURN true; END $$;
+REVOKE ALL ON FUNCTION public.create_report_share_invitation(UUID,UUID,UUID,TEXT,TEXT,TIMESTAMPTZ),public.resend_report_share_invitation(UUID,UUID,TEXT,TIMESTAMPTZ),public.change_report_share_status(UUID,UUID,TEXT[],TEXT),public.cancel_report_share_invitation(UUID,UUID),public.revoke_report_share_invitation(UUID,UUID),public.accept_report_share(TEXT),public.decline_report_share(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_report_share_invitation(UUID,UUID,UUID,TEXT,TEXT,TIMESTAMPTZ),public.resend_report_share_invitation(UUID,UUID,TEXT,TIMESTAMPTZ),public.cancel_report_share_invitation(UUID,UUID),public.revoke_report_share_invitation(UUID,UUID) TO service_role;
+GRANT EXECUTE ON FUNCTION public.accept_report_share(TEXT),public.decline_report_share(TEXT) TO authenticated;
+`;
+export const SQL_SETUP_SCRIPT = SQL_SETUP_BASE + REPORT_SHARE_RPC_SETUP;

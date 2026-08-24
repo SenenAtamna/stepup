@@ -31,12 +31,14 @@ interface AIAgentPanelProps {
   childName: string;
   profession?: string;
   gender?: string;
+  reportShareAuthorId?: string;
 }
 
 const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
   childId,
   childName,
   profession,
+  reportShareAuthorId,
 }) => {
   const {
     reports,
@@ -302,6 +304,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
                   key={report.id}
                   report={report}
                   onMarkAsRead={markReportAsRead}
+                  canShare={report.therapist_id === reportShareAuthorId && report.type !== "alert"}
                 />
               ))}
             </>
@@ -322,6 +325,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
                     key={report.id}
                     report={report}
                     onMarkAsRead={markReportAsRead}
+                    canShare={report.therapist_id === reportShareAuthorId && report.type !== "alert"}
                   />
                 ))}
               </div>

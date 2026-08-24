@@ -635,6 +635,7 @@ const ChildProfile = () => {
                       report={report}
                       delivery={deliveriesByReportId.get(report.id)}
                       onRetryDelivery={handleRetryDelivery}
+                      canShare={user?.id === report.therapist_id && report.type !== "alert"}
                       defaultExpanded={searchParams.get("report") === report.id}
                     />
                   ))}
@@ -655,6 +656,7 @@ const ChildProfile = () => {
                       report={report}
                       delivery={deliveriesByReportId.get(report.id)}
                       onRetryDelivery={handleRetryDelivery}
+                      canShare={user?.id === report.therapist_id && report.type !== "alert"}
                       defaultExpanded={
                         searchParams.get("report") === report.id ||
                         (searchParams.get("report") === "1" && index === 0)
@@ -675,6 +677,7 @@ const ChildProfile = () => {
                 childName={child.name}
                 profession={therapist?.profession}
                 gender={child.gender}
+                reportShareAuthorId={user?.id}
               />
             </section>
           </TabsContent>
