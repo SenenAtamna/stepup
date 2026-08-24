@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "StepUp",
-    "slug": "stepup-mobile",
+    "name": "STEPUP",
+    "slug": "stepup",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "stepup-mobile",
+    "scheme": "stepup",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
@@ -14,9 +14,12 @@
       "backgroundColor": "#020817"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.stepup.app"
     },
-    "android": {},
+    "android": {
+      "package": "com.stepup.app"
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
