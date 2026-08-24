@@ -10,3 +10,4 @@
 - [StepUp subscription gating](stepup-subscription-gating.md) — entitlement gates must fail closed on every tier; server tri-state 403/503, mobile Stack.Protected pattern; admins/payment_exempt exempt.
 - [StepUp intake provenance](stepup-intake-provenance.md) — shared legacy slots need profession-qualified markers; keep unqualified notes visible as neutral history, never current-role evidence.
 - [StepUp secure document delivery](stepup-secure-document-delivery.md) — email only generic authenticated links; tokens are hashed, single-use, access rechecked, and crash recovery fails safe to manual retry.
+- [StepUp sharing concurrency](stepup-sharing-concurrency.md) — token issuance/resend and ownership changes must serialize on the same child lock; direct RPCs must recheck identity and entitlement.

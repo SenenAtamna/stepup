@@ -33,8 +33,7 @@ export function useRecentSessions(limit = 5) {
       if (!user) return [];
       const { data, error } = await supabase
         .from("sessions")
-        .select("*, children!inner(name, therapist_id)")
-        .eq("children.therapist_id", user.id)
+        .select("*, children!inner(name)")
         .order("date", { ascending: false })
         .limit(limit);
       if (error) throw error;
@@ -54,8 +53,7 @@ export function useTherapistSessions() {
       if (!user) return [];
       const { data, error } = await supabase
         .from("sessions")
-        .select("*, children!inner(name, therapist_id)")
-        .eq("children.therapist_id", user.id);
+        .select("*, children!inner(name)");
       if (error) throw error;
       return data || [];
     },

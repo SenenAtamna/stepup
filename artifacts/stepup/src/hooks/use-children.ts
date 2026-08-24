@@ -22,7 +22,6 @@ export function useChildrenPaginated() {
       const { data, error } = await supabase
         .from("children")
         .select("*")
-        .eq("therapist_id", user.id)
         .order("created_at", { ascending: false })
         .range(from, to);
       if (error) throw error;
@@ -59,7 +58,6 @@ export function useChildren() {
       const { data, error } = await supabase
         .from("children")
         .select("*")
-        .eq("therapist_id", user.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return (data || []).map((item) => new Child(item));
@@ -78,8 +76,7 @@ export function useChildrenCount() {
       if (!user) return 0;
       const { count, error } = await supabase
         .from("children")
-        .select("*", { count: "exact", head: true })
-        .eq("therapist_id", user.id);
+        .select("*", { count: "exact", head: true });
       if (error) throw error;
       return count || 0;
     },

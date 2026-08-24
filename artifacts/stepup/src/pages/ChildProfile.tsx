@@ -367,7 +367,9 @@ const ChildProfile = () => {
                       <p className="text-slate-500 text-xs md:text-sm">{child.getAgeDisplay()} | {child.diagnosis || "ללא אבחנה פורמלית"}</p>
                     </div>
                     <div className="flex gap-2">
-                      <CollaboratorsDialog childId={child.id} childName={child.name} />
+                      {user?.id === child.therapistId && (
+                        <CollaboratorsDialog childId={child.id} childName={child.name} />
+                      )}
                       <EditChildDialog child={child} onSuccess={invalidateChild} therapistProfession={therapist?.profession} />
                     </div>
                   </div>

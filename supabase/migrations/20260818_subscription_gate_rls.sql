@@ -28,12 +28,17 @@
 -- the app (active, trial, payment-exempt, or admin).  SECURITY DEFINER so it
 -- can read the profiles table even when the caller does not have direct SELECT
 -- permission on profiles inside a policy USING clause.
+ALTER TABLE IF EXISTS public.profiles
+  ADD COLUMN IF NOT EXISTS payment_exempt boolean NOT NULL DEFAULT false;
+ALTER TABLE IF EXISTS public.profiles
+  ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false;
+
 CREATE OR REPLACE FUNCTION public.check_subscription_allowed()
 RETURNS boolean
 LANGUAGE sql
 SECURITY DEFINER
 STABLE
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -49,6 +54,7 @@ $$;
 
 -- Grant execute to authenticated users only
 REVOKE EXECUTE ON FUNCTION public.check_subscription_allowed() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.check_subscription_allowed() FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.check_subscription_allowed() TO authenticated;
 
 -- ─── RESTRICTIVE policies ────────────────────────────────────────────────────
@@ -74,11 +80,15 @@ DECLARE
   t text;
 BEGIN
   FOREACH t IN ARRAY protected_tables LOOP
-    -- Drop any previous version of the gate so re-runs are idempotent
-    EXECUTE format('DROP POLICY IF EXISTS subscription_gate_%I ON %I', t, t);
+    IF to_regclass(format('public.%I', t)) IS NULL THEN
+      RAISE NOTICE 'Skipped subscription gate; table does not exist: %', t;
+      CONTINUE;
+    END IF;
 
+    -- Drop any previous version of the gate so re-runs are idempotent
+    EXECUTE format('DROP POLICY IF EXISTS subscription_gate_%I ON public.%I', t, t);
     EXECUTE format($policy$
-      CREATE POLICY subscription_gate_%I ON %I
+      CREATE POLICY subscription_gate_%I ON public.%I
         AS RESTRICTIVE
         FOR ALL
         TO authenticated

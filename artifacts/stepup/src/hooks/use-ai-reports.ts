@@ -36,7 +36,6 @@ export function useTherapistIeps() {
       const { data, error } = await supabase
         .from("ai_reports")
         .select("id, child_id, therapist_id, type, title, content, ai_model, created_at, is_read")
-        .eq("therapist_id", user.id)
         .eq("type", "iep")
         .order("created_at", { ascending: false });
       if (error) {

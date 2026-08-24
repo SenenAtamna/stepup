@@ -1,0 +1,244 @@
+import { Router, type IRouter } from "express";
+import { createClient } from "@supabase/supabase-js";
+import { checkSubscriptionAccess } from "../lib/subscription";
+import {
+  createChildShareInvitation,
+  hashShareToken,
+  isValidShareEmail,
+  normalizeShareEmail,
+  resendChildShareInvitation,
+  sharingAdmin,
+} from "../lib/child-sharing";
+
+const router: IRouter = Router();
+
+function userClient(authHeader: string) {
+  return createClient(
+    process.env.VITE_SUPABASE_URL ?? "",
+    process.env.VITE_SUPABASE_ANON_KEY ?? "",
+    {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  );
+}
+
+async function authenticated(req: any) {
+  const header = req.headers.authorization;
+  if (!header) return null;
+  const supabase = userClient(header);
+  const { data: { user } } = await supabase.auth.getUser();
+  return user ? { supabase, user } : null;
+}
+
+async function ownedChild(supabase: any, userId: string, childId: string) {
+  const { data } = await supabase.from("children")
+    .select("id, therapist_id")
+    .eq("id", childId)
+    .eq("therapist_id", userId)
+    .maybeSingle();
+  return data || null;
+}
+
+async function invitationOwnedBy(id: string, ownerId: string) {
+  const { data } = await sharingAdmin().from("child_share_invitations")
+    .select("*").eq("id", id).eq("invited_by", ownerId).maybeSingle();
+  return data || null;
+}
+
+router.get("/child-shares", async (req, res) => {
+  const auth = await authenticated(req);
+  const childId = typeof req.query.childId === "string" ? req.query.childId : "";
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  if (!childId) return res.status(400).json({ error: "childId required" });
+  if (!(await ownedChild(auth.supabase, auth.user.id, childId))) {
+    return res.status(403).json({ error: "רק בעל/ת התיק יכול/ה לנהל שיתוף" });
+  }
+
+  await sharingAdmin().from("child_share_invitations")
+    .update({ status: "expired", updated_at: new Date().toISOString() })
+    .eq("child_id", childId).eq("status", "pending")
+    .lt("expires_at", new Date().toISOString());
+
+  const [{ data: invites, error: inviteError }, { data: collaboratorRows, error: collaboratorError }] =
+    await Promise.all([
+      sharingAdmin().from("child_share_invitations")
+        .select("id, recipient_email, status, expires_at, sent_at, created_at")
+        .eq("child_id", childId).order("created_at", { ascending: false }),
+      sharingAdmin().from("child_collaborators")
+        .select("id, collaborator_id")
+        .eq("child_id", childId),
+    ]);
+  if (inviteError || collaboratorError) {
+    return res.status(500).json({ error: "לא ניתן לטעון את הצוות הטיפולי כרגע" });
+  }
+  const collaboratorIds = (collaboratorRows || []).map((row: any) => row.collaborator_id);
+  const { data: profiles, error: profileError } = collaboratorIds.length
+    ? await sharingAdmin().from("profiles")
+        .select("id, full_name, profession").in("id", collaboratorIds)
+    : { data: [], error: null };
+  if (profileError) {
+    return res.status(500).json({ error: "לא ניתן לטעון את הצוות הטיפולי כרגע" });
+  }
+  const profileById = new Map((profiles || []).map((profile: any) => [profile.id, profile]));
+  const collaborators = (collaboratorRows || []).map((row: any) => ({
+    ...row,
+    profiles: profileById.get(row.collaborator_id) || null,
+  }));
+  return res.json({ invitations: invites || [], collaborators });
+});
+
+router.post("/child-shares/invite", async (req, res) => {
+  const auth = await authenticated(req);
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const childId = typeof req.body?.childId === "string" ? req.body.childId : "";
+  const email = normalizeShareEmail(req.body?.email);
+  if (!childId || !isValidShareEmail(email)) {
+    return res.status(400).json({ error: "יש להזין כתובת אימייל תקינה" });
+  }
+  if (!(await ownedChild(auth.supabase, auth.user.id, childId))) {
+    return res.status(403).json({ error: "רק בעל/ת התיק יכול/ה להזמין מטפלים" });
+  }
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
+
+  try {
+    await createChildShareInvitation({
+      childId,
+      ownerId: auth.user.id,
+      recipientEmail: email,
+    });
+    return res.status(202).json({
+      message: "אם הכתובת שייכת למטפל/ת StepUp, ההזמנה תישלח כעת",
+    });
+  } catch {
+    return res.status(503).json({ error: "לא ניתן לשלוח את ההזמנה כרגע. נסו שוב מאוחר יותר." });
+  }
+});
+
+router.post("/child-shares/:id/resend", async (req, res) => {
+  const auth = await authenticated(req);
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const row = await invitationOwnedBy(req.params.id, auth.user.id);
+  if (!row || !(await ownedChild(auth.supabase, auth.user.id, row.child_id))) {
+    return res.status(404).json({ error: "ההזמנה לא נמצאה" });
+  }
+  try {
+    await resendChildShareInvitation(row.id, auth.user.id);
+    return res.json({ message: "ההזמנה נשלחה מחדש" });
+  } catch {
+    return res.status(503).json({ error: "לא ניתן לשלוח מחדש כרגע" });
+  }
+});
+
+router.post("/child-shares/:id/cancel", async (req, res) => {
+  const auth = await authenticated(req);
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const row = await invitationOwnedBy(req.params.id, auth.user.id);
+  if (!row || !(await ownedChild(auth.supabase, auth.user.id, row.child_id))) {
+    return res.status(404).json({ error: "ההזמנה לא נמצאה" });
+  }
+  const { data, error } = await sharingAdmin().rpc("cancel_child_share_invitation", {
+    p_invitation_id: row.id,
+    p_owner_id: auth.user.id,
+  });
+  if (error) return res.status(500).json({ error: "לא ניתן לבטל את ההזמנה כרגע" });
+  if (data !== true) {
+    return res.status(409).json({ error: "ההזמנה כבר אינה ממתינה ולא בוטלה" });
+  }
+  return res.json({ message: "ההזמנה בוטלה" });
+});
+
+router.post("/child-shares/revoke", async (req, res) => {
+  const auth = await authenticated(req);
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const childId = typeof req.body?.childId === "string" ? req.body.childId : "";
+  const collaboratorId = typeof req.body?.collaboratorId === "string" ? req.body.collaboratorId : "";
+  if (!childId || !collaboratorId || !(await ownedChild(auth.supabase, auth.user.id, childId))) {
+    return res.status(404).json({ error: "השיתוף לא נמצא" });
+  }
+  const { data, error } = await auth.supabase.rpc("revoke_child_share", {
+    p_child_id: childId,
+    p_collaborator_id: collaboratorId,
+  });
+  if (error || data !== true) return res.status(404).json({ error: "השיתוף לא נמצא" });
+  return res.json({ message: "הגישה הוסרה" });
+});
+
+router.post("/child-shares/transfer", async (req, res) => {
+  const auth = await authenticated(req);
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const childId = typeof req.body?.childId === "string" ? req.body.childId : "";
+  const newOwnerId = typeof req.body?.newOwnerId === "string" ? req.body.newOwnerId : "";
+  if (!childId || !newOwnerId || !(await ownedChild(auth.supabase, auth.user.id, childId))) {
+    return res.status(404).json({ error: "לא ניתן להעביר את הבעלות" });
+  }
+  const { data, error } = await auth.supabase.rpc("transfer_child_ownership", {
+    p_child_id: childId,
+    p_new_owner_id: newOwnerId,
+  });
+  if (error || data !== true) {
+    return res.status(400).json({ error: "ניתן להעביר בעלות רק למטפל/ת שותף/ה עם גישה פעילה" });
+  }
+  return res.json({ message: "הבעלות הועברה בהצלחה" });
+});
+
+router.get("/child-share/preview", async (req, res) => {
+  const auth = await authenticated(req);
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  if (!token || token.length > 512) return res.status(400).json({ error: "token required" });
+  const { data: row } = await sharingAdmin().from("child_share_invitations")
+    .select("*").eq("token_hash", hashShareToken(token)).maybeSingle();
+  if (!row || !auth.user.email ||
+      normalizeShareEmail(auth.user.email) !== normalizeShareEmail(row.recipient_email) ||
+      !["pending", "accepted"].includes(row.status) ||
+      (row.status === "pending" && new Date(row.expires_at).getTime() <= Date.now())) {
+    return res.status(404).json({ error: "ההזמנה אינה זמינה" });
+  }
+  const [{ data: child }, { data: owner }] = await Promise.all([
+    sharingAdmin().from("children").select("id, name").eq("id", row.child_id).maybeSingle(),
+    sharingAdmin().from("profiles").select("full_name, profession").eq("id", row.invited_by).maybeSingle(),
+  ]);
+  if (!child) return res.status(404).json({ error: "ההזמנה אינה זמינה" });
+  return res.json({
+    status: row.status,
+    expiresAt: row.expires_at,
+    child: { id: child.id, name: child.name },
+    inviter: owner || null,
+  });
+});
+
+router.post("/child-share/accept", async (req, res) => {
+  const auth = await authenticated(req);
+  const token = typeof req.body?.token === "string" ? req.body.token : "";
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  if (!token || token.length > 512) return res.status(400).json({ error: "token required" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
+  const { data, error } = await auth.supabase.rpc("accept_child_share", {
+    p_token_hash: hashShareToken(token),
+  });
+  const result = Array.isArray(data) ? data[0] : data;
+  const childId = result?.accepted_child_id || result?.child_id;
+  if (error || !childId) {
+    return res.status(404).json({ error: "ההזמנה אינה זמינה או שפג תוקפה" });
+  }
+  return res.json({ childId, alreadyAccepted: Boolean(result.already_accepted) });
+});
+
+router.post("/child-share/decline", async (req, res) => {
+  const auth = await authenticated(req);
+  const token = typeof req.body?.token === "string" ? req.body.token : "";
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  if (!token || token.length > 512) return res.status(400).json({ error: "token required" });
+  const { data, error } = await auth.supabase.rpc("decline_child_share", {
+    p_token_hash: hashShareToken(token),
+  });
+  if (error || data !== true) {
+    return res.status(404).json({ error: "ההזמנה אינה זמינה" });
+  }
+  return res.json({ message: "ההזמנה נדחתה" });
+});
+
+export default router;
