@@ -1,0 +1,85 @@
+import React, { useEffect, useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
+import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/components/AuthProvider";
+import { DOCUMENT_DOWNLOAD_TOKEN_KEY, documentDownloadReturnPath } from "@/lib/document-delivery";
+import { redeemDocumentDownload } from "@/lib/smartContent";
+
+const DocumentDownload = () => {
+  const { session, loading } = useAuth();
+  const navigate = useNavigate();
+  const [token, setToken] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [redeeming, setRedeeming] = useState(false);
+
+  useEffect(() => {
+    const tokenFromUrl = new URLSearchParams(window.location.search).get("token");
+    const storedToken = sessionStorage.getItem(DOCUMENT_DOWNLOAD_TOKEN_KEY);
+    const capturedToken = tokenFromUrl || storedToken;
+    if (tokenFromUrl) {
+      sessionStorage.setItem(DOCUMENT_DOWNLOAD_TOKEN_KEY, tokenFromUrl);
+      window.history.replaceState(null, "", documentDownloadReturnPath());
+    }
+    setToken(capturedToken);
+  }, []);
+
+  const redeem = async () => {
+    if (!token || redeeming) return;
+    setRedeeming(true);
+    setError("");
+    try {
+      const { signedUrl } = await redeemDocumentDownload(token);
+      sessionStorage.removeItem(DOCUMENT_DOWNLOAD_TOKEN_KEY);
+      // The signed URL is intentionally neither rendered nor logged.
+      window.location.assign(signedUrl);
+    } catch {
+      setError("לא ניתן לפתוח את המסמך. ייתכן שהקישור אינו תקף או שפג תוקפו.");
+    } finally {
+      setRedeeming(false);
+    }
+  };
+
+  useEffect(() => {
+    if (session && token) void redeem();
+    // redeem is intentionally triggered when auth/token availability changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, token]);
+
+  if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
+  if (!session) {
+    return <Navigate to={`/auth?returnTo=${encodeURIComponent(documentDownloadReturnPath())}`} replace />;
+  }
+
+  return (
+    <main dir="rtl" className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+      <section className="max-w-sm w-full rounded-2xl bg-white border p-6 text-center space-y-4">
+        {!token ? (
+          <>
+            <AlertCircle className="w-9 h-9 mx-auto text-amber-600" />
+            <h1 className="font-bold">לא נמצא קישור למסמך</h1>
+            <p className="text-sm text-slate-600">אנא פתחו שוב את הקישור שנשלח אליכם.</p>
+          </>
+        ) : error ? (
+          <>
+            <AlertCircle className="w-9 h-9 mx-auto text-amber-600" />
+            <h1 className="font-bold">לא ניתן לפתוח את המסמך</h1>
+            <p className="text-sm text-slate-600">{error}</p>
+            <Button onClick={redeem} disabled={redeeming} className="gap-2">
+              {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              נסה שוב
+            </Button>
+          </>
+        ) : (
+          <>
+            <Loader2 className="w-9 h-9 mx-auto text-primary animate-spin" />
+            <h1 className="font-bold">פותחים את המסמך</h1>
+            <p className="text-sm text-slate-600">המסמך יורד באופן מאובטח.</p>
+          </>
+        )}
+      </section>
+    </main>
+  );
+};
+
+export default DocumentDownload;

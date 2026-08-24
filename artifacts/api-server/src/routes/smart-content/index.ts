@@ -32,6 +32,8 @@ import {
   type JobStage,
 } from "./jobs";
 import { ensureIepDocx, ensureReportDocx, signIepDocxUrl } from "./iep-docx";
+import { enqueueDocumentDelivery } from "../../lib/document-deliveries";
+import { logger } from "../../lib/logger";
 import {
   FAST_FALLBACK_AFTER_MS,
   isBackgroundGenerationType,
@@ -1276,7 +1278,7 @@ async function executeSmartContent(
     // the generation — the view endpoint backfills on first open.
     if (!saveError && reportType === "iep" && savedReportId && childData) {
       try {
-        await ensureIepDocx(
+        const docx = await ensureIepDocx(
           supabaseClient,
           {
             id: savedReportId,
@@ -1290,6 +1292,10 @@ async function executeSmartContent(
         console.log(
           `[generate-smart-content] Created IEP docx for report ${savedReportId}`,
         );
+        enqueueDocumentDelivery({
+          reportId: savedReportId, childId, therapistId: user.id,
+          storagePath: docx.storage_path, fileName: docx.file_name,
+        }).catch((err) => logger.warn({ err }, "document delivery enqueue failed"));
       } catch (docxErr: any) {
         console.error(
           `[generate-smart-content] IEP docx creation failed (will backfill on first view): ${docxErr?.message}`,
@@ -1305,7 +1311,7 @@ async function executeSmartContent(
       (normalizedType === "progress_check" || normalizedType === "parent_snapshot")
     ) {
       try {
-        await ensureReportDocx(
+        const docx = await ensureReportDocx(
           supabaseClient,
           {
             id: savedReportId,
@@ -1320,6 +1326,10 @@ async function executeSmartContent(
         console.log(
           `[generate-smart-content] Created report docx for ${normalizedType} ${savedReportId}`,
         );
+        enqueueDocumentDelivery({
+          reportId: savedReportId, childId, therapistId: user.id,
+          storagePath: docx.storage_path, fileName: docx.file_name,
+        }).catch((err) => logger.warn({ err }, "document delivery enqueue failed"));
       } catch (docxErr: any) {
         console.error(
           `[generate-smart-content] Report docx creation failed (will backfill on first view): ${docxErr?.message}`,

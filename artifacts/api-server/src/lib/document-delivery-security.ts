@@ -1,0 +1,37 @@
+import { createHash, randomBytes } from "node:crypto";
+import { publicAppOrigin } from "./public-app-url";
+
+export const DOCUMENT_DELIVERY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function hashDeliveryToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export function newDeliveryToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function buildDocumentDeliveryEmail(token: string) {
+  const url = `${publicAppOrigin()}/document-download?token=${encodeURIComponent(token)}`;
+  const subject = "מסמך חדש מוכן להורדה";
+  const text = [
+    "שלום,",
+    "",
+    "מסמך חדש מוכן להורדה באזור המאובטח.",
+    `להורדה: ${url}`,
+    "",
+    "הקישור תקף למשך 7 ימים.",
+    "",
+    "צוות StepUp",
+  ].join("\n");
+  const html = [
+    '<div dir="rtl">',
+    "<p>שלום,</p>",
+    "<p>מסמך חדש מוכן להורדה באזור המאובטח.</p>",
+    `<p><a href="${url}">להורדת המסמך</a></p>`,
+    "<p>הקישור תקף למשך 7 ימים.</p>",
+    "<p>צוות StepUp</p>",
+    "</div>",
+  ].join("");
+  return { subject, text, html };
+}

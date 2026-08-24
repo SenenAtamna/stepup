@@ -8,11 +8,12 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node scripts/generate-library.mjs --check && vitest run",
+    "test": "node scripts/generate-library.mjs --check && node scripts/run-vitest.mjs",
     "library:generate": "node scripts/generate-library.mjs",
     "library:check": "node scripts/generate-library.mjs --check"
   },
   "dependencies": {
+    "@replit/connectors-sdk": "^0.4.2",
     "@supabase/supabase-js": "^2.108.2",
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",

@@ -20,11 +20,15 @@ import { AIReport } from "@/hooks/use-ai-reports";
 import { formatAppDate } from "@/lib/utils";
 import { openReportDocx } from "@/utils/iepDocx";
 import { hebrewCategory, hebrewReportKind, hebrewStatus, isArchivedIepReport } from "@/lib/status-labels";
+import type { DocumentDelivery } from "@/lib/smartContent";
+import { canRetryDocumentDelivery, deliveryStatusLabel } from "@/lib/document-delivery";
 
 interface AIReportCardProps {
   report: AIReport;
   onMarkAsRead?: (id: string) => void;
   defaultExpanded?: boolean;
+  delivery?: DocumentDelivery;
+  onRetryDelivery?: (reportId: string) => Promise<void>;
 }
 
 function asList(value: unknown): any[] {
@@ -63,9 +67,12 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
   report,
   onMarkAsRead,
   defaultExpanded = false,
+  delivery,
+  onRetryDelivery,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [downloadingDocx, setDownloadingDocx] = useState(false);
+  const [retryingDelivery, setRetryingDelivery] = useState(false);
   const config = (isArchivedIepReport(report) ? typeConfig.iep_archive : typeConfig[report.type]) ?? typeConfig.summary;
   const content = (report.content || {}) as Record<string, any>;
   const kindLabel = hebrewReportKind(
@@ -87,6 +94,17 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
       await openReportDocx(report.id);
     } finally {
       setDownloadingDocx(false);
+    }
+  };
+
+  const handleRetryDelivery = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!onRetryDelivery || retryingDelivery) return;
+    setRetryingDelivery(true);
+    try {
+      await onRetryDelivery(report.id);
+    } finally {
+      setRetryingDelivery(false);
     }
   };
 
@@ -422,6 +440,11 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
                     חלקי
                   </Badge>
                 )}
+                {canDownloadDocx && delivery && deliveryStatusLabel(delivery.status) && (
+                  <Badge variant="outline" className="text-[9px] md:text-[10px] h-5">
+                    {deliveryStatusLabel(delivery.status)}
+                  </Badge>
+                )}
               </div>
             </div>
           </div>
@@ -444,6 +467,17 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
                   <FileDown className="w-3 h-3" />
                 )}
                 הורדת Word
+              </Button>
+            )}
+            {canDownloadDocx && delivery && canRetryDocumentDelivery(delivery.status) && onRetryDelivery && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-[10px] md:text-xs"
+                onClick={handleRetryDelivery}
+                disabled={retryingDelivery}
+              >
+                {retryingDelivery ? <Loader2 className="w-3 h-3 animate-spin" /> : "שליחה מחדש"}
               </Button>
             )}
             <Button

@@ -26,6 +26,10 @@ const Auth = () => {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const navigate = useNavigate();
+  const requestedReturnTo = new URLSearchParams(window.location.search).get("returnTo");
+  const returnTo = requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
+    ? requestedReturnTo
+    : "/dashboard";
 
   const formatToEmail = (idVal: string) => `${idVal.trim()}@stepupapp.co`;
 
@@ -147,7 +151,7 @@ const Auth = () => {
       if (options?.welcome) {
         showSuccess("ברוך הבא!");
       }
-      navigate('/dashboard', { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (e) {
       // FAIL CLOSED: if the subscription/profile check cannot be completed we
       // do NOT let the user through to the dashboard — they stay on /auth.
@@ -192,7 +196,7 @@ const Auth = () => {
         await checkAdminAndRedirect(user, { welcome: true });
       } else {
         showSuccess("ברוך הבא!");
-        navigate('/dashboard', { replace: true });
+        navigate(returnTo, { replace: true });
       }
     } catch (err: any) {
       console.error("[Auth] Login unexpected error:", err);

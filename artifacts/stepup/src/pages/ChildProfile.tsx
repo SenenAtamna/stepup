@@ -35,7 +35,13 @@ import {
   Loader2
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { getPendingJob, resumePendingJob, startOneClickReport } from '@/lib/smartContent';
+import {
+  getPendingJob,
+  listDocumentDeliveries,
+  resumePendingJob,
+  retryDocumentDelivery,
+  startOneClickReport,
+} from '@/lib/smartContent';
 import { openReportDocx } from '@/utils/iepDocx';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
@@ -56,7 +62,7 @@ import { useAIReports } from '@/hooks/use-ai-reports';
 import { useChild } from '@/hooks/use-children';
 import { useChildSessions } from '@/hooks/use-sessions';
 import { useAuth } from '@/components/AuthProvider';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Copy, Check, Eye } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { displayStoredStatusOptions } from '@/utils/questionnaire-storage';
@@ -71,6 +77,15 @@ const ChildProfile = () => {
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
   const { reports } = useAIReports(id);
+  const { data: deliveries = [] } = useQuery({
+    queryKey: ["document-deliveries", id],
+    queryFn: () => listDocumentDeliveries(id!),
+    enabled: Boolean(id && user),
+  });
+  const deliveriesByReportId = React.useMemo(
+    () => new Map(deliveries.map((delivery) => [delivery.reportId, delivery])),
+    [deliveries],
+  );
 
   const { data: child = null, isLoading: childLoading, error: childError } = useChild(id);
   const { data: sessions = [] } = useChildSessions(id);
@@ -86,6 +101,8 @@ const ChildProfile = () => {
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [openingIepDocx, setOpeningIepDocx] = useState(false);
+  const invalidateDeliveries = () =>
+    queryClient.invalidateQueries({ queryKey: ["document-deliveries", id] });
 
   // Redirect unauthenticated users to login. Admins stay here — they also treat children.
   useEffect(() => {
@@ -132,6 +149,7 @@ const ChildProfile = () => {
           if (!res || res.error || !res.data) return;
           queryClient.invalidateQueries({ queryKey: ["reports", id] });
           queryClient.invalidateQueries({ queryKey: ["child", id] });
+          invalidateDeliveries();
           if (!generatorOpenRef.current) {
             showSuccess(jobCopy[jobType]);
           }
@@ -210,6 +228,7 @@ const ChildProfile = () => {
       if (error) throw error;
       if (alreadyDone) {
         queryClient.invalidateQueries({ queryKey: ["reports", id] });
+        invalidateDeliveries();
         showSuccess(type === 'parent_snapshot' ? 'העדכון להורים מוכן' : 'סיכום הטיפול מוכן');
         return;
       }
@@ -219,14 +238,27 @@ const ChildProfile = () => {
       resumePendingJob(child.id, type)
         .then(() => {
           queryClient.invalidateQueries({ queryKey: ["reports", id] });
+          invalidateDeliveries();
         })
         .catch(() => {
           queryClient.invalidateQueries({ queryKey: ["reports", id] });
+          invalidateDeliveries();
         });
     } catch (err: any) {
       showError(userFacingGenerationMessage(err?.message, 'שגיאה ביצירת המסמך'));
     } finally {
       setCreatingKind(null);
+    }
+  };
+
+  const handleRetryDelivery = async (reportId: string) => {
+    try {
+      await retryDocumentDelivery(reportId);
+      invalidateDeliveries();
+      showSuccess("המסמך נשלח מחדש");
+    } catch {
+      showError("לא ניתן לשלוח מחדש את המסמך כרגע");
+      throw new Error("retry failed");
     }
   };
 
@@ -571,6 +603,8 @@ const ChildProfile = () => {
                     <AIReportCard
                       key={report.id}
                       report={report}
+                      delivery={deliveriesByReportId.get(report.id)}
+                      onRetryDelivery={handleRetryDelivery}
                       defaultExpanded={searchParams.get("report") === report.id}
                     />
                   ))}
@@ -589,6 +623,8 @@ const ChildProfile = () => {
                     <AIReportCard
                       key={report.id}
                       report={report}
+                      delivery={deliveriesByReportId.get(report.id)}
+                      onRetryDelivery={handleRetryDelivery}
                       defaultExpanded={
                         searchParams.get("report") === report.id ||
                         (searchParams.get("report") === "1" && index === 0)
@@ -655,6 +691,7 @@ const ChildProfile = () => {
           onComplete={() => {
             queryClient.invalidateQueries({ queryKey: ["child", id] });
             queryClient.invalidateQueries({ queryKey: ["reports", id] });
+            invalidateDeliveries();
           }}
         />
       </div>

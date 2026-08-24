@@ -6,6 +6,7 @@ import createUserRouter from "./create-user";
 import childFilesRouter from "./child-files";
 import adminSubscriptionRouter from "./admin-subscription";
 import joinRequestsRouter from "./join-requests";
+import documentDeliveriesRouter from "./document-deliveries";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(createUserRouter);
 router.use(childFilesRouter);
 router.use(adminSubscriptionRouter);
 router.use(joinRequestsRouter);
+router.use(documentDeliveriesRouter);
 
 export default router;

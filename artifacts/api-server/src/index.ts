@@ -3,6 +3,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { runSyncAllProfiles } from "./routes/admin-subscription";
 import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
+import { resumeDocumentDeliveries } from "./lib/document-deliveries";
 
 const rawPort = process.env["PORT"];
 
@@ -36,4 +37,10 @@ app.listen(port, (err) => {
   resumeIncompleteGenerationJobs().catch((err) => {
     logger.warn({ err }, "startup resume generation jobs failed (non-fatal)");
   });
+  resumeDocumentDeliveries().catch((err) => {
+    logger.warn({ err }, "startup resume document deliveries failed (non-fatal)");
+  });
+  setInterval(() => {
+    resumeDocumentDeliveries().catch((err) => logger.warn({ err }, "resume document deliveries failed"));
+  }, 60_000).unref();
 });

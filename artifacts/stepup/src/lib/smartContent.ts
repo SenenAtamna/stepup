@@ -124,6 +124,78 @@ async function getAccessToken(): Promise<string | null> {
   return sessionData.session?.access_token ?? null;
 }
 
+export type DocumentDeliveryStatus =
+  | "pending"
+  | "processing"
+  | "sent"
+  | "failed"
+  | "expired"
+  | "revoked";
+
+export interface DocumentDelivery {
+  id: string;
+  reportId: string;
+  status: DocumentDeliveryStatus;
+  sentAt: string | null;
+  expiresAt: string | null;
+  attemptCount: number;
+}
+
+export interface RedeemedDocumentDownload {
+  signedUrl: string;
+  fileName: string;
+}
+
+async function authenticatedDocumentRequest(
+  url: string,
+  init: RequestInit = {},
+): Promise<any> {
+  const token = await getAccessToken();
+  if (!token) throw new Error("חיבור פג תוקף, אנא התחבר מחדש");
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      ...init.headers,
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  let json: any = null;
+  try {
+    json = await response.json();
+  } catch {
+    // Keep the user-facing error below when a proxy returns non-JSON.
+  }
+  if (!response.ok) {
+    throw new Error(json?.message || json?.error || "לא ניתן להשלים את הפעולה כרגע");
+  }
+  return json;
+}
+
+export async function listDocumentDeliveries(childId: string): Promise<DocumentDelivery[]> {
+  const json = await authenticatedDocumentRequest(
+    `${import.meta.env.BASE_URL}api/document-deliveries?childId=${encodeURIComponent(childId)}`,
+  );
+  return Array.isArray(json?.deliveries) ? json.deliveries : [];
+}
+
+export async function retryDocumentDelivery(reportId: string): Promise<DocumentDelivery> {
+  return authenticatedDocumentRequest(
+    `${import.meta.env.BASE_URL}api/document-deliveries/${encodeURIComponent(reportId)}/retry`,
+    { method: "POST" },
+  );
+}
+
+export async function redeemDocumentDownload(token: string): Promise<RedeemedDocumentDownload> {
+  return authenticatedDocumentRequest(
+    `${import.meta.env.BASE_URL}api/document-download/redeem`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    },
+  );
+}
+
 async function fetchJson(
   url: string,
   init: RequestInit,
