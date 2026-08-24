@@ -18,17 +18,11 @@ import { HeartPulse, Loader2 } from "lucide-react";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
-import { useSystemSettings } from "@/hooks/use-system-settings";
-import { SETTING_KEYS, isValidPhone } from "@/lib/admin-catalog";
+import { isValidPhone } from "@/lib/admin-catalog";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 
 const Join = () => {
   const navigate = useNavigate();
-  const { getValue } = useSystemSettings();
-  const paymentInstructions = getValue(
-    SETTING_KEYS.paymentInstructions,
-    "לאחר שליחת הבקשה העבירו תשלום ב-BIT או בהעברה בנקאית. המנהל יפתח את החשבון רק אחרי קבלת התשלום.",
-  );
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [fullName, setFullName] = useState("");
@@ -69,7 +63,7 @@ const Join = () => {
         return;
       }
       setSent(true);
-      showSuccess("הבקשה נשלחה. המנהל ייצור קשר לאחר קבלת התשלום.");
+      showSuccess("הבקשה נשלחה. כעת אפשר לקבל את פרטי התשלום בוואטסאפ.");
     } catch (err: any) {
       showError(err.message || "שגיאה בלתי צפויה");
     } finally {
@@ -95,16 +89,20 @@ const Join = () => {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900">בקשת הצטרפות</h1>
             <p className="text-slate-500 text-sm mt-2">
-              שלחו בקשה עם שם, אימייל, טלפון ומקצוע. לאחר תשלום ב-BIT או בהעברה בנקאית המנהל יפתח גישה וישלח מייל Welcome to StepUp app עם סיסמה זמנית.
+              שלחו בקשה עם שם, אימייל, טלפון ומקצוע. לאחר מכן פנו אלינו בוואטסאפ לקבלת פרטי התשלום. אחרי אישור הבקשה יישלח אליכם מייל מאובטח להפעלת החשבון ולהגדרת סיסמה אישית.
             </p>
         </div>
 
         <Card className="border-none shadow-sm">
           <CardContent className="p-5 space-y-3">
-            <p className="font-bold text-slate-900">איך משלמים</p>
-            <p className="text-sm text-slate-600 whitespace-pre-wrap">{paymentInstructions}</p>
-            <p className="text-sm text-slate-600">צריכים עזרה? כתבו למנהל בוואטסאפ.</p>
-            <AdminWhatsAppHelp preset="join" />
+            <p className="font-bold text-slate-900">לקבלת פרטי תשלום</p>
+            <p className="text-sm text-slate-600">
+              פרטי התשלום וההנחיות להמשך נשלחים באופן אישי בוואטסאפ.
+            </p>
+            <AdminWhatsAppHelp
+              preset="payment"
+              label="קבלת פרטי תשלום בוואטסאפ"
+            />
           </CardContent>
         </Card>
 
@@ -113,9 +111,15 @@ const Join = () => {
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-bold">הבקשה התקבלה</h2>
               <p className="text-sm text-slate-600">
-                המנהל יאשר את הגישה אחרי קבלת התשלום. תקבלו מייל Welcome to StepUp app עם סיסמה זמנית.
+                לחצו על הכפתור כדי לקבל את פרטי התשלום בוואטסאפ. לאחר אישור התשלום והבקשה יישלח אליכם מייל להפעלת החשבון ולהגדרת סיסמה.
               </p>
-              <AdminWhatsAppHelp preset="join" />
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                לא מצאתם את המייל? בדקו גם בתיקיות ספאם, דואר זבל או קידומי מכירות.
+              </p>
+              <AdminWhatsAppHelp
+                preset="payment"
+                label="קבלת פרטי תשלום בוואטסאפ"
+              />
               <Button onClick={() => navigate("/auth")}>חזרה לכניסה</Button>
             </CardContent>
           </Card>

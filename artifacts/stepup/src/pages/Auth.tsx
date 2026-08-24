@@ -240,7 +240,7 @@ const Auth = () => {
           showError(error.message);
         }
       } else {
-        showSuccess("קישור לאיפוס סיסמה נשלח למנהל המערכת / לתיבת הדואר שלך");
+        showSuccess("קישור לאיפוס סיסמה נשלח לתיבת הדואר שלך. לא מצאת? כדאי לבדוק גם בספאם או בדואר זבל.");
         setShowForgotPassword(false);
       }
     } catch (err: any) {

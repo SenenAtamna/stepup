@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ADMIN_WHATSAPP_DISPLAY,
   ADMIN_WHATSAPP_E164,
+  ADMIN_WHATSAPP_PRESETS,
   adminWhatsAppUrl,
   israeliPhoneToE164,
   whatsAppUrlForNumber,
@@ -13,6 +14,12 @@ describe("admin WhatsApp help", () => {
     expect(adminWhatsAppUrl()).toBe(`https://wa.me/${ADMIN_WHATSAPP_E164}`);
     expect(adminWhatsAppUrl("שלום")).toContain("text=");
     expect(adminWhatsAppUrl("שלום")).toContain("972549397798");
+  });
+
+  it("prefills a payment-details request", () => {
+    const url = adminWhatsAppUrl(ADMIN_WHATSAPP_PRESETS.payment);
+    expect(decodeURIComponent(url)).toContain("פרטי תשלום");
+    expect(url).toContain("972549397798");
   });
 
   it("converts Israeli numbers for a therapist WhatsApp chat", () => {
