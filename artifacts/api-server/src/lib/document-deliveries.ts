@@ -2,11 +2,12 @@ import { createClient } from "@supabase/supabase-js";
 import { ReplitConnectors } from "@replit/connectors-sdk";
 import {
   buildDocumentDeliveryEmail,
+  deriveDeliveryToken,
   DOCUMENT_DELIVERY_TOKEN_TTL_MS,
   hashDeliveryToken,
-  newDeliveryToken,
 } from "./document-delivery-security";
 import { logger } from "./logger";
+import { randomUUID } from "node:crypto";
 
 const MAX_ATTEMPTS = 3;
 let admin: any;
@@ -30,11 +31,14 @@ export async function enqueueDocumentDelivery(input: { reportId: string; childId
   const user = await db().auth.admin.getUserById(input.therapistId);
   const email = user.data?.user?.email;
   if (!email) throw new Error("recipient email unavailable");
-  const token = newDeliveryToken();
+  const id = randomUUID();
+  const tokenVersion = 1;
+  const token = deriveDeliveryToken(id, tokenVersion);
   const insert = await db().from("document_deliveries").insert({
+    id,
     report_id: input.reportId, child_id: input.childId, therapist_id: input.therapistId,
     recipient_email: email, storage_path: input.storagePath, file_name: input.fileName,
-    token_hash: hashDeliveryToken(token), token_expires_at: new Date(Date.now() + DOCUMENT_DELIVERY_TOKEN_TTL_MS).toISOString(),
+    token_version: tokenVersion, token_hash: hashDeliveryToken(token), token_expires_at: new Date(Date.now() + DOCUMENT_DELIVERY_TOKEN_TTL_MS).toISOString(),
   }).select("*").maybeSingle();
   if (insert.error && !/duplicate|unique/i.test(insert.error.message)) throw new Error(insert.error.message);
   if (insert.data) void processDelivery(insert.data.id, token);
@@ -43,14 +47,21 @@ export async function enqueueDocumentDelivery(input: { reportId: string; childId
 
 export async function processDelivery(id: string, suppliedToken?: string): Promise<void> {
   const client = db();
-  const token = suppliedToken || newDeliveryToken();
   const { data: leased } = await client.from("document_deliveries").update({
     status: "processing", updated_at: new Date().toISOString(),
-    ...(suppliedToken ? {} : { token_hash: hashDeliveryToken(token), token_expires_at: new Date(Date.now() + DOCUMENT_DELIVERY_TOKEN_TTL_MS).toISOString() }),
   })
     .eq("id", id).eq("status", "pending").lt("attempts", MAX_ATTEMPTS)
     .lte("next_attempt_at", new Date().toISOString()).select("*").maybeSingle();
   if (!leased) return;
+  const token = suppliedToken || deriveDeliveryToken(leased.id, leased.token_version);
+  if (hashDeliveryToken(token) !== leased.token_hash) {
+    await client.from("document_deliveries").update({
+      status: "failed",
+      last_error: "Delivery token could not be recovered",
+      updated_at: new Date().toISOString(),
+    }).eq("id", id).eq("status", "processing");
+    return;
+  }
   try {
     if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
     const mail = buildDocumentDeliveryEmail(token);
@@ -78,8 +89,9 @@ export async function retryDocumentDelivery(reportId: string, therapistId: strin
   const { data: row, error } = await db().from("document_deliveries").select("*").eq("report_id", reportId).eq("therapist_id", therapistId).maybeSingle();
   if (error || !row) return null;
   if (!["failed", "expired", "revoked"].includes(row.status)) return summary(row);
-  const token = newDeliveryToken();
-  const { data: refreshed, error: updateError } = await db().from("document_deliveries").update({ status: "pending", token_hash: hashDeliveryToken(token), token_expires_at: new Date(Date.now() + DOCUMENT_DELIVERY_TOKEN_TTL_MS).toISOString(), next_attempt_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() }).eq("id", row.id).select("*").single();
+  const tokenVersion = Number(row.token_version || 1) + 1;
+  const token = deriveDeliveryToken(row.id, tokenVersion);
+  const { data: refreshed, error: updateError } = await db().from("document_deliveries").update({ status: "pending", attempts: 0, token_version: tokenVersion, token_hash: hashDeliveryToken(token), token_expires_at: new Date(Date.now() + DOCUMENT_DELIVERY_TOKEN_TTL_MS).toISOString(), next_attempt_at: new Date().toISOString(), last_error: null, redeemed_at: null, updated_at: new Date().toISOString() }).eq("id", row.id).select("*").single();
   if (updateError) throw new Error(updateError.message);
   void processDelivery(row.id, token);
   return summary(refreshed);
@@ -117,8 +129,12 @@ export async function consumeDocumentDelivery(id: string): Promise<boolean> {
 export async function resumeDocumentDeliveries(): Promise<void> {
   const staleLease = new Date(Date.now() - 5 * 60 * 1000).toISOString();
   await db().from("document_deliveries")
-    .update({ status: "failed", last_error: "Delivery interrupted; retry required", updated_at: new Date().toISOString() })
-    .in("status", ["pending", "processing"]).lt("updated_at", staleLease);
+    .update({ status: "pending", next_attempt_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq("status", "processing").lt("updated_at", staleLease).lt("attempts", MAX_ATTEMPTS);
   await db().from("document_deliveries").update({ status: "expired", updated_at: new Date().toISOString() })
     .in("status", ["pending", "failed", "sent"]).lt("token_expires_at", new Date().toISOString());
+  const { data } = await db().from("document_deliveries").select("id")
+    .eq("status", "pending").lt("attempts", MAX_ATTEMPTS)
+    .lte("next_attempt_at", new Date().toISOString()).limit(25);
+  await Promise.all((data || []).map((row: any) => processDelivery(row.id)));
 }

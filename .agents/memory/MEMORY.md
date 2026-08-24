@@ -9,3 +9,4 @@
 - [StepUp live-schema drift](stepup-live-schema-drift.md) — live sessions/child_files are missing columns sql-templates.ts documents; verify columns before writes, encode extras into text fields.
 - [StepUp subscription gating](stepup-subscription-gating.md) — entitlement gates must fail closed on every tier; server tri-state 403/503, mobile Stack.Protected pattern; admins/payment_exempt exempt.
 - [StepUp intake provenance](stepup-intake-provenance.md) — shared legacy slots need profession-qualified markers; keep unqualified notes visible as neutral history, never current-role evidence.
+- [StepUp secure document delivery](stepup-secure-document-delivery.md) — email only generic authenticated links; tokens are hashed, single-use, access rechecked, and crash recovery fails safe to manual retry.

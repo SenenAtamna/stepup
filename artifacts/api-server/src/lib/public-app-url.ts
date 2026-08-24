@@ -1,10 +1,9 @@
-/** Live app host for invite / login links. Swap this when the custom domain is ready. */
-export const DEFAULT_PUBLIC_APP_URL =
-  "https://096aa04f-67db-42ef-8314-3f36b5505adf-00-1fbdhuazpivjn.pike.replit.dev";
-
 export function publicAppOrigin(): string {
   const raw = (process.env.APP_PUBLIC_URL || process.env.APP_URL || "").trim();
-  let base = DEFAULT_PUBLIC_APP_URL;
+  const developmentFallback = process.env.REPLIT_DEV_DOMAIN
+    ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+    : "";
+  let base = process.env.NODE_ENV === "development" ? developmentFallback : "";
   if (raw) {
     try {
       const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
@@ -14,8 +13,11 @@ export function publicAppOrigin(): string {
         base = `${url.protocol}//${url.host}`;
       }
     } catch {
-      base = DEFAULT_PUBLIC_APP_URL;
+      base = process.env.NODE_ENV === "development" ? developmentFallback : "";
     }
+  }
+  if (!base) {
+    throw new Error("APP_PUBLIC_URL is required outside development");
   }
   return base.replace(/\/$/, "");
 }

@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS public.document_deliveries (
   file_name TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','sent','failed','expired','revoked')),
   token_hash TEXT NOT NULL,
+  token_version INTEGER NOT NULL DEFAULT 1,
   token_expires_at TIMESTAMPTZ NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
   next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
