@@ -161,4 +161,30 @@ overrides:
   "@expo/ngrok-bin>@expo/ngrok-bin-win32-x64": "-"
   # drizzle-kit uses esbuild internally on an older version that's vulnerable, this overrides it
   "@esbuild-kit/esm-loader": "npm:tsx@^4.21.0"
-  esbuild: "0.27.3"
+  # Security-only transitive updates. Keep these scoped to the vulnerable
+  # releases so parent packages retain their intended major versions.
+  "brace-expansion@1.1.15": "1.1.18"
+  "brace-expansion@2.1.1": "2.1.4"
+  "brace-expansion@5.0.6": "5.0.9"
+  "fast-uri@3.1.2": "3.1.6"
+  "flatted@3.3.3": "3.4.4"
+  "glob@10.4.5": "10.5.0"
+  # npm has no patched image-size release. Metro only needs its synchronous
+  # buffer/path API, provided by this bounded local implementation.
+  image-size: "link:lib/image-size-safe"
+  "js-yaml@3.14.2": "3.15.1"
+  "js-yaml@4.2.0": "4.3.1"
+  "linkify-it@5.0.1": "5.0.2"
+  "minimatch@3.1.2": "3.1.5"
+  "nanoid@3.3.14": "3.3.18"
+  "picomatch@2.3.1": "2.3.2"
+  "picomatch@4.0.2": "4.0.4"
+  "postcss@8.4.49": "8.5.26"
+  "postcss@8.5.3": "8.5.26"
+  "postcss@8.5.15": "8.5.26"
+  "react-router@7.18.0": "7.18.2"
+  "rollup@4.40.0": "4.62.5"
+  "tar@6.2.1": "7.5.22"
+  "tar@7.5.17": "7.5.22"
+  "undici@6.27.0": "6.28.0"
+  esbuild: "0.28.1"

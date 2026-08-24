@@ -12,3 +12,4 @@
 - [StepUp secure document delivery](stepup-secure-document-delivery.md) — email only generic authenticated links; tokens are hashed, single-use, access rechecked, and crash recovery fails safe to manual retry.
 - [StepUp sharing concurrency](stepup-sharing-concurrency.md) — token issuance/resend and ownership changes must serialize on the same child lock; direct RPCs must recheck identity and entitlement.
 - [Expo Worklets startup](expo-worklets-startup.md) — Reanimated 4 needs the Worklets Babel plugin; clear Metro caches after Babel changes or the old crashing bundle may persist.
+- [Metro image dimension safety](metro-image-size-safety.md) — npm image-size has no patched release; keep Metro on the bounded local parser until upstream ships a safe version.
