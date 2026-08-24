@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, Child, Session, YearlyGoal } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -52,7 +52,6 @@ export default function PatientDetailScreen() {
         .from('sessions')
         .select('*')
         .eq('child_id', id)
-        .eq('therapist_id', user.id)
         .order('date', { ascending: false });
       if (error) throw error;
       return (data ?? []) as Session[];
@@ -68,7 +67,6 @@ export default function PatientDetailScreen() {
         .from('yearly_goals')
         .select('*')
         .eq('child_id', id)
-        .eq('therapist_id', user.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
       return (data ?? []) as YearlyGoal[];
@@ -77,19 +75,6 @@ export default function PatientDetailScreen() {
   });
 
   const s = makeStyles(colors, insets);
-
-  // FAIL CLOSED: while entitlement is pending, show only a spinner; if it is
-  // blocked or unverified, leave immediately.
-  if (subscriptionCheck === 'pending') {
-    return (
-      <View style={[s.container, s.centered]}>
-        <ActivityIndicator color={colors.primary} size="large" />
-      </View>
-    );
-  }
-  if (!entitled) {
-    return <Redirect href="/subscription-inactive" />;
-  }
 
   const loading = loadingChild;
   const initials = child?.name?.split(' ').map((n) => n[0]).join('').slice(0, 2) ?? '?';

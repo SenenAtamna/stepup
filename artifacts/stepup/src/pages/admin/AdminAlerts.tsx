@@ -10,8 +10,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, AlertTriangle, Clock, UserX, Building } from "lucide-react";
+import { Loader2, AlertTriangle, Clock, UserX, Building, Bell } from "lucide-react";
 import { useSystemAlerts } from "@/hooks/use-system-alerts";
+import { AdminDataError } from "@/components/AdminDataError";
 
 import type { LucideIcon } from "lucide-react";
 
@@ -22,7 +23,7 @@ const typeConfig: Record<string, { label: string; icon: LucideIcon; color: strin
 };
 
 const AdminAlerts = () => {
-  const { alerts, loading, refetch } = useSystemAlerts();
+  const { alerts, loading, error, refetch } = useSystemAlerts();
 
   return (
     <div className="space-y-4" dir="rtl">
@@ -55,10 +56,21 @@ const AdminAlerts = () => {
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
+                ) : error ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center py-8">
+                      <AdminDataError message={error} onRetry={refetch} />
+                    </TableCell>
+                  </TableRow>
                 ) : alerts.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center py-8 text-slate-400">
-                      אין התראות כרגע
+                    <TableCell colSpan={4} className="text-center py-16">
+                      <div className="flex flex-col items-center justify-center gap-3">
+                        <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
+                          <Bell className="w-6 h-6" />
+                        </div>
+                        <p className="text-slate-400 text-sm">אין התראות כרגע במערכת.</p>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ) : (

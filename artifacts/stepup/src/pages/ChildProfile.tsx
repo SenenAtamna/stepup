@@ -455,7 +455,12 @@ const ChildProfile = () => {
                     </Card>
                   ))
                 ) : (
-                  <div className="col-span-full text-center py-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-400 text-sm">טרם הוגדרו מטרות שנתיות.</div>
+                  <div className="col-span-full text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200 flex flex-col items-center justify-center gap-2">
+                    <div className="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-300">
+                      <Target className="w-5 h-5" />
+                    </div>
+                    <p className="text-slate-400 text-sm">טרם הוגדרו מטרות שנתיות.</p>
+                  </div>
                 )}
               </div>
             </section>
@@ -493,19 +498,34 @@ const ChildProfile = () => {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"
+                              className="h-11 w-11 md:h-8 md:w-8 text-slate-500 md:text-slate-300 hover:text-primary opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity focus-visible:opacity-100"
                               onClick={() => handleCopySession(s)}
                               title="העתק תיעוד"
+                              aria-label="העתק תיעוד"
                             >
                               {copiedSessionId === s.id ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
                             </Button>
-                            <Button variant="ghost" size="icon" className={`h-6 w-6 transition-opacity ${s.is_locked ? 'text-primary' : 'text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100'}`} onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); handleToggleSessionLock(); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className={`h-11 w-11 md:h-8 md:w-8 transition-opacity focus-visible:opacity-100 ${s.is_locked ? 'text-primary' : 'text-slate-500 md:text-slate-300 hover:text-primary opacity-100 md:opacity-0 md:group-hover:opacity-100'}`}
+                              onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); handleToggleSessionLock(); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}
+                              title={s.is_locked ? "פתיחת נעילה" : "נעילת מפגש"}
+                              aria-label={s.is_locked ? "פתיחת נעילה" : "נעילת מפגש"}
+                            >
                               {s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
                             </Button>
                             {!s.is_locked && (
                               <>
                                 <SessionDialog session={s} childId={child.id} childName={child.name} onSuccess={invalidateSessions} />
-                                <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-11 w-11 md:h-8 md:w-8 text-slate-500 md:text-slate-300 hover:text-red-500 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity focus-visible:opacity-100"
+                                  onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}
+                                  title="מחיקת מפגש"
+                                  aria-label="מחיקת מפגש"
+                                >
                                   <Trash2 className="w-3 h-3" />
                                 </Button>
                               </>
@@ -518,8 +538,16 @@ const ChildProfile = () => {
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm">
-                  {searchTerm ? "לא נמצאו מפגשים התואמים לחיפוש." : "טרם תועדו מפגשים."}
+                <div className="text-center py-12 md:py-16 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center gap-3">
+                  <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-300">
+                    <ClipboardList className="w-6 h-6" />
+                  </div>
+                  <p className="text-slate-400 text-sm">
+                    {searchTerm ? "לא נמצאו מפגשים התואמים לחיפוש." : "טרם תועדו מפגשים."}
+                  </p>
+                  {!searchTerm && (
+                    <SessionDialog childId={child.id} childName={child.name} onSuccess={invalidateSessions} trigger={<Button variant="outline" size="sm" className="mt-2 text-xs">תעד מפגש ראשון</Button>} />
+                  )}
                 </div>
               )}
             </div>

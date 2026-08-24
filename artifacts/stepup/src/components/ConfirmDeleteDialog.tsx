@@ -60,16 +60,16 @@ const ConfirmDeleteDialog = ({
             {description}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter className="flex-row-reverse sm:space-x-reverse space-x-2">
-          <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
+        <AlertDialogFooter className="flex flex-col gap-2 sm:flex-row-reverse sm:space-x-reverse sm:gap-0 sm:space-x-2">
           <AlertDialogAction
             onClick={handleConfirm}
             disabled={busy}
-            className="bg-red-500 hover:bg-red-600 gap-2"
+            className="bg-red-500 hover:bg-red-600 gap-2 w-full sm:w-auto"
           >
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
             {busy ? busyLabel : confirmLabel}
           </AlertDialogAction>
+          <AlertDialogCancel disabled={busy} className="w-full sm:w-auto mt-0">{cancelLabel}</AlertDialogCancel>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

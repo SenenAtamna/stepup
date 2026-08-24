@@ -18,8 +18,8 @@ export function useAdminStats() {
           .from("profiles")
           .select("*", { count: "exact", head: true });
         if (!tError) totalTherapists = count || 0;
-      } catch (e) {
-        console.warn("[useAdminStats] therapists count failed:", e);
+      } catch {
+        if (import.meta.env.DEV) console.warn("[useAdminStats] therapists count failed");
       }
 
       // Fetch children count
@@ -29,8 +29,8 @@ export function useAdminStats() {
           .from("children")
           .select("*", { count: "exact", head: true });
         if (!cError) totalChildren = count || 0;
-      } catch (e) {
-        console.warn("[useAdminStats] children count failed:", e);
+      } catch {
+        if (import.meta.env.DEV) console.warn("[useAdminStats] children count failed");
       }
 
       // Fetch organizations count
@@ -40,8 +40,8 @@ export function useAdminStats() {
           .from("organizations")
           .select("*", { count: "exact", head: true });
         if (!oError) totalOrganizations = count || 0;
-      } catch (e) {
-        console.warn("[useAdminStats] organizations count failed:", e);
+      } catch {
+        if (import.meta.env.DEV) console.warn("[useAdminStats] organizations count failed");
       }
 
       // Fetch therapists by tier
@@ -56,8 +56,8 @@ export function useAdminStats() {
             therapistsByTier[tier] = (therapistsByTier[tier] || 0) + 1;
           });
         }
-      } catch (e) {
-        console.warn("[useAdminStats] therapists by tier failed:", e);
+      } catch {
+        if (import.meta.env.DEV) console.warn("[useAdminStats] therapists by tier failed");
       }
 
       // Fetch billing/revenue
@@ -82,8 +82,8 @@ export function useAdminStats() {
             .slice(-12)
             .map(([month, amount]) => ({ month, amount }));
         }
-      } catch (e) {
-        console.warn("[useAdminStats] billing failed:", e);
+      } catch {
+        if (import.meta.env.DEV) console.warn("[useAdminStats] billing failed");
       }
 
       // Fetch recent therapists with org names
@@ -113,8 +113,8 @@ export function useAdminStats() {
             organizations: p.organization_id ? { name: orgMap[p.organization_id] } : null,
           }));
         }
-      } catch (e) {
-        console.warn("[useAdminStats] recent therapists failed:", e);
+      } catch {
+        if (import.meta.env.DEV) console.warn("[useAdminStats] recent therapists failed");
       }
 
       setStats({
@@ -127,7 +127,7 @@ export function useAdminStats() {
         recentTherapists,
       });
     } catch (e: any) {
-      console.error("[useAdminStats] unexpected error:", e);
+      if (import.meta.env.DEV) console.error("[useAdminStats] unexpected fetch failure");
       setError(e.message || "שגיאה בטעינת נתונים");
     } finally {
       setLoading(false);
@@ -143,7 +143,6 @@ export function useAdminStats() {
         "postgres_changes",
         { event: "*", schema: "public", table: "profiles" },
         () => {
-          console.log("[useAdminStats] Profiles changed, refetching stats...");
           fetchStats();
         }
       )
@@ -151,7 +150,6 @@ export function useAdminStats() {
         "postgres_changes",
         { event: "*", schema: "public", table: "children" },
         () => {
-          console.log("[useAdminStats] Children changed, refetching stats...");
           fetchStats();
         }
       )
@@ -159,7 +157,6 @@ export function useAdminStats() {
         "postgres_changes",
         { event: "*", schema: "public", table: "organizations" },
         () => {
-          console.log("[useAdminStats] Organizations changed, refetching stats...");
           fetchStats();
         }
       )

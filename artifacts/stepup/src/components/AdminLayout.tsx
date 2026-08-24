@@ -158,7 +158,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         </div>
         <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-10 w-10">
+            <Button variant="ghost" size="icon" className="h-10 w-10" aria-label="תפריט מנהל">
               <Menu className="w-5 h-5" />
             </Button>
           </SheetTrigger>

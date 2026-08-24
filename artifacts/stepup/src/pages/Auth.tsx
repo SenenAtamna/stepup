@@ -72,7 +72,9 @@ const Auth = () => {
           return;
         }
       } catch (e) {
-        console.error("[Auth] Session check error:", e);
+        if (import.meta.env.DEV) {
+          console.error("[Auth] Session check failed");
+        }
         if (isConnectionError(e)) {
           setServiceDown(true);
         }
@@ -130,7 +132,9 @@ const Auth = () => {
       // FAIL CLOSED: a missing profile row means the entitlement cannot be
       // verified — do not admit the user to the dashboard.
       if (!profile) {
-        console.error("[Auth] No profile row for user — denying (fail closed)");
+        if (import.meta.env.DEV) {
+          console.error("[Auth] Profile verification failed closed");
+        }
         await supabase.auth.signOut();
         showError("לא ניתן לאמת את סטטוס החשבון. אנא פנה למנהל המערכת.");
         setIsLoading(false);
@@ -155,7 +159,9 @@ const Auth = () => {
     } catch (e) {
       // FAIL CLOSED: if the subscription/profile check cannot be completed we
       // do NOT let the user through to the dashboard — they stay on /auth.
-      console.error("[Auth] Profile/subscription check error:", e);
+      if (import.meta.env.DEV) {
+        console.error("[Auth] Profile/subscription check failed");
+      }
       showError(
         isConnectionError(e)
           ? DB_WAKING_UP_MSG
@@ -199,7 +205,9 @@ const Auth = () => {
         navigate(returnTo, { replace: true });
       }
     } catch (err: any) {
-      console.error("[Auth] Login unexpected error:", err);
+      if (import.meta.env.DEV) {
+        console.error("[Auth] Login failed unexpectedly");
+      }
       if (isConnectionError(err)) {
         setServiceDown(true);
         showError(DB_WAKING_UP_MSG);

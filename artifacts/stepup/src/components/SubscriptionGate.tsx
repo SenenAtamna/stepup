@@ -12,6 +12,7 @@ import {
   SUBSCRIPTION_UNVERIFIED_MESSAGE,
 } from '@/lib/subscription';
 import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
+import { withTimeout } from '@/lib/async-timeout';
 
 /**
  * Global FAIL-CLOSED gate for protected routes. Protected content renders
@@ -22,8 +23,9 @@ import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
  * - 'unverified' (lookup failed / missing profile) → error screen with retry
  */
 const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
-  const { session, loading, subscriptionCheck, refreshSubscription } = useAuth();
-  const [busy, setBusy] = React.useState(false);
+  const { session, loading, authError, subscriptionCheck, refreshSubscription, retryAuth } = useAuth();
+  const [busy, setBusy] = React.useState<'retry' | 'signout' | null>(null);
+  const [actionError, setActionError] = React.useState<string | null>(null);
   const admittedUserIdRef = React.useRef<string | null>(null);
 
   const sessionUserId = session?.user?.id ?? null;
@@ -35,6 +37,33 @@ const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
   }
 
   if (loading) return <PageLoader />;
+  if (authError) {
+    const handleAuthRetry = async () => {
+      setBusy('retry');
+      setActionError(null);
+      try {
+        await retryAuth();
+      } catch {
+        setActionError('הניסיון נכשל. בדוק את החיבור ונסה שוב.');
+      } finally {
+        setBusy(null);
+      }
+    };
+    return (
+      <div dir="rtl" className="min-h-screen flex items-center justify-center bg-background p-6">
+        <div className="max-w-md text-center space-y-4">
+          <AlertCircle className="w-12 h-12 mx-auto text-muted-foreground" />
+          <h1 className="text-xl font-bold">לא ניתן לטעון את ההתחברות</h1>
+          <p className="text-muted-foreground">{authError}</p>
+          {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
+          <Button onClick={handleAuthRetry} disabled={busy !== null} data-testid="retry-auth">
+            <RefreshCw className="w-4 h-4 ml-2" />
+            נסה שוב
+          </Button>
+        </div>
+      </div>
+    );
+  }
   if (!session) return <Navigate to="/auth" replace />;
   // Keep the already-admitted app mounted while a same-user re-check runs
   // (tab focus / token refresh). First visit and user switches stay pending.
@@ -48,16 +77,32 @@ const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
   const blocked = subscriptionCheck === 'blocked';
 
   const handleRetry = async () => {
-    setBusy(true);
+    setBusy('retry');
+    setActionError(null);
     try {
       await refreshSubscription();
+    } catch {
+      setActionError('הבדיקה נכשלה. בדוק את החיבור ונסה שוב.');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
+    setBusy('signout');
+    setActionError(null);
+    try {
+      const { error } = await withTimeout(
+        supabase.auth.signOut(),
+        10_000,
+        'ההתנתקות ארכה זמן רב מדי',
+      );
+      if (error) throw error;
+    } catch {
+      setActionError('ההתנתקות נכשלה. אפשר לנסות שוב.');
+    } finally {
+      setBusy(null);
+    }
   };
 
   return (
@@ -77,20 +122,21 @@ const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
           {blocked ? SUBSCRIPTION_INACTIVE_MESSAGE : SUBSCRIPTION_UNVERIFIED_MESSAGE}
         </p>
         <AdminWhatsAppHelp preset={blocked ? "renew" : "help"} />
+        {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
         <div className="flex justify-center gap-3">
           {!blocked && (
-            <Button onClick={handleRetry} disabled={busy}>
+            <Button onClick={handleRetry} disabled={busy !== null} data-testid="retry-subscription">
               <RefreshCw className="w-4 h-4 ml-2" />
               נסה שוב
             </Button>
           )}
           {blocked && (
-            <Button onClick={handleRetry} variant="outline" disabled={busy}>
+            <Button onClick={handleRetry} variant="outline" disabled={busy !== null} data-testid="retry-subscription">
               <RefreshCw className="w-4 h-4 ml-2" />
               בדיקה מחדש
             </Button>
           )}
-          <Button onClick={handleSignOut} variant={blocked ? 'default' : 'outline'}>
+          <Button onClick={handleSignOut} disabled={busy !== null} variant={blocked ? 'default' : 'outline'} data-testid="signout-subscription">
             <LogOut className="w-4 h-4 ml-2" />
             התנתקות
           </Button>

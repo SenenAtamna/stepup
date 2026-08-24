@@ -5,46 +5,74 @@ import {
   useFonts,
 } from "@expo-google-fonts/cairo";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack, usePathname, useRouter } from "expo-router";
+import { Href, Stack, usePathname, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { useColors } from "@/hooks/useColors";
+import { getAuthRedirect } from "@/lib/auth-routing";
 import { canRenderProtectedRoute } from "@/lib/subscription";
 
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
+const GestureRoot = GestureHandlerRootView as unknown as React.ComponentType<
+  React.PropsWithChildren<{ style?: object }>
+>;
 
 function RootLayoutNav() {
-  const { session, loading, subscriptionCheck } = useAuth();
+  const { session, loading, subscriptionCheck, authRestoreError } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const segments = useSegments();
+  const intendedProtectedPath = useRef<string | null>(null);
+  const inProtectedTree =
+    segments[0] === "(tabs)" || (segments[0] as string | undefined) === "patient";
 
-  // Root-level subscription gate: covers every route (including deep links
-  // like /patient/[id]) and reacts to a fresh login on the login screen.
-  // FAIL CLOSED: both 'blocked' and 'unverified' entitlements are ejected
-  // from protected routes; only 'allowed' may stay.
+  const publicRoute =
+    !inProtectedTree &&
+    (pathname === "/" ||
+      pathname === "/login" ||
+      pathname === "/subscription-inactive");
+
+  // Keep the originally requested protected route in memory while this root
+  // remains mounted. Stack.Protected may move away from it before auth settles.
+  if (!session && !publicRoute) {
+    intendedProtectedPath.current = segments[0] === "(tabs)" ? "/(tabs)" : pathname;
+  }
+
+  // This is the sole redirect owner. Screens and nested layouts only render UI.
   useEffect(() => {
-    if (loading) return;
-    if (
-      session &&
-      (subscriptionCheck === "blocked" || subscriptionCheck === "unverified") &&
-      pathname !== "/subscription-inactive" &&
-      pathname !== "/login"
-    ) {
-      router.replace("/subscription-inactive");
+    const destination = getAuthRedirect({
+      pathname,
+      isPublicRoute: publicRoute,
+      loading,
+      hasSession: !!session,
+      hasRestoreError: !!authRestoreError,
+      subscriptionCheck,
+      intendedProtectedPath: intendedProtectedPath.current,
+    });
+    if (destination) {
+      if (session && subscriptionCheck === "allowed") {
+        // Consume the intent only after it has safely been admitted.
+        intendedProtectedPath.current = null;
+      }
+      router.replace(destination as Href);
     }
-    // A blocked user who just signed in on /login is redirected too.
-    if (session && pathname === "/login" && subscriptionCheck !== "pending") {
-      router.replace(
-        subscriptionCheck === "allowed" ? "/(tabs)" : "/subscription-inactive",
-      );
-    }
-  }, [loading, session, subscriptionCheck, pathname, router]);
+  }, [
+    authRestoreError,
+    loading,
+    pathname,
+    publicRoute,
+    router,
+    session,
+    subscriptionCheck,
+  ]);
 
   // Synchronous fail-closed gate: protected screens are not even mounted
   // unless the entitlement is positively 'allowed'. A deep link (e.g.
@@ -68,34 +96,120 @@ function RootLayoutNav() {
   );
 }
 
-export default function RootLayout() {
+function FontGate({
+  onRetry,
+  onContinue,
+}: {
+  onRetry: () => void;
+  onContinue: () => void;
+}) {
   const [fontsLoaded, fontError] = useFonts({
     Cairo_400Regular,
     Cairo_600SemiBold,
     Cairo_700Bold,
   });
+  const [timedOut, setTimedOut] = useState(false);
+  const colors = useColors();
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
+    if (fontsLoaded || fontError || timedOut) void SplashScreen.hideAsync();
+  }, [fontsLoaded, fontError, timedOut]);
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) return;
+    const timeout = setTimeout(() => setTimedOut(true), 8_000);
+    return () => clearTimeout(timeout);
   }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded && !fontError) return null;
+  if (!fontsLoaded && !fontError && !timedOut) {
+    return (
+      <View style={[styles.fontLoading, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (!fontsLoaded) {
+    return (
+      <View style={[styles.fontRecovery, { backgroundColor: colors.background }]}>
+        <Text style={[styles.fontTitle, { color: colors.foreground }]}>הגופן לא נטען</Text>
+        <Text style={[styles.fontMessage, { color: colors.mutedForeground }]}>
+          אפשר לנסות שוב או להמשיך עם גופן המכשיר.
+        </Text>
+        <Pressable
+          onPress={onRetry}
+          style={[styles.fontPrimaryButton, { backgroundColor: colors.primary }]}
+        >
+          <Text style={[styles.fontPrimaryText, { color: colors.primaryForeground }]}>ניסיון נוסף</Text>
+        </Pressable>
+        <Pressable onPress={onContinue} style={styles.fontSecondaryButton}>
+          <Text style={[styles.fontSecondaryText, { color: colors.foreground }]}>המשך בכל זאת</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return <AppProviders />;
+}
+
+function AppProviders() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <GestureRoot style={{ flex: 1 }}>
+        <KeyboardProvider>
+          <AuthProvider>
+            <RootLayoutNav />
+          </AuthProvider>
+        </KeyboardProvider>
+      </GestureRoot>
+    </QueryClientProvider>
+  );
+}
+
+export default function RootLayout() {
+  const [fontAttempt, setFontAttempt] = useState(0);
+  const [useFallbackFont, setUseFallbackFont] = useState(false);
+
+  useEffect(() => {
+    if (useFallbackFont) void SplashScreen.hideAsync();
+  }, [useFallbackFont]);
 
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <GestureHandlerRootView style={{ flex: 1 }}>
-            <KeyboardProvider>
-              <AuthProvider>
-                <RootLayoutNav />
-              </AuthProvider>
-            </KeyboardProvider>
-          </GestureHandlerRootView>
-        </QueryClientProvider>
+        {useFallbackFont ? (
+          <AppProviders />
+        ) : (
+          <FontGate
+            key={fontAttempt}
+            onRetry={() => setFontAttempt((attempt) => attempt + 1)}
+            onContinue={() => setUseFallbackFont(true)}
+          />
+        )}
       </ErrorBoundary>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  fontLoading: { flex: 1, alignItems: "center", justifyContent: "center" },
+  fontRecovery: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
+  fontTitle: { fontSize: 22, fontWeight: "700", textAlign: "center", marginBottom: 8 },
+  fontMessage: { fontSize: 16, textAlign: "center", marginBottom: 24 },
+  fontPrimaryButton: {
+    minWidth: 220,
+    minHeight: 50,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 8,
+  },
+  fontPrimaryText: { fontSize: 16, fontWeight: "700" },
+  fontSecondaryButton: {
+    minWidth: 220,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fontSecondaryText: { fontSize: 15, fontWeight: "600" },
+});

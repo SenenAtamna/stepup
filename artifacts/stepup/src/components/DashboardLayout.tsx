@@ -52,10 +52,12 @@ const DashboardLayout = ({
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
 
   useEffect(() => {
-    window.addEventListener('beforeinstallprompt', (e) => {
+    const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
-    });
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
   const [onboardingData, setOnboardingData] = useState({
@@ -263,7 +265,7 @@ const DashboardLayout = ({
           <GenerationNotifier compact />
         <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-10 w-10">
+            <Button variant="ghost" size="icon" className="h-10 w-10" aria-label="תפריט">
               <Menu className="w-5 h-5" />
             </Button>
           </SheetTrigger>
@@ -403,10 +405,10 @@ const DashboardLayout = ({
                 </div>
               </div>
 
-              <div className="flex gap-3 pt-4">
+              <div className="flex flex-col sm:flex-row gap-3 pt-4">
                 <Button 
                   type="submit" 
-                  className="flex-1 h-12 gap-2 text-base font-semibold shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all"
+                  className="flex-1 h-12 gap-2 text-base font-semibold shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all sm:order-2 order-1"
                   disabled={onboardingLoading}
                 >
                   {onboardingLoading ? (
@@ -425,7 +427,7 @@ const DashboardLayout = ({
                   type="button" 
                   variant="outline" 
                   onClick={handleLogout}
-                  className="h-12 text-sm text-red-500 hover:bg-red-50 hover:text-red-600 border-slate-200"
+                  className="flex-1 sm:flex-none h-12 text-sm text-red-500 hover:bg-red-50 hover:text-red-600 border-slate-200 sm:order-1 order-2"
                 >
                   ביטול והתנתקות
                 </Button>

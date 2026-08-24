@@ -33,14 +33,19 @@ export default function LoginScreen() {
       return;
     }
     setLoading(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    setLoading(false);
-    if (error) {
-      Alert.alert('שגיאת התחברות', error.message);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        Alert.alert('שגיאת התחברות', 'פרטי ההתחברות שגויים או שלא ניתן להתחבר כרגע.');
+      }
+    } catch {
+      Alert.alert('שגיאת התחברות', 'לא ניתן להתחבר כרגע. בדוק את החיבור ונסה שוב.');
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -79,6 +84,7 @@ export default function LoginScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                editable={!loading}
                 testID="email-input"
               />
             </View>
@@ -96,9 +102,14 @@ export default function LoginScreen() {
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
+                editable={!loading}
                 testID="password-input"
               />
-              <Pressable onPress={() => setShowPassword(!showPassword)} style={s.eyeButton}>
+              <Pressable
+                onPress={() => setShowPassword(!showPassword)}
+                style={s.eyeButton}
+                disabled={loading}
+              >
                 <Ionicons
                   name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                   size={18}

@@ -5,24 +5,28 @@ import { AuditEntry } from "@/lib/models";
 export function useAuditLog() {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const { data: auditData } = await supabase
+      const { data: auditData, error: auditError } = await supabase
         .from("audit_log")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(500);
+      if (auditError) throw auditError;
 
       const adminIds = [...new Set((auditData || []).map((e: any) => e.admin_id).filter(Boolean))];
       let nameMap: Record<string, string> = {};
 
       if (adminIds.length > 0) {
-        const { data: admins } = await supabase
+        const { data: admins, error: adminsError } = await supabase
           .from("profiles")
           .select("id, full_name")
           .in("id", adminIds);
+        if (adminsError) throw adminsError;
         admins?.forEach((a: any) => {
           nameMap[a.id] = a.full_name;
         });
@@ -40,8 +44,8 @@ export function useAuditLog() {
       }));
 
       setEntries(rows);
-    } catch (e) {
-      console.error("useAuditLog error", e);
+    } catch {
+      setError("לא ניתן לטעון את יומן הפעולות כרגע. נסו שוב.");
     } finally {
       setLoading(false);
     }
@@ -51,5 +55,5 @@ export function useAuditLog() {
     fetchEntries();
   }, [fetchEntries]);
 
-  return { entries, loading, refetch: fetchEntries };
+  return { entries, loading, error, refetch: fetchEntries };
 }

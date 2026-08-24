@@ -1,5 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from "react";
-import { AlertTriangle, RotateCcw, Home, Trash2 } from "lucide-react";
+import { AlertTriangle, RotateCcw, Home } from "lucide-react";
 import { Button } from "./ui/button";
 
 interface Props {
@@ -21,18 +21,20 @@ export class ErrorBoundary extends Component<Props, State> {
     return { hasError: true, error };
   }
 
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("Uncaught error in boundary:", error, errorInfo);
+  public componentDidCatch(error: Error, _errorInfo: ErrorInfo) {
+    if (import.meta.env.DEV) {
+      console.error("Uncaught error in boundary:", error.message);
+    }
   }
 
   private handleReset = () => {
-    window.location.reload();
+    this.setState({ hasError: false, error: null });
   };
 
-  private handleClearCache = () => {
-    localStorage.clear();
-    sessionStorage.clear();
-    window.location.href = "/";
+  private handleHome = () => {
+    window.history.pushState({}, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    this.setState({ hasError: false, error: null });
   };
 
   public render() {
@@ -54,13 +56,12 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
 
             <div className="p-6 md:p-8 space-y-6">
-              {this.state.error && (
+              {import.meta.env.DEV && this.state.error && (
                 <div className="space-y-2">
                   <p className="text-xs font-bold text-slate-500">פרטי השגיאה:</p>
                   <pre className="bg-slate-900 text-rose-400 p-4 rounded-xl text-[10px] md:text-xs overflow-auto max-h-[120px] font-mono leading-relaxed dir-ltr text-left">
                     {this.state.error.toString()}
                     {"\n"}
-                    {this.state.error.stack}
                   </pre>
                 </div>
               )}
@@ -71,27 +72,18 @@ export class ErrorBoundary extends Component<Props, State> {
                   className="gap-2 rounded-xl h-11 text-sm md:text-base"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  טען מחדש
+                  נסה שוב
                 </Button>
                 <Button
                   variant="outline"
-                  onClick={this.handleClearCache}
+                  onClick={this.handleHome}
                   className="gap-2 rounded-xl h-11 text-slate-600 border-slate-200 text-sm md:text-base"
                 >
-                  <Trash2 className="w-4 h-4" />
-                  אפס הגדרות מטמון
+                  <Home className="w-4 h-4" />
+                  חזרה לדף הבית
                 </Button>
               </div>
 
-              <div className="text-center pt-2">
-                <a
-                  href="/"
-                  className="text-xs text-primary hover:underline font-bold inline-flex items-center gap-1"
-                >
-                  <Home className="w-3.5 h-3.5" />
-                  חזרה לדף הבית
-                </a>
-              </div>
             </div>
           </div>
         </div>

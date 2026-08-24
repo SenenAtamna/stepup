@@ -29,8 +29,10 @@ class RouteErrorBoundaryInner extends Component<Props, State> {
     return { hasError: true, error };
   }
 
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("Uncaught error in route boundary:", error, errorInfo);
+  public componentDidCatch(error: Error, _errorInfo: ErrorInfo) {
+    if (import.meta.env.DEV) {
+      console.error("Uncaught error in route boundary:", error.message);
+    }
   }
 
   public componentDidUpdate(prevProps: Props) {
@@ -99,7 +101,7 @@ export function RouteErrorBoundary({ children }: { children: ReactNode }) {
 
   return (
     <RouteErrorBoundaryInner
-      resetKey={location.pathname}
+      resetKey={`${location.pathname}${location.search}`}
       onNavigateHome={() => navigate("/")}
     >
       {children}

@@ -380,9 +380,14 @@ const Dashboard = () => {
                     );
                   })
                 ) : (
-                  <Card className="border-none shadow-sm bg-slate-50/50 border border-dashed border-slate-200">
-                    <CardContent className="p-6 text-center text-slate-400 text-sm">
-                      אין מפגשים מתוזמנים להיום. תיעוד מפגש מהרשימה עדיין יופיע כאן.
+                  <Card className="border-none shadow-sm bg-slate-50 border border-dashed border-slate-200">
+                    <CardContent className="p-8 flex flex-col items-center justify-center gap-3 text-center">
+                      <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-slate-300 shadow-sm">
+                        <Clock className="w-6 h-6" />
+                      </div>
+                      <p className="text-slate-400 text-sm">
+                        אין מפגשים מתוזמנים להיום.<br/>תיעוד מפגש מהרשימה עדיין יופיע כאן.
+                      </p>
                     </CardContent>
                   </Card>
                 )}
@@ -426,7 +431,38 @@ const Dashboard = () => {
               </div>
 
               {loading ? (
-                <div className="text-center py-12 md:py-20 text-slate-400 text-sm md:text-base">טוען נתונים...</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
+                  {[1, 2, 3, 4].map((i) => (
+                    <Card key={i} className="border-none shadow-sm">
+                      <CardHeader className="pb-2 p-4 md:p-6">
+                        <div className="flex justify-between items-start gap-2">
+                          <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl animate-pulse" />
+                          <div className="w-16 h-6 bg-slate-100 rounded-full animate-pulse" />
+                        </div>
+                        <div className="h-6 w-32 bg-slate-100 rounded animate-pulse mt-3 md:mt-4" />
+                        <div className="h-3 w-48 bg-slate-100 rounded animate-pulse mt-2" />
+                      </CardHeader>
+                      <CardContent className="p-4 md:p-6 pt-0">
+                        <div className="flex gap-2">
+                          <div className="flex-1 h-9 md:h-10 bg-slate-100 rounded-xl animate-pulse" />
+                          <div className="flex-1 h-9 md:h-10 bg-slate-100 rounded-xl animate-pulse" />
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : childrenError && !isMissingDatabaseError(childrenError) ? (
+                <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-red-200">
+                  <p className="text-sm md:text-base text-red-500 font-bold px-4 mb-2">
+                    שגיאה בטעינת נתונים
+                  </p>
+                  <p className="text-xs text-red-400 px-4 mb-4">
+                    לא הצלחנו לטעון את רשימת המטופלים.
+                  </p>
+                  <Button variant="outline" size="sm" onClick={() => queryClient.invalidateQueries({ queryKey: ["children"] })}>
+                    נסה שוב
+                  </Button>
+                </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
                   {filteredChildren.length > 0 ? (
@@ -483,7 +519,10 @@ const Dashboard = () => {
                       );
                     })
                   ) : (
-                    <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200">
+                    <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center gap-3">
+                      <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
+                        <Users className="w-6 h-6" />
+                      </div>
                       <p className="text-sm md:text-base text-slate-400 px-4">
                         {searchTerm || filter !== "all"
                           ? "אין מטופלים שתואמים לסינון."

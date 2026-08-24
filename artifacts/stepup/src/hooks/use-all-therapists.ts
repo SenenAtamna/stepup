@@ -35,7 +35,7 @@ export function useAllTherapists() {
     try {
       // Fetch profiles - the organizations join may fail silently if RLS blocks it,
       // so we fetch orgs separately
-      let { data: profiles, error: profilesError } = await supabase
+      const profilesResult = await supabase
         .from("profiles")
         .select(`
           id, full_name, id_number, email, phone, profession, institution,
@@ -44,6 +44,8 @@ export function useAllTherapists() {
           payment_status, payment_notes, organization_id, is_admin, updated_at, created_at
         `)
         .order("updated_at", { ascending: false });
+      let profiles: any[] | null = profilesResult.data;
+      let profilesError = profilesResult.error;
 
       if (profilesError) {
         const fallback = await supabase
@@ -60,9 +62,10 @@ export function useAllTherapists() {
       }
 
       // Fetch organizations separately for safe mapping
-      const { data: orgsData } = await supabase
+      const { data: orgsData, error: organizationsError } = await supabase
         .from("organizations")
         .select("id, name");
+      if (organizationsError) throw organizationsError;
 
       const orgMap: Record<string, string> = {};
       orgsData?.forEach((org) => {
@@ -105,9 +108,8 @@ export function useAllTherapists() {
       }));
 
       setTherapists(rows);
-    } catch (e: any) {
-      console.error("useAllTherapists error:", e);
-      setError(e.message || "שגיאה בטעינת נתונים");
+    } catch {
+      setError("לא ניתן לטעון את נתוני המשתמשים כרגע. נסו שוב.");
     } finally {
       setLoading(false);
     }

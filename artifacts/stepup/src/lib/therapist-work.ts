@@ -212,7 +212,7 @@ export function buildTodayQueue(
     const last = latestSession(sessions, childId);
     const documented = todaySession(sessions, childId, now);
     const existing = byId.get(childId);
-    const item: TodayQueueItem = {
+    const computed: TodayQueueItem = {
       childId,
       childName,
       scheduled: false,
@@ -220,12 +220,20 @@ export function buildTodayQueue(
       lastSession: last,
       noteStatus: noteStatusFor(documented),
       isLastOfDay: false,
+    };
+
+    // Merge precedence is deliberately left-to-right:
+    // computed defaults < the aggregate already in the queue < this caller's extras.
+    const item: TodayQueueItem = {
+      ...computed,
       ...existing,
       ...extras,
-      todaySession: extras.todaySession ?? documented,
-      lastSession: extras.lastSession ?? last,
-      noteStatus: extras.noteStatus ?? noteStatusFor(documented),
     };
+    // noteStatus describes todaySession, so an explicit session replacement must
+    // also replace a status inherited from an earlier aggregate.
+    if (Object.prototype.hasOwnProperty.call(extras, "todaySession")) {
+      item.noteStatus = noteStatusFor(item.todaySession);
+    }
     byId.set(childId, item);
   };
 
@@ -239,18 +247,22 @@ export function buildTodayQueue(
     }
   }
 
-  for (const session of sessions) {
-    if (!isSameLocalDay(session.date, now)) continue;
+  const documentedChildIds = new Set(
+    sessions.filter((session) => isSameLocalDay(session.date, now)).map((session) => session.child_id),
+  );
+  for (const childId of documentedChildIds) {
+    const documented = todaySession(sessions, childId, now);
+    if (!documented) continue;
     const name =
-      session.children?.name ||
-      children.find((c) => c.id === session.child_id)?.name ||
+      documented.children?.name ||
+      children.find((c) => c.id === childId)?.name ||
       "מטופל";
-    const existing = byId.get(session.child_id);
-    const sessionTime = localTimeInput(new Date(session.date));
-    upsert(session.child_id, name, {
+    const existing = byId.get(childId);
+    const sessionTime = localTimeInput(new Date(documented.date));
+    upsert(childId, name, {
       time: existing?.time || sessionTime,
       scheduled: existing?.scheduled ?? false,
-      todaySession: todaySession(sessions, session.child_id, now),
+      todaySession: documented,
     });
   }
 

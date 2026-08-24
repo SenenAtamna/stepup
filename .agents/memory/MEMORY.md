@@ -11,3 +11,4 @@
 - [StepUp intake provenance](stepup-intake-provenance.md) — shared legacy slots need profession-qualified markers; keep unqualified notes visible as neutral history, never current-role evidence.
 - [StepUp secure document delivery](stepup-secure-document-delivery.md) — email only generic authenticated links; tokens are hashed, single-use, access rechecked, and crash recovery fails safe to manual retry.
 - [StepUp sharing concurrency](stepup-sharing-concurrency.md) — token issuance/resend and ownership changes must serialize on the same child lock; direct RPCs must recheck identity and entitlement.
+- [Expo Worklets startup](expo-worklets-startup.md) — Reanimated 4 needs the Worklets Babel plugin; clear Metro caches after Babel changes or the old crashing bundle may persist.

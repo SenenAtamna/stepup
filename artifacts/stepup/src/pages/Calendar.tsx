@@ -102,13 +102,13 @@ const CalendarPage = () => {
           <div className="flex items-center gap-2">
             <AddEventDialog onSuccess={() => refetchEvents()} />
             <div className="flex items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-slate-100">
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, -7))}>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, -7))} aria-label="שבוע קודם">
                 <ChevronRight className="w-4 h-4" />
               </Button>
               <span className="text-[10px] md:text-xs font-bold px-2 min-w-[80px] md:min-w-[100px] text-center">
                 {format(weekDays[0], 'd MMM', { locale: he })}
               </span>
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, 7))}>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, 7))} aria-label="שבוע הבא">
                 <ChevronLeft className="w-4 h-4" />
               </Button>
             </div>

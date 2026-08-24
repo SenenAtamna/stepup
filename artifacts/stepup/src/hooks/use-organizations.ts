@@ -5,19 +5,23 @@ import { Organization } from "@/lib/models";
 export function useOrganizations() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchOrganizations = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const { data } = await supabase
+      const { data, error: organizationsError } = await supabase
         .from("organizations")
         .select("*")
         .order("created_at", { ascending: false });
+      if (organizationsError) throw organizationsError;
 
-      const { data: counts } = await supabase
+      const { data: counts, error: countsError } = await supabase
         .from("profiles")
         .select("organization_id")
         .not("organization_id", "is", null);
+      if (countsError) throw countsError;
 
       const countMap: Record<string, number> = {};
       counts?.forEach((c) => {
@@ -30,8 +34,8 @@ export function useOrganizations() {
       }));
 
       setOrganizations(rows);
-    } catch (e) {
-      console.error("useOrganizations error", e);
+    } catch {
+      setError("לא ניתן לטעון את נתוני הארגונים כרגע. נסו שוב.");
     } finally {
       setLoading(false);
     }
@@ -41,5 +45,5 @@ export function useOrganizations() {
     fetchOrganizations();
   }, [fetchOrganizations]);
 
-  return { organizations, loading, refetch: fetchOrganizations };
+  return { organizations, loading, error, refetch: fetchOrganizations };
 }

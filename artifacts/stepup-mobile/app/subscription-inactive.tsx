@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Redirect } from 'expo-router';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
@@ -9,15 +8,7 @@ export default function SubscriptionInactiveScreen() {
   const { session, subscriptionCheck, refreshSubscription, signOut } = useAuth();
   const colors = useColors();
   const [checking, setChecking] = useState(false);
-
-  // If the admin reactivated the subscription (or the user signed out),
-  // leave this screen.
-  if (!session) {
-    return <Redirect href="/login" />;
-  }
-  if (subscriptionCheck === 'allowed') {
-    return <Redirect href="/(tabs)" />;
-  }
+  const [signingOut, setSigningOut] = useState(false);
 
   const unverified = subscriptionCheck !== 'blocked';
 
@@ -25,8 +16,27 @@ export default function SubscriptionInactiveScreen() {
 
   async function handleRefresh() {
     setChecking(true);
-    await refreshSubscription();
-    setChecking(false);
+    try {
+      await refreshSubscription();
+    } catch {
+      Alert.alert('שגיאה', 'לא ניתן לבדוק את המנוי כרגע. בדוק את החיבור ונסה שוב.');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } catch {
+      Alert.alert(
+        'ההתנתקות לא הושלמה בשרת',
+        'החשבון נותק מהמכשיר. ייתכן שתידרש התחברות מחדש.',
+      );
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -40,15 +50,27 @@ export default function SubscriptionInactiveScreen() {
           ? 'לא ניתן לאמת את סטטוס המנוי כרגע. בדוק את חיבור האינטרנט ונסה שוב.'
           : 'המנוי שלך אינו פעיל. לחידוש הגישה, אנא פנה למנהל המערכת.'}
       </Text>
-      <Pressable style={s.primaryButton} onPress={handleRefresh} disabled={checking}>
+      <Pressable
+        style={[s.primaryButton, (checking || signingOut) && s.disabledButton]}
+        onPress={handleRefresh}
+        disabled={checking || signingOut || !session}
+      >
         {checking ? (
           <ActivityIndicator color={colors.primaryForeground} />
         ) : (
           <Text style={s.primaryButtonText}>בדיקה מחדש</Text>
         )}
       </Pressable>
-      <Pressable style={s.secondaryButton} onPress={signOut}>
-        <Text style={s.secondaryButtonText}>התנתקות</Text>
+      <Pressable
+        style={[s.secondaryButton, (checking || signingOut) && s.disabledButton]}
+        onPress={handleSignOut}
+        disabled={checking || signingOut}
+      >
+        {signingOut ? (
+          <ActivityIndicator color={colors.mutedForeground} />
+        ) : (
+          <Text style={s.secondaryButtonText}>התנתקות</Text>
+        )}
       </Pressable>
     </View>
   );
@@ -106,6 +128,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       justifyContent: 'center',
       alignItems: 'center',
     },
+    disabledButton: { opacity: 0.6 },
     secondaryButtonText: {
       color: colors.mutedForeground,
       fontSize: 15,

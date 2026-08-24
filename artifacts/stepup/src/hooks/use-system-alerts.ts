@@ -14,18 +14,20 @@ export interface SystemAlert {
 export function useSystemAlerts() {
   const [alerts, setAlerts] = useState<SystemAlert[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchAlerts = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const today = new Date().toISOString().slice(0, 10);
       const alertsList: SystemAlert[] = [];
 
-      const { data: expiring } = await supabase
+      const { data: expiring, error: expiringError } = await supabase
         .from("profiles")
         .select("id, full_name, subscription_expires_at")
         .not("subscription_expires_at", "is", null)
         .lte("subscription_expires_at", new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+      if (expiringError) throw expiringError;
 
       expiring?.forEach((p: any) => {
         alertsList.push({
@@ -39,15 +41,17 @@ export function useSystemAlerts() {
         });
       });
 
-      const { data: orgs } = await supabase
+      const { data: orgs, error: organizationsError } = await supabase
         .from("organizations")
         .select("id, name, max_therapists");
+      if (organizationsError) throw organizationsError;
 
       if (orgs) {
-        const { data: counts } = await supabase
+        const { data: counts, error: countsError } = await supabase
           .from("profiles")
           .select("organization_id")
           .not("organization_id", "is", null);
+        if (countsError) throw countsError;
 
         const countMap: Record<string, number> = {};
         counts?.forEach((c) => {
@@ -69,10 +73,11 @@ export function useSystemAlerts() {
         });
       }
 
-      const { data: inactive } = await supabase
+      const { data: inactive, error: inactiveError } = await supabase
         .from("profiles")
         .select("id, full_name, updated_at")
         .lt("updated_at", new Date(Date.now() - 30 * 86400000).toISOString());
+      if (inactiveError) throw inactiveError;
 
       inactive?.forEach((p: any) => {
         alertsList.push({
@@ -87,8 +92,8 @@ export function useSystemAlerts() {
       });
 
       setAlerts(alertsList.sort((a, b) => b.created_at.localeCompare(a.created_at)));
-    } catch (e) {
-      console.error("useSystemAlerts error", e);
+    } catch {
+      setError("לא ניתן לטעון את התראות המערכת כרגע. נסו שוב.");
     } finally {
       setLoading(false);
     }
@@ -98,5 +103,5 @@ export function useSystemAlerts() {
     fetchAlerts();
   }, [fetchAlerts]);
 
-  return { alerts, loading, refetch: fetchAlerts };
+  return { alerts, loading, error, refetch: fetchAlerts };
 }

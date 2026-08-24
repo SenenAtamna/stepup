@@ -5,11 +5,16 @@ import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { resolveSubscriptionCheck, SubscriptionCheck } from '@/lib/subscription';
 import { clearAllIepWizardDrafts } from '@/utils/iep-wizard-draft';
+import { withTimeout } from '@/lib/async-timeout';
+
+const AUTH_WAIT_MS = 10_000;
+const ENTITLEMENT_WAIT_MS = 10_000;
 
 interface AuthContextType {
   session: Session | null;
   user: User | null;
   loading: boolean;
+  authError: string | null;
   /**
    * FAIL-CLOSED entitlement state for protected routes:
    * 'pending' until the profile lookup finishes, 'allowed' only on a
@@ -18,24 +23,30 @@ interface AuthContextType {
    */
   subscriptionCheck: SubscriptionCheck;
   refreshSubscription: () => Promise<void>;
+  retryAuth: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
   session: null,
   user: null,
   loading: true,
+  authError: null,
   subscriptionCheck: 'pending',
   refreshSubscription: async () => {},
+  retryAuth: async () => {},
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [subscriptionCheck, setSubscriptionCheck] = useState<SubscriptionCheck>('pending');
   // Monotonic id so a slow, stale lookup can never overwrite a newer result.
   const checkSeq = useRef(0);
   const userIdRef = useRef<string | undefined>(undefined);
+  const mountedRef = useRef(false);
+  const sessionSeq = useRef(0);
 
   const checkSubscription = useCallback(async (
     userId: string | undefined,
@@ -51,29 +62,55 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (!userId) return; // no session — the gate redirects to /auth anyway
     let next: SubscriptionCheck;
     try {
-      const { data, error } = await supabase
+      const { data, error } = await withTimeout(supabase
         .from('profiles')
         .select('subscription_status, payment_exempt, is_admin')
         .eq('id', userId)
-        .maybeSingle();
+        .maybeSingle(), ENTITLEMENT_WAIT_MS, 'בדיקת ההרשאה ארכה זמן רב מדי');
       next = resolveSubscriptionCheck({ data, error });
     } catch {
       next = 'unverified';
     }
-    if (seq === checkSeq.current) setSubscriptionCheck(next);
+    if (mountedRef.current && seq === checkSeq.current) setSubscriptionCheck(next);
   }, []);
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      const userId = session?.user?.id;
+  const loadSession = useCallback(async () => {
+    const seq = ++sessionSeq.current;
+    setLoading(true);
+    setAuthError(null);
+    try {
+      const { data: { session }, error } = await withTimeout(
+        supabase.auth.getSession(),
+        AUTH_WAIT_MS,
+        'טעינת ההתחברות ארכה זמן רב מדי',
+      );
+      if (error) throw error;
+      if (!mountedRef.current || seq !== sessionSeq.current) return;
+      const userId = session?.user.id;
       userIdRef.current = userId;
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
       void checkSubscription(userId, { replaceGate: true });
-    });
+    } catch {
+      if (!mountedRef.current || seq !== sessionSeq.current) return;
+      userIdRef.current = undefined;
+      setSession(null);
+      setUser(null);
+      setSubscriptionCheck('unverified');
+      setAuthError('לא ניתן לטעון את מצב ההתחברות. בדוק את החיבור ונסה שוב.');
+      setLoading(false);
+    }
+  }, [checkSubscription]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void loadSession();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mountedRef.current) return;
+      ++sessionSeq.current;
+      setAuthError(null);
       if (event === 'SIGNED_OUT') {
         clearAllIepWizardDrafts();
         userIdRef.current = undefined;
@@ -95,15 +132,32 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       void checkSubscription(nextUserId, { replaceGate: !sameUser });
     });
 
-    return () => subscription.unsubscribe();
-  }, [checkSubscription]);
+    return () => {
+      mountedRef.current = false;
+      ++sessionSeq.current;
+      ++checkSeq.current;
+      subscription.unsubscribe();
+    };
+  }, [checkSubscription, loadSession]);
 
   const refreshSubscription = useCallback(async () => {
     await checkSubscription(user?.id, { replaceGate: true });
   }, [checkSubscription, user?.id]);
 
+  const retryAuth = useCallback(async () => {
+    await loadSession();
+  }, [loadSession]);
+
   return (
-    <AuthContext.Provider value={{ session, user, loading, subscriptionCheck, refreshSubscription }}>
+    <AuthContext.Provider value={{
+      session,
+      user,
+      loading,
+      authError,
+      subscriptionCheck,
+      refreshSubscription,
+      retryAuth,
+    }}>
       {children}
     </AuthContext.Provider>
   );

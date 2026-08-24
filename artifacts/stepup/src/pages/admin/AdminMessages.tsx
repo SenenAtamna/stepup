@@ -9,13 +9,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, AlertTriangle, Eye } from "lucide-react";
+import { Loader2, AlertTriangle, Eye, MessageSquare } from "lucide-react";
 import { useSystemMessages } from "@/hooks/use-system-messages";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { SendMessageDialog } from "@/components/SendMessageDialog";
+import { AdminDataError } from "@/components/AdminDataError";
 
 const AdminMessages = () => {
-  const { messages, loading, refetch } = useSystemMessages();
+  const { messages, loading, error, refetch } = useSystemMessages();
   const { organizations } = useOrganizations();
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -57,10 +58,21 @@ const AdminMessages = () => {
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
+                ) : error ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8">
+                      <AdminDataError message={error} onRetry={refetch} />
+                    </TableCell>
+                  </TableRow>
                 ) : messages.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-slate-400">
-                      אין הודעות
+                    <TableCell colSpan={6} className="text-center py-16">
+                      <div className="flex flex-col items-center justify-center gap-3">
+                        <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
+                          <MessageSquare className="w-6 h-6" />
+                        </div>
+                        <p className="text-slate-400 text-sm">לא נשלחו הודעות מערכת עדיין.</p>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ) : (

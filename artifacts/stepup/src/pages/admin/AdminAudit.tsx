@@ -13,9 +13,10 @@ import {
 } from "@/components/ui/table";
 import { Download, Loader2, ClipboardList } from "lucide-react";
 import { useAuditLog } from "@/hooks/use-audit-log";
+import { AdminDataError } from "@/components/AdminDataError";
 
 const AdminAudit = () => {
-  const { entries, loading } = useAuditLog();
+  const { entries, loading, error, refetch } = useAuditLog();
   const [search, setSearch] = useState("");
 
   const filtered = entries.filter(
@@ -87,10 +88,21 @@ const AdminAudit = () => {
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
+                ) : error ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center py-8">
+                      <AdminDataError message={error} onRetry={refetch} />
+                    </TableCell>
+                  </TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-slate-400">
-                      אין רשומות
+                    <TableCell colSpan={5} className="text-center py-16">
+                      <div className="flex flex-col items-center justify-center gap-3">
+                        <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
+                          <ClipboardList className="w-6 h-6" />
+                        </div>
+                        <p className="text-slate-400 text-sm">אין רשומות ביומן התואמות לחיפוש.</p>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ) : (

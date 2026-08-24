@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, Trash2, Loader2, Users } from "lucide-react";
+import { Search, Trash2, Loader2, Users, Building2 } from "lucide-react";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { AddOrganizationDialog } from "@/components/AddOrganizationDialog";
 import { EditOrganizationDialog } from "@/components/EditOrganizationDialog";
@@ -19,9 +19,10 @@ import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { logAuditAction } from "@/lib/audit";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
+import { AdminDataError } from "@/components/AdminDataError";
 
 const AdminOrganizations = () => {
-  const { organizations, loading, refetch } = useOrganizations();
+  const { organizations, loading, error, refetch } = useOrganizations();
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
@@ -98,10 +99,21 @@ const AdminOrganizations = () => {
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
+                ) : error ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8">
+                      <AdminDataError message={error} onRetry={refetch} />
+                    </TableCell>
+                  </TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-slate-400">
-                      לא נמצאו תוצאות
+                    <TableCell colSpan={6} className="text-center py-16">
+                      <div className="flex flex-col items-center justify-center gap-3">
+                        <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
+                          <Building2 className="w-6 h-6" />
+                        </div>
+                        <p className="text-slate-400 text-sm">לא נמצאו תוצאות התואמות לחיפוש.</p>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -132,6 +144,8 @@ const AdminOrganizations = () => {
                             className="h-8 w-8 p-0"
                             onClick={() => setPendingDelete({ id: o.id, name: o.name })}
                             disabled={deleting === o.id}
+                            title="מחיקת ארגון"
+                            aria-label="מחיקת ארגון"
                           >
                             {deleting === o.id ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
