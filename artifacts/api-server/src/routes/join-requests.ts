@@ -2,7 +2,13 @@ import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { parseJoinRequestBody, parseOptionalString } from "../lib/admin-catalog";
-import { inviteAndProvisionUser, parseInviteUserBody } from "../lib/invite-user";
+import {
+  activatePendingTherapist,
+  createPendingTherapist,
+  inviteAndProvisionUser,
+  parseInviteUserBody,
+  sendWelcomeEmail,
+} from "../lib/invite-user";
 
 const router: IRouter = Router();
 
@@ -83,7 +89,7 @@ router.post("/join-request", async (req, res) => {
     if (!parsed.ok) {
       return res.status(400).json({ error: parsed.error });
     }
-    const { email, full_name, phone, profession, institution, license_number, notes } = parsed.value;
+    const { email, full_name, phone, profession, institution, license_number, notes, password } = parsed.value;
 
     const { admin } = envClients();
     const { data: existingPending } = await admin
@@ -97,6 +103,17 @@ router.post("/join-request", async (req, res) => {
       return res.status(409).json({ error: "כבר קיימת בקשת הצטרפות ממתינה לאימייל זה" });
     }
 
+    const pending = await createPendingTherapist(admin, {
+      email,
+      full_name,
+      phone,
+      profession,
+      license_number,
+      institution,
+      password,
+    });
+    if ("error" in pending) return res.status(pending.status).json({ error: pending.error });
+
     const { error } = await admin.from("join_requests").insert({
       full_name,
       email,
@@ -105,11 +122,17 @@ router.post("/join-request", async (req, res) => {
       institution: institution || null,
       license_number: license_number || null,
       notes: notes || null,
+      user_id: pending.userId,
       status: "pending",
     });
 
     if (error) {
       console.error("[join-request] insert failed", error);
+      try {
+        await admin.auth.admin.deleteUser(pending.userId);
+      } catch {
+        // best-effort rollback
+      }
       if (isDbConnectionError(error)) {
         return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       }
@@ -173,6 +196,13 @@ router.post("/admin/join-requests", async (req, res) => {
         })
         .eq("id", id);
       if (error) return res.status(500).json({ error: error.message });
+      if (request.user_id) {
+        try {
+          await admin.auth.admin.deleteUser(request.user_id);
+        } catch (deleteError: any) {
+          console.warn("[admin/join-requests] rejected account cleanup failed:", deleteError?.message || deleteError);
+        }
+      }
       return res.status(200).json({ success: true });
     }
 
@@ -200,9 +230,9 @@ router.post("/admin/join-requests", async (req, res) => {
         return res.status(parsed.status).json({ error: parsed.error });
       }
 
-      const result = await inviteAndProvisionUser(admin, parsed.value, {
-        callerIsAdmin: true,
-      });
+      const result = request.user_id
+        ? await activatePendingTherapist(admin, request.user_id, parsed.value)
+        : await inviteAndProvisionUser(admin, parsed.value, { callerIsAdmin: true });
       if ("error" in result) {
         return res.status(result.status).json({ error: result.error });
       }
@@ -220,11 +250,15 @@ router.post("/admin/join-requests", async (req, res) => {
         console.warn("[join-request] approved user but failed to update request", error);
       }
 
+      const emailed = request.user_id
+        ? await sendWelcomeEmail(request.email, request.id)
+        : result.emailed;
+
       return res.status(200).json({
         success: true,
         user_id: result.userId,
-        invited: true,
-        emailed: result.emailed,
+        invited: !request.user_id,
+        emailed,
       });
     }
 

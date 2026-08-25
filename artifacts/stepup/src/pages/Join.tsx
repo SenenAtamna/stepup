@@ -32,6 +32,8 @@ const Join = () => {
   const [institution, setInstitution] = useState("");
   const [licenseNumber, setLicenseNumber] = useState("");
   const [notes, setNotes] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordConfirmation, setPasswordConfirmation] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,6 +43,14 @@ const Join = () => {
     }
     if (!isValidPhone(phone)) {
       showError("יש למלא מספר טלפון תקין, למשל 050-1234567");
+      return;
+    }
+    if (password.length < 8) {
+      showError("הסיסמה חייבת להכיל לפחות 8 תווים");
+      return;
+    }
+    if (password !== passwordConfirmation) {
+      showError("הסיסמאות אינן תואמות");
       return;
     }
     setLoading(true);
@@ -55,6 +65,7 @@ const Join = () => {
           institution,
           license_number: licenseNumber,
           notes,
+           password,
         },
         { allowAnon: true },
       );
@@ -89,7 +100,7 @@ const Join = () => {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900">בקשת הצטרפות</h1>
             <p className="text-slate-500 text-sm mt-2">
-              שלחו בקשה עם שם, אימייל, טלפון ומקצוע. לאחר מכן פנו אלינו בוואטסאפ לקבלת פרטי התשלום. אחרי אישור הבקשה יישלח אליכם מייל מאובטח להפעלת החשבון ולהגדרת סיסמה אישית.
+              שלחו בקשה עם שם, אימייל, טלפון, מקצוע וסיסמה אישית. לאחר אישור הבקשה יישלח אליכם מייל ברוכים הבאים ותוכלו להיכנס עם הסיסמה שבחרתם.
             </p>
         </div>
 
@@ -111,7 +122,7 @@ const Join = () => {
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-bold">הבקשה התקבלה</h2>
               <p className="text-sm text-slate-600">
-                לחצו על הכפתור כדי לקבל את פרטי התשלום בוואטסאפ. לאחר אישור התשלום והבקשה יישלח אליכם מייל להפעלת החשבון ולהגדרת סיסמה.
+                 לחצו על הכפתור כדי לקבל את פרטי התשלום בוואטסאפ. לאחר אישור התשלום והבקשה יישלח אליכם מייל ברוכים הבאים. לאחר מכן תוכלו להיכנס עם הסיסמה שבחרתם.
               </p>
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 לא מצאתם את המייל? בדקו גם בתיקיות ספאם, דואר זבל או קידומי מכירות.
@@ -170,6 +181,33 @@ const Join = () => {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>סיסמה אישית</Label>
+                  <Input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    minLength={8}
+                    dir="ltr"
+                    className="text-left"
+                    autoComplete="new-password"
+                    placeholder="לפחות 8 תווים"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>אימות סיסמה</Label>
+                  <Input
+                    type="password"
+                    value={passwordConfirmation}
+                    onChange={(e) => setPasswordConfirmation(e.target.value)}
+                    required
+                    minLength={8}
+                    dir="ltr"
+                    className="text-left"
+                    autoComplete="new-password"
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>מוסד / מקום עבודה</Label>

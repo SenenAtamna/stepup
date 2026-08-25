@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ReplitConnectors } from "@replit/connectors-sdk";
 import {
   ALLOWED_PROFESSION_LABELS,
   defaultExpiryIso,
@@ -139,6 +140,134 @@ export const SUPABASE_INVITE_EMAIL_HTML = `<div
   <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ציפית לקבל הזמנה זו, אפשר להתעלם מההודעה.</p>
 </div>
 `;
+
+export const BAN_DURATION_BLOCKED = "876000h";
+export const BAN_DURATION_CLEAR = "none";
+
+export function buildWelcomeEmail() {
+  const link = `${publicAppOrigin()}/auth`;
+  return {
+    subject: "ברוכים הבאים ל‑StepUp",
+    text: `ברוכים הבאים ל‑StepUp.\n\nהחשבון שלך אושר וכעת אפשר להיכנס למערכת:\n${link}\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
+    html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
+      <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">ברוכים הבאים ל‑StepUp</h1>
+      <p style="font-size:17px;line-height:1.7;">שלום,</p>
+      <p style="font-size:16px;line-height:1.7;">החשבון שלך אושר וכעת אפשר להיכנס למערכת עם הסיסמה שבחרת.</p>
+      <div style="margin:28px 0;text-align:center;">
+        <a href="${link}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">כניסה ל‑StepUp</a>
+      </div>
+      <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.</p>
+    </div>`,
+  };
+}
+
+export async function sendWelcomeEmail(email: string, idempotencyKey: string): Promise<boolean> {
+  if (!process.env.MAIL_FROM) {
+    console.warn("[invite-user] MAIL_FROM is not configured; welcome email was not sent");
+    return false;
+  }
+  try {
+    const response = await new ReplitConnectors().proxy("resend", "/emails", {
+      method: "POST",
+      headers: { "Idempotency-Key": `welcome/${idempotencyKey}` },
+      body: { from: process.env.MAIL_FROM, to: [email], ...buildWelcomeEmail() },
+    });
+    if (!response.ok) throw new Error(`provider status ${response.status}`);
+    return true;
+  } catch (error: any) {
+    console.error("[invite-user] welcome email failed:", error?.message || error);
+    return false;
+  }
+}
+
+export async function createPendingTherapist(
+  admin: SupabaseClient,
+  input: {
+    email: string;
+    full_name: string;
+    phone: string;
+    profession: string;
+    license_number: string;
+    institution: string;
+    password: string;
+  },
+): Promise<{ userId: string } | { error: string; status: number }> {
+  const { data, error } = await admin.auth.admin.createUser({
+    email: input.email,
+    password: input.password,
+    email_confirm: true,
+    ban_duration: BAN_DURATION_BLOCKED,
+    user_metadata: {
+      full_name: input.full_name,
+      profession: input.profession,
+      pending_join_request: true,
+    },
+  } as any);
+  if (error || !data?.user) {
+    const message = error?.message || "שגיאה ביצירת החשבון";
+    if (/already|registered|exists/i.test(message)) {
+      return { error: "כבר קיים חשבון עם אימייל זה", status: 409 };
+    }
+    return { error: message, status: 500 };
+  }
+
+  const { error: profileError } = await admin
+    .from("profiles")
+    .update({
+      full_name: input.full_name,
+      email: input.email,
+      phone: input.phone || null,
+      profession: input.profession || null,
+      license_number: input.license_number || null,
+      institution: input.institution || null,
+      subscription_status: "expired",
+      is_admin: false,
+    })
+    .eq("id", data.user.id);
+  if (profileError) {
+    try {
+      await admin.auth.admin.deleteUser(data.user.id);
+    } catch {
+      // best-effort rollback
+    }
+    return { error: "שגיאה ביצירת פרופיל המשתמש", status: 500 };
+  }
+  return { userId: data.user.id };
+}
+
+export async function activatePendingTherapist(
+  admin: SupabaseClient,
+  userId: string,
+  input: InviteUserInput,
+): Promise<{ userId: string; emailed: boolean } | { error: string; status: number }> {
+  const trialDays = await fetchTrialDays(admin);
+  const profileValues = profileFieldsFromInvite(input, { trialDays, isAdmin: true });
+  const { email, payment_method, payment_status, payment_notes, phone, ...coreProfile } = {
+    ...profileValues,
+    email: input.email,
+    phone: input.phone || null,
+  };
+  const { error: profileError } = await admin.from("profiles").update(coreProfile).eq("id", userId);
+  if (profileError) return { error: "שגיאה בעדכון פרופיל המשתמש", status: 500 };
+
+  const { error: extrasError } = await admin
+    .from("profiles")
+    .update({ email, payment_method, payment_status, payment_notes, phone })
+    .eq("id", userId);
+  if (extrasError) {
+    console.warn("[invite-user] optional profile columns not updated:", extrasError.message);
+  }
+
+  const { error: authError } = await admin.auth.admin.updateUserById(userId, {
+    ban_duration: BAN_DURATION_CLEAR,
+    user_metadata: {
+      full_name: input.full_name,
+      pending_join_request: false,
+    },
+  });
+  if (authError) return { error: "שגיאה בהפעלת חשבון המשתמש", status: 500 };
+  return { userId, emailed: false };
+}
 
 export async function fetchTrialDays(admin: SupabaseClient): Promise<number> {
   const { data } = await admin

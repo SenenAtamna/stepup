@@ -79,6 +79,7 @@ describe("parseJoinRequestBody", () => {
       email: "noa@example.com",
       phone: "050-1234567",
       profession: "פיזיותרפיה",
+      password: "safe-password-123",
     });
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {

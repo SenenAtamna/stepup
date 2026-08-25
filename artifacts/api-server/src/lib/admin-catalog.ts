@@ -67,14 +67,15 @@ export function isValidPhone(value: string): boolean {
 
 export function parseJoinRequestBody(
   body: Record<string, unknown> | null | undefined,
-): { ok: true; value: { full_name: string; email: string; phone: string; profession: string; institution: string; license_number: string; notes: string } } | { ok: false; error: string } {
+): { ok: true; value: { full_name: string; email: string; phone: string; profession: string; institution: string; license_number: string; notes: string; password: string } } | { ok: false; error: string } {
   const raw = body || {};
   const email = parseEmail(raw.email);
   const full_name = parseOptionalString(raw.full_name);
   const phone = normalizePhone(parseOptionalString(raw.phone));
   const profession = parseOptionalString(raw.profession);
-  if (!email || !full_name || !phone || !profession) {
-    return { ok: false, error: "יש למלא שם, אימייל, מספר טלפון ומקצוע" };
+  const password = typeof raw.password === "string" ? raw.password : "";
+  if (!email || !full_name || !phone || !profession || !password) {
+    return { ok: false, error: "יש למלא שם, אימייל, מספר טלפון, מקצוע וסיסמה" };
   }
   if (!isValidEmail(email)) {
     return { ok: false, error: "כתובת האימייל אינה תקינה" };
@@ -84,6 +85,9 @@ export function parseJoinRequestBody(
   }
   if (!isAllowedProfession(profession)) {
     return { ok: false, error: "יש לבחור מקצוע מהרשימה" };
+  }
+  if (password.length < 8) {
+    return { ok: false, error: "הסיסמה חייבת להכיל לפחות 8 תווים" };
   }
   return {
     ok: true,
@@ -95,6 +99,7 @@ export function parseJoinRequestBody(
       institution: parseOptionalString(raw.institution),
       license_number: parseOptionalString(raw.license_number),
       notes: parseOptionalString(raw.notes),
+      password,
     },
   };
 }

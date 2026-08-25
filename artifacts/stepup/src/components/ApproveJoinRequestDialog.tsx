@@ -78,7 +78,7 @@ export const ApproveJoinRequestDialog = ({
       });
       showSuccess(
         data?.emailed
-          ? "Welcome to StepUp app — נשלח מייל להגדרת סיסמה"
+          ? "Welcome to StepUp app — נשלח מייל ברוכים הבאים"
           : "הגישה אושרה",
       );
       setOpen(false);
