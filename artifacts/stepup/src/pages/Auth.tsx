@@ -18,6 +18,8 @@ const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [setPasswordMode, setSetPasswordMode] = useState(false);
+  const [passwordSessionReady, setPasswordSessionReady] = useState(false);
+  const [passwordLinkError, setPasswordLinkError] = useState("");
   const [serviceDown, setServiceDown] = useState(false);
   
   const [id, setId] = useState("");
@@ -53,20 +55,51 @@ const Auth = () => {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const inviteOrRecovery = params.get("type") === "recovery" || params.get("type") === "invite";
+    const callbackCode = params.get("code");
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const hasAuthCallback = Boolean(
+      callbackCode ||
+      hashParams.get("access_token") ||
+      hashParams.get("refresh_token") ||
+      hashParams.get("error") ||
+      ["invite", "recovery"].includes(hashParams.get("type") || ""),
+    );
     if (inviteOrRecovery) {
       setSetPasswordMode(true);
     }
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") {
         setSetPasswordMode(true);
+      }
+      if ((event === "PASSWORD_RECOVERY" || (inviteOrRecovery && hasAuthCallback)) && session) {
+        setPasswordSessionReady(true);
+        setPasswordLinkError("");
         setIsLoading(false);
       }
     });
 
     const checkSession = async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        let session = (await supabase.auth.getSession()).data.session;
+        // Supabase can return invitation/recovery callbacks as a PKCE code.
+        // Exchange it before allowing updateUser(), which otherwise returns
+        // the confusing internal error "Auth session missing".
+        if (!session && callbackCode) {
+          const { data, error } = await supabase.auth.exchangeCodeForSession(callbackCode);
+          if (error) throw error;
+          session = data.session;
+          params.delete("code");
+          window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+        }
+        if (inviteOrRecovery) {
+          if (session && hasAuthCallback) {
+            setPasswordSessionReady(true);
+            setPasswordLinkError("");
+          } else {
+            setPasswordLinkError("קישור ההזמנה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח הזמנה חדשה.");
+          }
+        }
         if (session?.user && !inviteOrRecovery) {
           await checkAdminAndRedirect(session.user);
           return;
@@ -91,6 +124,12 @@ const Auth = () => {
 
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      setPasswordSessionReady(false);
+      setPasswordLinkError("קישור ההזמנה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח הזמנה חדשה.");
+      return;
+    }
     if (newPassword.length < 6) {
       showError("הסיסמה חייבת להכיל לפחות 6 תווים");
       return;
@@ -103,7 +142,9 @@ const Auth = () => {
     try {
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) {
-        showError(error.message);
+        showError(/session/i.test(error.message)
+          ? "קישור ההזמנה אינו תקף או שכבר נוצל. בקשו הזמנה חדשה."
+          : error.message);
         setIsLoading(false);
         return;
       }
@@ -330,6 +371,11 @@ const Auth = () => {
                   <h3 className="text-lg font-bold text-slate-800">הגדרת סיסמה</h3>
                   <p className="text-xs text-slate-400">בחרו סיסמה חדשה לחשבון. הקישור חד-פעמי ומאובטח.</p>
                 </div>
+                {passwordLinkError && (
+                  <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                    {passwordLinkError}
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="new-password">סיסמה חדשה</Label>
                   <Input
@@ -356,8 +402,8 @@ const Auth = () => {
                     autoComplete="new-password"
                   />
                 </div>
-                <Button type="submit" className="w-full h-11" disabled={isLoading}>
-                  {isLoading ? "שומר..." : "שמור סיסמה והיכנס"}
+                <Button type="submit" className="w-full h-11" disabled={isLoading || !passwordSessionReady}>
+                  {isLoading ? "מאמתים את הקישור..." : "שמור סיסמה והיכנס"}
                 </Button>
               </form>
             ) : showForgotPassword ? (
