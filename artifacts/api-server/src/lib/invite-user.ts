@@ -30,11 +30,12 @@ export interface InviteUserInput {
   payment_status: string;
   payment_notes: string | null;
   is_admin: boolean;
+  password?: string;
 }
 
 export function parseInviteUserBody(
   body: Record<string, unknown> | null | undefined,
-  options: { requireProfession?: boolean } = {},
+  options: { requireProfession?: boolean; allowPassword?: boolean; requirePassword?: boolean } = {},
 ): { ok: true; value: InviteUserInput } | { ok: false; error: string; status: number } {
   const raw = body || {};
   const email = parseEmail(raw.email);
@@ -55,12 +56,19 @@ export function parseInviteUserBody(
   const payment_notes = parseOptionalString(raw.payment_notes) || null;
   const expiresRaw = parseOptionalString(raw.subscription_expires_at);
 
-  if (typeof raw.password === "string" && raw.password.length > 0) {
+  const password = typeof raw.password === "string" ? raw.password : "";
+  if (password && !options.allowPassword) {
     return {
       ok: false,
       status: 400,
-      error: "אין לשלוח סיסמה. המטפל יבחר סיסמה בקישור שנשלח במייל.",
+      error: "אין לשלוח סיסמה במסלול זה.",
     };
+  }
+  if (options.requirePassword && !password) {
+    return { ok: false, status: 400, error: "יש להגדיר סיסמה למשתמש" };
+  }
+  if (options.allowPassword && password.length > 0 && password.length < 8) {
+    return { ok: false, status: 400, error: "הסיסמה חייבת להכיל לפחות 8 תווים" };
   }
 
   if (!email || !full_name) {
@@ -109,6 +117,7 @@ export function parseInviteUserBody(
       payment_status,
       payment_notes,
       is_admin: raw.is_admin === true,
+      ...(password ? { password } : {}),
     },
   };
 }
@@ -117,7 +126,7 @@ export function inviteRedirectTo(): string {
   return `${publicAppOrigin()}/auth?type=invite`;
 }
 
-/** Paste into Supabase Auth → Emails → Invite user. Password is chosen via the link. */
+/** Paste into Supabase Auth → Emails → Invite user if a legacy invitation is needed. */
 export const SUPABASE_INVITE_EMAIL_SUBJECT = "החשבון שלך ב‑StepUp אושר";
 
 export const SUPABASE_INVITE_EMAIL_HTML = `<div
@@ -126,17 +135,8 @@ export const SUPABASE_INVITE_EMAIL_HTML = `<div
 >
   <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">ברוכים הבאים ל‑StepUp</h1>
   <p style="font-size:17px;line-height:1.7;">שלום {{ .Data.full_name }},</p>
-  <p style="font-size:16px;line-height:1.7;">החשבון שלך ב‑StepUp אושר והוא מוכן להפעלה.</p>
-  <p style="font-size:16px;line-height:1.7;">לחצו על הכפתור הבא כדי להפעיל את החשבון ולהגדיר סיסמה אישית:</p>
-  <div style="margin:28px 0;text-align:center;">
-    <a
-      href="{{ .ConfirmationURL }}"
-      style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;"
-    >
-      הפעלת החשבון והגדרת סיסמה
-    </a>
-  </div>
-  <p style="font-size:14px;line-height:1.6;color:#64748b;">הקישור אישי, מאובטח וחד-פעמי. אין להעביר אותו לאדם אחר.</p>
+  <p style="font-size:16px;line-height:1.7;">החשבון שלך ב‑StepUp אושר והוא מוכן לשימוש עם הסיסמה שנבחרה עבורך.</p>
+  <p style="font-size:16px;line-height:1.7;">לכניסה למערכת, פתחו את StepUp והשתמשו באימייל ובסיסמה שקיבלתם מהמנהל באופן מאובטח.</p>
   <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ציפית לקבל הזמנה זו, אפשר להתעלם מההודעה.</p>
 </div>
 `;
@@ -335,27 +335,51 @@ export async function inviteAndProvisionUser(
     trialDays,
     isAdmin: options.callerIsAdmin,
   });
-  const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(
-    input.email,
-    {
-      data: {
+  let userId: string;
+  let emailed = true;
+  if (input.password) {
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
+      email: input.email,
+      password: input.password,
+      email_confirm: true,
+      user_metadata: {
         full_name: input.full_name,
         id_number: input.id_number || null,
         is_admin: profileValues.is_admin,
         subscription_status: profileValues.subscription_status,
       },
-      redirectTo: inviteRedirectTo(),
-    },
-  );
-
-  if (inviteError || !invited?.user) {
-    const message = inviteError?.message || "שגיאה בשליחת הזמנה";
-    if (/already|registered|exists/i.test(message)) {
-      return { error: "משתמש עם אימייל זה כבר קיים", status: 409 };
+    } as any);
+    if (createError || !created?.user) {
+      const message = createError?.message || "שגיאה ביצירת חשבון המשתמש";
+      if (/already|registered|exists/i.test(message)) {
+        return { error: "משתמש עם אימייל זה כבר קיים", status: 409 };
+      }
+      return { error: message, status: 500 };
     }
-    return { error: message, status: 500 };
+    userId = created.user.id;
+    emailed = await sendWelcomeEmail(input.email, userId);
+  } else {
+    const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(
+      input.email,
+      {
+        data: {
+          full_name: input.full_name,
+          id_number: input.id_number || null,
+          is_admin: profileValues.is_admin,
+          subscription_status: profileValues.subscription_status,
+        },
+        redirectTo: inviteRedirectTo(),
+      },
+    );
+    if (inviteError || !invited?.user) {
+      const message = inviteError?.message || "שגיאה בשליחת הזמנה";
+      if (/already|registered|exists/i.test(message)) {
+        return { error: "משתמש עם אימייל זה כבר קיים", status: 409 };
+      }
+      return { error: message, status: 500 };
+    }
+    userId = invited.user.id;
   }
-  const userId = invited.user.id;
 
   const { email, payment_method, payment_status, payment_notes, phone, ...coreProfile } = {
     ...profileValues,
@@ -385,5 +409,5 @@ export async function inviteAndProvisionUser(
     console.warn("[invite-user] optional profile columns not updated:", extrasError.message);
   }
 
-  return { userId, emailed: true };
+  return { userId, emailed };
 }

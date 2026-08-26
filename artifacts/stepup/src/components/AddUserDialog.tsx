@@ -44,6 +44,8 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   const [loading, setLoading] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [phone, setPhone] = useState("");
   const [idNumber, setIdNumber] = useState("");
   const [profession, setProfession] = useState("");
@@ -60,6 +62,8 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   const resetForm = () => {
     setFullName("");
     setEmail("");
+    setPassword("");
+    setPasswordConfirmation("");
     setPhone("");
     setIdNumber("");
     setProfession("");
@@ -84,10 +88,19 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
       showError("יש למלא מספר טלפון תקין, למשל 050-1234567");
       return;
     }
+    if (password.length < 8) {
+      showError("הסיסמה חייבת להכיל לפחות 8 תווים");
+      return;
+    }
+    if (password !== passwordConfirmation) {
+      showError("הסיסמאות אינן תואמות");
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await invokeApi("create-user", {
         email,
+        password,
         full_name: fullName,
         phone,
         id_number: idNumber || null,
@@ -114,7 +127,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
         });
         showSuccess(
           data?.emailed
-            ? "Welcome to StepUp app — נשלח מייל להגדרת סיסמה"
+            ? "Welcome to StepUp app — נשלח מייל ברוכים הבאים"
             : "המשתמש נוצר",
         );
         setOpen(false);
@@ -141,7 +154,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
           <DialogTitle className="text-right">הוספת משתמש חדש</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-slate-500">
-          יישלח מייל Welcome to StepUp app עם קישור לבחירת סיסמה וכניסה.
+          יישלח מייל ברוכים הבאים ללא קישור להגדרת סיסמה. יש להעביר את הסיסמה למשתמש באופן מאובטח.
         </p>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -158,6 +171,33 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
                 required
                 dir="ltr"
                 className="text-left"
+              />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label>סיסמה ראשונית</Label>
+              <Input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={8}
+                dir="ltr"
+                className="text-left"
+                autoComplete="new-password"
+                placeholder="לפחות 8 תווים"
+              />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label>אימות סיסמה</Label>
+              <Input
+                type="password"
+                value={passwordConfirmation}
+                onChange={(e) => setPasswordConfirmation(e.target.value)}
+                required
+                minLength={8}
+                dir="ltr"
+                className="text-left"
+                autoComplete="new-password"
               />
             </div>
             <div className="space-y-2 sm:col-span-2">

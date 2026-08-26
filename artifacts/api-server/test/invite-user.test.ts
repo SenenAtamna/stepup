@@ -127,14 +127,14 @@ describe("admin catalog", () => {
 });
 
 describe("invite email", () => {
-  it("points the invite email at the Replit app set-password screen", () => {
+  it("keeps the legacy invite email as a welcome message without a password link", () => {
     process.env.APP_PUBLIC_URL = "https://app.example.com";
     expect(inviteRedirectTo()).toBe(
       "https://app.example.com/auth?type=invite",
     );
     expect(SUPABASE_INVITE_EMAIL_SUBJECT).toBe("החשבון שלך ב‑StepUp אושר");
-    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("{{ .ConfirmationURL }}");
     expect(SUPABASE_INVITE_EMAIL_HTML).toMatch(/[\u0590-\u05FF]/);
+    expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("{{ .ConfirmationURL }}");
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("password");
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("סיסמה:");
   });

@@ -79,7 +79,7 @@ router.post("/create-user", async (req, res) => {
       });
     }
 
-    const parsed = parseInviteUserBody(req.body);
+    const parsed = parseInviteUserBody(req.body, { allowPassword: true, requirePassword: true });
     if (!parsed.ok) {
       return res.status(parsed.status).json({ error: parsed.error });
     }

@@ -61,7 +61,7 @@ const Join = () => {
           phone,
           profession,
           notes,
-           password,
+          password,
         },
         { allowAnon: true },
       );
@@ -118,7 +118,7 @@ const Join = () => {
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-bold">הבקשה התקבלה</h2>
               <p className="text-sm text-slate-600">
-                 לחצו על הכפתור כדי לקבל את פרטי התשלום בוואטסאפ. לאחר אישור הבקשה יישלח אליכם מייל ברוכים הבאים ותוכלו להיכנס עם הסיסמה שבחרתם.
+                לחצו על הכפתור כדי לקבל את פרטי התשלום בוואטסאפ. לאחר אישור הבקשה יישלח אליכם מייל ברוכים הבאים ותוכלו להיכנס עם הסיסמה שבחרתם.
               </p>
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 לא מצאתם את המייל? בדקו גם בתיקיות ספאם, דואר זבל או קידומי מכירות.
