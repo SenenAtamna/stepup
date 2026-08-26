@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, Download, Trash2, Loader2, Users } from "lucide-react";
+import { Search, Download, Trash2, Loader2, Users, KeyRound } from "lucide-react";
 import { useAllTherapists } from "@/hooks/use-all-therapists";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { AddUserDialog } from "@/components/AddUserDialog";
@@ -25,12 +25,14 @@ import {
   paymentStatusLabel,
   subscriptionStatusLabel,
 } from "@/lib/admin-catalog";
+import { invokeApi } from "@/lib/apiClient";
 
 const AdminUsers = () => {
   const { therapists, loading, error, refetch } = useAllTherapists();
   const { organizations } = useOrganizations();
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [resetting, setResetting] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   const filtered = therapists.filter(
@@ -59,6 +61,32 @@ const AdminUsers = () => {
       showError(e.message);
     } finally {
       setDeleting(null);
+    }
+  };
+
+  const handleResetPassword = async (therapist: (typeof therapists)[number]) => {
+    if (!therapist.email) {
+      showError("למשתמש אין כתובת אימייל");
+      return;
+    }
+    setResetting(therapist.id);
+    try {
+      const { error } = await invokeApi("admin/reset-password", {
+        user_id: therapist.id,
+      });
+      if (error) {
+        showError(error.message);
+        return;
+      }
+      await logAuditAction("reset_password", "profile", therapist.id, {
+        name: therapist.full_name,
+        email: therapist.email,
+      });
+      showSuccess("קישור לאיפוס סיסמה נשלח לאימייל של המשתמש");
+    } catch (e: any) {
+      showError(e.message || "שגיאה בשליחת קישור איפוס");
+    } finally {
+      setResetting(null);
     }
   };
 
@@ -191,6 +219,21 @@ const AdminUsers = () => {
                       <TableCell>
                         <div className="flex items-center gap-1">
                           <EditUserSubscriptionDialog therapist={t} onSuccess={refetch} />
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            onClick={() => handleResetPassword(t)}
+                            disabled={deleting === t.id || resetting === t.id || !t.email}
+                            title="שליחת קישור לאיפוס סיסמה"
+                            aria-label="שליחת קישור לאיפוס סיסמה"
+                          >
+                            {resetting === t.id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <KeyRound className="w-4 h-4 text-amber-600" />
+                            )}
+                          </Button>
                           <Button
                             variant="ghost"
                             size="sm"
