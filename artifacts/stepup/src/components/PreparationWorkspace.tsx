@@ -48,11 +48,32 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   const [worksheetPrompts, setWorksheetPrompts] = useState("");
 
   const sorted = useMemo(
-    () => [...preparations].sort((a, b) =>
-      `${b.session_date}${b.created_at}`.localeCompare(`${a.session_date}${a.created_at}`),
-    ),
+    () => [...preparations].sort((a, b) => {
+      const dateOrder = b.session_date.localeCompare(a.session_date);
+      if (dateOrder !== 0) return dateOrder;
+      const createdOrder = Date.parse(b.created_at) - Date.parse(a.created_at);
+      if (Number.isFinite(createdOrder) && createdOrder !== 0) return createdOrder;
+      const updatedOrder = Date.parse(b.updated_at) - Date.parse(a.updated_at);
+      if (Number.isFinite(updatedOrder) && updatedOrder !== 0) return updatedOrder;
+      return b.id.localeCompare(a.id);
+    }),
     [preparations],
   );
+  const historyLabels = useMemo(() => {
+    const sameDatePositions = new Map<string, number>();
+    const sameDateTotals = new Map<string, number>();
+    for (const item of sorted) {
+      sameDateTotals.set(item.session_date, (sameDateTotals.get(item.session_date) || 0) + 1);
+    }
+    return new Map(sorted.map((item) => {
+      const position = sameDatePositions.get(item.session_date) || 0;
+      sameDatePositions.set(item.session_date, position + 1);
+      const total = sameDateTotals.get(item.session_date) || 1;
+      const revision = total > 1 ? ` · גרסה ${total - position}` : "";
+      const automatic = item.generation_metadata?.automatic ? " · אוטומטית" : "";
+      return [item.id, `${dateLabel(item.session_date)}${revision}${automatic}`];
+    }));
+  }, [sorted]);
   const current = sorted.find((item) => item.id === selectedId) ||
     (next && sorted.find((item) => item.session_date === next.date)) ||
     sorted[0] ||
@@ -274,8 +295,10 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                   size="sm"
                   className="rounded-xl text-xs"
                   onClick={() => setSelectedId(item.id)}
+                  data-testid={`preparation-history-${item.id}`}
+                  aria-label={`פתיחת הכנה ${historyLabels.get(item.id) || dateLabel(item.session_date)}`}
                 >
-                  {dateLabel(item.session_date)}{item.generation_metadata?.automatic ? " · אוטומטית" : ""}
+                  {historyLabels.get(item.id) || dateLabel(item.session_date)}
                 </Button>
               ))}
             </div>

@@ -9,11 +9,13 @@ import {
 export function useSessionPreparations(childId: string | undefined) {
   const { user, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
+  const queryKey = ["session-preparations", user?.id, childId] as const;
   const query = useQuery<SessionPreparation[]>({
-    queryKey: ["session-preparations", childId],
+    queryKey,
     queryFn: () => listSessionPreparations(childId!),
     enabled: Boolean(childId && user && !authLoading),
     staleTime: 15_000,
+    refetchOnMount: "always",
   });
 
   const update = async (
@@ -22,7 +24,7 @@ export function useSessionPreparations(childId: string | undefined) {
   ) => {
     const saved = await updateSessionPreparation(id, patch);
     queryClient.setQueryData<SessionPreparation[]>(
-      ["session-preparations", childId],
+      queryKey,
       (items = []) => items.map((item) => (item.id === saved.id ? saved : item)),
     );
     return saved;

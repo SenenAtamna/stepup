@@ -12,11 +12,13 @@ export default function PreparationWorksheet() {
   const { id, preparationId } = useParams();
   const { data: child } = useChild(id);
   const { data: preparation, isLoading, error } = useQuery({
-    queryKey: ["session-preparation-worksheet", preparationId],
+    queryKey: ["session-preparation-worksheet", id, preparationId],
     queryFn: () => getSessionPreparationWorksheet(preparationId!),
-    enabled: Boolean(preparationId),
+    enabled: Boolean(id && preparationId),
+    refetchOnMount: "always",
   });
   const worksheet = preparation?.worksheet || {};
+  const wrongChild = Boolean(preparation && id && preparation.child_id !== id);
   const print = () => window.print();
   const exportWorksheet = () => generatePDF(
     "session_preparation_worksheet",
@@ -31,7 +33,7 @@ export default function PreparationWorksheet() {
   );
 
   if (isLoading) return <div className="p-10 text-center text-slate-400"><Loader2 className="mx-auto animate-spin" /></div>;
-  if (error || !preparation) return <div className="p-10 text-center text-red-600">לא ניתן לטעון את דף העבודה כרגע.</div>;
+  if (error || !preparation || wrongChild) return <div className="p-10 text-center text-red-600">לא ניתן לטעון את דף העבודה כרגע.</div>;
 
   return (
     <div className="min-h-screen bg-slate-100 p-4 md:p-8" dir="rtl">
