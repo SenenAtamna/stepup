@@ -29,8 +29,6 @@ const Join = () => {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [profession, setProfession] = useState("");
-  const [institution, setInstitution] = useState("");
-  const [licenseNumber, setLicenseNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
@@ -62,8 +60,6 @@ const Join = () => {
           email,
           phone,
           profession,
-          institution,
-          license_number: licenseNumber,
           notes,
            password,
         },
@@ -100,7 +96,7 @@ const Join = () => {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900">בקשת הצטרפות</h1>
             <p className="text-slate-500 text-sm mt-2">
-              שלחו בקשה עם שם, אימייל, טלפון, מקצוע וסיסמה אישית. לאחר אישור הבקשה יישלח אליכם מייל ברוכים הבאים ותוכלו להיכנס עם הסיסמה שבחרתם.
+              שלחו בקשה עם שם, אימייל, טלפון, מקצוע וסיסמה אישית. את פרטי המוסד ומספר הרישיון תשלים הנהלת המערכת לאחר אישור הבקשה.
             </p>
         </div>
 
@@ -122,7 +118,7 @@ const Join = () => {
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-bold">הבקשה התקבלה</h2>
               <p className="text-sm text-slate-600">
-                 לחצו על הכפתור כדי לקבל את פרטי התשלום בוואטסאפ. לאחר אישור התשלום והבקשה יישלח אליכם מייל ברוכים הבאים. לאחר מכן תוכלו להיכנס עם הסיסמה שבחרתם.
+                 לחצו על הכפתור כדי לקבל את פרטי התשלום בוואטסאפ. לאחר אישור הבקשה יישלח אליכם מייל ברוכים הבאים ותוכלו להיכנס עם הסיסמה שבחרתם.
               </p>
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 לא מצאתם את המייל? בדקו גם בתיקיות ספאם, דואר זבל או קידומי מכירות.
@@ -208,14 +204,6 @@ const Join = () => {
                     className="text-left"
                     autoComplete="new-password"
                   />
-                </div>
-                <div className="space-y-2">
-                  <Label>מוסד / מקום עבודה</Label>
-                  <Input value={institution} onChange={(e) => setInstitution(e.target.value)} />
-                </div>
-                <div className="space-y-2">
-                  <Label>מספר רישיון</Label>
-                  <Input value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <Label>הודעה למנהל (אופציונלי)</Label>

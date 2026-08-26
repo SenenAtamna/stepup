@@ -49,6 +49,8 @@ export const ApproveJoinRequestDialog = ({
   const [paymentMethod, setPaymentMethod] = useState("bit");
   const [paymentNotes, setPaymentNotes] = useState("");
   const [organizationId, setOrganizationId] = useState("");
+  const [institution, setInstitution] = useState("");
+  const [licenseNumber, setLicenseNumber] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +69,8 @@ export const ApproveJoinRequestDialog = ({
         payment_status: "paid",
         payment_notes: paymentNotes || null,
         organization_id: organizationId || null,
+        institution: institution || null,
+        license_number: licenseNumber || null,
       });
       if (error || data?.error) {
         showError(data?.error || error?.message || "שגיאה באישור הבקשה");
@@ -103,15 +107,22 @@ export const ApproveJoinRequestDialog = ({
           <DialogTitle className="text-right">אישור גישה — {request.full_name}</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-slate-500">
-          אשרו רק אחרי שהתקבל תשלום ב-BIT או בהעברה בנקאית. יישלח מייל Welcome to StepUp עם קישור לבחירת סיסמה.
+           אשרו רק אחרי שהתקבל תשלום ב-BIT או בהעברה בנקאית. יישלח מייל ברוכים הבאים ללא קישור להגדרת סיסמה.
         </p>
         <div className="rounded-xl bg-slate-50 p-3 text-sm space-y-1">
           <p><span className="text-slate-500">אימייל:</span> {request.email}</p>
           {request.phone ? <p><span className="text-slate-500">טלפון:</span> {request.phone}</p> : null}
           <p><span className="text-slate-500">מקצוע:</span> {request.profession}</p>
-          {request.institution ? <p><span className="text-slate-500">מוסד:</span> {request.institution}</p> : null}
         </div>
         <form onSubmit={handleSubmit} className="space-y-4">
+           <div className="space-y-2">
+             <Label>מוסד / מקום עבודה</Label>
+             <Input value={institution} onChange={(e) => setInstitution(e.target.value)} />
+           </div>
+           <div className="space-y-2">
+             <Label>מספר רישיון</Label>
+             <Input value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
+           </div>
           <div className="space-y-2">
             <Label>אופן תשלום שהתקבל</Label>
             <Select value={paymentMethod} onValueChange={setPaymentMethod}>
@@ -168,7 +179,7 @@ export const ApproveJoinRequestDialog = ({
             />
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "אשר ושלח מייל כניסה"}
+             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "אשר ושלח מייל ברוכים הבאים"}
           </Button>
         </form>
       </DialogContent>

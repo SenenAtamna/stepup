@@ -67,7 +67,7 @@ export function isValidPhone(value: string): boolean {
 
 export function parseJoinRequestBody(
   body: Record<string, unknown> | null | undefined,
-): { ok: true; value: { full_name: string; email: string; phone: string; profession: string; institution: string; license_number: string; notes: string; password: string } } | { ok: false; error: string } {
+): { ok: true; value: { full_name: string; email: string; phone: string; profession: string; notes: string; password: string } } | { ok: false; error: string } {
   const raw = body || {};
   const email = parseEmail(raw.email);
   const full_name = parseOptionalString(raw.full_name);
@@ -96,8 +96,6 @@ export function parseJoinRequestBody(
       email,
       phone,
       profession,
-      institution: parseOptionalString(raw.institution),
-      license_number: parseOptionalString(raw.license_number),
       notes: parseOptionalString(raw.notes),
       password,
     },

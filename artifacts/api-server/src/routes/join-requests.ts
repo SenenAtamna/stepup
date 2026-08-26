@@ -89,7 +89,7 @@ router.post("/join-request", async (req, res) => {
     if (!parsed.ok) {
       return res.status(400).json({ error: parsed.error });
     }
-    const { email, full_name, phone, profession, institution, license_number, notes, password } = parsed.value;
+    const { email, full_name, phone, profession, notes, password } = parsed.value;
 
     const { admin } = envClients();
     const { data: existingPending } = await admin
@@ -108,8 +108,8 @@ router.post("/join-request", async (req, res) => {
       full_name,
       phone,
       profession,
-      license_number,
-      institution,
+      license_number: "",
+      institution: "",
       password,
     });
     if ("error" in pending) return res.status(pending.status).json({ error: pending.error });
@@ -119,8 +119,8 @@ router.post("/join-request", async (req, res) => {
       email,
       phone,
       profession,
-      institution: institution || null,
-      license_number: license_number || null,
+      institution: null,
+      license_number: null,
       notes: notes || null,
       user_id: pending.userId,
       status: "pending",
@@ -216,8 +216,8 @@ router.post("/admin/join-requests", async (req, res) => {
         full_name: request.full_name,
         phone: request.phone,
         profession: request.profession,
-        license_number: request.license_number,
-        institution: request.institution,
+         license_number: req.body?.license_number,
+         institution: req.body?.institution,
         organization_id: req.body?.organization_id,
         subscription_status: req.body?.subscription_status || "active",
         subscription_expires_at: req.body?.subscription_expires_at,
