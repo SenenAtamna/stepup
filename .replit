@@ -61,6 +61,7 @@ VITE_SUPABASE_URL = "https://mdyoupycutjoxxcvyvnd.supabase.co"
 VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1keW91cHljdXRqb3h4Y3Z5dm5kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzNDk1ODQsImV4cCI6MjA5NDkyNTU4NH0.sKKKxENzPB9vYu6JdhPRxAXGQI_saaHHNQlGG6LGewo"
 VITE_GOOGLE_CLIENT_ID = "755202181129-fg9fe61ia46pdbeamg06cjelfsdfvm83.apps.googleusercontent.com"
 MAIL_FROM = "StepUp <noreply@stepupapp.co>"
+ADMIN_NOTIFICATION_EMAIL = "senenatamnii@gmail.com"
 
 [userenv.production]
 APP_PUBLIC_URL = "https://stepupapp.co"

@@ -161,6 +161,82 @@ export function buildWelcomeEmail() {
   };
 }
 
+export function buildSignupNotificationEmail(input: {
+  full_name: string;
+  email: string;
+  phone: string;
+  profession: string;
+  notes?: string | null;
+}) {
+  const subject = `בקשת הצטרפות חדשה ל‑StepUp — ${input.full_name}`;
+  const notes = input.notes?.trim() || "לא נמסרו הערות";
+  return {
+    subject,
+    text: `התקבלה בקשת הצטרפות חדשה ל‑StepUp.
+
+שם: ${input.full_name}
+אימייל: ${input.email}
+טלפון: ${input.phone || "לא נמסר"}
+מקצוע: ${input.profession}
+הערות: ${notes}
+
+יש להיכנס למערכת כדי לבדוק ולאשר את הבקשה.`,
+    html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
+      <h1 style="margin:0 0 16px;color:#2563eb;font-size:26px;">בקשת הצטרפות חדשה ל‑StepUp</h1>
+      <p style="font-size:16px;line-height:1.7;">התקבלה בקשת הצטרפות חדשה וממתינה לבדיקה.</p>
+      <table style="width:100%;border-collapse:collapse;font-size:16px;line-height:1.7;">
+        <tr><td style="padding:6px 0;font-weight:bold;">שם</td><td style="padding:6px 0;">${escapeHtml(input.full_name)}</td></tr>
+        <tr><td style="padding:6px 0;font-weight:bold;">אימייל</td><td style="padding:6px 0;direction:ltr;text-align:left;">${escapeHtml(input.email)}</td></tr>
+        <tr><td style="padding:6px 0;font-weight:bold;">טלפון</td><td style="padding:6px 0;direction:ltr;text-align:left;">${escapeHtml(input.phone || "לא נמסר")}</td></tr>
+        <tr><td style="padding:6px 0;font-weight:bold;">מקצוע</td><td style="padding:6px 0;">${escapeHtml(input.profession)}</td></tr>
+        <tr><td style="padding:6px 0;font-weight:bold;">הערות</td><td style="padding:6px 0;">${escapeHtml(notes)}</td></tr>
+      </table>
+      <p style="font-size:14px;line-height:1.6;color:#64748b;">יש להיכנס למערכת כדי לבדוק ולאשר את הבקשה.</p>
+    </div>`,
+  };
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character] || character);
+}
+
+export async function sendSignupNotificationEmail(input: {
+  requestId: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  profession: string;
+  notes?: string | null;
+}): Promise<boolean> {
+  const recipient = process.env.ADMIN_NOTIFICATION_EMAIL;
+  if (!process.env.MAIL_FROM || !recipient) {
+    console.warn("[join-request] signup notification email is not configured");
+    return false;
+  }
+  try {
+    const response = await new ReplitConnectors().proxy("resend", "/emails", {
+      method: "POST",
+      headers: { "Idempotency-Key": `signup-notification/${input.requestId}` },
+      body: {
+        from: process.env.MAIL_FROM,
+        to: [recipient],
+        ...buildSignupNotificationEmail(input),
+      },
+    });
+    if (!response.ok) throw new Error(`provider status ${response.status}`);
+    return true;
+  } catch (error: any) {
+    console.error("[join-request] signup notification email failed:", error?.message || error);
+    return false;
+  }
+}
+
 export async function sendWelcomeEmail(email: string, idempotencyKey: string): Promise<boolean> {
   if (!process.env.MAIL_FROM) {
     console.warn("[invite-user] MAIL_FROM is not configured; welcome email was not sent");

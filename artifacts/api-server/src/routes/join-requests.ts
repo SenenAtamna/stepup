@@ -7,6 +7,7 @@ import {
   createPendingTherapist,
   inviteAndProvisionUser,
   parseInviteUserBody,
+  sendSignupNotificationEmail,
   sendWelcomeEmail,
 } from "../lib/invite-user";
 
@@ -114,17 +115,21 @@ router.post("/join-request", async (req, res) => {
     });
     if ("error" in pending) return res.status(pending.status).json({ error: pending.error });
 
-    const { error } = await admin.from("join_requests").insert({
-      full_name,
-      email,
-      phone,
-      profession,
-      institution: null,
-      license_number: null,
-      notes: notes || null,
-      user_id: pending.userId,
-      status: "pending",
-    });
+    const { data: insertedRequest, error } = await admin
+      .from("join_requests")
+      .insert({
+        full_name,
+        email,
+        phone,
+        profession,
+        institution: null,
+        license_number: null,
+        notes: notes || null,
+        user_id: pending.userId,
+        status: "pending",
+      })
+      .select("id")
+      .single();
 
     if (error) {
       console.error("[join-request] insert failed", error);
@@ -144,7 +149,19 @@ router.post("/join-request", async (req, res) => {
       return res.status(500).json({ error: "שגיאה בשליחת הבקשה. ודאו שטבלת הבקשות קיימת." });
     }
 
-    return res.status(200).json({ success: true });
+    const notificationSent = await sendSignupNotificationEmail({
+      requestId: insertedRequest?.id || pending.userId,
+      full_name,
+      email,
+      phone,
+      profession,
+      notes,
+    });
+    if (!notificationSent) {
+      console.warn("[join-request] signup saved but admin notification was not sent");
+    }
+
+    return res.status(200).json({ success: true, notificationSent });
   } catch (err: any) {
     console.error("[join-request] unexpected error", err);
     return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
