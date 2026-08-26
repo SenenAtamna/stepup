@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseInviteUserBody, inviteRedirectTo, SUPABASE_INVITE_EMAIL_HTML, SUPABASE_INVITE_EMAIL_SUBJECT } from "../src/lib/invite-user";
+import {
+  buildSignupNotificationEmail,
+  inviteRedirectTo,
+  parseInviteUserBody,
+  SUPABASE_INVITE_EMAIL_HTML,
+  SUPABASE_INVITE_EMAIL_SUBJECT,
+} from "../src/lib/invite-user";
 import {
   ALLOWED_PROFESSION_LABELS,
   isAllowedProfession,
@@ -137,5 +143,25 @@ describe("invite email", () => {
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("{{ .ConfirmationURL }}");
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("password");
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("סיסמה:");
+  });
+});
+
+describe("signup notification email", () => {
+  it("includes signup details without ever including the password", () => {
+    const mail = buildSignupNotificationEmail({
+      full_name: "נועה <כהן>",
+      email: "noa@example.com",
+      phone: "0501234567",
+      profession: "פיזיותרפיה",
+      notes: "אשמח להצטרף",
+    });
+
+    expect(mail.subject).toContain("נועה <כהן>");
+    expect(mail.text).toContain("noa@example.com");
+    expect(mail.html).toContain("נועה &lt;כהן&gt;");
+    expect(mail.text).not.toContain("password");
+    expect(mail.html).not.toContain("password");
+    expect(mail.text).not.toContain("סיסמה");
+    expect(mail.html).not.toContain("סיסמה");
   });
 });
