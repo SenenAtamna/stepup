@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildPasswordResetEmail,
   buildSignupNotificationEmail,
   inviteRedirectTo,
   parseInviteUserBody,
@@ -12,6 +13,20 @@ import {
   isValidEmail,
   parseJoinRequestBody,
 } from "../src/lib/admin-catalog";
+
+describe("buildPasswordResetEmail", () => {
+  it("includes the recovery link and escapes user-controlled HTML values", () => {
+    const email = buildPasswordResetEmail({
+      fullName: "נועה <מנהלת>",
+      resetLink: "https://stepup.example/reset?token=abc&next=auth",
+    });
+
+    expect(email.subject).toContain("איפוס");
+    expect(email.text).toContain("https://stepup.example/reset?token=abc&next=auth");
+    expect(email.html).toContain("נועה &lt;מנהלת&gt;");
+    expect(email.html).toContain("token=abc&amp;next=auth");
+  });
+});
 
 describe("parseInviteUserBody", () => {
   const valid = {
