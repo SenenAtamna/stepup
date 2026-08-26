@@ -19,7 +19,8 @@ import {
   Loader2,
   Lock,
   Heart,
-  FileDown
+  FileDown,
+  Sparkles
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
@@ -331,6 +332,14 @@ const Dashboard = () => {
                                 תיק מטופל
                               </Button>
                             )}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-9 rounded-xl text-xs gap-1 border-primary/20 text-primary"
+                              onClick={() => navigate(`/child/${item.childId}`)}
+                            >
+                              <Sparkles className="w-3 h-3" /> הכנה למפגש
+                            </Button>
                             {item.todaySession && !item.todaySession.is_locked && (
                               <Button
                                 size="sm"

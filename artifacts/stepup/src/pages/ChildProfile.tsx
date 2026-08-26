@@ -66,6 +66,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Copy, Check, Eye } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { displayStoredStatusOptions } from '@/utils/questionnaire-storage';
+import PreparationWorkspace from '@/components/PreparationWorkspace';
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -421,6 +422,7 @@ const ChildProfile = () => {
           </TabsList>
 
           <TabsContent value="sessions" className="space-y-8 outline-none">
+            <PreparationWorkspace child={child} profession={therapist?.profession} />
             <section className="space-y-3 md:space-y-4">
               <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                 <TrendingUp className="text-primary" />

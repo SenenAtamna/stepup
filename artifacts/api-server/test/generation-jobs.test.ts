@@ -102,4 +102,38 @@ describe("generation job helpers", () => {
     expect(forced.force).toBe(true);
     expect(forced.type).toBe("parent_snapshot");
   });
+
+  it("dedupes automatic preparation jobs by the session date and instruction", () => {
+    const automatic = snapshotFromBody({
+      type: "session_preparation",
+      childId: "child-1",
+      sessionDate: "2026-09-03",
+      automatic: true,
+      therapistInstruction: "",
+    });
+    const same = snapshotFromBody({
+      type: "session_preparation",
+      childId: "child-1",
+      sessionDate: "2026-09-03",
+      automatic: true,
+      therapistInstruction: "",
+    });
+    const changedDate = snapshotFromBody({
+      type: "session_preparation",
+      childId: "child-1",
+      sessionDate: "2026-09-04",
+      automatic: true,
+      therapistInstruction: "",
+    });
+    const changedInstruction = snapshotFromBody({
+      type: "session_preparation",
+      childId: "child-1",
+      sessionDate: "2026-09-03",
+      automatic: false,
+      therapistInstruction: "להתמקד במעבר בין פעילויות",
+    });
+    expect(buildDedupeKey("u1", automatic)).toBe(buildDedupeKey("u1", same));
+    expect(buildDedupeKey("u1", automatic)).not.toBe(buildDedupeKey("u1", changedDate));
+    expect(hashRequest(automatic)).not.toBe(hashRequest(changedInstruction));
+  });
 });

@@ -341,6 +341,81 @@ ALTER TABLE public.ai_reports DROP CONSTRAINT IF EXISTS ai_reports_type_check;
 -- Only one row of type='iep' is allowed; prior years are stored as type='iep_archive'.
 CREATE UNIQUE INDEX IF NOT EXISTS unique_iep_per_child ON public.ai_reports (child_id) WHERE type = 'iep';
 
+-- 11b. AI session preparation sheets
+-- Every regeneration creates a new immutable history row. The newest row for a
+-- child/session date is the current preparation; automatic jobs are deduped by
+-- their durable generation-job key before they reach this table.
+CREATE TABLE IF NOT EXISTS public.session_preparations (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  session_id UUID REFERENCES public.sessions(id) ON DELETE SET NULL,
+  session_date DATE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ready',
+  therapist_instruction TEXT NOT NULL DEFAULT '',
+  therapist_plan JSONB NOT NULL DEFAULT '{}'::jsonb,
+  activities JSONB NOT NULL DEFAULT '[]'::jsonb,
+  materials JSONB NOT NULL DEFAULT '[]'::jsonb,
+  goal_links JSONB NOT NULL DEFAULT '[]'::jsonb,
+  worksheet JSONB NOT NULL DEFAULT '{}'::jsonb,
+  generation_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS therapist_id UUID;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS child_id UUID;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS session_id UUID;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS session_date DATE;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'ready';
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS therapist_instruction TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS therapist_plan JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS activities JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS materials JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS goal_links JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS worksheet JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS generation_metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();
+ALTER TABLE public.session_preparations ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();
+CREATE INDEX IF NOT EXISTS session_preparations_child_date_idx
+  ON public.session_preparations (child_id, session_date DESC, created_at DESC);
+GRANT SELECT, INSERT, UPDATE ON TABLE public.session_preparations TO authenticated;
+GRANT ALL ON TABLE public.session_preparations TO service_role;
+ALTER TABLE public.session_preparations ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "session_preparations_select_policy" ON public.session_preparations;
+DROP POLICY IF EXISTS "session_preparations_insert_policy" ON public.session_preparations;
+DROP POLICY IF EXISTS "session_preparations_update_policy" ON public.session_preparations;
+CREATE POLICY "session_preparations_select_policy" ON public.session_preparations FOR SELECT TO authenticated
+USING (EXISTS (
+  SELECT 1 FROM public.children
+  WHERE children.id = session_preparations.child_id
+    AND (children.therapist_id = auth.uid()
+      OR EXISTS (SELECT 1 FROM public.child_collaborators
+        WHERE child_id = children.id AND collaborator_id = auth.uid()))
+));
+CREATE POLICY "session_preparations_insert_policy" ON public.session_preparations FOR INSERT TO authenticated
+WITH CHECK (EXISTS (
+  SELECT 1 FROM public.children
+  WHERE children.id = session_preparations.child_id
+    AND (children.therapist_id = auth.uid()
+      OR EXISTS (SELECT 1 FROM public.child_collaborators
+        WHERE child_id = children.id AND collaborator_id = auth.uid()))
+));
+CREATE POLICY "session_preparations_update_policy" ON public.session_preparations FOR UPDATE TO authenticated
+USING (EXISTS (
+  SELECT 1 FROM public.children
+  WHERE children.id = session_preparations.child_id
+    AND (children.therapist_id = auth.uid()
+      OR EXISTS (SELECT 1 FROM public.child_collaborators
+        WHERE child_id = children.id AND collaborator_id = auth.uid()))
+))
+WITH CHECK (EXISTS (
+  SELECT 1 FROM public.children
+  WHERE children.id = session_preparations.child_id
+    AND (children.therapist_id = auth.uid()
+      OR EXISTS (SELECT 1 FROM public.child_collaborators
+        WHERE child_id = children.id AND collaborator_id = auth.uid()))
+));
+
 -- 12. AI Insights Table
 CREATE TABLE IF NOT EXISTS public.ai_insights (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,

@@ -182,6 +182,30 @@ export function nextScheduleOccurrence(
   return null;
 }
 
+export interface NextScheduledSession {
+  date: string;
+  time?: string;
+  isToday: boolean;
+}
+
+/** Resolve a weekly slot to a real calendar date without creating a session row. */
+export function nextScheduledSession(
+  schedule: ScheduleLike[] | undefined,
+  now: Date = new Date(),
+): NextScheduledSession | null {
+  if (!schedule?.length) return null;
+  for (let offset = 0; offset <= 7; offset += 1) {
+    const date = new Date(now);
+    date.setHours(0, 0, 0, 0);
+    date.setDate(now.getDate() + offset);
+    const slot = schedule.find((item) => item.day === hebrewWeekday(date));
+    if (!slot) continue;
+    if (offset === 0 && slot.endTime && localTimeInput(now) >= slot.endTime) continue;
+    return { date: localDateInput(date), time: slot.startTime, isToday: offset === 0 };
+  }
+  return null;
+}
+
 export function nextMeetingLabel(
   schedule: ScheduleLike[] | undefined,
   now: Date = new Date(),

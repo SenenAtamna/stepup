@@ -15,6 +15,7 @@ import Dashboard from "./pages/Dashboard";
 import ChildProfile from "./pages/ChildProfile";
 import HelperPages from "./pages/HelperPages";
 import CalendarPage from "./pages/Calendar";
+import PreparationWorksheet from "./pages/PreparationWorksheet";
 
 // Lazy load marketing / auth / admin pages. Therapist screens are eager so
 // moving between dashboard, child, helpers, and calendar never suspends
@@ -67,6 +68,7 @@ const App = () => (
                 >
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/child/:id" element={<ChildProfile />} />
+                  <Route path="/child/:id/preparation/:preparationId/worksheet" element={<PreparationWorksheet />} />
                   <Route path="/helpers" element={<HelperPages />} />
                   <Route path="/calendar" element={<CalendarPage />} />
                   <Route path="/shared-with-me" element={<SharedWithMe />} />

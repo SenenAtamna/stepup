@@ -2,7 +2,7 @@ import { invokeApi } from "@/lib/apiClient";
 import { showSuccess, showError } from "./toast";
 import { restoreRealName } from "./privacy";
 
-export type DocType = 'iep' | 'summary' | 'parent_snapshot' | 'worksheet' | 'report';
+export type DocType = 'iep' | 'summary' | 'parent_snapshot' | 'worksheet' | 'session_preparation_worksheet' | 'report';
 
 // Escape values interpolated into the preview window's HTML shell to avoid XSS.
 const escapeHtml = (value: string) =>

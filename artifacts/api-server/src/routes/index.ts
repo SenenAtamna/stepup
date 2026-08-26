@@ -8,6 +8,7 @@ import adminSubscriptionRouter from "./admin-subscription";
 import joinRequestsRouter from "./join-requests";
 import documentDeliveriesRouter from "./document-deliveries";
 import childSharingRouter from "./child-sharing";
+import sessionPreparationsRouter from "./session-preparations";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(adminSubscriptionRouter);
 router.use(joinRequestsRouter);
 router.use(documentDeliveriesRouter);
 router.use(childSharingRouter);
+router.use(sessionPreparationsRouter);
 
 export default router;

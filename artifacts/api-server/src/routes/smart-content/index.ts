@@ -12,9 +12,11 @@ import {
   buildParentSnapshotPrompt,
   buildInterventionPrompt,
   buildSessionNotePrompt,
+  buildSessionPreparationPrompt,
   buildFallbackResponse,
   ensureParentUpdateContent,
   enforceApprovedGoals,
+  normalizeSessionPreparationResult,
   callOpenAIWithRetry,
 } from "./engine";
 import {
@@ -216,6 +218,9 @@ async function executeSmartContent(
       customTemplateContent,
       approvedGoals,
       period: requestPeriod,
+      sessionDate,
+      therapistInstruction,
+      automatic,
     } = body;
 
     const normalizedType = TYPE_NORMALIZATION[type] || type;
@@ -323,6 +328,7 @@ async function executeSmartContent(
     let reportTitle = "";
     let insightsToInsert: any[] = [];
     let usedFallback = false;
+    let requestedSessionId: string | null = null;
 
     // Map internal type to database type constraint
     const typeMap: Record<string, string> = {
@@ -883,6 +889,58 @@ async function executeSmartContent(
           return { status: 500, payload: { error: "ניסוח הדיווח נכשל, אנא נסה שוב" } };
         }
         return { status: 200, payload: { success: true, data: { note: noteResult.note } } };
+      } else if (normalizedType === "session_preparation") {
+        if (!childProfile) {
+          return { status: 400, payload: { error: "childId required for session preparation" } };
+        }
+        if (typeof sessionDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) {
+          return { status: 400, payload: { error: "sessionDate required" } };
+        }
+
+        const { data: sessionsData } = await supabaseClient
+          .from("sessions")
+          .select("*")
+          .eq("child_id", childId)
+          .order("date", { ascending: false })
+          .limit(8);
+        const { data: requestedSession } = typeof body.sessionId === "string"
+          ? await supabaseClient
+              .from("sessions")
+              .select("id")
+              .eq("id", body.sessionId)
+              .eq("child_id", childId)
+              .maybeSingle()
+          : { data: null };
+        requestedSessionId = requestedSession?.id || null;
+        const userPrompt = buildSessionPreparationPrompt(
+          childProfile,
+          therapistProfession,
+          sessionDate,
+          sessionsData || [],
+          typeof therapistInstruction === "string"
+            ? therapistInstruction
+            : typeof therapistNotes === "string"
+              ? therapistNotes
+              : "",
+        ) + childFilesContext;
+        result = await callOpenAIWithRetry(
+          systemPrompt,
+          userPrompt,
+          config,
+          "session_preparation",
+          {
+            patientName: childData?.name,
+            extraValues: collectKnownIdentifiers(childData),
+          },
+          options.aiRetry,
+        );
+        const approved = Array.isArray(childData.yearly_goals)
+          ? childData.yearly_goals
+              .map((goal: any) => ({ id: goal?.id, description: goal?.description || goal }))
+              .filter((goal: any) => typeof goal.description === "string" && goal.description.trim())
+          : [];
+        result = normalizeSessionPreparationResult(result, approved);
+        reportTitle = result.title || `הצעת הכנה למפגש - ${childData.name}`;
       } else if (normalizedType === "briefing") {
         const hour = new Date().getHours();
         let greeting = "בוקר טוב";
@@ -973,6 +1031,108 @@ async function executeSmartContent(
         result,
         Array.isArray(approvedGoals) ? approvedGoals : undefined,
       );
+    }
+
+    if (normalizedType === "session_preparation") {
+      const approved = Array.isArray(childData?.yearly_goals)
+        ? childData.yearly_goals
+            .map((goal: any) => ({ id: goal?.id, description: goal?.description || goal }))
+            .filter((goal: any) => typeof goal.description === "string" && goal.description.trim())
+        : [];
+      const preparation = normalizeSessionPreparationResult(result, approved);
+      const preparationId = randomUUID();
+      const row = {
+        id: preparationId,
+        therapist_id: user.id,
+        child_id: childId,
+        session_id: requestedSessionId,
+        session_date: sessionDate,
+        status: "ready",
+        therapist_instruction:
+          typeof therapistInstruction === "string"
+            ? therapistInstruction.trim()
+            : typeof therapistNotes === "string"
+              ? therapistNotes.trim()
+              : "",
+        therapist_plan: preparation.therapist_plan,
+        activities: preparation.activities,
+        materials: preparation.materials,
+        goal_links: preparation.goal_links,
+        worksheet: preparation.worksheet,
+        generation_metadata: {
+          model: config.model,
+          used_fallback: usedFallback,
+          automatic: automatic === true,
+          generated_at: new Date().toISOString(),
+        },
+      };
+      const admin = (() => {
+        try {
+          return getServiceRoleClient();
+        } catch {
+          return null;
+        }
+      })();
+      const { error: insertError } = await supabaseClient
+        .from("session_preparations")
+        .insert([row]);
+      if (insertError && !isEmptyReturningError(insertError.message)) {
+        return {
+          status: 500,
+          payload: {
+            error: userFacingGenerationError(insertError.message || "save_failed"),
+            code: "save_failed",
+            message: userFacingGenerationError(insertError.message || "save_failed"),
+          },
+        };
+      }
+      let saved = false;
+      const { data: userSaved } = await supabaseClient
+        .from("session_preparations")
+        .select("id")
+        .eq("id", preparationId)
+        .maybeSingle();
+      saved = Boolean(userSaved?.id);
+      if (!saved && admin) {
+        const { error: adminError } = await admin
+          .from("session_preparations")
+          .insert([row]);
+        if (adminError && !/duplicate key|23505/i.test(adminError.message || "")) {
+          return {
+            status: 500,
+            payload: {
+              error: userFacingGenerationError(adminError.message || "save_failed"),
+              code: "save_failed",
+            },
+          };
+        }
+        const { data: adminSaved } = await admin
+          .from("session_preparations")
+          .select("id")
+          .eq("id", preparationId)
+          .maybeSingle();
+        saved = Boolean(adminSaved?.id);
+      }
+      if (!saved) {
+        return {
+          status: 500,
+          payload: {
+            error: "לא ניתן היה לשמור את ההכנה. נתוני המטפלת נשמרו — נסו שוב.",
+            code: "save_failed",
+          },
+        };
+      }
+      return {
+        status: 200,
+        payload: {
+          success: true,
+          data: preparation,
+          preparationId,
+          childName: childData?.name || null,
+          sessionDate,
+          usedFallback,
+        },
+      };
     }
 
     onProgress("saving");

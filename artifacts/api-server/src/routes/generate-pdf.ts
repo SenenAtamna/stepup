@@ -229,6 +229,29 @@ const templates: Record<string, (data: any) => string> = {
       </div>
     </div>
   `,
+  session_preparation_worksheet: (data) => {
+    const prompts = Array.isArray(data.prompts) ? data.prompts : [];
+    return `
+      <div dir="rtl" style="font-family: sans-serif; padding: 40px; color: #1e293b;">
+        <div style="text-align: center; border-bottom: 2px solid #3b82f6; padding-bottom: 16px;">
+          <h1 style="color: #2563eb; margin-bottom: 8px;">${esc(data.title || "דף פעילות למפגש")}</h1>
+          <p style="color: #64748b;">${esc(data.childName || "")}</p>
+        </div>
+        ${data.childMessage ? `<p style="font-size: 18px; text-align: center; margin: 28px 0;">${esc(data.childMessage)}</p>` : ""}
+        ${data.instructions ? `<div style="background: #eff6ff; padding: 18px; border-radius: 12px; line-height: 1.7; white-space: pre-wrap;">${esc(data.instructions)}</div>` : ""}
+        <div style="margin-top: 24px;">
+          ${prompts.map((prompt: unknown, index: number) => `
+            <div style="border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px; min-height: 90px; margin-bottom: 16px;">
+              <strong>${index + 1}. ${esc(prompt)}</strong>
+              <div style="border-bottom: 1px dashed #94a3b8; margin-top: 42px;"></div>
+            </div>`).join("")}
+        </div>
+        <p style="color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 14px; margin-top: 40px; font-size: 12px;">
+          הצעה לפעילות — אפשר להתאים לפי הילד/ה והמפגש
+        </p>
+      </div>
+    `;
+  },
   report: (data) => `
     <div dir="rtl" style="font-family: sans-serif; padding: 40px;">
       <h1 style="text-align: center;">דוח התקדמות מקצועי</h1>

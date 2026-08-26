@@ -7,6 +7,7 @@ export const BACKGROUND_TYPES = new Set([
   "report",
   "parent_snapshot",
   "progress_check",
+  "session_preparation",
 ]);
 
 export type JobStatus = "queued" | "running" | "done" | "error";
@@ -21,6 +22,9 @@ export interface GenerationRequestSnapshot {
   approvedGoals?: string[];
   customTemplateContent?: string;
   period?: string;
+  sessionDate?: string;
+  therapistInstruction?: string;
+  automatic?: boolean;
   force?: boolean;
 }
 
@@ -69,8 +73,11 @@ export function hashRequest(input: GenerationRequestSnapshot): string {
     type: canonicalClientType(input.type),
     childId: input.childId || null,
     period: input.period || "",
+    sessionDate: input.sessionDate || "",
     profession: (input.profession || "").trim(),
     therapistNotes: (input.therapistNotes || "").trim(),
+    therapistInstruction: (input.therapistInstruction || "").trim(),
+    automatic: Boolean(input.automatic),
     approvedGoals: Array.isArray(input.approvedGoals)
       ? input.approvedGoals.map((g) => String(g).trim()).filter(Boolean)
       : [],
@@ -225,6 +232,10 @@ export function snapshotFromBody(body: Record<string, unknown>): GenerationReque
     customTemplateContent:
       typeof body.customTemplateContent === "string" ? body.customTemplateContent : undefined,
     period: typeof body.period === "string" ? body.period : undefined,
+    sessionDate: typeof body.sessionDate === "string" ? body.sessionDate : undefined,
+    therapistInstruction:
+      typeof body.therapistInstruction === "string" ? body.therapistInstruction : undefined,
+    automatic: body.automatic === true,
     force: body.force === true,
   };
 }

@@ -229,6 +229,9 @@ export function requestToBody(request: GenerationRequestSnapshot): Record<string
     approvedGoals: request.approvedGoals,
     customTemplateContent: request.customTemplateContent,
     period: request.period,
+    sessionDate: request.sessionDate,
+    therapistInstruction: request.therapistInstruction,
+    automatic: request.automatic,
     force: request.force,
   };
 }

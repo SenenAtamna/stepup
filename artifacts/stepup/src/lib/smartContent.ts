@@ -86,15 +86,16 @@ const jobStorageKey = (childId: string, type: string) =>
 export function getPendingJob(
   childId: string,
   type: string,
+  contextKey?: string,
 ): PendingJobRecord | null {
   try {
-    const raw = localStorage.getItem(jobStorageKey(childId, type));
+    const raw = localStorage.getItem(jobStorageKey(childId, contextKey ? `${type}_${contextKey}` : type));
     if (!raw) return null;
     const rec = JSON.parse(raw) as PendingJobRecord;
     if (!rec?.jobId) return null;
     // Ignore records older than 30 minutes (server keeps finished jobs ~30m).
     if (Date.now() - (rec.startedAt || 0) > 30 * 60 * 1000) {
-      clearPendingJob(childId, type);
+      clearPendingJob(childId, type, contextKey);
       return null;
     }
     return rec;
@@ -103,17 +104,20 @@ export function getPendingJob(
   }
 }
 
-export function clearPendingJob(childId: string, type: string) {
+export function clearPendingJob(childId: string, type: string, contextKey?: string) {
   try {
-    localStorage.removeItem(jobStorageKey(childId, type));
+    localStorage.removeItem(jobStorageKey(childId, contextKey ? `${type}_${contextKey}` : type));
   } catch {
     // ignore storage errors
   }
 }
 
-function savePendingJob(rec: PendingJobRecord) {
+function savePendingJob(rec: PendingJobRecord, contextKey?: string) {
   try {
-    localStorage.setItem(jobStorageKey(rec.childId, rec.type), JSON.stringify(rec));
+    localStorage.setItem(
+      jobStorageKey(rec.childId, contextKey ? `${rec.type}_${contextKey}` : rec.type),
+      JSON.stringify(rec),
+    );
   } catch {
     // ignore storage errors
   }
@@ -235,7 +239,8 @@ export async function startBackgroundGeneration(
       return { data: null, error: new Error("חיבור פג תוקף, אנא התחבר מחדש") };
     }
 
-    const pending = getPendingJob(body.childId, body.type);
+    const contextKey = typeof body.sessionDate === "string" ? body.sessionDate : undefined;
+    const pending = getPendingJob(body.childId, body.type, contextKey);
     const start = await fetchJson(
       `${import.meta.env.BASE_URL}api/generate-smart-content`,
       {
@@ -249,7 +254,7 @@ export async function startBackgroundGeneration(
     );
 
     if (start.status === 200 && start.json?.alreadyDone) {
-      clearPendingJob(body.childId, body.type);
+      clearPendingJob(body.childId, body.type, contextKey);
       return {
         data: start.json.result,
         error: null,
@@ -285,7 +290,7 @@ export async function startBackgroundGeneration(
       childId: body.childId,
       type: body.type,
       startedAt: start.json.startedAt || Date.now(),
-    });
+    }, contextKey);
     return {
       data: null,
       error: null,
@@ -360,13 +365,15 @@ export async function invokeSmartContentAsync(
     if (started.error) return { data: null, error: started.error };
     if (started.alreadyDone) return { data: started.data, error: null };
     if (!started.jobId) return { data: null, error: new Error("לא התקבל מזהה יצירה") };
-    const pending = getPendingJob(body.childId, body.type);
+    const contextKey = typeof body.sessionDate === "string" ? body.sessionDate : undefined;
+    const pending = getPendingJob(body.childId, body.type, contextKey);
     return await pollJobUntilDone(
       started.jobId,
       body.childId,
       body.type,
       pending?.startedAt || Date.now(),
       onStage,
+      contextKey,
     );
   } catch (err: any) {
     return { data: null, error: err };
@@ -382,10 +389,11 @@ export async function resumePendingJob(
   childId: string,
   type: string,
   onStage?: (stage: GenerationStage) => void,
+  contextKey?: string,
 ): Promise<{ data: any; error: any } | null> {
-  const pending = getPendingJob(childId, type);
+  const pending = getPendingJob(childId, type, contextKey);
   if (!pending) return null;
-  return pollJobUntilDone(pending.jobId, childId, type, pending.startedAt, onStage);
+  return pollJobUntilDone(pending.jobId, childId, type, pending.startedAt, onStage, contextKey);
 }
 
 const POLL_INTERVAL_MS = 2500;
@@ -397,6 +405,7 @@ async function pollJobUntilDone(
   type: string,
   startedAt: number,
   onStage?: (stage: GenerationStage) => void,
+  contextKey?: string,
 ): Promise<{ data: any; error: any }> {
   const deadline = Date.now() + POLL_BUDGET_MS;
   let lastStage: string | null = null;
@@ -422,7 +431,7 @@ async function pollJobUntilDone(
       if (poll.status === 404) {
         // Server restarted and lost the job. The finished report (if any) is
         // still durable in ai_reports — check for one created after job start.
-        clearPendingJob(childId, type);
+        clearPendingJob(childId, type, contextKey);
         const recovered = await recoverFromReports(childId, type, startedAt);
         if (recovered) return { data: recovered, error: null };
         return {
@@ -439,7 +448,7 @@ async function pollJobUntilDone(
           onStage?.(stage as GenerationStage);
         }
         if (stage === "done") {
-          clearPendingJob(childId, type);
+          clearPendingJob(childId, type, contextKey);
           const resultStatus = poll.json.resultStatus;
           if (typeof resultStatus === "number" && resultStatus >= 400) {
             return {
@@ -453,7 +462,7 @@ async function pollJobUntilDone(
           return { data: poll.json.result, error: null };
         }
         if (stage === "error") {
-          clearPendingJob(childId, type);
+          clearPendingJob(childId, type, contextKey);
           return {
             data: null,
             error: generationError(

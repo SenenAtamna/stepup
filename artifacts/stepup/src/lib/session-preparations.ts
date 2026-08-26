@@ -1,0 +1,100 @@
+import { supabase } from "@/lib/supabase";
+import { invokeSmartContentAsync } from "@/lib/smartContent";
+
+export interface SessionPreparation {
+  id: string;
+  therapist_id: string;
+  child_id: string;
+  session_id?: string | null;
+  session_date: string;
+  status: "generating" | "ready" | "failed" | "stale" | string;
+  therapist_instruction: string;
+  therapist_plan: {
+    focus?: string;
+    session_structure?: { duration?: string; activity: string; purpose?: string }[];
+    therapist_notes?: string;
+  };
+  activities: { name: string; steps?: string[]; goal_links?: string[] }[];
+  materials: string[];
+  goal_links: { id?: string; description: string }[];
+  worksheet: {
+    title?: string;
+    child_message?: string;
+    instructions?: string;
+    prompts?: string[];
+  };
+  generation_metadata?: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+async function getAccessToken() {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+async function request(url: string, init: RequestInit = {}) {
+  const token = await getAccessToken();
+  if (!token) throw new Error("חיבור פג תוקף, אנא התחבר מחדש");
+  const response = await fetch(`${import.meta.env.BASE_URL}api${url}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...init.headers,
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  let json: any = null;
+  try {
+    json = await response.json();
+  } catch {
+    // handled by the consistent error below
+  }
+  if (!response.ok) throw new Error(json?.message || json?.error || "לא ניתן להשלים את הפעולה כרגע");
+  return json;
+}
+
+export async function listSessionPreparations(childId: string): Promise<SessionPreparation[]> {
+  const json = await request(`/session-preparations?childId=${encodeURIComponent(childId)}`);
+  return Array.isArray(json?.preparations) ? json.preparations : [];
+}
+
+export async function getSessionPreparation(id: string): Promise<SessionPreparation> {
+  const json = await request(`/session-preparations/${encodeURIComponent(id)}`);
+  return json.preparation;
+}
+
+export async function getSessionPreparationWorksheet(id: string): Promise<Pick<SessionPreparation, "id" | "child_id" | "session_date" | "status" | "worksheet" | "created_at" | "updated_at">> {
+  const json = await request(`/session-preparations/${encodeURIComponent(id)}/worksheet`);
+  return json.preparation;
+}
+
+export async function updateSessionPreparation(
+  id: string,
+  patch: Partial<Pick<SessionPreparation, "therapist_instruction" | "therapist_plan" | "activities" | "materials" | "goal_links" | "worksheet">>,
+): Promise<SessionPreparation> {
+  const json = await request(`/session-preparations/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+  return json.preparation;
+}
+
+export async function generateSessionPreparation(input: {
+  childId: string;
+  sessionDate: string;
+  profession?: string;
+  therapistInstruction?: string;
+  automatic?: boolean;
+  force?: boolean;
+}): Promise<{ data: any; error: any }> {
+  return invokeSmartContentAsync({
+    type: "session_preparation",
+    childId: input.childId,
+    profession: input.profession,
+    sessionDate: input.sessionDate,
+    therapistInstruction: input.therapistInstruction || "",
+    automatic: input.automatic === true,
+    force: input.force === true,
+  });
+}
