@@ -1,6 +1,80 @@
-import { describe, expect, it } from "vitest";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SQL_SETUP_SCRIPT } from "../../stepup/src/utils/sql-templates";
 import { publicPreparation } from "../src/routes/session-preparations";
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
+const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+const RUN_TAG = `preparation_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+
+const serviceHeaders = {
+  apikey: SERVICE_KEY,
+  Authorization: `Bearer ${SERVICE_KEY}`,
+  "Content-Type": "application/json",
+};
+
+type User = { id: string; email: string; token: string };
+
+async function createConfirmedUser(label: string): Promise<User> {
+  const email = `${RUN_TAG}_${label}@stepupapp.co`;
+  const password = `Pw_${RUN_TAG}_${label}!`;
+  const created = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: serviceHeaders,
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  });
+  if (!created.ok) throw new Error(`create ${label}: ${await created.text()}`);
+  const { id } = await created.json();
+
+  const profile = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${id}`, {
+    method: "PATCH",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+    body: JSON.stringify({
+      email,
+      full_name: `בדיקת הכנות ${label}`,
+      subscription_status: "active",
+      payment_exempt: false,
+      subscription_expires_at: new Date(Date.now() + 86400000).toISOString(),
+    }),
+  });
+  if (!profile.ok) throw new Error(`profile ${label}: ${await profile.text()}`);
+
+  const signedIn = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: ANON_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!signedIn.ok) throw new Error(`sign in ${label}: ${await signedIn.text()}`);
+  const { access_token: token } = await signedIn.json();
+  return { id, email, token };
+}
+
+async function serviceInsert(table: string, body: Record<string, unknown>) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+    method: "POST",
+    headers: { ...serviceHeaders, Prefer: "return=representation" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${table}: ${await response.text()}`);
+  return (await response.json())[0];
+}
+
+async function deleteRows(table: string, filter: string) {
+  await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
+    method: "DELETE",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+  }).catch(() => undefined);
+}
+
+async function deleteUser(id: string) {
+  await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
+    method: "DELETE",
+    headers: serviceHeaders,
+  }).catch(() => undefined);
+}
 
 describe("session preparation route safeguards", () => {
   it("requires authentication and subscription checks before reading or editing", async () => {
@@ -42,5 +116,236 @@ describe("session preparation route safeguards", () => {
     }, true);
     expect(worksheet).toEqual(expect.objectContaining({ worksheet: { title: "פעילות" } }));
     expect(worksheet).not.toHaveProperty("therapist_plan");
+  });
+});
+
+
+const describeIf = hasEnv ? describe : describe.skip;
+
+describeIf("session preparation history (live integration)", () => {
+  let owner: User;
+  let collaborator: User;
+  let unrelated: User;
+  let expired: User;
+  let childId = "";
+  let unrelatedChildId = "";
+  let firstPreparationId = "";
+  let secondPreparationId = "";
+  let unrelatedPreparationId = "";
+  let server: Server | null = null;
+  let apiBase = "";
+
+  async function callRoute(
+    path: string,
+    user: User,
+    init: RequestInit = {},
+  ): Promise<{ response: Response; json: any }> {
+    const response = await fetch(`${apiBase}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${user.token}`,
+        ...init.headers,
+      },
+    });
+    let json: any = null;
+    try {
+      json = await response.json();
+    } catch {
+      // Keep the response available for status-only assertions.
+    }
+    return { response, json };
+  }
+
+  beforeAll(async () => {
+    [owner, collaborator, unrelated, expired] = await Promise.all([
+      createConfirmedUser("owner"),
+      createConfirmedUser("collaborator"),
+      createConfirmedUser("unrelated"),
+      createConfirmedUser("expired"),
+    ]);
+    const expiredProfile = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${expired.id}`, {
+      method: "PATCH",
+      headers: { ...serviceHeaders, Prefer: "return=minimal" },
+      body: JSON.stringify({ subscription_status: "expired", payment_exempt: false }),
+    });
+    if (!expiredProfile.ok) throw new Error(`expire profile: ${await expiredProfile.text()}`);
+
+    childId = (await serviceInsert("children", {
+      therapist_id: owner.id,
+      name: `ילד הכנות ${RUN_TAG}`,
+      gender: "זכר",
+      age: 8,
+      background: "נוצר על ידי בדיקת אינטגרציה ויימחק בסיומה",
+      yearly_goals: [{ id: "goal-1", description: "שיפור התארגנות" }],
+    })).id;
+    unrelatedChildId = (await serviceInsert("children", {
+      therapist_id: owner.id,
+      name: `ילד לא קשור ${RUN_TAG}`,
+      gender: "נקבה",
+      age: 7,
+      background: "נוצר על ידי בדיקת אינטגרציה ויימחק בסיומה",
+    })).id;
+
+    const sessionDate = "2026-09-03";
+    firstPreparationId = (await serviceInsert("session_preparations", {
+      therapist_id: owner.id,
+      child_id: childId,
+      session_date: sessionDate,
+      status: "ready",
+      therapist_instruction: "הנחיה ראשונה",
+      therapist_plan: { focus: "תכנון ראשון", therapist_notes: "פרטי מטפל ראשונים" },
+      activities: [{ name: "פעילות ראשונה" }],
+      materials: ["קוביות"],
+      goal_links: [{ id: "goal-1", description: "שיפור התארגנות" }],
+      worksheet: {
+        title: "דף ראשון",
+        child_message: "בואו נתחיל",
+        instructions: "סדרו את הקוביות",
+        prompts: ["מה הצעד הראשון?"],
+      },
+      generation_metadata: { test: RUN_TAG },
+    })).id;
+    secondPreparationId = (await serviceInsert("session_preparations", {
+      therapist_id: owner.id,
+      child_id: childId,
+      session_date: sessionDate,
+      status: "ready",
+      therapist_instruction: "הנחיה שנייה",
+      therapist_plan: { focus: "תכנון שני", therapist_notes: "פרטי מטפל שניים" },
+      activities: [{ name: "פעילות שנייה" }],
+      materials: ["דפים"],
+      goal_links: [{ id: "goal-1", description: "שיפור התארגנות" }],
+      worksheet: {
+        title: "דף שני",
+        child_message: "בואו ננסה",
+        instructions: "בחרו דף",
+        prompts: ["מה הצעד הבא?"],
+      },
+      generation_metadata: { test: RUN_TAG },
+    })).id;
+    unrelatedPreparationId = (await serviceInsert("session_preparations", {
+      therapist_id: owner.id,
+      child_id: unrelatedChildId,
+      session_date: sessionDate,
+      status: "ready",
+      therapist_instruction: "הנחיה לילד אחר",
+      therapist_plan: { therapist_notes: "מידע פרטי לילד אחר" },
+      worksheet: { title: "דף לילד אחר", prompts: ["שאלה אחרת"] },
+      generation_metadata: { test: RUN_TAG },
+    })).id;
+
+    await serviceInsert("child_collaborators", {
+      child_id: childId,
+      collaborator_id: collaborator.id,
+    });
+
+    const { default: app } = await import("../src/app");
+    server = await new Promise<Server>((resolve) => {
+      const listening = app.listen(0, () => resolve(listening));
+    });
+    apiBase = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  }, 60_000);
+
+  afterAll(async () => {
+    if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
+    for (const id of [firstPreparationId, secondPreparationId, unrelatedPreparationId]) {
+      if (id) await deleteRows("session_preparations", `id=eq.${id}`);
+    }
+    if (childId || unrelatedChildId) {
+      await deleteRows(
+        "child_collaborators",
+        `child_id=in.(${[childId, unrelatedChildId].filter(Boolean).join(",")})`,
+      );
+    }
+    for (const id of [childId, unrelatedChildId]) {
+      if (id) await deleteRows("children", `id=eq.${id}`);
+    }
+    for (const user of [owner, collaborator, unrelated, expired]) {
+      if (!user) continue;
+      await deleteRows("profiles", `id=eq.${user.id}`);
+      await deleteUser(user.id);
+    }
+  });
+
+  it("keeps both same-date preparations in therapist history", async () => {
+    const { response, json } = await callRoute(
+      `/session-preparations?childId=${childId}`,
+      owner,
+    );
+    expect(response.status).toBe(200);
+    expect(json.preparations).toHaveLength(2);
+    expect(json.preparations.map((row: any) => row.id)).toEqual(
+      expect.arrayContaining([firstPreparationId, secondPreparationId]),
+    );
+    expect(json.preparations.every((row: any) => row.session_date === "2026-09-03")).toBe(true);
+  });
+
+  it("allows a collaborator to read and update only the shared child's preparations", async () => {
+    const sharedList = await callRoute(
+      `/session-preparations?childId=${childId}`,
+      collaborator,
+    );
+    expect(sharedList.response.status).toBe(200);
+    expect(sharedList.json.preparations).toHaveLength(2);
+
+    const update = await callRoute(`/session-preparations/${firstPreparationId}`, collaborator, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ therapist_instruction: "עודכן על ידי משתף פעולה" }),
+    });
+    expect(update.response.status).toBe(200);
+    expect(update.json.preparation.therapist_instruction).toBe("עודכן על ידי משתף פעולה");
+
+    const unrelatedList = await callRoute(
+      `/session-preparations?childId=${unrelatedChildId}`,
+      collaborator,
+    );
+    expect(unrelatedList.response.status).toBe(200);
+    expect(unrelatedList.json.preparations).toEqual([]);
+
+    const unrelatedRead = await callRoute(
+      `/session-preparations/${unrelatedPreparationId}`,
+      collaborator,
+    );
+    expect(unrelatedRead.response.status).toBe(404);
+
+    const unrelatedUpdate = await callRoute(`/session-preparations/${unrelatedPreparationId}`, collaborator, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ therapist_instruction: "אסור" }),
+    });
+    expect(unrelatedUpdate.response.status).toBe(404);
+  });
+
+  it("blocks expired users and never returns therapist-only fields in worksheets", async () => {
+    const worksheet = await callRoute(
+      `/session-preparations/${secondPreparationId}/worksheet`,
+      collaborator,
+    );
+    expect(worksheet.response.status).toBe(200);
+    expect(worksheet.json.preparation).toEqual(expect.objectContaining({
+      id: secondPreparationId,
+      child_id: childId,
+      session_date: "2026-09-03",
+      worksheet: expect.objectContaining({ title: "דף שני" }),
+    }));
+    for (const privateField of [
+      "therapist_id",
+      "therapist_instruction",
+      "therapist_plan",
+      "activities",
+      "materials",
+      "goal_links",
+      "generation_metadata",
+    ]) {
+      expect(worksheet.json.preparation).not.toHaveProperty(privateField);
+    }
+
+    const expiredRead = await callRoute(
+      `/session-preparations?childId=${childId}`,
+      expired,
+    );
+    expect(expiredRead.response.status).toBe(403);
+    expect(expiredRead.json.error).toBe("subscription_inactive");
   });
 });
