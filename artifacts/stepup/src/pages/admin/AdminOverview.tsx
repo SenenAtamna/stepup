@@ -88,7 +88,12 @@ function TherapistActionRow({
 }
 
 const AdminOverview = () => {
-  const { stats, loading } = useAdminStats();
+  const {
+    stats,
+    loading,
+    error: statsError,
+    refetch: refetchStats,
+  } = useAdminStats();
   const {
     pending,
     loading: requestsLoading,
@@ -272,6 +277,14 @@ const AdminOverview = () => {
               message={therapistsError}
               onRetry={refetchTherapists}
             />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {statsError ? (
+        <Card className="border-none">
+          <CardContent className="p-4">
+            <AdminDataError message={statsError} onRetry={refetchStats} />
           </CardContent>
         </Card>
       ) : null}
@@ -495,37 +508,45 @@ const AdminOverview = () => {
           </CardContent>
         </Card>
 
-        <Card className="border-none">
-          <CardHeader>
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-amber-600" />
-              סיכום מערכת
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-500">מטפלים רשומים</span>
-              <span className="font-bold">
-                {therapistsReady
-                  ? (stats?.totalTherapists ?? therapists.length)
-                  : "—"}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">מוסדות</span>
-              <span className="font-bold">
-                {stats?.totalOrganizations ?? organizations.length}
-              </span>
-            </div>
-            <Button
-              variant="outline"
-              className="w-full mt-2"
-              onClick={() => navigate("/admin/organizations")}
-            >
-              ניהול מוסדות
-            </Button>
-          </CardContent>
-        </Card>
+        {statsError ? null : (
+          <Card className="border-none">
+            <CardHeader>
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-amber-600" />
+                סיכום מערכת
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-500">מטפלים רשומים</span>
+                <span className="font-bold">
+                  {therapistsReady
+                    ? (stats?.totalTherapists ?? therapists.length)
+                    : "—"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">מטופלים רשומים</span>
+                <span className="font-bold">
+                  {stats?.totalChildren ?? "—"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">מוסדות</span>
+                <span className="font-bold">
+                  {stats?.totalOrganizations ?? organizations.length}
+                </span>
+              </div>
+              <Button
+                variant="outline"
+                className="w-full mt-2"
+                onClick={() => navigate("/admin/organizations")}
+              >
+                ניהול מוסדות
+              </Button>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       <ConfirmDeleteDialog

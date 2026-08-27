@@ -177,7 +177,7 @@ export interface JoinRequest {
 
 export interface AdminStats {
   totalTherapists: number;
-  totalChildren: number;
+  totalChildren: number | null;
   totalOrganizations: number;
   monthlyRevenue: number;
   therapistsByTier: Record<string, number>;

@@ -11,6 +11,7 @@ export function useAdminStats() {
   const fetchStats = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setStats(null);
     try {
       // Fetch therapists count
       let totalTherapists = 0;
@@ -25,25 +26,35 @@ export function useAdminStats() {
       }
 
       // Fetch children count
-      let totalChildren = 0;
+      let totalChildren: number | null = null;
+      let childrenCountError: string | null = null;
       try {
         const { data: childCountResponse, error: cError } = await invokeApi(
           "admin/therapist-child-counts",
           {},
         );
-        if (!cError && Array.isArray(childCountResponse?.counts)) {
-          totalChildren = childCountResponse.counts.reduce(
-            (sum: number, entry: { child_count?: number }) =>
-              sum +
-              (Number.isInteger(entry.child_count)
-                ? (entry.child_count ?? 0)
-                : 0),
-            0,
-          );
+        if (cError) throw cError;
+        if (!Array.isArray(childCountResponse?.counts)) {
+          throw new Error("Invalid therapist child count response");
         }
-      } catch {
-        if (import.meta.env.DEV)
-          console.warn("[useAdminStats] children count failed");
+
+        totalChildren = childCountResponse.counts.reduce(
+          (sum: number, entry: { child_count?: number }) => {
+            if (
+              !Number.isInteger(entry.child_count) ||
+              (entry.child_count ?? 0) < 0
+            ) {
+              throw new Error("Invalid therapist child count entry");
+            }
+            return sum + (entry.child_count ?? 0);
+          },
+          0,
+        );
+      } catch (e) {
+        childrenCountError = "נתוני המטופלים אינם זמינים כרגע. נסו שוב.";
+        if (import.meta.env.DEV) {
+          console.warn("[useAdminStats] children count failed", e);
+        }
       }
 
       // Fetch organizations count
@@ -145,15 +156,19 @@ export function useAdminStats() {
           console.warn("[useAdminStats] recent therapists failed");
       }
 
-      setStats({
-        totalTherapists,
-        totalChildren,
-        totalOrganizations,
-        monthlyRevenue,
-        therapistsByTier,
-        revenueByMonth,
-        recentTherapists,
-      });
+      if (childrenCountError) {
+        setError(childrenCountError);
+      } else {
+        setStats({
+          totalTherapists,
+          totalChildren,
+          totalOrganizations,
+          monthlyRevenue,
+          therapistsByTier,
+          revenueByMonth,
+          recentTherapists,
+        });
+      }
     } catch (e: any) {
       if (import.meta.env.DEV)
         console.error("[useAdminStats] unexpected fetch failure");

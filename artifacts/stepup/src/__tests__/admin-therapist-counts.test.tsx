@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAdminStats } from "@/hooks/use-admin-stats";
+import { useAllTherapists } from "@/hooks/use-all-therapists";
 
 const { testState } = vi.hoisted(() => ({
   testState: {
     counts: [
       { therapist_id: "therapist-a", child_count: 1 },
     ] as { therapist_id: string; child_count: number }[],
+    childCountError: null as Error | null,
     apiCalls: 0,
   },
 }));
@@ -14,6 +17,9 @@ const { testState } = vi.hoisted(() => ({
 vi.mock("@/lib/apiClient", () => ({
   invokeApi: vi.fn(async () => {
     testState.apiCalls += 1;
+    if (testState.childCountError) {
+      return { data: null, error: testState.childCountError };
+    }
     return { data: { counts: testState.counts }, error: null };
   }),
 }));
@@ -37,15 +43,57 @@ vi.mock("@/lib/supabase", () => {
       created_at: "2026-01-01T00:00:00.000Z",
     },
   ];
+  const profileQuery = {
+    order: async () => ({ data: profiles, error: null }),
+  };
 
   return {
     supabase: {
-      from: (table: string) => ({
-        select: () =>
-          table === "profiles"
-            ? { order: async () => ({ data: profiles, error: null }) }
-            : { data: [], error: null },
-      }),
+      from: (table: string) => {
+        if (table === "profiles") {
+          return {
+            select: (selection: string, options?: Record<string, unknown>) => {
+              if (options?.count === "exact" && options.head === true) {
+                return Promise.resolve({ count: profiles.length, error: null });
+              }
+              if (selection === "subscription_status") {
+                return Promise.resolve({ data: profiles, error: null });
+              }
+              if (selection.startsWith("id, full_name")) {
+                return {
+                  order: () => ({
+                    limit: async () => ({ data: profiles, error: null }),
+                  }),
+                };
+              }
+              return profileQuery;
+            },
+          };
+        }
+
+        if (table === "organizations") {
+          return {
+            select: (
+              selection: string,
+              options?: Record<string, unknown>,
+            ) => {
+              if (options?.count === "exact" && options.head === true) {
+                return Promise.resolve({ count: 0, error: null });
+              }
+              if (selection === "id, name") {
+                return {
+                  in: async () => ({ data: [], error: null }),
+                };
+              }
+              return Promise.resolve({ data: [], error: null });
+            },
+          };
+        }
+
+        return {
+          select: async () => ({ data: [], error: null }),
+        };
+      },
       channel: () => {
         const channel = {
           on: () => channel,
@@ -58,8 +106,6 @@ vi.mock("@/lib/supabase", () => {
   };
 });
 
-import { useAllTherapists } from "@/hooks/use-all-therapists";
-
 afterEach(() => {
   cleanup();
 });
@@ -68,6 +114,7 @@ beforeEach(() => {
   testState.counts = [
     { therapist_id: "therapist-a", child_count: 1 },
   ];
+  testState.childCountError = null;
   testState.apiCalls = 0;
 });
 
@@ -104,5 +151,34 @@ describe("admin therapist child-count refresh", () => {
       expect(result.current.therapists[1].child_count).toBe(1);
     });
     expect(testState.apiCalls).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("admin therapist child-count availability", () => {
+  it("reports unavailable counts after a failed request and recovers on retry", async () => {
+    testState.childCountError = new Error("service unavailable");
+    const { result } = renderHook(() => useAdminStats());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.stats).toBeNull();
+    expect(result.current.error).toBe(
+      "נתוני המטופלים אינם זמינים כרגע. נסו שוב.",
+    );
+
+    testState.childCountError = null;
+    testState.counts = [
+      { therapist_id: "therapist-a", child_count: 2 },
+      { therapist_id: "therapist-b", child_count: 1 },
+    ];
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    await waitFor(() => {
+      expect(result.current.error).toBeNull();
+      expect(result.current.stats?.totalChildren).toBe(3);
+    });
   });
 });
