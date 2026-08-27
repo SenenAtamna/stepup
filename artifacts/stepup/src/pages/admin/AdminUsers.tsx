@@ -16,7 +16,6 @@ import { useAllTherapists } from "@/hooks/use-all-therapists";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { AddUserDialog } from "@/components/AddUserDialog";
 import { EditUserSubscriptionDialog } from "@/components/EditUserSubscriptionDialog";
-import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { logAuditAction } from "@/lib/audit";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
@@ -46,16 +45,17 @@ const AdminUsers = () => {
       t.phone?.replace(/[\s-]/g, "").includes(search.replace(/[\s-]/g, ""))
   );
 
-  const handleDelete = async (id: string, name: string) => {
+  const handleDelete = async (id: string) => {
     setDeleting(id);
     try {
-      const { error } = await supabase.from("profiles").delete().eq("id", id);
+      const { error } = await invokeApi("admin/delete-user", {
+        user_id: id,
+      });
       if (error) {
         showError(error.message);
       } else {
-        await logAuditAction("delete_user", "profile", id, { name });
         showSuccess("המשתמש נמחק בהצלחה");
-        refetch();
+        await refetch();
       }
     } catch (e: any) {
       showError(e.message);
@@ -267,7 +267,7 @@ const AdminUsers = () => {
         description={`האם אתה בטוח שברצונך למחוק את המשתמש "${pendingDelete?.name || ""}"? פעולה זו אינה הפיכה.`}
         onConfirm={async () => {
           if (!pendingDelete) return;
-          await handleDelete(pendingDelete.id, pendingDelete.name);
+          await handleDelete(pendingDelete.id);
         }}
       />
     </div>

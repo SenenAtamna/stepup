@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ import PageLoader from "./components/PageLoader";
 import SubscriptionGate from "./components/SubscriptionGate";
 import { queryClient } from "./lib/query";
 import { getRouterBasename } from "./lib/router";
+import { lazyWithRetry } from "./lib/lazyWithRetry";
 import Dashboard from "./pages/Dashboard";
 import ChildProfile from "./pages/ChildProfile";
 import HelperPages from "./pages/HelperPages";
@@ -20,26 +21,26 @@ import PreparationWorksheet from "./pages/PreparationWorksheet";
 // Lazy load marketing / auth / admin pages. Therapist screens are eager so
 // moving between dashboard, child, helpers, and calendar never suspends
 // the whole tree into the full-screen loader.
-const Index = lazy(() => import("./pages/Index"));
-const Auth = lazy(() => import("./pages/Auth"));
-const PricingPage = lazy(() => import("./pages/Pricing"));
-const NotFound = lazy(() => import("./pages/NotFound"));
-const DocumentDownload = lazy(() => import("./pages/DocumentDownload"));
-const ChildShare = lazy(() => import("./pages/ChildShare"));
-const ReportShare = lazy(() => import("./pages/ReportShare"));
-const SharedWithMe = lazy(() => import("./pages/SharedWithMe"));
+const Index = lazyWithRetry(() => import("./pages/Index"), "index");
+const Auth = lazyWithRetry(() => import("./pages/Auth"), "auth");
+const PricingPage = lazyWithRetry(() => import("./pages/Pricing"), "pricing");
+const NotFound = lazyWithRetry(() => import("./pages/NotFound"), "not-found");
+const DocumentDownload = lazyWithRetry(() => import("./pages/DocumentDownload"), "document-download");
+const ChildShare = lazyWithRetry(() => import("./pages/ChildShare"), "child-share");
+const ReportShare = lazyWithRetry(() => import("./pages/ReportShare"), "report-share");
+const SharedWithMe = lazyWithRetry(() => import("./pages/SharedWithMe"), "shared-with-me");
 
 // Lazy load admin pages
-const AdminOverview = lazy(() => import("./pages/admin/AdminOverview"));
-const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
-const AdminOrganizations = lazy(() => import("./pages/admin/AdminOrganizations"));
-const AdminBilling = lazy(() => import("./pages/admin/AdminBilling"));
-const AdminMessages = lazy(() => import("./pages/admin/AdminMessages"));
-const AdminAudit = lazy(() => import("./pages/admin/AdminAudit"));
-const AdminAlerts = lazy(() => import("./pages/admin/AdminAlerts"));
-const AdminPricingCalculator = lazy(() => import("./pages/admin/AdminPricingCalculator"));
-const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
-const Join = lazy(() => import("./pages/Join"));
+const AdminOverview = lazyWithRetry(() => import("./pages/admin/AdminOverview"), "admin-overview");
+const AdminUsers = lazyWithRetry(() => import("./pages/admin/AdminUsers"), "admin-users");
+const AdminOrganizations = lazyWithRetry(() => import("./pages/admin/AdminOrganizations"), "admin-organizations");
+const AdminBilling = lazyWithRetry(() => import("./pages/admin/AdminBilling"), "admin-billing");
+const AdminMessages = lazyWithRetry(() => import("./pages/admin/AdminMessages"), "admin-messages");
+const AdminAudit = lazyWithRetry(() => import("./pages/admin/AdminAudit"), "admin-audit");
+const AdminAlerts = lazyWithRetry(() => import("./pages/admin/AdminAlerts"), "admin-alerts");
+const AdminPricingCalculator = lazyWithRetry(() => import("./pages/admin/AdminPricingCalculator"), "admin-pricing-calculator");
+const AdminSettings = lazyWithRetry(() => import("./pages/admin/AdminSettings"), "admin-settings");
+const Join = lazyWithRetry(() => import("./pages/Join"), "join");
 
 const App = () => (
   <QueryClientProvider client={queryClient}>

@@ -11,6 +11,7 @@ import childSharingRouter from "./child-sharing";
 import sessionPreparationsRouter from "./session-preparations";
 import profileRouter from "./profile";
 import adminChildCountsRouter from "./admin-child-counts";
+import adminUsersRouter from "./admin-users";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(childSharingRouter);
 router.use(sessionPreparationsRouter);
 router.use(profileRouter);
 router.use(adminChildCountsRouter);
+router.use(adminUsersRouter);
 
 export default router;
