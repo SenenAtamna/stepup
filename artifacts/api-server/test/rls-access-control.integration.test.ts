@@ -46,6 +46,53 @@ interface SeededUser {
   token: string;
 }
 
+/** Signs in the existing live administrator without changing their password. */
+async function createAdminSession(): Promise<SeededUser> {
+  const profileRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?is_admin=eq.true&select=id,email&limit=1`,
+    { headers: serviceHeaders },
+  );
+  if (!profileRes.ok) {
+    throw new Error(`Failed to find an admin profile: ${profileRes.status}`);
+  }
+  const profiles = await profileRes.json();
+  const admin = Array.isArray(profiles) ? profiles[0] : null;
+  if (!admin?.id || !admin?.email) {
+    throw new Error("No live admin profile is available for acceptance");
+  }
+
+  const linkRes = await fetch(
+    `${SUPABASE_URL}/auth/v1/admin/generate_link`,
+    {
+      method: "POST",
+      headers: serviceHeaders,
+      body: JSON.stringify({ type: "magiclink", email: admin.email }),
+    },
+  );
+  if (!linkRes.ok) {
+    throw new Error(`Failed to create admin sign-in link: ${linkRes.status}`);
+  }
+  const link = await linkRes.json();
+  if (typeof link?.action_link !== "string") {
+    throw new Error("Admin sign-in link did not include an action URL");
+  }
+
+  // The action link is single-use. Follow it once, without following the
+  // redirect, and read only the short-lived access token from its fragment.
+  const verifyRes = await fetch(link.action_link, { redirect: "manual" });
+  const location = verifyRes.headers.get("location");
+  if (!location) {
+    throw new Error(`Admin sign-in link did not redirect: ${verifyRes.status}`);
+  }
+  const fragment = new URL(location).hash.replace(/^#/, "");
+  const token = new URLSearchParams(fragment).get("access_token");
+  if (!token) {
+    throw new Error("Admin sign-in redirect did not include an access token");
+  }
+
+  return { id: admin.id, email: admin.email, token };
+}
+
 /** Creates a confirmed, NON-admin therapist and returns a live access token. */
 async function createConfirmedUser(label: string): Promise<SeededUser> {
   const email = `${RUN_TAG}_${label}@stepupapp.co`;
@@ -108,6 +155,42 @@ async function seedChild(therapistId: string): Promise<string> {
   }
   const rows = await res.json();
   return rows[0].id;
+}
+
+async function updateChildOwner(
+  childId: string,
+  therapistId: string,
+  ownerToken: string,
+): Promise<void> {
+  const res = await fetch(`${apiBase}/api/child-shares/transfer`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${ownerToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ childId, newOwnerId: therapistId }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `Failed to transfer seeded child: ${res.status} ${await res.text()}`,
+    );
+  }
+}
+
+async function seedChildCollaborator(
+  childId: string,
+  collaboratorId: string,
+): Promise<void> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/child_collaborators`, {
+    method: "POST",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+    body: JSON.stringify({ child_id: childId, collaborator_id: collaboratorId }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `Failed to seed child collaborator: ${res.status} ${await res.text()}`,
+    );
+  }
 }
 
 async function seedSession(childId: string): Promise<void> {
@@ -181,6 +264,22 @@ async function userRead(pathAndQuery: string, token: string): Promise<any[]> {
   return Array.isArray(rows) ? rows : [];
 }
 
+async function fetchAdminChildCounts(token: string): Promise<unknown> {
+  const res = await fetch(`${apiBase}/api/admin/therapist-child-counts`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({}),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(`Admin child count request failed: ${res.status}`);
+  }
+  return json;
+}
+
 async function deleteRows(table: string, filter: string): Promise<void> {
   await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
     method: "DELETE",
@@ -198,6 +297,9 @@ async function deleteUser(id: string): Promise<void> {
 let userA: SeededUser; // victim — owns a child + session
 let userB: SeededUser; // attacker — a normal, non-admin therapist
 let childId: string;
+let countsChildId: string;
+let countsMutationChildId: string | undefined;
+let adminToken: string;
 let victimFileId: string;
 let appServer: Server | null = null;
 let apiBase = "";
@@ -213,6 +315,7 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     ]);
     await setProfileFullName(userA.id, VICTIM_NAME);
     childId = await seedChild(userA.id);
+    countsChildId = await seedChild(userA.id);
     await seedSession(childId);
 
     // Seed a child_files row for the victim's child (service role) so the
@@ -239,6 +342,7 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     });
     const { port } = appServer.address() as AddressInfo;
     apiBase = `http://127.0.0.1:${port}`;
+    adminToken = (await createAdminSession()).token;
   });
 
   afterAll(async () => {
@@ -251,6 +355,12 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     if (childId) {
       await deleteRows("sessions", `child_id=eq.${childId}`);
       await deleteRows("children", `id=eq.${childId}`);
+    }
+    if (countsChildId) {
+      await deleteRows("children", `id=eq.${countsChildId}`);
+    }
+    if (countsMutationChildId) {
+      await deleteRows("children", `id=eq.${countsMutationChildId}`);
     }
     if (userA) {
       await deleteRows("billing_history", `therapist_id=eq.${userA.id}`);
@@ -351,6 +461,58 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     const json = await res.json().catch(() => null);
     expect(res.status).toBe(403);
     expect(json?.counts).toBeUndefined();
+  });
+
+  it("ADMIN sees other therapists' live counts after create, delete, and transfer", async () => {
+    const initial = (await fetchAdminChildCounts(adminToken)) as {
+      counts?: unknown;
+    };
+    expect(Array.isArray(initial.counts)).toBe(true);
+    for (const entry of initial.counts as Record<string, unknown>[]) {
+      expect(Object.keys(entry).sort()).toEqual(["child_count", "therapist_id"]);
+      expect(typeof entry.therapist_id).toBe("string");
+      expect(Number.isInteger(entry.child_count)).toBe(true);
+      expect(entry.child_count).toBeGreaterThanOrEqual(0);
+      expect(JSON.stringify(entry)).not.toContain(VICTIM_NAME);
+    }
+
+    const countFor = (response: { counts?: unknown }, therapistId: string) =>
+      (response.counts as { therapist_id: string; child_count: number }[]).find(
+        (entry) => entry.therapist_id === therapistId,
+      )?.child_count ?? 0;
+
+    expect(countFor(initial, userA.id)).toBe(2);
+    expect(countFor(initial, userB.id)).toBe(0);
+
+    countsMutationChildId = await seedChild(userB.id);
+    const afterCreate = (await fetchAdminChildCounts(adminToken)) as {
+      counts?: unknown;
+    };
+    expect(countFor(afterCreate, userA.id)).toBe(2);
+    expect(countFor(afterCreate, userB.id)).toBe(1);
+
+    await deleteRows("children", `id=eq.${countsMutationChildId}`);
+    countsMutationChildId = undefined;
+    const afterDelete = (await fetchAdminChildCounts(adminToken)) as {
+      counts?: unknown;
+    };
+    expect(countFor(afterDelete, userA.id)).toBe(2);
+    expect(countFor(afterDelete, userB.id)).toBe(0);
+
+    await seedChildCollaborator(countsChildId, userB.id);
+    await updateChildOwner(countsChildId, userB.id, userA.token);
+    const afterTransfer = (await fetchAdminChildCounts(adminToken)) as {
+      counts?: unknown;
+    };
+    expect(countFor(afterTransfer, userA.id)).toBe(1);
+    expect(countFor(afterTransfer, userB.id)).toBe(1);
+
+    await updateChildOwner(countsChildId, userA.id, userB.token);
+    const afterRestore = (await fetchAdminChildCounts(adminToken)) as {
+      counts?: unknown;
+    };
+    expect(countFor(afterRestore, userA.id)).toBe(2);
+    expect(countFor(afterRestore, userB.id)).toBe(0);
   });
 
   it("BLOCKS reading another therapist's sessions", async () => {
