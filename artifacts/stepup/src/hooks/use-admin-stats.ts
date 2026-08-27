@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { AdminStats } from "@/lib/models";
+import { invokeApi } from "@/lib/apiClient";
 
 export function useAdminStats() {
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -19,18 +20,30 @@ export function useAdminStats() {
           .select("*", { count: "exact", head: true });
         if (!tError) totalTherapists = count || 0;
       } catch {
-        if (import.meta.env.DEV) console.warn("[useAdminStats] therapists count failed");
+        if (import.meta.env.DEV)
+          console.warn("[useAdminStats] therapists count failed");
       }
 
       // Fetch children count
       let totalChildren = 0;
       try {
-        const { count, error: cError } = await supabase
-          .from("children")
-          .select("*", { count: "exact", head: true });
-        if (!cError) totalChildren = count || 0;
+        const { data: childCountResponse, error: cError } = await invokeApi(
+          "admin/therapist-child-counts",
+          {},
+        );
+        if (!cError && Array.isArray(childCountResponse?.counts)) {
+          totalChildren = childCountResponse.counts.reduce(
+            (sum: number, entry: { child_count?: number }) =>
+              sum +
+              (Number.isInteger(entry.child_count)
+                ? (entry.child_count ?? 0)
+                : 0),
+            0,
+          );
+        }
       } catch {
-        if (import.meta.env.DEV) console.warn("[useAdminStats] children count failed");
+        if (import.meta.env.DEV)
+          console.warn("[useAdminStats] children count failed");
       }
 
       // Fetch organizations count
@@ -41,7 +54,8 @@ export function useAdminStats() {
           .select("*", { count: "exact", head: true });
         if (!oError) totalOrganizations = count || 0;
       } catch {
-        if (import.meta.env.DEV) console.warn("[useAdminStats] organizations count failed");
+        if (import.meta.env.DEV)
+          console.warn("[useAdminStats] organizations count failed");
       }
 
       // Fetch therapists by tier
@@ -57,7 +71,8 @@ export function useAdminStats() {
           });
         }
       } catch {
-        if (import.meta.env.DEV) console.warn("[useAdminStats] therapists by tier failed");
+        if (import.meta.env.DEV)
+          console.warn("[useAdminStats] therapists by tier failed");
       }
 
       // Fetch billing/revenue
@@ -68,13 +83,17 @@ export function useAdminStats() {
           .from("billing_history")
           .select("amount, created_at");
         if (!bError && billing) {
-          monthlyRevenue = billing.reduce((sum, b) => sum + (Number(b.amount) || 0), 0);
+          monthlyRevenue = billing.reduce(
+            (sum, b) => sum + (Number(b.amount) || 0),
+            0,
+          );
 
           const revenueMap: Record<string, number> = {};
           billing.forEach((b) => {
             if (!b.created_at) return;
             const month = b.created_at.slice(0, 7);
-            revenueMap[month] = (revenueMap[month] || 0) + (Number(b.amount) || 0);
+            revenueMap[month] =
+              (revenueMap[month] || 0) + (Number(b.amount) || 0);
           });
 
           revenueByMonth = Object.entries(revenueMap)
@@ -91,12 +110,18 @@ export function useAdminStats() {
       try {
         const { data: recentProfiles, error: rError } = await supabase
           .from("profiles")
-          .select("id, full_name, profession, subscription_status, created_at, organization_id")
+          .select(
+            "id, full_name, profession, subscription_status, created_at, organization_id",
+          )
           .order("created_at", { ascending: false })
           .limit(5);
 
         if (!rError && recentProfiles) {
-          const orgIds = [...new Set(recentProfiles.map((p) => p.organization_id).filter(Boolean))];
+          const orgIds = [
+            ...new Set(
+              recentProfiles.map((p) => p.organization_id).filter(Boolean),
+            ),
+          ];
           let orgMap: Record<string, string> = {};
           if (orgIds.length > 0) {
             const { data: orgs } = await supabase
@@ -110,11 +135,14 @@ export function useAdminStats() {
 
           recentTherapists = recentProfiles.map((p: any) => ({
             ...p,
-            organizations: p.organization_id ? { name: orgMap[p.organization_id] } : null,
+            organizations: p.organization_id
+              ? { name: orgMap[p.organization_id] }
+              : null,
           }));
         }
       } catch {
-        if (import.meta.env.DEV) console.warn("[useAdminStats] recent therapists failed");
+        if (import.meta.env.DEV)
+          console.warn("[useAdminStats] recent therapists failed");
       }
 
       setStats({
@@ -127,7 +155,8 @@ export function useAdminStats() {
         recentTherapists,
       });
     } catch (e: any) {
-      if (import.meta.env.DEV) console.error("[useAdminStats] unexpected fetch failure");
+      if (import.meta.env.DEV)
+        console.error("[useAdminStats] unexpected fetch failure");
       setError(e.message || "שגיאה בטעינת נתונים");
     } finally {
       setLoading(false);
@@ -144,21 +173,21 @@ export function useAdminStats() {
         { event: "*", schema: "public", table: "profiles" },
         () => {
           fetchStats();
-        }
+        },
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "children" },
         () => {
           fetchStats();
-        }
+        },
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "organizations" },
         () => {
           fetchStats();
-        }
+        },
       )
       .subscribe();
 

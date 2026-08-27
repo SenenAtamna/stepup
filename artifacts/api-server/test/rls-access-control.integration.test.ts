@@ -121,7 +121,9 @@ async function seedSession(childId: string): Promise<void> {
     }),
   });
   if (!res.ok) {
-    throw new Error(`Failed to seed session: ${res.status} ${await res.text()}`);
+    throw new Error(
+      `Failed to seed session: ${res.status} ${await res.text()}`,
+    );
   }
 }
 
@@ -171,10 +173,7 @@ async function userWrite(
 }
 
 /** A read attempted as a NORMAL user; returns the rows the user is allowed to see. */
-async function userRead(
-  pathAndQuery: string,
-  token: string,
-): Promise<any[]> {
+async function userRead(pathAndQuery: string, token: string): Promise<any[]> {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
     headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` },
   });
@@ -338,6 +337,20 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
       userB.token,
     );
     expect(rows.length).toBe(0); // vulnerability if > 0
+  });
+
+  it("BLOCKS a non-admin from reading aggregate admin child counts", async () => {
+    const res = await fetch(`${apiBase}/api/admin/therapist-child-counts`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${userB.token}`,
+      },
+      body: JSON.stringify({}),
+    });
+    const json = await res.json().catch(() => null);
+    expect(res.status).toBe(403);
+    expect(json?.counts).toBeUndefined();
   });
 
   it("BLOCKS reading another therapist's sessions", async () => {
