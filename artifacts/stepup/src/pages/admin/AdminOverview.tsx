@@ -74,6 +74,7 @@ function TherapistActionRow({
           <div className="min-w-0">
             <p className="text-sm font-bold truncate">{therapist.full_name}</p>
             <p className="text-xs text-slate-500 truncate">{subtitle}</p>
+            <p className="text-xs text-slate-400">מטופלים: {therapist.child_count}</p>
           </div>
           <Badge className={`${badgeClass} shrink-0`}>{badge}</Badge>
         </button>
@@ -395,6 +396,7 @@ const AdminOverview = () => {
                             {t.profession || "ללא מקצוע"} · {t.organization_name || "פרטי"}
                             {t.created_at ? ` · ${formatAppDate(t.created_at)}` : ""}
                           </p>
+                          <p className="text-xs text-slate-400">מטופלים: {t.child_count}</p>
                         </div>
                       </div>
                       <Badge variant="outline">{subscriptionStatusLabel(t.subscription_status)}</Badge>
