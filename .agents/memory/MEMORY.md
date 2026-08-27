@@ -13,4 +13,5 @@
 - [Session preparation sheets](session-preparation.md) — future-session AI suggestions need historical regeneration, date-scoped dedupe, authoritative goal filtering, and worksheet separation.
 - [StepUp sharing concurrency](stepup-sharing-concurrency.md) — sharing lifecycle uses one child-first lock order; privileged PostgREST RPC arguments must be explicitly named.
 - [Expo Worklets startup](expo-worklets-startup.md) — Reanimated 4 needs the Worklets Babel plugin; clear Metro caches after Babel changes or the old crashing bundle may persist.
+- [Expo build Metro port](expo-build-port.md) — static Expo builds need one configurable Metro port across health, bundle, and manifest requests.
 - [Metro image dimension safety](metro-image-size-safety.md) — npm image-size has no patched release; keep Metro on the bounded local parser until upstream ships a safe version.
