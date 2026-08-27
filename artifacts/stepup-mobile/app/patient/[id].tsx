@@ -28,7 +28,12 @@ export default function PatientDetailScreen() {
   // positively verified entitlement.
   const entitled = subscriptionCheck === 'allowed';
 
-  const { data: child, isLoading: loadingChild } = useQuery({
+  const {
+    data: child,
+    isLoading: loadingChild,
+    isError: childError,
+    refetch: refetchChild,
+  } = useQuery({
     queryKey: ['child', id, user?.id],
     queryFn: async () => {
       if (!user) return null;
@@ -44,7 +49,7 @@ export default function PatientDetailScreen() {
     enabled: !!id && !!user && entitled,
   });
 
-  const { data: sessions = [], isLoading: loadingSessions } = useQuery({
+  const { data: sessions = [], isLoading: loadingSessions, isError: sessionsError } = useQuery({
     queryKey: ['sessions', id, user?.id],
     queryFn: async () => {
       if (!user) return [];
@@ -59,7 +64,7 @@ export default function PatientDetailScreen() {
     enabled: !!id && !!user && entitled,
   });
 
-  const { data: goals = [], isLoading: loadingGoals } = useQuery({
+  const { data: goals = [], isLoading: loadingGoals, isError: goalsError } = useQuery({
     queryKey: ['goals', id, user?.id],
     queryFn: async () => {
       if (!user) return [];
@@ -83,6 +88,18 @@ export default function PatientDetailScreen() {
     return (
       <View style={[s.container, s.centered]}>
         <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  if (childError) {
+    return (
+      <View style={[s.container, s.centered]}>
+        <Ionicons name="cloud-offline-outline" size={48} color={colors.destructive} />
+        <Text style={s.errorText}>לא ניתן לטעון את פרטי המטופל</Text>
+        <Pressable onPress={() => void refetchChild()} style={s.backBtn}>
+          <Text style={s.backBtnText}>ניסיון נוסף</Text>
+        </Pressable>
       </View>
     );
   }
@@ -170,7 +187,9 @@ export default function PatientDetailScreen() {
 
         {activeTab === 'sessions' && (
           <View style={s.listSection}>
-            {loadingSessions ? (
+            {sessionsError ? (
+              <Text style={s.inlineErrorText}>לא ניתן לטעון את הפגישות. נסה שוב מאוחר יותר.</Text>
+            ) : loadingSessions ? (
               <ActivityIndicator color={colors.primary} />
             ) : sessions.length === 0 ? (
               <View style={s.emptyState}>
@@ -205,7 +224,9 @@ export default function PatientDetailScreen() {
 
         {activeTab === 'goals' && (
           <View style={s.listSection}>
-            {loadingGoals ? (
+            {goalsError ? (
+              <Text style={s.inlineErrorText}>לא ניתן לטעון את המטרות. נסה שוב מאוחר יותר.</Text>
+            ) : loadingGoals ? (
               <ActivityIndicator color={colors.primary} />
             ) : goals.length === 0 ? (
               <View style={s.emptyState}>
@@ -378,6 +399,13 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
     emptyState: { alignItems: 'center', paddingVertical: 40, gap: 10 },
     emptyText: { fontSize: 15, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular' },
     errorText: { fontSize: 17, color: colors.foreground, fontFamily: 'Cairo_600SemiBold', marginTop: 16 },
+    inlineErrorText: {
+      fontSize: 14,
+      color: colors.mutedForeground,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'center',
+      paddingVertical: 24,
+    },
     backBtn: { marginTop: 16, paddingHorizontal: 24, paddingVertical: 10, backgroundColor: colors.primary, borderRadius: colors.radius },
     backBtnText: { color: colors.primaryForeground, fontFamily: 'Cairo_600SemiBold', fontSize: 15 },
   });

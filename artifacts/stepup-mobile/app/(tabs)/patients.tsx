@@ -26,7 +26,7 @@ export default function PatientsScreen() {
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data: children = [], refetch, isLoading } = useQuery({
+  const { data: children = [], refetch, isLoading, isError } = useQuery({
     queryKey: ['children', user?.id],
     queryFn: async () => {
       if (!user) return [];
@@ -47,8 +47,11 @@ export default function PatientsScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refetch();
-    setRefreshing(false);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const s = makeStyles(colors, insets);
@@ -77,7 +80,20 @@ export default function PatientsScreen() {
         )}
       </View>
 
-      {isLoading ? (
+      {isError ? (
+        <View style={s.errorContainer}>
+          <Ionicons name="cloud-offline-outline" size={40} color={colors.destructive} />
+          <Text style={s.errorTitle}>לא ניתן לטעון את המטופלים</Text>
+          <Text style={s.errorSubtitle}>בדוק את החיבור ונסה שוב.</Text>
+          <Pressable style={s.retryButton} onPress={onRefresh} disabled={refreshing}>
+            {refreshing ? (
+              <ActivityIndicator color={colors.primaryForeground} />
+            ) : (
+              <Text style={s.retryButtonText}>ניסיון נוסף</Text>
+            )}
+          </Pressable>
+        </View>
+      ) : isLoading ? (
         <View style={s.loadingContainer}>
           <ActivityIndicator color={colors.primary} size="large" />
         </View>
@@ -167,6 +183,36 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
     },
     listContent: { paddingHorizontal: 16, paddingBottom: bottomPad },
     loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    errorContainer: { flex: 1, alignItems: 'center', paddingTop: 80, paddingHorizontal: 24 },
+    errorTitle: {
+      fontSize: 18,
+      fontWeight: '700' as const,
+      color: colors.foreground,
+      fontFamily: 'Cairo_700Bold',
+      marginTop: 14,
+      textAlign: 'center',
+    },
+    errorSubtitle: {
+      fontSize: 14,
+      color: colors.mutedForeground,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'center',
+      marginTop: 6,
+    },
+    retryButton: {
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius - 4,
+      minWidth: 150,
+      height: 46,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginTop: 18,
+    },
+    retryButtonText: {
+      color: colors.primaryForeground,
+      fontSize: 15,
+      fontFamily: 'Cairo_700Bold',
+    },
     patientCard: {
       flexDirection: 'row-reverse',
       alignItems: 'center',

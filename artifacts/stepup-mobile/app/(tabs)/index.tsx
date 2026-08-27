@@ -25,7 +25,12 @@ export default function DashboardScreen() {
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data: children = [], refetch: refetchChildren, isLoading: loadingChildren } = useQuery({
+  const {
+    data: children = [],
+    refetch: refetchChildren,
+    isLoading: loadingChildren,
+    isError: childrenError,
+  } = useQuery({
     queryKey: ['children', user?.id],
     queryFn: async () => {
       if (!user) return [];
@@ -41,7 +46,12 @@ export default function DashboardScreen() {
   });
 
   const today = new Date().toISOString().split('T')[0];
-  const { data: todaySessions = [], refetch: refetchSessions, isLoading: loadingSessions } = useQuery({
+  const {
+    data: todaySessions = [],
+    refetch: refetchSessions,
+    isLoading: loadingSessions,
+    isError: todaySessionsError,
+  } = useQuery({
     queryKey: ['sessions-today', user?.id, today],
     queryFn: async () => {
       if (!user) return [];
@@ -58,7 +68,11 @@ export default function DashboardScreen() {
     enabled: !!user,
   });
 
-  const { data: weeklySessions = [] } = useQuery({
+  const {
+    data: weeklySessions = [],
+    isError: weeklySessionsError,
+    refetch: refetchWeeklySessions,
+  } = useQuery({
     queryKey: ['sessions-week', user?.id],
     queryFn: async () => {
       if (!user) return [];
@@ -77,11 +91,15 @@ export default function DashboardScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refetchChildren(), refetchSessions()]);
-    setRefreshing(false);
-  }, [refetchChildren, refetchSessions]);
+    try {
+      await Promise.all([refetchChildren(), refetchSessions(), refetchWeeklySessions()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refetchChildren, refetchSessions, refetchWeeklySessions]);
 
   const loading = loadingChildren || loadingSessions;
+  const hasDataError = childrenError || todaySessionsError || weeklySessionsError;
 
   const s = makeStyles(colors, insets);
 
@@ -109,7 +127,20 @@ export default function DashboardScreen() {
         <Text style={s.dateText}>{todayStr}</Text>
       </View>
 
-      {loading ? (
+      {hasDataError ? (
+        <View style={s.errorContainer}>
+          <Ionicons name="cloud-offline-outline" size={40} color={colors.destructive} />
+          <Text style={s.errorTitle}>לא ניתן לטעון את הנתונים</Text>
+          <Text style={s.errorText}>בדוק את החיבור ונסה שוב.</Text>
+          <Pressable style={s.retryButton} onPress={onRefresh} disabled={refreshing}>
+            {refreshing ? (
+              <ActivityIndicator color={colors.primaryForeground} />
+            ) : (
+              <Text style={s.retryButtonText}>ניסיון נוסף</Text>
+            )}
+          </Pressable>
+        </View>
+      ) : loading ? (
         <View style={s.loadingContainer}>
           <ActivityIndicator color={colors.primary} size="large" />
         </View>
@@ -354,6 +385,35 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
     dateText: { fontSize: 12, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', textAlign: 'left', marginTop: 4 },
     statsGrid: { flexDirection: 'row-reverse', gap: 10, marginBottom: 24 },
     loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 60 },
+    errorContainer: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 72 },
+    errorTitle: {
+      fontSize: 18,
+      fontWeight: '700' as const,
+      color: colors.foreground,
+      fontFamily: 'Cairo_700Bold',
+      marginTop: 14,
+    },
+    errorText: {
+      fontSize: 14,
+      color: colors.mutedForeground,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'center',
+      marginTop: 6,
+    },
+    retryButton: {
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius - 4,
+      minWidth: 150,
+      height: 46,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginTop: 18,
+    },
+    retryButtonText: {
+      color: colors.primaryForeground,
+      fontSize: 15,
+      fontFamily: 'Cairo_700Bold',
+    },
     section: { marginBottom: 24 },
     sectionHeader: {
       flexDirection: 'row-reverse',
