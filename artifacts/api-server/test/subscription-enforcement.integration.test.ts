@@ -215,6 +215,38 @@ describeIf("subscription enforcement on /api/generate-smart-content", () => {
     const ok = await callPdf();
     expect(ok.status).toBe(200);
   });
+
+  it("blocks child-file URLs and IEP Word downloads for an expired user", async () => {
+    await setProfile(user.id, { subscription_status: "expired", payment_exempt: false });
+
+    const childFile = await fetch(
+      endpoint.replace("/generate-smart-content", "/child-file-url"),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${user.token}`,
+        },
+        body: JSON.stringify({ fileId: "00000000-0000-0000-0000-000000000000" }),
+      },
+    );
+    expect(childFile.status).toBe(403);
+    expect((await childFile.json())?.error).toBe("subscription_inactive");
+
+    const iepDocx = await fetch(
+      endpoint.replace("/generate-smart-content", "/iep-docx"),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${user.token}`,
+        },
+        body: JSON.stringify({ reportId: "00000000-0000-0000-0000-000000000000" }),
+      },
+    );
+    expect(iepDocx.status).toBe(403);
+    expect((await iepDocx.json())?.error).toBe("subscription_inactive");
+  });
 });
 
 // ── Auth-ban sign-in enforcement ──────────────────────────────────────────────
