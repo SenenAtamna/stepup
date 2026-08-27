@@ -16,16 +16,21 @@ Empirically PROVEN blocked for a normal (non-admin) therapist:
 - minting a signed file URL for another therapist's document via
   POST /api/child-file-url (RLS-scoped child_files SELECT → 404; owner passes)
 
-KNOWN GAP (not yet fixed): a non-admin CAN insert `billing_history` rows
-attributed to ANOTHER therapist (forged billing/audit records). The test encodes
-this as `it.fails(...)` so the suite stays green but re-alerts when fixed.
+`billing_history` INSERT is restricted to rows where `therapist_id = auth.uid()`
+or the caller is a DB-verified admin. The live empirical test must remain a
+normal passing test that proves cross-therapist inserts are rejected and
+self-inserts still work.
 
 **Why:** privileged admin ops run client-side (AdminUsers delete,
 EditUserSubscriptionDialog update + billing_history insert), so RLS — not server
 code — is the real enforcement boundary for those paths.
-**How to apply:** fix is a Supabase INSERT policy on billing_history
-(WITH CHECK therapist_id = auth.uid(), or admin-only). When added, flip the
-`it.fails` back to a normal `it`.
+**How to apply:** preserve the owner-or-admin `WITH CHECK` whenever policies are
+changed, and keep exercising the operation with a real non-admin user token.
+
+**Remaining billing-history gap:** the live SELECT, UPDATE, and DELETE policies
+still use unconditional `true` expressions for authenticated users. Treat
+restricting those operations as separate security work; do not assume the fixed
+INSERT policy protects existing rows.
 
 **Storage gap (empirical, July 2026):** the `child-documents` storage bucket has
 NO storage.objects policies for authenticated users — user-token uploads AND

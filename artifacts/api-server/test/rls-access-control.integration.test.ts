@@ -295,34 +295,35 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     expect(after?.subscription_status).not.toBe("active");
   });
 
-  // ── KNOWN VULNERABILITY (documented; remediation is out of scope for this task) ──
-  // RLS does NOT block a non-admin therapist from inserting `billing_history` rows
-  // attributed to ANOTHER therapist (EditUserSubscriptionDialog issues this insert
-  // directly from the browser). A normal user can therefore forge billing/audit
-  // records for other users. The assertion below is the SECURE expectation and
-  // currently fails, so this is marked `it.fails` to keep the suite honest without
-  // leaving CI red. The proper fix is a Supabase INSERT policy on billing_history
-  // (e.g. WITH CHECK therapist_id = auth.uid(), or restrict to admins). Once that
-  // lands, `it.fails` will start failing again — promote it back to a normal `it`.
-  it.fails(
-    "VULNERABILITY: does NOT block billing_history insert for another user (RLS gap)",
-    async () => {
-      await userWrite("POST", `billing_history`, userB.token, {
-        therapist_id: userA.id,
-        action_type: "subscription_change",
-        old_value: "trial",
-        new_value: "active",
-        notes: `RLS probe ${RUN_TAG}`,
-      });
-      // Verify with elevated access whether the row actually landed for the victim.
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/billing_history?therapist_id=eq.${userA.id}&select=id`,
-        { headers: serviceHeaders },
-      );
-      const rows = await res.json();
-      expect(Array.isArray(rows) ? rows.length : -1).toBe(0); // secure expectation
-    },
-  );
+  it("BLOCKS billing_history insert attributed to another therapist", async () => {
+    const status = await userWrite("POST", `billing_history`, userB.token, {
+      therapist_id: userA.id,
+      action_type: "subscription_change",
+      old_value: "trial",
+      new_value: "active",
+      notes: `RLS probe ${RUN_TAG}`,
+    });
+    expect(status).toBeGreaterThanOrEqual(400);
+
+    // Verify with elevated access that no forged row landed for the victim.
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/billing_history?therapist_id=eq.${userA.id}&select=id`,
+      { headers: serviceHeaders },
+    );
+    const rows = await res.json();
+    expect(Array.isArray(rows) ? rows.length : -1).toBe(0);
+  });
+
+  it("ALLOWS a therapist to insert their own billing_history row", async () => {
+    const status = await userWrite("POST", `billing_history`, userB.token, {
+      therapist_id: userB.id,
+      action_type: "subscription_change",
+      old_value: "trial",
+      new_value: "active",
+      notes: `RLS self-insert probe ${RUN_TAG}`,
+    });
+    expect(status).toBe(201);
+  });
 
   it("BLOCKS deleting another user's profile", async () => {
     await userWrite("DELETE", `profiles?id=eq.${userA.id}`, userB.token);
