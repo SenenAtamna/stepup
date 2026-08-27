@@ -24,6 +24,10 @@ args = "ai-smoke"
 task = "workflow.run"
 args = "types-react-dedup"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "stepup-dashboard"
+
 [[workflows.workflow]]
 name = "ai-smoke"
 author = "agent"
@@ -42,6 +46,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm run check:types-react"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "stepup-dashboard"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm run check:stepup"
 
 [workflows.workflow.metadata]
 isValidation = true
