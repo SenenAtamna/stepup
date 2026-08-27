@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { AppState } from 'react-native';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { resolveSubscriptionCheck, SubscriptionCheck } from '@/lib/subscription';
@@ -126,7 +127,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         void checkSubscription(user.id, { replaceGate: false });
       }
     }, 60_000);
-    return () => clearInterval(interval);
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && user?.id) {
+        void checkSubscription(user.id, { replaceGate: false });
+      }
+    });
+    return () => {
+      clearInterval(interval);
+      appStateSubscription.remove();
+    };
   }, [checkSubscription, user?.id]);
 
   useEffect(() => {
