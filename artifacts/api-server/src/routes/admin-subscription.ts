@@ -19,7 +19,7 @@
  */
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
-import { isSubscriptionBlocked } from "../lib/subscription";
+import { isSubscriptionBlocked, isSubscriptionExpired } from "../lib/subscription";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import {
   isAllowedPaymentMethod,
@@ -60,8 +60,28 @@ function shouldBan(profile: {
   subscription_status?: string | null;
   payment_exempt?: boolean | null;
   is_admin?: boolean | null;
+  subscription_expires_at?: string | null;
 }) {
   return isSubscriptionBlocked(profile);
+}
+
+function addCalendarMonths(value: string | null | undefined, months: number): string {
+  const base =
+    value && !isSubscriptionExpired(value)
+      ? /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? new Date(`${value}T12:00:00.000Z`)
+        : new Date(value)
+      : new Date();
+  const safeBase = Number.isNaN(base.getTime()) ? new Date() : base;
+  const originalDay = safeBase.getUTCDate();
+  const result = new Date(safeBase);
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const lastDay = new Date(
+    Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  result.setUTCDate(Math.min(originalDay, lastDay));
+  return result.toISOString();
 }
 
 /**
@@ -104,7 +124,7 @@ router.post("/admin/update-subscription", async (req, res) => {
       return res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
     }
 
-    const { user_id, subscription_status, subscription_expires_at, payment_exempt,
+    const { user_id, subscription_status, subscription_expires_at, extend_months, payment_exempt,
             payment_exempt_reason, payment_exempt_until, is_admin: targetIsAdmin,
             old_status, payment_method, payment_status, payment_notes } = req.body || {};
 
@@ -114,6 +134,16 @@ router.post("/admin/update-subscription", async (req, res) => {
     const ALLOWED_STATUSES = ["active", "trial", "expired", "cancelled"];
     if (!ALLOWED_STATUSES.includes(subscription_status)) {
       return res.status(400).json({ error: "Invalid subscription_status" });
+    }
+    const parsedExtensionMonths =
+      extend_months === undefined || extend_months === null || extend_months === ""
+        ? null
+        : Number(extend_months);
+    if (
+      parsedExtensionMonths !== null &&
+      (!Number.isInteger(parsedExtensionMonths) || parsedExtensionMonths < 1 || parsedExtensionMonths > 36)
+    ) {
+      return res.status(400).json({ error: "יש להזין מספר חודשים בין 1 ל-36" });
     }
 
     // Fetch target profile to check exemptions (and keep old values for rollback)
@@ -129,11 +159,19 @@ router.post("/admin/update-subscription", async (req, res) => {
       return res.status(404).json({ error: "User not found" });
     }
 
+    const nextSubscriptionStatus = parsedExtensionMonths ? "active" : subscription_status;
+    const nextExpiry = parsedExtensionMonths
+      ? addCalendarMonths(targetProfile.subscription_expires_at, parsedExtensionMonths)
+      : subscription_expires_at || null;
+    const nextPaymentExempt = payment_exempt ?? Boolean(targetProfile.payment_exempt);
+    const nextTargetIsAdmin = targetIsAdmin ?? Boolean(targetProfile.is_admin);
+
     // Compute effective ban state using the NEW values
     const effectiveProfile = {
-      subscription_status,
-      payment_exempt: payment_exempt ?? targetProfile.payment_exempt,
-      is_admin: targetIsAdmin ?? targetProfile.is_admin,
+      subscription_status: nextSubscriptionStatus,
+      subscription_expires_at: nextExpiry,
+      payment_exempt: nextPaymentExempt,
+      is_admin: nextTargetIsAdmin,
     };
     const ban = shouldBan(effectiveProfile);
     const syncBan = user_id !== caller.id; // never ban the calling admin
@@ -162,15 +200,15 @@ router.post("/admin/update-subscription", async (req, res) => {
         : targetProfile.payment_status ?? "unpaid";
 
     const newProfileValues = {
-      subscription_status,
-      subscription_expires_at: subscription_expires_at || null,
-      payment_exempt: payment_exempt ?? false,
+      subscription_status: nextSubscriptionStatus,
+      subscription_expires_at: nextExpiry,
+      payment_exempt: nextPaymentExempt,
       payment_exempt_reason: payment_exempt_reason || null,
       payment_exempt_until: payment_exempt_until || null,
       payment_method: nextPaymentMethod,
       payment_status: nextPaymentStatus,
       payment_notes: payment_notes || null,
-      is_admin: targetIsAdmin ?? false,
+      is_admin: nextTargetIsAdmin,
     };
     const oldProfileValues = {
       subscription_status: targetProfile.subscription_status,
@@ -250,10 +288,11 @@ router.post("/admin/update-subscription", async (req, res) => {
         therapist_id: user_id,
         action_type: "subscription_change",
         old_value: old_status ?? null,
-        new_value: subscription_status,
+        new_value: nextSubscriptionStatus,
         notes: [
           payment_exempt ? `פטור: ${payment_exempt_reason ?? ""}` : "",
           nextPaymentMethod ? `תשלום: ${nextPaymentMethod}` : "",
+          parsedExtensionMonths ? `הארכה: ${parsedExtensionMonths} חודשים` : "",
           payment_notes || "",
         ].filter(Boolean).join(" | ") || undefined,
       });
@@ -264,7 +303,8 @@ router.post("/admin/update-subscription", async (req, res) => {
     return res.status(200).json({
       success: true,
       user_id,
-      subscription_status,
+      subscription_status: nextSubscriptionStatus,
+      subscription_expires_at: nextExpiry,
       auth_banned: ban,
     });
   } catch (err: any) {
@@ -318,7 +358,7 @@ export async function runSyncAllProfiles(
   const client = adminClient ?? makeAdminClient();
   const { data: profiles, error } = await client
     .from("profiles")
-    .select("id, subscription_status, payment_exempt, is_admin");
+    .select("id, subscription_status, payment_exempt, is_admin, subscription_expires_at");
 
   if (error || !profiles) {
     console.error("[admin-subscription] runSyncAllProfiles: failed to fetch profiles:", error);

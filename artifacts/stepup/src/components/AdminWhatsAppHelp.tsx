@@ -1,3 +1,4 @@
+import React from "react";
 import { MessageCircle } from "lucide-react";
 import { ADMIN_WHATSAPP_DISPLAY, ADMIN_WHATSAPP_PRESETS, adminWhatsAppUrl } from "@/lib/admin-help";
 

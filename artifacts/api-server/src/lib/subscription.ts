@@ -14,11 +14,29 @@ export function isSubscriptionBlocked(profile: {
   subscription_status?: string | null;
   payment_exempt?: boolean | null;
   is_admin?: boolean | null;
+  subscription_expires_at?: string | null;
 } | null | undefined): boolean {
   if (!profile) return false;
   if (profile.is_admin) return false;
   if (profile.payment_exempt) return false;
-  return BLOCKED_STATUSES.has((profile.subscription_status || "").toLowerCase());
+  return (
+    BLOCKED_STATUSES.has((profile.subscription_status || "").toLowerCase()) ||
+    isSubscriptionExpired(profile.subscription_expires_at)
+  );
+}
+
+/**
+ * Date-only values from the admin date picker remain valid through that
+ * calendar day. ISO timestamps (used by new trials) are compared exactly.
+ */
+export function isSubscriptionExpired(value?: string | null, now = new Date()): boolean {
+  if (!value) return false;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (dateOnly) {
+    return now.toISOString().slice(0, 10) > value;
+  }
+  const expiresAt = new Date(value);
+  return !Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() <= now.getTime();
 }
 
 export const SUBSCRIPTION_INACTIVE_PAYLOAD = {
@@ -49,7 +67,7 @@ export async function checkSubscriptionAccess(
   try {
     const { data, error } = await supabaseClient
       .from("profiles")
-      .select("subscription_status, payment_exempt, is_admin")
+      .select("subscription_status, payment_exempt, is_admin, subscription_expires_at")
       .eq("id", userId)
       .maybeSingle();
     if (error) {

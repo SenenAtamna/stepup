@@ -9,6 +9,12 @@ Rule: once a user is authenticated, subscription/entitlement checks must FAIL CL
 
 **How to apply:** gate protected routes globally (not per-page), gate data queries on verified entitlement, and keep the decision logic in pure, unit-tested functions with route-level regression tests for the failure paths.
 
+Rule: `subscription_expires_at` is an entitlement boundary in addition to the stored status; date-only admin values remain valid through their calendar day, while timestamp values are compared exactly. Auth-ban synchronization should run periodically as well as at startup.
+
+**Why:** a trial can expire while its stored status still says `trial`, and an auth ban alone does not invalidate already-issued JWTs for direct Supabase access.
+
+**How to apply:** every server/client gate must evaluate the expiration date, and paid renewals must calculate a new future expiration before unbanning the user.
+
 **Data-boundary enforcement (Supabase):** a Supabase auth ban blocks new logins immediately but does NOT invalidate already-issued access JWTs for PostgREST — those remain valid until TTL. Fully closing the gap requires RESTRICTIVE RLS policies in the live database; DDL cannot be applied with API keys (service-role/secret keys are PostgREST-only) — it needs a Supabase personal access token (`sbp_...`) via the Management API, or the dashboard SQL Editor.
 
 **Cross-service consistency:** the profile status and the auth ban live in different services with no shared transaction. Order operations to fail closed with compensation: ban before profile update (roll back ban if profile write fails); unban after profile update (roll back profile if unban fails).

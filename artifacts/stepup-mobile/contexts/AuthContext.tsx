@@ -63,19 +63,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const checkSeq = React.useRef(0);
   const restoreSeq = React.useRef(0);
 
-  const checkSubscription = useCallback(async (userId: string | undefined) => {
+  const checkSubscription = useCallback(async (
+    userId: string | undefined,
+    { replaceGate = true }: { replaceGate?: boolean } = {},
+  ) => {
     const seq = ++checkSeq.current;
     // FAIL CLOSED: entitlement is unknown until this lookup finishes —
     // reset synchronously so a stale 'allowed' from a previous session can
     // never admit a newly signed-in (possibly blocked) user.
-    if (mounted.current) setSubscriptionCheck('pending');
+    if (mounted.current && replaceGate) setSubscriptionCheck('pending');
     if (!userId) return; // no session — guards already require a session
     let next: SubscriptionCheck;
     try {
       const { data, error } = await withTimeout(
         supabase
           .from('profiles')
-          .select('subscription_status, payment_exempt, is_admin')
+          .select('subscription_status, payment_exempt, is_admin, subscription_expires_at')
           .eq('id', userId)
           .maybeSingle(),
         'Subscription lookup timed out',
@@ -116,6 +119,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (mounted.current && seq === restoreSeq.current) setLoading(false);
     }
   }, [checkSubscription]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (user?.id) {
+        void checkSubscription(user.id, { replaceGate: false });
+      }
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [checkSubscription, user?.id]);
 
   useEffect(() => {
     mounted.current = true;

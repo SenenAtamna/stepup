@@ -19,12 +19,16 @@ export const SUBSCRIPTION_STATUSES = [
 export const SETTING_KEYS = {
   trialDays: "trial_days",
   trialChildLimit: "trial_child_limit",
+  monthlyPricePerTherapist: "monthly_price_per_therapist",
+  yearlyPricePerTherapist: "yearly_price_per_therapist",
   paymentInstructions: "payment_instructions",
   termsText: "terms_text",
 } as const;
 
 export const DEFAULT_TRIAL_DAYS = 14;
 export const DEFAULT_TRIAL_CHILD_LIMIT = 3;
+export const DEFAULT_MONTHLY_PRICE_PER_THERAPIST = 49;
+export const DEFAULT_YEARLY_PRICE_PER_THERAPIST = 490;
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]["value"];
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]["value"];

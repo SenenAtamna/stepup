@@ -20,6 +20,21 @@ describe("isSubscriptionBlocked", () => {
     expect(isSubscriptionBlocked({})).toBe(false);
   });
 
+  it("blocks a regular user after the explicit expiration date", () => {
+    expect(
+      isSubscriptionBlocked({
+        subscription_status: "trial",
+        subscription_expires_at: "2020-01-01",
+      }),
+    ).toBe(true);
+    expect(
+      isSubscriptionBlocked({
+        subscription_status: "active",
+        subscription_expires_at: "2999-01-01",
+      }),
+    ).toBe(false);
+  });
+
   it("never blocks payment-exempt users", () => {
     expect(
       isSubscriptionBlocked({ subscription_status: "expired", payment_exempt: true }),

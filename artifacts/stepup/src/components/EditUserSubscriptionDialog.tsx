@@ -54,6 +54,7 @@ export const EditUserSubscriptionDialog = ({
   const [paymentMethod, setPaymentMethod] = useState(therapist.payment_method || "");
   const [paymentStatus, setPaymentStatus] = useState(therapist.payment_status || "unpaid");
   const [paymentNotes, setPaymentNotes] = useState(therapist.payment_notes || "");
+  const [extendMonths, setExtendMonths] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,6 +70,7 @@ export const EditUserSubscriptionDialog = ({
         payment_method: paymentMethod || null,
         payment_status: paymentStatus,
         payment_notes: paymentNotes || null,
+        extend_months: extendMonths ? Number(extendMonths) : null,
         is_admin: isAdmin,
         old_status: therapist.subscription_status,
       });
@@ -163,6 +165,30 @@ export const EditUserSubscriptionDialog = ({
                 placeholder="אסמכתא, פרטי העברה, הערות פנימיות..."
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 space-y-2">
+            <Label htmlFor={`edit_extend_months_${therapist.id}`}>
+              הארכת גישה למשתמש (אופציונלי)
+            </Label>
+            <div className="flex items-center gap-3">
+              <Input
+                id={`edit_extend_months_${therapist.id}`}
+                type="number"
+                min={1}
+                max={36}
+                step={1}
+                value={extendMonths}
+                onChange={(e) => setExtendMonths(e.target.value)}
+                placeholder="מספר חודשים"
+                className="max-w-40 bg-white"
+              />
+              <span className="text-sm text-slate-600">חודשים</span>
+            </div>
+            <p className="text-xs text-slate-600">
+              ההארכה מתחילה מתאריך התוקף הקיים אם הוא עדיין בתוקף, אחרת מהיום.
+              בחירה זו תסמן את המנוי כפעיל ותחשב תאריך סיום חדש.
+            </p>
           </div>
 
           <div className="space-y-2">

@@ -43,4 +43,7 @@ app.listen(port, (err) => {
   setInterval(() => {
     resumeDocumentDeliveries().catch((err) => logger.warn({ err }, "resume document deliveries failed"));
   }, 60_000).unref();
+  setInterval(() => {
+    runSyncAllProfiles().catch((err) => logger.warn({ err }, "subscription sync failed"));
+  }, 5 * 60_000).unref();
 });

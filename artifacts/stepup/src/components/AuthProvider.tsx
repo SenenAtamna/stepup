@@ -64,7 +64,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       const { data, error } = await withTimeout(supabase
         .from('profiles')
-        .select('subscription_status, payment_exempt, is_admin')
+        .select('subscription_status, payment_exempt, is_admin, subscription_expires_at')
         .eq('id', userId)
         .maybeSingle(), ENTITLEMENT_WAIT_MS, 'בדיקת ההרשאה ארכה זמן רב מדי');
       next = resolveSubscriptionCheck({ data, error });
@@ -101,6 +101,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setAuthError('לא ניתן לטעון את מצב ההתחברות. בדוק את החיבור ונסה שוב.');
       setLoading(false);
     }
+  }, [checkSubscription]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const currentUserId = userIdRef.current;
+      if (currentUserId) {
+        void checkSubscription(currentUserId, { replaceGate: false });
+      }
+    }, 60_000);
+    return () => window.clearInterval(interval);
   }, [checkSubscription]);
 
   useEffect(() => {

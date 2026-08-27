@@ -4,7 +4,6 @@ import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { parseJoinRequestBody, parseOptionalString } from "../lib/admin-catalog";
 import {
   activatePendingTherapist,
-  createPendingTherapist,
   inviteAndProvisionUser,
   parseInviteUserBody,
   sendSignupNotificationEmail,
@@ -104,17 +103,31 @@ router.post("/join-request", async (req, res) => {
       return res.status(409).json({ error: "כבר קיימת בקשת הצטרפות ממתינה לאימייל זה" });
     }
 
-    const pending = await createPendingTherapist(admin, {
+    const inviteParsed = parseInviteUserBody({
       email,
       full_name,
       phone,
       profession,
+      id_number: "",
       license_number: "",
       institution: "",
+      organization_id: null,
+      subscription_status: "trial",
+      subscription_expires_at: null,
+      payment_method: null,
+      payment_status: "unpaid",
+      payment_notes: null,
+      is_admin: false,
       password,
-    });
-    if ("error" in pending) return res.status(pending.status).json({ error: pending.error });
+    }, { allowPassword: true, requirePassword: true });
+    if (!inviteParsed.ok) return res.status(inviteParsed.status).json({ error: inviteParsed.error });
 
+    const provisioned = await inviteAndProvisionUser(admin, inviteParsed.value, {
+      callerIsAdmin: false,
+    });
+    if ("error" in provisioned) return res.status(provisioned.status).json({ error: provisioned.error });
+
+    const reviewedAt = new Date().toISOString();
     const { data: insertedRequest, error } = await admin
       .from("join_requests")
       .insert({
@@ -125,8 +138,9 @@ router.post("/join-request", async (req, res) => {
         institution: null,
         license_number: null,
         notes: notes || null,
-        user_id: pending.userId,
-        status: "pending",
+        user_id: provisioned.userId,
+        status: "approved",
+        reviewed_at: reviewedAt,
       })
       .select("id")
       .single();
@@ -134,7 +148,7 @@ router.post("/join-request", async (req, res) => {
     if (error) {
       console.error("[join-request] insert failed", error);
       try {
-        await admin.auth.admin.deleteUser(pending.userId);
+        await admin.auth.admin.deleteUser(provisioned.userId);
       } catch {
         // best-effort rollback
       }
@@ -150,7 +164,7 @@ router.post("/join-request", async (req, res) => {
     }
 
     const notificationSent = await sendSignupNotificationEmail({
-      requestId: insertedRequest?.id || pending.userId,
+      requestId: insertedRequest?.id || provisioned.userId,
       full_name,
       email,
       phone,
@@ -161,7 +175,13 @@ router.post("/join-request", async (req, res) => {
       console.warn("[join-request] signup saved but admin notification was not sent");
     }
 
-    return res.status(200).json({ success: true, notificationSent });
+    return res.status(200).json({
+      success: true,
+      status: "approved",
+      user_id: provisioned.userId,
+      emailed: provisioned.emailed,
+      notificationSent,
+    });
   } catch (err: any) {
     console.error("[join-request] unexpected error", err);
     return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });

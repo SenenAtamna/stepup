@@ -3,7 +3,7 @@
  */
 import { formatAppDate } from "./utils";
 
-export type SubscriptionTier = 'trial' | 'free' | 'small' | 'pro' | 'clinic';
+export type SubscriptionTier = 'trial' | 'active' | 'expired' | 'cancelled' | 'free' | 'small' | 'pro' | 'clinic';
 
 export class Therapist {
   id: string;

@@ -8,6 +8,7 @@ import { AlertCircle, LogOut, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { withTimeout } from "@/lib/async-timeout";
+import TrialWelcomeDialog from "@/components/TrialWelcomeDialog";
 
 /**
  * Persistent therapist chrome. Child routes render through <Outlet /> so
@@ -75,12 +76,15 @@ export default function TherapistShell() {
   }
 
   return (
-    <DashboardLayout therapist={therapist} onProfileUpdate={refetch}>
-      <RouteErrorBoundary>
-        <Suspense fallback={<ContentLoader />}>
-          <Outlet />
-        </Suspense>
-      </RouteErrorBoundary>
-    </DashboardLayout>
+    <>
+      <DashboardLayout therapist={therapist} onProfileUpdate={refetch}>
+        <RouteErrorBoundary>
+          <Suspense fallback={<ContentLoader />}>
+            <Outlet />
+          </Suspense>
+        </RouteErrorBoundary>
+      </DashboardLayout>
+      <TrialWelcomeDialog therapist={therapist} />
+    </>
   );
 }

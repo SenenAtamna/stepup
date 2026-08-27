@@ -12,6 +12,7 @@ export function resolveSubscriptionCheck(result: {
     subscription_status?: string | null;
     payment_exempt?: boolean | null;
     is_admin?: boolean | null;
+    subscription_expires_at?: string | null;
   } | null;
   error?: { message?: string } | null;
 }): SubscriptionCheck {
@@ -22,7 +23,21 @@ export function resolveSubscriptionCheck(result: {
   if (BLOCKED_STATUSES.includes((data.subscription_status || '').toLowerCase())) {
     return 'blocked';
   }
+  if (isSubscriptionExpired(data.subscription_expires_at)) return 'blocked';
   return 'allowed';
+}
+
+/**
+ * Date-only values from the admin date picker remain valid through that
+ * calendar day. ISO timestamps are compared exactly.
+ */
+export function isSubscriptionExpired(value?: string | null, now = new Date()): boolean {
+  if (!value) return false;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return now.toISOString().slice(0, 10) > value;
+  }
+  const expiresAt = new Date(value);
+  return !Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() <= now.getTime();
 }
 
 /**

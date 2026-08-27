@@ -7,9 +7,16 @@ const BLOCKED_STATUSES = ['expired', 'cancelled', 'canceled'];
 export function isSubscriptionBlocked(
   status?: string | null,
   paymentExempt?: boolean | null,
+  expiresAt?: string | null,
 ): boolean {
   if (paymentExempt) return false;
-  return BLOCKED_STATUSES.includes((status || '').toLowerCase());
+  if (BLOCKED_STATUSES.includes((status || '').toLowerCase())) return true;
+  if (!expiresAt) return false;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) {
+    return new Date().toISOString().slice(0, 10) > expiresAt;
+  }
+  const expiry = new Date(expiresAt);
+  return !Number.isNaN(expiry.getTime()) && expiry.getTime() <= Date.now();
 }
 
 export const SUBSCRIPTION_INACTIVE_MESSAGE =
@@ -28,6 +35,7 @@ export function resolveSubscriptionCheck(result: {
     subscription_status?: string | null;
     payment_exempt?: boolean | null;
     is_admin?: boolean | null;
+    subscription_expires_at?: string | null;
   } | null;
   error?: { message?: string } | null;
 }): SubscriptionCheck {
@@ -35,5 +43,9 @@ export function resolveSubscriptionCheck(result: {
   const data = result.data;
   if (!data) return 'unverified';
   if (data.is_admin || data.payment_exempt) return 'allowed';
-  return isSubscriptionBlocked(data.subscription_status) ? 'blocked' : 'allowed';
+  return isSubscriptionBlocked(
+    data.subscription_status,
+    data.payment_exempt,
+    data.subscription_expires_at,
+  ) ? 'blocked' : 'allowed';
 }

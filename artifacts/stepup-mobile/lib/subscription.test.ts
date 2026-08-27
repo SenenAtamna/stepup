@@ -14,6 +14,19 @@ describe('resolveSubscriptionCheck (fail-closed mobile gate)', () => {
     expect(resolveSubscriptionCheck({ data: { subscription_status: null } })).toBe('allowed');
   });
 
+  it('blocks users after their subscription expiration date', () => {
+    expect(
+      resolveSubscriptionCheck({
+        data: { subscription_status: 'trial', subscription_expires_at: '2020-01-01' },
+      }),
+    ).toBe('blocked');
+    expect(
+      resolveSubscriptionCheck({
+        data: { subscription_status: 'active', subscription_expires_at: '2999-01-01' },
+      }),
+    ).toBe('allowed');
+  });
+
   it('never blocks admins or payment-exempt users', () => {
     expect(
       resolveSubscriptionCheck({ data: { subscription_status: 'expired', is_admin: true } }),

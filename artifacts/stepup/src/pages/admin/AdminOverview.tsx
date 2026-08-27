@@ -230,14 +230,16 @@ const AdminOverview = () => {
         <CardHeader>
           <CardTitle className="text-base font-bold flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-primary" />
-            בקשות הצטרפות ממתינות
+             בקשות הצטרפות
           </CardTitle>
         </CardHeader>
         <CardContent>
           {requestsLoading ? (
             <Skeleton className="h-16 w-full" />
           ) : pending.length === 0 ? (
-            <p className="text-sm text-slate-400">אין בקשות ממתינות</p>
+             <p className="text-sm text-slate-400">
+               אין בקשות ממתינות — הרשמות חדשות מאושרות אוטומטית.
+             </p>
           ) : (
             <div className="divide-y divide-slate-100">
               {pending.map((request) => (

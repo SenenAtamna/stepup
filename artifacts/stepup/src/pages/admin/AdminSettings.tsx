@@ -11,6 +11,8 @@ import { useSystemSettings } from "@/hooks/use-system-settings";
 import {
   DEFAULT_TRIAL_CHILD_LIMIT,
   DEFAULT_TRIAL_DAYS,
+  DEFAULT_MONTHLY_PRICE_PER_THERAPIST,
+  DEFAULT_YEARLY_PRICE_PER_THERAPIST,
   SETTING_KEYS,
 } from "@/lib/admin-catalog";
 
@@ -19,6 +21,8 @@ const AdminSettings = () => {
   const [saving, setSaving] = useState(false);
   const [trialDays, setTrialDays] = useState(String(DEFAULT_TRIAL_DAYS));
   const [childLimit, setChildLimit] = useState(String(DEFAULT_TRIAL_CHILD_LIMIT));
+  const [monthlyPrice, setMonthlyPrice] = useState(String(DEFAULT_MONTHLY_PRICE_PER_THERAPIST));
+  const [yearlyPrice, setYearlyPrice] = useState(String(DEFAULT_YEARLY_PRICE_PER_THERAPIST));
   const [paymentInstructions, setPaymentInstructions] = useState("");
   const [termsText, setTermsText] = useState("");
 
@@ -28,6 +32,14 @@ const AdminSettings = () => {
       settings.find((s) => s.key === SETTING_KEYS.trialChildLimit)?.value ||
         String(DEFAULT_TRIAL_CHILD_LIMIT),
     );
+    setMonthlyPrice(
+      settings.find((s) => s.key === SETTING_KEYS.monthlyPricePerTherapist)?.value ||
+        String(DEFAULT_MONTHLY_PRICE_PER_THERAPIST),
+    );
+    setYearlyPrice(
+      settings.find((s) => s.key === SETTING_KEYS.yearlyPricePerTherapist)?.value ||
+        String(DEFAULT_YEARLY_PRICE_PER_THERAPIST),
+    );
     setPaymentInstructions(settings.find((s) => s.key === SETTING_KEYS.paymentInstructions)?.value || "");
     setTermsText(settings.find((s) => s.key === SETTING_KEYS.termsText)?.value || "");
   }, [settings]);
@@ -35,12 +47,18 @@ const AdminSettings = () => {
   const handleSave = async () => {
     const days = Number(trialDays);
     const limit = Number(childLimit);
+    const monthly = Number(monthlyPrice);
+    const yearly = Number(yearlyPrice);
     if (!Number.isFinite(days) || days < 1) {
       showError("יש להזין מספר ימים תקין לתקופת הניסיון");
       return;
     }
     if (!Number.isFinite(limit) || limit < 1) {
       showError("יש להזין מגבלת מטופלים תקינה");
+      return;
+    }
+    if (!Number.isFinite(monthly) || monthly < 0 || !Number.isFinite(yearly) || yearly < 0) {
+      showError("יש להזין מחירים תקינים");
       return;
     }
 
@@ -50,6 +68,8 @@ const AdminSettings = () => {
       const rows = [
         { key: SETTING_KEYS.trialDays, value: String(Math.round(days)), updated_at: now },
         { key: SETTING_KEYS.trialChildLimit, value: String(Math.round(limit)), updated_at: now },
+        { key: SETTING_KEYS.monthlyPricePerTherapist, value: String(Math.round(monthly)), updated_at: now },
+        { key: SETTING_KEYS.yearlyPricePerTherapist, value: String(Math.round(yearly)), updated_at: now },
         { key: SETTING_KEYS.paymentInstructions, value: paymentInstructions, updated_at: now },
         { key: SETTING_KEYS.termsText, value: termsText, updated_at: now },
       ];
@@ -108,6 +128,25 @@ const AdminSettings = () => {
                 />
                 <p className="text-xs text-slate-400">מוצג בדשבורד ובמסך התמחור של המטפל.</p>
               </div>
+              <div className="space-y-2">
+                <Label>מחיר חודשי למטפל (₪)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={monthlyPrice}
+                  onChange={(e) => setMonthlyPrice(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>מחיר שנתי למטפל (₪)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={yearlyPrice}
+                  onChange={(e) => setYearlyPrice(e.target.value)}
+                />
+                <p className="text-xs text-slate-400">המחירים מוצגים ב-popup, בהרשמה ובמסך התמחור.</p>
+              </div>
             </CardContent>
           </Card>
 
@@ -119,7 +158,7 @@ const AdminSettings = () => {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Label>הטקסט שמוצג למטפלים בבקשת הצטרפות</Label>
+               <Label>הטקסט שמוצג למטפלים בהרשמה וב-popup</Label>
               <Textarea
                 value={paymentInstructions}
                 onChange={(e) => setPaymentInstructions(e.target.value)}
