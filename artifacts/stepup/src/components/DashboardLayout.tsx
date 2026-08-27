@@ -28,12 +28,14 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
+import { invokeApi } from '@/lib/apiClient';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
 import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
 import { Therapist } from '@/lib/models';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
 import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
 import { GenerationNotifier } from '@/components/GenerationNotifier';
+import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -88,14 +90,7 @@ const DashboardLayout = ({
     }
   }, [therapist]);
 
-  const needsOnboarding = Boolean(
-    therapist &&
-    (!therapist.profession ||
-     !therapist.idNumber ||
-     !therapist.birthDate ||
-     !therapist.licenseNumber ||
-     !therapist.institution)
-  );
+  const needsOnboarding = needsProfessionalProfileCompletion(therapist);
 
   const handleOnboardingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,24 +105,21 @@ const DashboardLayout = ({
 
     setOnboardingLoading(true);
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          profession: onboardingData.profession,
-          id_number: onboardingData.idNumber.trim(),
-          birth_date: onboardingData.birthDate,
-          license_number: onboardingData.licenseNumber.trim(),
-          institution: onboardingData.institution.trim(),
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', therapist?.id);
-
-      if (error) {
-        showError("שגיאה בעדכון הפרופיל: " + error.message);
-      } else {
-        showSuccess("הפרופיל עודכן בהצלחה! ברוך הבא ל-StepUp.");
-        onProfileUpdate();
+      const { data, error } = await invokeApi("profile", {
+        full_name: therapist?.name.trim() || "",
+        profession: onboardingData.profession,
+        id_number: onboardingData.idNumber.trim(),
+        birth_date: onboardingData.birthDate,
+        license_number: onboardingData.licenseNumber.trim(),
+        institution: onboardingData.institution.trim(),
+      });
+      if (error || data?.error) {
+        showError(data?.error || error?.message || "שגיאה בעדכון הפרופיל");
+        return;
       }
+
+      showSuccess("הפרופיל עודכן בהצלחה! ברוך הבא ל-StepUp.");
+      await onProfileUpdate();
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
       showError("שגיאה בלתי צפויה: " + errorMessage);

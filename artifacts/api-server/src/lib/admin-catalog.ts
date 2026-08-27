@@ -101,3 +101,83 @@ export function parseJoinRequestBody(
     },
   };
 }
+
+const THERAPIST_PROFILE_FIELDS = [
+  "full_name",
+  "id_number",
+  "birth_date",
+  "profession",
+  "license_number",
+  "institution",
+] as const;
+
+const ADMIN_MANAGED_PROFILE_FIELDS = [
+  "organization_id",
+  "subscription_status",
+  "subscription_expires_at",
+  "payment_method",
+  "payment_status",
+  "payment_notes",
+  "payment_exempt",
+  "payment_exempt_reason",
+  "payment_exempt_until",
+  "is_admin",
+] as const;
+
+export type TherapistProfileUpdate = Record<(typeof THERAPIST_PROFILE_FIELDS)[number], string>;
+
+/**
+ * Profile information a therapist is allowed to maintain for themself.
+ * Subscription, payment, organization, and privilege fields are deliberately
+ * rejected rather than silently ignored so a client cannot mistake them for
+ * editable self-service fields.
+ */
+export function parseTherapistProfileUpdate(
+  body: unknown,
+): { ok: true; value: TherapistProfileUpdate } | { ok: false; error: string; status: number } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { ok: false, status: 400, error: "פרטי הפרופיל אינם תקינים" };
+  }
+
+  const raw = body as Record<string, unknown>;
+  if (ADMIN_MANAGED_PROFILE_FIELDS.some((field) => Object.prototype.hasOwnProperty.call(raw, field))) {
+    return {
+      ok: false,
+      status: 403,
+      error: "שדות מנוי, תשלום וארגון מנוהלים על ידי מנהל המערכת בלבד",
+    };
+  }
+  if (Object.keys(raw).some((field) => !THERAPIST_PROFILE_FIELDS.includes(field as typeof THERAPIST_PROFILE_FIELDS[number]))) {
+    return { ok: false, status: 400, error: "נשלח שדה פרופיל שאינו נתמך" };
+  }
+
+  const value = {
+    full_name: parseOptionalString(raw.full_name),
+    id_number: parseOptionalString(raw.id_number),
+    birth_date: parseOptionalString(raw.birth_date),
+    profession: parseOptionalString(raw.profession),
+    license_number: parseOptionalString(raw.license_number),
+    institution: parseOptionalString(raw.institution),
+  };
+
+  if (Object.values(value).some((field) => !field)) {
+    return { ok: false, status: 400, error: "יש למלא את כל פרטי הפרופיל המקצועיים" };
+  }
+  if (!isAllowedProfession(value.profession)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `יש לבחור מקצוע מהרשימה: ${ALLOWED_PROFESSION_LABELS.join(", ")}`,
+    };
+  }
+  const parsedBirthDate = new Date(`${value.birth_date}T00:00:00Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(value.birth_date) ||
+    Number.isNaN(parsedBirthDate.getTime()) ||
+    parsedBirthDate.toISOString().slice(0, 10) !== value.birth_date
+  ) {
+    return { ok: false, status: 400, error: "תאריך הלידה אינו תקין" };
+  }
+
+  return { ok: true, value };
+}

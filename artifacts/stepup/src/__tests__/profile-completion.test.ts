@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { needsProfessionalProfileCompletion } from "@/lib/profile-completion";
+
+describe("needsProfessionalProfileCompletion", () => {
+  it("opens the blocking completion flow when any required professional detail is missing", () => {
+    expect(
+      needsProfessionalProfileCompletion({
+        profession: "ריפוי בעיסוק",
+        idNumber: "123456789",
+        birthDate: "",
+        licenseNumber: "OT-123",
+        institution: "קליניקת דוגמה",
+      }),
+    ).toBe(true);
+  });
+
+  it("treats whitespace-only details as incomplete", () => {
+    expect(
+      needsProfessionalProfileCompletion({
+        profession: "פיזיותרפיה",
+        idNumber: "123456789",
+        birthDate: "1990-01-12",
+        licenseNumber: "   ",
+        institution: "קליניקת דוגמה",
+      }),
+    ).toBe(true);
+  });
+
+  it("stays closed after a saved, refreshed complete profile", () => {
+    expect(
+      needsProfessionalProfileCompletion({
+        profession: "פיזיותרפיה",
+        idNumber: "123456789",
+        birthDate: "1990-01-12",
+        licenseNumber: "PT-123",
+        institution: "קליניקת דוגמה",
+      }),
+    ).toBe(false);
+  });
+});

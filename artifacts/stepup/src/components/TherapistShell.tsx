@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { withTimeout } from "@/lib/async-timeout";
 import TrialWelcomeDialog from "@/components/TrialWelcomeDialog";
+import { needsProfessionalProfileCompletion } from "@/lib/profile-completion";
 
 /**
  * Persistent therapist chrome. Child routes render through <Outlet /> so
@@ -84,7 +85,9 @@ export default function TherapistShell() {
           </Suspense>
         </RouteErrorBoundary>
       </DashboardLayout>
-      <TrialWelcomeDialog therapist={therapist} />
+      {!needsProfessionalProfileCompletion(therapist) && (
+        <TrialWelcomeDialog therapist={therapist} />
+      )}
     </>
   );
 }

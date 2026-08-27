@@ -9,6 +9,7 @@ import joinRequestsRouter from "./join-requests";
 import documentDeliveriesRouter from "./document-deliveries";
 import childSharingRouter from "./child-sharing";
 import sessionPreparationsRouter from "./session-preparations";
+import profileRouter from "./profile";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(joinRequestsRouter);
 router.use(documentDeliveriesRouter);
 router.use(childSharingRouter);
 router.use(sessionPreparationsRouter);
+router.use(profileRouter);
 
 export default router;

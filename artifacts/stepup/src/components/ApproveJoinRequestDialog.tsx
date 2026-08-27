@@ -27,7 +27,6 @@ import {
   PAYMENT_METHODS,
   defaultExpiryDate,
 } from "@/lib/admin-catalog";
-import { useSystemSettings } from "@/hooks/use-system-settings";
 
 interface ApproveJoinRequestDialogProps {
   request: JoinRequest;
@@ -40,12 +39,11 @@ export const ApproveJoinRequestDialog = ({
   organizations,
   onSuccess,
 }: ApproveJoinRequestDialogProps) => {
-  const { getNumeric } = useSystemSettings();
-  const trialDays = getNumeric("trial_days", DEFAULT_TRIAL_DAYS);
+  const trialDays = DEFAULT_TRIAL_DAYS;
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("active");
-  const [expiresAt, setExpiresAt] = useState(defaultExpiryDate(Math.max(trialDays, 30)));
+  const [expiresAt, setExpiresAt] = useState(defaultExpiryDate(trialDays));
   const [paymentMethod, setPaymentMethod] = useState("bit");
   const [paymentNotes, setPaymentNotes] = useState("");
   const [organizationId, setOrganizationId] = useState("");

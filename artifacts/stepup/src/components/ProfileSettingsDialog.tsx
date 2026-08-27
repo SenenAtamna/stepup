@@ -7,31 +7,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Settings, User, CreditCard, Save, Calendar, Briefcase, GraduationCap, ShieldCheck, Lock } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import { Therapist } from '@/lib/models';
+import { invokeApi } from '@/lib/apiClient';
+import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
 
 interface ProfileSettingsDialogProps {
   therapist: Therapist | null;
   onSuccess: () => void;
 }
-
-const professions = [
-  "ריפוי בעיסוק",
-  "קלינאית תקשורת",
-  "חינוך (חינוך מיוחד)",
-  "מנתח/ת התנהגות",
-  /* המקצועות הבאים מוסתרים זמנית לעתיד:
-  "מרפא/ה בעיסוק",
-  "פיזיותרפיסט/ית",
-  "קלינאי/ת תקשורת",
-  "פסיכולוג/ית",
-  "מורה חינוך מיוחד",
-  "יועץ/ת חינוכי",
-  "מרצה/ת תומכת",
-  "אחר"
-  */
-];
 
 const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogProps) => {
   const [open, setOpen] = useState(false);
@@ -47,17 +31,11 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
 
   useEffect(() => {
     if (therapist) {
-      let mappedProfession = therapist.profession || '';
-      // מיפוי ערכים קודמים לשלושת המקצועות הפעילים
-      if (mappedProfession.includes("ריפוי") || mappedProfession.includes("עיסוק") || mappedProfession.includes("OT") || mappedProfession === "מרפא/ה בעיסוק") {
-        mappedProfession = "ריפוי בעיסוק";
-      } else if (mappedProfession.includes("קלינאי") || mappedProfession.includes("תקשורת") || mappedProfession.includes("SLP")) {
-        mappedProfession = "קלינאית תקשורת";
-      } else if (mappedProfession.includes("חינוך") || mappedProfession === "מחנכת" || mappedProfession === "מחנך" || mappedProfession === "מורה חינוך מיוחד") {
-        mappedProfession = "חינוך (חינוך מיוחד)";
-      } else if (mappedProfession.includes("מנתח") || mappedProfession.includes("התנהגות") || mappedProfession.includes("ABA")) {
-        mappedProfession = "מנתח/ת התנהגות";
-      }
+      const config = getProfessionFormConfig(therapist.profession);
+      const mappedProfession =
+        config.professionKey === "generic"
+          ? therapist.profession || ''
+          : config.professionLabel;
 
       setFormData({
         name: therapist.name || '',
@@ -74,29 +52,31 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
     e.preventDefault();
     setLoading(true);
 
-    const updatePayload: Record<string, string | null | undefined> = { 
-      id: therapist?.id,
-      full_name: formData.name,
-      id_number: formData.idNumber || null,
-      profession: formData.profession || null,
-      license_number: formData.licenseNumber || null,
-      birth_date: formData.birthDate || null,
-      institution: formData.institution || null,
-      updated_at: new Date().toISOString()
-    };
+    try {
+      const updatePayload = {
+        full_name: formData.name,
+        id_number: formData.idNumber,
+        profession: formData.profession,
+        license_number: formData.licenseNumber,
+        birth_date: formData.birthDate,
+        institution: formData.institution,
+      };
 
-    const { error } = await supabase
-      .from('profiles')
-      .upsert(updatePayload);
+      const { data, error } = await invokeApi("profile", updatePayload);
 
-    if (error) {
-      showError("שגיאה בעדכון הפרופיל");
-    } else {
+      if (error || data?.error) {
+        showError(data?.error || error?.message || "שגיאה בעדכון הפרופיל");
+        return;
+      }
+
       showSuccess("הפרופיל עודכן בהצלחה");
       setOpen(false);
-      onSuccess();
+      await onSuccess();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "שגיאה בלתי צפויה בעדכון הפרופיל");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -189,7 +169,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                   </div>
                 </SelectTrigger>
                 <SelectContent>
-                  {professions.map((p) => (
+                  {APP_PROFESSION_LABELS.map((p) => (
                     <SelectItem key={p} value={p} className="text-sm">{p}</SelectItem>
                   ))}
                 </SelectContent>

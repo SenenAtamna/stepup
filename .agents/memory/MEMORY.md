@@ -7,6 +7,7 @@
 - [StepUp md document library](stepup-md-library.md) — md/ grounding is embedded as generated TS modules (generate-library.mjs); ai-smoke takes ~10 min, run via the workflow, not shell.
 - [StepUp AI prompt lessons](stepup-ai-prompt-lessons.md) — numeric scales must become qualitative labels before prompts; free-text is untrusted data; reset AI state in dialogs on reopen.
 - [StepUp live-schema drift](stepup-live-schema-drift.md) — live sessions/child_files are missing columns sql-templates.ts documents; verify columns before writes, encode extras into text fields.
+- [StepUp live DDL access](stepup-live-ddl-access.md) — PostgREST service-role access cannot change grants/policies; live schema updates require a valid Supabase Management credential.
 - [StepUp subscription gating](stepup-subscription-gating.md) — entitlement gates must fail closed on every tier; server tri-state 403/503, mobile Stack.Protected pattern; admins/payment_exempt exempt.
 - [StepUp intake provenance](stepup-intake-provenance.md) — shared legacy slots need profession-qualified markers; keep unqualified notes visible as neutral history, never current-role evidence.
 - [StepUp secure document delivery](stepup-secure-document-delivery.md) — email only generic authenticated links; tokens are hashed, single-use, access rechecked, and crash recovery fails safe to manual retry.

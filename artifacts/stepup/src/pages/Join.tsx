@@ -31,7 +31,7 @@ import { useSystemSettings } from "@/hooks/use-system-settings";
 const Join = () => {
   const navigate = useNavigate();
   const { getNumeric, getValue } = useSystemSettings();
-  const trialDays = getNumeric(SETTING_KEYS.trialDays, DEFAULT_TRIAL_DAYS);
+  const trialDays = DEFAULT_TRIAL_DAYS;
   const monthlyPrice = getNumeric(
     SETTING_KEYS.monthlyPricePerTherapist,
     DEFAULT_MONTHLY_PRICE_PER_THERAPIST,

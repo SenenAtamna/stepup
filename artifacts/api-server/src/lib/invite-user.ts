@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ReplitConnectors } from "@replit/connectors-sdk";
 import {
   ALLOWED_PROFESSION_LABELS,
+  DEFAULT_TRIAL_DAYS,
   defaultExpiryIso,
   isAllowedPaymentMethod,
   isAllowedPaymentStatus,
@@ -405,8 +406,29 @@ export async function fetchTrialDays(admin: SupabaseClient): Promise<number> {
     .select("value")
     .eq("key", "trial_days")
     .maybeSingle();
-  const parsed = Number(data?.value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 14;
+  // StepUp's trial is a fixed 14-day policy. Treat stale or manually edited
+  // values as invalid so a legacy 30-day setting can never provision a new
+  // account with the wrong entitlement.
+  const configuredDays = Number(data?.value);
+  if (configuredDays !== DEFAULT_TRIAL_DAYS) {
+    console.warn(
+      `[invite-user] ignoring invalid trial_days setting "${data?.value}"; using ${DEFAULT_TRIAL_DAYS}`,
+    );
+  }
+  return DEFAULT_TRIAL_DAYS;
+}
+
+/** Correct the live setting without changing expiry dates already assigned to users. */
+export async function enforceTrialDaysSetting(admin: SupabaseClient): Promise<void> {
+  const { error } = await admin.from("system_settings").upsert(
+    {
+      key: "trial_days",
+      value: String(DEFAULT_TRIAL_DAYS),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+  if (error) throw error;
 }
 
 export function profileFieldsFromInvite(

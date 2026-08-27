@@ -3,6 +3,7 @@ import {
   buildPasswordResetEmail,
   buildSignupNotificationEmail,
   buildWelcomeEmail,
+  fetchTrialDays,
   inviteAndProvisionUser,
   inviteRedirectTo,
   parseInviteUserBody,
@@ -13,8 +14,10 @@ import {
 import {
   ALLOWED_PROFESSION_LABELS,
   isAllowedProfession,
+  DEFAULT_TRIAL_DAYS,
   isValidEmail,
   parseJoinRequestBody,
+  parseTherapistProfileUpdate,
 } from "../src/lib/admin-catalog";
 
 describe("buildPasswordResetEmail", () => {
@@ -150,6 +153,44 @@ describe("admin catalog", () => {
   });
 });
 
+describe("parseTherapistProfileUpdate", () => {
+  const completeProfile = {
+    full_name: "נועה כהן",
+    id_number: "123456789",
+    birth_date: "1990-01-12",
+    profession: "פיזיותרפיה",
+    license_number: "PT-123",
+    institution: "קליניקת דוגמה",
+  };
+
+  it("accepts the full set of therapist-owned profile fields", () => {
+    expect(parseTherapistProfileUpdate(completeProfile)).toEqual({
+      ok: true,
+      value: completeProfile,
+    });
+  });
+
+  it("requires complete professional details before the dashboard can open", () => {
+    const parsed = parseTherapistProfileUpdate({ ...completeProfile, license_number: "" });
+    expect(parsed).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("rejects an impossible birth date", () => {
+    const parsed = parseTherapistProfileUpdate({ ...completeProfile, birth_date: "1990-02-30" });
+    expect(parsed).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("rejects admin-managed business fields rather than accepting them from a therapist", () => {
+    const parsed = parseTherapistProfileUpdate({
+      ...completeProfile,
+      subscription_status: "active",
+      payment_status: "paid",
+      organization_id: "other-org",
+    });
+    expect(parsed).toMatchObject({ ok: false, status: 403 });
+  });
+});
+
 describe("invite email", () => {
   it("keeps the legacy invite email as a welcome message without a password link", () => {
     process.env.APP_PUBLIC_URL = "https://app.example.com";
@@ -220,6 +261,10 @@ function fakeAdmin(options: {
 } = {}) {
   const updates: Record<string, unknown>[] = [];
   const deleteUser = vi.fn(async () => ({ error: null }));
+  const createUser = vi.fn(async () => ({
+    data: { user: { id: "new-user-id" } },
+    error: null,
+  }));
   const inviteUserByEmail = vi.fn(async () => ({
     data: { user: { id: "new-user-id" } },
     error: null,
@@ -261,16 +306,18 @@ function fakeAdmin(options: {
     auth: {
       admin: {
         deleteUser,
+        createUser,
         inviteUserByEmail,
       },
     },
   };
-  return { client: client as any, updates, deleteUser, inviteUserByEmail };
+  return { client: client as any, updates, deleteUser, createUser, inviteUserByEmail };
 }
 
 describe("inviteAndProvisionUser", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("provisions an invited user with a trial expiry and no password payload", async () => {
@@ -291,6 +338,45 @@ describe("inviteAndProvisionUser", () => {
       subscription_expires_at: expect.any(String),
     });
     expect(new Date(String(fake.updates[0].subscription_expires_at)).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("automatically confirms password signups with a 14-day trial", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
+    const fake = fakeAdmin({ trialDays: 14 });
+
+    const result = await inviteAndProvisionUser(
+      fake.client,
+      inviteInput({ password: "safe-password-123" }),
+      { callerIsAdmin: false },
+    );
+
+    expect(result).toMatchObject({ userId: "new-user-id" });
+    expect(fake.createUser).toHaveBeenCalledWith(
+      expect.objectContaining({ email_confirm: true, password: "safe-password-123" }),
+    );
+    expect(fake.updates[0]).toMatchObject({
+      subscription_status: "trial",
+      subscription_expires_at: "2026-09-10T12:00:00.000Z",
+    });
+  });
+
+  it("calculates a 14-day trial expiry for automatic password signups", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
+
+    const profile = profileFieldsFromInvite(inviteInput(), {
+      trialDays: DEFAULT_TRIAL_DAYS,
+      isAdmin: false,
+    });
+
+    expect(profile.subscription_status).toBe("trial");
+    expect(profile.subscription_expires_at).toBe("2026-09-10T12:00:00.000Z");
+  });
+
+  it("does not let a stale 30-day setting change new trial entitlement", async () => {
+    const fake = fakeAdmin({ trialDays: 30 });
+    await expect(fetchTrialDays(fake.client)).resolves.toBe(DEFAULT_TRIAL_DAYS);
   });
 
   it("rejects a duplicate profile before creating an Auth user", async () => {

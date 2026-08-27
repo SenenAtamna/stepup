@@ -27,7 +27,7 @@ const AdminSettings = () => {
   const [termsText, setTermsText] = useState("");
 
   React.useEffect(() => {
-    setTrialDays(settings.find((s) => s.key === SETTING_KEYS.trialDays)?.value || String(DEFAULT_TRIAL_DAYS));
+    setTrialDays(String(DEFAULT_TRIAL_DAYS));
     setChildLimit(
       settings.find((s) => s.key === SETTING_KEYS.trialChildLimit)?.value ||
         String(DEFAULT_TRIAL_CHILD_LIMIT),
@@ -66,7 +66,7 @@ const AdminSettings = () => {
     try {
       const now = new Date().toISOString();
       const rows = [
-        { key: SETTING_KEYS.trialDays, value: String(Math.round(days)), updated_at: now },
+        { key: SETTING_KEYS.trialDays, value: String(DEFAULT_TRIAL_DAYS), updated_at: now },
         { key: SETTING_KEYS.trialChildLimit, value: String(Math.round(limit)), updated_at: now },
         { key: SETTING_KEYS.monthlyPricePerTherapist, value: String(Math.round(monthly)), updated_at: now },
         { key: SETTING_KEYS.yearlyPricePerTherapist, value: String(Math.round(yearly)), updated_at: now },
@@ -112,11 +112,12 @@ const AdminSettings = () => {
                 <Label>ימי ניסיון ברירת מחדל</Label>
                 <Input
                   type="number"
-                  min={1}
+                  min={DEFAULT_TRIAL_DAYS}
+                  max={DEFAULT_TRIAL_DAYS}
                   value={trialDays}
-                  onChange={(e) => setTrialDays(e.target.value)}
+                  disabled
                 />
-                <p className="text-xs text-slate-400">משמש כתוקף ברירת מחדל למשתמשי ניסיון חדשים.</p>
+                <p className="text-xs text-slate-400">מדיניות StepUp הקבועה היא 14 ימים לכל משתמש ניסיון חדש.</p>
               </div>
               <div className="space-y-2">
                 <Label>מגבלת מטופלים בניסיון</Label>

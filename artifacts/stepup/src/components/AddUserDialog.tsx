@@ -30,7 +30,6 @@ import {
   defaultExpiryDate,
   isValidPhone,
 } from "@/lib/admin-catalog";
-import { useSystemSettings } from "@/hooks/use-system-settings";
 
 interface AddUserDialogProps {
   organizations: Organization[];
@@ -38,8 +37,7 @@ interface AddUserDialogProps {
 }
 
 export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) => {
-  const { getNumeric } = useSystemSettings();
-  const trialDays = getNumeric("trial_days", DEFAULT_TRIAL_DAYS);
+  const trialDays = DEFAULT_TRIAL_DAYS;
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fullName, setFullName] = useState("");

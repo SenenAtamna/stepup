@@ -1,9 +1,11 @@
 import "./load-env";
+import { createClient } from "@supabase/supabase-js";
 import app from "./app";
 import { logger } from "./lib/logger";
 import { runSyncAllProfiles } from "./routes/admin-subscription";
 import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
 import { resumeDocumentDeliveries } from "./lib/document-deliveries";
+import { enforceTrialDaysSetting } from "./lib/invite-user";
 
 const rawPort = process.env["PORT"];
 
@@ -26,6 +28,19 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  const supabaseUrl = process.env.VITE_SUPABASE_URL ?? "";
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (supabaseUrl && serviceRoleKey) {
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    enforceTrialDaysSetting(admin)
+      .then(() => logger.info({ trialDays: 14 }, "enforced fixed trial-days setting"))
+      .catch((err) => {
+        logger.warn({ err }, "startup enforce trial-days setting failed (non-fatal)");
+      });
+  }
 
   // On startup, sync auth-ban flags for all profiles so existing blocked
   // users (expired/cancelled) lose Supabase direct access even if they were

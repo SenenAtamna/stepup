@@ -14,7 +14,10 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   PRIMARY KEY (id)
 );
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.profiles TO authenticated;
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.profiles FROM authenticated;
+GRANT SELECT ON TABLE public.profiles TO authenticated;
+GRANT UPDATE (full_name, id_number, birth_date, profession, license_number, institution)
+ON TABLE public.profiles TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.profiles TO service_role;
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
@@ -631,6 +634,12 @@ VALUES
   ('trial_child_limit', '3', NOW()),
   ('payment_instructions', 'העברה בנקאית או תשלום ב-BIT לפי הפרטים שתקבלו מהמנהל. הגישה נפתחת רק לאחר קבלת התשלום.', NOW())
 ON CONFLICT (key) DO NOTHING;
+
+-- Existing installations previously seeded 30 trial days. This corrects the
+-- live setting without touching the expiry dates of existing subscriptions.
+UPDATE public.system_settings
+SET value = '14', updated_at = NOW()
+WHERE key = 'trial_days' AND value = '30';
 
 -- 17. Secure therapist-to-therapist child sharing
 CREATE TABLE IF NOT EXISTS public.child_share_invitations (
