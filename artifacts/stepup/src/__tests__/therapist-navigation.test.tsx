@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import React from "react";
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Link, MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { getRouterBasename } from "@/lib/router";
+
+afterEach(() => {
+  cleanup();
+});
 
 function Shell() {
   return (
@@ -33,27 +37,26 @@ describe("stable therapist web navigation", () => {
   });
 
   it("keeps the shell mounted when moving from dashboard to a child screen", () => {
-    const { rerender } = render(
+    render(
       <MemoryRouter initialEntries={["/dashboard"]}>
         <Routes>
           <Route element={<Shell />}>
-            <Route path="/dashboard" element={<div>DASHBOARD</div>} />
+            <Route
+              path="/dashboard"
+              element={
+                <div>
+                  <div>DASHBOARD</div>
+                  <Link to="/child/child-123">OPEN_CHILD</Link>
+                </div>
+              }
+            />
             <Route path="/child/:id" element={<div>CHILD_SCREEN</div>} />
           </Route>
         </Routes>
       </MemoryRouter>,
     );
     expect(screen.getByText("DASHBOARD")).toBeTruthy();
-    rerender(
-      <MemoryRouter initialEntries={["/child/child-123"]}>
-        <Routes>
-          <Route element={<Shell />}>
-            <Route path="/dashboard" element={<div>DASHBOARD</div>} />
-            <Route path="/child/:id" element={<div>CHILD_SCREEN</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
-    );
+    fireEvent.click(screen.getByRole("link", { name: "OPEN_CHILD" }));
     expect(screen.getByTestId("shell-nav")).toBeTruthy();
     expect(screen.getByText("CHILD_SCREEN")).toBeTruthy();
   });

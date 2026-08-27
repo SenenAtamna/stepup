@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildPasswordResetEmail,
   buildSignupNotificationEmail,
+  buildWelcomeEmail,
+  inviteAndProvisionUser,
   inviteRedirectTo,
   parseInviteUserBody,
+  profileFieldsFromInvite,
   SUPABASE_INVITE_EMAIL_HTML,
   SUPABASE_INVITE_EMAIL_SUBJECT,
 } from "../src/lib/invite-user";
@@ -159,6 +162,15 @@ describe("invite email", () => {
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("password");
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("סיסמה:");
   });
+
+  it("builds a welcome email with a sign-in link but never includes a password value", () => {
+    const email = buildWelcomeEmail();
+
+    expect(email.text).toContain("/auth");
+    expect(email.html).toContain("/auth");
+    expect(email.text).not.toContain("AcceptancePassword123!");
+    expect(email.html).not.toContain("AcceptancePassword123!");
+  });
 });
 
 describe("signup notification email", () => {
@@ -178,5 +190,126 @@ describe("signup notification email", () => {
     expect(mail.html).not.toContain("password");
     expect(mail.text).not.toContain("סיסמה");
     expect(mail.html).not.toContain("סיסמה");
+  });
+});
+
+function inviteInput(overrides: Partial<Parameters<typeof profileFieldsFromInvite>[0]> = {}) {
+  return {
+    email: "new-therapist@example.com",
+    full_name: "מטפל בדיקה",
+    phone: "0501234567",
+    profession: "פיזיותרפיה",
+    id_number: "",
+    license_number: "",
+    institution: "",
+    organization_id: null,
+    subscription_status: "trial",
+    subscription_expires_at: null,
+    payment_method: null,
+    payment_status: "unpaid",
+    payment_notes: null,
+    is_admin: false,
+    ...overrides,
+  };
+}
+
+function fakeAdmin(options: {
+  existingProfiles?: Array<{ id: string }>;
+  trialDays?: number;
+  profileUpdateError?: { message: string } | null;
+} = {}) {
+  const updates: Record<string, unknown>[] = [];
+  const deleteUser = vi.fn(async () => ({ error: null }));
+  const inviteUserByEmail = vi.fn(async () => ({
+    data: { user: { id: "new-user-id" } },
+    error: null,
+  }));
+  const profiles = options.existingProfiles ?? [];
+  const client = {
+    from(table: string) {
+      if (table === "system_settings") {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  maybeSingle: async () => ({
+                    data: { value: String(options.trialDays ?? 14) },
+                    error: null,
+                  }),
+                };
+              },
+            };
+          },
+        };
+      }
+      if (table !== "profiles") throw new Error(`unexpected table ${table}`);
+      return {
+        select() {
+          return {
+            eq: async () => ({ data: profiles, error: null }),
+          };
+        },
+        update(values: Record<string, unknown>) {
+          updates.push(values);
+          return {
+            eq: async () => ({ error: options.profileUpdateError ?? null }),
+          };
+        },
+      };
+    },
+    auth: {
+      admin: {
+        deleteUser,
+        inviteUserByEmail,
+      },
+    },
+  };
+  return { client: client as any, updates, deleteUser, inviteUserByEmail };
+}
+
+describe("inviteAndProvisionUser", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("provisions an invited user with a trial expiry and no password payload", async () => {
+    const fake = fakeAdmin({ trialDays: 14 });
+    const result = await inviteAndProvisionUser(fake.client, inviteInput(), {
+      callerIsAdmin: false,
+    });
+
+    expect(result).toMatchObject({ userId: "new-user-id", emailed: true });
+    expect(fake.inviteUserByEmail).toHaveBeenCalledWith(
+      "new-therapist@example.com",
+      expect.objectContaining({
+        data: expect.not.objectContaining({ password: expect.anything() }),
+      }),
+    );
+    expect(fake.updates[0]).toMatchObject({
+      subscription_status: "trial",
+      subscription_expires_at: expect.any(String),
+    });
+    expect(new Date(String(fake.updates[0].subscription_expires_at)).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("rejects a duplicate profile before creating an Auth user", async () => {
+    const fake = fakeAdmin({ existingProfiles: [{ id: "already-there" }] });
+    const result = await inviteAndProvisionUser(fake.client, inviteInput(), {
+      callerIsAdmin: false,
+    });
+
+    expect(result).toEqual({ error: "משתמש עם אימייל זה כבר קיים", status: 409 });
+    expect(fake.inviteUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it("deletes the Auth user when profile provisioning fails", async () => {
+    const fake = fakeAdmin({ profileUpdateError: { message: "profile unavailable" } });
+    const result = await inviteAndProvisionUser(fake.client, inviteInput(), {
+      callerIsAdmin: false,
+    });
+
+    expect(result).toEqual({ error: "שגיאה בעדכון פרופיל המשתמש", status: 500 });
+    expect(fake.deleteUser).toHaveBeenCalledWith("new-user-id");
   });
 });

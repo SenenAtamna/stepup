@@ -31,6 +31,17 @@ defaults (`is_admin=false`, `trial`, `null` org) for any non-admin/anonymous cal
 both admin user-creation AND public self-signup. Everywhere ELSE, never wire service-role into runtime —
 keep anon key + forwarded user token for RLS.
 
+For admin-only live acceptance, the raw REST response from `auth/v1/admin/generate_link` returns
+`action_link` and `hashed_token` at the top level (not under an SDK `properties` object). The action link
+is one-time; following it directly with redirects disabled exposes the short-lived implicit-flow session
+in the redirect fragment without changing the admin's password.
+
+**Why:** trying to verify the hashed token first consumes the same one-time link, leaving the action-link
+fallback unusable.
+
+**How to apply:** use the action link exactly once and parse its redirect fragment without logging token
+values; never print generated links or session credentials.
+
 The IEP "הפקת תל"א" button is intentionally disabled until `child.isProfileComplete()` is true;
 use "סיכום טיפול" (progress_check) for an ungated AI-generation UI check.
 

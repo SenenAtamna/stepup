@@ -14,12 +14,12 @@ import { Therapist } from "@/lib/models";
 describe("admin catalog and professions", () => {
   it("exposes all six updated professions", () => {
     expect(APP_PROFESSION_LABELS).toEqual([
-      "ריפוי בעיסוק",
       "קלינאות תקשורת",
+      "פיזיותרפיה",
+      "ריפוי בעיסוק",
       "חינוך מיוחד",
       "ניתוח התנהגות",
       "טיפול רגשי",
-      "פיזיותרפיה",
     ]);
   });
 

@@ -65,7 +65,7 @@ function shouldBan(profile: {
   return isSubscriptionBlocked(profile);
 }
 
-function addCalendarMonths(value: string | null | undefined, months: number): string {
+export function addCalendarMonths(value: string | null | undefined, months: number): string {
   const base =
     value && !isSubscriptionExpired(value)
       ? /^\d{4}-\d{2}-\d{2}$/.test(value)
