@@ -3,16 +3,25 @@
 import React from 'react';
 import { 
   LineChart, 
-  Line, 
-  XAxis, 
-  YAxis, 
+  Line as RechartsLine,
+  XAxis as RechartsXAxis,
+  YAxis as RechartsYAxis,
   CartesianGrid, 
-  Tooltip, 
+  Tooltip as RechartsTooltip,
   ResponsiveContainer,
-  Legend
+  Legend as RechartsLegend,
 } from 'recharts';
 import { formatAppDate } from '@/lib/utils';
 import { getMetricValue } from '@/utils/metrics';
+
+// Recharts 2's class component declarations use a React 18 type identity.
+// Keep the runtime components and props unchanged while making them usable
+// from this React 19 application.
+const Line = RechartsLine as unknown as React.ComponentType<any>;
+const XAxis = RechartsXAxis as unknown as React.ComponentType<any>;
+const YAxis = RechartsYAxis as unknown as React.ComponentType<any>;
+const Tooltip = RechartsTooltip as unknown as React.ComponentType<any>;
+const Legend = RechartsLegend as unknown as React.ComponentType<any>;
 
 interface SessionProgressChartProps {
   sessions: any[];

@@ -43,10 +43,7 @@ export interface IepWorkLike {
   type?: string;
   created_at?: string;
   school_year?: string | null;
-  content?: {
-    school_year?: string;
-    period?: string;
-  } | null;
+  content?: unknown;
 }
 
 export interface TodayQueueItem {
@@ -110,11 +107,17 @@ export function noteStatusFor(session?: SessionWorkLike): NoteStatus {
 }
 
 export function iepSchoolYear(report: IepWorkLike): string {
-  return report.school_year || report.content?.school_year || "";
+  return report.school_year || iepContentString(report.content, "school_year");
 }
 
 export function iepPeriodOf(report: IepWorkLike): string {
-  return report.content?.period || "";
+  return iepContentString(report.content, "period");
+}
+
+function iepContentString(content: unknown, key: "school_year" | "period"): string {
+  if (typeof content !== "object" || content === null) return "";
+  const value = (content as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : "";
 }
 
 export function activeIepForChild(

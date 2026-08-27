@@ -98,17 +98,21 @@ ${colorConfig
   );
 };
 
-const ChartTooltip = RechartsPrimitive.Tooltip;
+const ChartTooltip =
+  RechartsPrimitive.Tooltip as unknown as React.ComponentType<
+    RechartsPrimitive.TooltipProps<any, any>
+  >;
 
 const ChartTooltipContent = React.forwardRef<
   HTMLDivElement,
-  React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
+  RechartsPrimitive.TooltipProps<any, any> &
     React.ComponentProps<"div"> & {
       hideLabel?: boolean;
       hideIndicator?: boolean;
       indicator?: "line" | "dot" | "dashed";
       nameKey?: string;
       labelKey?: string;
+      color?: string;
     }
 >(
   (
@@ -254,7 +258,10 @@ const ChartTooltipContent = React.forwardRef<
 );
 ChartTooltipContent.displayName = "ChartTooltip";
 
-const ChartLegend = RechartsPrimitive.Legend;
+const ChartLegend =
+  RechartsPrimitive.Legend as unknown as React.ComponentType<
+    RechartsPrimitive.LegendProps
+  >;
 
 const ChartLegendContent = React.forwardRef<
   HTMLDivElement,
