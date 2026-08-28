@@ -3,7 +3,10 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/AuthProvider";
-import { DOCUMENT_DOWNLOAD_TOKEN_KEY, documentDownloadReturnPath } from "@/lib/document-delivery";
+import {
+  DOCUMENT_DOWNLOAD_TOKEN_KEY,
+  documentDownloadReturnPath,
+} from "@/lib/document-delivery";
 import { redeemDocumentDownload } from "@/lib/smartContent";
 
 const DocumentDownload = () => {
@@ -15,14 +18,25 @@ const DocumentDownload = () => {
 
   useEffect(() => {
     const tokenFromUrl = new URLSearchParams(window.location.search).get("token");
-    const storedToken = sessionStorage.getItem(DOCUMENT_DOWNLOAD_TOKEN_KEY);
+    let storedToken: string | null = null;
+    try {
+      storedToken = sessionStorage.getItem(DOCUMENT_DOWNLOAD_TOKEN_KEY);
+    } catch {
+      // Private browsing can disable storage; the URL token still works while
+      // the user remains on this page.
+    }
     const capturedToken = tokenFromUrl || storedToken;
     if (tokenFromUrl) {
-      sessionStorage.setItem(DOCUMENT_DOWNLOAD_TOKEN_KEY, tokenFromUrl);
-      window.history.replaceState(null, "", documentDownloadReturnPath());
+      try {
+        sessionStorage.setItem(DOCUMENT_DOWNLOAD_TOKEN_KEY, tokenFromUrl);
+      } catch {
+        // Keep the token in component state if storage is unavailable.
+      }
+      // Use React Router so the configured basename is respected.
+      navigate(documentDownloadReturnPath(), { replace: true });
     }
     setToken(capturedToken);
-  }, []);
+  }, [navigate]);
 
   const redeem = async () => {
     if (!token || redeeming) return;
@@ -30,7 +44,11 @@ const DocumentDownload = () => {
     setError("");
     try {
       const { signedUrl } = await redeemDocumentDownload(token);
-      sessionStorage.removeItem(DOCUMENT_DOWNLOAD_TOKEN_KEY);
+      try {
+        sessionStorage.removeItem(DOCUMENT_DOWNLOAD_TOKEN_KEY);
+      } catch {
+        // Ignore storage cleanup failures after a successful redemption.
+      }
       // The signed URL is intentionally neither rendered nor logged.
       window.location.assign(signedUrl);
     } catch {

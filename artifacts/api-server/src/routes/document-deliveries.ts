@@ -70,7 +70,10 @@ router.post("/document-download/redeem", async (req, res) => {
   }
   if (!(await reportAccess(auth.supabase, row.report_id, row.child_id))) return res.status(404).json({ error: "Document not available" });
   try {
-    const signedUrl = await signChildDocumentUrl(row.storage_path, 120);
+    // Give the browser enough time to follow the redirect, especially when
+    // the user opened the email on a phone and the app had to restore a
+    // session first. The delivery token itself remains single-use.
+    const signedUrl = await signChildDocumentUrl(row.storage_path, 600);
     if (!(await consumeDocumentDelivery(row.id))) {
       return res.status(404).json({ error: "Document not available" });
     }
