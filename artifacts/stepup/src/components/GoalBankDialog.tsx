@@ -7,7 +7,11 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Search, Plus, BookOpen, Check } from 'lucide-react';
-import { GOAL_BANK, getGoalBankForProfession } from '@/utils/goal-bank';
+import {
+  displayGoalCategory,
+  displayGoalText,
+  getGoalBankForProfession,
+} from '@/utils/goal-bank';
 
 interface GoalBankDialogProps {
   onSelect: (goal: string) => void;
@@ -53,7 +57,7 @@ const GoalBankDialog = ({ onSelect, profession }: GoalBankDialogProps) => {
           <TabsList className="mx-6 bg-slate-100 p-1 rounded-xl justify-start overflow-x-auto">
             {Object.keys(goalBank).map(category => (
               <TabsTrigger key={category} value={category} className="text-xs rounded-lg">
-                {category}
+                {displayGoalCategory(category)}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -64,14 +68,14 @@ const GoalBankDialog = ({ onSelect, profession }: GoalBankDialogProps) => {
                 <ScrollArea className="h-[400px] pr-4">
                   <div className="space-y-2">
                     {goals
-                      .filter(g => g.includes(searchTerm))
+                      .filter(g => displayGoalText(g).includes(searchTerm))
                       .map((goal, idx) => (
                         <button
                           key={idx}
                           onClick={() => handleSelect(goal)}
                           className="w-full text-right p-3 rounded-xl border border-slate-100 hover:border-primary/30 hover:bg-primary/5 transition-all flex items-center justify-between group"
                         >
-                          <span className="text-sm text-slate-700">{goal}</span>
+                           <span className="text-sm text-slate-700">{displayGoalText(goal)}</span>
                           <Plus className="w-4 h-4 text-slate-300 group-hover:text-primary" />
                         </button>
                       ))}

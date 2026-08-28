@@ -196,6 +196,31 @@ export const GOAL_BANK: Record<string, string[]> = {
   ]
 };
 
+/**
+ * The bank keeps its canonical wording for matching and server validation,
+ * while the therapist-facing wizard must remain Hebrew-only.
+ */
+export function displayGoalText(value: string): string {
+  return value
+    .replace(/\(\s*Green Zone\s*\)/gi, "(אזור ויסות מיטבי)")
+    .replace(/\bGreen Zone\b/gi, "אזור ויסות מיטבי")
+    .replace(/\(\s*Turn-taking\s*\)/gi, "(החלפת תורות)")
+    .replace(/\bTurn-taking\b/gi, "החלפת תורות")
+    .replace(/\(\s*Gait cycle\s*\)/gi, "(מחזור ההליכה)")
+    .replace(/\bGait cycle\b/gi, "מחזור ההליכה")
+    .replace(/\s*\(\s*FCT\s*\)/gi, "")
+    .replace(/\bFCT\b/gi, "תקשורת תפקודית")
+    .replace(/\s*\(\s*ADL\s*\)/gi, "")
+    .replace(/\bADL\b/gi, "מיומנויות חיים יומיומיות");
+}
+
+export function displayGoalCategory(value: string): string {
+  if (value === "עצמאות (ADL)") {
+    return "עצמאות ומיומנויות חיים יומיומיות";
+  }
+  return displayGoalText(value);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // PROFESSION → GOAL CATEGORIES MAPPING
 // ─────────────────────────────────────────────────────────────────────────────

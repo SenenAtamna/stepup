@@ -11,8 +11,8 @@ interface GenerationProgressProps {
 }
 
 /**
- * Staged Hebrew progress indicator for long AI generations:
- * אוסף נתונים → מנתח עם AI → שומר
+ * Staged Hebrew progress indicator for long document generations:
+ * אוסף נתונים → מנתח את נתוני הילד → שומר
  */
 const GenerationProgress = ({ stage, hint }: GenerationProgressProps) => {
   const activeIndex = STAGE_ORDER.indexOf(stage as (typeof STAGE_ORDER)[number]);
@@ -44,7 +44,7 @@ const GenerationProgress = ({ stage, hint }: GenerationProgressProps) => {
       </div>
       <p className="text-[10px] md:text-xs text-slate-500 text-center leading-relaxed">
         {stage === 'ai'
-          ? 'הניתוח עם ה-AI עשוי להימשך עד 2-3 דקות. '
+          ? 'ניתוח נתוני הילד עשוי להימשך עד 2–3 דקות. '
           : ''}
         {hint || 'אפשר לרענן או לסגור את החלון — היצירה ממשיכה בשרת והתוצאה תופיע בפרופיל המטופל.'}
       </p>

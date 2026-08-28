@@ -1,0 +1,10 @@
+---
+name: StepUp goal-bank localization
+description: How to keep therapist-facing goal-bank wording Hebrew-only without breaking server validation.
+---
+
+Goal-bank identifiers and descriptions may remain canonical in storage and request payloads, while every therapist-facing render point translates professional abbreviations and English phrases into Hebrew.
+
+**Why:** changing stored wording can break recommendation matching and server-side allowlists; display-only translation preserves those contracts while keeping the wizard and goal-bank dialog Hebrew-only.
+
+**How to apply:** use the shared display helpers for recommendation cards, manual bank labels, approved-goal editors, review lists, categories, and search; do not translate the value passed back to selection or generation APIs.

@@ -41,7 +41,7 @@ vi.mock("@/lib/smartContent", () => ({
   STAGE_LABELS: {
     starting: "מתחיל...",
     collecting: "אוסף נתונים",
-    ai: "מנתח עם AI",
+    ai: "מנתח את נתוני הילד",
     saving: "שומר",
   },
   STAGE_ORDER: ["collecting", "ai", "saving"],
@@ -49,6 +49,8 @@ vi.mock("@/lib/smartContent", () => ({
 
 vi.mock("@/utils/goal-bank", () => ({
   fetchGoalBankFromDB: mockFetchGoalBank,
+  displayGoalCategory: (value: string) => value,
+  displayGoalText: (value: string) => value,
 }));
 
 vi.mock("@/utils/toast", () => ({

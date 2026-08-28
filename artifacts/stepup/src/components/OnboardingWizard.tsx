@@ -54,7 +54,11 @@ import {
   toggleQuestionOption,
   type QuestionnaireStatusFormKey,
 } from '@/utils/questionnaire-storage';
-import { fetchGoalBankFromDB } from '@/utils/goal-bank';
+import {
+  displayGoalCategory,
+  displayGoalText,
+  fetchGoalBankFromDB,
+} from '@/utils/goal-bank';
 import { getCurrentSchoolYear } from '@/lib/utils';
 import { loadGenPrefs, saveGenPrefs } from '@/utils/gen-prefs';
 import { IEP_PERIOD_LABELS, IEP_PERIOD_ORDER, inferIepPeriod, type IepPeriod } from '@/utils/iep-period';
@@ -1033,9 +1037,9 @@ const OnboardingWizard = ({
                               className="flex-1 cursor-pointer text-[11px] leading-relaxed text-slate-700"
                             >
                               <span className="mb-0.5 block text-[10px] font-bold text-violet-700">
-                                {goal.category}
+                                {displayGoalCategory(goal.category)}
                               </span>
-                              {goal.description}
+                              {displayGoalText(goal.description)}
                             </label>
                           </div>
                         ))}
@@ -1070,7 +1074,7 @@ const OnboardingWizard = ({
                   <div className="space-y-3 max-h-[45vh] overflow-y-auto pl-1">
                     {Object.entries(goalBank).map(([category, goals]) => (
                       <div key={category} className="space-y-1.5">
-                        <h4 className="text-xs font-bold text-slate-700 sticky top-0 bg-white py-1">{category}</h4>
+                        <h4 className="text-xs font-bold text-slate-700 sticky top-0 bg-white py-1">{displayGoalCategory(category)}</h4>
                         {goals.map((goal) => (
                           <div key={goal} className="flex items-start gap-2 bg-slate-50 rounded-xl p-2 border border-slate-100">
                             <Checkbox
@@ -1080,7 +1084,7 @@ const OnboardingWizard = ({
                               className="mt-0.5"
                             />
                             <label htmlFor={`bank-${goal}`} className="text-[11px] leading-tight text-slate-600 cursor-pointer">
-                              {goal}
+                              {displayGoalText(goal)}
                             </label>
                           </div>
                         ))}
@@ -1112,7 +1116,7 @@ const OnboardingWizard = ({
                         approvedGoals.map((goal, index) => (
                           <div key={index} className="flex items-center gap-2 bg-primary/5 p-2 rounded-xl border border-primary/10">
                             <Input
-                              value={goal}
+                              value={displayGoalText(goal)}
                               onChange={(e) => updateApproved(index, e.target.value)}
                               placeholder="נסח/י את המטרה..."
                               className="flex-1 bg-white border-none h-9 text-xs"
@@ -1194,7 +1198,7 @@ const OnboardingWizard = ({
                     <ul className="space-y-1 max-h-[26vh] overflow-y-auto pl-1">
                       {approvedGoals.map((goal, i) => (
                         <li key={i} className="text-[11px] text-slate-600 bg-white rounded-xl border border-slate-100 p-2 leading-tight">
-                          • {goal}
+                            • {displayGoalText(goal)}
                         </li>
                       ))}
                     </ul>
@@ -1277,7 +1281,7 @@ const OnboardingWizard = ({
                       <p className="text-xs font-bold text-slate-700 mb-1">מטרות שנתיות</p>
                       <ul className="space-y-1">
                         {result.goals.map((g: any, i: number) => (
-                          <li key={i} className="text-xs text-slate-600">• {g.description || g}</li>
+                          <li key={i} className="text-xs text-slate-600">• {displayGoalText(g.description || g)}</li>
                         ))}
                       </ul>
                     </div>
