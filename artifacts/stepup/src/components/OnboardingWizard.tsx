@@ -55,6 +55,7 @@ import {
   type QuestionnaireStatusFormKey,
 } from '@/utils/questionnaire-storage';
 import {
+  displayClinicalText,
   displayGoalCategory,
   displayGoalText,
   fetchGoalBankFromDB,
@@ -894,7 +895,7 @@ const OnboardingWizard = ({
                               const stateKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
                               return (
                                 <div key={question.id} className="space-y-1.5">
-                                  <p className="text-[10px] md:text-xs font-semibold text-slate-500">{question.text}</p>
+                          <p className="text-[10px] md:text-xs font-semibold text-slate-500">{displayClinicalText(question.text)}</p>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80">
                                     {question.options.map((option) => (
                                       <div key={option} className="flex items-start space-x-2 space-x-reverse group">
@@ -906,7 +907,7 @@ const OnboardingWizard = ({
                                           data-testid={`question-option-${question.id}-${question.options.indexOf(option)}`}
                                         />
                                         <label htmlFor={`wiz-${question.id}-${option}`} className="text-[10px] md:text-xs leading-tight text-slate-600 group-hover:text-primary cursor-pointer">
-                                          {option}
+                                          {displayClinicalText(option)}
                                         </label>
                                       </div>
                                     ))}
@@ -1263,17 +1264,17 @@ const OnboardingWizard = ({
 
               <Card className="rounded-2xl border border-slate-100">
                 <CardContent className="p-4 space-y-3 max-h-[50vh] overflow-y-auto">
-                  <h3 className="font-bold text-slate-900 text-base">{result.title || 'תל"א'}</h3>
+                  <h3 className="font-bold text-slate-900 text-base">{displayClinicalText(result.title || 'תל"א')}</h3>
                   {result.summary && (
                     <div>
                       <p className="text-xs font-bold text-slate-700 mb-1">רקע ותקציר</p>
-                      <p className="text-xs text-slate-600 leading-relaxed">{result.summary}</p>
+                      <p className="text-xs text-slate-600 leading-relaxed">{displayClinicalText(result.summary)}</p>
                     </div>
                   )}
                   {result.present_level && (
                     <div>
                       <p className="text-xs font-bold text-slate-700 mb-1">תפקוד נוכחי לפי תחומים</p>
-                      <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">{result.present_level}</p>
+                      <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">{displayClinicalText(result.present_level)}</p>
                     </div>
                   )}
                   {Array.isArray(result.goals) && result.goals.length > 0 && (
@@ -1291,7 +1292,7 @@ const OnboardingWizard = ({
                       <p className="text-xs font-bold text-slate-700 mb-1">המלצות מקצועיות</p>
                       <ul className="space-y-1">
                         {result.recommendations.map((r: string, i: number) => (
-                          <li key={i} className="text-xs text-slate-600">• {r}</li>
+                          <li key={i} className="text-xs text-slate-600">• {displayClinicalText(r)}</li>
                         ))}
                       </ul>
                     </div>
@@ -1301,7 +1302,7 @@ const OnboardingWizard = ({
                       <p className="text-xs font-bold text-pink-700 mb-1">המלצות להורים/בית</p>
                       <ul className="space-y-1">
                         {result.parent_recommendations.map((r: string, i: number) => (
-                          <li key={i} className="text-xs text-slate-600">• {r}</li>
+                          <li key={i} className="text-xs text-slate-600">• {displayClinicalText(r)}</li>
                         ))}
                       </ul>
                     </div>

@@ -49,6 +49,7 @@ vi.mock("@/lib/smartContent", () => ({
 
 vi.mock("@/utils/goal-bank", () => ({
   fetchGoalBankFromDB: mockFetchGoalBank,
+  displayClinicalText: (value: string) => value,
   displayGoalCategory: (value: string) => value,
   displayGoalText: (value: string) => value,
 }));

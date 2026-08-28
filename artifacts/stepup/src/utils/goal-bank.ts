@@ -197,11 +197,14 @@ export const GOAL_BANK: Record<string, string[]> = {
 };
 
 /**
- * The bank keeps its canonical wording for matching and server validation,
- * while the therapist-facing wizard must remain Hebrew-only.
+ * Stored prompts and bank entries keep their canonical wording, while the
+ * therapist-facing wizard stays Hebrew-only.
  */
-export function displayGoalText(value: string): string {
+export function displayClinicalText(value: string): string {
   return value
+    .replace(/\bActivities of Daily Living\s*\(ADL\)\b/gi, "מיומנויות חיים יומיומיות")
+    .replace(/\bFunctional Communication(?:\s+Training)?\b/gi, "תקשורת תפקודית")
+    .replace(/\bFCT\s*-\s*תקשורת תפקודית\b/gi, "תקשורת תפקודית")
     .replace(/\(\s*Green Zone\s*\)/gi, "(אזור ויסות מיטבי)")
     .replace(/\bGreen Zone\b/gi, "אזור ויסות מיטבי")
     .replace(/\(\s*Turn-taking\s*\)/gi, "(החלפת תורות)")
@@ -211,14 +214,29 @@ export function displayGoalText(value: string): string {
     .replace(/\s*\(\s*FCT\s*\)/gi, "")
     .replace(/\bFCT\b/gi, "תקשורת תפקודית")
     .replace(/\s*\(\s*ADL\s*\)/gi, "")
-    .replace(/\bADL\b/gi, "מיומנויות חיים יומיומיות");
+    .replace(/\bADL\b/gi, "מיומנויות חיים יומיומיות")
+    .replace(/\bAAC\b/gi, "תקשורת תומכת וחליפית")
+    .replace(/\bPECS\b/gi, "מערכת תקשורת באמצעות תמונות")
+    .replace(/\(\s*antecedents\s*\)/gi, "(גורמים מקדימים)")
+    .replace(/\bantecedents\b/gi, "גורמים מקדימים")
+    .replace(/\(\s*reinforcers\s*\)/gi, "(מחזקים)")
+    .replace(/\breinforcers\b/gi, "מחזקים")
+    .replace(/\(\s*replacement behaviors\s*\)/gi, "(התנהגויות חלופיות)")
+    .replace(/\breplacement behaviors\b/gi, "התנהגויות חלופיות")
+    .replace(/\bASD\b/gi, "הספקטרום האוטיסטי")
+    .replace(/\bIEP\b/gi, 'תל"א')
+    .replace(/\bAI\b/gi, "המערכת");
+}
+
+export function displayGoalText(value: string): string {
+  return displayClinicalText(value);
 }
 
 export function displayGoalCategory(value: string): string {
   if (value === "עצמאות (ADL)") {
     return "עצמאות ומיומנויות חיים יומיומיות";
   }
-  return displayGoalText(value);
+  return displayClinicalText(value);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
