@@ -96,6 +96,32 @@ function renderWizard(
   );
 }
 
+function StatefulWizardHarness() {
+  const [open, setOpen] = React.useState(true);
+  const [profession, setProfession] = React.useState("ריפוי בעיסוק");
+
+  return (
+    <>
+      <button type="button" onClick={() => setProfession("ריפוי בעיסוק")}>
+        בחר ריפוי בעיסוק
+      </button>
+      <button type="button" onClick={() => setProfession("קלינאות תקשורת")}>
+        בחר קלינאות תקשורת
+      </button>
+      <button type="button" onClick={() => setOpen(true)}>
+        פתח אשף
+      </button>
+      <OnboardingWizard
+        open={open}
+        onOpenChange={setOpen}
+        child={child}
+        profession={profession}
+        onComplete={mockOnComplete}
+      />
+    </>
+  );
+}
+
 const childB = {
   ...child,
   id: "child-goal-recovery-test-b",
@@ -325,6 +351,89 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     await waitFor(() => {
       expect(screen.getByDisplayValue("הרחבת אוצר מילים")).toBeTruthy();
     });
+  });
+
+  it("restores each specialty's draft after closing and reopening without cross-specialty goals", async () => {
+    mockFetchGoalRecommendations.mockImplementation(
+      async ({ profession: selectedProfession }: { profession: string }) => ({
+        recommendations: [
+          {
+            id: selectedProfession === "ריפוי בעיסוק" ? "ot-recommendation" : "speech-recommendation",
+            description:
+              selectedProfession === "ריפוי בעיסוק"
+                ? "המלצת ריפוי בעיסוק"
+                : "המלצת קלינאות תקשורת",
+            category: selectedProfession,
+          },
+        ],
+      }),
+    );
+    mockFetchGoalBank.mockImplementation(
+      async (_client: unknown, selectedProfession: string) => ({
+        "מטרות ידניות": [
+          selectedProfession === "ריפוי בעיסוק"
+            ? "מטרה ידנית בריפוי בעיסוק"
+            : "מטרה ידנית בקלינאות תקשורת",
+        ],
+      }),
+    );
+
+    render(<StatefulWizardHarness />);
+
+    const enterGoals = async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
+      );
+      await waitFor(() => {
+        expect(screen.getByText("מטרות מאושרות (1)")).toBeTruthy();
+      });
+    };
+    const closeWizard = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "שמירה וסגירה" }));
+      await waitFor(() => {
+        expect(screen.queryByText("מטרות מאושרות")).toBeNull();
+      });
+    };
+
+    await enterGoals();
+    expect(screen.getByText("המלצת ריפוי בעיסוק")).toBeTruthy();
+    expect(screen.getByText("מטרה ידנית בריפוי בעיסוק")).toBeTruthy();
+    fireEvent.click(screen.getByText("מטרה ידנית בריפוי בעיסוק"));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("מטרה ידנית בריפוי בעיסוק")).toBeTruthy();
+    });
+    await closeWizard();
+
+    fireEvent.click(screen.getByRole("button", { name: "בחר קלינאות תקשורת" }));
+    fireEvent.click(screen.getByRole("button", { name: "פתח אשף" }));
+    await enterGoals();
+    expect(screen.getByText("המלצת קלינאות תקשורת")).toBeTruthy();
+    expect(screen.getByText("מטרה ידנית בקלינאות תקשורת")).toBeTruthy();
+    expect(screen.queryByText("המלצת ריפוי בעיסוק")).toBeNull();
+    expect(screen.queryByText("מטרה ידנית בריפוי בעיסוק")).toBeNull();
+    fireEvent.click(screen.getByText("מטרה ידנית בקלינאות תקשורת"));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("מטרה ידנית בקלינאות תקשורת")).toBeTruthy();
+    });
+    await closeWizard();
+
+    fireEvent.click(screen.getByRole("button", { name: "פתח אשף" }));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("המלצת קלינאות תקשורת")).toBeTruthy();
+      expect(screen.getByDisplayValue("מטרה ידנית בקלינאות תקשורת")).toBeTruthy();
+    });
+    expect(screen.queryByText("המלצת ריפוי בעיסוק")).toBeNull();
+    expect(screen.queryByText("מטרה ידנית בריפוי בעיסוק")).toBeNull();
+    await closeWizard();
+
+    fireEvent.click(screen.getByRole("button", { name: "בחר ריפוי בעיסוק" }));
+    fireEvent.click(screen.getByRole("button", { name: "פתח אשף" }));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("המלצת ריפוי בעיסוק")).toBeTruthy();
+      expect(screen.getByDisplayValue("מטרה ידנית בריפוי בעיסוק")).toBeTruthy();
+    });
+    expect(screen.queryByText("המלצת קלינאות תקשורת")).toBeNull();
+    expect(screen.queryByText("מטרה ידנית בקלינאות תקשורת")).toBeNull();
   });
 
   it("shows only the final profession after several rapid switches with out-of-order responses", async () => {
