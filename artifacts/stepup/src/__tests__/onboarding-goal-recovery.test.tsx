@@ -326,4 +326,119 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       expect(screen.getByDisplayValue("הרחבת אוצר מילים")).toBeTruthy();
     });
   });
+
+  it("shows only the final profession after several rapid switches with out-of-order responses", async () => {
+    const professions = ["ריפוי בעיסוק", "קלינאות תקשורת", "פיזיותרפיה"];
+    const recommendationResolvers: Record<string, (value: any) => void> = {};
+    const bankResolvers: Record<string, (value: any) => void> = {};
+
+    mockFetchGoalRecommendations.mockImplementation(
+      ({ profession: selectedProfession }: { profession: string }) =>
+        new Promise((resolve) => {
+          recommendationResolvers[selectedProfession] = resolve;
+        }),
+    );
+    mockFetchGoalBank.mockImplementation(
+      async (_client: unknown, selectedProfession: string) =>
+        new Promise((resolve) => {
+          bankResolvers[selectedProfession] = resolve;
+        }),
+    );
+
+    const view = renderWizard();
+    fireEvent.click(
+      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
+    );
+
+    await waitFor(() => {
+      expect(recommendationResolvers[professions[0]]).toBeDefined();
+      expect(bankResolvers[professions[0]]).toBeDefined();
+    });
+
+    view.rerender(
+      <OnboardingWizard
+        open
+        onOpenChange={mockOnOpenChange}
+        child={child}
+        profession={professions[1]}
+        onComplete={mockOnComplete}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ })).toBeTruthy();
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
+    );
+    await waitFor(() => {
+      expect(recommendationResolvers[professions[1]]).toBeDefined();
+      expect(bankResolvers[professions[1]]).toBeDefined();
+    });
+
+    view.rerender(
+      <OnboardingWizard
+        open
+        onOpenChange={mockOnOpenChange}
+        child={child}
+        profession={professions[2]}
+        onComplete={mockOnComplete}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ })).toBeTruthy();
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
+    );
+    await waitFor(() => {
+      expect(recommendationResolvers[professions[2]]).toBeDefined();
+      expect(bankResolvers[professions[2]]).toBeDefined();
+    });
+
+    recommendationResolvers[professions[2]]({
+      recommendations: [
+        {
+          id: "final-profession-recommendation",
+          description: "מטרה סופית מהמלצה",
+          category: "פיזיותרפיה",
+        },
+      ],
+    });
+    bankResolvers[professions[2]]({
+      "מטרות פיזיותרפיה": ["מטרה סופית ידנית"],
+    });
+    recommendationResolvers[professions[0]]({
+      recommendations: [
+        {
+          id: "first-profession-recommendation",
+          description: "מטרה ישנה מהמלצה",
+          category: "ריפוי בעיסוק",
+        },
+      ],
+    });
+    bankResolvers[professions[1]]({
+      "מטרות קלינאות": ["מטרה אמצעית ידנית"],
+    });
+    recommendationResolvers[professions[1]]({
+      recommendations: [
+        {
+          id: "second-profession-recommendation",
+          description: "מטרה אמצעית מהמלצה",
+          category: "קלינאות תקשורת",
+        },
+      ],
+    });
+    bankResolvers[professions[0]]({
+      "מטרות ריפוי בעיסוק": ["מטרה ישנה ידנית"],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("מטרה סופית מהמלצה")).toBeTruthy();
+      expect(screen.getByText("מטרה סופית ידנית")).toBeTruthy();
+    });
+    expect(screen.queryByText("מטרה ישנה מהמלצה")).toBeNull();
+    expect(screen.queryByText("מטרה אמצעית מהמלצה")).toBeNull();
+    expect(screen.queryByText("מטרה ישנה ידנית")).toBeNull();
+    expect(screen.queryByText("מטרה אמצעית ידנית")).toBeNull();
+  });
 });
