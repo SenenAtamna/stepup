@@ -15,6 +15,7 @@ function generationError(raw: string | null | undefined, fallback: string) {
  */
 export async function invokeSmartContent(
   body: Record<string, unknown>,
+  options: { signal?: AbortSignal } = {},
 ): Promise<{ data: any; error: any }> {
   try {
     const token = await getAccessToken();
@@ -30,6 +31,7 @@ export async function invokeSmartContent(
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
+        signal: options.signal,
         body: JSON.stringify(body),
       },
     );
@@ -68,12 +70,13 @@ export interface GoalRecommendation {
 export async function fetchGoalRecommendations(input: {
   childId: string;
   profession?: string | null;
+  signal?: AbortSignal;
 }): Promise<{ recommendations: GoalRecommendation[]; reason?: string; message?: string }> {
   const { data, error } = await invokeSmartContent({
     type: "goal_recommendations",
     childId: input.childId,
     profession: input.profession || undefined,
-  });
+  }, { signal: input.signal });
   if (error) throw error;
   return {
     recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],

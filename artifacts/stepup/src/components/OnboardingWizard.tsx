@@ -219,6 +219,23 @@ const OnboardingWizard = ({
   const [discardDraftOpen, setDiscardDraftOpen] = useState(false);
   const initializedDraftKeyRef = useRef<string | null>(null);
   const draftDiscardedRef = useRef(false);
+  const recommendationRequestIdRef = useRef(0);
+  const recommendationAbortControllerRef = useRef<AbortController | null>(null);
+  const activeChildIdRef = useRef(child.id);
+  activeChildIdRef.current = child.id;
+
+  // Recommendations are tied to the child profile that produced them. Abort
+  // an old request and invalidate its result when the wizard is reopened or
+  // the parent switches this mounted wizard to another child.
+  useEffect(() => {
+    recommendationRequestIdRef.current += 1;
+    recommendationAbortControllerRef.current?.abort();
+    recommendationAbortControllerRef.current = null;
+    setLoadingRecommendations(false);
+    return () => {
+      recommendationAbortControllerRef.current?.abort();
+    };
+  }, [open, child.id]);
 
   const draftScope: IepWizardDraftScope | null = user
     ? {
@@ -462,14 +479,26 @@ const OnboardingWizard = ({
   };
 
   const loadGoalRecommendations = async () => {
+    const requestId = ++recommendationRequestIdRef.current;
+    const requestChildId = child.id;
+    const controller = new AbortController();
+    recommendationAbortControllerRef.current?.abort();
+    recommendationAbortControllerRef.current = controller;
+    const isCurrentRequest = () =>
+      recommendationRequestIdRef.current === requestId &&
+      activeChildIdRef.current === requestChildId &&
+      !controller.signal.aborted;
+
     setLoadingRecommendations(true);
     setRecommendationsAttempted(true);
     setRecommendationError(null);
     try {
       const response = await fetchGoalRecommendations({
-        childId: child.id,
+        childId: requestChildId,
         profession,
+        signal: controller.signal,
       });
+      if (!isCurrentRequest()) return;
       setRecommendedGoals(response.recommendations);
       if (response.recommendations.length > 0) {
         setApprovedGoals((current) =>
@@ -481,13 +510,17 @@ const OnboardingWizard = ({
         setRecommendationError(response.message);
       }
     } catch (error: any) {
+      if (!isCurrentRequest()) return;
       const message =
         error?.message ||
         'לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.';
       setRecommendationError(message);
       showError(message);
     } finally {
-      setLoadingRecommendations(false);
+      if (isCurrentRequest()) {
+        setLoadingRecommendations(false);
+        recommendationAbortControllerRef.current = null;
+      }
     }
   };
 

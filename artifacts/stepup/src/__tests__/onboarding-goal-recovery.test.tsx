@@ -81,17 +81,26 @@ const child = {
   adaptations: "",
 } as any;
 
-function renderWizard() {
+function renderWizard(
+  overrides: { child?: typeof child; startStep?: "profile" | "goals" | "generate" } = {},
+) {
   return render(
     <OnboardingWizard
       open
       onOpenChange={mockOnOpenChange}
-      child={child}
+      child={overrides.child || child}
       profession="ריפוי בעיסוק"
+      startStep={overrides.startStep}
       onComplete={mockOnComplete}
     />,
   );
 }
+
+const childB = {
+  ...child,
+  id: "child-goal-recovery-test-b",
+  name: "ילד ב׳",
+};
 
 describe("OnboardingWizard goal recommendation recovery", () => {
   beforeEach(() => {
@@ -149,5 +158,90 @@ describe("OnboardingWizard goal recommendation recovery", () => {
         approvedGoals: ["שיפור השתתפות בפעילות משותפת"],
       }),
     );
+  });
+
+  it("ignores child A recommendations after switching to child B", async () => {
+    let resolveChildA!: (value: any) => void;
+    let resolveChildB!: (value: any) => void;
+    mockFetchGoalRecommendations
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveChildA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveChildB = resolve;
+          }),
+      );
+
+    const view = renderWizard();
+    fireEvent.click(
+      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
+    );
+
+    await waitFor(() => {
+      expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
+        expect.objectContaining({ childId: child.id }),
+      );
+    });
+
+    view.rerender(
+      <OnboardingWizard
+        open
+        onOpenChange={mockOnOpenChange}
+        child={childB}
+        profession="ריפוי בעיסוק"
+        onComplete={mockOnComplete}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/אשף הקמת תל"א — ילד ב׳/)).toBeTruthy();
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
+    );
+
+    await waitFor(() => {
+      expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
+        expect.objectContaining({ childId: childB.id }),
+      );
+    });
+    expect(screen.getByText("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
+
+    resolveChildA({
+      recommendations: [
+        {
+          id: "child-a-goal",
+          description: "מטרה סודית של ילד א׳",
+          category: "ילד א׳",
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("מטרה סודית של ילד א׳")).toBeNull();
+    });
+
+    fireEvent.click(screen.getByText("שיפור השתתפות בפעילות משותפת"));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
+    });
+
+    resolveChildB({
+      recommendations: [
+        {
+          id: "child-b-goal",
+          description: "מטרה של ילד ב׳",
+          category: "ילד ב׳",
+        },
+      ],
+    });
+    await waitFor(() => {
+      expect(screen.getByText("מטרה של ילד ב׳")).toBeTruthy();
+    });
   });
 });
