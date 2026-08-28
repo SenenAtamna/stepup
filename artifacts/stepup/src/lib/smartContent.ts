@@ -54,6 +54,34 @@ export async function invokeSmartContent(
   }
 }
 
+export interface GoalRecommendation {
+  id: string;
+  description: string;
+  category: string;
+}
+
+/**
+ * Ask the server for profile-based goal suggestions. The server owns the
+ * approved bank and returns exact bank wording; this helper never sends the
+ * browser's locally rendered goal list as an authority.
+ */
+export async function fetchGoalRecommendations(input: {
+  childId: string;
+  profession?: string | null;
+}): Promise<{ recommendations: GoalRecommendation[]; reason?: string; message?: string }> {
+  const { data, error } = await invokeSmartContent({
+    type: "goal_recommendations",
+    childId: input.childId,
+    profession: input.profession || undefined,
+  });
+  if (error) throw error;
+  return {
+    recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
+    reason: typeof data?.reason === "string" ? data.reason : undefined,
+    message: typeof data?.message === "string" ? data.message : undefined,
+  };
+}
+
 // ═══════════════════════ ASYNC JOB API ═══════════════════════
 //
 // Long generations (a תל"א can take 2+ minutes) run as a server-side job:

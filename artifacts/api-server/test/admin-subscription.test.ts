@@ -22,6 +22,9 @@ describe("addCalendarMonths", () => {
   });
 
   it("preserves the calendar date when extending a timestamp", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-26T09:30:00.000Z"));
+
     expect(addCalendarMonths("2026-08-27T18:45:00.000Z", 3).slice(0, 10)).toBe(
       "2026-11-27",
     );

@@ -28,7 +28,14 @@ import {
   Pencil,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { startBackgroundGeneration, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
+import {
+  startBackgroundGeneration,
+  resumePendingJob,
+  getPendingJob,
+  fetchGoalRecommendations,
+  type GenerationStage,
+  type GoalRecommendation,
+} from '@/lib/smartContent';
 import GenerationProgress from '@/components/GenerationProgress';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child } from '@/lib/models';
@@ -183,6 +190,10 @@ const OnboardingWizard = ({
   const [loadingBank, setLoadingBank] = useState(false);
   const [approvedGoals, setApprovedGoals] = useState<string[]>([]);
   const [prefilledFromPrior, setPrefilledFromPrior] = useState(false);
+  const [recommendedGoals, setRecommendedGoals] = useState<GoalRecommendation[]>([]);
+  const [loadingRecommendations, setLoadingRecommendations] = useState(false);
+  const [recommendationError, setRecommendationError] = useState<string | null>(null);
+  const [recommendationsAttempted, setRecommendationsAttempted] = useState(false);
 
   // Advanced generation options (optional — never required):
   // free-text instructions, collapsed by default. The professional MD
@@ -296,6 +307,9 @@ const OnboardingWizard = ({
     setReplaceNeeded(renewal);
     setApprovedGoals(restoredGoals ?? (usePrior ? cleanedPrior : []));
     setPrefilledFromPrior(draft?.prefilledFromPrior ?? usePrior);
+    setRecommendedGoals([]);
+    setRecommendationError(null);
+    setRecommendationsAttempted(false);
     const prefs = loadGenPrefs(child.id, 'iep');
     setInstructions(
       typeof draft?.instructions === 'string' ? draft.instructions : prefs.instructions || '',
@@ -447,6 +461,36 @@ const OnboardingWizard = ({
     onOpenChange(false);
   };
 
+  const loadGoalRecommendations = async () => {
+    setLoadingRecommendations(true);
+    setRecommendationsAttempted(true);
+    setRecommendationError(null);
+    try {
+      const response = await fetchGoalRecommendations({
+        childId: child.id,
+        profession,
+      });
+      setRecommendedGoals(response.recommendations);
+      if (response.recommendations.length > 0) {
+        setApprovedGoals((current) =>
+          current.filter(Boolean).length > 0
+            ? current
+            : response.recommendations.map((goal) => goal.description),
+        );
+      } else if (response.message) {
+        setRecommendationError(response.message);
+      }
+    } catch (error: any) {
+      const message =
+        error?.message ||
+        'לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.';
+      setRecommendationError(message);
+      showError(message);
+    } finally {
+      setLoadingRecommendations(false);
+    }
+  };
+
   // ── Step 1: save profile, advance to goals ──
   const handleSaveProfile = async () => {
     setSavingProfile(true);
@@ -470,6 +514,9 @@ const OnboardingWizard = ({
       setFormData(persistedFormData);
       showSuccess('הפרופיל נשמר');
       setStep('goals');
+      // Recommendations are helpful but never part of the profile-save
+      // transaction. A failed/slow AI request must not undo the save.
+      void loadGoalRecommendations();
     } catch (err: any) {
       showError(userFacingGenerationMessage(err.message, 'שגיאה בשמירת הפרופיל'));
     } finally {
@@ -890,10 +937,69 @@ const OnboardingWizard = ({
               <div className="flex items-start gap-3 bg-amber-50 border border-amber-100 rounded-2xl p-3">
                 <ListChecks className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div className="text-[11px] text-amber-800 leading-relaxed">
-                  בחר/י מטרות רלוונטיות מבנק המטרות (מסונן לפי המקצוע והגיל). ניתן לערוך כל מטרה או להוסיף מטרה משלך.
+                  ההמלצות מותאמות לפרופיל שנשמר ולמקצוע שלך. אפשר לערוך, להסיר, להחליף מבנק המטרות או להוסיף מטרה ידנית.
                   <strong> המערכת תשתמש אך ורק במטרות שתאשר/י ולא תמציא מטרות חדשות.</strong>
                 </div>
               </div>
+
+              {(loadingRecommendations || recommendationsAttempted) && (
+                <Card className="rounded-2xl border border-violet-100 bg-violet-50/50">
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      {loadingRecommendations
+                        ? <Loader2 className="w-4 h-4 animate-spin text-violet-600" />
+                        : <Sparkles className="w-4 h-4 text-violet-600" />}
+                      <h3 className="text-sm font-bold text-violet-950">
+                        המלצות מותאמות לפרופיל
+                      </h3>
+                      {!loadingRecommendations && recommendedGoals.length > 0 && (
+                        <span className="text-[10px] text-violet-700 mr-auto">
+                          {recommendedGoals.length} המלצות מבנק המטרות
+                        </span>
+                      )}
+                    </div>
+                    {loadingRecommendations && (
+                      <p className="text-xs text-violet-800">
+                        מנתח/ת את הפרופיל ובוחר/ת עד שלוש מטרות מתוך הבנק המאושר...
+                      </p>
+                    )}
+                    {!loadingRecommendations && recommendedGoals.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-[11px] text-violet-800">
+                          המטרות כבר נוספו לרשימת האישור. ניתן לסמן או להסיר אותן, ולערוך את הנוסח לפי שיקול דעתך.
+                        </p>
+                        {recommendedGoals.map((goal) => (
+                          <div
+                            key={goal.id}
+                            className="flex items-start gap-2 rounded-xl border border-violet-100 bg-white p-2"
+                          >
+                            <Checkbox
+                              id={`recommended-${goal.id}`}
+                              checked={approvedGoals.includes(goal.description)}
+                              onCheckedChange={() => toggleApproved(goal.description)}
+                              className="mt-0.5"
+                            />
+                            <label
+                              htmlFor={`recommended-${goal.id}`}
+                              className="flex-1 cursor-pointer text-[11px] leading-relaxed text-slate-700"
+                            >
+                              <span className="mb-0.5 block text-[10px] font-bold text-violet-700">
+                                {goal.category}
+                              </span>
+                              {goal.description}
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {!loadingRecommendations && recommendedGoals.length === 0 && recommendationError && (
+                      <p className="text-xs leading-relaxed text-amber-800">
+                        {recommendationError} בנק המטרות הידני נשאר זמין לבחירה.
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
 
               {prefilledFromPrior && (
                 <div className="flex items-start gap-3 bg-primary/5 border border-primary/10 rounded-2xl p-3">

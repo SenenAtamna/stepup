@@ -13,10 +13,13 @@ import {
   buildInterventionPrompt,
   buildSessionNotePrompt,
   buildSessionPreparationPrompt,
+  buildGoalRecommendationsPrompt,
   buildFallbackResponse,
   ensureParentUpdateContent,
   enforceApprovedGoals,
   normalizeSessionPreparationResult,
+  normalizeGoalRecommendations,
+  isSocialCommunicationGoal,
   callOpenAIWithRetry,
 } from "./engine";
 import {
@@ -576,6 +579,50 @@ async function executeSmartContent(
           } catch (e) {
             console.log("Could not query goal_bank table:", e);
           }
+        }
+
+        if (
+          approvedGoals !== undefined &&
+          (!Array.isArray(approvedGoals) ||
+            approvedGoals.some((goal: any) => typeof goal !== "string" || !goal.trim()))
+        ) {
+          return {
+            status: 400,
+            payload: {
+              error: "יש לאשר מטרות תקינות לפני הפקת התל״א.",
+              code: "invalid_approved_goals",
+            },
+          };
+        }
+
+        // Preserve the professional ASD safeguard at the server boundary.
+        // A therapist may approve a manually written goal, but when the bank
+        // contains a communication/social goal, at least one exact bank goal
+        // from that domain must remain in the approved list.
+        const hasAsd = /ASD|אוטיזם/i.test(childProfile.diagnosis || "");
+        const socialBankGoal = goalBank.find((goal: any) =>
+          isSocialCommunicationGoal({ category: goal.category }),
+        );
+        const cleanApprovedGoals = Array.isArray(approvedGoals)
+          ? approvedGoals.map((goal: string) => goal.trim()).filter(Boolean)
+          : [];
+        const hasApprovedSocialGoal =
+          socialBankGoal &&
+          cleanApprovedGoals.some((goal: string) => goal === socialBankGoal.base_goal);
+        if (
+          hasAsd &&
+          socialBankGoal &&
+          cleanApprovedGoals.length > 0 &&
+          !hasApprovedSocialGoal
+        ) {
+          return {
+            status: 422,
+            payload: {
+              error:
+                "לילד עם ASD יש לאשר לפחות מטרה אחת בתחום התקשורתי־חברתי מתוך בנק המטרות.",
+              code: "asd_social_goal_required",
+            },
+          };
         }
 
         const userPrompt =
@@ -1695,6 +1742,124 @@ export async function resumeIncompleteGenerationJobs() {
   }
 }
 
+/**
+ * Select up to three safe annual-goal suggestions after a therapist saves a
+ * child profile. This is intentionally not a report-generation job: nothing
+ * is persisted and the therapist can still save/close without choosing goals.
+ */
+router.post("/goal-recommendations", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const supabaseClient = makeSupabaseClient(authHeader);
+    const {
+      data: { user },
+    } = await supabaseClient.auth.getUser();
+    if (!user) return res.status(401).json({ error: "User not found" });
+
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) return res.status(subCheck.status).json(subCheck.payload);
+
+    const childId = typeof req.body?.childId === "string" ? req.body.childId.trim() : "";
+    if (!childId) {
+      return res.status(400).json({ error: "childId נדרש", code: "child_required" });
+    }
+
+    const { data: child, error: childError } = await supabaseClient
+      .from("children")
+      .select("*")
+      .eq("id", childId)
+      .single();
+    if (childError || !child) {
+      return res.status(404).json({ error: "Child not found" });
+    }
+
+    const { data: profileData } = await supabaseClient
+      .from("profiles")
+      .select("profession")
+      .eq("id", user.id)
+      .maybeSingle();
+    // Prefer the profession stored on the authenticated therapist profile.
+    // The browser value is only a compatibility fallback for older profiles.
+    const therapistProfession =
+      profileData?.profession ||
+      (typeof req.body?.profession === "string" && req.body.profession.trim()
+        ? req.body.profession.trim()
+        : "כללי");
+    const normalizedProfession = normalizeProfession(therapistProfession);
+
+    const { data: bankRows, error: bankError } = await supabaseClient
+      .from("goal_bank")
+      .select("profession, category, base_goal, indicators, strategies, age_min, age_max")
+      .eq("profession", normalizedProfession);
+    if (bankError) {
+      console.warn("[goal-recommendations] goal bank unavailable:", bankError.message);
+      return res.status(200).json({
+        recommendations: [],
+        reason: "bank_unavailable",
+        message: "לא ניתן לטעון את בנק המטרות כרגע. אפשר לבחור מטרות ידנית.",
+      });
+    }
+
+    const goalBank = (bankRows || []).filter((goal: any) => {
+      if (typeof goal?.base_goal !== "string" || !goal.base_goal.trim()) return false;
+      const ageMin = Number(goal.age_min);
+      const ageMax = Number(goal.age_max);
+      return (
+        (!Number.isFinite(ageMin) || child.age == null || child.age >= ageMin) &&
+        (!Number.isFinite(ageMax) || child.age == null || child.age <= ageMax)
+      );
+    });
+    if (goalBank.length === 0) {
+      return res.status(200).json({
+        recommendations: [],
+        reason: "insufficient_bank",
+        message: "אין מספיק מטרות מתאימות בבנק. אפשר לבחור מטרות ידנית.",
+      });
+    }
+
+    try {
+      const modelResult = await callOpenAIWithRetry(
+        buildSystemPrompt(),
+        buildGoalRecommendationsPrompt(child, therapistProfession, goalBank),
+        TaskConfig.goal_recommendations,
+        "goal_recommendations",
+        {
+          patientName: child.name,
+          extraValues: collectKnownIdentifiers(child),
+        },
+        { maxAttempts: 2, overallTimeoutMs: 45_000 },
+      );
+      const recommendations = normalizeGoalRecommendations(
+        modelResult,
+        goalBank,
+        child,
+      );
+      return res.status(200).json({
+        recommendations,
+        reason: recommendations.length > 0 ? "ok" : "insufficient_data",
+        message:
+          recommendations.length > 0
+            ? undefined
+            : "לא נמצאו מספיק נתונים להמלצה. אפשר לבחור מטרות ידנית.",
+      });
+    } catch (error: any) {
+      console.warn("[goal-recommendations] AI recommendation failed:", error?.message);
+      return res.status(502).json({
+        error: "לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.",
+        code: "recommendations_failed",
+      });
+    }
+  } catch (error: any) {
+    console.error(`[goal-recommendations] Fatal error: ${error?.message}`);
+    return res.status(500).json({
+      error: "לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.",
+      code: "recommendations_failed",
+    });
+  }
+});
+
 router.post("/generate-smart-content", async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
@@ -1724,7 +1889,7 @@ router.post("/generate-smart-content", async (req, res) => {
 
     const body = req.body || {};
 
-    // ── ASYNC JOB PATH ──────────────────────────────────────────────────────
+// ── ASYNC JOB PATH ──────────────────────────────────────────────────────
     // Client sends async=true: start the generation in the background and
     // return a job id immediately. The client polls GET /smart-content-jobs/:id.
     // This removes browser/proxy timeout risk on 2+ minute AI calls and makes
