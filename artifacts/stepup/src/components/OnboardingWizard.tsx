@@ -222,20 +222,24 @@ const OnboardingWizard = ({
   const recommendationRequestIdRef = useRef(0);
   const recommendationAbortControllerRef = useRef<AbortController | null>(null);
   const activeChildIdRef = useRef(child.id);
+  const activeProfessionRef = useRef<string | null>(profession);
+  const goalBankRequestIdRef = useRef(0);
   activeChildIdRef.current = child.id;
+  activeProfessionRef.current = profession;
 
-  // Recommendations are tied to the child profile that produced them. Abort
-  // an old request and invalidate its result when the wizard is reopened or
-  // the parent switches this mounted wizard to another child.
+  // Recommendations are tied to the child profile and profession that produced
+  // them. Abort an old request and invalidate its result when the wizard is
+  // reopened or the parent switches this mounted wizard to another context.
   useEffect(() => {
     recommendationRequestIdRef.current += 1;
     recommendationAbortControllerRef.current?.abort();
     recommendationAbortControllerRef.current = null;
     setLoadingRecommendations(false);
-    return () => {
-      recommendationAbortControllerRef.current?.abort();
-    };
-  }, [open, child.id]);
+    setRecommendedGoals([]);
+    setRecommendationError(null);
+    setRecommendationsAttempted(false);
+    return () => recommendationAbortControllerRef.current?.abort();
+  }, [open, child.id, profession]);
 
   const draftScope: IepWizardDraftScope | null = user
     ? {
@@ -397,18 +401,28 @@ const OnboardingWizard = ({
   // Load profession+age filtered goal bank when entering the goals step
   useEffect(() => {
     if (!open || step !== 'goals') return;
+    const requestId = ++goalBankRequestIdRef.current;
+    const requestProfession = profession;
+    const isCurrentRequest = () =>
+      goalBankRequestIdRef.current === requestId &&
+      activeProfessionRef.current === requestProfession;
+
+    setGoalBank({});
     const load = async () => {
       setLoadingBank(true);
       try {
-        const bank = await fetchGoalBankFromDB(supabase, profession || '');
-        setGoalBank(bank);
+        const bank = await fetchGoalBankFromDB(supabase, requestProfession || '');
+        if (isCurrentRequest()) setGoalBank(bank);
       } catch {
-        setGoalBank({});
+        if (isCurrentRequest()) setGoalBank({});
       } finally {
-        setLoadingBank(false);
+        if (isCurrentRequest()) setLoadingBank(false);
       }
     };
     load();
+    return () => {
+      goalBankRequestIdRef.current += 1;
+    };
   }, [open, step, profession]);
 
   const toggleOption = (
@@ -481,12 +495,14 @@ const OnboardingWizard = ({
   const loadGoalRecommendations = async () => {
     const requestId = ++recommendationRequestIdRef.current;
     const requestChildId = child.id;
+    const requestProfession = profession;
     const controller = new AbortController();
     recommendationAbortControllerRef.current?.abort();
     recommendationAbortControllerRef.current = controller;
     const isCurrentRequest = () =>
       recommendationRequestIdRef.current === requestId &&
       activeChildIdRef.current === requestChildId &&
+      activeProfessionRef.current === requestProfession &&
       !controller.signal.aborted;
 
     setLoadingRecommendations(true);
@@ -495,7 +511,7 @@ const OnboardingWizard = ({
     try {
       const response = await fetchGoalRecommendations({
         childId: requestChildId,
-        profession,
+        profession: requestProfession,
         signal: controller.signal,
       });
       if (!isCurrentRequest()) return;

@@ -5,12 +5,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 const {
   mockFetchGoalRecommendations,
+  mockFetchGoalBank,
   mockStartBackgroundGeneration,
   mockUpdate,
   mockOnOpenChange,
   mockOnComplete,
 } = vi.hoisted(() => ({
   mockFetchGoalRecommendations: vi.fn(),
+  mockFetchGoalBank: vi.fn(),
   mockStartBackgroundGeneration: vi.fn(),
   mockUpdate: vi.fn(),
   mockOnOpenChange: vi.fn(),
@@ -46,9 +48,7 @@ vi.mock("@/lib/smartContent", () => ({
 }));
 
 vi.mock("@/utils/goal-bank", () => ({
-  fetchGoalBankFromDB: vi.fn(async () => ({
-    "מטרות ידניות": ["שיפור השתתפות בפעילות משותפת"],
-  })),
+  fetchGoalBankFromDB: mockFetchGoalBank,
 }));
 
 vi.mock("@/utils/toast", () => ({
@@ -112,6 +112,9 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     mockFetchGoalRecommendations.mockRejectedValue(
       new Error("לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית."),
     );
+    mockFetchGoalBank.mockResolvedValue({
+      "מטרות ידניות": ["שיפור השתתפות בפעילות משותפת"],
+    });
     mockStartBackgroundGeneration.mockResolvedValue({
       data: null,
       error: null,
@@ -242,6 +245,85 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     });
     await waitFor(() => {
       expect(screen.getByText("מטרה של ילד ב׳")).toBeTruthy();
+    });
+  });
+
+  it("ignores old-profession recommendations and keeps the current manual goal bank usable", async () => {
+    let resolveOldProfession!: (value: any) => void;
+    mockFetchGoalRecommendations
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOldProfession = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ recommendations: [] });
+    mockFetchGoalBank.mockImplementation(async (_client: unknown, selectedProfession: string) => ({
+      "מטרות ידניות": [
+        selectedProfession === "קלינאות תקשורת"
+          ? "הרחבת אוצר מילים"
+          : "שיפור השתתפות בפעילות משותפת",
+      ],
+    }));
+
+    const view = renderWizard();
+    fireEvent.click(
+      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
+    );
+
+    await waitFor(() => {
+      expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
+        expect.objectContaining({
+          childId: child.id,
+          profession: "ריפוי בעיסוק",
+        }),
+      );
+    });
+
+    view.rerender(
+      <OnboardingWizard
+        open
+        onOpenChange={mockOnOpenChange}
+        child={child}
+        profession="קלינאות תקשורת"
+        onComplete={mockOnComplete}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/אשף הקמת תל"א — ילד בדיקה/)).toBeTruthy();
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
+    );
+
+    await waitFor(() => {
+      expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
+        expect.objectContaining({
+          childId: child.id,
+          profession: "קלינאות תקשורת",
+        }),
+      );
+      expect(screen.getByText("הרחבת אוצר מילים")).toBeTruthy();
+    });
+
+    resolveOldProfession({
+      recommendations: [
+        {
+          id: "old-profession-goal",
+          description: "מטרה ישנה ממקצוע אחר",
+          category: "ריפוי בעיסוק",
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("מטרה ישנה ממקצוע אחר")).toBeNull();
+    });
+
+    fireEvent.click(screen.getByText("הרחבת אוצר מילים"));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("הרחבת אוצר מילים")).toBeTruthy();
     });
   });
 });
