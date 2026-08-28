@@ -154,6 +154,7 @@ async function deleteUser(id: string): Promise<void> {
 
 let server: Server;
 let endpoint: string;
+let goalRecommendationsEndpoint: string;
 let userA: SeededUser;
 let userB: SeededUser;
 let childId: string;
@@ -192,6 +193,7 @@ describeIf("AI smart-content endpoint (live integration)", () => {
     });
     const { port } = server.address() as AddressInfo;
     endpoint = `http://127.0.0.1:${port}/api/generate-smart-content`;
+    goalRecommendationsEndpoint = `http://127.0.0.1:${port}/api/goal-recommendations`;
 
     // Seed two confirmed therapists and one child belonging to user A.
     [userA, userB] = await Promise.all([
@@ -282,6 +284,26 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(typeof json.success).toBe("boolean");
       const latency = json.data?.latencyMs ?? json.latencyMs;
       expect(typeof latency).toBe("number");
+    });
+
+    it("keeps manual goal selection available when the goal bank has no match", async () => {
+      const res = await fetch(goalRecommendationsEndpoint, {
+        method: "POST",
+        headers: {
+          ...anonHeaders,
+          Authorization: `Bearer ${userA.token}`,
+        },
+        body: JSON.stringify({
+          childId,
+          profession: `מקצוע בדיקה שלא קיים ${RUN_TAG}`,
+        }),
+      });
+      const json = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(json.recommendations).toEqual([]);
+      expect(json.reason).toBe("insufficient_bank");
+      expect(json.message).toContain("אפשר לבחור מטרות ידנית");
     });
 
     it("briefing returns a greeting and insight", async () => {
