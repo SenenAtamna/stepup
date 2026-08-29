@@ -665,6 +665,11 @@ const ChildProfile = () => {
                     <AIReportCard
                       key={report.id}
                       report={report}
+                      child={{
+                        name: child.name,
+                        age: child.age,
+                        diagnosis: child.diagnosis,
+                      }}
                       delivery={deliveriesByReportId.get(report.id)}
                       onRetryDelivery={handleRetryDelivery}
                       canShare={user?.id === report.therapist_id && report.type !== "alert"}
@@ -710,6 +715,11 @@ const ChildProfile = () => {
                 profession={therapist?.profession}
                 gender={child.gender}
                 reportShareAuthorId={user?.id}
+                child={{
+                  name: child.name,
+                  age: child.age,
+                  diagnosis: child.diagnosis,
+                }}
               />
             </section>
           </TabsContent>

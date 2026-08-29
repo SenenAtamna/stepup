@@ -25,6 +25,7 @@ import { supabase } from "@/lib/supabase";
 import { invokeSmartContent } from "@/lib/smartContent";
 import { showSuccess, showError, showInfo } from "@/utils/toast";
 import { GOAL_BANK } from "@/utils/goal-bank";
+import type { IepPdfChild } from "@/utils/iep-pdf";
 
 interface AIAgentPanelProps {
   childId: string;
@@ -32,6 +33,7 @@ interface AIAgentPanelProps {
   profession?: string;
   gender?: string;
   reportShareAuthorId?: string;
+  child?: IepPdfChild;
 }
 
 const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
@@ -39,6 +41,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
   childName,
   profession,
   reportShareAuthorId,
+  child,
 }) => {
   const {
     reports,
@@ -303,6 +306,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
                 <AIReportCard
                   key={report.id}
                   report={report}
+                  child={child}
                   onMarkAsRead={markReportAsRead}
                   canShare={report.therapist_id === reportShareAuthorId && report.type !== "alert"}
                 />
@@ -324,6 +328,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
                   <AIReportCard
                     key={report.id}
                     report={report}
+                    child={child}
                     onMarkAsRead={markReportAsRead}
                     canShare={report.therapist_id === reportShareAuthorId && report.type !== "alert"}
                   />

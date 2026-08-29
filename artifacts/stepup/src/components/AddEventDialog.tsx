@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CalendarPlus, Users, Briefcase, MessageSquare, Clock, Calendar } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
 
 interface AddEventDialogProps {
   onSuccess: () => void;
@@ -24,6 +25,13 @@ const eventTypes = [
 const AddEventDialog = ({ onSuccess }: AddEventDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [pendingConflict, setPendingConflict] = useState<{
+    conflictName: string;
+    therapistId: string;
+    title: string;
+    date: string;
+    type: string;
+  } | null>(null);
   const [formData, setFormData] = useState({
     title: '',
     date: new Date().toISOString().split('T')[0],
@@ -31,12 +39,58 @@ const AddEventDialog = ({ onSuccess }: AddEventDialogProps) => {
     type: 'general'
   });
 
+  const resetForm = () => {
+    setFormData({
+      title: '',
+      date: new Date().toISOString().split('T')[0],
+      time: new Date().toTimeString().slice(0, 5),
+      type: 'general'
+    });
+  };
+
+  const insertEvent = async (event: {
+    therapistId: string;
+    title: string;
+    date: string;
+    type: string;
+  }) => {
+    setLoading(true);
+    const { error } = await supabase
+      .from('calendar_events')
+      .insert([{
+        therapist_id: event.therapistId,
+        title: event.title,
+        date: event.date,
+        type: event.type
+      }]);
+
+    if (error) {
+      showError("שגיאה בהוספת האירוע");
+    } else {
+      showSuccess("האירוע נוסף ליומן");
+      setPendingConflict(null);
+      setOpen(false);
+      resetForm();
+      onSuccess();
+    }
+    setLoading(false);
+  };
+
+  const handleConfirmConflict = async () => {
+    if (!pendingConflict) return;
+    await insertEvent(pendingConflict);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      showError("יש להתחבר מחדש כדי להוסיף אירוע");
+      return;
+    }
 
     const combinedDateTime = new Date(`${formData.date}T${formData.time}`).toISOString();
     const proposedStart = new Date(`${formData.date}T${formData.time}`);
@@ -104,38 +158,23 @@ const AddEventDialog = ({ onSuccess }: AddEventDialogProps) => {
     }
 
     if (hasConflict) {
-      const proceed = window.confirm(`שים לב: קיים כבר אירוע/טיפול בשעה זו: "${conflictName}". האם ברצונך לקבוע את האירוע בכל זאת?`);
-      if (!proceed) {
-        setLoading(false);
-        return;
-      }
-    }
-
-    const { error } = await supabase
-      .from('calendar_events')
-      .insert([
-        { 
-          therapist_id: user.id,
-          title: formData.title,
-          date: combinedDateTime,
-          type: formData.type
-        }
-      ]);
-
-    if (error) {
-      showError("שגיאה בהוספת האירוע");
-    } else {
-      showSuccess("האירוע נוסף ליומן");
-      setOpen(false);
-      setFormData({
-        title: '',
-        date: new Date().toISOString().split('T')[0],
-        time: new Date().toTimeString().slice(0, 5),
-        type: 'general'
+      setPendingConflict({
+        conflictName,
+        therapistId: user.id,
+        title: formData.title,
+        date: combinedDateTime,
+        type: formData.type,
       });
-      onSuccess();
+      setLoading(false);
+      return;
     }
-    setLoading(false);
+
+    await insertEvent({
+      therapistId: user.id,
+      title: formData.title,
+      date: combinedDateTime,
+      type: formData.type,
+    });
   };
 
   return (
@@ -218,6 +257,17 @@ const AddEventDialog = ({ onSuccess }: AddEventDialogProps) => {
           </Button>
         </form>
       </DialogContent>
+      <ConfirmDeleteDialog
+        open={Boolean(pendingConflict)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setPendingConflict(null);
+        }}
+        title="אירוע חופף"
+        description={`שים לב: קיים כבר אירוע/טיפול בשעה זו: "${pendingConflict?.conflictName || ""}". האם ברצונך לקבוע את האירוע בכל זאת?`}
+        confirmLabel="קבע בכל זאת"
+        busyLabel="שומר..."
+        onConfirm={handleConfirmConflict}
+      />
     </Dialog>
   );
 };

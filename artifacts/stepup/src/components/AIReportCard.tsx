@@ -14,12 +14,15 @@ import {
   Calendar,
   Loader2,
   FileDown,
+  Printer,
   Sparkles,
   Share2,
 } from "lucide-react";
 import { AIReport } from "@/hooks/use-ai-reports";
 import { formatAppDate } from "@/lib/utils";
 import { openReportDocx } from "@/utils/iepDocx";
+import { generatePDF } from "@/utils/pdf";
+import { buildIepPdfData, buildIepPdfFilename, type IepPdfChild } from "@/utils/iep-pdf";
 import { hebrewCategory, hebrewReportKind, hebrewStatus, isArchivedIepReport } from "@/lib/status-labels";
 import type { DocumentDelivery } from "@/lib/smartContent";
 import { canRetryDocumentDelivery, deliveryStatusLabel } from "@/lib/document-delivery";
@@ -34,6 +37,7 @@ interface AIReportCardProps {
   /** Author-only control. Recipient views must set readOnly. */
   canShare?: boolean;
   readOnly?: boolean;
+  child?: IepPdfChild;
 }
 
 function asList(value: unknown): any[] {
@@ -76,22 +80,25 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
   onRetryDelivery,
   canShare = false,
   readOnly = false,
+  child,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [downloadingDocx, setDownloadingDocx] = useState(false);
+  const [printingPdf, setPrintingPdf] = useState(false);
   const [retryingDelivery, setRetryingDelivery] = useState(false);
   const config = (isArchivedIepReport(report) ? typeConfig.iep_archive : typeConfig[report.type]) ?? typeConfig.summary;
   const content = (report.content || {}) as Record<string, any>;
+  const isIepReport = report.type === "iep" || isArchivedIepReport(report);
   const kindLabel = hebrewReportKind(
     isArchivedIepReport(report) ? "iep_archive" : report.type,
     content.kind,
   );
   const canDownloadDocx =
-    report.type === "iep" ||
-    report.type === "iep_archive" ||
+    isIepReport ||
     isArchivedIepReport(report) ||
     report.type === "progress" ||
     report.type === "summary";
+  const canPrintPdf = !readOnly && isIepReport && Boolean(child?.name);
 
   const handleOpenDocx = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -101,6 +108,22 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
       await openReportDocx(report.id);
     } finally {
       setDownloadingDocx(false);
+    }
+  };
+
+  const handlePrintPdf = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!child || printingPdf) return;
+    setPrintingPdf(true);
+    try {
+      await generatePDF(
+        "iep",
+        buildIepPdfData(content, child),
+        buildIepPdfFilename(child.name, content.school_year),
+        child.name,
+      );
+    } finally {
+      setPrintingPdf(false);
     }
   };
 
@@ -482,6 +505,24 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
                   <FileDown className="w-3 h-3" />
                 )}
                 הורדת Word
+              </Button>
+            )}
+            {canPrintPdf && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1 text-[10px] md:text-xs text-primary border-primary/30 hover:bg-primary/5"
+                onClick={handlePrintPdf}
+                disabled={printingPdf}
+                title="הדפסת או הורדת PDF"
+                aria-label="הדפסת או הורדת PDF"
+              >
+                {printingPdf ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Printer className="w-3 h-3" />
+                )}
+                הדפסת PDF
               </Button>
             )}
             {!readOnly && canDownloadDocx && delivery && canRetryDocumentDelivery(delivery.status) && onRetryDelivery && (
