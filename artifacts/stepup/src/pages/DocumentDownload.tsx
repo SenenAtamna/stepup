@@ -32,11 +32,17 @@ const DocumentDownload = () => {
       } catch {
         // Keep the token in component state if storage is unavailable.
       }
-      // Use React Router so the configured basename is respected.
-      navigate(documentDownloadReturnPath(), { replace: true });
     }
     setToken(capturedToken);
-  }, [navigate]);
+  }, []);
+
+  // Keep the token in the URL while unauthenticated so the auth redirect can
+  // carry it even when sessionStorage is unavailable. Once authenticated, make
+  // the address clean before redeeming the single-use token.
+  useEffect(() => {
+    if (!session || !token || !window.location.search) return;
+    navigate(documentDownloadReturnPath(), { replace: true });
+  }, [navigate, session, token]);
 
   const redeem = async () => {
     if (!token || redeeming) return;
@@ -66,7 +72,10 @@ const DocumentDownload = () => {
 
   if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
   if (!session) {
-    return <Navigate to={`/auth?returnTo=${encodeURIComponent(documentDownloadReturnPath())}`} replace />;
+    const returnPath = token
+      ? `${documentDownloadReturnPath()}?token=${encodeURIComponent(token)}`
+      : documentDownloadReturnPath();
+    return <Navigate to={`/auth?returnTo=${encodeURIComponent(returnPath)}`} replace />;
   }
 
   return (

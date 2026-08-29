@@ -6,6 +6,7 @@ import { runSyncAllProfiles } from "./routes/admin-subscription";
 import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
 import { resumeDocumentDeliveries } from "./lib/document-deliveries";
 import { enforceTrialDaysSetting } from "./lib/invite-user";
+import { DEFAULT_TRIAL_CHILD_LIMIT, DEFAULT_TRIAL_DAYS } from "./lib/admin-catalog";
 
 const rawPort = process.env["PORT"];
 
@@ -36,7 +37,10 @@ app.listen(port, (err) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     enforceTrialDaysSetting(admin)
-      .then(() => logger.info({ trialDays: 14 }, "enforced fixed trial-days setting"))
+      .then(() => logger.info({
+        trialDays: DEFAULT_TRIAL_DAYS,
+        trialChildLimit: DEFAULT_TRIAL_CHILD_LIMIT,
+      }, "enforced fixed trial policy settings"))
       .catch((err) => {
         logger.warn({ err }, "startup enforce trial-days setting failed (non-fatal)");
       });

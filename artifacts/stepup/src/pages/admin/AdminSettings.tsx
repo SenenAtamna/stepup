@@ -28,10 +28,7 @@ const AdminSettings = () => {
 
   React.useEffect(() => {
     setTrialDays(String(DEFAULT_TRIAL_DAYS));
-    setChildLimit(
-      settings.find((s) => s.key === SETTING_KEYS.trialChildLimit)?.value ||
-        String(DEFAULT_TRIAL_CHILD_LIMIT),
-    );
+    setChildLimit(String(DEFAULT_TRIAL_CHILD_LIMIT));
     setMonthlyPrice(
       settings.find((s) => s.key === SETTING_KEYS.monthlyPricePerTherapist)?.value ||
         String(DEFAULT_MONTHLY_PRICE_PER_THERAPIST),
@@ -67,7 +64,7 @@ const AdminSettings = () => {
       const now = new Date().toISOString();
       const rows = [
         { key: SETTING_KEYS.trialDays, value: String(DEFAULT_TRIAL_DAYS), updated_at: now },
-        { key: SETTING_KEYS.trialChildLimit, value: String(Math.round(limit)), updated_at: now },
+        { key: SETTING_KEYS.trialChildLimit, value: String(DEFAULT_TRIAL_CHILD_LIMIT), updated_at: now },
         { key: SETTING_KEYS.monthlyPricePerTherapist, value: String(Math.round(monthly)), updated_at: now },
         { key: SETTING_KEYS.yearlyPricePerTherapist, value: String(Math.round(yearly)), updated_at: now },
         { key: SETTING_KEYS.paymentInstructions, value: paymentInstructions, updated_at: now },
@@ -117,17 +114,18 @@ const AdminSettings = () => {
                   value={trialDays}
                   disabled
                 />
-                <p className="text-xs text-slate-400">מדיניות StepUp הקבועה היא 14 ימים לכל משתמש ניסיון חדש.</p>
+                <p className="text-xs text-slate-400">מדיניות StepUp הקבועה היא 15 ימים לכל משתמש ניסיון חדש.</p>
               </div>
               <div className="space-y-2">
                 <Label>מגבלת מטופלים בניסיון</Label>
                 <Input
                   type="number"
-                  min={1}
+                  min={DEFAULT_TRIAL_CHILD_LIMIT}
+                  max={DEFAULT_TRIAL_CHILD_LIMIT}
                   value={childLimit}
-                  onChange={(e) => setChildLimit(e.target.value)}
+                  disabled
                 />
-                <p className="text-xs text-slate-400">מוצג בדשבורד ובמסך התמחור של המטפל.</p>
+                <p className="text-xs text-slate-400">מדיניות הניסיון הקבועה מאפשרת מטופל/ת פעיל/ה אחד/ת.</p>
               </div>
               <div className="space-y-2">
                 <Label>מחיר חודשי למטפל (₪)</Label>

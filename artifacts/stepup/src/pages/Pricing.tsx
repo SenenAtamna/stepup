@@ -22,7 +22,7 @@ const PricingPage = () => {
   const { therapist, refetch: refetchTherapist } = useTherapist();
   const { getNumeric } = useSystemSettings();
   const trialDays = DEFAULT_TRIAL_DAYS;
-  const trialChildLimit = getNumeric(SETTING_KEYS.trialChildLimit, DEFAULT_TRIAL_CHILD_LIMIT);
+  const trialChildLimit = DEFAULT_TRIAL_CHILD_LIMIT;
   const monthlyPrice = getNumeric(
     SETTING_KEYS.monthlyPricePerTherapist,
     DEFAULT_MONTHLY_PRICE_PER_THERAPIST,

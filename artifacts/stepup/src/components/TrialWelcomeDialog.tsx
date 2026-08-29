@@ -44,10 +44,7 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
     SETTING_KEYS.yearlyPricePerTherapist,
     DEFAULT_YEARLY_PRICE_PER_THERAPIST,
   );
-  const trialChildLimit = getNumeric(
-    SETTING_KEYS.trialChildLimit,
-    DEFAULT_TRIAL_CHILD_LIMIT,
-  );
+  const trialChildLimit = DEFAULT_TRIAL_CHILD_LIMIT;
   const paymentInstructions =
     getValue(SETTING_KEYS.paymentInstructions) ||
     "התשלום מתבצע באמצעות BIT או העברה בנקאית. לקבלת פרטים, פנו למנהל המערכת.";

@@ -40,8 +40,8 @@ BEGIN
   ) THEN
     INSERT INTO public.system_settings (key, value, updated_at)
     VALUES
-      ('trial_days', '14', NOW()),
-      ('trial_child_limit', '3', NOW()),
+      ('trial_days', '15', NOW()),
+      ('trial_child_limit', '1', NOW()),
       ('payment_instructions', 'העברה בנקאית או תשלום ב-BIT לפי הפרטים שתקבלו מהמנהל. הגישה נפתחת רק לאחר קבלת התשלום.', NOW())
     ON CONFLICT (key) DO NOTHING;
   END IF;

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, Check, Edit3, FileText, Loader2, Printer, Save, Sparkles, Wand2 } from "lucide-react";
+import { Calendar, Check, Edit3, Eye, FileText, Loader2, MessageCircle, Printer, Save, Sparkles, Wand2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +44,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   const [materials, setMaterials] = useState("");
   const [therapistNotes, setTherapistNotes] = useState("");
   const [worksheetTitle, setWorksheetTitle] = useState("");
+  const [worksheetChildMessage, setWorksheetChildMessage] = useState("");
   const [worksheetInstructions, setWorksheetInstructions] = useState("");
   const [worksheetPrompts, setWorksheetPrompts] = useState("");
 
@@ -95,6 +96,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     setMaterials(listText(current.materials));
     setTherapistNotes(current.therapist_plan?.therapist_notes || "");
     setWorksheetTitle(current.worksheet?.title || "");
+    setWorksheetChildMessage(current.worksheet?.child_message || "");
     setWorksheetInstructions(current.worksheet?.instructions || "");
     setWorksheetPrompts(listText(current.worksheet?.prompts));
   }, [current?.id]);
@@ -169,6 +171,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
         worksheet: {
           ...current.worksheet,
           title: worksheetTitle,
+          child_message: worksheetChildMessage,
           instructions: worksheetInstructions,
           prompts: worksheetPrompts.split("\n").map((item) => item.trim()).filter(Boolean),
         },
@@ -264,10 +267,41 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 <p className="text-[11px] text-slate-500">התוכן כאן יוצג בדף נפרד בלי ההערות למטפל/ת.</p>
                 <label className="block text-xs font-semibold text-slate-600">כותרת</label>
                 <Input value={worksheetTitle} onChange={(event) => setWorksheetTitle(event.target.value)} />
+                 <label className="block text-xs font-semibold text-slate-600">הודעה לילד/ה</label>
+                 <Input
+                   value={worksheetChildMessage}
+                   onChange={(event) => setWorksheetChildMessage(event.target.value)}
+                   placeholder="לדוגמה: היום נתרגל יחד צעד קטן וחשוב"
+                 />
                 <label className="block text-xs font-semibold text-slate-600">הנחיות</label>
                 <Textarea value={worksheetInstructions} onChange={(event) => setWorksheetInstructions(event.target.value)} className="min-h-[120px]" />
                 <label className="block text-xs font-semibold text-slate-600">משימות / שאלות (שורה בכל פריט)</label>
                 <Textarea value={worksheetPrompts} onChange={(event) => setWorksheetPrompts(event.target.value)} className="min-h-[140px]" />
+                 <div className="rounded-2xl border border-sky-100 bg-sky-50/60 p-4 space-y-2">
+                   <div className="flex items-center gap-2 text-xs font-bold text-sky-900">
+                     <Eye className="w-3.5 h-3.5" /> תצוגה מקדימה לילד/ה
+                   </div>
+                   <div className="rounded-xl bg-white p-3 shadow-sm space-y-2" dir="rtl">
+                     <p className="font-bold text-primary text-sm">{worksheetTitle || "דף פעילות למפגש"}</p>
+                     {worksheetChildMessage && (
+                       <p className="flex items-start gap-1.5 text-xs text-slate-700">
+                         <MessageCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-sky-500" />
+                         {worksheetChildMessage}
+                       </p>
+                     )}
+                     {worksheetInstructions && (
+                       <p className="text-[11px] text-slate-600 whitespace-pre-wrap line-clamp-3">{worksheetInstructions}</p>
+                     )}
+                     <div className="space-y-1.5">
+                       {worksheetPrompts.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 3).map((prompt, index) => (
+                         <div key={`${prompt}-${index}`} className="flex items-center gap-2 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-700">
+                           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-white">{index + 1}</span>
+                           <span className="truncate">{prompt}</span>
+                         </div>
+                       ))}
+                     </div>
+                   </div>
+                 </div>
                 <Button variant="outline" className="w-full gap-2" onClick={() => navigate(`/child/${child.id}/preparation/${current.id}/worksheet`)}>
                   <Printer className="w-4 h-4" /> צפייה והדפסה של דף העבודה
                 </Button>

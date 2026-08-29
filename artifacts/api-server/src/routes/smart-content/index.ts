@@ -14,6 +14,7 @@ import {
   buildSessionNotePrompt,
   buildSessionPreparationPrompt,
   buildGoalRecommendationsPrompt,
+  fallbackGoalRecommendations,
   buildFallbackResponse,
   ensureParentUpdateContent,
   enforceApprovedGoals,
@@ -1836,19 +1837,23 @@ router.post("/goal-recommendations", async (req, res) => {
         goalBank,
         child,
       );
+      const safeRecommendations = recommendations.length > 0
+        ? recommendations
+        : fallbackGoalRecommendations(goalBank, child);
       return res.status(200).json({
-        recommendations,
-        reason: recommendations.length > 0 ? "ok" : "insufficient_data",
+        recommendations: safeRecommendations,
+        reason: recommendations.length > 0 ? "ok" : "deterministic_fallback",
         message:
-          recommendations.length > 0
+          safeRecommendations.length > 0
             ? undefined
             : "לא נמצאו מספיק נתונים להמלצה. אפשר לבחור מטרות ידנית.",
       });
     } catch (error: any) {
       console.warn("[goal-recommendations] AI recommendation failed:", error?.message);
-      return res.status(502).json({
-        error: "לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.",
-        code: "recommendations_failed",
+      return res.status(200).json({
+        recommendations: fallbackGoalRecommendations(goalBank, child),
+        reason: "deterministic_fallback",
+        message: "הוצעו מטרות מתוך בנק המטרות. אפשר לערוך או להחליף אותן.",
       });
     }
   } catch (error: any) {

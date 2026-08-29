@@ -245,6 +245,68 @@ export function normalizeGoalRecommendations(
   return selected.slice(0, 3);
 }
 
+/**
+ * Deterministic safety-net for the immediate profile flow. AI remains the
+ * preferred selector, but a temporary model failure must not turn an
+ * otherwise usable goal bank into a mandatory manual-selection step.
+ * The fallback only returns exact bank entries and never creates goal text.
+ */
+export function fallbackGoalRecommendations(
+  goalBank: GoalBankItem[],
+  child: Pick<ChildProfile, "diagnosis" | "background" | "sensory_status" | "sensory_notes" |
+    "motor_gross_status" | "motor_gross_notes" | "motor_fine_status" | "motor_fine_notes" |
+    "social_status" | "social_notes" | "cognitive_status" | "cognitive_notes" |
+    "adl_status" | "adl_notes" | "strengths" | "adaptations">,
+): GoalRecommendation[] {
+  const evidence = Object.values(child)
+    .filter((value): value is string => typeof value === "string")
+    .join(" ")
+    .toLocaleLowerCase();
+  const scored = goalBank.map((goal, index) => {
+    const haystack = `${goal.category} ${goal.base_goal}`.toLocaleLowerCase();
+    const words = haystack.split(/[\s,/'"־()]+/).filter((word) => word.length >= 3);
+    const keywordScore = words.reduce((score, word) => score + (evidence.includes(word) ? 2 : 0), 0);
+    return { goal, index, score: keywordScore };
+  }).sort((a, b) => b.score - a.score || a.index - b.index);
+
+  const selected: typeof scored = [];
+  const categories = new Set<string>();
+  for (const candidate of scored) {
+    if (selected.length >= 3) break;
+    if (!categories.has(candidate.goal.category)) {
+      selected.push(candidate);
+      categories.add(candidate.goal.category);
+    }
+  }
+  for (const candidate of scored) {
+    if (selected.length >= 3) break;
+    if (!selected.some((item) => item.goal.base_goal === candidate.goal.base_goal)) {
+      selected.push(candidate);
+    }
+  }
+
+  const isAsd = /ASD|אוטיזם/i.test(child.diagnosis || "");
+  if (isAsd && selected.length > 0 && !selected.some((item) =>
+    isSocialCommunicationGoal({ category: item.goal.category }),
+  )) {
+    const social = scored.find((item) => isSocialCommunicationGoal({ category: item.goal.category }));
+    if (social) {
+      selected[selected.length - 1] = social;
+    }
+  }
+
+  return selected
+    .filter((item, index, all) =>
+      all.findIndex((candidate) => candidate.goal.base_goal === item.goal.base_goal) === index,
+    )
+    .slice(0, 3)
+    .map((item) => ({
+      id: `fallback-bank-${item.index + 1}`,
+      description: item.goal.base_goal,
+      category: item.goal.category,
+    }));
+}
+
 function getCustomSectionsForProfession(profession: string): string[] | null {
   const norm = normalizeProfession(profession);
   if (norm.includes("חינוך") || norm.includes("מחנך") || norm.includes("מחנכת")) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGoalRecommendationsPrompt,
+  fallbackGoalRecommendations,
   normalizeGoalRecommendations,
   salvageJsonResponse,
 } from "../src/routes/smart-content/engine";
@@ -96,5 +97,31 @@ describe("safe goal recommendations", () => {
     );
 
     expect(salvaged?.recommendations).toEqual([{ bank_index: 2 }]);
+  });
+
+  it("returns up to three exact bank goals when AI has no usable answer", () => {
+    const result = fallbackGoalRecommendations(goalBank, {
+      diagnosis: "",
+      background: "קושי בתקשורת",
+      strengths: "",
+      adaptations: "",
+      sensory_status: "",
+      sensory_notes: "",
+      motor_gross_status: "",
+      motor_gross_notes: "",
+      motor_fine_status: "",
+      motor_fine_notes: "",
+      social_status: "",
+      social_notes: "",
+      cognitive_status: "",
+      cognitive_notes: "",
+      adl_status: "",
+      adl_notes: "",
+    });
+
+    expect(result).toHaveLength(3);
+    expect(result.every((goal) =>
+      goalBank.some((bankGoal) => bankGoal.base_goal === goal.description),
+    )).toBe(true);
   });
 });

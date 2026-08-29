@@ -4,6 +4,7 @@ import {
   hashDeliveryToken,
   deriveDeliveryToken,
 } from "../src/lib/document-delivery-security";
+import { publicAppOrigin } from "../src/lib/public-app-url";
 
 describe("document delivery security helpers", () => {
   it("creates an opaque 32-byte token and only deterministic hashes", () => {
@@ -23,5 +24,16 @@ describe("document delivery security helpers", () => {
     expect(message.text).toContain("מסמך חדש מוכן");
     expect(message.text).not.toMatch(/ילד|אבחון|טיפול|attachment/i);
     expect(message.html).toContain("document-download?token=test-token");
+  });
+
+  it("preserves the configured deployment path in document links", () => {
+    const previous = process.env.APP_PUBLIC_URL;
+    process.env.APP_PUBLIC_URL = "https://app.example.com/stepup/";
+    expect(publicAppOrigin()).toBe("https://app.example.com/stepup");
+    if (previous === undefined) {
+      delete process.env.APP_PUBLIC_URL;
+    } else {
+      process.env.APP_PUBLIC_URL = previous;
+    }
   });
 });

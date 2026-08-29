@@ -633,16 +633,20 @@ USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND 
 
 INSERT INTO public.system_settings (key, value, updated_at)
 VALUES
-  ('trial_days', '14', NOW()),
-  ('trial_child_limit', '3', NOW()),
+  ('trial_days', '15', NOW()),
+  ('trial_child_limit', '1', NOW()),
   ('payment_instructions', 'העברה בנקאית או תשלום ב-BIT לפי הפרטים שתקבלו מהמנהל. הגישה נפתחת רק לאחר קבלת התשלום.', NOW())
 ON CONFLICT (key) DO NOTHING;
 
 -- Existing installations previously seeded 30 trial days. This corrects the
 -- live setting without touching the expiry dates of existing subscriptions.
 UPDATE public.system_settings
-SET value = '14', updated_at = NOW()
+SET value = '15', updated_at = NOW()
 WHERE key = 'trial_days' AND value = '30';
+
+UPDATE public.system_settings
+SET value = '1', updated_at = NOW()
+WHERE key = 'trial_child_limit' AND value <> '1';
 
 -- 17. Secure therapist-to-therapist child sharing
 CREATE TABLE IF NOT EXISTS public.child_share_invitations (

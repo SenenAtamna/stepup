@@ -68,7 +68,7 @@ const Dashboard = () => {
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
   const { getNumeric } = useSystemSettings();
-  const trialChildLimit = getNumeric(SETTING_KEYS.trialChildLimit, DEFAULT_TRIAL_CHILD_LIMIT);
+  const trialChildLimit = DEFAULT_TRIAL_CHILD_LIMIT;
 
   const { data: children = [], isLoading: childrenLoading, error: childrenError } = useChildren();
   const { data: recentSessions = [] } = useRecentSessions(5);

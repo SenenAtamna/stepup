@@ -149,6 +149,16 @@ const restoreFormData = (
 // Seconds before one-click generation auto-starts (cancelable grace window).
 const AUTO_START_SECONDS = 5;
 
+function fallbackGoalRecommendations(goalBank: Record<string, string[]>): GoalRecommendation[] {
+  return Object.entries(goalBank)
+    .flatMap(([category, goals]) => goals.slice(0, 1).map((description, index) => ({
+      id: `local-fallback-${category}-${index}`,
+      description,
+      category,
+    })))
+    .slice(0, 3);
+}
+
 interface OnboardingWizardProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -520,12 +530,15 @@ const OnboardingWizard = ({
         signal: controller.signal,
       });
       if (!isCurrentRequest()) return;
-      setRecommendedGoals(response.recommendations);
-      if (response.recommendations.length > 0) {
+      const safeRecommendations = response.recommendations.length > 0
+        ? response.recommendations
+        : fallbackGoalRecommendations(goalBank);
+      setRecommendedGoals(safeRecommendations);
+      if (safeRecommendations.length > 0) {
         setApprovedGoals((current) =>
           current.filter(Boolean).length > 0
             ? current
-            : response.recommendations.map((goal) => goal.description),
+            : safeRecommendations.map((goal) => goal.description),
         );
       } else if (response.message) {
         setRecommendationError(response.message);
@@ -535,8 +548,19 @@ const OnboardingWizard = ({
       const message =
         error?.message ||
         'לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.';
-      setRecommendationError(message);
-      showError(message);
+      const safeRecommendations = fallbackGoalRecommendations(goalBank);
+      if (safeRecommendations.length > 0) {
+        setRecommendedGoals(safeRecommendations);
+        setApprovedGoals((current) =>
+          current.filter(Boolean).length > 0
+            ? current
+            : safeRecommendations.map((goal) => goal.description),
+        );
+        setRecommendationError(null);
+      } else {
+        setRecommendationError(message);
+        showError(message);
+      }
     } finally {
       if (isCurrentRequest()) {
         setLoadingRecommendations(false);
@@ -544,6 +568,35 @@ const OnboardingWizard = ({
       }
     }
   };
+
+  // The goal-bank request can finish after the recommendation request. If
+  // that happens, populate the same automatic three-goal default locally.
+  useEffect(() => {
+    if (
+      !open ||
+      step !== "goals" ||
+      loadingRecommendations ||
+      loadingBank ||
+      !recommendationsAttempted ||
+      recommendedGoals.length > 0 ||
+      approvedGoals.some(Boolean)
+    ) return;
+    const fallback = fallbackGoalRecommendations(goalBank);
+    if (fallback.length > 0) {
+      setRecommendedGoals(fallback);
+      setApprovedGoals(fallback.map((goal) => goal.description));
+      setRecommendationError(null);
+    }
+  }, [
+    approvedGoals,
+    goalBank,
+    loadingBank,
+    loadingRecommendations,
+    open,
+    recommendationsAttempted,
+    recommendedGoals.length,
+    step,
+  ]);
 
   // ── Step 1: save profile, advance to goals ──
   const handleSaveProfile = async () => {
@@ -582,10 +635,6 @@ const OnboardingWizard = ({
   const handleGenerate = async () => {
     if (generating) return; // double-click guard (server also dedupes per child+type)
     const cleanedGoals = approvedGoals.map(g => g.trim()).filter(Boolean);
-    if (cleanedGoals.length === 0) {
-      showError('יש לאשר לפחות מטרה אחת מבנק המטרות');
-      return;
-    }
     setGenerating(true);
     setGenStage('starting');
     try {

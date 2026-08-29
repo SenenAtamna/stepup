@@ -10,7 +10,8 @@ export function publicAppOrigin(): string {
       const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
       // Never bake localhost into a live invite — therapists then land on 127.0.0.1.
       if (!local || process.env.NODE_ENV === "development") {
-        base = `${url.protocol}//${url.host}`;
+        const pathname = url.pathname.replace(/\/+$/, "");
+        base = `${url.protocol}//${url.host}${pathname === "/" ? "" : pathname}`;
       }
     } catch {
       base = process.env.NODE_ENV === "development" ? developmentFallback : "";

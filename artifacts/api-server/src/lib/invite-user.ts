@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ReplitConnectors } from "@replit/connectors-sdk";
 import {
   ALLOWED_PROFESSION_LABELS,
+  DEFAULT_TRIAL_CHILD_LIMIT,
   DEFAULT_TRIAL_DAYS,
   defaultExpiryIso,
   isAllowedPaymentMethod,
@@ -406,7 +407,7 @@ export async function fetchTrialDays(admin: SupabaseClient): Promise<number> {
     .select("value")
     .eq("key", "trial_days")
     .maybeSingle();
-  // StepUp's trial is a fixed 14-day policy. Treat stale or manually edited
+  // StepUp's trial is a fixed 15-day policy. Treat stale or manually edited
   // values as invalid so a legacy 30-day setting can never provision a new
   // account with the wrong entitlement.
   const configuredDays = Number(data?.value);
@@ -420,12 +421,12 @@ export async function fetchTrialDays(admin: SupabaseClient): Promise<number> {
 
 /** Correct the live setting without changing expiry dates already assigned to users. */
 export async function enforceTrialDaysSetting(admin: SupabaseClient): Promise<void> {
+  const now = new Date().toISOString();
   const { error } = await admin.from("system_settings").upsert(
-    {
-      key: "trial_days",
-      value: String(DEFAULT_TRIAL_DAYS),
-      updated_at: new Date().toISOString(),
-    },
+    [
+      { key: "trial_days", value: String(DEFAULT_TRIAL_DAYS), updated_at: now },
+      { key: "trial_child_limit", value: String(DEFAULT_TRIAL_CHILD_LIMIT), updated_at: now },
+    ],
     { onConflict: "key" },
   );
   if (error) throw error;

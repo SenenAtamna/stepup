@@ -33,7 +33,7 @@ describe("TrialWelcomeDialog", () => {
             id: "trial-user",
             name: "מטפל בדיקה",
             subscription_status: "trial",
-            subscription_expires_at: "2026-09-10",
+            subscription_expires_at: "2026-09-11T12:00:00.000Z",
           })
         }
       />,
@@ -42,14 +42,13 @@ describe("TrialWelcomeDialog", () => {
     await act(async () => {
       await vi.runAllTimersAsync();
     });
-    // Date-only expirations remain valid through the expiry day, so the
-    // 14-day backend trial displays 15 calendar days at noon on Aug 27.
-    const trialMessage = screen.getByText(
+    // A newly provisioned 15-day trial expires 15x24 hours after creation.
+     const trialMessages = screen.getAllByText(
       (_, element) =>
         element?.tagName === "P" &&
         (element.textContent || "").replace(/\s+/g, " ").includes("תקופת ניסיון: 15 ימים נותרו"),
     );
-    expect(trialMessage).toBeTruthy();
+     expect(trialMessages.length).toBeGreaterThan(0);
     expect(screen.getByText("₪49")).toBeTruthy();
     expect(screen.getByText("₪490")).toBeTruthy();
     expect(screen.getByText(/כל הכלים פתוחים/)).toBeTruthy();

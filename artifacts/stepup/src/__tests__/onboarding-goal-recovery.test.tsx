@@ -155,7 +155,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     cleanup();
   });
 
-  it("keeps the saved profile and manual goals usable after recommendations fail", async () => {
+  it("automatically approves an exact bank goal after recommendations fail", async () => {
     renderWizard();
 
     fireEvent.click(
@@ -166,14 +166,9 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       expect(mockUpdate).toHaveBeenCalledTimes(1);
       expect(mockFetchGoalRecommendations).toHaveBeenCalledTimes(1);
     });
-    expect(await screen.findByText(/לא ניתן ליצור המלצות כרגע/)).toBeTruthy();
-    expect(document.body.textContent).toContain("בנק המטרות הידני נשאר זמין לבחירה.");
-
-    fireEvent.click(screen.getByText("שיפור השתתפות בפעילות משותפת"));
-
-    await waitFor(() => {
-      expect(screen.getByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
-    });
+    expect(await screen.findByText("מטרות מאושרות (1)")).toBeTruthy();
+    expect(document.body.textContent).toContain("מטרות ידניות");
+    expect(screen.getByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole("button", { name: "הפק תל\"א מהמטרות המאושרות" }),
@@ -277,7 +272,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     });
   });
 
-  it("ignores old-profession recommendations and keeps the current manual goal bank usable", async () => {
+  it("ignores old-profession recommendations and auto-fills the current goal bank", async () => {
     let resolveOldProfession!: (value: any) => void;
     mockFetchGoalRecommendations
       .mockImplementationOnce(
@@ -333,7 +328,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
           profession: "קלינאות תקשורת",
         }),
       );
-      expect(screen.getByText("הרחבת אוצר מילים")).toBeTruthy();
+       expect(screen.getByDisplayValue("הרחבת אוצר מילים")).toBeTruthy();
     });
 
     resolveOldProfession({
@@ -350,7 +345,6 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       expect(screen.queryByText("מטרה ישנה ממקצוע אחר")).toBeNull();
     });
 
-    fireEvent.click(screen.getByText("הרחבת אוצר מילים"));
     await waitFor(() => {
       expect(screen.getByDisplayValue("הרחבת אוצר מילים")).toBeTruthy();
     });
