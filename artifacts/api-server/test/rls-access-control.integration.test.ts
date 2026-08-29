@@ -11,8 +11,9 @@ import type { AddressInfo } from "node:net";
  * not any server check — is the real enforcement boundary for those paths. This
  * test proves it: it signs in as a seeded NON-admin therapist and attempts each
  * privileged operation against another therapist's data (and self-promotion),
- * then re-reads the targeted rows with the service-role key to confirm whether
- * any write actually landed. A write that lands is reported as a vulnerability.
+ * then signs in as the existing administrator to verify the deliberately narrow
+ * cross-child session unlock path. Service-role reads confirm whether any write
+ * actually landed. A write that lands is reported as a vulnerability.
  *
  * The service-role key is used ONLY for test setup/verification/cleanup — never
  * to exercise the operation under test (those use a normal user's anon token).
@@ -309,6 +310,26 @@ async function userWrite(
   return res.status;
 }
 
+async function userRpc(
+  functionName: string,
+  token: string,
+  body: Record<string, unknown>,
+): Promise<{ status: number; result: unknown }> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${functionName}`, {
+    method: "POST",
+    headers: {
+      apikey: ANON_KEY,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  return {
+    status: res.status,
+    result: await res.json().catch(() => null),
+  };
+}
+
 /** A read attempted as a NORMAL user; returns the rows the user is allowed to see. */
 async function userRead(pathAndQuery: string, token: string): Promise<any[]> {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
@@ -597,6 +618,16 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     expect(rows.length).toBe(0); // vulnerability if > 0
   });
 
+  it("ALLOWS an administrator to see a locked session without collaboration", async () => {
+    const session = await seedSession(workflowChildId, { isLocked: true });
+    const rows = await userRead(
+      `sessions?id=eq.${session.id}&select=id,is_locked`,
+      adminToken,
+    );
+
+    expect(rows).toEqual([{ id: session.id, is_locked: true }]);
+  });
+
   it("BLOCKS editing a locked session", async () => {
     const session = await seedSession(workflowChildId, { isLocked: true });
     const status = await userWrite(
@@ -652,20 +683,71 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
 
     expect(status).toBeGreaterThanOrEqual(400);
     expect((await adminReadSession(session.id))?.is_locked).toBe(true);
+
+    const rpc = await userRpc("unlock_session", userB.token, {
+      p_session_id: session.id,
+    });
+    expect(rpc.status).toBeGreaterThanOrEqual(400);
+    expect((await adminReadSession(session.id))?.is_locked).toBe(true);
   });
 
   it("ALLOWS an administrator to unlock a locked session", async () => {
-    const session = await seedSession(workflowChildId, { isLocked: true });
+    const originalObservations = `admin unlock content ${RUN_TAG}`;
+    const session = await seedSession(workflowChildId, {
+      observations: originalObservations,
+      isLocked: true,
+    });
+    const rpc = await userRpc("unlock_session", adminToken, {
+      p_session_id: session.id,
+    });
+
+    expect(rpc.status).toBe(200);
+    expect(rpc.result).toBe(true);
+    const persisted = await adminReadSession(session.id);
+    expect(persisted?.observations).toBe(originalObservations);
+    expect(persisted?.is_locked).toBe(false);
+  });
+
+  it("BLOCKS an administrator from changing content while unlocking", async () => {
+    const originalObservations = `admin unlock tamper ${RUN_TAG}`;
+    const session = await seedSession(workflowChildId, {
+      observations: originalObservations,
+      isLocked: true,
+    });
     const status = await userWrite(
       "PATCH",
       `sessions?id=eq.${session.id}`,
       adminToken,
-      { is_locked: false },
+      { is_locked: false, observations: "שינוי תוכן יחד עם פתיחה" },
     );
 
+    // Direct cross-child UPDATE is not the administrator workflow; RLS filters
+    // it to a no-op before the explicit unlock RPC is used.
+    expect(status).toBeLessThan(300);
+    const persisted = await adminReadSession(session.id);
+    expect(persisted?.observations).toBe(originalObservations);
+    expect(persisted?.is_locked).toBe(true);
+  });
+
+  it("BLOCKS an administrator from editing an already unlocked session", async () => {
+    const originalObservations = `admin unlocked edit ${RUN_TAG}`;
+    const session = await seedSession(workflowChildId, {
+      observations: originalObservations,
+      isLocked: false,
+    });
+    const status = await userWrite(
+      "PATCH",
+      `sessions?id=eq.${session.id}`,
+      adminToken,
+      { observations: "שינוי תוכן ללא פתיחה" },
+    );
+
+    // PostgREST reports a successful no-op when RLS filters every target row.
     expect(status).toBeGreaterThanOrEqual(200);
     expect(status).toBeLessThan(300);
-    expect((await adminReadSession(session.id))?.is_locked).toBe(false);
+    expect((await adminReadSession(session.id))?.observations).toBe(
+      originalObservations,
+    );
   });
 
   it("BLOCKS malformed goal progress markers", async () => {

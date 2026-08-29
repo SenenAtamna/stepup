@@ -42,16 +42,17 @@ child access via the forwarded user token first, then upload/sign with a lazy
 service-role client that never touches PostgREST (see smart-content/iep-docx.ts).
 Fixing the in-app upload UI requires adding storage policies in live Supabase.
 
-The locked-session trigger recognizes DB-verified administrators for explicit
-unlock, but the current sessions RLS policy still exposes rows only to the
-child owner or a listed collaborator. An admin JWT therefore needs row access
-through the existing API/service-role path or an explicit collaboration grant
-before that trigger branch can run.
+Administrators have locked-session SELECT visibility across children and use the
+explicit `unlock_session` RPC for cross-child unlocks. Direct session UPDATE
+remains owner/collaborator-only, and the trigger rejects content changes during
+any unlock while checking the child owner or DB-verified administrator.
 
-**Why:** the trigger's administrator authorization and the table's row-visibility
-authorization are separate layers; testing only the trigger can hide a policy
-mismatch.
+**Why:** PostgREST evaluates mutation response visibility against the newly
+unlocked row, which is intentionally hidden by the locked-only admin SELECT
+policy. An explicit RPC can return only a boolean while retaining that
+least-privilege visibility model.
 
-**How to apply:** when changing admin session workflows, test both layers with
-real tokens and decide explicitly whether admins should receive direct
-cross-child session visibility.
+**How to apply:** preserve the RPC's admin check and single-column update,
+keep the direct UPDATE policy owner/collaborator-only, and test admin read,
+admin RPC unlock, collaborator denial, content tampering, and unlocked-session
+editing with real tokens.

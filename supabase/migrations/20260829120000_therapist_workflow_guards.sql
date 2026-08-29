@@ -30,6 +30,37 @@ AS $$
   );
 $$;
 
+-- Administrators use this explicit RPC instead of a direct sessions UPDATE.
+-- That keeps locked-only administrator SELECT access compatible with
+-- PostgREST's mutation response visibility checks: the function returns only
+-- whether it unlocked a row, not the newly unlocked clinical row.
+CREATE OR REPLACE FUNCTION public.unlock_session(p_session_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_unlocked boolean := false;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    WHERE p.id = auth.uid() AND p.is_admin = true
+  ) THEN
+    RAISE EXCEPTION 'only an administrator can explicitly unlock a session'
+      USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.sessions
+  SET is_locked = false
+  WHERE id = p_session_id AND is_locked = true;
+
+  v_unlocked := FOUND;
+  RETURN v_unlocked;
+END;
+$$;
+
 -- Once a session is locked, its clinical content is immutable. A therapist
 -- may explicitly unlock it, but cannot combine an unlock with a content
 -- change. Service-role maintenance remains possible.
@@ -52,20 +83,15 @@ BEGIN
   END IF;
 
   IF TG_OP = 'UPDATE' AND OLD.is_locked THEN
-    IF NEW.is_locked AND (
-      NEW.child_id IS DISTINCT FROM OLD.child_id
-      OR NEW.observations IS DISTINCT FROM OLD.observations
-      OR NEW.worksheet_name IS DISTINCT FROM OLD.worksheet_name
-      OR NEW.date IS DISTINCT FROM OLD.date
-    ) THEN
-      RAISE EXCEPTION 'locked sessions cannot be edited';
-    END IF;
-    IF NOT NEW.is_locked AND (
-      NEW.child_id IS DISTINCT FROM OLD.child_id
-      OR NEW.observations IS DISTINCT FROM OLD.observations
-      OR NEW.worksheet_name IS DISTINCT FROM OLD.worksheet_name
-      OR NEW.date IS DISTINCT FROM OLD.date
-    ) THEN
+    -- The only field that may change on a locked row is is_locked itself.
+    -- Comparing the row as JSON keeps this guard closed when a future session
+    -- column is added, rather than accidentally allowing that column to change
+    -- during an administrative unlock.
+    IF (to_jsonb(NEW) - 'is_locked') IS DISTINCT FROM
+       (to_jsonb(OLD) - 'is_locked') THEN
+      IF NEW.is_locked THEN
+        RAISE EXCEPTION 'locked sessions cannot be edited';
+      END IF;
       RAISE EXCEPTION 'unlocking a session cannot change its content';
     END IF;
     IF NOT NEW.is_locked AND NOT EXISTS (
@@ -184,15 +210,21 @@ BEGIN
 END;
 $$;
 
--- Administrators must be able to perform the explicitly supported unlock path.
--- The trigger above still prevents them from changing locked clinical content
--- in the same update.
+-- Administrator access model:
+--   * an administrator can see locked sessions across children so an admin JWT
+--     can reach the supported unlock operation without a collaboration grant;
+--   * administrators use the explicit unlock_session RPC; and
+--   * direct UPDATE access remains owner/collaborator-only, while the trigger
+--     still verifies the child owner or administrator for every unlock and
+--     rejects every other column change.
+-- Administrators therefore do not receive general clinical-session access.
 DO $$
 BEGIN
   IF to_regclass('public.sessions') IS NOT NULL THEN
+    DROP POLICY IF EXISTS sessions_select_policy ON public.sessions;
     DROP POLICY IF EXISTS sessions_update_policy ON public.sessions;
-    CREATE POLICY sessions_update_policy ON public.sessions
-      FOR UPDATE TO authenticated
+    CREATE POLICY sessions_select_policy ON public.sessions
+      FOR SELECT TO authenticated
       USING (
         public.can_access_child(child_id)
         OR (
@@ -203,19 +235,17 @@ BEGIN
             WHERE p.id = auth.uid() AND p.is_admin = true
           )
         )
-      )
-      WITH CHECK (
-        public.can_access_child(child_id)
-        OR EXISTS (
-          SELECT 1
-          FROM public.profiles p
-          WHERE p.id = auth.uid() AND p.is_admin = true
-        )
       );
+    CREATE POLICY sessions_update_policy ON public.sessions
+      FOR UPDATE TO authenticated
+      USING (public.can_access_child(child_id))
+      WITH CHECK (public.can_access_child(child_id));
   END IF;
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.unlock_session(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.unlock_session(uuid) TO authenticated, service_role;
 REVOKE EXECUTE ON FUNCTION public.prevent_locked_session_mutation() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.prevent_locked_session_mutation() TO authenticated, service_role;
 REVOKE EXECUTE ON FUNCTION public.validate_session_goal_progress() FROM PUBLIC;
