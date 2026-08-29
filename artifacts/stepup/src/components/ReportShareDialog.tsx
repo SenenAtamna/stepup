@@ -9,7 +9,19 @@ import { useReportShareMutations, useReportShares } from "@/hooks/use-report-sha
 import { showError, showSuccess } from "@/utils/toast";
 
 const labels: Record<string, string> = { pending: "ממתינה", accepted: "אושרה", declined: "נדחתה", cancelled: "בוטלה", revoked: "הוסרה", expired: "פגה" };
-export function ReportShareDialog({ reportId, reportTitle, trigger }: { reportId: string; reportTitle: string; trigger?: React.ReactNode }) {
+export function ReportShareDialog({
+  reportId,
+  reportTitle,
+  trigger,
+  shareLabel = "שיתוף דוח",
+  readOnlyDescription = "הגישה למסמך המשותף היא לצפייה בלבד.",
+}: {
+  reportId: string;
+  reportTitle: string;
+  trigger?: React.ReactNode;
+  shareLabel?: string;
+  readOnlyDescription?: string;
+}) {
   const [open, setOpen] = useState(false); const [email, setEmail] = useState("");
   const { data: shares = [], isLoading } = useReportShares(reportId, open);
   const { invite, resend, cancel, revoke } = useReportShareMutations(reportId);
@@ -22,13 +34,13 @@ export function ReportShareDialog({ reportId, reportTitle, trigger }: { reportId
   const action = (mutation: typeof resend, id: string, success: string) => mutation.mutate(id, { onSuccess: () => showSuccess(success), onError: (e: Error) => showError(e.message) });
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>{trigger || <Button variant="outline" size="sm">שיתוף</Button>}</DialogTrigger>
-    <DialogContent dir="rtl" className="sm:max-w-lg">
-      <DialogHeader><DialogTitle>שיתוף דוח</DialogTitle><DialogDescription className="text-right">הזמינו מטפל/ת באמצעות כתובת אימייל בלבד לשיתוף “{reportTitle}”.</DialogDescription></DialogHeader>
+     <DialogContent dir="rtl" className="sm:max-w-lg">
+       <DialogHeader><DialogTitle>{shareLabel}</DialogTitle><DialogDescription className="text-right">הזמינו מטפל/ת באמצעות כתובת אימייל בלבד לשיתוף “{reportTitle}” לצפייה בלבד.</DialogDescription></DialogHeader>
       <form onSubmit={submit} className="flex gap-2">
         <Input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required aria-label="כתובת אימייל" />
         <Button type="submit" disabled={busy}>{invite.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}הזמנה</Button>
       </form>
-      <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">ייתכן שההזמנה תגיע לתיקיית ספאם או קידומי מכירות. כדאי לעדכן את הנמען/ת.</p>
+       <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">{readOnlyDescription} ייתכן שההזמנה תגיע לתיקיית ספאם או קידומי מכירות. כדאי לעדכן את הנמען/ת.</p>
       <div className="space-y-2 max-h-60 overflow-y-auto">
         {isLoading ? <div className="text-sm text-slate-500">טוען הזמנות…</div> : shares.length === 0 ? <div className="text-sm text-slate-500">טרם נשלחו הזמנות לדוח זה.</div> : shares.map((share) => <div key={share.id} className="border rounded-xl p-3 flex items-center gap-2">
           <div className="min-w-0 flex-1"><p dir="ltr" className="text-sm truncate">{share.recipient_email}</p><Badge variant="outline" className="text-[10px]">{labels[share.status] || share.status}</Badge></div>

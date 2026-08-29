@@ -42,13 +42,13 @@ export function hashShareToken(token: string): string {
 export function buildChildShareEmail(token: string) {
   const link = `${publicAppOrigin()}/child-share?token=${encodeURIComponent(token)}`;
   return {
-    subject: "הזמנה לצוות טיפולי ב-StepUp",
-    text: `מטפל/ת ב-StepUp הזמין/ה אותך להצטרף לצוות טיפולי משותף.\n\nלצפייה בהזמנה ולאישורה יש להתחבר לחשבון StepUp:\n${link}\n\nמטעמי פרטיות, פרטי המטופל אינם מופיעים בהודעה זו.`,
+    subject: "הזמנה מאובטחת לצפייה בתל״א ב-StepUp",
+    text: `מטפל/ת ב-StepUp הזמין/ה אותך לצפות בתל״א של מטופל/ת.\n\nלצפייה בהזמנה ולאישורה יש להתחבר לחשבון StepUp:\n${link}\n\nהגישה היא לצפייה בלבד בתל״א, ללא גישה לתיק המטופל או אפשרות עריכה.`,
     html: `<div dir="rtl" lang="he" style="font-family:Arial,sans-serif;line-height:1.7;color:#172033">
-      <h2>הזמנה לצוות טיפולי ב-StepUp</h2>
-      <p>מטפל/ת ב-StepUp הזמין/ה אותך להצטרף לצוות טיפולי משותף.</p>
+      <h2>הזמנה מאובטחת לצפייה בתל״א ב-StepUp</h2>
+      <p>מטפל/ת ב-StepUp הזמין/ה אותך לצפות בתל״א של מטופל/ת.</p>
       <p><a href="${link}">כניסה מאובטחת לצפייה בהזמנה</a></p>
-      <p style="color:#64748b">מטעמי פרטיות, פרטי המטופל אינם מופיעים בהודעה זו.</p>
+      <p style="color:#64748b">הגישה היא לצפייה בלבד בתל״א, ללא גישה לתיק המטופל או אפשרות עריכה.</p>
     </div>`,
   };
 }
@@ -106,44 +106,23 @@ export async function createChildShareInvitation(input: {
   ownerId: string;
   recipientEmail: string;
 }) {
-  const recipient = await findTherapistByEmail(input.recipientEmail);
-  if (recipient?.id === input.ownerId) return { queued: true };
-
-  if (recipient) {
-    const { data: collaborator } = await admin()
-      .from("child_collaborators")
-      .select("id")
-      .eq("child_id", input.childId)
-      .eq("collaborator_id", recipient.id)
-      .maybeSingle();
-    if (collaborator) return { queued: true };
-  }
-
-  const token = newShareToken();
-  const tokenHash = hashShareToken(token);
-  const expiresAt = new Date(Date.now() + CHILD_SHARE_TTL_MS).toISOString();
-  const { data: row, error } = await admin()
-    .rpc("create_child_share_invitation", {
-      p_invitation_id: randomUUID(),
-      p_child_id: input.childId,
-      p_owner_id: input.ownerId,
-      p_recipient_email: input.recipientEmail,
-      p_token_hash: tokenHash,
-      p_expires_at: expiresAt,
-    })
+  // Keep the old API entry point as a compatibility alias, but never create a
+  // child collaborator. New patient-file shares are always the active IEP
+  // report share, which has no table-level access at all.
+  const { data: report, error } = await admin()
+    .from("ai_reports")
+    .select("id")
+    .eq("child_id", input.childId)
+    .eq("therapist_id", input.ownerId)
+    .eq("type", "iep")
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!row) return { queued: true };
-  // Preserve the same pending-row and 202 response for unknown addresses, but
-  // never send mail until the address belongs to a StepUp therapist.
-  if (!recipient) return { queued: true };
-
-  await sendInvitation(row, token);
-  await admin()
-    .from("child_share_invitations")
-    .update({ sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-    .eq("id", row.id);
-  return { queued: true };
+  if (!report) return { queued: true };
+  return createReportShareInvitation({
+    reportId: report.id,
+    ownerId: input.ownerId,
+    recipientEmail: input.recipientEmail,
+  });
 }
 
 export async function resendChildShareInvitation(id: string, ownerId: string) {

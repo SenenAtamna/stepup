@@ -34,9 +34,9 @@ describe("child sharing security helpers", () => {
   it("builds a generic PHI-free invitation message", () => {
     process.env.APP_PUBLIC_URL = "https://stepup.example.com";
     const message = buildChildShareEmail("opaque-token");
-    expect(message.subject).toContain("הזמנה");
+    expect(message.subject).toContain("צפייה");
     expect(message.text).toContain("/child-share?token=opaque-token");
-    expect(message.text).toContain("פרטי המטופל אינם מופיעים");
+    expect(message.text).toContain("ללא גישה לתיק המטופל");
     expect(message.text).not.toMatch(/שם הילד|אבחנה|טיפול של/);
     expect(message.html).not.toMatch(/שם הילד|אבחנה|טיפול של/);
   });
@@ -66,5 +66,33 @@ describe("child sharing security helpers", () => {
     );
     expect(migration).toMatch(/create_report_share_invitation[\s\S]+?r\.type IN \('iep','iep_archive','progress','summary'\)/);
     expect(migration).toMatch(/accept_report_share[\s\S]+?type IN \('iep','iep_archive','progress','summary'\)/);
+  });
+
+  it("ships an owner-only RLS migration for every patient-file resource", () => {
+    const migration = readFileSync(
+      new URL("../../../supabase/migrations/20260829130000_readonly_iep_sharing.sql", import.meta.url),
+      "utf8",
+    );
+    expect(migration).toContain("CREATE OR REPLACE FUNCTION public.can_access_child");
+    expect(migration).toContain("AND therapist_id = p_user_id");
+    for (const table of ["children", "sessions", "ai_reports", "child_files", "yearly_goals", "ai_insights", "session_preparations"]) {
+      expect(migration).toContain(`public.is_child_owner(child_id)`);
+      expect(migration).toContain(`public.${table}`);
+    }
+    expect(migration).not.toMatch(/INSERT INTO public\.child_collaborators/);
+  });
+
+  it("keeps the recipient UI explicitly read-only", () => {
+    const sharedWithMe = readFileSync(
+      new URL("../../stepup/src/pages/SharedWithMe.tsx", import.meta.url),
+      "utf8",
+    );
+    const reportShare = readFileSync(
+      new URL("../../stepup/src/pages/ReportShare.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(sharedWithMe).toContain("readOnly");
+    expect(sharedWithMe).toContain("צפייה בלבד");
+    expect(reportShare).toContain("לא ניתן לערוך");
   });
 });

@@ -95,6 +95,8 @@ export async function previewChildShare(token: string) {
 export async function acceptChildShare(token: string): Promise<{
   childId: string;
   alreadyAccepted: boolean;
+  reportId?: string;
+  shareId?: string;
 }> {
   return request("/child-share/accept", {
     method: "POST",

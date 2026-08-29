@@ -191,6 +191,8 @@ router.get("/report-shares", async (req, res) => {
   const reportId = typeof req.query.reportId === "string" ? req.query.reportId : "";
   if (!auth) return res.status(401).json({ error: "Unauthorized" });
   if (!reportId) return res.status(400).json({ error: "reportId required" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const { data: report } = await auth.supabase.from("ai_reports").select("id, child_id, type").eq("id", reportId).eq("therapist_id", auth.user.id).maybeSingle();
   if (!report || !isReportShareableType(report.type)) return res.status(404).json({ error: "המסמך לא נמצא" });
   const { data, error } = await sharingAdmin().from("report_share_invitations").select("id, recipient_email, status, expires_at, sent_at, accepted_at, created_at").eq("report_id", reportId).eq("invited_by", auth.user.id).order("created_at", { ascending: false });
@@ -220,20 +222,25 @@ async function authoredAccessibleReport(supabase: any, userId: string, reportId:
   return data && isReportShareableType(data.type) ? data : null;
 }
 async function inviterStillAccessesChild(childId: string, inviterId: string) {
-  const [{ data: child }, { data: collaborator }] = await Promise.all([
-    sharingAdmin().from("children").select("therapist_id").eq("id", childId).maybeSingle(),
-    sharingAdmin().from("child_collaborators").select("id").eq("child_id", childId).eq("collaborator_id", inviterId).maybeSingle(),
-  ]);
-  return child?.therapist_id === inviterId || Boolean(collaborator);
+  // A report share is anchored to the child owner, never to a legacy
+  // whole-file collaborator. This also invalidates a share if ownership
+  // changes after the invitation was created.
+  const { data: child } = await sharingAdmin().from("children")
+    .select("therapist_id").eq("id", childId).maybeSingle();
+  return child?.therapist_id === inviterId;
 }
 router.post("/report-shares/:id/resend", async (req, res) => {
   const auth = await authenticated(req); if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const row = await reportInvitationOwnedBy(req.params.id, auth.user.id);
   if (!row || !(await authoredAccessibleReport(auth.supabase, auth.user.id, row.report_id))) return res.status(404).json({ error: "ההזמנה לא נמצאה" });
   try { await resendReportShareInvitation(row.id, auth.user.id); return res.json({ message: "ההזמנה נשלחה מחדש" }); } catch { return res.status(409).json({ error: "ההזמנה אינה זמינה" }); }
 });
 router.post("/report-shares/:id/cancel", async (req, res) => {
   const auth = await authenticated(req); if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const row = await reportInvitationOwnedBy(req.params.id, auth.user.id);
   if (!row) return res.status(404).json({ error: "ההזמנה לא נמצאה" });
   const { data, error } = await sharingAdmin().rpc("cancel_report_share_invitation", { p_invitation_id: row.id, p_owner_id: auth.user.id });
@@ -242,6 +249,8 @@ router.post("/report-shares/:id/cancel", async (req, res) => {
 });
 router.post("/report-shares/:id/revoke", async (req, res) => {
   const auth = await authenticated(req); if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const row = await reportInvitationOwnedBy(req.params.id, auth.user.id);
   if (!row) return res.status(404).json({ error: "השיתוף לא נמצא" });
   const { data, error } = await sharingAdmin().rpc("revoke_report_share_invitation", { p_invitation_id: row.id, p_owner_id: auth.user.id });
@@ -252,6 +261,8 @@ router.get("/report-share/preview", async (req, res) => {
   const auth = await authenticated(req); const token = typeof req.query.token === "string" ? req.query.token : "";
   if (!auth) return res.status(401).json({ error: "Unauthorized" });
   if (!token || token.length > 512) return res.status(400).json({ error: "token required" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const { data: row } = await sharingAdmin().from("report_share_invitations").select("status, expires_at, recipient_email, report_id, child_id, invited_by").eq("token_hash", hashShareToken(token)).maybeSingle();
   if (!row || !auth.user.email || normalizeShareEmail(auth.user.email) !== normalizeShareEmail(row.recipient_email) || !["pending", "accepted"].includes(row.status) || (row.status === "pending" && new Date(row.expires_at).getTime() <= Date.now())) return res.status(404).json({ error: "ההזמנה אינה זמינה" });
   const [{ data: report }, { data: child }, { data: inviter }, inviterHasAccess] = await Promise.all([
@@ -260,7 +271,7 @@ router.get("/report-share/preview", async (req, res) => {
     sharingAdmin().from("profiles").select("full_name, profession").eq("id", row.invited_by).maybeSingle(),
     inviterStillAccessesChild(row.child_id, row.invited_by),
   ]);
-  if (!child || report?.therapist_id !== row.invited_by || !isReportShareableType(report.type) || !inviterHasAccess) return res.status(404).json({ error: "ההזמנה אינה זמינה" });
+  if (!child || report?.therapist_id !== row.invited_by || !isReportShareableType(report?.type) || !inviterHasAccess) return res.status(404).json({ error: "ההזמנה אינה זמינה" });
   return res.json({
     status: row.status,
     expiresAt: row.expires_at,
@@ -284,11 +295,15 @@ router.post("/report-share/decline", async (req, res) => {
   const auth = await authenticated(req); const token = typeof req.body?.token === "string" ? req.body.token : "";
   if (!auth) return res.status(401).json({ error: "Unauthorized" });
   if (!token || token.length > 512) return res.status(400).json({ error: "token required" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const { data, error } = await auth.supabase.rpc("decline_report_share", { p_token_hash: hashShareToken(token) });
   return !error && data === true ? res.json({ message: "ההזמנה נדחתה" }) : res.status(404).json({ error: "ההזמנה אינה זמינה" });
 });
 router.get("/report-shares/received", async (req, res) => {
   const auth = await authenticated(req); if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const { data: shares, error } = await sharingAdmin().from("report_share_invitations").select("id, report_id, child_id, invited_by, recipient_email, status, created_at").eq("accepted_by", auth.user.id).eq("status", "accepted");
   if (error) return res.status(500).json({ error: "לא ניתן לטעון מסמכים משותפים" });
   const rows = await Promise.all((shares || []).filter((share: any) =>
@@ -312,6 +327,8 @@ router.get("/report-shares/received", async (req, res) => {
 });
 router.get("/report-shares/received/:id", async (req, res) => {
   const auth = await authenticated(req); if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const { data: share } = await sharingAdmin().from("report_share_invitations").select("id, report_id, child_id, invited_by, recipient_email, accepted_by, status, created_at").eq("id", req.params.id).maybeSingle();
   if (!share || share.status !== "accepted" || share.accepted_by !== auth.user.id || !auth.user.email || normalizeShareEmail(auth.user.email) !== normalizeShareEmail(share.recipient_email)) return res.status(404).json({ error: "המסמך לא נמצא" });
   const [{ data: report }, { data: child }, { data: inviter }] = await Promise.all([
@@ -330,6 +347,8 @@ router.get("/child-share/preview", async (req, res) => {
   const token = typeof req.query.token === "string" ? req.query.token : "";
   if (!auth) return res.status(401).json({ error: "Unauthorized" });
   if (!token || token.length > 512) return res.status(400).json({ error: "token required" });
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const { data: row } = await sharingAdmin().from("child_share_invitations")
     .select("*").eq("token_hash", hashShareToken(token)).maybeSingle();
   if (!row || !auth.user.email ||
@@ -338,15 +357,18 @@ router.get("/child-share/preview", async (req, res) => {
       (row.status === "pending" && new Date(row.expires_at).getTime() <= Date.now())) {
     return res.status(404).json({ error: "ההזמנה אינה זמינה" });
   }
-  const [{ data: child }, { data: owner }] = await Promise.all([
-    sharingAdmin().from("children").select("id, name").eq("id", row.child_id).maybeSingle(),
+  const [{ data: child }, { data: owner }, { data: report }] = await Promise.all([
+    sharingAdmin().from("children").select("id, name, therapist_id").eq("id", row.child_id).maybeSingle(),
     sharingAdmin().from("profiles").select("full_name, profession").eq("id", row.invited_by).maybeSingle(),
+    sharingAdmin().from("ai_reports").select("id, title, type, therapist_id")
+      .eq("child_id", row.child_id).eq("therapist_id", row.invited_by).eq("type", "iep").maybeSingle(),
   ]);
-  if (!child) return res.status(404).json({ error: "ההזמנה אינה זמינה" });
+  if (!child || child.therapist_id !== row.invited_by || !report) return res.status(404).json({ error: "ההזמנה אינה זמינה" });
   return res.json({
     status: row.status,
     expiresAt: row.expires_at,
     child: { id: child.id, name: child.name },
+    report: { id: report.id, title: report.title, type: report.type },
     inviter: owner || null,
   });
 });
@@ -366,6 +388,9 @@ router.post("/child-share/accept", async (req, res) => {
   if (error || !childId) {
     return res.status(404).json({ error: "ההזמנה אינה זמינה או שפג תוקפה" });
   }
+  // Legacy invitations remain accepted for compatibility, but the migration
+  // intentionally does not create a child collaborator. New invitations use
+  // the report-share endpoints above and arrive through /report-share.
   return res.json({ childId, alreadyAccepted: Boolean(result.already_accepted) });
 });
 

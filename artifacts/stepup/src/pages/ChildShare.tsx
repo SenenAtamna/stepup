@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from '@/components/AuthProvider';
 import { showSuccess, showError } from '@/utils/toast';
-import { Users, Loader2, XCircle, ArrowRight, ShieldCheck } from 'lucide-react';
+import { FileText, Loader2, XCircle, ArrowRight, ShieldCheck } from 'lucide-react';
 import { usePreviewChildShare, useAcceptChildShare, useDeclineChildShare } from '@/hooks/use-child-shares';
 import PageLoader from '@/components/PageLoader';
 
@@ -59,9 +59,9 @@ const ChildShare = () => {
         if (data.alreadyAccepted) {
           showSuccess("כבר אישרת את ההזמנה הזו בעבר");
         } else {
-          showSuccess("הצטרפת לצוות המטפל בהצלחה!");
+          showSuccess("קיבלת גישה לצפייה בתל״א בהצלחה");
         }
-        navigate(`/child/${data.childId}`);
+        navigate(data.shareId ? `/shared-with-me/${data.shareId}` : '/shared-with-me');
       },
       onError: (err: any) => {
         showError(err.message || "שגיאה בקבלת ההזמנה");
@@ -139,24 +139,24 @@ const ChildShare = () => {
         <div className="h-3 bg-primary" />
         <CardContent className="p-8 pt-10 flex flex-col items-center text-center space-y-6">
           <div className="w-20 h-20 bg-primary/10 text-primary rounded-full flex items-center justify-center shadow-inner">
-            <Users className="w-10 h-10" />
+            <FileText className="w-10 h-10" />
           </div>
 
           <div className="space-y-2">
-            <h1 className="text-2xl font-bold text-slate-900">הוזמנת להצטרף לצוות טיפולי</h1>
+            <h1 className="text-2xl font-bold text-slate-900">הוזמנת לצפות בתל״א</h1>
             <p className="text-slate-500 text-sm leading-relaxed">
               הוזמנת על ידי <strong className="text-slate-800">{preview.inviter?.full_name || 'מטפל'}</strong>{' '}
               ({preview.inviter?.profession || 'מטפל'}) 
-              להצטרף לצוות הטיפול של <strong className="text-primary text-base">{preview.child?.name}</strong>.
+              לצפות בתל״א של <strong className="text-primary text-base">{preview.child?.name}</strong>.
             </p>
           </div>
 
           <div className="w-full bg-slate-50 border border-slate-100 rounded-2xl p-4 flex items-start gap-3 text-right">
             <ShieldCheck className="w-5 h-5 text-green-600 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p className="text-sm font-bold text-slate-800">גישה לתיק המטופל</p>
+              <p className="text-sm font-bold text-slate-800">גישה לצפייה בלבד</p>
               <p className="text-xs text-slate-500">
-                אישור ההזמנה יאפשר לך לצפות ולתעד מפגשים בתיק זה באופן משותף.
+                אישור ההזמנה יאפשר לך לצפות בתל״א הזו בלבד. לא ניתן לערוך את התל״א, את תיק המטופל או מידע קליני אחר.
               </p>
             </div>
           </div>

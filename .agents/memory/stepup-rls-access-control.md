@@ -56,3 +56,19 @@ least-privilege visibility model.
 keep the direct UPDATE policy owner/collaborator-only, and test admin read,
 admin RPC unlock, collaborator denial, content tampering, and unlocked-session
 editing with real tokens.
+
+## Read-only patient-file sharing
+
+Patient-file sharing is a report-level share of the active תל"א, not a
+`child_collaborators` grant. Legacy collaborator rows and invitations may stay
+for compatibility, but recipient-facing RLS for children, sessions, reports,
+files, goals, insights, and preparations must remain owner-only.
+
+**Why:** report sharing can return exactly one authorized report through the
+server, while child-scoped collaborator RLS exposes the entire clinical file
+and is too easy to reuse for writes.
+
+**How to apply:** route new patient-file invitations through
+`report_share_invitations`; revalidate owner, recipient email, share status,
+expiry, and subscription on every report-share read or mutation. Preserve
+administrator locked-session visibility separately from collaborator access.

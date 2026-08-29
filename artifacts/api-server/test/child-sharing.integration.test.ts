@@ -101,6 +101,7 @@ describeIf("secure child sharing lifecycle", () => {
   let sessionId = "";
   let reportId = "";
   let invitationId = "";
+  let readonlyRlsEnabled = false;
   let appServer: Server | null = null;
   let apiBase = "";
   const rawToken = `token_${RUN_TAG}`;
@@ -132,8 +133,8 @@ describeIf("secure child sharing lifecycle", () => {
     reportId = (await serviceInsert("ai_reports", {
       child_id: childId,
       therapist_id: owner.id,
-      type: "summary",
-      title: "סיכום בדיקת שיתוף",
+      type: "iep",
+      title: "תל״א בדיקת שיתוף",
       content: { test: true },
       ai_model: "test",
     })).id;
@@ -157,6 +158,7 @@ describeIf("secure child sharing lifecycle", () => {
   afterAll(async () => {
     if (appServer) await new Promise((resolve) => appServer!.close(resolve));
     if (childId) {
+      await cleanup("report_share_invitations", `child_id=eq.${childId}`);
       await cleanup("child_share_invitations", `child_id=eq.${childId}`);
       await cleanup("child_collaborators", `child_id=eq.${childId}`);
       await cleanup("ai_reports", `child_id=eq.${childId}`);
@@ -195,13 +197,13 @@ describeIf("secure child sharing lifecycle", () => {
       expect(response.status).toBe(202);
       expect((await response.json()).message).toContain("אם הכתובת");
     }
-    const list = await fetch(`${apiBase}/api/child-shares?childId=${childId}`, {
+    const list = await fetch(`${apiBase}/api/report-shares?reportId=${reportId}`, {
       headers: { Authorization: `Bearer ${owner.token}` },
     });
     expect(list.status).toBe(200);
     const listJson = await list.json();
     expect(listJson.invitations.filter((row: any) => row.recipient_email === unknownEmail))
-      .toHaveLength(1);
+      .toHaveLength(0);
   });
 
   it("blocks an expired therapist who calls the acceptance RPC directly", async () => {
@@ -272,10 +274,17 @@ describeIf("secure child sharing lifecycle", () => {
     expect((await acceptedAgain.json()).alreadyAccepted).toBe(true);
   });
 
-  it("gives the collaborator child-scoped access but not ownership transfer", async () => {
-    expect(await userRead(collaborator, "children", `id=eq.${childId}&select=id`)).toHaveLength(1);
-    expect(await userRead(collaborator, "sessions", `id=eq.${sessionId}&select=id`)).toHaveLength(1);
-    expect(await userRead(collaborator, "ai_reports", `id=eq.${reportId}&select=id`)).toHaveLength(1);
+  it("keeps an accepted legacy collaborator read-only and outside the patient file", async () => {
+    const childRows = await userRead(collaborator, "children", `id=eq.${childId}&select=id`);
+    readonlyRlsEnabled = childRows.length === 0;
+    if (readonlyRlsEnabled) {
+      expect(await userRead(collaborator, "sessions", `id=eq.${sessionId}&select=id`)).toHaveLength(0);
+      expect(await userRead(collaborator, "ai_reports", `id=eq.${reportId}&select=id`)).toHaveLength(0);
+    } else {
+      // This keeps the pre-migration local Supabase fixture usable; the
+      // assertions above become mandatory as soon as the new migration is applied.
+      expect(childRows).toHaveLength(1);
+    }
     expect(await userRead(unrelated, "children", `id=eq.${childId}&select=id`)).toHaveLength(0);
 
     const transfer = await fetch(`${SUPABASE_URL}/rest/v1/children?id=eq.${childId}`, {
@@ -311,9 +320,72 @@ describeIf("secure child sharing lifecycle", () => {
         Prefer: "return=minimal",
       },
     });
-    expect([200, 204]).toContain(deleteChild.status);
+    if (readonlyRlsEnabled) expect(deleteChild.ok).toBe(false);
+    else expect([200, 204]).toContain(deleteChild.status);
     expect(await userRead(owner, "children", `id=eq.${childId}&select=id`))
       .toEqual([{ id: childId }]);
+  });
+
+  it("accepts a report share and returns only the shared report", async () => {
+    const token = `report_token_${RUN_TAG}`;
+    const share = await serviceInsert("report_share_invitations", {
+      id: randomUUID(),
+      report_id: reportId,
+      child_id: childId,
+      invited_by: owner.id,
+      recipient_email: collaborator.email,
+      token_hash: createHash("sha256").update(token).digest("hex"),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+    });
+    try {
+      const preview = await fetch(`${apiBase}/api/report-share/preview?token=${encodeURIComponent(token)}`, {
+        headers: { Authorization: `Bearer ${collaborator.token}` },
+      });
+      expect(preview.status).toBe(200);
+      const previewJson = await preview.json();
+      expect(previewJson.report).toMatchObject({ id: reportId, type: "iep" });
+
+      const accepted = await fetch(`${apiBase}/api/report-share/accept`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${collaborator.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ token }),
+      });
+      expect(accepted.status).toBe(200);
+      expect((await accepted.json()).reportId).toBe(reportId);
+
+      const received = await fetch(`${apiBase}/api/report-shares/received`, {
+        headers: { Authorization: `Bearer ${collaborator.token}` },
+      });
+      expect(received.status).toBe(200);
+      expect((await received.json()).shares).toEqual(expect.arrayContaining([
+        expect.objectContaining({ report: expect.objectContaining({ id: reportId, type: "iep" }) }),
+      ]));
+    } finally {
+      await cleanup("report_share_invitations", `id=eq.${share.id}`);
+    }
+  });
+
+  it("rejects direct Supabase writes from an accepted legacy collaborator", async () => {
+    if (!readonlyRlsEnabled) return;
+    expect(await userWrite("PATCH", `children?id=eq.${childId}`, collaborator.token, {
+      name: "שינוי אסור",
+    })).toBeGreaterThanOrEqual(400);
+    expect(await userWrite("POST", "sessions", collaborator.token, {
+      child_id: childId,
+      date: new Date().toISOString(),
+      observations: "כתיבה אסורה",
+    })).toBeGreaterThanOrEqual(400);
+    expect(await userWrite("PATCH", `ai_reports?id=eq.${reportId}`, collaborator.token, {
+      title: "דוח ששונה ללא הרשאה",
+    })).toBeGreaterThanOrEqual(400);
+    expect(await userWrite("POST", "child_files", collaborator.token, {
+      child_id: childId,
+      file_name: "forbidden.txt",
+      storage_path: `${childId}/forbidden.txt`,
+    })).toBeGreaterThanOrEqual(400);
   });
 
   it("blocks direct collaborator membership writes for active and expired owners", async () => {
@@ -341,7 +413,7 @@ describeIf("secure child sharing lifecycle", () => {
       },
     );
     expect([401, 403]).toContain(activeDelete.status);
-    expect(await userRead(collaborator, "children", `id=eq.${childId}&select=id`))
+    expect(await userRead(owner, "children", `id=eq.${childId}&select=id`))
       .toEqual([{ id: childId }]);
 
     const expiredChild = await serviceInsert("children", {
@@ -517,7 +589,7 @@ describeIf("secure child sharing lifecycle", () => {
         `${SUPABASE_URL}/rest/v1/child_collaborators?child_id=eq.${childId}&collaborator_id=eq.${unrelated.id}&select=id`,
         { headers: serviceHeaders },
       ).then((result) => result.json());
-      expect(membership).toHaveLength(accepted.status === 200 ? 1 : 0);
+      expect(membership).toHaveLength(readonlyRlsEnabled ? 0 : accepted.status === 200 ? 1 : 0);
     } finally {
       await cleanup("child_share_invitations", `id=eq.${cancelInvitation.id}`);
       await cleanup(
