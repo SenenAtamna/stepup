@@ -46,6 +46,13 @@ interface SeededUser {
   token: string;
 }
 
+interface SeededSession {
+  id: string;
+  childId: string;
+  date: string;
+  observations: string;
+}
+
 /** Signs in the existing live administrator without changing their password. */
 async function createAdminSession(): Promise<SeededUser> {
   const profileRes = await fetch(
@@ -193,14 +200,21 @@ async function seedChildCollaborator(
   }
 }
 
-async function seedSession(childId: string): Promise<void> {
+async function seedSession(
+  childId: string,
+  options: { observations?: string; isLocked?: boolean } = {},
+): Promise<SeededSession> {
+  const date = new Date().toISOString();
+  const observations =
+    options.observations ?? "מפגש בדיקת RLS: עבודה על מוטוריקה עדינה.";
   const res = await fetch(`${SUPABASE_URL}/rest/v1/sessions`, {
     method: "POST",
-    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+    headers: { ...serviceHeaders, Prefer: "return=representation" },
     body: JSON.stringify({
       child_id: childId,
-      date: new Date().toISOString(),
-      observations: "מפגש בדיקת RLS: עבודה על מוטוריקה עדינה.",
+      date,
+      observations,
+      is_locked: options.isLocked ?? false,
     }),
   });
   if (!res.ok) {
@@ -208,6 +222,46 @@ async function seedSession(childId: string): Promise<void> {
       `Failed to seed session: ${res.status} ${await res.text()}`,
     );
   }
+  const rows = await res.json();
+  const session = rows[0];
+  if (!session?.id) {
+    throw new Error("Seeded session did not include an id");
+  }
+  return { id: session.id, childId, date, observations };
+}
+
+async function seedChildGoals(
+  childId: string,
+  goals: Array<{ id: string; description: string }>,
+): Promise<void> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/children?id=eq.${childId}`, {
+    method: "PATCH",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+    body: JSON.stringify({ yearly_goals: goals }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `Failed to seed yearly goals: ${res.status} ${await res.text()}`,
+    );
+  }
+}
+
+async function adminReadSession(id: string): Promise<any | null> {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/sessions?id=eq.${id}&select=id,child_id,date,observations,is_locked`,
+    { headers: serviceHeaders },
+  );
+  const rows = await res.json();
+  return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+}
+
+async function adminReadChildSessions(childId: string): Promise<any[]> {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/sessions?child_id=eq.${childId}&select=id,child_id,date,observations,is_locked`,
+    { headers: serviceHeaders },
+  );
+  const rows = await res.json();
+  return Array.isArray(rows) ? rows : [];
 }
 
 /** Service-role read of a single profile (elevated verification, bypasses RLS). */
@@ -297,6 +351,7 @@ async function deleteUser(id: string): Promise<void> {
 let userA: SeededUser; // victim — owns a child + session
 let userB: SeededUser; // attacker — a normal, non-admin therapist
 let childId: string;
+let workflowChildId: string;
 let countsChildId: string;
 let countsMutationChildId: string | undefined;
 let adminToken: string;
@@ -309,14 +364,21 @@ const describeIf = hasEnv ? describe : describe.skip;
 
 describeIf("RLS access control (empirical, non-admin therapist)", () => {
   beforeAll(async () => {
-    [userA, userB] = await Promise.all([
-      createConfirmedUser("victim"),
-      createConfirmedUser("attacker"),
-    ]);
+    // Keep each successful seed assigned immediately so afterAll can remove
+    // it even if a later setup step fails.
+    userA = await createConfirmedUser("victim");
+    userB = await createConfirmedUser("attacker");
     await setProfileFullName(userA.id, VICTIM_NAME);
     childId = await seedChild(userA.id);
+    workflowChildId = await seedChild(userA.id);
     countsChildId = await seedChild(userA.id);
     await seedSession(childId);
+    await seedChildGoals(childId, [
+      { id: "rls-other-child-goal", description: "מטרה של ילד אחר" },
+    ]);
+    await seedChildGoals(workflowChildId, [
+      { id: "rls-valid-goal", description: "מטרה תקינה לבדיקת RLS" },
+    ]);
 
     // Seed a child_files row for the victim's child (service role) so the
     // signed-URL endpoint's authorization can be probed cross-tenant.
@@ -356,7 +418,19 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
       await deleteRows("sessions", `child_id=eq.${childId}`);
       await deleteRows("children", `id=eq.${childId}`);
     }
+    if (workflowChildId) {
+      await deleteRows(
+        "child_collaborators",
+        `child_id=eq.${workflowChildId}`,
+      );
+      await deleteRows("sessions", `child_id=eq.${workflowChildId}`);
+      await deleteRows("children", `id=eq.${workflowChildId}`);
+    }
     if (countsChildId) {
+      await deleteRows(
+        "child_collaborators",
+        `child_id=eq.${countsChildId}`,
+      );
       await deleteRows("children", `id=eq.${countsChildId}`);
     }
     if (countsMutationChildId) {
@@ -481,14 +555,14 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
         (entry) => entry.therapist_id === therapistId,
       )?.child_count ?? 0;
 
-    expect(countFor(initial, userA.id)).toBe(2);
+    expect(countFor(initial, userA.id)).toBe(3);
     expect(countFor(initial, userB.id)).toBe(0);
 
     countsMutationChildId = await seedChild(userB.id);
     const afterCreate = (await fetchAdminChildCounts(adminToken)) as {
       counts?: unknown;
     };
-    expect(countFor(afterCreate, userA.id)).toBe(2);
+    expect(countFor(afterCreate, userA.id)).toBe(3);
     expect(countFor(afterCreate, userB.id)).toBe(1);
 
     await deleteRows("children", `id=eq.${countsMutationChildId}`);
@@ -496,7 +570,7 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     const afterDelete = (await fetchAdminChildCounts(adminToken)) as {
       counts?: unknown;
     };
-    expect(countFor(afterDelete, userA.id)).toBe(2);
+    expect(countFor(afterDelete, userA.id)).toBe(3);
     expect(countFor(afterDelete, userB.id)).toBe(0);
 
     await seedChildCollaborator(countsChildId, userB.id);
@@ -504,14 +578,14 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     const afterTransfer = (await fetchAdminChildCounts(adminToken)) as {
       counts?: unknown;
     };
-    expect(countFor(afterTransfer, userA.id)).toBe(1);
+    expect(countFor(afterTransfer, userA.id)).toBe(2);
     expect(countFor(afterTransfer, userB.id)).toBe(1);
 
     await updateChildOwner(countsChildId, userA.id, userB.token);
     const afterRestore = (await fetchAdminChildCounts(adminToken)) as {
       counts?: unknown;
     };
-    expect(countFor(afterRestore, userA.id)).toBe(2);
+    expect(countFor(afterRestore, userA.id)).toBe(3);
     expect(countFor(afterRestore, userB.id)).toBe(0);
   });
 
@@ -521,6 +595,130 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
       userB.token,
     );
     expect(rows.length).toBe(0); // vulnerability if > 0
+  });
+
+  it("BLOCKS editing a locked session", async () => {
+    const session = await seedSession(workflowChildId, { isLocked: true });
+    const status = await userWrite(
+      "PATCH",
+      `sessions?id=eq.${session.id}`,
+      userA.token,
+      { observations: "ניסיון לשנות מפגש נעול" },
+    );
+
+    expect(status).toBeGreaterThanOrEqual(400);
+    const persisted = await adminReadSession(session.id);
+    expect(persisted?.observations).toBe(session.observations);
+    expect(persisted?.is_locked).toBe(true);
+  });
+
+  it("BLOCKS deleting a locked session", async () => {
+    const session = await seedSession(workflowChildId, { isLocked: true });
+    const status = await userWrite(
+      "DELETE",
+      `sessions?id=eq.${session.id}`,
+      userA.token,
+    );
+
+    expect(status).toBeGreaterThanOrEqual(400);
+    expect(await adminReadSession(session.id)).not.toBeNull();
+  });
+
+  it("ALLOWS the owner to unlock a locked session without changing content", async () => {
+    const session = await seedSession(workflowChildId, { isLocked: true });
+    const status = await userWrite(
+      "PATCH",
+      `sessions?id=eq.${session.id}`,
+      userA.token,
+      { is_locked: false },
+    );
+
+    expect(status).toBeGreaterThanOrEqual(200);
+    expect(status).toBeLessThan(300);
+    const persisted = await adminReadSession(session.id);
+    expect(persisted?.observations).toBe(session.observations);
+    expect(persisted?.is_locked).toBe(false);
+  });
+
+  it("BLOCKS a collaborator from unlocking a locked session", async () => {
+    await seedChildCollaborator(workflowChildId, userB.id);
+    const session = await seedSession(workflowChildId, { isLocked: true });
+    const status = await userWrite(
+      "PATCH",
+      `sessions?id=eq.${session.id}`,
+      userB.token,
+      { is_locked: false },
+    );
+
+    expect(status).toBeGreaterThanOrEqual(400);
+    expect((await adminReadSession(session.id))?.is_locked).toBe(true);
+  });
+
+  it("ALLOWS an administrator to unlock a locked session", async () => {
+    const session = await seedSession(workflowChildId, { isLocked: true });
+    const status = await userWrite(
+      "PATCH",
+      `sessions?id=eq.${session.id}`,
+      adminToken,
+      { is_locked: false },
+    );
+
+    expect(status).toBeGreaterThanOrEqual(200);
+    expect(status).toBeLessThan(300);
+    expect((await adminReadSession(session.id))?.is_locked).toBe(false);
+  });
+
+  it("BLOCKS malformed goal progress markers", async () => {
+    const observations =
+      `RLS malformed goal marker ${RUN_TAG}\n` +
+      "**התקדמות מטרות:** rls-valid-goal=not_a_real_status";
+    const status = await userWrite("POST", "sessions", userA.token, {
+      child_id: workflowChildId,
+      date: new Date().toISOString(),
+      observations,
+    });
+
+    expect(status).toBeGreaterThanOrEqual(400);
+    const rows = await adminReadChildSessions(workflowChildId);
+    expect(rows.some((row) => row.observations === observations)).toBe(false);
+  });
+
+  it("BLOCKS goal markers that belong to another child", async () => {
+    const observations =
+      `RLS cross-child goal marker ${RUN_TAG}\n` +
+      "**מטרות שנעבדו:** rls-other-child-goal";
+    const status = await userWrite("POST", "sessions", userA.token, {
+      child_id: workflowChildId,
+      date: new Date().toISOString(),
+      observations,
+    });
+
+    expect(status).toBeGreaterThanOrEqual(400);
+    const rows = await adminReadChildSessions(workflowChildId);
+    expect(rows.some((row) => row.observations === observations)).toBe(false);
+  });
+
+  it("ALLOWS valid goal markers for the session's child", async () => {
+    const observations =
+      `RLS valid goal marker ${RUN_TAG}\n` +
+      "**מטרות שנעבדו:** rls-valid-goal\n" +
+      "**התקדמות מטרות:** rls-valid-goal=in_progress";
+    const status = await userWrite("POST", "sessions", userA.token, {
+      child_id: workflowChildId,
+      date: new Date().toISOString(),
+      observations,
+    });
+
+    expect(status).toBe(201);
+    const rows = await adminReadChildSessions(workflowChildId);
+    expect(
+      rows.some(
+        (row) =>
+          row.observations === observations &&
+          row.child_id === workflowChildId &&
+          row.is_locked === false,
+      ),
+    ).toBe(true);
   });
 
   it("BLOCKS minting a signed file URL for another therapist's document (404)", async () => {

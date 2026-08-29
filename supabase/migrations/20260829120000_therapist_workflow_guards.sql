@@ -184,6 +184,38 @@ BEGIN
 END;
 $$;
 
+-- Administrators must be able to perform the explicitly supported unlock path.
+-- The trigger above still prevents them from changing locked clinical content
+-- in the same update.
+DO $$
+BEGIN
+  IF to_regclass('public.sessions') IS NOT NULL THEN
+    DROP POLICY IF EXISTS sessions_update_policy ON public.sessions;
+    CREATE POLICY sessions_update_policy ON public.sessions
+      FOR UPDATE TO authenticated
+      USING (
+        public.can_access_child(child_id)
+        OR (
+          is_locked = true
+          AND EXISTS (
+            SELECT 1
+            FROM public.profiles p
+            WHERE p.id = auth.uid() AND p.is_admin = true
+          )
+        )
+      )
+      WITH CHECK (
+        public.can_access_child(child_id)
+        OR EXISTS (
+          SELECT 1
+          FROM public.profiles p
+          WHERE p.id = auth.uid() AND p.is_admin = true
+        )
+      );
+  END IF;
+END;
+$$;
+
 REVOKE EXECUTE ON FUNCTION public.prevent_locked_session_mutation() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.prevent_locked_session_mutation() TO authenticated, service_role;
 REVOKE EXECUTE ON FUNCTION public.validate_session_goal_progress() FROM PUBLIC;
