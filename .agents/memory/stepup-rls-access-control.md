@@ -27,6 +27,17 @@ code — is the real enforcement boundary for those paths.
 **How to apply:** preserve the owner-or-admin `WITH CHECK` whenever policies are
 changed, and keep exercising the operation with a real non-admin user token.
 
+The admin deletion path is acceptance-tested with a real existing administrator
+session obtained through Supabase's one-use magic-link flow. The test deletes
+only a disposable therapist and verifies Auth removal, profile cascade, and
+surviving audit history.
+
+**Why:** a UI confirmation alone cannot prove the privileged server action,
+database cleanup, or historical audit retention work together.
+
+**How to apply:** keep destructive acceptance probes disposable and verify both
+the deleted principal and the retained administrative history.
+
 **Remaining billing-history gap:** the live SELECT, UPDATE, and DELETE policies
 still use unconditional `true` expressions for authenticated users. Treat
 restricting those operations as separate security work; do not assume the fixed

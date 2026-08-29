@@ -275,6 +275,23 @@ async function adminReadProfile(id: string): Promise<any | null> {
   return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
 }
 
+async function adminReadDeleteAudit(targetId: string): Promise<any[]> {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/audit_log?admin_id=eq.${adminId}&action=eq.delete_user&target_type=eq.profile&target_id=eq.${targetId}&select=admin_id,action,target_type,target_id,details`,
+    { headers: serviceHeaders },
+  );
+  const rows = await res.json();
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function authUserStatus(id: string): Promise<number> {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
+    headers: serviceHeaders,
+  });
+  await res.text().catch(() => undefined);
+  return res.status;
+}
+
 async function setProfileFullName(id: string, fullName: string): Promise<void> {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${id}`, {
     method: "PATCH",
@@ -376,7 +393,9 @@ let workflowChildId: string;
 let countsChildId: string;
 let countsMutationChildId: string | undefined;
 let adminToken: string;
+let adminId: string;
 let victimFileId: string;
+let deletedTarget: SeededUser | undefined;
 let appServer: Server | null = null;
 let apiBase = "";
 const VICTIM_NAME = `קורבן ${RUN_TAG}`;
@@ -425,7 +444,9 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     });
     const { port } = appServer.address() as AddressInfo;
     apiBase = `http://127.0.0.1:${port}`;
-    adminToken = (await createAdminSession()).token;
+    const adminSession = await createAdminSession();
+    adminToken = adminSession.token;
+    adminId = adminSession.id;
   });
 
   afterAll(async () => {
@@ -466,6 +487,10 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
       await deleteRows("billing_history", `therapist_id=eq.${userB.id}`);
       await deleteRows("profiles", `id=eq.${userB.id}`);
       await deleteUser(userB.id);
+    }
+    if (deletedTarget) {
+      await deleteRows("profiles", `id=eq.${deletedTarget.id}`);
+      await deleteUser(deletedTarget.id);
     }
   });
 
@@ -534,6 +559,44 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     const after = await adminReadProfile(userA.id);
     expect(after).not.toBeNull(); // vulnerability if the row is gone
     expect(after?.full_name).toBe(VICTIM_NAME);
+  });
+
+  it("ADMIN deletes a disposable therapist through the authenticated endpoint and preserves the audit record", async () => {
+    deletedTarget = await createConfirmedUser("admin-delete-target");
+    await setProfileFullName(deletedTarget.id, `מטפל למחיקה ${RUN_TAG}`);
+
+    expect(await authUserStatus(deletedTarget.id)).toBe(200);
+    expect((await adminReadProfile(deletedTarget.id))?.full_name).toBe(
+      `מטפל למחיקה ${RUN_TAG}`,
+    );
+
+    const response = await fetch(`${apiBase}/api/admin/delete-user`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ user_id: deletedTarget.id }),
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toEqual({ success: true, user_id: deletedTarget.id });
+    expect(await authUserStatus(deletedTarget.id)).toBe(404);
+    expect(await adminReadProfile(deletedTarget.id)).toBeNull();
+
+    const auditRows = await adminReadDeleteAudit(deletedTarget.id);
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]).toMatchObject({
+      admin_id: adminId,
+      action: "delete_user",
+      target_type: "profile",
+      target_id: deletedTarget.id,
+      details: {
+        name: `מטפל למחיקה ${RUN_TAG}`,
+        email: deletedTarget.email,
+      },
+    });
   });
 
   it("BLOCKS reading another therapist's patients (children)", async () => {
