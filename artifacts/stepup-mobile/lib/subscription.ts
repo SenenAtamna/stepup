@@ -4,6 +4,7 @@
 // the status is positively known to be allowed.
 
 export type SubscriptionCheck = 'pending' | 'allowed' | 'blocked' | 'unverified';
+export type SubscriptionScreenMode = 'blocked' | 'unverified';
 
 const BLOCKED_STATUSES = ['expired', 'cancelled', 'canceled'];
 
@@ -50,4 +51,10 @@ export function canRenderProtectedRoute(
   check: SubscriptionCheck,
 ): boolean {
   return hasSession && check === 'allowed';
+}
+
+export function getSubscriptionScreenMode(
+  check: SubscriptionCheck,
+): SubscriptionScreenMode {
+  return check === 'blocked' ? 'blocked' : 'unverified';
 }

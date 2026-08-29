@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { canRenderProtectedRoute, resolveSubscriptionCheck } from './subscription';
+import {
+  canRenderProtectedRoute,
+  getSubscriptionScreenMode,
+  resolveSubscriptionCheck,
+} from './subscription';
 
 describe('resolveSubscriptionCheck (fail-closed mobile gate)', () => {
   it('blocks expired and cancelled users', () => {
@@ -56,5 +60,16 @@ describe('canRenderProtectedRoute (synchronous route gate)', () => {
   it('admits only a verified allowed session', () => {
     expect(canRenderProtectedRoute(true, 'allowed')).toBe(true);
     expect(canRenderProtectedRoute(false, 'allowed')).toBe(false);
+  });
+});
+
+describe('getSubscriptionScreenMode', () => {
+  it('keeps a verified inactive account distinct from a failed check', () => {
+    expect(getSubscriptionScreenMode('blocked')).toBe('blocked');
+    expect(getSubscriptionScreenMode('unverified')).toBe('unverified');
+  });
+
+  it('treats pending checks as unverified until they resolve', () => {
+    expect(getSubscriptionScreenMode('pending')).toBe('unverified');
   });
 });

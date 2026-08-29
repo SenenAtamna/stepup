@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
@@ -30,24 +30,28 @@ const cleanBuildArtifacts = [
     name: "StepUp web",
     filter: "@workspace/stepup",
     index: "artifacts/stepup/dist/public/index.html",
+    outputDir: "artifacts/stepup/dist/public",
     expectedBase: "/",
   },
   {
     name: "StepUp pitch deck",
     filter: "@workspace/stepup-pitch-deck",
     index: "artifacts/stepup-pitch-deck/dist/public/index.html",
+    outputDir: "artifacts/stepup-pitch-deck/dist/public",
     expectedBase: "/stepup-pitch-deck/",
   },
   {
     name: "StepUp promo video",
     filter: "@workspace/stepup-promo-video",
     index: "artifacts/stepup-promo-video/dist/public/index.html",
+    outputDir: "artifacts/stepup-promo-video/dist/public",
     expectedBase: "/stepup-promo-video/",
   },
   {
     name: "Component preview",
     filter: "@workspace/mockup-sandbox",
     index: "artifacts/mockup-sandbox/dist/index.html",
+    outputDir: "artifacts/mockup-sandbox/dist",
     expectedBase: "/__mockup",
   },
 ];
@@ -137,8 +141,31 @@ function verifyBuiltIndex(artifact) {
     return;
   }
 
+  const missing = urls
+    .map((url) => {
+      const pathWithoutQuery = url.split(/[?#]/, 1)[0];
+      const relativePath =
+        artifact.expectedBase === "/"
+          ? pathWithoutQuery.replace(/^\/+/, "")
+          : pathWithoutQuery
+              .slice(artifact.expectedBase.length)
+              .replace(/^\/+/, "");
+      return {
+        url,
+        file: path.join(root, artifact.outputDir, relativePath),
+      };
+    })
+    .filter(({ file }) => !existsSync(file));
+  if (missing.length > 0) {
+    blockers.push(`${artifact.name} asset existence verification`);
+    console.error(
+      `[release-gate] BLOCKER ${artifact.name} asset existence verification (missing: ${missing.map(({ url }) => url).join(", ")})`,
+    );
+    return;
+  }
+
   console.log(
-    `[release-gate] PASS ${artifact.name} asset-path verification (${urls.length} local asset paths)`,
+    `[release-gate] PASS ${artifact.name} asset-path verification (${urls.length} local asset paths exist)`,
   );
 }
 
@@ -148,6 +175,9 @@ function runCleanArtifactBuilds() {
   delete cleanEnv.BASE_PATH;
 
   for (const artifact of cleanBuildArtifacts) {
+    const outputDir = path.join(root, artifact.outputDir);
+    rmSync(outputDir, { recursive: true, force: true });
+    console.log(`[release-gate] Cleared ${artifact.outputDir}`);
     const passed = runCommand(
       `Clean-shell build: ${artifact.name}`,
       "pnpm",

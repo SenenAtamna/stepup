@@ -1,18 +1,22 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
+import { getSubscriptionScreenMode } from '@/lib/subscription';
 
 export default function SubscriptionInactiveScreen() {
   const { session, subscriptionCheck, refreshSubscription, signOut } = useAuth();
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [checking, setChecking] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
-  const unverified = subscriptionCheck !== 'blocked';
+  const mode = getSubscriptionScreenMode(subscriptionCheck);
+  const unverified = mode === 'unverified';
 
-  const s = makeStyles(colors);
+  const s = makeStyles(colors, insets);
 
   async function handleRefresh() {
     setChecking(true);
@@ -44,7 +48,9 @@ export default function SubscriptionInactiveScreen() {
       <View style={s.iconWrap}>
         <Ionicons name="lock-closed" size={36} color={colors.destructive ?? '#ef4444'} />
       </View>
-      <Text style={s.title}>{unverified ? 'לא ניתן לאמת את המנוי' : 'המנוי אינו פעיל'}</Text>
+      <Text style={s.title} testID="subscription-status-title">
+        {unverified ? 'לא ניתן לאמת את המנוי' : 'המנוי אינו פעיל'}
+      </Text>
       <Text style={s.message}>
         {unverified
           ? 'לא ניתן לאמת את סטטוס המנוי כרגע. בדוק את חיבור האינטרנט ונסה שוב.'
@@ -54,6 +60,9 @@ export default function SubscriptionInactiveScreen() {
         style={[s.primaryButton, (checking || signingOut) && s.disabledButton]}
         onPress={handleRefresh}
         disabled={checking || signingOut || !session}
+        accessibilityRole="button"
+        accessibilityLabel="בדיקה מחדש"
+        testID="subscription-retry"
       >
         {checking ? (
           <ActivityIndicator color={colors.primaryForeground} />
@@ -65,6 +74,9 @@ export default function SubscriptionInactiveScreen() {
         style={[s.secondaryButton, (checking || signingOut) && s.disabledButton]}
         onPress={handleSignOut}
         disabled={checking || signingOut}
+        accessibilityRole="button"
+        accessibilityLabel="התנתקות"
+        testID="subscription-sign-out"
       >
         {signingOut ? (
           <ActivityIndicator color={colors.mutedForeground} />
@@ -76,7 +88,10 @@ export default function SubscriptionInactiveScreen() {
   );
 }
 
-function makeStyles(colors: ReturnType<typeof useColors>) {
+function makeStyles(
+  colors: ReturnType<typeof useColors>,
+  insets: { top: number; bottom: number },
+) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -84,6 +99,8 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       justifyContent: 'center',
       alignItems: 'center',
       padding: 24,
+      paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 24),
+      paddingBottom: insets.bottom + (Platform.OS === 'web' ? 34 : 24),
     },
     iconWrap: {
       width: 72,
