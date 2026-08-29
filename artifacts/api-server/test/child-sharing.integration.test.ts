@@ -1,7 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+vi.mock("@replit/connectors-sdk", () => ({
+  ReplitConnectors: class {
+    async proxy(
+      _connector: string,
+      _path: string,
+      request: { body?: { text?: string } },
+    ) {
+      (globalThis as typeof globalThis & { __stepupEmailText?: string })
+        .__stepupEmailText = request.body?.text;
+      return { ok: true, status: 200 };
+    }
+  },
+}));
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -63,6 +77,26 @@ async function userRead(user: User, table: string, query: string) {
   });
   expect(response.ok).toBe(true);
   return response.json();
+}
+
+async function userWrite(
+  method: "PATCH" | "DELETE" | "POST",
+  pathAndQuery: string,
+  token: string,
+  body?: Record<string, unknown>,
+): Promise<number> {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
+    method,
+    headers: {
+      apikey: ANON_KEY,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  await response.text().catch(() => undefined);
+  return response.status;
 }
 
 async function callRpc<T>(
@@ -273,6 +307,268 @@ describeIf("secure child sharing lifecycle", () => {
     expect(acceptedAgain.status).toBe(200);
     expect((await acceptedAgain.json()).alreadyAccepted).toBe(true);
   });
+
+  it("transitions one accepted legacy share into a report-only share", async () => {
+    const transitionChild = await serviceInsert("children", {
+      therapist_id: owner.id,
+      name: `ילד מעבר היסטורי ${RUN_TAG}`,
+      gender: "זכר",
+      age: 10,
+    });
+    const transitionChildId = transitionChild.id as string;
+    const transitionSession = await serviceInsert("sessions", {
+      child_id: transitionChildId,
+      date: new Date().toISOString(),
+      observations: "תצפית שאסור לנמען לשנות",
+    });
+    const transitionReport = await serviceInsert("ai_reports", {
+      child_id: transitionChildId,
+      therapist_id: owner.id,
+      type: "iep",
+      title: "תל״א מעבר היסטורי",
+      content: { confidential: "owner-only-content" },
+      ai_model: "test",
+    });
+    const legacyToken = `legacy_transition_${RUN_TAG}`;
+    const legacyInvitation = await serviceInsert("child_share_invitations", {
+      id: randomUUID(),
+      child_id: transitionChildId,
+      invited_by: owner.id,
+      recipient_email: collaborator.email,
+      token_hash: createHash("sha256").update(legacyToken).digest("hex"),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+    });
+
+    try {
+      const legacyAccepted = await fetch(`${apiBase}/api/child-share/accept`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${collaborator.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ token: legacyToken }),
+      });
+      expect(legacyAccepted.status).toBe(200);
+      expect((await legacyAccepted.json()).childId).toBe(transitionChildId);
+
+      const transition = await fetch(
+        `${apiBase}/api/child-shares/legacy/${legacyInvitation.id}/transition`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${owner.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ reportId: transitionReport.id }),
+        },
+      );
+      expect(transition.status).toBe(200);
+      const transitionJson = await transition.json();
+      expect(transitionJson).toMatchObject({
+        reportId: transitionReport.id,
+        invitationSent: true,
+      });
+      const reportTokenMatch = (
+        (globalThis as typeof globalThis & { __stepupEmailText?: string })
+          .__stepupEmailText || ""
+      ).match(/report-share\?token=([A-Za-z0-9_-]+)/);
+      expect(reportTokenMatch).not.toBeNull();
+      const reportToken = reportTokenMatch![1];
+      const reportInvitationRows = await fetch(
+        `${SUPABASE_URL}/rest/v1/report_share_invitations?report_id=eq.${transitionReport.id}&select=id,token_hash,status,recipient_email`,
+        { headers: serviceHeaders },
+      ).then((response) => response.json());
+      expect(reportInvitationRows).toHaveLength(1);
+      const reportInvitation = reportInvitationRows[0];
+      expect(reportInvitation).toMatchObject({
+        report_id: transitionReport.id,
+        status: "pending",
+        recipient_email: collaborator.email,
+      });
+      expect(reportInvitation.token_hash).toBe(
+        createHash("sha256").update(reportToken).digest("hex"),
+      );
+      const reportInvitationId = reportInvitation.id as string;
+
+      const transitionedLegacyRows = await fetch(
+        `${SUPABASE_URL}/rest/v1/child_share_invitations?id=eq.${legacyInvitation.id}&select=transitioned_at,transitioned_by,transitioned_to_report_id,transitioned_to_report_share_id`,
+        { headers: serviceHeaders },
+      ).then((response) => response.json());
+      expect(transitionedLegacyRows).toEqual([
+        expect.objectContaining({
+          transitioned_by: owner.id,
+          transitioned_to_report_id: transitionReport.id,
+          transitioned_to_report_share_id: reportInvitationId,
+        }),
+      ]);
+
+      const repeatedTransition = await fetch(
+        `${apiBase}/api/child-shares/legacy/${legacyInvitation.id}/transition`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${owner.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ reportId: transitionReport.id }),
+        },
+      );
+      expect(repeatedTransition.status).toBe(200);
+      expect(await repeatedTransition.json()).toMatchObject({
+        invitationId: reportInvitationId,
+        reportId: transitionReport.id,
+        invitationSent: false,
+      });
+      const linkedReportShares = await fetch(
+        `${SUPABASE_URL}/rest/v1/report_share_invitations?report_id=eq.${transitionReport.id}&select=id,status,recipient_email`,
+        { headers: serviceHeaders },
+      ).then((response) => response.json());
+      expect(linkedReportShares).toEqual([
+        { id: reportInvitationId, status: "pending", recipient_email: collaborator.email },
+      ]);
+
+      const reportPreview = await fetch(
+        `${apiBase}/api/report-share/preview?token=${encodeURIComponent(reportToken)}`,
+        { headers: { Authorization: `Bearer ${collaborator.token}` } },
+      );
+      expect(reportPreview.status).toBe(200);
+      expect((await reportPreview.json()).report).toMatchObject({
+        id: transitionReport.id,
+        type: "iep",
+      });
+      const reportAccepted = await fetch(`${apiBase}/api/report-share/accept`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${collaborator.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ token: reportToken }),
+      });
+      expect(reportAccepted.status).toBe(200);
+      expect(await reportAccepted.json()).toMatchObject({
+        reportId: transitionReport.id,
+        alreadyAccepted: false,
+      });
+
+      const received = await fetch(`${apiBase}/api/report-shares/received`, {
+        headers: { Authorization: `Bearer ${collaborator.token}` },
+      });
+      expect(received.status).toBe(200);
+      const receivedJson = await received.json();
+      const receivedTransition = receivedJson.shares.find(
+        (entry: any) => entry.share.id === reportInvitationId,
+      );
+      expect(receivedTransition).toMatchObject({
+        share: { id: reportInvitationId, status: "accepted" },
+        report: { id: transitionReport.id, type: "iep" },
+      });
+      expect(receivedTransition.report).not.toHaveProperty("content");
+
+      expect(await userRead(collaborator, "children", `id=eq.${transitionChildId}&select=id`))
+        .toHaveLength(0);
+      expect(await userRead(collaborator, "sessions", `id=eq.${transitionSession.id}&select=id`))
+        .toHaveLength(0);
+      expect(await userRead(collaborator, "yearly_goals", `child_id=eq.${transitionChildId}&select=id`))
+        .toHaveLength(0);
+      expect(await userRead(collaborator, "child_files", `child_id=eq.${transitionChildId}&select=id`))
+        .toHaveLength(0);
+      expect(await userRead(collaborator, "ai_reports", `id=eq.${transitionReport.id}&select=id`))
+        .toHaveLength(0);
+
+      const childWriteStatus = await userWrite(
+        "PATCH",
+        `children?id=eq.${transitionChildId}`,
+        collaborator.token,
+        { name: "שינוי אסור" },
+      );
+      const sessionWriteStatus = await userWrite("POST", "sessions", collaborator.token, {
+        child_id: transitionChildId,
+        date: new Date().toISOString(),
+        observations: "כתיבה אסורה",
+      });
+      const goalWriteStatus = await userWrite("POST", "yearly_goals", collaborator.token, {
+        child_id: transitionChildId,
+        description: "מטרה אסורה",
+        status: "not_started",
+        category: "general",
+      });
+      const fileWriteStatus = await userWrite("POST", "child_files", collaborator.token, {
+        child_id: transitionChildId,
+        file_name: "forbidden.txt",
+        file_url: "https://example.com/forbidden.txt",
+        storage_path: `${transitionChildId}/forbidden.txt`,
+      });
+      const reportWriteStatus = await userWrite(
+        "PATCH",
+        `ai_reports?id=eq.${transitionReport.id}`,
+        collaborator.token,
+        { title: "דוח ששונה ללא הרשאה" },
+      );
+      expect(sessionWriteStatus).toBeGreaterThanOrEqual(400);
+      expect(goalWriteStatus).toBeGreaterThanOrEqual(400);
+      expect(fileWriteStatus).toBeGreaterThanOrEqual(400);
+      expect(childWriteStatus === 204 || childWriteStatus >= 400).toBe(true);
+      expect(reportWriteStatus === 204 || reportWriteStatus >= 400).toBe(true);
+
+      const unchangedChild = await fetch(
+        `${SUPABASE_URL}/rest/v1/children?id=eq.${transitionChildId}&select=name`,
+        { headers: serviceHeaders },
+      ).then((response) => response.json());
+      const unchangedReport = await fetch(
+        `${SUPABASE_URL}/rest/v1/ai_reports?id=eq.${transitionReport.id}&select=title,content`,
+        { headers: serviceHeaders },
+      ).then((response) => response.json());
+      expect(unchangedChild).toEqual([{ name: transitionChild.name }]);
+      expect(unchangedReport).toEqual([
+        { title: transitionReport.title, content: transitionReport.content },
+      ]);
+
+      const revoked = await fetch(
+        `${apiBase}/api/report-shares/${reportInvitationId}/revoke`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${owner.token}` },
+        },
+      );
+      expect(revoked.status).toBe(200);
+      const revokedDetail = await fetch(
+        `${apiBase}/api/report-shares/received/${reportInvitationId}`,
+        { headers: { Authorization: `Bearer ${collaborator.token}` } },
+      );
+      expect(revokedDetail.status).toBe(200);
+      const revokedJson = await revokedDetail.json();
+      expect(revokedJson.share).toMatchObject({
+        id: reportInvitationId,
+        status: "revoked",
+      });
+      expect(revokedJson.report).toMatchObject({
+        id: transitionReport.id,
+        title: transitionReport.title,
+        type: "iep",
+      });
+      expect(revokedJson.report).not.toHaveProperty("content");
+
+      const receivedAfterRevoke = await fetch(`${apiBase}/api/report-shares/received`, {
+        headers: { Authorization: `Bearer ${collaborator.token}` },
+      });
+      expect(receivedAfterRevoke.status).toBe(200);
+      const revokedReceived = (await receivedAfterRevoke.json()).shares.find(
+        (entry: any) => entry.share.id === reportInvitationId,
+      );
+      expect(revokedReceived).toMatchObject({
+        share: { id: reportInvitationId, status: "revoked" },
+      });
+      expect(revokedReceived.report).not.toHaveProperty("content");
+    } finally {
+      await cleanup("report_share_invitations", `child_id=eq.${transitionChildId}`);
+      await cleanup("child_share_invitations", `id=eq.${legacyInvitation.id}`);
+      await cleanup("yearly_goals", `child_id=eq.${transitionChildId}`);
+      await cleanup("child_files", `child_id=eq.${transitionChildId}`);
+      await cleanup("sessions", `id=eq.${transitionSession.id}`);
+      await cleanup("ai_reports", `id=eq.${transitionReport.id}`);
+      await cleanup("children", `id=eq.${transitionChildId}`);
+    }
+  }, 120000);
 
   it("keeps an accepted legacy collaborator read-only and outside the patient file", async () => {
     const childRows = await userRead(collaborator, "children", `id=eq.${childId}&select=id`);

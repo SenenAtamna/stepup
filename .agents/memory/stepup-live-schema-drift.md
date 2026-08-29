@@ -24,3 +24,14 @@ assumes the template schema silently 500s in production.
 columns (service-role `select=*&limit=1` or a probe insert); when a column is
 missing, encode into an existing text/JSON field or scope through a related
 table instead of adding columns.
+
+The live Supabase schema can also lag behind source migrations: the historical
+share transition columns and RPC may be absent even while the migration exists
+in the repository. Keep the transition integration check fail-closed in that
+case; do not add a compatibility skip for missing transition infrastructure.
+
+**Why:** silently skipping this check would allow the owner-reviewed bridge to
+ship without proving that historical collaborators can be converted safely.
+**How to apply:** treat a missing transition column/RPC as a release-blocking
+schema-drift finding and apply the migration through the supported deployment
+path before expecting the integration check to pass.
