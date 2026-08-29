@@ -164,6 +164,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
         therapist_plan: { focus, session_structure: parsedStructure, therapist_notes: therapistNotes },
         activities: activities.split("\n").map((name) => name.trim()).filter(Boolean).map((name, index) => ({
           name,
+          rationale: existingActivities.find((item) => item.name === name)?.rationale || existingActivities[index]?.rationale || "",
           steps: existingActivities[index]?.steps || [],
           goal_links: existingActivities[index]?.goal_links || [],
         })),
@@ -255,8 +256,22 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 <Textarea value={focus} onChange={(event) => setFocus(event.target.value)} className="bg-slate-50" />
                 <label className="block text-xs font-semibold text-slate-600">מבנה המפגש (שורה: שלב | פעילות | מטרה)</label>
                 <Textarea value={structure} onChange={(event) => setStructure(event.target.value)} className="bg-slate-50 min-h-[110px]" />
-                <label className="block text-xs font-semibold text-slate-600">פעילויות (פעילות בכל שורה)</label>
+                 <label className="block text-xs font-semibold text-slate-600">פעילויות מוצעות (פעילות בכל שורה)</label>
                 <Textarea value={activities} onChange={(event) => setActivities(event.target.value)} className="bg-slate-50" />
+                 {current.activities?.some((item) => item.rationale || item.steps?.length) && (
+                   <div className="rounded-2xl border border-violet-100 bg-violet-50/60 p-3 space-y-2">
+                     <p className="text-xs font-bold text-violet-900">למה הפעילויות הוצעו</p>
+                     {current.activities.map((activity, index) => (
+                       <div key={`${activity.name}-${index}`} className="rounded-xl bg-white/80 p-2.5 text-xs text-slate-700">
+                         <p className="font-bold text-slate-900">{activity.name}</p>
+                         {activity.rationale && <p className="mt-1 text-slate-600">{activity.rationale}</p>}
+                         {activity.steps?.length ? (
+                           <p className="mt-1 text-slate-500">שלבים: {activity.steps.join(" · ")}</p>
+                         ) : null}
+                       </div>
+                     ))}
+                   </div>
+                 )}
                 <label className="block text-xs font-semibold text-slate-600">חומרים (חומר בכל שורה)</label>
                 <Textarea value={materials} onChange={(event) => setMaterials(event.target.value)} className="bg-slate-50" />
                 <label className="block text-xs font-semibold text-slate-600">הערות למטפל/ת בלבד</label>

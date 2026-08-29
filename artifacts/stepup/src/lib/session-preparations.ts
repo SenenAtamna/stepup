@@ -14,7 +14,7 @@ export interface SessionPreparation {
     session_structure?: { duration?: string; activity: string; purpose?: string }[];
     therapist_notes?: string;
   };
-  activities: { name: string; steps?: string[]; goal_links?: string[] }[];
+  activities: { name: string; rationale?: string; steps?: string[]; goal_links?: string[] }[];
   materials: string[];
   goal_links: { id?: string; description: string }[];
   worksheet: {

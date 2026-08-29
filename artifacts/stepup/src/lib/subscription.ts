@@ -3,6 +3,23 @@
 // lose access to the app, unless payment_exempt is set.
 
 const BLOCKED_STATUSES = ['expired', 'cancelled', 'canceled'];
+const DAY_MS = 86_400_000;
+
+function subscriptionExpiryDate(expiresAt: string): Date {
+  return /^\d{4}-\d{2}-\d{2}$/.test(expiresAt)
+    ? new Date(`${expiresAt}T23:59:59.999Z`)
+    : new Date(expiresAt);
+}
+
+export function remainingSubscriptionDays(
+  expiresAt?: string | null,
+  now: Date = new Date(),
+): number | null {
+  if (!expiresAt) return null;
+  const expiry = subscriptionExpiryDate(expiresAt);
+  if (Number.isNaN(expiry.getTime())) return null;
+  return Math.max(0, Math.ceil((expiry.getTime() - now.getTime()) / DAY_MS));
+}
 
 export function isSubscriptionBlocked(
   status?: string | null,
@@ -15,7 +32,7 @@ export function isSubscriptionBlocked(
   if (/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) {
     return new Date().toISOString().slice(0, 10) > expiresAt;
   }
-  const expiry = new Date(expiresAt);
+  const expiry = subscriptionExpiryDate(expiresAt);
   return !Number.isNaN(expiry.getTime()) && expiry.getTime() <= Date.now();
 }
 

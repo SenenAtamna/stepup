@@ -16,26 +16,18 @@ import {
   DEFAULT_YEARLY_PRICE_PER_THERAPIST,
   SETTING_KEYS,
 } from "@/lib/admin-catalog";
-import { isSubscriptionBlocked } from "@/lib/subscription";
+import { isSubscriptionBlocked, remainingSubscriptionDays } from "@/lib/subscription";
 import { useSystemSettings } from "@/hooks/use-system-settings";
 
 interface TrialWelcomeDialogProps {
   therapist: Therapist;
 }
 
-function remainingTrialDays(expiresAt?: string): number {
-  if (!expiresAt) return DEFAULT_TRIAL_DAYS;
-  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(expiresAt)
-    ? new Date(`${expiresAt}T23:59:59.999Z`)
-    : new Date(expiresAt);
-  if (Number.isNaN(parsed.getTime())) return DEFAULT_TRIAL_DAYS;
-  return Math.max(0, Math.ceil((parsed.getTime() - Date.now()) / 86_400_000));
-}
-
 export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProps) {
   const { getNumeric, getValue } = useSystemSettings();
   const [open, setOpen] = React.useState(false);
-  const trialDaysLeft = remainingTrialDays(therapist.subscriptionExpiresAt);
+  const trialDaysLeft =
+    remainingSubscriptionDays(therapist.subscriptionExpiresAt) ?? DEFAULT_TRIAL_DAYS;
   const monthlyPrice = getNumeric(
     SETTING_KEYS.monthlyPricePerTherapist,
     DEFAULT_MONTHLY_PRICE_PER_THERAPIST,

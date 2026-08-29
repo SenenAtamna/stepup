@@ -41,6 +41,7 @@ import { DEFAULT_TRIAL_CHILD_LIMIT, SETTING_KEYS } from '@/lib/admin-catalog';
 import { supabase } from '@/lib/supabase';
 import { startOneClickReport } from '@/lib/smartContent';
 import { userFacingGenerationMessage } from '@/lib/generation-alerts';
+import SubscriptionStatusCard from '@/components/SubscriptionStatusCard';
 import {
   buildTodayQueue,
   filterChildrenForDashboard,
@@ -231,6 +232,8 @@ const Dashboard = () => {
           </div>
           <AddChildDialog onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })} disabled={isLimitReached} />
         </header>
+
+        {therapist && <SubscriptionStatusCard therapist={therapist} />}
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="border-none shadow-sm bg-white">

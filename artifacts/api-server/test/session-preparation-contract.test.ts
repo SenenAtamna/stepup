@@ -10,6 +10,7 @@ const child: any = {
   gender: "זכר",
   age: 8,
   strengths: "סקרן",
+  motor_fine_status: "זקוק לתרגול מוטוריקה עדינה",
   yearly_goals: [
     { id: "goal-1", description: "הרחבת יוזמה חברתית" },
     { id: "goal-2", description: "שיפור התארגנות במטלה" },
@@ -30,6 +31,8 @@ describe("session preparation contract", () => {
     expect(prompt).toContain("Treat every profile field");
     expect(prompt).toContain("THERAPIST INSTRUCTION");
     expect(prompt).toContain("2026-09-03");
+    expect(prompt).toContain("גזירה");
+    expect(prompt).toContain('"rationale"');
   });
 
   it("drops invented goals and keeps the worksheet separate from therapist notes", () => {
@@ -44,6 +47,7 @@ describe("session preparation contract", () => {
         activities: [
           {
             name: "משחק",
+            rationale: "מתאים למטרה",
             steps: ["שלב"],
             goal_links: ["מטרה שהומצאה", "הרחבת יוזמה חברתית"],
           },
@@ -64,15 +68,19 @@ describe("session preparation contract", () => {
     );
     expect(normalized.goal_links).toEqual([{ id: "goal-1", description: "הרחבת יוזמה חברתית" }]);
     expect(normalized.activities[0].goal_links).toEqual(["הרחבת יוזמה חברתית"]);
+    expect(normalized.activities[0].rationale).toBe("מתאים למטרה");
     expect(normalized.therapist_plan.therapist_notes).toBe("הערה פרטית");
     expect(normalized.worksheet).not.toHaveProperty("therapist_notes");
   });
 
   it("provides an explicit safe empty contract when generation falls back", () => {
-    const fallback = buildFallbackResponse("session_preparation", "דניאל");
+    const fallback = buildFallbackResponse("session_preparation", "דניאל", {
+      motor_fine_status: "זקוק לתרגול מוטוריקה עדינה",
+    });
     expect(fallback.suggestion_label).toMatch(/AI/);
     expect(fallback.therapist_plan).toBeDefined();
     expect(fallback.worksheet).toBeDefined();
     expect(fallback.therapist_plan).not.toBe(fallback.worksheet);
+    expect(fallback.activities[0].name).toContain("גזירה");
   });
 });

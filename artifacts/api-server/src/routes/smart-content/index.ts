@@ -1065,7 +1065,7 @@ async function executeSmartContent(
         reportTitle = result.title || `עדכון להורים - ${fallbackName}`;
         usedFallback = true;
       } else {
-        result = buildFallbackResponse(normalizedType, fallbackName);
+         result = buildFallbackResponse(normalizedType, fallbackName, childData);
         reportTitle = result.title || "דוח חלופי";
         usedFallback = true;
       }
