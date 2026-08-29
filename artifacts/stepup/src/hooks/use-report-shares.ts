@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   acceptReportShare, cancelReportShare, declineReportShare, getReceivedReportShare, inviteReportShare,
-  listReceivedReportShares, listReportShares, previewReportShare, resendReportShare, revokeReportShare,
+  listLegacyChildShares, listReceivedReportShares, listReportShares, previewReportShare, resendReportShare,
+  revokeReportShare, transitionLegacyChildShare,
 } from "@/lib/report-sharing";
 
 export const reportShareKeys = {
@@ -9,6 +10,7 @@ export const reportShareKeys = {
   received: ["received-report-shares"] as const,
   detail: (id: string) => ["received-report-share", id] as const,
   preview: (token: string) => ["report-share-preview", token] as const,
+  legacy: (id: string) => ["legacy-child-shares", id] as const,
 };
 export function useReportShares(reportId: string, enabled = true) {
   return useQuery({ queryKey: reportShareKeys.owner(reportId), queryFn: () => listReportShares(reportId), enabled: Boolean(reportId) && enabled });
@@ -22,6 +24,24 @@ export function useReportShareMutations(reportId: string) {
     cancel: useMutation({ mutationFn: cancelReportShare, onSuccess: refresh }),
     revoke: useMutation({ mutationFn: revokeReportShare, onSuccess: refresh }),
   };
+}
+export function useLegacyChildShares(childId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: reportShareKeys.legacy(childId || ""),
+    queryFn: () => listLegacyChildShares(childId!),
+    enabled: Boolean(childId) && enabled,
+  });
+}
+export function useTransitionLegacyChildShare(childId: string | undefined, reportId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ invitationId, selectedReportId }: { invitationId: string; selectedReportId: string }) =>
+      transitionLegacyChildShare(invitationId, selectedReportId),
+    onSuccess: () => {
+      if (childId) client.invalidateQueries({ queryKey: reportShareKeys.legacy(childId) });
+      client.invalidateQueries({ queryKey: ["report-shares"] });
+    },
+  });
 }
 export const useReceivedReportShares = () => useQuery({ queryKey: reportShareKeys.received, queryFn: listReceivedReportShares });
 export const useReceivedReportShare = (id: string | undefined) => useQuery({

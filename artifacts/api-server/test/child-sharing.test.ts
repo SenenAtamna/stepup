@@ -95,4 +95,25 @@ describe("child sharing security helpers", () => {
     expect(sharedWithMe).toContain("צפייה בלבד");
     expect(reportShare).toContain("לא ניתן לערוך");
   });
+
+  it("provides an owner-reviewed bridge for accepted legacy shares", () => {
+    const migration = readFileSync(
+      new URL("../../../supabase/migrations/20260829140000_legacy_share_report_transition.sql", import.meta.url),
+      "utf8",
+    );
+    expect(migration).toContain("transition_legacy_child_share");
+    expect(migration).toContain("v_legacy.status <> 'accepted'");
+    expect(migration).toContain("type = 'iep'");
+    expect(migration).toContain("transitioned_to_report_share_id");
+    expect(migration).toMatch(/PERFORM id FROM public\.children[\s\S]+FOR UPDATE/);
+    expect(migration).not.toMatch(/INSERT INTO public\.child_collaborators/);
+
+    const reportShare = readFileSync(
+      new URL("../../stepup/src/components/ReportShareDialog.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(reportShare).toContain("שיתופים היסטוריים");
+    expect(reportShare).toContain("העברה לצפייה");
+    expect(reportShare).toContain("ללא גישה לילד");
+  });
 });

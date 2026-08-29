@@ -462,6 +462,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
             {!readOnly && canShare && (
               <ReportShareDialog
                 reportId={report.id}
+                childId={report.child_id}
                 reportTitle={report.title}
                 trigger={<Button variant="outline" size="sm" className="h-7 gap-1 text-[10px] md:text-xs" onClick={(e) => e.stopPropagation()}><Share2 className="w-3 h-3" />שיתוף</Button>}
               />

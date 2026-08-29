@@ -10,6 +10,30 @@ export interface ReportShare {
   expires_at?: string;
   sent_at?: string | null;
   created_at: string;
+  accepted_at?: string | null;
+  revoked_at?: string | null;
+}
+
+export interface LegacyChildShare {
+  id: string;
+  recipient_email: string;
+  accepted_at: string | null;
+  transitioned_at: string | null;
+  transitioned_to_report_id: string | null;
+  transitioned_to_report_share_id: string | null;
+  transitionedShare: {
+    id: string;
+    report_id: string;
+    status: ReportShareStatus;
+    created_at: string;
+    accepted_at?: string | null;
+    revoked_at?: string | null;
+  } | null;
+}
+
+export interface LegacySharesResponse {
+  legacyShares: LegacyChildShare[];
+  activeReports: Array<{ id: string; title: string; created_at: string }>;
 }
 
 export interface ReceivedReportShare {
@@ -53,6 +77,14 @@ export const inviteReportShare = (reportId: string, email: string) => request("/
 export const resendReportShare = (id: string) => request(`/report-shares/${encodeURIComponent(id)}/resend`, { method: "POST" });
 export const cancelReportShare = (id: string) => request(`/report-shares/${encodeURIComponent(id)}/cancel`, { method: "POST" });
 export const revokeReportShare = (id: string) => request(`/report-shares/${encodeURIComponent(id)}/revoke`, { method: "POST" });
+export const listLegacyChildShares = (childId: string): Promise<LegacySharesResponse> =>
+  request(`/child-shares/legacy?childId=${encodeURIComponent(childId)}`);
+export const transitionLegacyChildShare = (invitationId: string, reportId: string) =>
+  request(`/child-shares/legacy/${encodeURIComponent(invitationId)}/transition`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reportId }),
+  });
 export const previewReportShare = (token: string): Promise<ReportSharePreview> =>
   request(`/report-share/preview?token=${encodeURIComponent(token)}`);
 export const acceptReportShare = (token: string): Promise<{ shareId: string; reportId: string; alreadyAccepted: boolean }> =>

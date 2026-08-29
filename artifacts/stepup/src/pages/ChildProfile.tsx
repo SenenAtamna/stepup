@@ -395,6 +395,7 @@ const ChildProfile = () => {
                     <div className="flex gap-2">
                       {user?.id === child.therapistId && (
                         <CollaboratorsDialog
+                          childId={id}
                           childName={child.name}
                           reportId={existingIep?.id}
                           reportTitle={existingIep?.title}

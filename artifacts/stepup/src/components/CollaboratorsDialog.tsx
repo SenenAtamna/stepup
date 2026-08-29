@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ReportShareDialog } from "@/components/ReportShareDialog";
 
 interface CollaboratorsDialogProps {
+  childId?: string;
   childName: string;
   reportId?: string;
   reportTitle?: string;
@@ -17,6 +18,7 @@ interface CollaboratorsDialogProps {
  * There is deliberately no child/collaborator share state in this component.
  */
 const CollaboratorsDialog = ({
+  childId,
   childName,
   reportId,
   reportTitle = `תל"א של ${childName}`,
@@ -38,6 +40,7 @@ const CollaboratorsDialog = ({
 
   return (
     <ReportShareDialog
+      childId={childId}
       reportId={reportId}
       reportTitle={reportTitle}
       shareLabel='שיתוף תל"א'

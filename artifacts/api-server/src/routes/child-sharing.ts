@@ -11,6 +11,7 @@ import {
   resendChildShareInvitation,
   resendReportShareInvitation,
   sharingAdmin,
+  transitionLegacyChildShareInvitation,
 } from "../lib/child-sharing";
 
 const router: IRouter = Router();
@@ -89,6 +90,95 @@ router.get("/child-shares", async (req, res) => {
     profiles: profileById.get(row.collaborator_id) || null,
   }));
   return res.json({ invitations: invites || [], collaborators });
+});
+
+router.get("/child-shares/legacy", async (req, res) => {
+  const auth = await authenticated(req);
+  const childId = typeof req.query.childId === "string" ? req.query.childId : "";
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  if (!childId) return res.status(400).json({ error: "childId required" });
+  if (!(await ownedChild(auth.supabase, auth.user.id, childId))) {
+    return res.status(403).json({ error: "רק בעל/ת התיק יכול/ה לנהל שיתוף" });
+  }
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
+
+  const [{ data: legacyShares, error: legacyError }, { data: reports, error: reportError }] =
+    await Promise.all([
+      sharingAdmin().from("child_share_invitations")
+        .select("id, recipient_email, accepted_at, transitioned_at, transitioned_by, transitioned_to_report_id, transitioned_to_report_share_id")
+        .eq("child_id", childId)
+        .eq("invited_by", auth.user.id)
+        .eq("status", "accepted")
+        .order("accepted_at", { ascending: false }),
+      sharingAdmin().from("ai_reports")
+        .select("id, title, created_at")
+        .eq("child_id", childId)
+        .eq("therapist_id", auth.user.id)
+        .eq("type", "iep")
+        .order("created_at", { ascending: false }),
+    ]);
+  if (legacyError || reportError) {
+    return res.status(500).json({ error: "לא ניתן לטעון שיתופים היסטוריים כרגע" });
+  }
+
+  const linkedIds = (legacyShares || [])
+    .map((share: any) => share.transitioned_to_report_share_id)
+    .filter(Boolean);
+  const { data: linkedShares, error: linkedError } = linkedIds.length
+    ? await sharingAdmin().from("report_share_invitations")
+      .select("id, report_id, status, created_at, accepted_at, revoked_at")
+      .in("id", linkedIds)
+    : { data: [], error: null };
+  if (linkedError) return res.status(500).json({ error: "לא ניתן לטעון שיתופים היסטוריים כרגע" });
+  const linkedById = new Map((linkedShares || []).map((share: any) => [share.id, share]));
+
+  return res.json({
+    legacyShares: (legacyShares || []).map((share: any) => ({
+      ...share,
+      transitionedShare: share.transitioned_to_report_share_id
+        ? linkedById.get(share.transitioned_to_report_share_id) || null
+        : null,
+    })),
+    activeReports: reports || [],
+  });
+});
+
+router.post("/child-shares/legacy/:id/transition", async (req, res) => {
+  const auth = await authenticated(req);
+  const reportId = typeof req.body?.reportId === "string" ? req.body.reportId : "";
+  if (!auth) return res.status(401).json({ error: "Unauthorized" });
+  if (!reportId) return res.status(400).json({ error: "reportId required" });
+  const { data: legacy } = await sharingAdmin().from("child_share_invitations")
+    .select("id, child_id, invited_by, status")
+    .eq("id", req.params.id)
+    .maybeSingle();
+  if (!legacy || legacy.invited_by !== auth.user.id || legacy.status !== "accepted") {
+    return res.status(404).json({ error: "השיתוף ההיסטורי לא נמצא" });
+  }
+  if (!(await ownedChild(auth.supabase, auth.user.id, legacy.child_id))) {
+    return res.status(404).json({ error: "השיתוף ההיסטורי לא נמצא" });
+  }
+  const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
+  if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
+  try {
+    const result = await transitionLegacyChildShareInvitation({
+      childShareId: legacy.id,
+      reportId,
+      ownerId: auth.user.id,
+    });
+    if (!result) return res.status(409).json({ error: "לא ניתן להעביר את השיתוף לתל״א שנבחרה" });
+    return res.json({
+      invitationId: result.row.id,
+      reportId: result.row.report_id,
+      invitationSent: result.invitationSent,
+      message: result.invitationSent
+        ? "הזמנה חדשה לצפייה בתל״א נשלחה"
+        : "השיתוף כבר קיים ונקשר לשיתוף ההיסטורי",
+    });
+  } catch {
+    return res.status(503).json({ error: "לא ניתן להעביר את השיתוף כרגע. נסו שוב מאוחר יותר." });
+  }
 });
 
 router.post("/child-shares/invite", async (req, res) => {
@@ -195,7 +285,7 @@ router.get("/report-shares", async (req, res) => {
   if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
   const { data: report } = await auth.supabase.from("ai_reports").select("id, child_id, type").eq("id", reportId).eq("therapist_id", auth.user.id).maybeSingle();
   if (!report || !isReportShareableType(report.type)) return res.status(404).json({ error: "המסמך לא נמצא" });
-  const { data, error } = await sharingAdmin().from("report_share_invitations").select("id, recipient_email, status, expires_at, sent_at, accepted_at, created_at").eq("report_id", reportId).eq("invited_by", auth.user.id).order("created_at", { ascending: false });
+  const { data, error } = await sharingAdmin().from("report_share_invitations").select("id, recipient_email, status, expires_at, sent_at, accepted_at, revoked_at, created_at").eq("report_id", reportId).eq("invited_by", auth.user.id).order("created_at", { ascending: false });
   if (error) return res.status(500).json({ error: "לא ניתן לטעון שיתופים כרגע" });
   return res.json({ invitations: data || [] });
 });
@@ -304,7 +394,7 @@ router.get("/report-shares/received", async (req, res) => {
   const auth = await authenticated(req); if (!auth) return res.status(401).json({ error: "Unauthorized" });
   const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
   if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
-  const { data: shares, error } = await sharingAdmin().from("report_share_invitations").select("id, report_id, child_id, invited_by, recipient_email, status, created_at").eq("accepted_by", auth.user.id).eq("status", "accepted");
+  const { data: shares, error } = await sharingAdmin().from("report_share_invitations").select("id, report_id, child_id, invited_by, recipient_email, status, created_at, accepted_at, revoked_at").eq("accepted_by", auth.user.id).in("status", ["accepted", "revoked"]);
   if (error) return res.status(500).json({ error: "לא ניתן לטעון מסמכים משותפים" });
   const rows = await Promise.all((shares || []).filter((share: any) =>
     auth.user.email && normalizeShareEmail(auth.user.email) === normalizeShareEmail(share.recipient_email),
@@ -318,7 +408,7 @@ router.get("/report-shares/received", async (req, res) => {
       isReportShareableType(report?.type) &&
       await inviterStillAccessesChild(share.child_id, share.invited_by);
     return report && child && valid ? {
-      share: { id: share.id, recipient_email: share.recipient_email, status: share.status, created_at: share.created_at },
+       share: { id: share.id, recipient_email: share.recipient_email, status: share.status, created_at: share.created_at, accepted_at: share.accepted_at, revoked_at: share.revoked_at },
       report: { id: report.id, title: report.title, type: report.type, created_at: report.created_at },
       child, inviter: inviter || null,
     } : null;
@@ -329,17 +419,28 @@ router.get("/report-shares/received/:id", async (req, res) => {
   const auth = await authenticated(req); if (!auth) return res.status(401).json({ error: "Unauthorized" });
   const subscription = await checkSubscriptionAccess(auth.supabase, auth.user.id);
   if (!subscription.allowed) return res.status(subscription.status).json(subscription.payload);
-  const { data: share } = await sharingAdmin().from("report_share_invitations").select("id, report_id, child_id, invited_by, recipient_email, accepted_by, status, created_at").eq("id", req.params.id).maybeSingle();
-  if (!share || share.status !== "accepted" || share.accepted_by !== auth.user.id || !auth.user.email || normalizeShareEmail(auth.user.email) !== normalizeShareEmail(share.recipient_email)) return res.status(404).json({ error: "המסמך לא נמצא" });
-  const [{ data: report }, { data: child }, { data: inviter }] = await Promise.all([
-    sharingAdmin().from("ai_reports").select("*").eq("id", share.report_id).eq("child_id", share.child_id).maybeSingle(),
+  const { data: share } = await sharingAdmin().from("report_share_invitations").select("id, report_id, child_id, invited_by, recipient_email, accepted_by, status, created_at, accepted_at, revoked_at").eq("id", req.params.id).maybeSingle();
+  if (!share || !["accepted", "revoked"].includes(share.status) || share.accepted_by !== auth.user.id || !auth.user.email || normalizeShareEmail(auth.user.email) !== normalizeShareEmail(share.recipient_email)) return res.status(404).json({ error: "המסמך לא נמצא" });
+  const [reportResult, childResult, inviterResult] = await Promise.all([
+    sharingAdmin().from("ai_reports").select(share.status === "revoked" ? "id, title, type, created_at, therapist_id" : "*").eq("id", share.report_id).eq("child_id", share.child_id).maybeSingle(),
     sharingAdmin().from("children").select("id, name").eq("id", share.child_id).maybeSingle(),
     sharingAdmin().from("profiles").select("full_name, profession").eq("id", share.invited_by).maybeSingle(),
   ]);
+  let report = reportResult.data;
+  const child = childResult.data;
+  const inviter = inviterResult.data;
   if (!report || !child || report.therapist_id !== share.invited_by ||
       !isReportShareableType(report.type) ||
       !(await inviterStillAccessesChild(share.child_id, share.invited_by))) return res.status(404).json({ error: "המסמך לא נמצא" });
-  return res.json({ share: { id: share.id, recipient_email: share.recipient_email, status: share.status, created_at: share.created_at }, report, child, inviter: inviter || null });
+  if (share.status === "accepted") {
+    const { data: latestShare } = await sharingAdmin().from("report_share_invitations")
+      .select("status").eq("id", share.id).maybeSingle();
+    if (latestShare?.status === "revoked") {
+      report = { id: report.id, title: report.title, type: report.type, created_at: report.created_at, therapist_id: report.therapist_id };
+      share.status = "revoked";
+    }
+  }
+  return res.json({ share: { id: share.id, recipient_email: share.recipient_email, status: share.status, created_at: share.created_at, accepted_at: share.accepted_at, revoked_at: share.revoked_at }, report, child, inviter: inviter || null });
 });
 
 router.get("/child-share/preview", async (req, res) => {

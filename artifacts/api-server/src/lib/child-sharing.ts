@@ -178,6 +178,37 @@ export async function resendReportShareInvitation(id: string, ownerId: string) {
   await admin().from("report_share_invitations").update({ sent_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id);
 }
 
+export async function transitionLegacyChildShareInvitation(input: {
+  childShareId: string;
+  reportId: string;
+  ownerId: string;
+}) {
+  const token = newShareToken();
+  const tokenHash = hashShareToken(token);
+  const { data: row, error } = await admin().rpc("transition_legacy_child_share", {
+    p_child_share_id: input.childShareId,
+    p_report_id: input.reportId,
+    p_report_share_id: randomUUID(),
+    p_owner_id: input.ownerId,
+    p_token_hash: tokenHash,
+    p_expires_at: new Date(Date.now() + CHILD_SHARE_TTL_MS).toISOString(),
+  }).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!row) return null;
+
+  // An existing active report share can be linked during the transition. In
+  // that case the generated token is not valid for that existing row and must
+  // not be emailed.
+  const invitationSent = row.token_hash === tokenHash;
+  if (invitationSent) {
+    await sendReportInvitation(row, token);
+    await admin().from("report_share_invitations")
+      .update({ sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq("id", row.id);
+  }
+  return { row, invitationSent };
+}
+
 export function sharingAdmin() {
   return admin();
 }
