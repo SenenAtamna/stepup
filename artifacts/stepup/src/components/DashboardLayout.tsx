@@ -279,7 +279,7 @@ const DashboardLayout = ({
       {/* Main Content */}
       <main className="flex-1 p-3 md:p-6 lg:p-8 overflow-y-auto min-w-0 max-w-full">
         <div className="max-w-full overflow-x-hidden space-y-5 md:space-y-6">
-          <SubscriptionStatusCard therapist={therapist} />
+          {therapist && <SubscriptionStatusCard therapist={therapist} />}
           {children}
         </div>
       </main>
