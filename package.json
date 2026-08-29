@@ -8,7 +8,8 @@
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
     "check:stepup": "pnpm --filter @workspace/stepup run typecheck && pnpm --filter @workspace/stepup run build",
-    "check:types-react": "pnpm --filter @workspace/scripts run check:types-react"
+    "check:types-react": "pnpm --filter @workspace/scripts run check:types-react",
+    "release:gate": "node scripts/release-gate.mjs"
   },
   "private": true,
   "devDependencies": {

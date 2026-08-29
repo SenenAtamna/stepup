@@ -17,3 +17,4 @@
 - [Expo Worklets startup](expo-worklets-startup.md) — Reanimated 4 needs the Worklets Babel plugin; clear Metro caches after Babel changes or the old crashing bundle may persist.
 - [Expo build Metro port](expo-build-port.md) — static Expo builds need one configurable Metro port across health, bundle, and manifest requests.
 - [Metro image dimension safety](metro-image-size-safety.md) — npm image-size has no patched release; keep Metro on the bounded local parser until upstream ships a safe version.
+- [Release gate runtime](release-gate-runtime.md) — isolate Expo Metro from the component preview server and verify each artifact's actual build output path.

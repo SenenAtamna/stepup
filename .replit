@@ -28,6 +28,10 @@ args = "types-react-dedup"
 task = "workflow.run"
 args = "stepup-dashboard"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "release-gate"
+
 [[workflows.workflow]]
 name = "ai-smoke"
 author = "agent"
@@ -57,6 +61,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm run check:stepup"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "release-gate"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm run release:gate"
 
 [workflows.workflow.metadata]
 isValidation = true
