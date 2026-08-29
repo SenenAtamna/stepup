@@ -13,7 +13,11 @@ const ClinicalInsights = ({ sessions }: ClinicalInsightsProps) => {
   if (!sessions || sessions.length < 4) return null;
 
   const analyzeTrend = (label: string) => {
-    const values = sessions.slice(0, 6).map(s => getMetricValue(s.observations || "", label));
+    const values = sessions
+      .slice(0, 6)
+      .map(s => getMetricValue(s.observations || "", label))
+      .filter((value): value is number => value !== null);
+    if (values.length < 4) return null;
     const recentAvg = (values[0] + values[1]) / 2;
     const previousAvg = (values[2] + values[3]) / 2;
     

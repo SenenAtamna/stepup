@@ -129,7 +129,7 @@ const Dashboard = () => {
 
   const lockSession = async (sessionId: string) => {
     setLockingId(sessionId);
-    const { error } = await supabase.from("sessions").update({ is_locked: true }).eq("id", sessionId);
+    const { error } = await supabase.from("sessions").update({ is_locked: true }).eq("id", sessionId).eq("is_locked", false);
     if (error) showError("שגיאה בנעילת המפגש");
     else {
       showSuccess("המפגש ננעל");

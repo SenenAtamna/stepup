@@ -13,6 +13,10 @@ applied to the live Supabase project (no DDL possible). Known live gaps:
   the observations text and regex-parses them back on edit-load.
 - `child_files` has NO therapist_id column — access is scoped via child_id →
   children RLS only.
+- Session-linked goal progress is stored in observations as validated marker
+  lines, because adding a session progress column would require unavailable
+  live DDL; the workflow guard migration validates those markers against the
+  child’s existing yearly_goals JSONB.
 
 **Why:** the live DB predates the templates and DDL cannot be run; code that
 assumes the template schema silently 500s in production.

@@ -25,19 +25,14 @@ const Legend = RechartsLegend as unknown as React.ComponentType<any>;
 
 interface SessionProgressChartProps {
   sessions: any[];
+  isLoading?: boolean;
+  error?: unknown;
 }
 
-const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
-  if (!sessions || sessions.length < 2) {
-    return (
-      <div className="h-[250px] md:h-[300px] flex items-center justify-center bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm">
-        יש לתעד לפחות שני מפגשים כדי להציג גרף התקדמות
-      </div>
-    );
-  }
-
-  const data = [...sessions]
-    .reverse()
+export function buildSessionProgressData(sessions: any[]) {
+  return [...(sessions || [])]
+    .filter((session) => session?.date && !Number.isNaN(new Date(session.date).getTime()))
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
     .map(session => {
       const obs = session.observations || "";
       return {
@@ -47,6 +42,44 @@ const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
         'התקדמות': getMetricValue(obs, 'התקדמות במפגש'),
       };
     });
+}
+
+const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionProgressChartProps) => {
+  if (isLoading) {
+    return (
+      <div role="status" className="h-[250px] md:h-[300px] flex items-center justify-center bg-slate-50 rounded-3xl text-slate-400 text-xs md:text-sm">
+        טוען נתוני התקדמות...
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div role="alert" className="h-[250px] md:h-[300px] flex items-center justify-center bg-red-50 rounded-3xl border border-red-100 text-red-700 text-xs md:text-sm text-center px-6">
+        לא ניתן לטעון את נתוני ההתקדמות. נסה שוב מאוחר יותר.
+      </div>
+    );
+  }
+
+  if (!sessions || sessions.length < 2) {
+    return (
+      <div className="h-[250px] md:h-[300px] flex items-center justify-center bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm">
+        יש לתעד לפחות שני מפגשים כדי להציג גרף התקדמות
+      </div>
+    );
+  }
+
+  const data = buildSessionProgressData(sessions);
+  const hasMetricData = data.some((point) =>
+    (['שיתוף פעולה', 'מיקוד', 'התקדמות'] as const).some((key) => point[key] !== null),
+  );
+  if (data.length < 2 || !hasMetricData) {
+    return (
+      <div className="h-[250px] md:h-[300px] flex items-center justify-center bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm text-center px-6">
+        יש לתעד מדדים בשני מפגשים לפחות כדי להציג מגמה
+      </div>
+    );
+  }
 
   return (
     <div className="h-[280px] md:h-[350px] w-full pt-2 md:pt-4">
@@ -61,7 +94,7 @@ const SessionProgressChart = ({ sessions }: SessionProgressChartProps) => {
             dy={10}
           />
           <YAxis 
-            domain={[0, 4]} 
+            domain={[1, 4]}
             ticks={[1, 2, 3, 4]} 
             axisLine={false} 
             tickLine={false}

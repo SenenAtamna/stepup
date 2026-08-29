@@ -10,12 +10,13 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, YearlyGoal } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
+import { parseWorkedGoalIds } from '@/lib/goal-progress';
 
 const STATUS_COLORS: Record<string, string> = {
   completed: '#34c78a',
@@ -31,14 +32,21 @@ const STATUS_LABELS: Record<string, string> = {
   default: 'לא ידוע',
 };
 
+interface SessionProgressPoint {
+  id: string;
+  date: string;
+  observations?: string | null;
+}
+
 export default function ProgressScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data: goals = [], refetch, isLoading } = useQuery({
+  const { data: goals = [], refetch, isLoading, isError } = useQuery({
     queryKey: ['goals', user?.id],
     queryFn: async () => {
       if (!user) return [];
@@ -53,6 +61,21 @@ export default function ProgressScreen() {
     enabled: !!user,
   });
 
+  const { data: sessionProgress = [], isLoading: loadingSessions, isError: sessionsError } = useQuery({
+    queryKey: ['progress-sessions', user?.id],
+    queryFn: async () => {
+      if (!user) return [];
+      const { data, error } = await supabase
+        .from('sessions')
+        .select('id, child_id, date, observations')
+        .order('date', { ascending: false })
+        .limit(6);
+      if (error) throw error;
+      return (data ?? []) as SessionProgressPoint[];
+    },
+    enabled: !!user,
+  });
+
   const completed = goals.filter((g) => g.status === 'completed').length;
   const inProgress = goals.filter((g) => g.status === 'in_progress').length;
   const notStarted = goals.filter((g) => g.status === 'not_started' || !g.status).length;
@@ -60,7 +83,7 @@ export default function ProgressScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([refetch(), queryClient.invalidateQueries({ queryKey: ['progress-sessions', user?.id] })]);
     setRefreshing(false);
   };
 
@@ -97,9 +120,50 @@ export default function ProgressScreen() {
         </View>
       )}
 
-      {isLoading ? (
+      <View style={s.trendCard}>
+        <Text style={s.summaryTitle}>פעילות מטרות במפגשים האחרונים</Text>
+        {sessionsError ? (
+          <Text style={s.trendMessage}>לא ניתן לטעון את מגמת המפגשים. נסה שוב מאוחר יותר.</Text>
+        ) : loadingSessions ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : sessionProgress.length === 0 ? (
+          <Text style={s.trendMessage}>לא תועדו עדיין מפגשים עם מטרות מסומנות.</Text>
+        ) : (
+          <View style={s.chartRow}>
+            {[...sessionProgress].reverse().map((session) => {
+              const goalCount = parseWorkedGoalIds(session.observations).length;
+              const height = goalCount > 0 ? Math.min(92, 22 + goalCount * 18) : 8;
+              return (
+                <View key={session.id} style={s.chartColumn}>
+                  <Text style={s.chartValue}>{goalCount || '—'}</Text>
+                  <View style={s.chartTrack}>
+                    <View
+                      style={[
+                        s.chartBar,
+                        {
+                          height,
+                          backgroundColor: goalCount > 0 ? colors.primary : colors.border,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={s.chartDate}>
+                    {new Date(session.date).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </View>
+
+      {isLoading || isError ? (
         <View style={s.loadingContainer}>
-          <ActivityIndicator color={colors.primary} size="large" />
+          {isError ? (
+            <Text style={s.trendMessage}>לא ניתן לטעון את המטרות. נסה שוב מאוחר יותר.</Text>
+          ) : (
+            <ActivityIndicator color={colors.primary} size="large" />
+          )}
         </View>
       ) : (
         <FlatList
@@ -182,6 +246,41 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
       borderWidth: 1,
       borderColor: colors.border,
     },
+    trendCard: {
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      padding: 16,
+      marginHorizontal: 16,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    trendMessage: {
+      color: colors.mutedForeground,
+      fontSize: 13,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'right',
+      paddingVertical: 18,
+    },
+    chartRow: {
+      height: 142,
+      flexDirection: 'row-reverse',
+      alignItems: 'flex-end',
+      justifyContent: 'space-around',
+      gap: 8,
+    },
+    chartColumn: { flex: 1, height: 132, alignItems: 'center', justifyContent: 'flex-end' },
+    chartValue: { color: colors.mutedForeground, fontSize: 11, fontFamily: 'Cairo_600SemiBold', marginBottom: 3 },
+    chartTrack: {
+      height: 96,
+      width: 24,
+      justifyContent: 'flex-end',
+      backgroundColor: colors.secondary,
+      borderRadius: 8,
+      overflow: 'hidden',
+    },
+    chartBar: { width: '100%', borderRadius: 8 },
+    chartDate: { color: colors.mutedForeground, fontSize: 10, fontFamily: 'Cairo_400Regular', marginTop: 6 },
     summaryTitle: {
       fontSize: 15,
       fontWeight: '700' as const,

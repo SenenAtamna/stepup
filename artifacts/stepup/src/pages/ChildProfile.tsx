@@ -53,6 +53,7 @@ import OnboardingWizard from '@/components/OnboardingWizard';
 import AIReportCard from '@/components/AIReportCard';
 const SessionProgressChart = React.lazy(() => import('@/components/SessionProgressChart'));
 import ClinicalInsights from '@/components/ClinicalInsights';
+import { applyGoalProgressUpdates, normalizeApprovedGoals } from '@/lib/goal-progress';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
 import AIAgentPanel from '@/components/AIAgentPanel';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -175,12 +176,18 @@ const ChildProfile = () => {
 
 
 
-  const handleToggleSessionLock = async () => {
-    if (!selectedSessionId) return;
-    const session = sessions.find(s => s.id === selectedSessionId);
+  const handleToggleSessionLock = async (targetSessionId = selectedSessionId) => {
+    if (!targetSessionId) return;
+    if (!child) return;
+    const session = sessions.find(s => s.id === targetSessionId);
     if (!session) return;
     const newLockState = !session.is_locked;
-    const { error } = await supabase.from('sessions').update({ is_locked: newLockState }).eq('id', selectedSessionId);
+    const { error } = await supabase
+      .from('sessions')
+      .update({ is_locked: newLockState })
+      .eq('id', targetSessionId)
+      .eq('child_id', child.id)
+      .eq('is_locked', session.is_locked);
     if (error) showError("שגיאה בעדכון נעילת המפגש");
     else {
       invalidateSessions();
@@ -192,7 +199,20 @@ const ChildProfile = () => {
 
   const handleDeleteSession = async () => {
     if (!selectedSessionId) return;
-    const { error } = await supabase.from('sessions').delete().eq('id', selectedSessionId);
+    if (!child) return;
+    const session = sessions.find(s => s.id === selectedSessionId);
+    if (!session || session.is_locked) {
+      showError("מפגש נעול לא ניתן למחיקה");
+      setDeleteSessionDialogOpen(false);
+      setSelectedSessionId(null);
+      return;
+    }
+    const { error } = await supabase
+      .from('sessions')
+      .delete()
+      .eq('id', selectedSessionId)
+      .eq('child_id', child.id)
+      .eq('is_locked', false);
     if (error) showError("שגיאה במחיקת המפגש");
     else {
       invalidateSessions();
@@ -205,7 +225,12 @@ const ChildProfile = () => {
   const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
     if (!child) return;
 
-    const updatedGoals = (child.yearlyGoals || []).map(g => g.id === goalId ? { ...g, status: newStatus } : g);
+    const approvedGoals = normalizeApprovedGoals(child.yearlyGoals || []);
+    if (!approvedGoals.some((goal) => goal.id === goalId)) {
+      showError("מטרת הטיפול אינה שייכת למטופל הזה");
+      return;
+    }
+    const updatedGoals = applyGoalProgressUpdates(child.yearlyGoals || [], [{ goalId, status: newStatus }]);
     const { error } = await supabase.from('children').update({ yearly_goals: updatedGoals }).eq('id', child.id);
 
     if (error) {
@@ -511,7 +536,7 @@ const ChildProfile = () => {
                               variant="ghost"
                               size="icon"
                               className={`h-11 w-11 md:h-8 md:w-8 transition-opacity focus-visible:opacity-100 ${s.is_locked ? 'text-primary' : 'text-slate-500 md:text-slate-300 hover:text-primary opacity-100 md:opacity-0 md:group-hover:opacity-100'}`}
-                              onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); handleToggleSessionLock(); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}
+                              onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); void handleToggleSessionLock(s.id); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}
                               title={s.is_locked ? "פתיחת נעילה" : "נעילת מפגש"}
                               aria-label={s.is_locked ? "פתיחת נעילה" : "נעילת מפגש"}
                             >
@@ -694,7 +719,7 @@ const ChildProfile = () => {
               <AlertDialogDescription className="text-right">האם אתה בטוח שברצונך לנעול תיעוד מפגש זה?</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter className="flex-row-reverse gap-2">
-              <AlertDialogAction onClick={handleToggleSessionLock} className="bg-primary">נעל מפגש</AlertDialogAction>
+              <AlertDialogAction onClick={() => void handleToggleSessionLock()} className="bg-primary">נעל מפגש</AlertDialogAction>
               <AlertDialogCancel onClick={() => setSelectedSessionId(null)}>ביטול</AlertDialogCancel>
             </AlertDialogFooter>
           </AlertDialogContent>

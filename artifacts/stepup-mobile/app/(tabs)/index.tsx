@@ -37,7 +37,6 @@ export default function DashboardScreen() {
       const { data, error } = await supabase
         .from('children')
         .select('*')
-        .eq('therapist_id', user.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
       return (data ?? []) as Child[];
@@ -58,7 +57,6 @@ export default function DashboardScreen() {
       const { data, error } = await supabase
         .from('sessions')
         .select('*, children(*)')
-        .eq('therapist_id', user.id)
         .gte('date', today)
         .lte('date', today + 'T23:59:59')
         .order('date', { ascending: true });

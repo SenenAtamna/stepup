@@ -35,7 +35,6 @@ export default function SessionsScreen() {
       let query = supabase
         .from('sessions')
         .select('*, children(*)')
-        .eq('therapist_id', user.id)
         .order('date', { ascending: false });
 
       const now = new Date();
@@ -133,9 +132,9 @@ export default function SessionsScreen() {
                   </View>
                   <View style={s.sessionInfo}>
                     <Text style={s.patientName}>{session.children?.name ?? 'מטופל'}</Text>
-                    {session.notes && (
+                    {(session.observations || session.notes) && (
                       <Text style={s.sessionNotes} numberOfLines={1}>
-                        {session.notes}
+                        {session.observations || session.notes}
                       </Text>
                     )}
                   </View>

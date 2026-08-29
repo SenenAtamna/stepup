@@ -5,8 +5,9 @@ export const METRIC_WEIGHTS: Record<string, number> = {
   'מוסח': 1, 'עייפות': 1, 'ללא שינוי': 1
 };
 
-export function getMetricValue(obs: string, label: string) {
-  const match = obs.match(new RegExp(`\\*\\*${label}:\\*\\*\\s*([^\\n]+)`));
-  const val = match ? match[1].trim() : null;
-  return val ? METRIC_WEIGHTS[val] || 0 : 0;
+export function getMetricValue(obs: string, label: string): number | null {
+  const match = String(obs || "").match(new RegExp(`\\*\\*${label}:\\*\\*\\s*([^\\n]+)`));
+  const val = match?.[1]?.trim();
+  if (!val || val === "לא צוין") return null;
+  return METRIC_WEIGHTS[val] ?? null;
 }

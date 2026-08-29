@@ -14,6 +14,15 @@ import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
 import { isEmptyReturningError } from '@/utils/db-error';
 import { localDateInput, localTimeInput } from '@/lib/therapist-work';
+import {
+  applyGoalProgressUpdates,
+  formatGoalProgressLines,
+  normalizeApprovedGoals,
+  parseGoalProgress,
+  parseWorkedGoalIds,
+  validateGoalProgressUpdates,
+  type GoalStatus,
+} from '@/lib/goal-progress';
 
 interface SessionDialogProps {
   childId: string;
@@ -76,6 +85,7 @@ const SessionDialog = ({
   const [engagement, setEngagement] = useState<number>(3);
   const [childGoals, setChildGoals] = useState<any[]>([]);
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
+  const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalStatus>>({});
 
   const [aiLoading, setAiLoading] = useState(false);
   const [originalNotes, setOriginalNotes] = useState<string | null>(null);
@@ -100,6 +110,7 @@ const SessionDialog = ({
       setWorksheet(session?.worksheet_name || '');
 
       const obs = session?.observations || "";
+      const storedGoalProgress = parseGoalProgress(obs);
 
       const successMatch = obs.match(/\*\*(?:הצלחה מרכזית במפגש|מה הצליח היום):\*\*\s*([^\n]+)/);
       if (successMatch) setSuccess(successMatch[1].trim());
@@ -118,9 +129,12 @@ const SessionDialog = ({
       const goalsMatch = obs.match(/\*\*מטרות שנעבדו:\*\*\s*([^\n]+)/);
       setSelectedGoals(
         goalsMatch
-          ? goalsMatch[1].split(';').map((s: string) => s.trim()).filter(Boolean)
-          : (session?.goal_areas ?? []),
+          ? parseWorkedGoalIds(obs)
+          : Array.isArray(session?.goal_areas)
+            ? session.goal_areas.filter((id: unknown): id is string => typeof id === 'string')
+            : [],
       );
+      setGoalStatuses(storedGoalProgress);
       const newSelections: Record<string, string> = {};
       metrics.forEach(m => {
         const match = obs.match(new RegExp(`\\*\\*${m.label}:\\*\\*\\s*([^\\n]+)`));
@@ -265,10 +279,6 @@ const SessionDialog = ({
       .join('\n');
 
     formattedObservations += `\n**רמת מעורבות:** ${engagement}/5`;
-    if (selectedGoals.length > 0) {
-      formattedObservations += `\n**מטרות שנעבדו:** ${selectedGoals.join('; ')}`;
-    }
-
     if (success.trim()) formattedObservations += `\n**הצלחה מרכזית במפגש:** ${success.trim()}`;
     if (initiative.trim()) formattedObservations += `\n**יוזמה או עצמאות שנצפתה:** ${initiative.trim()}`;
     if (helpfulSupport.trim()) formattedObservations += `\n**מה עזר להצלחה:** ${helpfulSupport.trim()}`;
@@ -292,65 +302,97 @@ const SessionDialog = ({
       showError("התאריך או השעה שהוזנו אינם תקינים");
       return;
     }
+    if (session?.is_locked) {
+      showError("המפגש נעול ולא ניתן לערוך אותו");
+      return;
+    }
+
+    const approvedGoals = normalizeApprovedGoals(childGoals);
+    const goalValidation = validateGoalProgressUpdates(
+      approvedGoals,
+      selectedGoals,
+      goalStatuses,
+    );
+    if (!goalValidation.ok) {
+      showError(goalValidation.error);
+      return;
+    }
 
     setLoading(true);
-    const formattedObservations = buildObservations();
+    const goalUpdates = goalValidation.updates;
+    const formattedObservations = [
+      buildObservations(),
+      formatGoalProgressLines(goalUpdates),
+    ].filter(Boolean).join('\n');
     const combinedDateTime = parsedDateTime.toISOString();
     const existingId = session?.id || savedSessionId;
-
-    if (existingId) {
-      const { error } = await supabase
-        .from('sessions')
-        .update({
-          observations: formattedObservations,
-          worksheet_name: worksheet,
-          date: combinedDateTime
-        })
-        .eq('id', existingId);
-      if (error) showError("שגיאה בעדכון המפגש");
-      else {
-        setSavedSessionId(existingId);
-        setJustSaved(true);
-        showSuccess("המפגש עודכן בהצלחה");
-        onSuccess();
+    try {
+      let sessionId = existingId;
+      if (sessionId) {
+        const { data: updatedSession, error } = await supabase
+          .from('sessions')
+          .update({
+            observations: formattedObservations,
+            worksheet_name: worksheet,
+            date: combinedDateTime,
+          })
+          .eq('id', sessionId)
+          .eq('child_id', childId)
+          .eq('is_locked', false)
+          .select('id')
+          .maybeSingle();
+        if (error) throw error;
+        if (!updatedSession) throw new Error("Session was locked or no longer belongs to this child");
+      } else {
+        sessionId = crypto.randomUUID();
+        const { error } = await supabase
+          .from('sessions')
+          .insert([{
+            id: sessionId,
+            child_id: childId,
+            observations: formattedObservations,
+            worksheet_name: worksheet,
+            date: combinedDateTime,
+          }]);
+        if (error && !isEmptyReturningError(error.message)) throw error;
       }
-    } else {
-      const sessionId = crypto.randomUUID();
-      const { error } = await supabase
-        .from('sessions')
-        .insert([{
-          id: sessionId,
-          child_id: childId,
-          observations: formattedObservations,
-          worksheet_name: worksheet,
-          date: combinedDateTime
-        }]);
-      if (error && !isEmptyReturningError(error.message)) showError("שגיאה בשמירת המפגש");
-      else {
-        setSavedSessionId(sessionId);
-        setJustSaved(true);
-        showSuccess("המפגש תועד בהצלחה");
-        onSuccess();
 
-        try {
-          supabase
-            .from('sessions')
-            .select('*', { count: 'exact', head: true })
-            .eq('child_id', childId)
-            .then(({ count }) => {
-              if ((count || 0) >= 3) {
-                invokeSmartContent({
-                  type: "progress_check",
-                  childId,
-                }).catch((err) => console.log("Background AI call:", err));
-              }
-            });
-        } catch {
-          // Silently fail - AI is best-effort
+      if (goalUpdates.length > 0) {
+        const updatedGoals = applyGoalProgressUpdates(childGoals, goalUpdates);
+        const { error: goalsError } = await supabase
+          .from('children')
+          .update({ yearly_goals: updatedGoals })
+          .eq('id', childId);
+        if (goalsError) {
+          showError("המפגש נשמר, אך עדכון סטטוס המטרות נכשל");
         }
       }
+
+      setSavedSessionId(sessionId);
+      setJustSaved(true);
+      showSuccess(existingId ? "המפגש עודכן בהצלחה" : "המפגש תועד בהצלחה");
+      onSuccess();
+
+      if (!existingId) {
+        void supabase
+          .from('sessions')
+          .select('*', { count: 'exact', head: true })
+          .eq('child_id', childId)
+          .then(({ count }) => {
+            if ((count || 0) >= 3) {
+              invokeSmartContent({
+                type: "progress_check",
+                childId,
+              }).catch((err) => console.log("Background AI call:", err));
+            }
+          });
+      }
+    } catch (error) {
+      console.error("[SessionDialog] save failed", error);
+      showError("שגיאה בשמירת המפגש. בדוק את החיבור ונסה שוב.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleLockSaved = async () => {
@@ -359,7 +401,9 @@ const SessionDialog = ({
     const { error } = await supabase
       .from('sessions')
       .update({ is_locked: true })
-      .eq('id', savedSessionId);
+      .eq('id', savedSessionId)
+      .eq('child_id', childId)
+      .eq('is_locked', false);
     if (error) {
       showError("שגיאה בנעילת המפגש");
     } else {
@@ -455,7 +499,7 @@ const SessionDialog = ({
                   מטרות שנעבדו במפגש
                 </Label>
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 max-h-[150px] overflow-y-auto">
-                  {childGoals.map((goal) => {
+                  {normalizeApprovedGoals(childGoals).map((goal) => {
                     const isChecked = selectedGoals.includes(goal.id);
                     return (
                       <label key={goal.id} className="flex items-center gap-3 cursor-pointer p-1.5 rounded hover:bg-slate-100 transition-colors">
@@ -465,15 +509,44 @@ const SessionDialog = ({
                           onChange={() => {
                             if (isChecked) {
                               setSelectedGoals(selectedGoals.filter(id => id !== goal.id));
+                              setGoalStatuses((current) => {
+                                const next = { ...current };
+                                delete next[goal.id];
+                                return next;
+                              });
                             } else {
                               setSelectedGoals([...selectedGoals, goal.id]);
+                              setGoalStatuses((current) => ({
+                                ...current,
+                                [goal.id]: current[goal.id] || 'in_progress',
+                              }));
                             }
                           }}
                           className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary"
                         />
-                        <span className="text-xs text-slate-600 font-medium leading-tight">
+                        <span className="text-xs text-slate-600 font-medium leading-tight flex-1">
                           {goal.description}
                         </span>
+                        {isChecked && (
+                          <Select
+                            value={goalStatuses[goal.id] || 'in_progress'}
+                            onValueChange={(value) =>
+                              setGoalStatuses((current) => ({
+                                ...current,
+                                [goal.id]: value as GoalStatus,
+                              }))
+                            }
+                          >
+                            <SelectTrigger className="w-[116px] h-8 rounded-lg bg-white text-[10px]">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent dir="rtl">
+                              <SelectItem value="not_started" className="text-xs">טרם התחיל</SelectItem>
+                              <SelectItem value="in_progress" className="text-xs">בתהליך</SelectItem>
+                              <SelectItem value="achieved" className="text-xs">הושג</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        )}
                       </label>
                     );
                   })}

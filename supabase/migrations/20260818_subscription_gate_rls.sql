@@ -46,6 +46,7 @@ AS $$
     WHERE  p.id = auth.uid()
     AND    (
              p.subscription_status IN ('active', 'trial')
+             AND (p.subscription_expires_at IS NULL OR p.subscription_expires_at > now())
              OR p.payment_exempt   = true
              OR p.is_admin         = true
            )

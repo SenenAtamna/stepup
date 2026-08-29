@@ -152,6 +152,9 @@ CREATE POLICY "sessions_update_policy" ON public.sessions FOR UPDATE TO authenti
 USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))))
 WITH CHECK (EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
 
+-- Locked-session immutability is enforced by the narrow
+-- prevent_locked_session_mutation trigger in the therapist workflow migration.
+
 CREATE POLICY "sessions_delete_policy" ON public.sessions FOR DELETE TO authenticated
 USING (EXISTS (SELECT 1 FROM public.children WHERE children.id = sessions.child_id AND (children.therapist_id = auth.uid() OR EXISTS (SELECT 1 FROM child_collaborators WHERE child_id = children.id AND collaborator_id = auth.uid()))));
 

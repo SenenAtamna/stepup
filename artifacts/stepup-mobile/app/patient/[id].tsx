@@ -9,12 +9,13 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, Child, Session, YearlyGoal } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
+import SessionEditor from '@/components/SessionEditor';
 
 export default function PatientDetailScreen() {
   const colors = useColors();
@@ -22,6 +23,9 @@ export default function PatientDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState<'sessions' | 'goals'>('sessions');
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingSession, setEditingSession] = useState<Session | null>(null);
+  const queryClient = useQueryClient();
 
   const { user, subscriptionCheck } = useAuth();
   // FAIL CLOSED (defense in depth): this screen and its queries require a
@@ -41,7 +45,6 @@ export default function PatientDetailScreen() {
         .from('children')
         .select('*')
         .eq('id', id)
-        .eq('therapist_id', user.id)
         .single();
       if (error) throw error;
       return data as Child;
@@ -187,6 +190,16 @@ export default function PatientDetailScreen() {
 
         {activeTab === 'sessions' && (
           <View style={s.listSection}>
+            <Pressable
+              style={s.addSessionButton}
+              onPress={() => {
+                setEditingSession(null);
+                setEditorOpen(true);
+              }}
+            >
+              <Ionicons name="add-circle-outline" size={20} color={colors.primaryForeground} />
+              <Text style={s.addSessionText}>תיעוד מפגש חדש</Text>
+            </Pressable>
             {sessionsError ? (
               <Text style={s.inlineErrorText}>לא ניתן לטעון את הפגישות. נסה שוב מאוחר יותר.</Text>
             ) : loadingSessions ? (
@@ -209,11 +222,23 @@ export default function PatientDetailScreen() {
                         day: 'numeric',
                       })}
                     </Text>
-                    {session.notes && (
-                      <Text style={s.sessionNotes} numberOfLines={3}>{session.notes}</Text>
+                    {(session.observations || session.notes) && (
+                      <Text style={s.sessionNotes} numberOfLines={3}>{session.observations || session.notes}</Text>
                     )}
                     {session.duration && (
                       <Text style={s.sessionDuration}>{session.duration} דקות</Text>
+                    )}
+                    {!session.is_locked && (
+                      <Pressable
+                        onPress={() => {
+                          setEditingSession(session);
+                          setEditorOpen(true);
+                        }}
+                        style={s.editSessionButton}
+                      >
+                        <Ionicons name="create-outline" size={16} color={colors.primary} />
+                        <Text style={s.editSessionText}>עריכה</Text>
+                      </Pressable>
                     )}
                   </View>
                 </View>
@@ -265,6 +290,18 @@ export default function PatientDetailScreen() {
           </View>
         )}
       </ScrollView>
+      <SessionEditor
+        childId={child.id}
+        goals={goals}
+        session={editingSession}
+        visible={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        onSaved={() => {
+          void queryClient.invalidateQueries({ queryKey: ['sessions', id, user?.id] });
+          void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+          void queryClient.invalidateQueries({ queryKey: ['goals', id, user?.id] });
+        }}
+      />
     </View>
   );
 }
@@ -364,6 +401,17 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
     tabText: { fontSize: 14, color: colors.mutedForeground, fontFamily: 'Cairo_600SemiBold' },
     tabTextActive: { color: colors.primaryForeground },
     listSection: { gap: 10 },
+    addSessionButton: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      paddingVertical: 12,
+      marginBottom: 2,
+    },
+    addSessionText: { color: colors.primaryForeground, fontSize: 15, fontFamily: 'Cairo_700Bold' },
     sessionItem: {
       flexDirection: 'row-reverse',
       backgroundColor: colors.card,
@@ -384,6 +432,17 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
     sessionDate: { fontSize: 14, fontWeight: '600' as const, color: colors.foreground, fontFamily: 'Cairo_600SemiBold' },
     sessionNotes: { fontSize: 13, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', marginTop: 4, textAlign: 'right' },
     sessionDuration: { fontSize: 12, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', marginTop: 4 },
+    editSessionButton: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      gap: 4,
+      marginTop: 8,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 8,
+      backgroundColor: colors.primary + '12',
+    },
+    editSessionText: { color: colors.primary, fontSize: 12, fontFamily: 'Cairo_600SemiBold' },
     goalItem: {
       backgroundColor: colors.card,
       borderRadius: colors.radius,

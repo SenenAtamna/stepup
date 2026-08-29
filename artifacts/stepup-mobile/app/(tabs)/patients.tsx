@@ -33,7 +33,6 @@ export default function PatientsScreen() {
       const { data, error } = await supabase
         .from('children')
         .select('*')
-        .eq('therapist_id', user.id)
         .order('name', { ascending: true });
       if (error) throw error;
       return (data ?? []) as Child[];

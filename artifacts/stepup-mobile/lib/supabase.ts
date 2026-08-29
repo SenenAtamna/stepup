@@ -24,6 +24,7 @@ export interface Child {
   notes?: string;
   created_at: string;
   updated_at?: string;
+  yearly_goals?: unknown[];
 }
 
 export interface Session {
@@ -32,6 +33,9 @@ export interface Session {
   therapist_id: string;
   date: string;
   notes?: string;
+  observations?: string;
+  worksheet_name?: string;
+  is_locked?: boolean;
   duration?: number;
   session_type?: string;
   created_at: string;

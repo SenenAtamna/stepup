@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyGoalProgressUpdates,
+  formatGoalProgressLines,
+  normalizeApprovedGoals,
+  parseGoalProgress,
+  parseWorkedGoalIds,
+  validateGoalProgressUpdates,
+} from "@/lib/goal-progress";
+
+describe("goal progress contract", () => {
+  const goals = normalizeApprovedGoals([
+    { id: "g1", description: "מטרה ראשונה", status: "not_started" },
+    { id: "g2", description: "מטרה שנייה", status: "in_progress" },
+  ]);
+
+  it("normalizes legacy strings with stable IDs", () => {
+    expect(normalizeApprovedGoals(["מטרה ישנה"])[0]).toMatchObject({
+      id: "legacy-goal-0",
+      description: "מטרה ישנה",
+      status: "not_started",
+    });
+  });
+
+  it("rejects unknown or malformed goal updates", () => {
+    expect(validateGoalProgressUpdates(goals, ["foreign"], { foreign: "achieved" })).toEqual({
+      ok: false,
+      error: expect.any(String),
+    });
+    expect(validateGoalProgressUpdates(goals, ["g1"], { g1: "bad" as never })).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("round-trips session-linked goal IDs and statuses", () => {
+    const line = formatGoalProgressLines([
+      { goalId: "g1", status: "achieved" },
+      { goalId: "g2", status: "in_progress" },
+    ]);
+    expect(parseWorkedGoalIds(line)).toEqual(["g1", "g2"]);
+    expect(parseGoalProgress(line)).toEqual({ g1: "achieved", g2: "in_progress" });
+  });
+
+  it("updates only approved goal records", () => {
+    expect(
+      applyGoalProgressUpdates(
+        [
+          { id: "g1", description: "א", status: "not_started" },
+          { id: "g2", description: "ב", status: "not_started" },
+        ],
+        [{ goalId: "g1", status: "achieved" }],
+      ),
+    ).toEqual([
+      { id: "g1", description: "א", status: "achieved" },
+      { id: "g2", description: "ב", status: "not_started" },
+    ]);
+  });
+});
