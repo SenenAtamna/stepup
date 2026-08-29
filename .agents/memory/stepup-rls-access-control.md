@@ -41,3 +41,17 @@ docx storage therefore uses a "storage-only privileged island": verify report+
 child access via the forwarded user token first, then upload/sign with a lazy
 service-role client that never touches PostgREST (see smart-content/iep-docx.ts).
 Fixing the in-app upload UI requires adding storage policies in live Supabase.
+
+The locked-session trigger recognizes DB-verified administrators for explicit
+unlock, but the current sessions RLS policy still exposes rows only to the
+child owner or a listed collaborator. An admin JWT therefore needs row access
+through the existing API/service-role path or an explicit collaboration grant
+before that trigger branch can run.
+
+**Why:** the trigger's administrator authorization and the table's row-visibility
+authorization are separate layers; testing only the trigger can hide a policy
+mismatch.
+
+**How to apply:** when changing admin session workflows, test both layers with
+real tokens and decide explicitly whether admins should receive direct
+cross-child session visibility.
