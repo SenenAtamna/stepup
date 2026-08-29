@@ -36,6 +36,7 @@ import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subs
 import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
 import { GenerationNotifier } from '@/components/GenerationNotifier';
 import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
+import SubscriptionStatusCard from '@/components/SubscriptionStatusCard';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -277,7 +278,8 @@ const DashboardLayout = ({
 
       {/* Main Content */}
       <main className="flex-1 p-3 md:p-6 lg:p-8 overflow-y-auto min-w-0 max-w-full">
-        <div className="max-w-full overflow-x-hidden">
+        <div className="max-w-full overflow-x-hidden space-y-5 md:space-y-6">
+          <SubscriptionStatusCard therapist={therapist} />
           {children}
         </div>
       </main>
