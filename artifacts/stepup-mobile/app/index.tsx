@@ -15,6 +15,7 @@ export default function Index() {
           <Pressable
             onPress={() => void retrySessionRestore()}
             style={[styles.button, { backgroundColor: colors.primary }]}
+            testID="retry-session-restore"
           >
             <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>ניסיון נוסף</Text>
           </Pressable>

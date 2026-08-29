@@ -6,6 +6,7 @@ import {
 } from "@expo-google-fonts/cairo";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Href, Stack, usePathname, useRouter, useSegments } from "expo-router";
+import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -17,8 +18,16 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { useColors } from "@/hooks/useColors";
 import { getAuthRedirect } from "@/lib/auth-routing";
 import { canRenderProtectedRoute } from "@/lib/subscription";
+import { supabase } from "@/lib/supabase";
 
 SplashScreen.preventAutoHideAsync();
+
+const mobileApiDomain = process.env.EXPO_PUBLIC_DOMAIN?.trim();
+setBaseUrl(mobileApiDomain ? `https://${mobileApiDomain}` : null);
+setAuthTokenGetter(async () => {
+  const { data: { session } } = await supabase.auth.getSession();
+  return session?.access_token ?? null;
+});
 
 const queryClient = new QueryClient();
 const GestureRoot = GestureHandlerRootView as unknown as React.ComponentType<

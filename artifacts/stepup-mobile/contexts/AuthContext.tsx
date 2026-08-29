@@ -36,6 +36,7 @@ interface AuthContextType {
   subscriptionCheck: SubscriptionCheck;
   subscriptionBlocked: boolean;
   authRestoreError: string | null;
+  signIn: (email: string, password: string) => Promise<void>;
   retrySessionRestore: () => Promise<void>;
   refreshSubscription: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -48,6 +49,7 @@ const AuthContext = createContext<AuthContextType>({
   subscriptionCheck: 'pending',
   subscriptionBlocked: false,
   authRestoreError: null,
+  signIn: async () => {},
   retrySessionRestore: async () => {},
   refreshSubscription: async () => {},
   signOut: async () => {},
@@ -121,6 +123,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [checkSubscription]);
 
+  const signIn = useCallback(async (email: string, password: string) => {
+    const seq = ++restoreSeq.current;
+    ++checkSeq.current;
+    if (mounted.current) {
+      setLoading(true);
+      setAuthRestoreError(null);
+      setSubscriptionCheck('pending');
+    }
+
+    try {
+      const result = await withTimeout(
+        supabase.auth.signInWithPassword({ email, password }),
+        'Sign in timed out',
+      );
+      if (result.error) throw result.error;
+
+      const signedInSession = result.data.session;
+      if (!signedInSession) {
+        throw new Error('Sign in completed without an active session');
+      }
+
+      // Supabase normally emits SIGNED_IN immediately. Set the state here as
+      // well so a delayed/missed native event cannot leave the login screen
+      // mounted forever on a real device.
+      if (!mounted.current || seq !== restoreSeq.current) return;
+      setSession(signedInSession);
+      setUser(signedInSession.user);
+      await checkSubscription(signedInSession.user.id);
+      if (mounted.current && seq === restoreSeq.current) setLoading(false);
+    } catch (error) {
+      if (mounted.current && seq === restoreSeq.current) {
+        ++checkSeq.current;
+        setSession(null);
+        setUser(null);
+        setSubscriptionCheck('pending');
+        setLoading(false);
+      }
+      throw error;
+    }
+  }, [checkSubscription]);
+
   useEffect(() => {
     const interval = setInterval(() => {
       if (user?.id) {
@@ -142,6 +185,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     mounted.current = true;
     void restoreSession();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const eventSeq = restoreSeq.current + 1;
       ++restoreSeq.current;
       if (!mounted.current) return;
       setSession(session);
@@ -151,7 +195,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // checkSubscription resets entitlement to 'pending' synchronously
       // before the async lookup, closing the stale-'allowed' window.
       void checkSubscription(session?.user?.id).finally(() => {
-        if (mounted.current) setLoading(false);
+        if (mounted.current && eventSeq === restoreSeq.current) setLoading(false);
       });
     });
 
@@ -201,6 +245,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         subscriptionCheck,
         subscriptionBlocked: subscriptionCheck === 'blocked',
         authRestoreError,
+        signIn,
         retrySessionRestore: restoreSession,
         refreshSubscription,
         signOut,

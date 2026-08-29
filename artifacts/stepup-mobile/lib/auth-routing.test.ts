@@ -46,4 +46,26 @@ describe('getAuthRedirect', () => {
   it('keeps terminal session restore errors on the recovery route', () => {
     expect(getAuthRedirect({ ...base, hasRestoreError: true })).toBeNull();
   });
+
+  it('does not send an unverified session to protected screens', () => {
+    expect(
+      getAuthRedirect({
+        ...base,
+        pathname: '/login',
+        hasSession: true,
+        subscriptionCheck: 'unverified',
+      }),
+    ).toBe('/subscription-inactive');
+  });
+
+  it('returns to login after a successful retry finds no session', () => {
+    expect(
+      getAuthRedirect({
+        ...base,
+        pathname: '/',
+        hasSession: false,
+        hasRestoreError: false,
+      }),
+    ).toBe('/login');
+  });
 });

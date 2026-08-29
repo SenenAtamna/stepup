@@ -1,11 +1,8 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,51 +11,46 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { supabase } from '@/lib/supabase';
+import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 
 export default function LoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const s = makeStyles(colors, insets);
 
   async function handleLogin() {
     if (!email.trim() || !password.trim()) {
-      Alert.alert('שגיאה', 'נא למלא את כל השדות');
+      setError('נא למלא את כל השדות');
       return;
     }
     setLoading(true);
+    setError(null);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-      if (error) {
-        Alert.alert('שגיאת התחברות', 'פרטי ההתחברות שגויים או שלא ניתן להתחבר כרגע.');
-      }
+      await signIn(email.trim(), password);
     } catch {
-      Alert.alert('שגיאת התחברות', 'לא ניתן להתחבר כרגע. בדוק את החיבור ונסה שוב.');
+      setError('פרטי ההתחברות שגויים או שלא ניתן להתחבר כרגע. בדוק את החיבור ונסה שוב.');
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <KeyboardAvoidingView
+    <KeyboardAwareScrollViewCompat
       style={s.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      contentContainerStyle={s.container}
+      bottomOffset={20}
+      showsVerticalScrollIndicator={false}
     >
-      <ScrollView
-        contentContainerStyle={s.container}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
         <View style={s.topSection}>
           <View style={s.logoContainer}>
             <Ionicons name="footsteps" size={36} color={colors.primary} />
@@ -119,6 +111,16 @@ export default function LoginScreen() {
             </View>
           </View>
 
+          {error ? (
+            <Text
+              accessibilityRole="alert"
+              style={s.error}
+              testID="login-error"
+            >
+              {error}
+            </Text>
+          ) : null}
+
           <Pressable
             style={({ pressed }) => [s.loginButton, pressed && s.loginButtonPressed, loading && s.loginButtonDisabled]}
             onPress={handleLogin}
@@ -134,8 +136,7 @@ export default function LoginScreen() {
         </View>
 
         <Text style={s.footer}>StepUp © 2025 · ניהול טיפולים מקצועי</Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAwareScrollViewCompat>
   );
 }
 
@@ -240,6 +241,15 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
       fontSize: 16,
       fontWeight: '700' as const,
       fontFamily: 'Cairo_700Bold',
+    },
+    error: {
+      color: colors.destructive,
+      fontSize: 13,
+      lineHeight: 20,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'right',
+      marginTop: 4,
+      marginBottom: 4,
     },
     footer: {
       textAlign: 'center',

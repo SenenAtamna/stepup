@@ -21,7 +21,10 @@ function findWorkspaceRoot(startDir) {
 
 const workspaceRoot = findWorkspaceRoot(projectRoot);
 const basePath = (process.env.BASE_PATH || "/").replace(/\/+$/, "");
-const metroPort = Number.parseInt(process.env.METRO_PORT || "8081", 10);
+// Keep production bundle builds away from Expo's default 8081, which is often
+// occupied by the component-preview workflow. Callers can still provide an
+// explicit port for parallel or CI builds.
+const metroPort = Number.parseInt(process.env.METRO_PORT || "19876", 10);
 if (!Number.isInteger(metroPort) || metroPort < 1 || metroPort > 65535) {
   throw new Error("METRO_PORT must be a valid TCP port");
 }
