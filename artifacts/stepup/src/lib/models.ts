@@ -2,6 +2,7 @@
  * מודלים לניהול נתונים באפליקציית StepUp
  */
 import { formatAppDate } from "./utils";
+import { DEFAULT_TRIAL_CHILD_LIMIT } from "./admin-catalog";
 
 export type SubscriptionTier = 'trial' | 'active' | 'expired' | 'cancelled' | 'free' | 'small' | 'pro' | 'clinic';
 
@@ -50,7 +51,7 @@ export class Therapist {
     return this.name.split(' ')[0];
   }
 
-  getLimit(trialChildLimit = 3): number {
+  getLimit(trialChildLimit = DEFAULT_TRIAL_CHILD_LIMIT): number {
     switch (this.subscriptionStatus) {
       case 'small':
         return 10;

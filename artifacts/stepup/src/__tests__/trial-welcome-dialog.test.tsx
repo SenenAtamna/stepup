@@ -33,7 +33,7 @@ describe("TrialWelcomeDialog", () => {
             id: "trial-user",
             name: "מטפל בדיקה",
             subscription_status: "trial",
-            subscription_expires_at: "2026-09-11T12:00:00.000Z",
+             subscription_expires_at: "2026-09-10T12:00:00.000Z",
           })
         }
       />,
@@ -42,11 +42,11 @@ describe("TrialWelcomeDialog", () => {
     await act(async () => {
       await vi.runAllTimersAsync();
     });
-    // A newly provisioned 15-day trial expires 15x24 hours after creation.
+    // A newly provisioned 14-day trial expires 14x24 hours after creation.
      const trialMessages = screen.getAllByText(
       (_, element) =>
         element?.tagName === "P" &&
-        (element.textContent || "").replace(/\s+/g, " ").includes("תקופת ניסיון: 15 ימים נותרו"),
+         (element.textContent || "").replace(/\s+/g, " ").includes("תקופת ניסיון: 14 ימים נותרו"),
     );
      expect(trialMessages.length).toBeGreaterThan(0);
     expect(screen.getByText("₪49")).toBeTruthy();

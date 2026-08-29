@@ -340,10 +340,10 @@ describe("inviteAndProvisionUser", () => {
     expect(new Date(String(fake.updates[0].subscription_expires_at)).getTime()).toBeGreaterThan(Date.now());
   });
 
-  it("automatically confirms password signups with a 15-day trial", async () => {
+  it("automatically confirms password signups with a 14-day trial", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
-    const fake = fakeAdmin({ trialDays: 15 });
+    const fake = fakeAdmin({ trialDays: 14 });
 
     const result = await inviteAndProvisionUser(
       fake.client,
@@ -357,11 +357,11 @@ describe("inviteAndProvisionUser", () => {
     );
     expect(fake.updates[0]).toMatchObject({
       subscription_status: "trial",
-      subscription_expires_at: "2026-09-11T12:00:00.000Z",
+        subscription_expires_at: "2026-09-10T12:00:00.000Z",
     });
   });
 
-  it("calculates a 15-day trial expiry for automatic password signups", () => {
+  it("calculates a 14-day trial expiry for automatic password signups", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
 
@@ -371,7 +371,7 @@ describe("inviteAndProvisionUser", () => {
     });
 
     expect(profile.subscription_status).toBe("trial");
-    expect(profile.subscription_expires_at).toBe("2026-09-11T12:00:00.000Z");
+    expect(profile.subscription_expires_at).toBe("2026-09-10T12:00:00.000Z");
   });
 
   it("does not let a stale 30-day setting change new trial entitlement", async () => {

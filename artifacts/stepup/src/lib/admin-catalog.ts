@@ -25,7 +25,7 @@ export const SETTING_KEYS = {
   termsText: "terms_text",
 } as const;
 
-export const DEFAULT_TRIAL_DAYS = 15;
+export const DEFAULT_TRIAL_DAYS = 14;
 export const DEFAULT_TRIAL_CHILD_LIMIT = 1;
 export const DEFAULT_MONTHLY_PRICE_PER_THERAPIST = 49;
 export const DEFAULT_YEARLY_PRICE_PER_THERAPIST = 490;

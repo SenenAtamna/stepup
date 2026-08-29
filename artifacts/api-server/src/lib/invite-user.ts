@@ -407,7 +407,7 @@ export async function fetchTrialDays(admin: SupabaseClient): Promise<number> {
     .select("value")
     .eq("key", "trial_days")
     .maybeSingle();
-  // StepUp's trial is a fixed 15-day policy. Treat stale or manually edited
+  // StepUp's trial is a fixed 14-day policy. Treat stale or manually edited
   // values as invalid so a legacy 30-day setting can never provision a new
   // account with the wrong entitlement.
   const configuredDays = Number(data?.value);

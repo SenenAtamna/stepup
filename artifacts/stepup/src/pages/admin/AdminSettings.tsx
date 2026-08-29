@@ -114,7 +114,7 @@ const AdminSettings = () => {
                   value={trialDays}
                   disabled
                 />
-                <p className="text-xs text-slate-400">מדיניות StepUp הקבועה היא 15 ימים לכל משתמש ניסיון חדש.</p>
+                <p className="text-xs text-slate-400">מדיניות StepUp הקבועה היא 14 ימים לכל משתמש ניסיון חדש.</p>
               </div>
               <div className="space-y-2">
                 <Label>מגבלת מטופלים בניסיון</Label>
