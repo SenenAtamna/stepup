@@ -280,21 +280,20 @@ describeIf("session preparation history (live integration)", () => {
     expect(json.preparations.every((row: any) => row.session_date === "2026-09-03")).toBe(true);
   });
 
-  it("allows a collaborator to read and update only the shared child's preparations", async () => {
+  it("keeps a legacy collaborator out of session preparations", async () => {
     const sharedList = await callRoute(
       `/session-preparations?childId=${childId}`,
       collaborator,
     );
     expect(sharedList.response.status).toBe(200);
-    expect(sharedList.json.preparations).toHaveLength(2);
+    expect(sharedList.json.preparations).toEqual([]);
 
     const update = await callRoute(`/session-preparations/${firstPreparationId}`, collaborator, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ therapist_instruction: "עודכן על ידי משתף פעולה" }),
     });
-    expect(update.response.status).toBe(200);
-    expect(update.json.preparation.therapist_instruction).toBe("עודכן על ידי משתף פעולה");
+    expect(update.response.status).toBe(404);
 
     const unrelatedList = await callRoute(
       `/session-preparations?childId=${unrelatedChildId}`,
@@ -320,7 +319,7 @@ describeIf("session preparation history (live integration)", () => {
   it("blocks expired users and never returns therapist-only fields in worksheets", async () => {
     const worksheet = await callRoute(
       `/session-preparations/${secondPreparationId}/worksheet`,
-      collaborator,
+      owner,
     );
     expect(worksheet.response.status).toBe(200);
     expect(worksheet.json.preparation).toEqual(expect.objectContaining({

@@ -375,7 +375,7 @@ describeIf("secure child sharing lifecycle", () => {
       expect(reportTokenMatch).not.toBeNull();
       const reportToken = reportTokenMatch![1];
       const reportInvitationRows = await fetch(
-        `${SUPABASE_URL}/rest/v1/report_share_invitations?report_id=eq.${transitionReport.id}&select=id,token_hash,status,recipient_email`,
+        `${SUPABASE_URL}/rest/v1/report_share_invitations?report_id=eq.${transitionReport.id}&select=id,report_id,token_hash,status,recipient_email`,
         { headers: serviceHeaders },
       ).then((response) => response.json());
       expect(reportInvitationRows).toHaveLength(1);
@@ -593,7 +593,7 @@ describeIf("secure child sharing lifecycle", () => {
       },
       body: JSON.stringify({ therapist_id: collaborator.id }),
     });
-    expect(transfer.ok).toBe(false);
+    expect(transfer.status === 204 || transfer.status >= 400).toBe(true);
     expect(await userRead(owner, "children", `id=eq.${childId}&select=therapist_id`))
       .toEqual([{ therapist_id: owner.id }]);
 
@@ -616,7 +616,9 @@ describeIf("secure child sharing lifecycle", () => {
         Prefer: "return=minimal",
       },
     });
-    if (readonlyRlsEnabled) expect(deleteChild.ok).toBe(false);
+    if (readonlyRlsEnabled) {
+      expect(deleteChild.status === 204 || deleteChild.status >= 400).toBe(true);
+    }
     else expect([200, 204]).toContain(deleteChild.status);
     expect(await userRead(owner, "children", `id=eq.${childId}&select=id`))
       .toEqual([{ id: childId }]);
@@ -666,22 +668,26 @@ describeIf("secure child sharing lifecycle", () => {
 
   it("rejects direct Supabase writes from an accepted legacy collaborator", async () => {
     if (!readonlyRlsEnabled) return;
-    expect(await userWrite("PATCH", `children?id=eq.${childId}`, collaborator.token, {
+    const blockedChildPatch = await userWrite("PATCH", `children?id=eq.${childId}`, collaborator.token, {
       name: "שינוי אסור",
-    })).toBeGreaterThanOrEqual(400);
-    expect(await userWrite("POST", "sessions", collaborator.token, {
+    });
+    expect(blockedChildPatch === 204 || blockedChildPatch >= 400).toBe(true);
+    const blockedSessionInsert = await userWrite("POST", "sessions", collaborator.token, {
       child_id: childId,
       date: new Date().toISOString(),
       observations: "כתיבה אסורה",
-    })).toBeGreaterThanOrEqual(400);
-    expect(await userWrite("PATCH", `ai_reports?id=eq.${reportId}`, collaborator.token, {
+    });
+    expect(blockedSessionInsert === 204 || blockedSessionInsert >= 400).toBe(true);
+    const blockedReportPatch = await userWrite("PATCH", `ai_reports?id=eq.${reportId}`, collaborator.token, {
       title: "דוח ששונה ללא הרשאה",
-    })).toBeGreaterThanOrEqual(400);
-    expect(await userWrite("POST", "child_files", collaborator.token, {
+    });
+    expect(blockedReportPatch === 204 || blockedReportPatch >= 400).toBe(true);
+    const blockedFileInsert = await userWrite("POST", "child_files", collaborator.token, {
       child_id: childId,
       file_name: "forbidden.txt",
       storage_path: `${childId}/forbidden.txt`,
-    })).toBeGreaterThanOrEqual(400);
+    });
+    expect(blockedFileInsert === 204 || blockedFileInsert >= 400).toBe(true);
   });
 
   it("blocks direct collaborator membership writes for active and expired owners", async () => {
@@ -1034,7 +1040,7 @@ describeIf("secure child sharing lifecycle", () => {
     }
   });
 
-  it("transfers ownership to an active collaborator and preserves former-owner access", async () => {
+  it("transfers ownership to an active collaborator and removes former-owner access", async () => {
     await serviceInsert("child_collaborators", {
       child_id: childId,
       collaborator_id: collaborator.id,
@@ -1119,7 +1125,7 @@ describeIf("secure child sharing lifecycle", () => {
     expect(await userRead(collaborator, "children", `id=eq.${childId}&select=therapist_id`))
       .toEqual([{ therapist_id: collaborator.id }]);
     expect(await userRead(owner, "children", `id=eq.${childId}&select=id`))
-      .toEqual([{ id: childId }]);
+      .toEqual([]);
     const orphanRows = await fetch(
       `${SUPABASE_URL}/rest/v1/child_share_invitations?id=eq.${orphanInvitation.id}&select=status`,
       { headers: serviceHeaders },

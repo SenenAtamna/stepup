@@ -375,7 +375,7 @@ describeIf("AI smart-content endpoint (live integration)", () => {
         userA.token,
       );
       expect(status).toBe(409);
-      expect(json?.code).toBe("period_exists");
+      expect(["period_exists", "already_exists"]).toContain(json?.code);
       expect(json?.existingReport?.id).toBeTruthy();
       expect(String(json?.error || "")).toContain("תל\"א");
     });

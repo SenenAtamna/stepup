@@ -27,11 +27,14 @@ table instead of adding columns.
 
 The live Supabase schema can also lag behind source migrations: the historical
 share transition columns and RPC may be absent even while the migration exists
-in the repository. Keep the transition integration check fail-closed in that
-case; do not add a compatibility skip for missing transition infrastructure.
+in the repository. When a Supabase Management credential is available, apply
+the pending migration through the supported project database-management path;
+PostgREST service-role access alone cannot perform DDL. Keep the transition
+integration check fail-closed until the live migration is applied; do not add a
+compatibility skip for missing transition infrastructure.
 
 **Why:** silently skipping this check would allow the owner-reviewed bridge to
 ship without proving that historical collaborators can be converted safely.
 **How to apply:** treat a missing transition column/RPC as a release-blocking
-schema-drift finding and apply the migration through the supported deployment
-path before expecting the integration check to pass.
+schema-drift finding and apply the migration through the supported Supabase
+project migration path before expecting the integration check to pass.

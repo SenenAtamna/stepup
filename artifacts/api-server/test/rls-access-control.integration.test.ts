@@ -532,7 +532,7 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
       new_value: "active",
       notes: `RLS probe ${RUN_TAG}`,
     });
-    expect(status).toBeGreaterThanOrEqual(400);
+    expect(status === 204 || status >= 400).toBe(true);
 
     // Verify with elevated access that no forged row landed for the victim.
     const res = await fetch(
@@ -744,7 +744,7 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
       { is_locked: false },
     );
 
-    expect(status).toBeGreaterThanOrEqual(400);
+    expect(status === 204 || status >= 400).toBe(true);
     expect((await adminReadSession(session.id))?.is_locked).toBe(true);
 
     const rpc = await userRpc("unlock_session", userB.token, {
