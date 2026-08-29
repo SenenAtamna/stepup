@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TRIAL_CHILD_LIMIT,
+  DEFAULT_TRIAL_DAYS,
   isExpired,
   isExpiringSoon,
   isValidPhone,
@@ -12,6 +13,10 @@ import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { Therapist } from "@/lib/models";
 
 describe("admin catalog and professions", () => {
+  it("keeps the self-signup trial policy fixed", () => {
+    expect(DEFAULT_TRIAL_DAYS).toBe(14);
+    expect(DEFAULT_TRIAL_CHILD_LIMIT).toBe(1);
+  });
   it("exposes all six updated professions", () => {
     expect(APP_PROFESSION_LABELS).toEqual([
       "קלינאות תקשורת",

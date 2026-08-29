@@ -120,11 +120,17 @@ const Join = () => {
             </p>
         </div>
 
-        <Card className="border-none shadow-sm">
+         <Card className="border-none shadow-sm border border-emerald-100 bg-emerald-50/50">
           <CardContent className="p-5 space-y-3">
-            <p className="font-bold text-slate-900">לקבלת פרטי תשלום</p>
+             <p className="font-bold text-slate-900">ניסיון של {trialDays} יום ללא חיוב</p>
             <p className="text-sm text-slate-600">
-               לאחר ההרשמה תקבלו גישה אוטומטית לתקופת ניסיון של {trialDays} ימים. {paymentInstructions}
+                אין צורך להזין כרטיס או אמצעי תשלום, ולא מתבצע חיוב אוטומטי.
+                לאחר ההרשמה תקבלו גישה אוטומטית לתקופת ניסיון של {trialDays} ימים,
+                עם אפשרות לנהל מטופל פעיל אחד.
+              </p>
+              <p className="text-sm text-slate-600">
+                גישה בתשלום מתחילה רק לאחר קבלת התשלום ואישור ועדכון על ידי מנהל המערכת.
+                {paymentInstructions ? ` ${paymentInstructions}` : ""}
             </p>
             <AdminWhatsAppHelp
               preset="payment"
@@ -138,7 +144,8 @@ const Join = () => {
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-bold">הבקשה התקבלה</h2>
                <p className="text-sm text-slate-600">
-                  החשבון נוצר ואושר באופן אוטומטי. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרתם. תקופת הניסיון נמשכת {trialDays} ימים.
+                  החשבון נוצר ואושר באופן אוטומטי ללא חיוב. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרתם.
+                  תקופת הניסיון נמשכת {trialDays} ימים וכוללת מטופל פעיל אחד.
               </p>
                <div className="grid grid-cols-2 gap-3">
                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">

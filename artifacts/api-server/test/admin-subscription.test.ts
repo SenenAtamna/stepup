@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addCalendarMonths } from "../src/routes/admin-subscription";
+import {
+  addCalendarMonths,
+  requiresPaymentConfirmation,
+} from "../src/routes/admin-subscription";
 
 describe("addCalendarMonths", () => {
   afterEach(() => {
@@ -28,5 +31,18 @@ describe("addCalendarMonths", () => {
     expect(addCalendarMonths("2026-08-27T18:45:00.000Z", 3).slice(0, 10)).toBe(
       "2026-11-27",
     );
+  });
+});
+
+describe("subscription extension payment confirmation", () => {
+  it("requires an admin to confirm payment before extending", () => {
+    expect(requiresPaymentConfirmation(1, false, "unpaid")).toBe(true);
+    expect(requiresPaymentConfirmation(1, false, "pending")).toBe(true);
+    expect(requiresPaymentConfirmation(1, false, "paid")).toBe(false);
+  });
+
+  it("allows an explicitly exempt account to be extended without payment", () => {
+    expect(requiresPaymentConfirmation(12, true, "unpaid")).toBe(false);
+    expect(requiresPaymentConfirmation(null, false, "unpaid")).toBe(false);
   });
 });

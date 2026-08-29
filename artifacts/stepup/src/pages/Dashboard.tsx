@@ -201,6 +201,7 @@ const Dashboard = () => {
 
   const limit = therapist?.getLimit(trialChildLimit) || trialChildLimit;
   const isLimitReached = children.length >= limit;
+  const isTrialLimitReached = therapist?.subscriptionStatus === "trial" && isLimitReached;
   const weeklySessionsCount = children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0);
 
   const statusClass = (status: NoteStatus) =>
@@ -230,7 +231,14 @@ const Dashboard = () => {
             <h1 className="text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
             <p className="text-sm md:text-base text-slate-500">לוח העבודה היומי שלך.</p>
           </div>
-          <AddChildDialog onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })} disabled={isLimitReached} />
+          <div className="flex flex-col items-end gap-1">
+            <AddChildDialog onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })} disabled={isLimitReached} />
+            {isTrialLimitReached ? (
+              <p className="text-xs text-amber-700">
+                תקופת הניסיון כוללת מטופל פעיל אחד. הרחבת הגישה מתבצעת רק לאחר אישור מנהל המערכת.
+              </p>
+            ) : null}
+          </div>
         </header>
 
         {therapist && <SubscriptionStatusCard therapist={therapist} />}

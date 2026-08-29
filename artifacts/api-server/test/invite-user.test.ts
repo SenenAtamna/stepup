@@ -258,6 +258,7 @@ function fakeAdmin(options: {
   existingProfiles?: Array<{ id: string }>;
   trialDays?: number;
   profileUpdateError?: { message: string } | null;
+  profileExtrasUpdateError?: { message: string } | null;
 } = {}) {
   const updates: Record<string, unknown>[] = [];
   const deleteUser = vi.fn(async () => ({ error: null }));
@@ -298,7 +299,12 @@ function fakeAdmin(options: {
         update(values: Record<string, unknown>) {
           updates.push(values);
           return {
-            eq: async () => ({ error: options.profileUpdateError ?? null }),
+            eq: async () => ({
+              error:
+                updates.length === 1
+                  ? options.profileUpdateError ?? null
+                  : options.profileExtrasUpdateError ?? null,
+            }),
           };
         },
       };
@@ -374,6 +380,31 @@ describe("inviteAndProvisionUser", () => {
     expect(profile.subscription_expires_at).toBe("2026-09-10T12:00:00.000Z");
   });
 
+  it("forces every non-admin provisioning path to trial and unpaid", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
+
+    const profile = profileFieldsFromInvite(
+      inviteInput({
+        subscription_status: "active",
+        subscription_expires_at: "2099-01-01T00:00:00.000Z",
+        payment_method: "bit",
+        payment_status: "paid",
+        payment_notes: "paid outside the app",
+      }),
+      { trialDays: DEFAULT_TRIAL_DAYS, isAdmin: false },
+    );
+
+    expect(profile).toMatchObject({
+      subscription_status: "trial",
+      subscription_expires_at: "2026-09-10T12:00:00.000Z",
+      payment_method: null,
+      payment_status: "unpaid",
+      payment_notes: null,
+      is_admin: false,
+    });
+  });
+
   it("does not let a stale 30-day setting change new trial entitlement", async () => {
     const fake = fakeAdmin({ trialDays: 30 });
     await expect(fetchTrialDays(fake.client)).resolves.toBe(DEFAULT_TRIAL_DAYS);
@@ -396,6 +427,16 @@ describe("inviteAndProvisionUser", () => {
     });
 
     expect(result).toEqual({ error: "שגיאה בעדכון פרופיל המשתמש", status: 500 });
+    expect(fake.deleteUser).toHaveBeenCalledWith("new-user-id");
+  });
+
+  it("fails closed when payment fields cannot be saved", async () => {
+    const fake = fakeAdmin({ profileExtrasUpdateError: { message: "missing payment_status" } });
+    const result = await inviteAndProvisionUser(fake.client, inviteInput(), {
+      callerIsAdmin: false,
+    });
+
+    expect(result).toEqual({ error: "שגיאה בשמירת נתוני התשלום של המשתמש", status: 500 });
     expect(fake.deleteUser).toHaveBeenCalledWith("new-user-id");
   });
 });

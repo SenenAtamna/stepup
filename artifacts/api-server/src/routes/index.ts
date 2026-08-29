@@ -12,6 +12,7 @@ import sessionPreparationsRouter from "./session-preparations";
 import profileRouter from "./profile";
 import adminChildCountsRouter from "./admin-child-counts";
 import adminUsersRouter from "./admin-users";
+import childrenRouter from "./children";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(sessionPreparationsRouter);
 router.use(profileRouter);
 router.use(adminChildCountsRouter);
 router.use(adminUsersRouter);
+router.use(childrenRouter);
 
 export default router;

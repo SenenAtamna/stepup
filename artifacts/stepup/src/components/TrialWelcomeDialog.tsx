@@ -116,7 +116,8 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
           </div>
 
           <div className="rounded-xl bg-amber-50 border border-amber-100 p-3 text-sm text-amber-900">
-            <p className="font-bold mb-1">אפשרויות תשלום</p>
+            <p className="font-bold mb-1">ללא חיוב אוטומטי</p>
+            <p className="mb-2">התשלום אינו מתבצע בהרשמה. גישה בתשלום תתחיל רק לאחר אישור מנהל המערכת.</p>
             <p className="whitespace-pre-line">{paymentInstructions}</p>
           </div>
 

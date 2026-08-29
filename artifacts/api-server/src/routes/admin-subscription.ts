@@ -84,6 +84,14 @@ export function addCalendarMonths(value: string | null | undefined, months: numb
   return result.toISOString();
 }
 
+export function requiresPaymentConfirmation(
+  extensionMonths: number | null,
+  paymentExempt: boolean,
+  paymentStatus: string,
+): boolean {
+  return Boolean(extensionMonths) && !paymentExempt && paymentStatus !== "paid";
+}
+
 /**
  * Apply or remove the Supabase Auth ban for a single user.
  */
@@ -125,8 +133,8 @@ router.post("/admin/update-subscription", async (req, res) => {
     }
 
     const { user_id, subscription_status, subscription_expires_at, extend_months, payment_exempt,
-            payment_exempt_reason, payment_exempt_until, is_admin: targetIsAdmin,
-            old_status, payment_method, payment_status, payment_notes } = req.body || {};
+      payment_exempt_reason, payment_exempt_until, is_admin: targetIsAdmin,
+      payment_method, payment_status, payment_notes } = req.body || {};
 
     if (!user_id || typeof user_id !== "string") {
       return res.status(400).json({ error: "user_id required" });
@@ -188,16 +196,38 @@ router.post("/admin/update-subscription", async (req, res) => {
     //     If the unban fails, roll the profile back to its old values (best
     //     effort) — the user stays consistently blocked rather than being
     //     marked active while still banned.
+    if (
+      payment_method !== undefined &&
+      payment_method !== null &&
+      payment_method !== "" &&
+      !isAllowedPaymentMethod(String(payment_method))
+    ) {
+      return res.status(400).json({ error: "אופן תשלום לא תקין" });
+    }
+    if (
+      payment_status !== undefined &&
+      payment_status !== null &&
+      !isAllowedPaymentStatus(String(payment_status))
+    ) {
+      return res.status(400).json({ error: "סטטוס תשלום לא תקין" });
+    }
+
     const nextPaymentMethod =
       payment_method === "" || payment_method == null
         ? null
-        : isAllowedPaymentMethod(String(payment_method))
+        : payment_method !== undefined
           ? payment_method
           : targetProfile.payment_method;
     const nextPaymentStatus =
       payment_status && isAllowedPaymentStatus(String(payment_status))
         ? payment_status
         : targetProfile.payment_status ?? "unpaid";
+    if (requiresPaymentConfirmation(parsedExtensionMonths, nextPaymentExempt, nextPaymentStatus)) {
+      return res.status(400).json({
+        error: "יש לסמן תשלום שהתקבל לפני הארכת הגישה",
+        code: "payment_confirmation_required",
+      });
+    }
 
     const newProfileValues = {
       subscription_status: nextSubscriptionStatus,
@@ -282,22 +312,45 @@ router.post("/admin/update-subscription", async (req, res) => {
       }
     }
 
-    // Insert billing history (non-fatal if it fails)
-    try {
-      await adminClient.from("billing_history").insert({
-        therapist_id: user_id,
-        action_type: "subscription_change",
-        old_value: old_status ?? null,
-        new_value: nextSubscriptionStatus,
-        notes: [
-          payment_exempt ? `פטור: ${payment_exempt_reason ?? ""}` : "",
-          nextPaymentMethod ? `תשלום: ${nextPaymentMethod}` : "",
-          parsedExtensionMonths ? `הארכה: ${parsedExtensionMonths} חודשים` : "",
-          payment_notes || "",
-        ].filter(Boolean).join(" | ") || undefined,
+    // The profile transition and billing history are not one Supabase
+    // transaction. Treat a history failure as a failed update and compensate
+    // the profile/auth state instead of telling the admin payment was saved
+    // when the audit trail was not.
+    const { error: billingError } = await adminClient.from("billing_history").insert({
+      therapist_id: user_id,
+      action_type: "subscription_change",
+      old_value: targetProfile.subscription_status ?? null,
+      new_value: nextSubscriptionStatus,
+      notes: [
+        nextPaymentExempt ? `פטור: ${payment_exempt_reason ?? ""}` : "",
+        nextPaymentMethod ? `תשלום: ${nextPaymentMethod}` : "",
+        parsedExtensionMonths ? `הארכה: ${parsedExtensionMonths} חודשים` : "",
+        payment_notes || "",
+      ].filter(Boolean).join(" | ") || undefined,
+    });
+    if (billingError) {
+      console.error("[admin-subscription] billing_history insert failed; rolling back:", billingError.message);
+      const { error: profileRollbackError } = await adminClient
+        .from("profiles")
+        .update(oldProfileValues)
+        .eq("id", user_id);
+      if (profileRollbackError) {
+        console.error("[admin-subscription] billing rollback failed:", profileRollbackError.message);
+      }
+      if (syncBan) {
+        try {
+          await syncAuthBan(adminClient, user_id, shouldBan(oldProfileValues));
+        } catch (authRollbackError: any) {
+          console.error("[admin-subscription] auth rollback failed:", authRollbackError?.message);
+        }
+      }
+      if (isDbConnectionError(billingError)) {
+        return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      }
+      return res.status(500).json({
+        error: "שמירת היסטוריית החיוב נכשלה — השינויים בוטלו",
+        code: "billing_history_failed",
       });
-    } catch (billingErr) {
-      console.warn("[admin-subscription] billing_history insert failed (non-fatal):", billingErr);
     }
 
     return res.status(200).json({

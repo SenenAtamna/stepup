@@ -8,9 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { UserPlus, AlertCircle, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '@/lib/supabase';
+import { invokeApi } from '@/lib/apiClient';
 import { showSuccess, showError } from '@/utils/toast';
-import { isEmptyReturningError } from '@/utils/db-error';
 
 interface AddChildDialogProps {
   onSuccess: () => void;
@@ -41,40 +40,27 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
     setLoading(true);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      if (!user) {
-        showError("עליך להיות מחובר למערכת");
+      const { data, error } = await invokeApi("children", {
+        name: formData.name.trim(),
+        age: ageNum,
+        gender: formData.gender,
+      });
+
+      if (error || data?.error) {
+        showError(data?.error || error?.message || "שגיאה בשמירת המטופל");
         return;
       }
 
-      const childId = crypto.randomUUID();
-      const { error } = await supabase
-        .from('children')
-        .insert([
-          {
-            id: childId,
-            name: formData.name.trim(),
-            age: ageNum,
-            gender: formData.gender,
-            therapist_id: user.id
-          }
-        ]);
-
-      if (error && !isEmptyReturningError(error.message)) {
-        console.error("Insert error:", error);
-        if (error.message.includes("column \"gender\" does not exist")) {
-          showError("מסד הנתונים לא מעודכן. נא להריץ את קוד ה-SQL שמופיע בדף הבית.");
-        } else {
-          showError(`שגיאה בשמירה: ${error.message}`);
-        }
-      } else {
-        showSuccess("המטופל נוסף בהצלחה");
-        setOpen(false);
-        setFormData({ name: '', age: '', gender: 'זכר' });
-        onSuccess();
-        navigate(`/child/${childId}`);
+      const childId = data?.child?.id;
+      if (!childId) {
+        showError("המטופל נשמר אך לא ניתן לפתוח את הכרטיס שלו");
+        return;
       }
+      showSuccess("המטופל נוסף בהצלחה");
+      setOpen(false);
+      setFormData({ name: '', age: '', gender: 'זכר' });
+      onSuccess();
+      navigate(`/child/${childId}`);
     } catch (err) {
       showError("חלה שגיאה בלתי צפויה");
     } finally {
@@ -91,7 +77,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
           onClick={(e) => {
             if (disabled) {
               e.preventDefault();
-              showError("תקופת הניסיון מוגבלת ל-3 מטופלים פעילים.");
+              showError("תקופת הניסיון מוגבלת למטופל פעיל אחד.");
             }
           }}
         >
@@ -110,7 +96,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         {disabled && (
           <div className="bg-red-50 border border-red-100 p-3 rounded-lg flex items-center gap-2 text-red-700 text-sm mb-4">
             <AlertCircle className="w-4 h-4" />
-            תקופת הניסיון מוגבלת ל-3 מטופלים פעילים.
+            תקופת הניסיון מוגבלת למטופל פעיל אחד.
           </div>
         )}
 

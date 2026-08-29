@@ -58,7 +58,9 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                {therapist.paymentExempt
+                 {isTrial
+                   ? "זהו חשבון ניסיון ללא חיוב אוטומטי. תשלום וגישה מורחבת יופעלו רק לאחר אישור מנהל המערכת."
+                   : therapist.paymentExempt
                   ? "הגישה שלך אינה תלויה בתשלום."
                   : therapist.paymentStatus === "unpaid"
                     ? "התשלום עדיין לא עודכן במערכת."

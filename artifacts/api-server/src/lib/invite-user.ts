@@ -436,9 +436,16 @@ export function profileFieldsFromInvite(
   input: InviteUserInput,
   options: { trialDays: number; isAdmin: boolean },
 ) {
+  // Self-signup is never allowed to choose its own entitlement. Keeping this
+  // rule here (rather than only in the public route) protects every future
+  // caller that provisions a non-admin user.
+  const selfSignup = !options.isAdmin;
+  const subscriptionStatus = selfSignup ? "trial" : input.subscription_status;
   const expires =
-    input.subscription_expires_at ||
-    (input.subscription_status === "trial" ? defaultExpiryIso(options.trialDays) : null);
+    selfSignup
+      ? defaultExpiryIso(options.trialDays)
+      : input.subscription_expires_at ||
+        (subscriptionStatus === "trial" ? defaultExpiryIso(options.trialDays) : null);
 
   return {
     full_name: input.full_name,
@@ -447,11 +454,11 @@ export function profileFieldsFromInvite(
     license_number: input.license_number || null,
     institution: input.institution || null,
     organization_id: options.isAdmin ? input.organization_id : null,
-    subscription_status: input.subscription_status,
+    subscription_status: subscriptionStatus,
     subscription_expires_at: expires,
-    payment_method: input.payment_method,
-    payment_status: input.payment_status,
-    payment_notes: input.payment_notes,
+    payment_method: selfSignup ? null : input.payment_method,
+    payment_status: selfSignup ? "unpaid" : input.payment_status,
+    payment_notes: selfSignup ? null : input.payment_notes,
     phone: input.phone || null,
     is_admin: options.isAdmin && input.is_admin,
   };
@@ -559,7 +566,15 @@ export async function inviteAndProvisionUser(
     .update({ email, payment_method, payment_status, payment_notes, phone })
     .eq("id", userId);
   if (extrasError) {
-    console.warn("[invite-user] optional profile columns not updated:", extrasError.message);
+    // A self-signup must never be reported as successful with an unknown
+    // payment state. The setup SQL creates these columns, so fail closed if
+    // the live schema is not ready and remove the just-created Auth user.
+    try {
+      await admin.auth.admin.deleteUser(userId);
+    } catch {
+      // best-effort rollback
+    }
+    return { error: "שגיאה בשמירת נתוני התשלום של המשתמש", status: 500 };
   }
 
   return { userId, emailed };

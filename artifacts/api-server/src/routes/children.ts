@@ -1,0 +1,108 @@
+import { randomUUID } from "node:crypto";
+import { Router, type IRouter } from "express";
+import { createClient } from "@supabase/supabase-js";
+import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+
+const router: IRouter = Router();
+
+export function parseCreateChildBody(
+  body: unknown,
+): { ok: true; value: { name: string; age: number; gender: string } } | {
+  ok: false;
+  error: string;
+} {
+  const raw = body && typeof body === "object" ? body as Record<string, unknown> : {};
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const age = Number(raw.age);
+  const gender =
+    typeof raw.gender === "string" && raw.gender.trim()
+      ? raw.gender.trim()
+      : "זכר";
+
+  if (!name || name.length > 200) {
+    return { ok: false, error: "יש להזין שם מטופל תקין" };
+  }
+  if (!Number.isInteger(age) || age <= 0 || age > 150) {
+    return { ok: false, error: "נא להזין גיל תקין" };
+  }
+  return { ok: true, value: { name, age, gender } };
+}
+
+function makeCaller(authHeader: string) {
+  const url = process.env.VITE_SUPABASE_URL ?? "";
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+  if (!url || !anonKey) throw new Error("missing supabase env");
+  return createClient(url, anonKey, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+/**
+ * Child creation is deliberately server-mediated. The database RPC locks the
+ * therapist profile before counting and inserting, so two simultaneous
+ * requests cannot both pass the trial limit.
+ */
+router.post("/children", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const caller = makeCaller(authHeader);
+    const {
+      data: { user },
+      error: userError,
+    } = await caller.auth.getUser();
+    if (userError || !user) return res.status(401).json({ error: "Invalid session" });
+
+    const parsed = parseCreateChildBody(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+    const { name, age, gender } = parsed.value;
+
+    const childId = randomUUID();
+    const { data, error } = await caller.rpc("create_child_for_current_user", {
+      p_child_id: childId,
+      p_name: name,
+      p_age: age,
+      p_gender: gender,
+    });
+
+    if (error) {
+      const message = error.message || "";
+      if (message.includes("child_limit_reached")) {
+        return res.status(409).json({
+          error: "תקופת הניסיון מוגבלת למטופל פעיל אחד.",
+          code: "child_limit_reached",
+        });
+      }
+      if (message.includes("subscription_inactive")) {
+        return res.status(403).json({
+          error: "המנוי אינו פעיל. יש לפנות למנהל המערכת.",
+          code: "subscription_inactive",
+        });
+      }
+      if (message.includes("create_child_for_current_user")) {
+        return res.status(503).json({
+          error: "מסד הנתונים אינו כולל עדיין את מנגנון מגבלת המטופלים. יש להריץ את קוד ה-SQL המעודכן.",
+          code: "child_creation_not_configured",
+        });
+      }
+      if (isDbConnectionError(error)) {
+        return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      }
+      console.error("[children] create failed:", message);
+      return res.status(500).json({ error: "שגיאה בשמירת המטופל" });
+    }
+
+    const child = Array.isArray(data) ? data[0] : data;
+    return res.status(201).json({ success: true, child: child || { id: childId } });
+  } catch (err: any) {
+    console.error("[children] unexpected error:", err);
+    if (isDbConnectionError(err)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(500).json({ error: "שגיאה בלתי צפויה ביצירת המטופל" });
+  }
+});
+
+export default router;
