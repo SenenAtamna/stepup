@@ -17,3 +17,10 @@ id = "5uEnn66a3PBJdW957CGNn"
 uri = "file://artifacts/stepup-promo-video/public/audio/bg_music.mp3"
 type = "audio"
 title = "stepup therapy promo background music"
+
+[[outputs]]
+id = "ZjULdYjKpjUK-jhndGhL6"
+uri = "file://artifacts/stepup/public/favicon.png"
+type = "image"
+title = "StepUp email favicon"
+description = "PNG 512×512 עם רקע כהה אטום — מוכן להעלאה כסמל ה־email של StepUp."
