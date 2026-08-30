@@ -1703,6 +1703,7 @@ export function buildSessionNotePrompt(
   profession: string,
   draft: {
     metrics?: Record<string, string>;
+    sessionFields?: Record<string, string | string[]>;
     engagement?: number;
     goals?: string[];
     worksheet?: string;
@@ -1738,6 +1739,18 @@ export function buildSessionNotePrompt(
         Object.entries(draft.metrics || {}).filter(
           ([, value]) => typeof value === 'string' && value.trim(),
         ),
+      ),
+      structuredSessionFields: Object.fromEntries(
+        Object.entries(draft.sessionFields || {}).flatMap(([key, value]) => {
+          const cleaned = Array.isArray(value)
+            ? value.filter((item) => typeof item === "string" && item.trim()).map((item) => item.trim())
+            : typeof value === "string" && value.trim()
+              ? value.trim()
+              : null;
+          return cleaned && (Array.isArray(cleaned) ? cleaned.length > 0 : true)
+            ? [[key, cleaned]]
+            : [];
+        }),
       ),
       engagementLevel: engagementLabel || null,
       worksheetOrActivity: draft.worksheet?.trim() || null,

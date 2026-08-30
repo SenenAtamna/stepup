@@ -320,6 +320,7 @@ const Dashboard = () => {
                               <SessionDialog
                                 childId={item.childId}
                                 childName={item.childName}
+                                profession={therapist?.profession}
                                 session={item.todaySession}
                                 defaultDate={localDateInput()}
                                 defaultTime={item.time}
@@ -330,6 +331,7 @@ const Dashboard = () => {
                               <SessionDialog
                                 childId={item.childId}
                                 childName={item.childName}
+                                profession={therapist?.profession}
                                 defaultDate={localDateInput()}
                                 defaultTime={item.time}
                                 onSuccess={refreshAfterSession}
@@ -525,6 +527,7 @@ const Dashboard = () => {
                                 <SessionDialog
                                   childId={child.id}
                                   childName={child.name}
+                                  profession={therapist?.profession}
                                   defaultDate={localDateInput()}
                                   onSuccess={refreshAfterSession}
                                   trigger={<Button size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10">מפגש</Button>}

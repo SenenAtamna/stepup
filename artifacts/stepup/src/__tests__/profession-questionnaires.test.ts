@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import {
+  getOccupationalTherapySessionForm,
+  getProfessionFormConfig,
+} from "@/utils/profession-form-config";
 import {
   getCategoryNote,
   getUnclassifiedHistoricalNotes,
@@ -25,6 +28,31 @@ const REQUIRED_CATEGORIES = [
 ];
 
 describe("profession questionnaire form config", () => {
+  it("exposes the exact occupational therapy session fields and tags", () => {
+    const config = getOccupationalTherapySessionForm("מרפאה בעיסוק");
+    expect(config?.title).toBe("תיעוד מפגש יומי - ריפוי בעיסוק");
+    expect(config?.sessionSettingOptions).toEqual([
+      "פרטני בחדר טיפול",
+      "פרטני בליווי סייעת/משלבת",
+      "התערבות בכיתה/גן",
+      "קבוצה",
+      "הדרכת צוות/הורים",
+    ]);
+    expect(config?.focusDomainOptions).toHaveLength(5);
+    expect(config?.sensoryRegulationOptions).toHaveLength(4);
+    expect(config?.motorQualityOptions).toHaveLength(4);
+    expect(config?.assistanceLevelOptions).toHaveLength(4);
+    expect(config?.quickTags).toEqual([
+      "אחיזת עיפרון יעילה",
+      "שיפור בהתארגנות במחברת",
+      "זקוק לכרית תחושתית/פאוזת תנועה",
+      "התעייפות בכתיבה ממושכת",
+      "עצמאי במשימות שולחן",
+      "שימוש מוצלח בתוחם/דף מודגש",
+    ]);
+    expect(getOccupationalTherapySessionForm("קלינאי תקשורת")).toBeNull();
+  });
+
   it.each([
     ["מרפאה בעיסוק", "occupational_therapist"],
     ["קלינאי תקשורת", "speech_language_pathologist"],

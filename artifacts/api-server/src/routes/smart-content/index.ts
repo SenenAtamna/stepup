@@ -899,6 +899,12 @@ async function executeSmartContent(
           (typeof draft.initiative === "string" && draft.initiative.trim()) ||
           (typeof draft.helpfulSupport === "string" && draft.helpfulSupport.trim()) ||
           (typeof draft.nextStep === "string" && draft.nextStep.trim()) ||
+          (draft.sessionFields &&
+            Object.values(draft.sessionFields).some((value: any) =>
+              Array.isArray(value)
+                ? value.some((item) => typeof item === "string" && item.trim())
+                : typeof value === "string" && value.trim(),
+            )) ||
           (draft.metrics && Object.values(draft.metrics).some((v: any) => typeof v === "string" && v.trim())) ||
           (Array.isArray(draft.goals) && draft.goals.length > 0);
         if (!hasInput) {
@@ -912,6 +918,7 @@ async function executeSmartContent(
           therapistProfession,
           {
             metrics: draft.metrics || {},
+            sessionFields: draft.sessionFields || {},
             engagement: typeof draft.engagement === "number" ? draft.engagement : undefined,
             goals: Array.isArray(draft.goals) ? draft.goals : [],
             worksheet: typeof draft.worksheet === "string" ? draft.worksheet : undefined,

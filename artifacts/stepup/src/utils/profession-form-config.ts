@@ -33,6 +33,64 @@ export interface ProfessionFormConfig {
   readonly domains: readonly DomainSection[];
 }
 
+export interface OccupationalTherapySessionFormConfig {
+  readonly professionKey: "occupational_therapist";
+  readonly professionLabel: "ריפוי בעיסוק";
+  readonly title: "תיעוד מפגש יומי - ריפוי בעיסוק";
+  readonly sessionSettingOptions: readonly string[];
+  readonly focusDomainOptions: readonly string[];
+  readonly sensoryRegulationOptions: readonly string[];
+  readonly motorQualityOptions: readonly string[];
+  readonly assistanceLevelOptions: readonly string[];
+  readonly quickTags: readonly string[];
+}
+
+const OCCUPATIONAL_THERAPY_SESSION_FORM: OccupationalTherapySessionFormConfig = {
+  professionKey: "occupational_therapist",
+  professionLabel: "ריפוי בעיסוק",
+  title: "תיעוד מפגש יומי - ריפוי בעיסוק",
+  sessionSettingOptions: [
+    "פרטני בחדר טיפול",
+    "פרטני בליווי סייעת/משלבת",
+    "התערבות בכיתה/גן",
+    "קבוצה",
+    "הדרכת צוות/הורים",
+  ],
+  focusDomainOptions: [
+    "גרפומוטוריקה, אחיזה ועיצוב אותיות",
+    "מוטוריקה עדינה ותיאום דו-ידני",
+    "התארגנות במרחב המחברת והשולחן",
+    "עצמאות ב-ADL (ילקוט, קלמר, כפתורים, אוכל)",
+    "ויסות תחושתי והתארגנות לישיבה",
+  ],
+  sensoryRegulationOptions: [
+    "מווסת ומאורגן למשימה",
+    "עוררות יתר / תנועתיות וחיפוש תחושתי",
+    "תת-עוררות / עייפות ונשמט על השולחן",
+    "מוסחות גבוהה מגירויים סביבתיים",
+  ],
+  motorQualityOptions: [
+    "שליטה ודיוק תואמי גיל",
+    "קושי בוויסות כוח (לחץ חלש/חזק מדי)",
+    "התעייפות שרירית מהירה / פיצוי תנוחתי",
+    "קושי בתכנון תנועה (פרקסיס) / חציית קו אמצע",
+  ],
+  assistanceLevelOptions: [
+    "עצמאי לחלוטין",
+    "תיווך מילולי / סימון חזותי",
+    "הדגמה (מודלינג)",
+    "תיווך פיזי (Hand over hand)",
+  ],
+  quickTags: [
+    "אחיזת עיפרון יעילה",
+    "שיפור בהתארגנות במחברת",
+    "זקוק לכרית תחושתית/פאוזת תנועה",
+    "התעייפות בכתיבה ממושכת",
+    "עצמאי במשימות שולחן",
+    "שימוש מוצלח בתוחם/דף מודגש",
+  ],
+};
+
 const ROLE_MATCH_ORDER = [
   "speech_language_pathologist",
   "physical_therapist",
@@ -95,6 +153,14 @@ export function getProfessionFormConfig(
 
 export function getProfessionLabel(profession?: string | null): string {
   return getProfessionFormConfig(profession).professionLabel;
+}
+
+export function getOccupationalTherapySessionForm(
+  profession?: string | null,
+): OccupationalTherapySessionFormConfig | null {
+  return getProfessionFormConfig(profession).professionKey === "occupational_therapist"
+    ? OCCUPATIONAL_THERAPY_SESSION_FORM
+    : null;
 }
 
 export function getDomainLabelsForAI(profession?: string | null): string {

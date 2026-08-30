@@ -77,6 +77,25 @@ describe('session note prompt (deterministic)', () => {
     expect(prompt).toContain('"freeTextNote":null');
     expect(prompt).toContain('"documentedSuccess":null');
   });
+
+  it('passes occupational therapy session fields as therapist-reported evidence', () => {
+    const prompt = buildSessionNotePrompt(child, 'ריפוי בעיסוק', {
+      sessionFields: {
+        'פורמט המפגש': 'פרטני בחדר טיפול',
+        'מוקד העיסוק במפגש': ['גרפומוטוריקה, אחיזה ועיצוב אותיות'],
+        'רמת עוררות וויסות חושי': 'מווסת ומאורגן למשימה',
+        'איכות מוטורית וויסות כוח': 'שליטה ודיוק תואמי גיל',
+        'רמת תיווך נדרשת': 'תיווך מילולי / סימון חזותי',
+        'תיאור המפגש וההתערבות': 'תרגול כתיבה קצר.',
+        'הנחיות ליישום בכיתה / בבית': 'שימוש בדף מודגש.',
+      },
+    });
+
+    expect(prompt).toContain('"structuredSessionFields"');
+    expect(prompt).toContain('"פורמט המפגש":"פרטני בחדר טיפול"');
+    expect(prompt).toContain('"מוקד העיסוק במפגש":["גרפומוטוריקה, אחיזה ועיצוב אותיות"]');
+    expect(prompt).toContain('שימוש בדף מודגש.');
+  });
 });
 
 describe.runIf(hasOpenAIEnv)('session note live spot-check', () => {

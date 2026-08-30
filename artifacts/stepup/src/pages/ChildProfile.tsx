@@ -513,7 +513,7 @@ const ChildProfile = () => {
                       onChange={(e) => setSearchTerm(e.target.value)}
                     />
                   </div>
-                  <SessionDialog childId={child.id} childName={child.name} onSuccess={invalidateSessions} />
+                  <SessionDialog childId={child.id} childName={child.name} profession={therapist?.profession} onSuccess={invalidateSessions} />
                 </div>
               </div>
               {filteredSessions.length > 0 ? (
@@ -549,7 +549,7 @@ const ChildProfile = () => {
                             </Button>
                             {!s.is_locked && (
                               <>
-                                <SessionDialog session={s} childId={child.id} childName={child.name} onSuccess={invalidateSessions} />
+                                <SessionDialog session={s} childId={child.id} childName={child.name} profession={therapist?.profession} onSuccess={invalidateSessions} />
                                 <Button
                                   variant="ghost"
                                   size="icon"
@@ -578,7 +578,7 @@ const ChildProfile = () => {
                     {searchTerm ? "לא נמצאו מפגשים התואמים לחיפוש." : "טרם תועדו מפגשים."}
                   </p>
                   {!searchTerm && (
-                    <SessionDialog childId={child.id} childName={child.name} onSuccess={invalidateSessions} trigger={<Button variant="outline" size="sm" className="mt-2 text-xs">תעד מפגש ראשון</Button>} />
+                    <SessionDialog childId={child.id} childName={child.name} profession={therapist?.profession} onSuccess={invalidateSessions} trigger={<Button variant="outline" size="sm" className="mt-2 text-xs">תעד מפגש ראשון</Button>} />
                   )}
                 </div>
               )}

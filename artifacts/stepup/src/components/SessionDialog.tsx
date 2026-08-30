@@ -14,6 +14,7 @@ import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
 import { isEmptyReturningError } from '@/utils/db-error';
 import { localDateInput, localTimeInput } from '@/lib/therapist-work';
+import { getOccupationalTherapySessionForm } from '@/utils/profession-form-config';
 import {
   applyGoalProgressUpdates,
   formatGoalProgressLines,
@@ -32,6 +33,7 @@ interface SessionDialogProps {
   trigger?: React.ReactNode;
   defaultDate?: string;
   defaultTime?: string;
+  profession?: string | null;
 }
 
 const metrics = [
@@ -41,7 +43,7 @@ const metrics = [
   { id: 'progress', label: 'התקדמות במפגש', icon: TrendingUp, options: [{ label: 'משמעותית', value: 'משמעותית' }, { label: 'מתונה', value: 'מתונה' }, { label: 'מינימלית', value: 'מינימלית' }, { label: 'ללא שינוי', value: 'ללא שינוי' }] }
 ];
 
-const quickTags = [
+const genericQuickTags = [
   "מוטיבציה גבוהה", "עבודה עצמאית", "שיתוף פעולה מצוין", "סקרנות ויוזמה",
   "שיפור באחיזה", "ויסות עצמי טוב", "התמדה במשימה", "שימוש בתיווך חזותי",
   "תקשורת זורמת", "זקוק להפסקות"
@@ -64,8 +66,11 @@ const SessionDialog = ({
   trigger,
   defaultDate,
   defaultTime,
+  profession,
 }: SessionDialogProps) => {
   const isEdit = !!session;
+  const occupationalTherapyForm = getOccupationalTherapySessionForm(profession);
+  const isOccupationalTherapy = Boolean(occupationalTherapyForm);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [locking, setLocking] = useState(false);
@@ -78,6 +83,12 @@ const SessionDialog = ({
   const [nextStep, setNextStep] = useState('');
   const [sessionDate, setSessionDate] = useState('');
   const [sessionTime, setSessionTime] = useState('');
+  const [sessionSetting, setSessionSetting] = useState('');
+  const [focusDomains, setFocusDomains] = useState<string[]>([]);
+  const [sensoryRegulation, setSensoryRegulation] = useState('');
+  const [motorQuality, setMotorQuality] = useState('');
+  const [assistanceLevel, setAssistanceLevel] = useState('');
+  const [legacyOccupationalSession, setLegacyOccupationalSession] = useState(false);
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -90,6 +101,16 @@ const SessionDialog = ({
   const [aiLoading, setAiLoading] = useState(false);
   const [originalNotes, setOriginalNotes] = useState<string | null>(null);
 
+  const readObservationField = (observations: string, label: string): string => {
+    const marker = `**${label}:**`;
+    const markerStart = observations.indexOf(marker);
+    if (markerStart < 0) return "";
+    const valueStart = markerStart + marker.length;
+    const remaining = observations.slice(valueStart).replace(/^\s*/, "");
+    const nextMarker = remaining.search(/\n\*\*[^*\n]+:\*\*/);
+    return (nextMarker >= 0 ? remaining.slice(0, nextMarker) : remaining).trim();
+  };
+
   useEffect(() => {
     if (open) {
       setOriginalNotes(null);
@@ -100,6 +121,12 @@ const SessionDialog = ({
       setInitiative('');
       setHelpfulSupport('');
       setNextStep('');
+      setSessionSetting('');
+      setFocusDomains([]);
+      setSensoryRegulation('');
+      setMotorQuality('');
+      setAssistanceLevel('');
+      setLegacyOccupationalSession(false);
       const dateObj = session ? new Date(session.date) : new Date();
       setSessionDate(defaultDate || (session ? localDateInput(dateObj) : localDateInput(new Date())));
       setSessionTime(
@@ -111,6 +138,39 @@ const SessionDialog = ({
 
       const obs = session?.observations || "";
       const storedGoalProgress = parseGoalProgress(obs);
+
+      if (isOccupationalTherapy && session) {
+        const storedSessionSetting = readObservationField(obs, "פורמט המפגש");
+        const storedFocusDomains = readObservationField(obs, "מוקד העיסוק במפגש");
+        const storedSensoryRegulation = readObservationField(obs, "רמת עוררות וויסות חושי");
+        const storedMotorQuality = readObservationField(obs, "איכות מוטורית וויסות כוח");
+        const storedAssistanceLevel = readObservationField(obs, "רמת תיווך נדרשת");
+        const storedSummary = readObservationField(obs, "תיאור המפגש וההתערבות");
+        const storedContinuity = readObservationField(obs, "הנחיות ליישום בכיתה / בבית");
+        const hasOccupationalTherapyFields = Boolean(
+          storedSessionSetting ||
+          storedFocusDomains ||
+          storedSensoryRegulation ||
+          storedMotorQuality ||
+          storedAssistanceLevel ||
+          storedSummary ||
+          storedContinuity,
+        );
+        if (hasOccupationalTherapyFields) {
+          setSessionSetting(storedSessionSetting);
+          setFocusDomains(storedFocusDomains.split(";").map((value) => value.trim()).filter(Boolean));
+          setSensoryRegulation(storedSensoryRegulation);
+          setMotorQuality(storedMotorQuality);
+          setAssistanceLevel(storedAssistanceLevel);
+          setNotes(storedSummary);
+          setNextStep(storedContinuity);
+        } else {
+          // Older sessions used the generic observation format. Keep the full
+          // original text editable in the summary so an OT edit cannot discard it.
+          setLegacyOccupationalSession(true);
+          setNotes(obs);
+        }
+      }
 
       const successMatch = obs.match(/\*\*(?:הצלחה מרכזית במפגש|מה הצליח היום):\*\*\s*([^\n]+)/);
       if (successMatch) setSuccess(successMatch[1].trim());
@@ -153,33 +213,35 @@ const SessionDialog = ({
         ),
       );
 
-      const notesMatch = obs.split('**מהלך המפגש והערות נוספות:**');
-      if (notesMatch.length > 1) {
-        setNotes(notesMatch[1].trim());
-      } else {
-        const lastMetric = metrics[metrics.length - 1].label;
-        const parts = obs.split(`**${lastMetric}:**`);
-        if (parts.length > 1) {
-          setNotes(
-            parts[1]
-              .split('\n')
-              .slice(1)
-              .filter((l: string) =>
-                !l.startsWith('**רמת מעורבות:**') &&
-                !l.startsWith('**מטרות שנעבדו:**') &&
-                !l.startsWith('**הצלחה מרכזית במפגש:**') &&
-                !l.startsWith('**מה הצליח היום:**') &&
-                !l.startsWith('**יוזמה או עצמאות שנצפתה:**') &&
-                !l.startsWith('**יוזמה ועצמאות:**') &&
-                !l.startsWith('**מה עזר להצלחה:**') &&
-                !l.startsWith('**תמיכה שעזרה:**') &&
-                !l.startsWith('**הצעד הקטן הבא:**'),
-              )
-              .join('\n')
-              .trim(),
-          );
+      if (!isOccupationalTherapy) {
+        const notesMatch = obs.split('**מהלך המפגש והערות נוספות:**');
+        if (notesMatch.length > 1) {
+          setNotes(notesMatch[1].trim());
         } else {
-          setNotes(obs && !obs.includes('**') ? obs : '');
+          const lastMetric = metrics[metrics.length - 1].label;
+          const parts = obs.split(`**${lastMetric}:**`);
+          if (parts.length > 1) {
+            setNotes(
+              parts[1]
+                .split('\n')
+                .slice(1)
+                .filter((l: string) =>
+                  !l.startsWith('**רמת מעורבות:**') &&
+                  !l.startsWith('**מטרות שנעבדו:**') &&
+                  !l.startsWith('**הצלחה מרכזית במפגש:**') &&
+                  !l.startsWith('**מה הצליח היום:**') &&
+                  !l.startsWith('**יוזמה או עצמאות שנצפתה:**') &&
+                  !l.startsWith('**יוזמה ועצמאות:**') &&
+                  !l.startsWith('**מה עזר להצלחה:**') &&
+                  !l.startsWith('**תמיכה שעזרה:**') &&
+                  !l.startsWith('**הצעד הקטן הבא:**'),
+                )
+                .join('\n')
+                .trim(),
+            );
+          } else {
+            setNotes(obs && !obs.includes('**') ? obs : '');
+          }
         }
       }
 
@@ -199,7 +261,7 @@ const SessionDialog = ({
       };
       fetchGoals();
     }
-  }, [open, session, childId, defaultDate, defaultTime]);
+  }, [open, session, childId, defaultDate, defaultTime, isOccupationalTherapy]);
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));
@@ -207,6 +269,14 @@ const SessionDialog = ({
 
   const addTag = (tag: string) => {
     setNotes(prev => prev ? `${prev}, ${tag}` : tag);
+  };
+
+  const toggleFocusDomain = (domain: string) => {
+    setFocusDomains((current) =>
+      current.includes(domain)
+        ? current.filter((value) => value !== domain)
+        : [...current, domain],
+    );
   };
 
   const hasAnyInput =
@@ -218,8 +288,19 @@ const SessionDialog = ({
     helpfulSupport.trim().length > 0 ||
     nextStep.trim().length > 0;
 
+  const hasOccupationalTherapyInput = Boolean(
+    sessionSetting ||
+    focusDomains.length > 0 ||
+    sensoryRegulation ||
+    motorQuality ||
+    assistanceLevel ||
+    notes.trim() ||
+    nextStep.trim(),
+  );
+  const hasInput = isOccupationalTherapy ? hasOccupationalTherapyInput : hasAnyInput;
+
   const handleComposeReport = async () => {
-    if (!hasAnyInput) {
+    if (!hasInput) {
       showError("מלא לפחות שדה אחד לפני ניסוח הדיווח");
       return;
     }
@@ -244,6 +325,17 @@ const SessionDialog = ({
           engagement,
           goals: goalDescriptions,
           worksheet: worksheet || undefined,
+          sessionFields: isOccupationalTherapy
+            ? {
+              "פורמט המפגש": sessionSetting,
+              "מוקד העיסוק במפגש": focusDomains,
+              "רמת עוררות וויסות חושי": sensoryRegulation,
+              "איכות מוטורית וויסות כוח": motorQuality,
+              "רמת תיווך נדרשת": assistanceLevel,
+              "תיאור המפגש וההתערבות": notes,
+              "הנחיות ליישום בכיתה / בבית": nextStep,
+            }
+            : undefined,
           success: success.trim() || undefined,
           initiative: initiative.trim() || undefined,
           helpfulSupport: helpfulSupport.trim() || undefined,
@@ -274,6 +366,21 @@ const SessionDialog = ({
   };
 
   const buildObservations = () => {
+    if (isOccupationalTherapy) {
+      let formattedObservations = [
+        `**פורמט המפגש:** ${sessionSetting || 'לא צוין'}`,
+        `**מוקד העיסוק במפגש:** ${focusDomains.length > 0 ? focusDomains.join('; ') : 'לא צוין'}`,
+        `**רמת עוררות וויסות חושי:** ${sensoryRegulation || 'לא צוין'}`,
+        `**איכות מוטורית וויסות כוח:** ${motorQuality || 'לא צוין'}`,
+        `**רמת תיווך נדרשת:** ${assistanceLevel || 'לא צוין'}`,
+        `**תיאור המפגש וההתערבות:**${notes.trim() ? `\n${notes.trim()}` : ' לא צוין'}`,
+      ].join('\n');
+      if (nextStep.trim()) {
+        formattedObservations += `\n**הנחיות ליישום בכיתה / בבית:** ${nextStep.trim()}`;
+      }
+      return formattedObservations;
+    }
+
     let formattedObservations = metrics
       .map(m => `**${m.label}:** ${selections[m.id] || 'לא צוין'}`)
       .join('\n');
@@ -304,6 +411,17 @@ const SessionDialog = ({
     }
     if (session?.is_locked) {
       showError("המפגש נעול ולא ניתן לערוך אותו");
+      return;
+    }
+    if (isOccupationalTherapy && !legacyOccupationalSession && (
+      !sessionSetting ||
+      focusDomains.length === 0 ||
+      !sensoryRegulation ||
+      !motorQuality ||
+      !assistanceLevel ||
+      !notes.trim()
+    )) {
+      showError("יש למלא את כל שדות החובה של תיעוד ריפוי בעיסוק");
       return;
     }
 
@@ -431,9 +549,11 @@ const SessionDialog = ({
       <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0 w-[95vw]" dir="rtl">
         <div className="p-4 md:p-6 space-y-4 md:space-y-6">
           <DialogHeader>
-            <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
+               <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
               <ClipboardList className="text-primary" />
-              {isEdit ? `עריכת תיעוד: ${childName}` : `תיעוד מפגש: ${childName}`}
+               {isOccupationalTherapy
+                 ? `${occupationalTherapyForm?.title}: ${childName}`
+                 : (isEdit ? `עריכת תיעוד: ${childName}` : `תיעוד מפגש: ${childName}`)}
             </DialogTitle>
           </DialogHeader>
 
@@ -449,13 +569,123 @@ const SessionDialog = ({
               </div>
             </div>
 
-            <div className="space-y-3">
+             {isOccupationalTherapy ? (
+               <>
+                 <div className="space-y-2">
+                   <Label className="font-bold text-slate-700 text-sm md:text-base">פורמט המפגש</Label>
+                   <Select value={sessionSetting} onValueChange={setSessionSetting}>
+                     <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר פורמט מפגש..." /></SelectTrigger>
+                     <SelectContent dir="rtl">
+                       {occupationalTherapyForm?.sessionSettingOptions.map((option) => <SelectItem key={option} value={option} className="text-right text-xs md:text-sm">{option}</SelectItem>)}
+                     </SelectContent>
+                   </Select>
+                 </div>
+
+                 {childGoals.length > 0 && (
+                   <div className="space-y-2">
+                     <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />מטרות תל"א / תח"י שנעבדו</Label>
+                     <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 max-h-[150px] overflow-y-auto">
+                       {normalizeApprovedGoals(childGoals).map((goal) => {
+                         const isChecked = selectedGoals.includes(goal.id);
+                         return (
+                           <label key={goal.id} className="flex items-center gap-3 cursor-pointer p-1.5 rounded hover:bg-slate-100 transition-colors">
+                             <input
+                               type="checkbox"
+                               checked={isChecked}
+                               onChange={() => {
+                                 if (isChecked) {
+                                   setSelectedGoals(selectedGoals.filter(id => id !== goal.id));
+                                   setGoalStatuses((current) => {
+                                     const next = { ...current };
+                                     delete next[goal.id];
+                                     return next;
+                                   });
+                                 } else {
+                                   setSelectedGoals([...selectedGoals, goal.id]);
+                                   setGoalStatuses((current) => ({ ...current, [goal.id]: current[goal.id] || 'in_progress' }));
+                                 }
+                               }}
+                               className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary"
+                             />
+                             <span className="text-xs text-slate-600 font-medium leading-tight flex-1">{goal.description}</span>
+                             {isChecked && (
+                               <Select value={goalStatuses[goal.id] || 'in_progress'} onValueChange={(value) => setGoalStatuses((current) => ({ ...current, [goal.id]: value as GoalStatus }))}>
+                                 <SelectTrigger className="w-[116px] h-8 rounded-lg bg-white text-[10px]"><SelectValue /></SelectTrigger>
+                                 <SelectContent dir="rtl">
+                                   <SelectItem value="not_started" className="text-xs">טרם התחיל</SelectItem>
+                                   <SelectItem value="in_progress" className="text-xs">בתהליך</SelectItem>
+                                   <SelectItem value="achieved" className="text-xs">הושג</SelectItem>
+                                 </SelectContent>
+                               </Select>
+                             )}
+                           </label>
+                         );
+                       })}
+                     </div>
+                   </div>
+                 )}
+
+                 <div className="space-y-3">
+                   <div className="flex items-center justify-between">
+                     <Label className="font-bold text-slate-700 text-sm md:text-base">מוקד העיסוק במפגש</Label>
+                     <span className="text-[9px] md:text-[10px] text-slate-400">ניתן לבחור יותר מאפשרות אחת</span>
+                   </div>
+                   <div className="grid gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                     {occupationalTherapyForm?.focusDomainOptions.map((option) => (
+                       <label key={option} className="flex items-center gap-3 cursor-pointer text-xs md:text-sm text-slate-700">
+                         <input type="checkbox" checked={focusDomains.includes(option)} onChange={() => toggleFocusDomain(option)} className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary" />
+                         <span>{option}</span>
+                       </label>
+                     ))}
+                   </div>
+                 </div>
+
+                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
+                   {[
+                     { label: "רמת עוררות וויסות חושי", value: sensoryRegulation, setValue: setSensoryRegulation, options: occupationalTherapyForm?.sensoryRegulationOptions || [] },
+                     { label: "איכות מוטורית וויסות כוח", value: motorQuality, setValue: setMotorQuality, options: occupationalTherapyForm?.motorQualityOptions || [] },
+                     { label: "רמת תיווך נדרשת", value: assistanceLevel, setValue: setAssistanceLevel, options: occupationalTherapyForm?.assistanceLevelOptions || [] },
+                   ].map((field) => (
+                     <div key={field.label} className="space-y-2">
+                       <Label className="font-bold text-slate-700 text-xs md:text-sm">{field.label}</Label>
+                       <Select value={field.value} onValueChange={field.setValue}>
+                         <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר..." /></SelectTrigger>
+                         <SelectContent dir="rtl">{field.options.map((option) => <SelectItem key={option} value={option} className="text-right text-xs md:text-sm">{option}</SelectItem>)}</SelectContent>
+                       </Select>
+                     </div>
+                   ))}
+                 </div>
+
+                 <div className="space-y-2">
+                   <div className="flex items-center justify-between">
+                     <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">תיאור המפגש וההתערבות</Label>
+                     <span className="text-[9px] md:text-[10px] text-slate-400 flex items-center gap-1"><Tag className="w-3 h-3" />תגיות מהירות</span>
+                   </div>
+                   <div className="flex flex-wrap gap-1.5 mb-2">
+                     {occupationalTherapyForm?.quickTags.map(tag => <button key={tag} type="button" onClick={() => addTag(tag)} className="text-[9px] md:text-[10px] bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 px-2 py-1 rounded-full transition-colors border border-slate-200">+ {tag}</button>)}
+                   </div>
+                   <Textarea id="notes" placeholder="תיאור הפעילויות, התרגילים ותגובת הילד/ה..." value={notes} onChange={(e) => setNotes(e.target.value)} className="min-h-[100px] md:min-h-[120px] text-right bg-slate-50 border-slate-200 rounded-2xl text-sm" />
+                 </div>
+                 <div className="space-y-2">
+                   <Label className="font-bold text-slate-700 text-xs md:text-sm">הנחיות ליישום בכיתה / בבית</Label>
+                   <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="התאמת ציוד, שימוש בעזרים, תרגיל להמשך..." className="h-10 text-xs md:text-sm bg-slate-50" />
+                 </div>
+                 <div className="flex items-center gap-2 flex-wrap">
+                   <Button type="button" variant="outline" size="sm" onClick={handleComposeReport} disabled={aiLoading || loading || !hasOccupationalTherapyInput} className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5">
+                     {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                     {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                   </Button>
+                   {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
+                 </div>
+               </>
+             ) : (
+             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">מה קרה במפגש</Label>
                 <span className="text-[9px] md:text-[10px] text-slate-400 flex items-center gap-1"><Tag className="w-3 h-3" /> תגיות מהירות</span>
               </div>
               <div className="flex flex-wrap gap-1.5 mb-2">
-                {quickTags.map(tag => (
+                 {genericQuickTags.map(tag => (
                   <button key={tag} type="button" onClick={() => addTag(tag)} className="text-[9px] md:text-[10px] bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 px-2 py-1 rounded-full transition-colors border border-slate-200">+ {tag}</button>
                 ))}
               </div>
@@ -490,9 +720,10 @@ const SessionDialog = ({
                   </>
                 )}
               </div>
-            </div>
+             </div>
+             )}
 
-            {childGoals.length > 0 && (
+             {!isOccupationalTherapy && childGoals.length > 0 && (
               <div className="space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
                   <Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />
@@ -554,12 +785,12 @@ const SessionDialog = ({
               </div>
             )}
 
-            <div className="space-y-1.5">
+             {!isOccupationalTherapy && <div className="space-y-1.5">
               <Label className="text-xs md:text-sm font-semibold text-slate-700">הצעד הקטן הבא</Label>
               <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="מיקוד למפגש הבא..." className="h-10 text-xs md:text-sm bg-slate-50" />
-            </div>
+             </div>}
 
-            <Collapsible open={extrasOpen} onOpenChange={setExtrasOpen}>
+             {!isOccupationalTherapy && <Collapsible open={extrasOpen} onOpenChange={setExtrasOpen}>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" className="w-full justify-between rounded-xl text-slate-600 h-10">
                   פרטים נוספים
@@ -622,7 +853,7 @@ const SessionDialog = ({
                   </div>
                 </div>
               </CollapsibleContent>
-            </Collapsible>
+             </Collapsible>}
 
             {justSaved && savedSessionId && !session?.is_locked && (
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">
