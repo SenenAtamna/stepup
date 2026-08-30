@@ -8,3 +8,9 @@ Goal-bank identifiers and descriptions may remain canonical in storage and reque
 **Why:** changing stored wording can break recommendation matching and server-side allowlists; display-only translation preserves those contracts while keeping the wizard and goal-bank dialog Hebrew-only.
 
 **How to apply:** use the shared display helpers for recommendation cards, manual bank labels, approved-goal editors, review lists, categories, and search; do not translate the value passed back to selection or generation APIs.
+
+Only server-returned, profession/age-filtered goal-bank recommendations may auto-populate approved goals. A local catalog fallback must remain manual and must not be labeled or treated as an approved recommendation.
+
+**Why:** local fallback data may be stale, unverified against the live bank, or unfiltered for the child’s age; auto-approval would bypass the server’s authority boundary.
+
+**How to apply:** let the server convert LLM-selected indexes into exact bank wording and provide deterministic fallback. If the API or bank is unavailable, show a clear message and keep manual selection available without auto-approving local goals.

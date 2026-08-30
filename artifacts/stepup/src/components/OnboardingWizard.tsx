@@ -149,16 +149,6 @@ const restoreFormData = (
 // Seconds before one-click generation auto-starts (cancelable grace window).
 const AUTO_START_SECONDS = 5;
 
-function fallbackGoalRecommendations(goalBank: Record<string, string[]>): GoalRecommendation[] {
-  return Object.entries(goalBank)
-    .flatMap(([category, goals]) => goals.slice(0, 1).map((description, index) => ({
-      id: `local-fallback-${category}-${index}`,
-      description,
-      category,
-    })))
-    .slice(0, 3);
-}
-
 interface OnboardingWizardProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -530,37 +520,33 @@ const OnboardingWizard = ({
         signal: controller.signal,
       });
       if (!isCurrentRequest()) return;
-      const safeRecommendations = response.recommendations.length > 0
-        ? response.recommendations
-        : fallbackGoalRecommendations(goalBank);
-      setRecommendedGoals(safeRecommendations);
-      if (safeRecommendations.length > 0) {
+      setRecommendedGoals(response.recommendations);
+      if (response.recommendations.length > 0) {
         setApprovedGoals((current) =>
           current.filter(Boolean).length > 0
             ? current
-            : safeRecommendations.map((goal) => goal.description),
+            : response.recommendations.map((goal) => goal.description),
         );
-      } else if (response.message) {
-        setRecommendationError(response.message);
+        setRecommendationError(
+          response.reason && response.reason !== "ok"
+            ? response.message ||
+                "הוצגו מטרות חלופיות מתוך בנק המטרות המאושר. אפשר לערוך או להחליף אותן."
+            : null,
+        );
+      } else {
+        setRecommendationError(
+          response.message ||
+            "לא נמצאו המלצות מתאימות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.",
+        );
       }
     } catch (error: any) {
       if (!isCurrentRequest()) return;
       const message =
         error?.message ||
         'לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.';
-      const safeRecommendations = fallbackGoalRecommendations(goalBank);
-      if (safeRecommendations.length > 0) {
-        setRecommendedGoals(safeRecommendations);
-        setApprovedGoals((current) =>
-          current.filter(Boolean).length > 0
-            ? current
-            : safeRecommendations.map((goal) => goal.description),
-        );
-        setRecommendationError(null);
-      } else {
-        setRecommendationError(message);
-        showError(message);
-      }
+      setRecommendedGoals([]);
+      setRecommendationError(message);
+      showError(message);
     } finally {
       if (isCurrentRequest()) {
         setLoadingRecommendations(false);
@@ -568,35 +554,6 @@ const OnboardingWizard = ({
       }
     }
   };
-
-  // The goal-bank request can finish after the recommendation request. If
-  // that happens, populate the same automatic three-goal default locally.
-  useEffect(() => {
-    if (
-      !open ||
-      step !== "goals" ||
-      loadingRecommendations ||
-      loadingBank ||
-      !recommendationsAttempted ||
-      recommendedGoals.length > 0 ||
-      approvedGoals.some(Boolean)
-    ) return;
-    const fallback = fallbackGoalRecommendations(goalBank);
-    if (fallback.length > 0) {
-      setRecommendedGoals(fallback);
-      setApprovedGoals(fallback.map((goal) => goal.description));
-      setRecommendationError(null);
-    }
-  }, [
-    approvedGoals,
-    goalBank,
-    loadingBank,
-    loadingRecommendations,
-    open,
-    recommendationsAttempted,
-    recommendedGoals.length,
-    step,
-  ]);
 
   // ── Step 1: save profile, advance to goals ──
   const handleSaveProfile = async () => {
@@ -1095,7 +1052,7 @@ const OnboardingWizard = ({
                         ))}
                       </div>
                     )}
-                    {!loadingRecommendations && recommendedGoals.length === 0 && recommendationError && (
+                    {!loadingRecommendations && recommendationError && (
                       <p className="text-xs leading-relaxed text-amber-800">
                         {recommendationError} בנק המטרות הידני נשאר זמין לבחירה.
                       </p>

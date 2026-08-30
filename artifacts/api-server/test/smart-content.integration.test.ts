@@ -272,6 +272,23 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(Array.isArray(rows)).toBe(true);
       expect(rows.length).toBe(0);
     });
+
+    it("blocks a user from requesting goal recommendations for another user's child", async () => {
+      const res = await fetch(goalRecommendationsEndpoint, {
+        method: "POST",
+        headers: {
+          ...anonHeaders,
+          Authorization: `Bearer ${userB.token}`,
+        },
+        body: JSON.stringify({
+          childId,
+          profession: "ריפוי בעיסוק",
+        }),
+      });
+
+      expect(res.status).toBe(404);
+      expect((await res.json()).error).toBe("Child not found");
+    });
   });
 
   describe("content types", () => {
@@ -304,6 +321,44 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(json.recommendations).toEqual([]);
       expect(json.reason).toBe("insufficient_bank");
       expect(json.message).toContain("אפשר לבחור מטרות ידנית");
+    });
+
+    it("returns age-appropriate exact goals from the approved bank", async () => {
+      const res = await fetch(goalRecommendationsEndpoint, {
+        method: "POST",
+        headers: {
+          ...anonHeaders,
+          Authorization: `Bearer ${userA.token}`,
+        },
+        body: JSON.stringify({
+          childId,
+          profession: "ריפוי בעיסוק",
+        }),
+      });
+      const json = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(Array.isArray(json.recommendations)).toBe(true);
+      expect(json.recommendations.length).toBeGreaterThan(0);
+      expect(json.recommendations.length).toBeLessThanOrEqual(3);
+
+      const bankRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/goal_bank?profession=eq.%D7%A8%D7%99%D7%A4%D7%95%D7%99%20%D7%91%D7%A2%D7%99%D7%A1%D7%95%D7%A7&select=base_goal,category,age_min,age_max`,
+        { headers: serviceHeaders },
+      );
+      expect(bankRes.ok).toBe(true);
+      const bank = await bankRes.json();
+      for (const recommendation of json.recommendations) {
+        expect(
+          bank.some(
+            (goal: any) =>
+              goal.base_goal === recommendation.description &&
+              goal.category === recommendation.category &&
+              (goal.age_min == null || Number(goal.age_min) <= 7) &&
+              (goal.age_max == null || Number(goal.age_max) >= 7),
+          ),
+        ).toBe(true);
+      }
     });
 
     it("briefing returns a greeting and insight", async () => {

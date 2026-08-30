@@ -72,12 +72,40 @@ export async function fetchGoalRecommendations(input: {
   profession?: string | null;
   signal?: AbortSignal;
 }): Promise<{ recommendations: GoalRecommendation[]; reason?: string; message?: string }> {
-  const { data, error } = await invokeSmartContent({
-    type: "goal_recommendations",
-    childId: input.childId,
-    profession: input.profession || undefined,
-  }, { signal: input.signal });
-  if (error) throw error;
+  const token = await getAccessToken();
+  if (!token) {
+    throw new Error("חיבור פג תוקף, אנא התחבר מחדש");
+  }
+
+  const response = await fetch(`${import.meta.env.BASE_URL}api/goal-recommendations`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    signal: input.signal,
+    body: JSON.stringify({
+      childId: input.childId,
+      ...(input.profession?.trim()
+        ? { profession: input.profession.trim() }
+        : {}),
+    }),
+  });
+
+  let data: any = null;
+  try {
+    data = await response.json();
+  } catch {
+    // The API normally returns JSON; keep the user-facing error useful if a proxy
+    // returns an HTML error page instead.
+  }
+  if (!response.ok) {
+    throw generationError(
+      data?.error || data?.message,
+      "לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.",
+    );
+  }
+
   return {
     recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
     reason: typeof data?.reason === "string" ? data.reason : undefined,

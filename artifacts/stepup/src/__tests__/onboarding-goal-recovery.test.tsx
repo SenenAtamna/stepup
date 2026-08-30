@@ -155,7 +155,18 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     cleanup();
   });
 
-  it("automatically approves an exact bank goal after recommendations fail", async () => {
+  it("automatically approves an exact server-bank fallback after the LLM fails", async () => {
+    mockFetchGoalRecommendations.mockResolvedValue({
+      recommendations: [
+        {
+          id: "bank-1",
+          description: "שיפור השתתפות בפעילות משותפת",
+          category: "מטרות ידניות",
+        },
+      ],
+      reason: "deterministic_fallback",
+      message: "הוצעו מטרות מתוך בנק המטרות. אפשר לערוך או להחליף אותן.",
+    });
     renderWizard();
 
     fireEvent.click(
@@ -168,6 +179,9 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     });
     expect(await screen.findByText("מטרות מאושרות (1)")).toBeTruthy();
     expect(document.body.textContent).toContain("מטרות ידניות");
+    expect(document.body.textContent).toContain(
+      "הוצעו מטרות מתוך בנק המטרות",
+    );
     expect(screen.getByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
 
     fireEvent.click(
@@ -185,6 +199,22 @@ describe("OnboardingWizard goal recommendation recovery", () => {
         approvedGoals: ["שיפור השתתפות בפעילות משותפת"],
       }),
     );
+  });
+
+  it("keeps manual bank selection available without auto-approving local goals when the API is unavailable", async () => {
+    renderWizard();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
+    );
+
+    await waitFor(() => {
+      expect(mockFetchGoalRecommendations).toHaveBeenCalledTimes(1);
+      expect(document.body.textContent).toContain("אפשר לבחור מטרות מבנק המטרות ידנית");
+    });
+    expect(screen.getByText("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
+    expect(screen.queryByText("מטרות מאושרות (1)")).toBeNull();
+    expect(screen.queryByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeNull();
   });
 
   it("ignores child A recommendations after switching to child B", async () => {
@@ -272,7 +302,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     });
   });
 
-  it("ignores old-profession recommendations and auto-fills the current goal bank", async () => {
+  it("ignores old-profession recommendations and keeps the current goal bank manual", async () => {
     let resolveOldProfession!: (value: any) => void;
     mockFetchGoalRecommendations
       .mockImplementationOnce(
@@ -281,7 +311,11 @@ describe("OnboardingWizard goal recommendation recovery", () => {
             resolveOldProfession = resolve;
           }),
       )
-      .mockResolvedValueOnce({ recommendations: [] });
+      .mockResolvedValueOnce({
+        recommendations: [],
+        reason: "insufficient_bank",
+        message: "אפשר לבחור מטרות מבנק המטרות ידנית.",
+      });
     mockFetchGoalBank.mockImplementation(async (_client: unknown, selectedProfession: string) => ({
       "מטרות ידניות": [
         selectedProfession === "קלינאות תקשורת"
@@ -328,7 +362,8 @@ describe("OnboardingWizard goal recommendation recovery", () => {
           profession: "קלינאות תקשורת",
         }),
       );
-       expect(screen.getByDisplayValue("הרחבת אוצר מילים")).toBeTruthy();
+       expect(screen.getByText("הרחבת אוצר מילים")).toBeTruthy();
+       expect(screen.queryByDisplayValue("הרחבת אוצר מילים")).toBeNull();
     });
 
     resolveOldProfession({
@@ -346,7 +381,8 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByDisplayValue("הרחבת אוצר מילים")).toBeTruthy();
+      expect(screen.getByText("הרחבת אוצר מילים")).toBeTruthy();
+      expect(screen.queryByDisplayValue("הרחבת אוצר מילים")).toBeNull();
     });
   });
 
