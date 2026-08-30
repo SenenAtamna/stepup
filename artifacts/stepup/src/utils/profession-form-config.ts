@@ -57,6 +57,18 @@ export interface SpeechLanguageSessionFormConfig {
   readonly quickTags: readonly string[];
 }
 
+export interface PhysicalTherapySessionFormConfig {
+  readonly professionKey: "physical_therapist";
+  readonly professionLabel: "פיזיותרפיה";
+  readonly title: "תיעוד מפגש יומי - פיזיותרפיה";
+  readonly activitySpaceOptions: readonly string[];
+  readonly motorDomainOptions: readonly string[];
+  readonly postureBalanceOptions: readonly string[];
+  readonly enduranceOptions: readonly string[];
+  readonly supportSafetyOptions: readonly string[];
+  readonly quickTags: readonly string[];
+}
+
 const OCCUPATIONAL_THERAPY_SESSION_FORM: OccupationalTherapySessionFormConfig = {
   professionKey: "occupational_therapist",
   professionLabel: "ריפוי בעיסוק",
@@ -151,6 +163,51 @@ const SPEECH_LANGUAGE_SESSION_FORM: SpeechLanguageSessionFormConfig = {
   ],
 };
 
+const PHYSICAL_THERAPY_SESSION_FORM: PhysicalTherapySessionFormConfig = {
+  professionKey: "physical_therapist",
+  professionLabel: "פיזיותרפיה",
+  title: "תיעוד מפגש יומי - פיזיותרפיה",
+  activitySpaceOptions: [
+    "אולם ספורט / חדר טיפול",
+    "חצר המשחקים / מגרש",
+    "מסדרונות ומדרגות ביה\"ס",
+    "כיתה / גן",
+  ],
+  motorDomainOptions: [
+    "מעברים ותנועה במרחב בי\"ס / מדרגות",
+    "שיווי משקל דינמי וסטטי",
+    "חיזוק חגורת כתפיים ויציבה בישיבה",
+    "תיאום מוטוריקה גסה (ריצה, קפיצה, כדור)",
+    "שימוש ותרגול באביזרי עזר / אורתוטיקה",
+  ],
+  postureBalanceOptions: [
+    "שליטה ויציבה תקינה",
+    "איבוד שיווי משקל קל / מנח מפצה",
+    "חוסר יציבות / דורש תמיכה צמודה",
+    "טונוס מוגבר / מופחת המגביל תנועה",
+  ],
+  enduranceOptions: [
+    "סיבולת טובה לאורך כל המפגש",
+    "התעייפות מתונה לקראת הסוף",
+    "התעייפות מהירה / בקשת הפסקות מרובות",
+    "סירוב משימה עקב עומס גופני",
+  ],
+  supportSafetyOptions: [
+    "עצמאי ובטוח במרחב",
+    "השגחה למניעת נפילות",
+    "תמיכה במגע קל",
+    "סיוע ותמיכה פיזית מלאה",
+  ],
+  quickTags: [
+    "שיפור בשיווי משקל דינמי",
+    "עליה/ירידה עצמאית במדרגות",
+    "נעילת סדים/AFO תקינה",
+    "התעייפות מהירה במאמץ",
+    "ישיבה זקופה ללא תמיכה",
+    "השתתפות פעילה במשחקי חצר",
+  ],
+};
+
 const ROLE_MATCH_ORDER = [
   "speech_language_pathologist",
   "physical_therapist",
@@ -228,6 +285,14 @@ export function getSpeechLanguageSessionForm(
 ): SpeechLanguageSessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "speech_language_pathologist"
     ? SPEECH_LANGUAGE_SESSION_FORM
+    : null;
+}
+
+export function getPhysicalTherapySessionForm(
+  profession?: string | null,
+): PhysicalTherapySessionFormConfig | null {
+  return getProfessionFormConfig(profession).professionKey === "physical_therapist"
+    ? PHYSICAL_THERAPY_SESSION_FORM
     : null;
 }
 

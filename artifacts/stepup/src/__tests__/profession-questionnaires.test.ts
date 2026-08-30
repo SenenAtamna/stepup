@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getOccupationalTherapySessionForm,
+  getPhysicalTherapySessionForm,
   getProfessionFormConfig,
   getSpeechLanguageSessionForm,
 } from "@/utils/profession-form-config";
@@ -76,6 +77,30 @@ describe("profession questionnaire form config", () => {
       "שמירה על תור בשיחה",
     ]);
     expect(getSpeechLanguageSessionForm("מרפאה בעיסוק")).toBeNull();
+  });
+
+  it("exposes the exact physical therapy session fields and tags", () => {
+    const config = getPhysicalTherapySessionForm("פיזיותרפיסטית");
+    expect(config?.title).toBe("תיעוד מפגש יומי - פיזיותרפיה");
+    expect(config?.activitySpaceOptions).toEqual([
+      "אולם ספורט / חדר טיפול",
+      "חצר המשחקים / מגרש",
+      "מסדרונות ומדרגות ביה\"ס",
+      "כיתה / גן",
+    ]);
+    expect(config?.motorDomainOptions).toHaveLength(5);
+    expect(config?.postureBalanceOptions).toHaveLength(4);
+    expect(config?.enduranceOptions).toHaveLength(4);
+    expect(config?.supportSafetyOptions).toHaveLength(4);
+    expect(config?.quickTags).toEqual([
+      "שיפור בשיווי משקל דינמי",
+      "עליה/ירידה עצמאית במדרגות",
+      "נעילת סדים/AFO תקינה",
+      "התעייפות מהירה במאמץ",
+      "ישיבה זקופה ללא תמיכה",
+      "השתתפות פעילה במשחקי חצר",
+    ]);
+    expect(getPhysicalTherapySessionForm("קלינאי תקשורת")).toBeNull();
   });
 
   it.each([
