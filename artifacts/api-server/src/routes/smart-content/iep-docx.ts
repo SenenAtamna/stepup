@@ -17,6 +17,7 @@ import {
 } from "docx";
 
 import { isEmptyReturningError } from "../../lib/generation-jobs";
+import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/diagnosis";
 
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -204,7 +205,8 @@ export async function buildIepDocxBuffer(
   if (meta.age !== undefined && meta.age !== null && String(meta.age) !== "") {
     children.push(para(`גיל: ${meta.age}`));
   }
-  if (meta.diagnosis) children.push(para(`אבחנה: ${meta.diagnosis}`));
+  const displayDiagnosis = normalizeDiagnosisForDisplay(meta.diagnosis);
+  if (displayDiagnosis) children.push(para(`אבחנה: ${displayDiagnosis}`));
   if (meta.therapistProfession) {
     children.push(para(`תחום טיפול: ${meta.therapistProfession}`));
   }

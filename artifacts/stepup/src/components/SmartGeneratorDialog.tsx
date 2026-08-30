@@ -31,6 +31,7 @@ import { GOAL_BANK } from '@/utils/goal-bank';
 import { loadGenPrefs as loadPrefs, saveGenPrefs as savePrefs } from '@/utils/gen-prefs';
 import { IEP_PERIOD_LABELS, IEP_PERIOD_ORDER, inferIepPeriod, type IepPeriod } from '@/utils/iep-period';
 import { hebrewStatus } from '@/lib/status-labels';
+import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 
 interface SmartGeneratorDialogProps {
   open: boolean;
@@ -469,7 +470,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
         {
           childName,
           age: child?.age,
-          diagnosis: child?.diagnosis,
+          diagnosis: normalizeDiagnosisForDisplay(child?.diagnosis),
           school_year: generatedContent.school_year,
           summary: generatedContent.summary,
           strengths_and_successes: generatedContent.strengths_and_successes,
@@ -486,6 +487,8 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
         type as any,
         {
           ...initialData,
+          age: initialData.child?.age,
+          diagnosis: normalizeDiagnosisForDisplay(initialData.child?.diagnosis),
           summaryText: draft,
           strengths_and_successes: generatedContent?.strengths_and_successes,
         },

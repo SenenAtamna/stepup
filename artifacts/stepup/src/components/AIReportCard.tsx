@@ -27,6 +27,7 @@ import { hebrewCategory, hebrewReportKind, hebrewStatus, isArchivedIepReport } f
 import type { DocumentDelivery } from "@/lib/smartContent";
 import { canRetryDocumentDelivery, deliveryStatusLabel } from "@/lib/document-delivery";
 import { ReportShareDialog } from "@/components/ReportShareDialog";
+import { normalizeAutismWording } from "@/utils/diagnosis";
 
 interface AIReportCardProps {
   report: AIReport;
@@ -87,7 +88,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
   const [printingPdf, setPrintingPdf] = useState(false);
   const [retryingDelivery, setRetryingDelivery] = useState(false);
   const config = (isArchivedIepReport(report) ? typeConfig.iep_archive : typeConfig[report.type]) ?? typeConfig.summary;
-  const content = (report.content || {}) as Record<string, any>;
+  const content = normalizeAutismWording((report.content || {}) as Record<string, any>) as Record<string, any>;
   const isIepReport = report.type === "iep" || isArchivedIepReport(report);
   const kindLabel = hebrewReportKind(
     isArchivedIepReport(report) ? "iep_archive" : report.type,
@@ -155,6 +156,12 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
     ) {
       return (
         <div className="space-y-3">
+          {child?.diagnosis && (
+            <p className="text-[10px] md:text-xs text-slate-500">
+              <span className="font-semibold">אבחנה:</span>{" "}
+              {normalizeAutismWording(child.diagnosis)}
+            </p>
+          )}
           {content.school_year && (
             <div className="text-[10px] md:text-xs font-semibold text-slate-500">
               שנת לימודים: {content.school_year}
@@ -262,6 +269,12 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
     if (report.type === "progress" && content.kind === "parent_snapshot") {
       return (
         <div className="space-y-3">
+          {child?.diagnosis && (
+            <p className="text-[10px] md:text-xs text-slate-500">
+              <span className="font-semibold">אבחנה:</span>{" "}
+              {normalizeAutismWording(child.diagnosis)}
+            </p>
+          )}
           {content.summary && (
             <p className="text-xs md:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
               {content.summary}
@@ -294,6 +307,12 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
     if (report.type === "progress" && (goalAnalysis.length > 0 || content.summary)) {
       return (
         <div className="space-y-3">
+          {child?.diagnosis && (
+            <p className="text-[10px] md:text-xs text-slate-500">
+              <span className="font-semibold">אבחנה:</span>{" "}
+              {normalizeAutismWording(child.diagnosis)}
+            </p>
+          )}
           {content.summary && (
             <p className="text-xs md:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
               {content.summary}

@@ -1,3 +1,5 @@
+import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "./diagnosis";
+
 export interface IepPdfChild {
   name: string;
   age?: number | string | null;
@@ -33,14 +35,14 @@ export function buildIepPdfData(
   return {
     childName: child.name,
     age: child.age,
-    diagnosis: child.diagnosis,
+    diagnosis: normalizeDiagnosisForDisplay(child.diagnosis),
     school_year: content.school_year,
-    summary: content.summary,
-    strengths_and_successes: content.strengths_and_successes,
-    present_level: content.present_level,
-    goals: content.goals,
-    recommendations: content.recommendations,
-    parent_recommendations: content.parent_recommendations,
+    summary: normalizeAutismWording(content.summary),
+    strengths_and_successes: normalizeAutismWording(content.strengths_and_successes),
+    present_level: normalizeAutismWording(content.present_level),
+    goals: normalizeAutismWording(content.goals),
+    recommendations: normalizeAutismWording(content.recommendations),
+    parent_recommendations: normalizeAutismWording(content.parent_recommendations),
   };
 }
 

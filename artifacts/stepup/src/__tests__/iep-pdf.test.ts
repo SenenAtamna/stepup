@@ -39,6 +39,16 @@ describe("saved IEP PDF adapter", () => {
     expect(data.parent_recommendations).toBeUndefined();
   });
 
+  it("uses the requested autism wording in the IEP PDF contract", () => {
+    const data = buildIepPdfData(
+      { summary: "הילד אובחן עם אוטיזם." },
+      { name: "דני", diagnosis: "אוטיזם" },
+    );
+
+    expect(data.diagnosis).toBe("עם הרצף האוטיסטי");
+    expect(data.summary).toBe("הילד אובחן עם הרצף האוטיסטי.");
+  });
+
   it("creates a safe, recognizable print filename", () => {
     expect(buildIepPdfFilename("נועה/כהן", "2026/2027")).toBe(
       'תל"א_נועה-כהן_2026-2027.pdf',

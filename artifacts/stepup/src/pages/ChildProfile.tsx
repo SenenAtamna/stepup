@@ -68,6 +68,7 @@ import { Search, Copy, Check, Eye } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { displayStoredStatusOptions } from '@/utils/questionnaire-storage';
 import PreparationWorkspace from '@/components/PreparationWorkspace';
+import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -390,7 +391,7 @@ const ChildProfile = () => {
                       <div className="flex items-center gap-2">
                         <h1 className="text-xl md:text-2xl font-bold text-slate-900">{child.name}</h1>
                       </div>
-                      <p className="text-slate-500 text-xs md:text-sm">{child.getAgeDisplay()} | {child.diagnosis || "ללא אבחנה פורמלית"}</p>
+                      <p className="text-slate-500 text-xs md:text-sm">{child.getAgeDisplay()} | {normalizeDiagnosisForDisplay(child.diagnosis) || "ללא אבחנה פורמלית"}</p>
                     </div>
                     <div className="flex gap-2">
                       {user?.id === child.therapistId && (
@@ -691,6 +692,11 @@ const ChildProfile = () => {
                     <AIReportCard
                       key={report.id}
                       report={report}
+                      child={{
+                        name: child.name,
+                        age: child.age,
+                        diagnosis: child.diagnosis,
+                      }}
                       delivery={deliveriesByReportId.get(report.id)}
                       onRetryDelivery={handleRetryDelivery}
                       canShare={user?.id === report.therapist_id && report.type !== "alert"}

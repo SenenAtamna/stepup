@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { checkSubscriptionAccess } from "../lib/subscription";
+import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../lib/diagnosis";
 
 const router: IRouter = Router();
 
@@ -16,6 +17,14 @@ function esc(value: unknown): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function normalizePdfData(data: any): any {
+  const normalized = normalizeAutismWording(data || {});
+  if (normalized && typeof normalized === "object") {
+    normalized.diagnosis = normalizeDiagnosisForDisplay(normalized.diagnosis);
+  }
+  return normalized;
 }
 
 // HTML report templates (ported from the former Supabase `generate-pdf` Edge Function).
@@ -139,6 +148,7 @@ const templates: Record<string, (data: any) => string> = {
     <div dir="rtl" style="font-family: sans-serif; padding: 40px;">
       <h1 style="color: #1e293b;">סיכום טיפול תקופתי</h1>
       <p>עבור: ${esc(data.childName)}</p>
+      ${data.diagnosis ? `<p>אבחנה: ${esc(data.diagnosis)}</p>` : ""}
       <p>תאריך: ${new Date().toLocaleDateString("he-IL")}</p>
       <div style="margin-top: 20px;">
         <h3>תמצית המפגשים</h3>
@@ -173,6 +183,7 @@ const templates: Record<string, (data: any) => string> = {
           עדכון להורים: איך היה בטיפול?
         </div>
         <h1 style="color: #1e293b; margin: 0;">ההתקדמות של ${esc(data.childName)}</h1>
+        ${data.diagnosis ? `<p style="color: #64748b;">אבחנה: ${esc(data.diagnosis)}</p>` : ""}
         <p style="color: #64748b;">סיכום תקופתי קצר ומעודד</p>
       </div>
 
@@ -295,7 +306,7 @@ router.post("/generate-pdf", async (req, res) => {
 
     const { type, data, filename } = req.body || {};
     const templateFunc = templates[type as string] || templates.report;
-    const htmlContent = templateFunc(data || {});
+    const htmlContent = templateFunc(normalizePdfData(data || {}));
 
     return res.status(200).json({
       message: "PDF content generated successfully",

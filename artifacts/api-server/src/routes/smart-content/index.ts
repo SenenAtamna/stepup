@@ -29,6 +29,7 @@ import {
   collectKnownIdentifiers,
 } from "./redaction";
 import { checkSubscriptionAccess } from "../../lib/subscription";
+import { normalizeAutismWording } from "../../lib/diagnosis";
 import {
   createJob,
   findActiveJob,
@@ -942,6 +943,7 @@ async function executeSmartContent(
           },
         );
         noteResult = restorePatientName(noteResult, childData?.name);
+        noteResult = normalizeAutismWording(noteResult);
         if (!noteResult?.note || typeof noteResult.note !== "string") {
           return { status: 500, payload: { error: "ניסוח הדיווח נכשל, אנא נסה שוב" } };
         }
@@ -1094,6 +1096,10 @@ async function executeSmartContent(
         usedFallback = true;
       }
     }
+
+    // Keep legacy and newly generated reports consistent with the requested
+    // autism wording while preserving the stored child diagnosis value.
+    result = normalizeAutismWording(result);
 
     // Approved goals are therapist-owned data, not model-owned output. Apply
     // the invariant again after the AI catch so failure fallbacks preserve the
