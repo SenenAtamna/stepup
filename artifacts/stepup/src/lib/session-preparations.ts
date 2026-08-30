@@ -14,7 +14,19 @@ export interface SessionPreparation {
     session_structure?: { duration?: string; activity: string; purpose?: string }[];
     therapist_notes?: string;
   };
-  activities: { name: string; rationale?: string; steps?: string[]; goal_links?: string[] }[];
+  activities: {
+    name: string;
+    rationale?: string;
+    goal?: string;
+    knowledge_domain_id?: string;
+    evidence?: string[];
+    steps?: string[];
+    materials?: string[];
+    age_adaptation?: string;
+    environmental_adaptations?: string[];
+    scaffolding?: { if_too_hard?: string; if_too_easy?: string };
+    goal_links?: string[];
+  }[];
   materials: string[];
   goal_links: { id?: string; description: string }[];
   worksheet: {

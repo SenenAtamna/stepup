@@ -19,6 +19,7 @@ import {
   ensureParentUpdateContent,
   enforceApprovedGoals,
   normalizeSessionPreparationResult,
+  selectClinicalDecisionEngineKnowledge,
   normalizeGoalRecommendations,
   isSocialCommunicationGoal,
   callOpenAIWithRetry,
@@ -717,6 +718,7 @@ async function executeSmartContent(
           .eq("child_id", childId)
           .order("date", { ascending: false })
           .limit(8);
+        parentSessions = sessionsData || [];
 
         const userPrompt =
           buildProgressPrompt(
@@ -958,6 +960,7 @@ async function executeSmartContent(
           .eq("child_id", childId)
           .order("date", { ascending: false })
           .limit(8);
+        parentSessions = sessionsData || [];
         const { data: requestedSession } = typeof body.sessionId === "string"
           ? await supabaseClient
               .from("sessions")
@@ -994,7 +997,15 @@ async function executeSmartContent(
               .map((goal: any) => ({ id: goal?.id, description: goal?.description || goal }))
               .filter((goal: any) => typeof goal.description === "string" && goal.description.trim())
           : [];
-        result = normalizeSessionPreparationResult(result, approved);
+        result = normalizeSessionPreparationResult(
+          result,
+          approved,
+          selectClinicalDecisionEngineKnowledge(
+            childProfile,
+            therapistProfession,
+            parentSessions,
+          ),
+        );
         reportTitle = result.title || `הצעת הכנה למפגש - ${childData.name}`;
       } else if (normalizedType === "briefing") {
         const hour = new Date().getHours();
@@ -1072,7 +1083,13 @@ async function executeSmartContent(
         reportTitle = result.title || `עדכון להורים - ${fallbackName}`;
         usedFallback = true;
       } else {
-         result = buildFallbackResponse(normalizedType, fallbackName, childData);
+          result = buildFallbackResponse(
+            normalizedType,
+            fallbackName,
+            childData,
+            therapistProfession,
+            parentSessions,
+          );
         reportTitle = result.title || "דוח חלופי";
         usedFallback = true;
       }
@@ -1094,7 +1111,15 @@ async function executeSmartContent(
             .map((goal: any) => ({ id: goal?.id, description: goal?.description || goal }))
             .filter((goal: any) => typeof goal.description === "string" && goal.description.trim())
         : [];
-      const preparation = normalizeSessionPreparationResult(result, approved);
+      const preparation = normalizeSessionPreparationResult(
+        result,
+        approved,
+        selectClinicalDecisionEngineKnowledge(
+          childData,
+          therapistProfession,
+          parentSessions,
+        ),
+      );
       const preparationId = randomUUID();
       const row = {
         id: preparationId,

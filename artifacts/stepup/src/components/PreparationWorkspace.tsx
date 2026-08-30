@@ -165,7 +165,12 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
         activities: activities.split("\n").map((name) => name.trim()).filter(Boolean).map((name, index) => ({
           name,
           rationale: existingActivities.find((item) => item.name === name)?.rationale || existingActivities[index]?.rationale || "",
+          evidence: existingActivities.find((item) => item.name === name)?.evidence || existingActivities[index]?.evidence || [],
           steps: existingActivities[index]?.steps || [],
+          materials: existingActivities[index]?.materials || [],
+          age_adaptation: existingActivities[index]?.age_adaptation || "",
+          environmental_adaptations: existingActivities[index]?.environmental_adaptations || [],
+          scaffolding: existingActivities[index]?.scaffolding || {},
           goal_links: existingActivities[index]?.goal_links || [],
         })),
         materials: materials.split("\n").map((item) => item.trim()).filter(Boolean),
@@ -265,9 +270,30 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                        <div key={`${activity.name}-${index}`} className="rounded-xl bg-white/80 p-2.5 text-xs text-slate-700">
                          <p className="font-bold text-slate-900">{activity.name}</p>
                          {activity.rationale && <p className="mt-1 text-slate-600">{activity.rationale}</p>}
+                          {activity.goal && <p className="mt-1 text-slate-500">מטרה מקצועית: {activity.goal}</p>}
+                          {activity.evidence?.length ? (
+                            <p className="mt-1 text-slate-500">מבוסס על: {activity.evidence.join(" · ")}</p>
+                          ) : null}
                          {activity.steps?.length ? (
                            <p className="mt-1 text-slate-500">שלבים: {activity.steps.join(" · ")}</p>
                          ) : null}
+                          {activity.materials?.length ? (
+                            <p className="mt-1 text-slate-500">חומרים אפשריים: {activity.materials.join(" · ")}</p>
+                          ) : null}
+                          {activity.age_adaptation && (
+                            <p className="mt-1 text-slate-500">התאמת גיל: {activity.age_adaptation}</p>
+                          )}
+                          {activity.environmental_adaptations?.length ? (
+                            <p className="mt-1 text-slate-500">התאמות סביבה: {activity.environmental_adaptations.join(" · ")}</p>
+                          ) : null}
+                          {(activity.scaffolding?.if_too_hard || activity.scaffolding?.if_too_easy) && (
+                            <p className="mt-1 text-slate-500">
+                              הדרגתיות: {[
+                                activity.scaffolding.if_too_hard && `הקלה — ${activity.scaffolding.if_too_hard}`,
+                                activity.scaffolding.if_too_easy && `העמקה — ${activity.scaffolding.if_too_easy}`,
+                              ].filter(Boolean).join(" · ")}
+                            </p>
+                          )}
                        </div>
                      ))}
                    </div>

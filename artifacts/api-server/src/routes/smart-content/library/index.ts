@@ -20,6 +20,7 @@ import { REPORT_TEMPLATE_CLASS_TEACHER } from "./generated/report-class-teacher"
 import { REPORT_TEMPLATE_PHYSIO } from "./generated/report-physio";
 import { PROFESSION_QUESTIONNAIRES } from "./generated/profession-questionnaires";
 import { PROFESSION_SESSION_NOTE_TEMPLATES } from "./generated/profession-session-note-templates";
+import { PROFESSION_CLINICAL_DECISION_ENGINE } from "./generated/profession-clinical-decision-engine";
 
 export {
   GOAL_DRAFTING_GUIDELINES,
@@ -31,6 +32,7 @@ export {
   IMPROVEMENT_FEEDBACK_17_08,
   PROFESSION_QUESTIONNAIRES,
   PROFESSION_SESSION_NOTE_TEMPLATES,
+  PROFESSION_CLINICAL_DECISION_ENGINE,
 };
 
 export interface LibraryQuestionnaireQuestion {
@@ -109,6 +111,57 @@ export function getLibrarySessionNoteTemplate(
 ): LibrarySessionNoteTemplate {
   const key = QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION[normalizedProfession];
   return sessionNoteTemplateLibrary[key] || sessionNoteTemplateLibrary.generic;
+}
+
+export interface LibraryClinicalActivity {
+  readonly name: string;
+  readonly age_group: string;
+  readonly materials: string;
+  readonly goal: string;
+  readonly variations?: Readonly<Record<string, string>>;
+}
+
+export interface LibraryClinicalDomain {
+  readonly domain_id: string;
+  readonly domain_name: string;
+  readonly triggers: readonly string[];
+  readonly activities: readonly LibraryClinicalActivity[];
+  readonly scaffolding: {
+    readonly if_too_hard: string;
+    readonly if_too_easy: string;
+  };
+  readonly environmental_adaptations: readonly string[];
+  readonly ai_decision_rule: string;
+}
+
+export interface LibraryClinicalProfessionKnowledge {
+  readonly key: string;
+  readonly profession_label: string;
+  readonly clinical_domains: readonly LibraryClinicalDomain[];
+}
+
+const clinicalDecisionEngineLibrary =
+  PROFESSION_CLINICAL_DECISION_ENGINE as unknown as Record<
+    string,
+    LibraryClinicalProfessionKnowledge
+  >;
+
+const NEUTRAL_CLINICAL_FALLBACK: LibraryClinicalProfessionKnowledge = {
+  key: "generic",
+  profession_label: "הכנה כללית",
+  clinical_domains: [],
+};
+
+/**
+ * Returns only the source knowledge for the normalized profession. The empty
+ * fallback is deliberate: an unknown role must never receive another
+ * profession's activities, terminology, or clinical rules.
+ */
+export function getLibraryClinicalDecisionEngine(
+  normalizedProfession: string,
+): LibraryClinicalProfessionKnowledge {
+  const key = QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION[normalizedProfession];
+  return clinicalDecisionEngineLibrary[key] || NEUTRAL_CLINICAL_FALLBACK;
 }
 
 /**

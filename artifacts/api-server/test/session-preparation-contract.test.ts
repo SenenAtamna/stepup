@@ -3,6 +3,7 @@ import {
   buildSessionPreparationPrompt,
   buildFallbackResponse,
   normalizeSessionPreparationResult,
+  selectClinicalDecisionEngineKnowledge,
 } from "../src/routes/smart-content/engine";
 
 const child: any = {
@@ -33,6 +34,54 @@ describe("session preparation contract", () => {
     expect(prompt).toContain("2026-09-03");
     expect(prompt).toContain("גזירה");
     expect(prompt).toContain('"rationale"');
+    expect(prompt).toContain('"environmental_adaptations"');
+  });
+
+  it("selects age-compatible knowledge for every supported profession", () => {
+    const cases = [
+      ["ריפוי בעיסוק", "קושי באחיזת מספריים", "ot_fine_motor_scissors"],
+      ["קלינאית תקשורת", "שיבושי היגוי", "slp_articulation_phonology"],
+      ["פיזיותרפיה", "נפילות במדרגות", "pt_mobility_stairs"],
+      ["טיפול רגשי", "התפרצויות זעם בעת הפסד במשחק", "em_frustration_boundaries"],
+      ["מנתח/ת התנהגות", "קושי בסיום פעילות אהובה", "aba_compliance_transitions"],
+      ["חינוך (חינוך מיוחד)", "איבוד ציוד לימודי באופן יומיומי", "se_executive_initiation"],
+    ] as const;
+
+    for (const [profession, evidence, domainId] of cases) {
+      const selected = selectClinicalDecisionEngineKnowledge(
+        { ...child, age: 8, motor_fine_notes: evidence },
+        profession,
+        [],
+      );
+      expect(selected.professionKey).not.toBe("generic");
+      expect(selected.domains.map((domain) => domain.domain_id)).toContain(domainId);
+      expect(selected.domains.every((domain) => domain.activities.length > 0)).toBe(true);
+    }
+  });
+
+  it("filters out-of-range activities and never leaks another profession to fallback", () => {
+    const tooOld = selectClinicalDecisionEngineKnowledge(
+      { ...child, age: 11, motor_fine_notes: "קושי באחיזת מספריים" },
+      "ריפוי בעיסוק",
+      [],
+    );
+    expect(tooOld.domains).toEqual([]);
+
+    const unknown = selectClinicalDecisionEngineKnowledge(
+      { ...child, age: 8, motor_fine_notes: "קושי באחיזת מספריים" },
+      "מקצוע לא מוכר",
+      [],
+    );
+    expect(unknown.professionKey).toBe("generic");
+    expect(unknown.domains).toEqual([]);
+    const unknownPrompt = buildSessionPreparationPrompt(
+      { ...child, age: 8, motor_fine_notes: "קושי באחיזת מספריים" },
+      "מקצוע לא מוכר",
+      "2026-09-03",
+      [],
+    );
+    expect(unknownPrompt).toContain('"domains":[]');
+    expect(unknownPrompt).not.toContain("ot_fine_motor_scissors");
   });
 
   it("drops invented goals and keeps the worksheet separate from therapist notes", () => {
@@ -71,6 +120,20 @@ describe("session preparation contract", () => {
     expect(normalized.activities[0].rationale).toBe("מתאים למטרה");
     expect(normalized.therapist_plan.therapist_notes).toBe("הערה פרטית");
     expect(normalized.worksheet).not.toHaveProperty("therapist_notes");
+
+    const sourceBacked = normalizeSessionPreparationResult(
+      {
+        activities: [{ name: "גזירה מדורגת בחומרים עמידים" }],
+      },
+      child.yearly_goals,
+      selectClinicalDecisionEngineKnowledge(child, "ריפוי בעיסוק"),
+    );
+    expect(sourceBacked.activities[0]).toEqual(expect.objectContaining({
+      goal: expect.stringContaining("כוח גזירה"),
+      materials: expect.arrayContaining([expect.stringContaining("בריסטול")]),
+      environmental_adaptations: expect.arrayContaining([expect.stringContaining("מספריים")]),
+      scaffolding: expect.objectContaining({ if_too_hard: expect.any(String) }),
+    }));
   });
 
   it("provides an explicit safe empty contract when generation falls back", () => {
