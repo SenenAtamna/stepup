@@ -92,6 +92,18 @@ export interface BehaviorAnalysisSessionFormConfig {
   readonly quickTags: readonly string[];
 }
 
+export interface ClassTeacherSessionFormConfig {
+  readonly professionKey: "class_teacher";
+  readonly professionLabel: "חינוך מיוחד והוראה מותאמת";
+  readonly title: "תיעוד מפגש יומי - חינוך מיוחד";
+  readonly learningSettingOptions: readonly string[];
+  readonly executiveFunctioningOptions: readonly string[];
+  readonly appliedAccommodationsOptions: readonly string[];
+  readonly comprehensionLevelOptions: readonly string[];
+  readonly socialParticipationOptions: readonly string[];
+  readonly quickTags: readonly string[];
+}
+
 const OCCUPATIONAL_THERAPY_SESSION_FORM: OccupationalTherapySessionFormConfig = {
   professionKey: "occupational_therapist",
   professionLabel: "ריפוי בעיסוק",
@@ -314,6 +326,51 @@ const BEHAVIOR_ANALYSIS_SESSION_FORM: BehaviorAnalysisSessionFormConfig = {
   ],
 };
 
+const CLASS_TEACHER_SESSION_FORM: ClassTeacherSessionFormConfig = {
+  professionKey: "class_teacher",
+  professionLabel: "חינוך מיוחד והוראה מותאמת",
+  title: "תיעוד מפגש יומי - חינוך מיוחד",
+  learningSettingOptions: [
+    "שיעור פרטני / מוקד הוראה",
+    "קבוצת למידה קטנה",
+    "מליאת הכיתה",
+    "מרחב גן",
+  ],
+  executiveFunctioningOptions: [
+    "התארגנות עצמאית והתחלת משימה מהירה",
+    "דרש תזכורת להוצאת ציוד והתחלה",
+    "קושי ניכר ביוזמת משימה (Initiation)",
+    "מוסחות גבוהה / איבוד ציוד",
+  ],
+  appliedAccommodationsOptions: [
+    "לוח זמנים חזותי ופירוק משימה לשלבים",
+    "הקראת שאלות והנגשה שפתית",
+    "צמצום כמות משימות / דף מותאם",
+    "הפסקת תנועה יזומה",
+    "תיווך צמוד של משלבת / מורה",
+  ],
+  comprehensionLevelOptions: [
+    "שליטה מלאה ויישום עצמאי",
+    "הבנה טובה לאחר תיווך והדגמה",
+    "הבנה חלקית / נדרש תרגול מרובה",
+    "פער משמעותי בהבנת המושג",
+  ],
+  socialParticipationOptions: [
+    "השתתפות פעילה ומכבדת",
+    "המתנה בתור והצבעה",
+    "התפרצות לשיח / קושי להמתין",
+    "פסיביות / הימנעות מהשתתפות",
+  ],
+  quickTags: [
+    "התמדה מלאה לאורך השיעור",
+    "עבודה עצמאית לפי שלבים",
+    "הבנה מהירה של הנושא החדש",
+    "סיום משימה בזמן",
+    "השתתפות יפה בדיון",
+    "נדרש צמצום גירויים",
+  ],
+};
+
 const ROLE_MATCH_ORDER = [
   "speech_language_pathologist",
   "physical_therapist",
@@ -415,6 +472,14 @@ export function getBehaviorAnalysisSessionForm(
 ): BehaviorAnalysisSessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "behavior_analyst"
     ? BEHAVIOR_ANALYSIS_SESSION_FORM
+    : null;
+}
+
+export function getClassTeacherSessionForm(
+  profession?: string | null,
+): ClassTeacherSessionFormConfig | null {
+  return getProfessionFormConfig(profession).professionKey === "class_teacher"
+    ? CLASS_TEACHER_SESSION_FORM
     : null;
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getBehaviorAnalysisSessionForm,
+  getClassTeacherSessionForm,
   getEmotionalTherapySessionForm,
   getOccupationalTherapySessionForm,
   getPhysicalTherapySessionForm,
@@ -150,6 +151,30 @@ describe("profession questionnaire form config", () => {
       "גמילה מתיווך פיזי",
     ]);
     expect(getBehaviorAnalysisSessionForm("מטפל רגשי")).toBeNull();
+  });
+
+  it("exposes the exact special education session fields and tags", () => {
+    const config = getClassTeacherSessionForm("מחנכת כיתה");
+    expect(config?.title).toBe("תיעוד מפגש יומי - חינוך מיוחד");
+    expect(config?.learningSettingOptions).toEqual([
+      "שיעור פרטני / מוקד הוראה",
+      "קבוצת למידה קטנה",
+      "מליאת הכיתה",
+      "מרחב גן",
+    ]);
+    expect(config?.executiveFunctioningOptions).toHaveLength(4);
+    expect(config?.appliedAccommodationsOptions).toHaveLength(5);
+    expect(config?.comprehensionLevelOptions).toHaveLength(4);
+    expect(config?.socialParticipationOptions).toHaveLength(4);
+    expect(config?.quickTags).toEqual([
+      "התמדה מלאה לאורך השיעור",
+      "עבודה עצמאית לפי שלבים",
+      "הבנה מהירה של הנושא החדש",
+      "סיום משימה בזמן",
+      "השתתפות יפה בדיון",
+      "נדרש צמצום גירויים",
+    ]);
+    expect(getClassTeacherSessionForm("מנתחת התנהגות")).toBeNull();
   });
 
   it.each([

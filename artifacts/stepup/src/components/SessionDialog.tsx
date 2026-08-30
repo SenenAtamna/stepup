@@ -16,6 +16,7 @@ import { isEmptyReturningError } from '@/utils/db-error';
 import { localDateInput, localTimeInput } from '@/lib/therapist-work';
 import {
   getBehaviorAnalysisSessionForm,
+  getClassTeacherSessionForm,
   getEmotionalTherapySessionForm,
   getOccupationalTherapySessionForm,
   getPhysicalTherapySessionForm,
@@ -80,11 +81,13 @@ const SessionDialog = ({
   const physicalTherapyForm = getPhysicalTherapySessionForm(profession);
   const emotionalTherapyForm = getEmotionalTherapySessionForm(profession);
   const behaviorAnalysisForm = getBehaviorAnalysisSessionForm(profession);
+  const classTeacherForm = getClassTeacherSessionForm(profession);
   const isOccupationalTherapy = Boolean(occupationalTherapyForm);
   const isSpeechLanguagePathology = Boolean(speechLanguageForm);
   const isPhysicalTherapy = Boolean(physicalTherapyForm);
   const isEmotionalTherapy = Boolean(emotionalTherapyForm);
   const isBehaviorAnalysis = Boolean(behaviorAnalysisForm);
+  const isClassTeacher = Boolean(classTeacherForm);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [locking, setLocking] = useState(false);
@@ -125,6 +128,12 @@ const SessionDialog = ({
   const [replacementBehavior, setReplacementBehavior] = useState('');
   const [promptLevel, setPromptLevel] = useState('');
   const [legacyBehaviorAnalysisSession, setLegacyBehaviorAnalysisSession] = useState(false);
+  const [learningSetting, setLearningSetting] = useState('');
+  const [executiveFunctioning, setExecutiveFunctioning] = useState('');
+  const [appliedAccommodations, setAppliedAccommodations] = useState<string[]>([]);
+  const [comprehensionLevel, setComprehensionLevel] = useState('');
+  const [socialParticipation, setSocialParticipation] = useState('');
+  const [legacyClassTeacherSession, setLegacyClassTeacherSession] = useState(false);
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -185,6 +194,12 @@ const SessionDialog = ({
        setReplacementBehavior('');
        setPromptLevel('');
        setLegacyBehaviorAnalysisSession(false);
+       setLearningSetting('');
+       setExecutiveFunctioning('');
+       setAppliedAccommodations([]);
+       setComprehensionLevel('');
+       setSocialParticipation('');
+       setLegacyClassTeacherSession(false);
       const dateObj = session ? new Date(session.date) : new Date();
       setSessionDate(defaultDate || (session ? localDateInput(dateObj) : localDateInput(new Date())));
       setSessionTime(
@@ -349,6 +364,36 @@ const SessionDialog = ({
            setNotes(obs);
          }
        }
+       if (isClassTeacher && session) {
+         const storedLearningSetting = readObservationField(obs, "מסגרת הלמידה");
+         const storedExecutiveFunctioning = readObservationField(obs, "התארגנות וניהול למידה");
+         const storedAppliedAccommodations = readObservationField(obs, "התאמות והנגשות שיושמו בשיעור");
+         const storedComprehensionLevel = readObservationField(obs, "הבנת החומר והתקדמות");
+         const storedSocialParticipation = readObservationField(obs, "השתתפות והתנהלות קבוצתית");
+         const storedSummary = readObservationField(obs, "מהלך השיעור והתקדמות");
+         const storedContinuity = readObservationField(obs, "משימה להמשך / דגש לשיעור הבא");
+         const hasClassTeacherFields = Boolean(
+           storedLearningSetting ||
+           storedExecutiveFunctioning ||
+           storedAppliedAccommodations ||
+           storedComprehensionLevel ||
+           storedSocialParticipation ||
+           storedSummary ||
+           storedContinuity,
+         );
+         if (hasClassTeacherFields) {
+           setLearningSetting(storedLearningSetting);
+           setExecutiveFunctioning(storedExecutiveFunctioning);
+           setAppliedAccommodations(storedAppliedAccommodations.split(";").map((value) => value.trim()).filter(Boolean));
+           setComprehensionLevel(storedComprehensionLevel);
+           setSocialParticipation(storedSocialParticipation);
+           setNotes(storedSummary);
+           setNextStep(storedContinuity);
+         } else {
+           setLegacyClassTeacherSession(true);
+           setNotes(obs);
+         }
+       }
 
       const successMatch = obs.match(/\*\*(?:הצלחה מרכזית במפגש|מה הצליח היום):\*\*\s*([^\n]+)/);
       if (successMatch) setSuccess(successMatch[1].trim());
@@ -391,7 +436,7 @@ const SessionDialog = ({
         ),
       );
 
-        if (!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis) {
+        if (!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher) {
         const notesMatch = obs.split('**מהלך המפגש והערות נוספות:**');
         if (notesMatch.length > 1) {
           setNotes(notesMatch[1].trim());
@@ -439,7 +484,7 @@ const SessionDialog = ({
       };
       fetchGoals();
     }
-  }, [open, session, childId, defaultDate, defaultTime, isOccupationalTherapy, isSpeechLanguagePathology, isPhysicalTherapy, isEmotionalTherapy, isBehaviorAnalysis]);
+  }, [open, session, childId, defaultDate, defaultTime, isOccupationalTherapy, isSpeechLanguagePathology, isPhysicalTherapy, isEmotionalTherapy, isBehaviorAnalysis, isClassTeacher]);
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));
@@ -478,6 +523,14 @@ const SessionDialog = ({
       current.includes(medium)
         ? current.filter((value) => value !== medium)
         : [...current, medium],
+    );
+  };
+
+  const toggleAppliedAccommodation = (accommodation: string) => {
+    setAppliedAccommodations((current) =>
+      current.includes(accommodation)
+        ? current.filter((value) => value !== accommodation)
+        : [...current, accommodation],
     );
   };
 
@@ -535,6 +588,15 @@ const SessionDialog = ({
     notes.trim() ||
     nextStep.trim(),
   );
+  const hasClassTeacherInput = Boolean(
+    learningSetting ||
+    executiveFunctioning ||
+    appliedAccommodations.length > 0 ||
+    comprehensionLevel ||
+    socialParticipation ||
+    notes.trim() ||
+    nextStep.trim(),
+  );
   const hasInput = isOccupationalTherapy
     ? hasOccupationalTherapyInput
     : isSpeechLanguagePathology
@@ -545,7 +607,9 @@ const SessionDialog = ({
           ? hasEmotionalTherapyInput
           : isBehaviorAnalysis
             ? hasBehaviorAnalysisInput
-            : hasAnyInput;
+            : isClassTeacher
+              ? hasClassTeacherInput
+              : hasAnyInput;
 
   const handleComposeReport = async () => {
     if (!hasInput) {
@@ -614,6 +678,16 @@ const SessionDialog = ({
                    "תיאור המפגש, אירועים ותגובות": notes,
                    "הנחיות הפעלה למשלבת / צוות": nextStep,
                  }
+                 : isClassTeacher
+                   ? {
+                     "מסגרת הלמידה": learningSetting,
+                     "התארגנות וניהול למידה": executiveFunctioning,
+                     "התאמות והנגשות שיושמו בשיעור": appliedAccommodations,
+                     "הבנת החומר והתקדמות": comprehensionLevel,
+                     "השתתפות והתנהלות קבוצתית": socialParticipation,
+                     "מהלך השיעור והתקדמות": notes,
+                     "משימה להמשך / דגש לשיעור הבא": nextStep,
+                   }
            : undefined;
 
       const { data, error } = await invokeSmartContent({
@@ -725,6 +799,20 @@ const SessionDialog = ({
       }
       return formattedObservations;
     }
+    if (isClassTeacher) {
+      let formattedObservations = [
+        `**מסגרת הלמידה:** ${learningSetting || 'לא צוין'}`,
+        `**התארגנות וניהול למידה:** ${executiveFunctioning || 'לא צוין'}`,
+        `**התאמות והנגשות שיושמו בשיעור:** ${appliedAccommodations.length > 0 ? appliedAccommodations.join('; ') : 'לא צוין'}`,
+        `**הבנת החומר והתקדמות:** ${comprehensionLevel || 'לא צוין'}`,
+        `**השתתפות והתנהלות קבוצתית:** ${socialParticipation || 'לא צוין'}`,
+        `**מהלך השיעור והתקדמות:**${notes.trim() ? `\n${notes.trim()}` : ' לא צוין'}`,
+      ].join('\n');
+      if (nextStep.trim()) {
+        formattedObservations += `\n**משימה להמשך / דגש לשיעור הבא:** ${nextStep.trim()}`;
+      }
+      return formattedObservations;
+    }
 
     let formattedObservations = metrics
       .map(m => `**${m.label}:** ${selections[m.id] || 'לא צוין'}`)
@@ -810,6 +898,17 @@ const SessionDialog = ({
       !notes.trim()
     )) {
       showError("יש למלא את כל שדות החובה של תיעוד ניתוח התנהגות");
+      return;
+    }
+    if (isClassTeacher && !legacyClassTeacherSession && (
+      !learningSetting ||
+      !executiveFunctioning ||
+      appliedAccommodations.length === 0 ||
+      !comprehensionLevel ||
+      !socialParticipation ||
+      !notes.trim()
+    )) {
+      showError("יש למלא את כל שדות החובה של תיעוד חינוך מיוחד");
       return;
     }
 
@@ -949,7 +1048,9 @@ const SessionDialog = ({
                        ? `${emotionalTherapyForm?.title}: ${childName}`
                        : isBehaviorAnalysis
                          ? `${behaviorAnalysisForm?.title}: ${childName}`
-                         : (isEdit ? `עריכת תיעוד: ${childName}` : `תיעוד מפגש: ${childName}`)}
+                         : isClassTeacher
+                           ? `${classTeacherForm?.title}: ${childName}`
+                           : (isEdit ? `עריכת תיעוד: ${childName}` : `תיעוד מפגש: ${childName}`)}
             </DialogTitle>
           </DialogHeader>
 
@@ -1509,6 +1610,115 @@ const SessionDialog = ({
                     {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
                   </div>
                 </>
+              ) : isClassTeacher ? (
+                <>
+                  <div className="space-y-2">
+                    <Label className="font-bold text-slate-700 text-sm md:text-base">מסגרת הלמידה</Label>
+                    <Select value={learningSetting} onValueChange={setLearningSetting}>
+                      <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר מסגרת למידה..." /></SelectTrigger>
+                      <SelectContent dir="rtl">
+                        {classTeacherForm?.learningSettingOptions.map((option) => <SelectItem key={option} value={option} className="text-right text-xs md:text-sm">{option}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {childGoals.length > 0 && (
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />יעדים אקדמיים/תפקודיים מתל"א</Label>
+                      <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 max-h-[150px] overflow-y-auto">
+                        {normalizeApprovedGoals(childGoals).map((goal) => {
+                          const isChecked = selectedGoals.includes(goal.id);
+                          return (
+                            <label key={goal.id} className="flex items-center gap-3 cursor-pointer p-1.5 rounded hover:bg-slate-100 transition-colors">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {
+                                  if (isChecked) {
+                                    setSelectedGoals(selectedGoals.filter(id => id !== goal.id));
+                                    setGoalStatuses((current) => {
+                                      const next = { ...current };
+                                      delete next[goal.id];
+                                      return next;
+                                    });
+                                  } else {
+                                    setSelectedGoals([...selectedGoals, goal.id]);
+                                    setGoalStatuses((current) => ({ ...current, [goal.id]: current[goal.id] || 'in_progress' }));
+                                  }
+                                }}
+                                className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary"
+                              />
+                              <span className="text-xs text-slate-600 font-medium leading-tight flex-1">{goal.description}</span>
+                              {isChecked && (
+                                <Select value={goalStatuses[goal.id] || 'in_progress'} onValueChange={(value) => setGoalStatuses((current) => ({ ...current, [goal.id]: value as GoalStatus }))}>
+                                  <SelectTrigger className="w-[116px] h-8 rounded-lg bg-white text-[10px]"><SelectValue /></SelectTrigger>
+                                  <SelectContent dir="rtl">
+                                    <SelectItem value="not_started" className="text-xs">טרם התחיל</SelectItem>
+                                    <SelectItem value="in_progress" className="text-xs">בתהליך</SelectItem>
+                                    <SelectItem value="achieved" className="text-xs">הושג</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              )}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
+                    {[
+                      { label: "התארגנות וניהול למידה", value: executiveFunctioning, setValue: setExecutiveFunctioning, options: classTeacherForm?.executiveFunctioningOptions || [] },
+                      { label: "הבנת החומר והתקדמות", value: comprehensionLevel, setValue: setComprehensionLevel, options: classTeacherForm?.comprehensionLevelOptions || [] },
+                      { label: "השתתפות והתנהלות קבוצתית", value: socialParticipation, setValue: setSocialParticipation, options: classTeacherForm?.socialParticipationOptions || [] },
+                    ].map((field) => (
+                      <div key={field.label} className="space-y-2">
+                        <Label className="font-bold text-slate-700 text-xs md:text-sm">{field.label}</Label>
+                        <Select value={field.value} onValueChange={field.setValue}>
+                          <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר..." /></SelectTrigger>
+                          <SelectContent dir="rtl">{field.options.map((option) => <SelectItem key={option} value={option} className="text-right text-xs md:text-sm">{option}</SelectItem>)}</SelectContent>
+                        </Select>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Label className="font-bold text-slate-700 text-sm md:text-base">התאמות והנגשות שיושמו בשיעור</Label>
+                      <span className="text-[9px] md:text-[10px] text-slate-400">ניתן לבחור יותר מאפשרות אחת</span>
+                    </div>
+                    <div className="grid gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                      {classTeacherForm?.appliedAccommodationsOptions.map((option) => (
+                        <label key={option} className="flex items-center gap-3 cursor-pointer text-xs md:text-sm text-slate-700">
+                          <input type="checkbox" checked={appliedAccommodations.includes(option)} onChange={() => toggleAppliedAccommodation(option)} className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary" />
+                          <span>{option}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">מהלך השיעור והתקדמות</Label>
+                      <span className="text-[9px] md:text-[10px] text-slate-400 flex items-center gap-1"><Tag className="w-3 h-3" />תגיות מהירות</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {classTeacherForm?.quickTags.map(tag => <button key={tag} type="button" onClick={() => addTag(tag)} className="text-[9px] md:text-[10px] bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 px-2 py-1 rounded-full transition-colors border border-slate-200">+ {tag}</button>)}
+                    </div>
+                    <Textarea id="notes" placeholder="פירוט הנושא הנלמד, משימות שבוצעו, רמת עצמאות..." value={notes} onChange={(e) => setNotes(e.target.value)} className="min-h-[100px] md:min-h-[120px] text-right bg-slate-50 border-slate-200 rounded-2xl text-sm" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="font-bold text-slate-700 text-xs md:text-sm">משימה להמשך / דגש לשיעור הבא</Label>
+                    <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="חזרה על מושג, דף עבודה לבית, חיזוק בכיתה..." className="h-10 text-xs md:text-sm bg-slate-50" />
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button type="button" variant="outline" size="sm" onClick={handleComposeReport} disabled={aiLoading || loading || !hasClassTeacherInput} className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5">
+                      {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                    </Button>
+                    {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
+                  </div>
+                </>
              ) : (
              <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -1554,7 +1764,7 @@ const SessionDialog = ({
              </div>
              )}
 
-             {!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && childGoals.length > 0 && (
+             {!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher && childGoals.length > 0 && (
               <div className="space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
                   <Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />
@@ -1616,12 +1826,12 @@ const SessionDialog = ({
               </div>
             )}
 
-             {!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && <div className="space-y-1.5">
+             {!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher && <div className="space-y-1.5">
               <Label className="text-xs md:text-sm font-semibold text-slate-700">הצעד הקטן הבא</Label>
               <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="מיקוד למפגש הבא..." className="h-10 text-xs md:text-sm bg-slate-50" />
              </div>}
 
-             {!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && <Collapsible open={extrasOpen} onOpenChange={setExtrasOpen}>
+             {!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher && <Collapsible open={extrasOpen} onOpenChange={setExtrasOpen}>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" className="w-full justify-between rounded-xl text-slate-600 h-10">
                   פרטים נוספים
