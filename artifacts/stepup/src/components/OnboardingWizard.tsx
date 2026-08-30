@@ -945,9 +945,9 @@ const OnboardingWizard = ({
                               return (
                                 <div key={question.id} className="space-y-1.5">
                           <p className="text-[10px] md:text-xs font-semibold text-slate-500">{displayClinicalText(question.text)}</p>
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80">
+                                  <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80">
                                     {question.options.map((option) => (
-                                      <div key={option} className="flex items-start space-x-2 space-x-reverse group">
+                                      <div key={option} className="flex min-w-0 items-start gap-2 group">
                                         <Checkbox
                                           id={`wiz-${question.id}-${option}`}
                                           checked={isQuestionOptionSelected(formData[stateKey], question, option)}
@@ -955,7 +955,7 @@ const OnboardingWizard = ({
                                           className="mt-0.5"
                                           data-testid={`question-option-${question.id}-${question.options.indexOf(option)}`}
                                         />
-                                        <label htmlFor={`wiz-${question.id}-${option}`} className="text-[10px] md:text-xs leading-tight text-slate-600 group-hover:text-primary cursor-pointer">
+                                        <label htmlFor={`wiz-${question.id}-${option}`} className="min-w-0 flex-1 break-words text-[10px] md:text-xs leading-tight text-slate-600 group-hover:text-primary cursor-pointer">
                                           {displayClinicalText(option)}
                                         </label>
                                       </div>

@@ -116,9 +116,16 @@
   }
 
   @media (max-width: 768px) {
-    button, a, input, select, textarea {
+    button:not([role="checkbox"]), a, input, select, textarea {
       min-height: 44px;
       min-width: 44px;
+    }
+
+    /* Radix renders checkboxes as buttons. Keep the visual control compact;
+       the surrounding option row and its label remain the touch target. */
+    button[role="checkbox"] {
+      min-height: 0;
+      min-width: 0;
     }
   }
 

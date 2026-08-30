@@ -192,9 +192,9 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                             return (
                               <div key={question.id} className="space-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80 shadow-sm">
                                 <Label className="text-[11px] md:text-xs font-bold text-slate-800 leading-tight block">{question.text}</Label>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5 pt-1">
+                                <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5 pt-1">
                                   {question.options.map((option) => (
-                                    <div key={option} className="flex items-start space-x-2 space-x-reverse group">
+                                    <div key={option} className="flex min-w-0 items-start gap-2 group">
                                       <Checkbox
                                         id={`${question.id}-${option}`}
                                         checked={isQuestionOptionSelected(formData[stateKey], question, option)}
@@ -204,7 +204,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                                       />
                                       <label
                                         htmlFor={`${question.id}-${option}`}
-                                        className="text-[10px] md:text-[11px] leading-tight text-slate-600 group-hover:text-primary cursor-pointer"
+                                        className="min-w-0 flex-1 break-words text-[10px] md:text-[11px] leading-tight text-slate-600 group-hover:text-primary cursor-pointer"
                                       >
                                         {option}
                                       </label>
