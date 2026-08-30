@@ -69,6 +69,17 @@ export interface PhysicalTherapySessionFormConfig {
   readonly quickTags: readonly string[];
 }
 
+export interface EmotionalTherapySessionFormConfig {
+  readonly professionKey: "emotional_therapist";
+  readonly professionLabel: "טיפול רגשי";
+  readonly title: "תיעוד מפגש יומי - טיפול רגשי";
+  readonly sessionSettingOptions: readonly string[];
+  readonly expressionMediumOptions: readonly string[];
+  readonly frustrationToleranceOptions: readonly string[];
+  readonly therapeuticAllianceOptions: readonly string[];
+  readonly quickTags: readonly string[];
+}
+
 const OCCUPATIONAL_THERAPY_SESSION_FORM: OccupationalTherapySessionFormConfig = {
   professionKey: "occupational_therapist",
   professionLabel: "ריפוי בעיסוק",
@@ -208,6 +219,45 @@ const PHYSICAL_THERAPY_SESSION_FORM: PhysicalTherapySessionFormConfig = {
   ],
 };
 
+const EMOTIONAL_THERAPY_SESSION_FORM: EmotionalTherapySessionFormConfig = {
+  professionKey: "emotional_therapist",
+  professionLabel: "טיפול רגשי",
+  title: "תיעוד מפגש יומי - טיפול רגשי",
+  sessionSettingOptions: [
+    "פרטני בחדר טיפול",
+    "דיאדי (הורה-ילד)",
+    "קבוצה רגשית/חברתית",
+    "הדרכת הורים / צוות",
+  ],
+  expressionMediumOptions: [
+    "משחק סוציו-דרמטי / בובות ודמויות",
+    "יצירה, חומרים ואומנות",
+    "משחק קופסה מובנה (כללים, תורות, הפסד)",
+    "שיח ועיבוד רגשי מילולי ישיר",
+    "תנועה / פריקה גופנית",
+  ],
+  frustrationToleranceOptions: [
+    "הכלה טובה ועמידה בכללים/הפסד",
+    "קושי קל בגמישות / חוסר שקט שחלף",
+    "הצפה רגשית / התפרצות כעס",
+    "הסתגרות / הימנעות מוחלטת מאתגר",
+  ],
+  therapeuticAllianceOptions: [
+    "קשר פתוח, משתף ונינוח",
+    "זהיר / שמור אך משתף פעולה",
+    "בדיקת גבולות אינטנסיבית",
+    "התנגדות / קושי ביצירת קשר",
+  ],
+  quickTags: [
+    "הבעת רגש מילולית ישירה",
+    "הכלה מוצלחת של הפסד במשחק",
+    "משחק סימבולי עשיר",
+    "גמישות בקבלת שינויים",
+    "הצפה רגשית בעת תסכול",
+    "חיזוק הברית הטיפולית",
+  ],
+};
+
 const ROLE_MATCH_ORDER = [
   "speech_language_pathologist",
   "physical_therapist",
@@ -293,6 +343,14 @@ export function getPhysicalTherapySessionForm(
 ): PhysicalTherapySessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "physical_therapist"
     ? PHYSICAL_THERAPY_SESSION_FORM
+    : null;
+}
+
+export function getEmotionalTherapySessionForm(
+  profession?: string | null,
+): EmotionalTherapySessionFormConfig | null {
+  return getProfessionFormConfig(profession).professionKey === "emotional_therapist"
+    ? EMOTIONAL_THERAPY_SESSION_FORM
     : null;
 }
 

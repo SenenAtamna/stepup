@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getEmotionalTherapySessionForm,
   getOccupationalTherapySessionForm,
   getPhysicalTherapySessionForm,
   getProfessionFormConfig,
@@ -101,6 +102,29 @@ describe("profession questionnaire form config", () => {
       "השתתפות פעילה במשחקי חצר",
     ]);
     expect(getPhysicalTherapySessionForm("קלינאי תקשורת")).toBeNull();
+  });
+
+  it("exposes the exact emotional therapy session fields and tags", () => {
+    const config = getEmotionalTherapySessionForm("מטפל רגשי");
+    expect(config?.title).toBe("תיעוד מפגש יומי - טיפול רגשי");
+    expect(config?.sessionSettingOptions).toEqual([
+      "פרטני בחדר טיפול",
+      "דיאדי (הורה-ילד)",
+      "קבוצה רגשית/חברתית",
+      "הדרכת הורים / צוות",
+    ]);
+    expect(config?.expressionMediumOptions).toHaveLength(5);
+    expect(config?.frustrationToleranceOptions).toHaveLength(4);
+    expect(config?.therapeuticAllianceOptions).toHaveLength(4);
+    expect(config?.quickTags).toEqual([
+      "הבעת רגש מילולית ישירה",
+      "הכלה מוצלחת של הפסד במשחק",
+      "משחק סימבולי עשיר",
+      "גמישות בקבלת שינויים",
+      "הצפה רגשית בעת תסכול",
+      "חיזוק הברית הטיפולית",
+    ]);
+    expect(getEmotionalTherapySessionForm("פיזיותרפיסטית")).toBeNull();
   });
 
   it.each([
