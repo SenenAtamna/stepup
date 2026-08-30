@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getBehaviorAnalysisSessionForm,
   getEmotionalTherapySessionForm,
   getOccupationalTherapySessionForm,
   getPhysicalTherapySessionForm,
@@ -125,6 +126,30 @@ describe("profession questionnaire form config", () => {
       "חיזוק הברית הטיפולית",
     ]);
     expect(getEmotionalTherapySessionForm("פיזיותרפיסטית")).toBeNull();
+  });
+
+  it("exposes the exact behavior analysis session fields and tags", () => {
+    const config = getBehaviorAnalysisSessionForm("מנתחת התנהגות");
+    expect(config?.title).toBe("תיעוד מפגש יומי - ניתוח התנהגות");
+    expect(config?.interventionSettingOptions).toEqual([
+      "כיתה / חדר ספח",
+      "חצר ומרחב פתוח",
+      "חדר טיפולים פרטני",
+      "הדרכת משלבת / צוות",
+    ]);
+    expect(config?.targetBehaviorFrequencyOptions).toHaveLength(4);
+    expect(config?.instructionComplianceOptions).toHaveLength(4);
+    expect(config?.replacementBehaviorOptions).toHaveLength(4);
+    expect(config?.promptLevelOptions).toHaveLength(4);
+    expect(config?.quickTags).toEqual([
+      "היענות להוראה ראשונה",
+      "דחיית סיפוקים מוצלחת",
+      "שימוש עצמאי בבקשת הפסקה",
+      "כלכלת אסימונים יעילה",
+      "הופעת התנהגות נמנעת",
+      "גמילה מתיווך פיזי",
+    ]);
+    expect(getBehaviorAnalysisSessionForm("מטפל רגשי")).toBeNull();
   });
 
   it.each([

@@ -80,6 +80,18 @@ export interface EmotionalTherapySessionFormConfig {
   readonly quickTags: readonly string[];
 }
 
+export interface BehaviorAnalysisSessionFormConfig {
+  readonly professionKey: "behavior_analyst";
+  readonly professionLabel: "ניתוח התנהגות (ABA)";
+  readonly title: "תיעוד מפגש יומי - ניתוח התנהגות";
+  readonly interventionSettingOptions: readonly string[];
+  readonly targetBehaviorFrequencyOptions: readonly string[];
+  readonly instructionComplianceOptions: readonly string[];
+  readonly replacementBehaviorOptions: readonly string[];
+  readonly promptLevelOptions: readonly string[];
+  readonly quickTags: readonly string[];
+}
+
 const OCCUPATIONAL_THERAPY_SESSION_FORM: OccupationalTherapySessionFormConfig = {
   professionKey: "occupational_therapist",
   professionLabel: "ריפוי בעיסוק",
@@ -258,6 +270,50 @@ const EMOTIONAL_THERAPY_SESSION_FORM: EmotionalTherapySessionFormConfig = {
   ],
 };
 
+const BEHAVIOR_ANALYSIS_SESSION_FORM: BehaviorAnalysisSessionFormConfig = {
+  professionKey: "behavior_analyst",
+  professionLabel: "ניתוח התנהגות (ABA)",
+  title: "תיעוד מפגש יומי - ניתוח התנהגות",
+  interventionSettingOptions: [
+    "כיתה / חדר ספח",
+    "חצר ומרחב פתוח",
+    "חדר טיפולים פרטני",
+    "הדרכת משלבת / צוות",
+  ],
+  targetBehaviorFrequencyOptions: [
+    "לא הופיעה כלל (0 מקרים)",
+    "תדירות נמוכה (1-2 מקרים)",
+    "תדירות בינונית (3-5 מקרים)",
+    "תדירות גבוהה / חריגה (מעל 5)",
+  ],
+  instructionComplianceOptions: [
+    "היענות מהירה להוראה ראשונה",
+    "היענות לאחר תזכורת / ספירה",
+    "היענות רק בתיווך צמוד",
+    "סרבנות מתמשכת / בריחה ממשימה",
+  ],
+  replacementBehaviorOptions: [
+    "שימוש עצמאי (בקשת הפסקה / עזרה)",
+    "שימוש בהתנהגות חילופית בהזכרה",
+    "חזרה לדפוס ישן ללא שימוש בחילופית",
+    "לא נדרש במפגש",
+  ],
+  promptLevelOptions: [
+    "עצמאי (גמילה מלאה מתיווך)",
+    "רמז מילולי / מחווה חזותית",
+    "הדגמה (מודלינג)",
+    "תיווך פיזי חלקי / מלא",
+  ],
+  quickTags: [
+    "היענות להוראה ראשונה",
+    "דחיית סיפוקים מוצלחת",
+    "שימוש עצמאי בבקשת הפסקה",
+    "כלכלת אסימונים יעילה",
+    "הופעת התנהגות נמנעת",
+    "גמילה מתיווך פיזי",
+  ],
+};
+
 const ROLE_MATCH_ORDER = [
   "speech_language_pathologist",
   "physical_therapist",
@@ -351,6 +407,14 @@ export function getEmotionalTherapySessionForm(
 ): EmotionalTherapySessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "emotional_therapist"
     ? EMOTIONAL_THERAPY_SESSION_FORM
+    : null;
+}
+
+export function getBehaviorAnalysisSessionForm(
+  profession?: string | null,
+): BehaviorAnalysisSessionFormConfig | null {
+  return getProfessionFormConfig(profession).professionKey === "behavior_analyst"
+    ? BEHAVIOR_ANALYSIS_SESSION_FORM
     : null;
 }
 
