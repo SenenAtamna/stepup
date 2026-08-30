@@ -212,7 +212,9 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       expect(mockFetchGoalRecommendations).toHaveBeenCalledTimes(1);
       expect(document.body.textContent).toContain("אפשר לבחור מטרות מבנק המטרות ידנית");
     });
-    expect(screen.getByText("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
+    });
     expect(screen.queryByText("מטרות מאושרות (1)")).toBeNull();
     expect(screen.queryByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeNull();
   });
@@ -267,7 +269,9 @@ describe("OnboardingWizard goal recommendation recovery", () => {
         expect.objectContaining({ childId: childB.id }),
       );
     });
-    expect(screen.getByText("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
+    });
 
     resolveChildA({
       recommendations: [

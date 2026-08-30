@@ -13,12 +13,14 @@ import {
   buildInterventionPrompt,
   buildSessionNotePrompt,
   buildSessionPreparationPrompt,
+  buildUntrustedDocumentEvidenceContext,
   buildGoalRecommendationsPrompt,
   fallbackGoalRecommendations,
   buildFallbackResponse,
   ensureParentUpdateContent,
   enforceApprovedGoals,
-  normalizeSessionPreparationResult,
+  finalizeSessionPreparationResult,
+  isUsableSessionPreparationResult,
   selectClinicalDecisionEngineKnowledge,
   normalizeGoalRecommendations,
   isSocialCommunicationGoal,
@@ -415,19 +417,7 @@ async function executeSmartContent(
           .eq("child_id", childId)
           .not("extracted_text", "is", null);
 
-        if (filesData && filesData.length > 0) {
-          const filesText = filesData
-            .map((file, i) => {
-              const content = file.extracted_text || "";
-              const cleanContent =
-                content.length > 2000
-                  ? `${content.slice(0, 2000)}... [תוכן מקוצר]`
-                  : content;
-              return `--- FILE ${i + 1}: ${file.file_name} ---\n${cleanContent}`;
-            })
-            .join("\n\n");
-          childFilesContext = `\n\nREFERENCE DOCUMENTS FOR PATIENT (Use information from these files if relevant):\n${filesText}`;
-        }
+        childFilesContext = buildUntrustedDocumentEvidenceContext(filesData || []);
       } catch (e) {
         console.log("[generate-smart-content] Could not read child files:", e);
       }
@@ -1104,7 +1094,8 @@ async function executeSmartContent(
             : typeof therapistNotes === "string"
               ? therapistNotes
               : "",
-        ) + childFilesContext;
+          childFilesContext,
+        );
         result = await callOpenAIWithRetry(
           systemPrompt,
           userPrompt,
@@ -1121,8 +1112,9 @@ async function executeSmartContent(
               .map((goal: any) => ({ id: goal?.id, description: goal?.description || goal }))
               .filter((goal: any) => typeof goal.description === "string" && goal.description.trim())
           : [];
-        result = normalizeSessionPreparationResult(
+        result = finalizeSessionPreparationResult(
           result,
+          childData?.name,
           approved,
           selectClinicalDecisionEngineKnowledge(
             childProfile,
@@ -1130,7 +1122,9 @@ async function executeSmartContent(
             parentSessions,
           ),
         );
-        reportTitle = result.title || `הצעת הכנה למפגש - ${childData.name}`;
+        if (!isUsableSessionPreparationResult(result)) {
+          throw new Error("session_preparation_contract_failed");
+        }
       } else if (normalizedType === "briefing") {
         const hour = new Date().getHours();
         let greeting = "בוקר טוב";
@@ -1239,8 +1233,9 @@ async function executeSmartContent(
             .map((goal: any) => ({ id: goal?.id, description: goal?.description || goal }))
             .filter((goal: any) => typeof goal.description === "string" && goal.description.trim())
         : [];
-      const preparation = normalizeSessionPreparationResult(
+      const preparation = finalizeSessionPreparationResult(
         result,
+        childData?.name,
         approved,
         selectClinicalDecisionEngineKnowledge(
           childData,
@@ -1248,6 +1243,19 @@ async function executeSmartContent(
           parentSessions,
         ),
       );
+      if (!isUsableSessionPreparationResult(preparation)) {
+        return {
+          status: 503,
+          payload: {
+            success: false,
+            error:
+              "לא ניתן היה ליצור הכנה מקצועית בטוחה מהמידע הקיים. אפשר להשלים מידע או להכין את המפגש ידנית.",
+            code: "session_preparation_unavailable",
+            usedFallback: true,
+            persisted: false,
+          },
+        };
+      }
       const preparationId = randomUUID();
       const row = {
         id: preparationId,

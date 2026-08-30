@@ -110,6 +110,9 @@ async function seedChild(therapistId: string): Promise<string> {
       social_status: "תקין",
       cognitive_status: "תקין",
       adl_status: "תקין",
+      yearly_goals: [
+        { id: "goal-1", description: "שיפור התארגנות במטלה" },
+      ],
     }),
   });
   if (!res.ok) {
@@ -209,6 +212,7 @@ describeIf("AI smart-content endpoint (live integration)", () => {
     if (childId) {
       await deleteRows("ai_insights", `child_id=eq.${childId}`);
       await deleteRows("ai_reports", `child_id=eq.${childId}`);
+      await deleteRows("session_preparations", `child_id=eq.${childId}`);
       await deleteRows("sessions", `child_id=eq.${childId}`);
       await deleteRows("children", `id=eq.${childId}`);
     }
@@ -401,6 +405,62 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(status).toBe(200);
       expect(json.success).toBe(true);
       expect(json.data && typeof json.data).toBe("object");
+    });
+
+    it("persists a bounded session preparation with the restored child name", async () => {
+      const goalsResponse = await fetch(
+        `${SUPABASE_URL}/rest/v1/children?id=eq.${childId}`,
+        {
+          method: "PATCH",
+          headers: { ...serviceHeaders, Prefer: "return=minimal" },
+          body: JSON.stringify({
+            yearly_goals: [
+              { id: "goal-1", description: "שיפור התארגנות במטלה" },
+            ],
+          }),
+        },
+      );
+      expect(goalsResponse.ok).toBe(true);
+
+      const { status, json } = await callEndpoint(
+        {
+          type: "session_preparation",
+          childId,
+          profession: "ריפוי בעיסוק",
+          sessionDate: "2026-09-03",
+          therapistInstruction: "להציע הכנה המבוססת על המטרה המאושרת",
+        },
+        userA.token,
+      );
+      expect(status).toBe(200);
+      expect(json.success).toBe(true);
+      expect(json.preparationId).toBeTruthy();
+      expect(JSON.stringify(json.data)).not.toContain("[PATIENT_NAME]");
+      expect(json.data.activities.length).toBeGreaterThan(0);
+      expect(json.data.goal_links).toEqual([
+        { id: "goal-1", description: "שיפור התארגנות במטלה" },
+      ]);
+      expect(
+        json.data.activities.every(
+          (activity: any) =>
+            activity.knowledge_domain_id &&
+            activity.goal_links.every(
+              (goal: string) => goal === "שיפור התארגנות במטלה",
+            ),
+        ),
+      ).toBe(true);
+
+      const savedResponse = await fetch(
+        `${SUPABASE_URL}/rest/v1/session_preparations?id=eq.${json.preparationId}` +
+          "&select=id,therapist_plan,activities,goal_links,worksheet,generation_metadata",
+        { headers: serviceHeaders },
+      );
+      expect(savedResponse.ok).toBe(true);
+      const savedRows = await savedResponse.json();
+      expect(savedRows).toHaveLength(1);
+      expect(JSON.stringify(savedRows[0])).not.toContain("[PATIENT_NAME]");
+      expect(savedRows[0].goal_links).toEqual(json.data.goal_links);
+      expect(typeof savedRows[0].generation_metadata?.used_fallback).toBe("boolean");
     });
 
     // Client-facing aliases that must keep normalizing to internal types.
