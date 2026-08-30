@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getOccupationalTherapySessionForm,
   getProfessionFormConfig,
+  getSpeechLanguageSessionForm,
 } from "@/utils/profession-form-config";
 import {
   getCategoryNote,
@@ -51,6 +52,30 @@ describe("profession questionnaire form config", () => {
       "שימוש מוצלח בתוחם/דף מודגש",
     ]);
     expect(getOccupationalTherapySessionForm("קלינאי תקשורת")).toBeNull();
+  });
+
+  it("exposes the exact speech-language session fields and tags", () => {
+    const config = getSpeechLanguageSessionForm("קלינאית תקשורת");
+    expect(config?.title).toBe("תיעוד מפגש יומי - קלינאות תקשורת");
+    expect(config?.sessionSettingOptions).toHaveLength(5);
+    expect(config?.communicationModeOptions).toEqual([
+      "מילולי דבור בלבד",
+      "משולב (דיבור + ג'סטות)",
+      "תת\"ח (לוח תקשורת / פלט קולי / אפליקציה)",
+      "לא מילולי / קולי",
+    ]);
+    expect(config?.languageDomainOptions).toHaveLength(7);
+    expect(config?.speechClarityOptions).toHaveLength(4);
+    expect(config?.cueTypeOptions).toHaveLength(4);
+    expect(config?.quickTags).toEqual([
+      "יוזמה תקשורתית ספונטנית",
+      "דיוק בהפקת פונמה נלמדת",
+      "שימוש יעיל בתת\"ח בכיתה",
+      "שליפת מילים טובה",
+      "קושי בהבנת הוראה רב-שלבית",
+      "שמירה על תור בשיחה",
+    ]);
+    expect(getSpeechLanguageSessionForm("מרפאה בעיסוק")).toBeNull();
   });
 
   it.each([

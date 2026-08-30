@@ -14,7 +14,10 @@ import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
 import { isEmptyReturningError } from '@/utils/db-error';
 import { localDateInput, localTimeInput } from '@/lib/therapist-work';
-import { getOccupationalTherapySessionForm } from '@/utils/profession-form-config';
+import {
+  getOccupationalTherapySessionForm,
+  getSpeechLanguageSessionForm,
+} from '@/utils/profession-form-config';
 import {
   applyGoalProgressUpdates,
   formatGoalProgressLines,
@@ -70,7 +73,9 @@ const SessionDialog = ({
 }: SessionDialogProps) => {
   const isEdit = !!session;
   const occupationalTherapyForm = getOccupationalTherapySessionForm(profession);
+  const speechLanguageForm = getSpeechLanguageSessionForm(profession);
   const isOccupationalTherapy = Boolean(occupationalTherapyForm);
+  const isSpeechLanguagePathology = Boolean(speechLanguageForm);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [locking, setLocking] = useState(false);
@@ -89,6 +94,11 @@ const SessionDialog = ({
   const [motorQuality, setMotorQuality] = useState('');
   const [assistanceLevel, setAssistanceLevel] = useState('');
   const [legacyOccupationalSession, setLegacyOccupationalSession] = useState(false);
+  const [communicationMode, setCommunicationMode] = useState('');
+  const [languageDomains, setLanguageDomains] = useState<string[]>([]);
+  const [speechClarity, setSpeechClarity] = useState('');
+  const [cueType, setCueType] = useState('');
+  const [legacySpeechLanguageSession, setLegacySpeechLanguageSession] = useState(false);
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -127,6 +137,11 @@ const SessionDialog = ({
       setMotorQuality('');
       setAssistanceLevel('');
       setLegacyOccupationalSession(false);
+       setCommunicationMode('');
+       setLanguageDomains([]);
+       setSpeechClarity('');
+       setCueType('');
+       setLegacySpeechLanguageSession(false);
       const dateObj = session ? new Date(session.date) : new Date();
       setSessionDate(defaultDate || (session ? localDateInput(dateObj) : localDateInput(new Date())));
       setSessionTime(
@@ -171,6 +186,36 @@ const SessionDialog = ({
           setNotes(obs);
         }
       }
+       if (isSpeechLanguagePathology && session) {
+         const storedSessionSetting = readObservationField(obs, "פורמט המפגש");
+         const storedCommunicationMode = readObservationField(obs, "ערוץ תקשורת עיקרי במפגש");
+         const storedLanguageDomains = readObservationField(obs, "מוקד שפתי-תקשורתי");
+         const storedSpeechClarity = readObservationField(obs, "מובנות הדיבור / דיוק ההפקה");
+         const storedCueType = readObservationField(obs, "רמת וסוג הרמז שסייעו");
+         const storedSummary = readObservationField(obs, "תיאור המפגש וההתערבות");
+         const storedContinuity = readObservationField(obs, "הנחיות להכללה בכיתה / בבית");
+         const hasSpeechLanguageFields = Boolean(
+           storedSessionSetting ||
+           storedCommunicationMode ||
+           storedLanguageDomains ||
+           storedSpeechClarity ||
+           storedCueType ||
+           storedSummary ||
+           storedContinuity,
+         );
+         if (hasSpeechLanguageFields) {
+           setSessionSetting(storedSessionSetting);
+           setCommunicationMode(storedCommunicationMode);
+           setLanguageDomains(storedLanguageDomains.split(";").map((value) => value.trim()).filter(Boolean));
+           setSpeechClarity(storedSpeechClarity);
+           setCueType(storedCueType);
+           setNotes(storedSummary);
+           setNextStep(storedContinuity);
+         } else {
+           setLegacySpeechLanguageSession(true);
+           setNotes(obs);
+         }
+       }
 
       const successMatch = obs.match(/\*\*(?:הצלחה מרכזית במפגש|מה הצליח היום):\*\*\s*([^\n]+)/);
       if (successMatch) setSuccess(successMatch[1].trim());
@@ -213,7 +258,7 @@ const SessionDialog = ({
         ),
       );
 
-      if (!isOccupationalTherapy) {
+       if (!isOccupationalTherapy && !isSpeechLanguagePathology) {
         const notesMatch = obs.split('**מהלך המפגש והערות נוספות:**');
         if (notesMatch.length > 1) {
           setNotes(notesMatch[1].trim());
@@ -261,7 +306,7 @@ const SessionDialog = ({
       };
       fetchGoals();
     }
-  }, [open, session, childId, defaultDate, defaultTime, isOccupationalTherapy]);
+  }, [open, session, childId, defaultDate, defaultTime, isOccupationalTherapy, isSpeechLanguagePathology]);
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));
@@ -273,6 +318,14 @@ const SessionDialog = ({
 
   const toggleFocusDomain = (domain: string) => {
     setFocusDomains((current) =>
+      current.includes(domain)
+        ? current.filter((value) => value !== domain)
+        : [...current, domain],
+    );
+  };
+
+  const toggleLanguageDomain = (domain: string) => {
+    setLanguageDomains((current) =>
       current.includes(domain)
         ? current.filter((value) => value !== domain)
         : [...current, domain],
@@ -297,7 +350,20 @@ const SessionDialog = ({
     notes.trim() ||
     nextStep.trim(),
   );
-  const hasInput = isOccupationalTherapy ? hasOccupationalTherapyInput : hasAnyInput;
+  const hasSpeechLanguageInput = Boolean(
+    sessionSetting ||
+    communicationMode ||
+    languageDomains.length > 0 ||
+    speechClarity ||
+    cueType ||
+    notes.trim() ||
+    nextStep.trim(),
+  );
+  const hasInput = isOccupationalTherapy
+    ? hasOccupationalTherapyInput
+    : isSpeechLanguagePathology
+      ? hasSpeechLanguageInput
+      : hasAnyInput;
 
   const handleComposeReport = async () => {
     if (!hasInput) {
@@ -316,6 +382,27 @@ const SessionDialog = ({
         .filter(Boolean);
 
       const sourceNotes = originalNotes !== null ? originalNotes : notes;
+       const sessionFields = isOccupationalTherapy
+         ? {
+           "פורמט המפגש": sessionSetting,
+           "מוקד העיסוק במפגש": focusDomains,
+           "רמת עוררות וויסות חושי": sensoryRegulation,
+           "איכות מוטורית וויסות כוח": motorQuality,
+           "רמת תיווך נדרשת": assistanceLevel,
+           "תיאור המפגש וההתערבות": notes,
+           "הנחיות ליישום בכיתה / בבית": nextStep,
+         }
+         : isSpeechLanguagePathology
+           ? {
+             "פורמט המפגש": sessionSetting,
+             "ערוץ תקשורת עיקרי במפגש": communicationMode,
+             "מוקד שפתי-תקשורתי": languageDomains,
+             "מובנות הדיבור / דיוק ההפקה": speechClarity,
+             "רמת וסוג הרמז שסייעו": cueType,
+             "תיאור המפגש וההתערבות": notes,
+             "הנחיות להכללה בכיתה / בבית": nextStep,
+           }
+           : undefined;
 
       const { data, error } = await invokeSmartContent({
         type: "session_note_improvement",
@@ -325,17 +412,7 @@ const SessionDialog = ({
           engagement,
           goals: goalDescriptions,
           worksheet: worksheet || undefined,
-          sessionFields: isOccupationalTherapy
-            ? {
-              "פורמט המפגש": sessionSetting,
-              "מוקד העיסוק במפגש": focusDomains,
-              "רמת עוררות וויסות חושי": sensoryRegulation,
-              "איכות מוטורית וויסות כוח": motorQuality,
-              "רמת תיווך נדרשת": assistanceLevel,
-              "תיאור המפגש וההתערבות": notes,
-              "הנחיות ליישום בכיתה / בבית": nextStep,
-            }
-            : undefined,
+           sessionFields,
           success: success.trim() || undefined,
           initiative: initiative.trim() || undefined,
           helpfulSupport: helpfulSupport.trim() || undefined,
@@ -377,6 +454,20 @@ const SessionDialog = ({
       ].join('\n');
       if (nextStep.trim()) {
         formattedObservations += `\n**הנחיות ליישום בכיתה / בבית:** ${nextStep.trim()}`;
+      }
+      return formattedObservations;
+    }
+    if (isSpeechLanguagePathology) {
+      let formattedObservations = [
+        `**פורמט המפגש:** ${sessionSetting || 'לא צוין'}`,
+        `**ערוץ תקשורת עיקרי במפגש:** ${communicationMode || 'לא צוין'}`,
+        `**מוקד שפתי-תקשורתי:** ${languageDomains.length > 0 ? languageDomains.join('; ') : 'לא צוין'}`,
+        `**מובנות הדיבור / דיוק ההפקה:** ${speechClarity || 'לא צוין'}`,
+        `**רמת וסוג הרמז שסייעו:** ${cueType || 'לא צוין'}`,
+        `**תיאור המפגש וההתערבות:**${notes.trim() ? `\n${notes.trim()}` : ' לא צוין'}`,
+      ].join('\n');
+      if (nextStep.trim()) {
+        formattedObservations += `\n**הנחיות להכללה בכיתה / בבית:** ${nextStep.trim()}`;
       }
       return formattedObservations;
     }
@@ -422,6 +513,17 @@ const SessionDialog = ({
       !notes.trim()
     )) {
       showError("יש למלא את כל שדות החובה של תיעוד ריפוי בעיסוק");
+      return;
+    }
+    if (isSpeechLanguagePathology && !legacySpeechLanguageSession && (
+      !sessionSetting ||
+      !communicationMode ||
+      languageDomains.length === 0 ||
+      !speechClarity ||
+      !cueType ||
+      !notes.trim()
+    )) {
+      showError("יש למלא את כל שדות החובה של תיעוד קלינאות תקשורת");
       return;
     }
 
@@ -553,7 +655,9 @@ const SessionDialog = ({
               <ClipboardList className="text-primary" />
                {isOccupationalTherapy
                  ? `${occupationalTherapyForm?.title}: ${childName}`
-                 : (isEdit ? `עריכת תיעוד: ${childName}` : `תיעוד מפגש: ${childName}`)}
+                 : isSpeechLanguagePathology
+                   ? `${speechLanguageForm?.title}: ${childName}`
+                   : (isEdit ? `עריכת תיעוד: ${childName}` : `תיעוד מפגש: ${childName}`)}
             </DialogTitle>
           </DialogHeader>
 
@@ -678,6 +782,124 @@ const SessionDialog = ({
                    {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
                  </div>
                </>
+              ) : isSpeechLanguagePathology ? (
+                <>
+                  <div className="space-y-2">
+                    <Label className="font-bold text-slate-700 text-sm md:text-base">פורמט המפגש</Label>
+                    <Select value={sessionSetting} onValueChange={setSessionSetting}>
+                      <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר פורמט מפגש..." /></SelectTrigger>
+                      <SelectContent dir="rtl">
+                        {speechLanguageForm?.sessionSettingOptions.map((option) => <SelectItem key={option} value={option} className="text-right text-xs md:text-sm">{option}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {childGoals.length > 0 && (
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm"><Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />מטרות תל"א / תח"י שנעבדו</Label>
+                      <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2 max-h-[150px] overflow-y-auto">
+                        {normalizeApprovedGoals(childGoals).map((goal) => {
+                          const isChecked = selectedGoals.includes(goal.id);
+                          return (
+                            <label key={goal.id} className="flex items-center gap-3 cursor-pointer p-1.5 rounded hover:bg-slate-100 transition-colors">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {
+                                  if (isChecked) {
+                                    setSelectedGoals(selectedGoals.filter(id => id !== goal.id));
+                                    setGoalStatuses((current) => {
+                                      const next = { ...current };
+                                      delete next[goal.id];
+                                      return next;
+                                    });
+                                  } else {
+                                    setSelectedGoals([...selectedGoals, goal.id]);
+                                    setGoalStatuses((current) => ({ ...current, [goal.id]: current[goal.id] || 'in_progress' }));
+                                  }
+                                }}
+                                className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary"
+                              />
+                              <span className="text-xs text-slate-600 font-medium leading-tight flex-1">{goal.description}</span>
+                              {isChecked && (
+                                <Select value={goalStatuses[goal.id] || 'in_progress'} onValueChange={(value) => setGoalStatuses((current) => ({ ...current, [goal.id]: value as GoalStatus }))}>
+                                  <SelectTrigger className="w-[116px] h-8 rounded-lg bg-white text-[10px]"><SelectValue /></SelectTrigger>
+                                  <SelectContent dir="rtl">
+                                    <SelectItem value="not_started" className="text-xs">טרם התחיל</SelectItem>
+                                    <SelectItem value="in_progress" className="text-xs">בתהליך</SelectItem>
+                                    <SelectItem value="achieved" className="text-xs">הושג</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              )}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
+                    <div className="space-y-2">
+                      <Label className="font-bold text-slate-700 text-xs md:text-sm">ערוץ תקשורת עיקרי במפגש</Label>
+                      <Select value={communicationMode} onValueChange={setCommunicationMode}>
+                        <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר..." /></SelectTrigger>
+                        <SelectContent dir="rtl">{speechLanguageForm?.communicationModeOptions.map((option) => <SelectItem key={option} value={option} className="text-right text-xs md:text-sm">{option}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="font-bold text-slate-700 text-xs md:text-sm">מובנות הדיבור / דיוק ההפקה</Label>
+                      <Select value={speechClarity} onValueChange={setSpeechClarity}>
+                        <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר..." /></SelectTrigger>
+                        <SelectContent dir="rtl">{speechLanguageForm?.speechClarityOptions.map((option) => <SelectItem key={option} value={option} className="text-right text-xs md:text-sm">{option}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Label className="font-bold text-slate-700 text-sm md:text-base">מוקד שפתי-תקשורתי</Label>
+                      <span className="text-[9px] md:text-[10px] text-slate-400">ניתן לבחור יותר מאפשרות אחת</span>
+                    </div>
+                    <div className="grid gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                      {speechLanguageForm?.languageDomainOptions.map((option) => (
+                        <label key={option} className="flex items-center gap-3 cursor-pointer text-xs md:text-sm text-slate-700">
+                          <input type="checkbox" checked={languageDomains.includes(option)} onChange={() => toggleLanguageDomain(option)} className="rounded text-primary focus:ring-primary h-4 w-4 accent-primary" />
+                          <span>{option}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="font-bold text-slate-700 text-xs md:text-sm">רמת וסוג הרמז שסייעו</Label>
+                    <Select value={cueType} onValueChange={setCueType}>
+                      <SelectTrigger className="w-full h-10 md:h-11 rounded-xl border-slate-200 bg-slate-50 text-right flex-row-reverse text-xs md:text-sm"><SelectValue placeholder="בחר..." /></SelectTrigger>
+                      <SelectContent dir="rtl">{speechLanguageForm?.cueTypeOptions.map((option) => <SelectItem key={option} value={option} className="text-right text-xs md:text-sm">{option}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">תיאור המפגש וההתערבות</Label>
+                      <span className="text-[9px] md:text-[10px] text-slate-400 flex items-center gap-1"><Tag className="w-3 h-3" />תגיות מהירות</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {speechLanguageForm?.quickTags.map(tag => <button key={tag} type="button" onClick={() => addTag(tag)} className="text-[9px] md:text-[10px] bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 px-2 py-1 rounded-full transition-colors border border-slate-200">+ {tag}</button>)}
+                    </div>
+                    <Textarea id="notes" placeholder="פירוט התרגול השפתי, תגובות, יוזמות תקשורתיות..." value={notes} onChange={(e) => setNotes(e.target.value)} className="min-h-[100px] md:min-h-[120px] text-right bg-slate-50 border-slate-200 rounded-2xl text-sm" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="font-bold text-slate-700 text-xs md:text-sm">הנחיות להכללה בכיתה / בבית</Label>
+                    <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="מילים לתרגול, שימוש בלוח תקשורת בכיתה..." className="h-10 text-xs md:text-sm bg-slate-50" />
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button type="button" variant="outline" size="sm" onClick={handleComposeReport} disabled={aiLoading || loading || !hasSpeechLanguageInput} className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5">
+                      {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                    </Button>
+                    {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
+                  </div>
+                </>
              ) : (
              <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -723,7 +945,7 @@ const SessionDialog = ({
              </div>
              )}
 
-             {!isOccupationalTherapy && childGoals.length > 0 && (
+             {!isOccupationalTherapy && !isSpeechLanguagePathology && childGoals.length > 0 && (
               <div className="space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
                   <Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />
@@ -785,12 +1007,12 @@ const SessionDialog = ({
               </div>
             )}
 
-             {!isOccupationalTherapy && <div className="space-y-1.5">
+             {!isOccupationalTherapy && !isSpeechLanguagePathology && <div className="space-y-1.5">
               <Label className="text-xs md:text-sm font-semibold text-slate-700">הצעד הקטן הבא</Label>
               <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="מיקוד למפגש הבא..." className="h-10 text-xs md:text-sm bg-slate-50" />
              </div>}
 
-             {!isOccupationalTherapy && <Collapsible open={extrasOpen} onOpenChange={setExtrasOpen}>
+             {!isOccupationalTherapy && !isSpeechLanguagePathology && <Collapsible open={extrasOpen} onOpenChange={setExtrasOpen}>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" className="w-full justify-between rounded-xl text-slate-600 h-10">
                   פרטים נוספים

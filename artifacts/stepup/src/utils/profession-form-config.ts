@@ -45,6 +45,18 @@ export interface OccupationalTherapySessionFormConfig {
   readonly quickTags: readonly string[];
 }
 
+export interface SpeechLanguageSessionFormConfig {
+  readonly professionKey: "speech_language_pathologist";
+  readonly professionLabel: "קלינאות תקשורת";
+  readonly title: "תיעוד מפגש יומי - קלינאות תקשורת";
+  readonly sessionSettingOptions: readonly string[];
+  readonly communicationModeOptions: readonly string[];
+  readonly languageDomainOptions: readonly string[];
+  readonly speechClarityOptions: readonly string[];
+  readonly cueTypeOptions: readonly string[];
+  readonly quickTags: readonly string[];
+}
+
 const OCCUPATIONAL_THERAPY_SESSION_FORM: OccupationalTherapySessionFormConfig = {
   professionKey: "occupational_therapist",
   professionLabel: "ריפוי בעיסוק",
@@ -88,6 +100,54 @@ const OCCUPATIONAL_THERAPY_SESSION_FORM: OccupationalTherapySessionFormConfig = 
     "התעייפות בכתיבה ממושכת",
     "עצמאי במשימות שולחן",
     "שימוש מוצלח בתוחם/דף מודגש",
+  ],
+};
+
+const SPEECH_LANGUAGE_SESSION_FORM: SpeechLanguageSessionFormConfig = {
+  professionKey: "speech_language_pathologist",
+  professionLabel: "קלינאות תקשורת",
+  title: "תיעוד מפגש יומי - קלינאות תקשורת",
+  sessionSettingOptions: [
+    "פרטני בחדר טיפול",
+    "פרטני בליווי סייעת/משלבת",
+    "התערבות בכיתה/גן",
+    "קבוצה",
+    "הדרכת צוות/הורים",
+  ],
+  communicationModeOptions: [
+    "מילולי דבור בלבד",
+    "משולב (דיבור + ג'סטות)",
+    "תת\"ח (לוח תקשורת / פלט קולי / אפליקציה)",
+    "לא מילולי / קולי",
+  ],
+  languageDomainOptions: [
+    "היגוי ומובנות דיבור",
+    "אוצר מילים, שליפה והגדרות",
+    "תחביר ומבנה משפט מורכב",
+    "הבנת שפת הוראה והנחיות למידה",
+    "פרגמטיקה ותקשורת חברתית (שיח, תורות)",
+    "מודעות פונולוגית וטרום קריאה",
+    "שטף דיבור",
+  ],
+  speechClarityOptions: [
+    "מובן וברור לחלוטין",
+    "מובן בהקשר / למאזין מוכר",
+    "שיבושים מרובים / קושי בפענוח",
+    "לא רלוונטי (תקשורת באמצעות תת\"ח)",
+  ],
+  cueTypeOptions: [
+    "עצמאי (ללא רמז)",
+    "רמז פונמי / שפתי",
+    "רמז חזותי / סמל תת\"ח",
+    "מודלינג וחיקוי ישיר",
+  ],
+  quickTags: [
+    "יוזמה תקשורתית ספונטנית",
+    "דיוק בהפקת פונמה נלמדת",
+    "שימוש יעיל בתת\"ח בכיתה",
+    "שליפת מילים טובה",
+    "קושי בהבנת הוראה רב-שלבית",
+    "שמירה על תור בשיחה",
   ],
 };
 
@@ -160,6 +220,14 @@ export function getOccupationalTherapySessionForm(
 ): OccupationalTherapySessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "occupational_therapist"
     ? OCCUPATIONAL_THERAPY_SESSION_FORM
+    : null;
+}
+
+export function getSpeechLanguageSessionForm(
+  profession?: string | null,
+): SpeechLanguageSessionFormConfig | null {
+  return getProfessionFormConfig(profession).professionKey === "speech_language_pathologist"
+    ? SPEECH_LANGUAGE_SESSION_FORM
     : null;
 }
 
