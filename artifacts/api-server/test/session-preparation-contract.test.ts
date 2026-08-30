@@ -59,6 +59,70 @@ describe("session preparation contract", () => {
     }
   });
 
+  it("keeps the reviewed clinical fields useful across all six professions", () => {
+    const cases = [
+      ["ריפוי בעיסוק", "קושי באחיזת מספריים", "ot_fine_motor_scissors"],
+      ["קלינאית תקשורת", "קושי בשמירה על נושא שיחה", "slp_pragmatics_aac"],
+      ["פיזיותרפיה", "חוסר ביטחון ונפילות בעלייה/ירידה במדרגות", "pt_mobility_stairs"],
+      ["טיפול רגשי", "התפרצויות זעם בעת הפסד במשחק", "em_frustration_boundaries"],
+      ["מנתח/ת התנהגות", "קושי בסיום פעילות אהובה ומעבר לשיעור", "aba_compliance_transitions"],
+      ["חינוך (חינוך מיוחד)", "איבוד ציוד לימודי באופן יומיומי", "se_executive_initiation"],
+    ] as const;
+
+    for (const [profession, evidence, domainId] of cases) {
+      const selected = selectClinicalDecisionEngineKnowledge(
+        { ...child, age: 8, motor_fine_notes: evidence },
+        profession,
+        [],
+      );
+      const domain = selected.domains.find((item) => item.domain_id === domainId);
+      expect(domain).toBeDefined();
+      expect(domain?.activities).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: expect.any(String),
+            materials: expect.any(String),
+            goal: expect.any(String),
+          }),
+        ]),
+      );
+      expect(domain?.environmental_adaptations.length).toBeGreaterThan(0);
+      expect(domain?.scaffolding.if_too_hard).toEqual(expect.any(String));
+      expect(domain?.scaffolding.if_too_easy).toEqual(expect.any(String));
+      expect(domain?.ai_decision_rule).toEqual(expect.any(String));
+    }
+
+    const slp = selectClinicalDecisionEngineKnowledge(
+      { ...child, age: 8, social_notes: "קושי בשמירה על נושא שיחה" },
+      "קלינאית תקשורת",
+    );
+    expect(slp.domains.find((domain) => domain.domain_id === "slp_pragmatics_aac")?.activities[0].goal)
+      .not.toContain("יצירת קשר עין");
+
+    const emotional = selectClinicalDecisionEngineKnowledge(
+      { ...child, age: 8, social_notes: "התפרצויות זעם בעת הפסד במשחק" },
+      "טיפול רגשי",
+    );
+    expect(
+      emotional.domains.find((domain) => domain.domain_id === "em_frustration_boundaries")
+        ?.environmental_adaptations,
+    ).toEqual(expect.arrayContaining([expect.stringContaining("אין לכפות מגע פיזי")]));
+
+    const aba = selectClinicalDecisionEngineKnowledge(
+      { ...child, age: 8, social_notes: "קושי בסיום פעילות אהובה ומעבר לשיעור" },
+      "מנתח/ת התנהגות",
+    );
+    const abaDomain = aba.domains.find((domain) => domain.domain_id === "aba_compliance_transitions");
+    expect(abaDomain?.scaffolding.if_too_hard).not.toContain("Hand over Hand");
+
+    const abaSafety = selectClinicalDecisionEngineKnowledge(
+      { ...child, age: 8, social_notes: "השלכת ציוד עם חלוקת דפי עבודה" },
+      "מנתח/ת התנהגות",
+    );
+    const abaSafetyDomain = abaSafety.domains.find((domain) => domain.domain_id === "aba_task_avoidance");
+    expect(abaSafetyDomain?.ai_decision_rule).toContain("נוהל הבטיחות");
+  });
+
   it("filters out-of-range activities and never leaks another profession to fallback", () => {
     const tooOld = selectClinicalDecisionEngineKnowledge(
       { ...child, age: 11, motor_fine_notes: "קושי באחיזת מספריים" },
@@ -134,6 +198,28 @@ describe("session preparation contract", () => {
       environmental_adaptations: expect.arrayContaining([expect.stringContaining("מספריים")]),
       scaffolding: expect.objectContaining({ if_too_hard: expect.any(String) }),
     }));
+
+    const ageAdaptedSource = normalizeSessionPreparationResult(
+      { activities: [{ name: "עבודה על מצע משופע / אנכי" }] },
+      child.yearly_goals,
+      selectClinicalDecisionEngineKnowledge(
+        { ...child, age: 8, motor_fine_notes: "כתב יד לא קריא" },
+        "ריפוי בעיסוק",
+      ),
+    );
+    expect(ageAdaptedSource.activities[0].age_adaptation).toContain("העתקת מילים");
+
+    const ageAdaptedFallback = buildFallbackResponse(
+      "session_preparation",
+      "דניאל",
+      { ...child, age: 8, motor_fine_notes: "כתב יד לא קריא" },
+      "ריפוי בעיסוק",
+    );
+    expect(ageAdaptedFallback.activities).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ age_adaptation: expect.stringContaining("העתקת מילים") }),
+      ]),
+    );
   });
 
   it("provides an explicit safe empty contract when generation falls back", () => {

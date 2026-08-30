@@ -973,7 +973,7 @@ function fallbackSessionActivities(
       steps: [],
       goal_links: [],
       materials: [activity.materials],
-      age_adaptation: Object.values(activity.variations || {})[0] || "",
+      age_adaptation: ageAdaptation(activity.variations, selectedKnowledge.childAge),
       environmental_adaptations: domain.environmental_adaptations,
       scaffolding: domain.scaffolding,
     })),
@@ -1182,6 +1182,23 @@ function domainMatchesEvidence(domain: LibraryClinicalDomain, evidence: string):
 function ageInRange(age: number, ageGroup: string): boolean {
   const [min, max] = ageGroup.split("-").map(Number);
   return Number.isFinite(age) && Number.isFinite(min) && Number.isFinite(max) && age >= min && age <= max;
+}
+
+function ageAdaptation(
+  variations: Readonly<Record<string, string>> | undefined,
+  age: number | undefined,
+): string {
+  if (!variations) return "";
+  const ageSpecific = Object.entries(variations).find(([key]) => {
+    const range = key.match(/^ages_(\d+)_(\d+)$/);
+    return Boolean(
+      range &&
+        typeof age === "number" &&
+        age >= Number(range[1]) &&
+        age <= Number(range[2]),
+    );
+  });
+  return ageSpecific?.[1] || Object.values(variations)[0] || "";
 }
 
 export interface SelectedClinicalKnowledge {
