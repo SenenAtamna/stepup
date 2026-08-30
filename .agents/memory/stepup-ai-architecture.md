@@ -55,9 +55,17 @@ exists for fast types and tests.
 **Why:** browser/proxy timeouts killed long synchronous requests; the job keeps running server-side
 even if the client dies mid-generation (verified e2e).
 **How to apply:**
-- Jobs are in-memory with per-(user,child,type) dedupe — a second POST while one is in flight
-  reuses the same job (double-click guard). Server restart loses jobs → client gets 404
-  `job_not_found` and recovers by checking `ai_reports` for a freshly saved report.
+- Jobs use durable rows plus an in-memory execution mirror. A second POST while one is in flight
+  reuses the same job (double-click guard).
+- A server restart must never resume clinical generation with a service-role client. Incomplete jobs
+  become `restart_requires_retry`; only an authenticated retry may continue through the caller's
+  RLS-scoped client.
+  **Why:** persisting or reconstructing user credentials is unsafe, and service-role execution can
+  outlive ownership/subscription revocation and expose clinical data.
+- Service role may inspect the durable job/profile/owner binding and update job metadata, but it must
+  never be the client passed into clinical context collection or the LLM generation path.
+- Legacy `child_collaborators` rows are not clinical access. Current AI child access is owner-only;
+  accepted report shares expose only the shared report.
 - Client persists the pending jobId in localStorage (`stepup_genjob_<childId>_<edgeType>`, 30min
   TTL) so refresh/reopen resumes polling; ChildProfile also resumes on mount.
 - Lenient JSON salvage (`salvageJsonResponse` in engine.ts, jsonrepair-based) runs after strict

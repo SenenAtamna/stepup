@@ -48,6 +48,7 @@ import {
   isEmptyReturningError,
   newJobId,
   userFacingGenerationError,
+  type DurableJobRecord,
 } from "../../lib/generation-jobs";
 import {
   findReusableJob,
@@ -199,6 +200,127 @@ function makeSupabaseClient(authHeader: string) {
       auth: { persistSession: false, autoRefreshToken: false },
     },
   );
+}
+
+type JobAccessCheck =
+  | { allowed: true }
+  | {
+      allowed: false;
+      status: 403 | 404 | 503;
+      payload: { error: string; message?: string; code?: string };
+    };
+
+const CHILD_ACCESS_DENIED: JobAccessCheck = {
+  allowed: false,
+  status: 404,
+  payload: { error: "Child not found", code: "child_access_denied" },
+};
+
+const JOB_AUTHORIZATION_UNVERIFIED: JobAccessCheck = {
+  allowed: false,
+  status: 503,
+  payload: {
+    error: "job_authorization_unverified",
+    message: "לא ניתן לאמת את ההרשאה לעבודת ה-AI כרגע. אנא נסו שוב בעוד מספר דקות.",
+    code: "job_authorization_unverified",
+  },
+};
+
+async function checkUserChildAccess(
+  supabaseClient: any,
+  childId: string,
+): Promise<JobAccessCheck> {
+  try {
+    const { data, error } = await supabaseClient
+      .from("children")
+      .select("id")
+      .eq("id", childId)
+      .maybeSingle();
+    if (error) {
+      console.error(`[generate-smart-content] child access lookup failed for ${childId}: ${error.message}`);
+      return JOB_AUTHORIZATION_UNVERIFIED;
+    }
+    return data ? { allowed: true } : CHILD_ACCESS_DENIED;
+  } catch (error: any) {
+    console.error(
+      `[generate-smart-content] child access lookup crashed for ${childId}: ${error?.message}`,
+    );
+    return JOB_AUTHORIZATION_UNVERIFIED;
+  }
+}
+
+export async function checkDurableJobAuthorization(
+  job: DurableJobRecord,
+  body: Record<string, unknown>,
+  userId: string,
+): Promise<JobAccessCheck> {
+  const requestChildId = job.request?.childId ? String(job.request.childId) : null;
+  const bodyChildId = body.childId ? String(body.childId) : null;
+  const requestType = String(job.request?.type || "");
+  const bodyType = String(body.type || "");
+  if (
+    !job.child_id ||
+    job.therapist_id !== userId ||
+    requestChildId !== job.child_id ||
+    bodyChildId !== job.child_id ||
+    !requestType ||
+    requestType !== bodyType
+  ) {
+    console.error(`[generate-smart-content] rejected invalid durable job binding ${job.id}`);
+    return CHILD_ACCESS_DENIED;
+  }
+
+  try {
+    const admin = getServiceRoleClient();
+    const subscription = await checkSubscriptionAccess(admin, job.therapist_id);
+    if (!subscription.allowed) return subscription;
+
+    const { data: child, error: childError } = await admin
+      .from("children")
+      .select("id, therapist_id")
+      .eq("id", job.child_id)
+      .maybeSingle();
+    if (childError) {
+      console.error(
+        `[generate-smart-content] durable child lookup failed for job ${job.id}: ${childError.message}`,
+      );
+      return JOB_AUTHORIZATION_UNVERIFIED;
+    }
+    return child?.therapist_id === job.therapist_id
+      ? { allowed: true }
+      : CHILD_ACCESS_DENIED;
+  } catch (error: any) {
+    console.error(
+      `[generate-smart-content] durable authorization crashed for job ${job.id}: ${error?.message}`,
+    );
+    return JOB_AUTHORIZATION_UNVERIFIED;
+  }
+}
+
+async function filterRowsByCurrentChildAccess<T extends { child_id?: string | null }>(
+  supabaseClient: any,
+  rows: T[],
+): Promise<{ ok: true; rows: T[] } | { ok: false }> {
+  const childIds = [...new Set(rows.map((row) => row.child_id).filter(Boolean))] as string[];
+  if (childIds.length === 0) return { ok: true, rows };
+  try {
+    const { data, error } = await supabaseClient
+      .from("children")
+      .select("id")
+      .in("id", childIds);
+    if (error) {
+      console.error(`[smart-content-jobs] child access list failed: ${error.message}`);
+      return { ok: false };
+    }
+    const accessible = new Set((data || []).map((row: any) => String(row.id)));
+    return {
+      ok: true,
+      rows: rows.filter((row) => !row.child_id || accessible.has(row.child_id)),
+    };
+  } catch (error: any) {
+    console.error(`[smart-content-jobs] child access list crashed: ${error?.message}`);
+    return { ok: false };
+  }
 }
 
 /**
@@ -1648,6 +1770,34 @@ async function runGenerationJob(
   opts: { resume?: boolean } = {},
 ) {
   const durable = await getDurableJob(jobId);
+  if (durable) {
+    const authorization = await checkDurableJobAuthorization(durable, body, user?.id);
+    if (!authorization.allowed) {
+      const errorMessage =
+        authorization.payload.message || authorization.payload.error || "Child not found";
+      failJob(jobId, errorMessage);
+      await updateDurableJob(jobId, {
+        status: "error",
+        stage: "error",
+        error_code: authorization.payload.code || authorization.payload.error,
+        error_message: errorMessage,
+        finished_at: new Date().toISOString(),
+      });
+      await insertGenerationNotification({
+        therapistId: durable.therapist_id,
+        jobId,
+        childId: durable.child_id,
+        type: durable.type,
+        success: false,
+        error: errorMessage,
+      });
+      return;
+    }
+  } else if (opts.resume) {
+    failJob(jobId, "generation_job_not_found");
+    return;
+  }
+
   const attempt = (durable?.attempt_count || 0) + 1;
   await updateDurableJob(jobId, {
     status: "running",
@@ -1740,12 +1890,13 @@ async function runGenerationJob(
   }
 }
 
-export async function resumeIncompleteGenerationJobs() {
+export async function resumeIncompleteGenerationJobs(
+  jobsForRecovery?: DurableJobRecord[],
+) {
   try {
-    const jobs = await listIncompleteJobs();
+    const jobs = jobsForRecovery ?? await listIncompleteJobs();
     if (!jobs.length) return;
-    console.log(`[generate-smart-content] resuming ${jobs.length} incomplete generation jobs`);
-    const admin = getServiceRoleClient();
+    console.log(`[generate-smart-content] recovering ${jobs.length} incomplete generation jobs`);
     for (const job of jobs) {
       if (job.attempt_count >= job.max_attempts) {
         await updateDurableJob(job.id, {
@@ -1765,16 +1916,23 @@ export async function resumeIncompleteGenerationJobs() {
         });
         continue;
       }
-      if (!getJob(job.id)) {
-        createJob(job.therapist_id, job.child_id, TYPE_NORMALIZATION[job.type] || job.type, job.id);
-      }
-      runGenerationJob(
-        job.id,
-        admin,
-        { id: job.therapist_id },
-        requestToBody(job.request),
-        { resume: true },
-      );
+      const message =
+        "השרת הופעל מחדש לפני שהיצירה הסתיימה. יש להתחבר ולנסות שוב כדי לאמת הרשאה.";
+      await updateDurableJob(job.id, {
+        status: "error",
+        stage: "error",
+        error_code: "restart_requires_retry",
+        error_message: message,
+        finished_at: new Date().toISOString(),
+      });
+      await insertGenerationNotification({
+        therapistId: job.therapist_id,
+        jobId: job.id,
+        childId: job.child_id,
+        type: job.type,
+        success: false,
+        error: message,
+      });
     }
   } catch (err: any) {
     console.warn("[generate-smart-content] resume incomplete jobs failed:", err?.message);
@@ -1943,6 +2101,13 @@ router.post("/generate-smart-content", async (req, res) => {
       const jobChildId = body.childId ? String(body.childId) : null;
 
       if (isBackgroundGenerationType(rawType)) {
+        if (!jobChildId) {
+          return res.status(400).json({ error: "childId required", code: "child_required" });
+        }
+        const childAccess = await checkUserChildAccess(supabaseClient, jobChildId);
+        if (!childAccess.allowed) {
+          return res.status(childAccess.status).json(childAccess.payload);
+        }
         try {
           const reusable = await findReusableJob(user.id, body);
           if (reusable.decision === "reuse_active" && reusable.job) {
@@ -2057,10 +2222,17 @@ router.get("/smart-content-jobs/:jobId", async (req, res) => {
     }
 
     let job = getJob(req.params.jobId);
+    let durable: DurableJobRecord | null = null;
     if (!job || job.userId !== user.id) {
-      const durable = await getDurableJob(req.params.jobId);
+      durable = await getDurableJob(req.params.jobId);
       if (!durable || durable.therapist_id !== user.id) {
         return res.status(404).json({ error: "job_not_found" });
+      }
+      if (durable.child_id) {
+        const childAccess = await checkUserChildAccess(supabaseClient, durable.child_id);
+        if (!childAccess.allowed) {
+          return res.status(childAccess.status).json(childAccess.payload);
+        }
       }
       return res.status(200).json(publicJobView({
         id: durable.id,
@@ -2071,6 +2243,13 @@ router.get("/smart-content-jobs/:jobId", async (req, res) => {
         error_message: durable.error_message,
         report_id: durable.report_id,
       }));
+    }
+
+    if (job.childId) {
+      const childAccess = await checkUserChildAccess(supabaseClient, job.childId);
+      if (!childAccess.allowed) {
+        return res.status(childAccess.status).json(childAccess.payload);
+      }
     }
 
     if (job.stage === "done" || job.stage === "error") {
@@ -2101,7 +2280,14 @@ router.get("/smart-content-jobs", async (req, res) => {
     const supabaseClient = makeSupabaseClient(authHeader);
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) return res.status(401).json({ error: "User not found" });
-    const jobs = await listTherapistJobs(user.id);
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) return res.status(subCheck.status).json(subCheck.payload);
+    const ownedJobs = await listTherapistJobs(user.id);
+    const accessibleJobs = await filterRowsByCurrentChildAccess(supabaseClient, ownedJobs);
+    if (!accessibleJobs.ok) {
+      return res.status(503).json(JOB_AUTHORIZATION_UNVERIFIED.payload);
+    }
+    const jobs = accessibleJobs.rows;
     return res.status(200).json({
       jobs: jobs.map((job) => publicJobView({
         id: job.id,
@@ -2125,9 +2311,18 @@ router.post("/smart-content-jobs/:jobId/retry", async (req, res) => {
     const supabaseClient = makeSupabaseClient(authHeader);
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) return res.status(401).json({ error: "User not found" });
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) return res.status(subCheck.status).json(subCheck.payload);
     const durable = await getDurableJob(req.params.jobId);
     if (!durable || durable.therapist_id !== user.id) {
       return res.status(404).json({ error: "job_not_found" });
+    }
+    if (!durable.child_id) {
+      return res.status(404).json(CHILD_ACCESS_DENIED.payload);
+    }
+    const childAccess = await checkUserChildAccess(supabaseClient, durable.child_id);
+    if (!childAccess.allowed) {
+      return res.status(childAccess.status).json(childAccess.payload);
     }
     if (durable.status !== "error") {
       return res.status(202).json({ jobId: durable.id, stage: durable.stage, reused: true });
@@ -2157,9 +2352,18 @@ router.get("/generation-notifications", async (req, res) => {
     const supabaseClient = makeSupabaseClient(authHeader);
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) return res.status(401).json({ error: "User not found" });
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) return res.status(subCheck.status).json(subCheck.payload);
     const unreadOnly = String(req.query.unread || "") === "1";
-    const notifications = await listNotifications(user.id, unreadOnly);
-    return res.status(200).json({ notifications });
+    const ownedNotifications = await listNotifications(user.id, unreadOnly);
+    const accessibleNotifications = await filterRowsByCurrentChildAccess(
+      supabaseClient,
+      ownedNotifications,
+    );
+    if (!accessibleNotifications.ok) {
+      return res.status(503).json(JOB_AUTHORIZATION_UNVERIFIED.payload);
+    }
+    return res.status(200).json({ notifications: accessibleNotifications.rows });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }
@@ -2172,6 +2376,17 @@ router.post("/generation-notifications/:id/read", async (req, res) => {
     const supabaseClient = makeSupabaseClient(authHeader);
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) return res.status(401).json({ error: "User not found" });
+    const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
+    if (!subCheck.allowed) return res.status(subCheck.status).json(subCheck.payload);
+    const ownedNotifications = await listNotifications(user.id, false);
+    const notification = ownedNotifications.find((row: any) => row.id === req.params.id);
+    if (!notification) return res.status(404).json({ error: "notification_not_found" });
+    if (notification.child_id) {
+      const childAccess = await checkUserChildAccess(supabaseClient, notification.child_id);
+      if (!childAccess.allowed) {
+        return res.status(childAccess.status).json(childAccess.payload);
+      }
+    }
     await markNotificationRead(user.id, req.params.id);
     return res.status(200).json({ success: true });
   } catch (error: any) {
