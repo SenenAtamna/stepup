@@ -193,11 +193,6 @@ vi.mock("@/hooks/use-join-requests", () => ({
   }),
 }));
 
-vi.mock("@/components/SessionDialog", () => ({
-  default: ({ trigger }: { trigger?: React.ReactNode }) =>
-    trigger ?? <button type="button">תעד מפגש</button>,
-}));
-
 vi.mock("@/components/MorningBriefing", () => ({
   default: () => null,
 }));
@@ -307,9 +302,16 @@ vi.mock("@/lib/supabase", () => ({
       signOut: vi.fn(async () => ({ error: null })),
     },
     from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          single: vi.fn(async () => ({ data: null, error: null })),
+          maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+        })),
+      })),
       update: vi.fn(() => ({
         eq: vi.fn(async () => ({ error: null })),
       })),
+      insert: vi.fn(async () => ({ error: null })),
     })),
   },
 }));
@@ -321,6 +323,7 @@ import AdminOverview from "@/pages/admin/AdminOverview";
 import AdminUsers from "@/pages/admin/AdminUsers";
 import DashboardLayout from "@/components/DashboardLayout";
 import AdminLayout from "@/components/AdminLayout";
+import SessionDialog from "@/components/SessionDialog";
 
 const VIEWPORTS = [
   { name: "small phone", width: 320 },
@@ -549,6 +552,43 @@ describe("therapist mobile dialogs and navigation sheet", () => {
       expect(within(dialog).getByPlaceholderText("למשל: שיחת עדכון עם אמא של דני")).toBeTruthy();
 
       fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expectNoDocumentOverflow(width);
+    },
+  );
+
+  it.each(VIEWPORTS.slice(0, 2))(
+    "keeps the session notes dialog usable at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute(
+        "/session/new",
+        "/session/new",
+        <SessionDialog
+          childId={child.id}
+          childName={child.name}
+          onSuccess={vi.fn()}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "מפגש חדש" }));
+      const dialog = screen.getByRole("dialog");
+
+      expectNoOverlayOverflow(dialog, width);
+      expect(dialog.className).toMatch(/max-h-\[90vh\]/);
+      expectUsableControlWithin(dialog, "שמור תיעוד מפגש");
+      expectUsableControlWithin(dialog, "ביטול");
+      expectOverlayCloseControl(dialog);
+      expect(dialog.querySelector('input[type="date"]')).toBeTruthy();
+      expect(dialog.querySelector('input[type="time"]')).toBeTruthy();
+      expect(within(dialog).getByPlaceholderText("תאר בקצרה מה היה במפגש...")).toBeTruthy();
+      const additionalDetails = expectUsableControlWithin(dialog, "פרטים נוספים");
+      fireEvent.click(additionalDetails);
+      expect(within(dialog).getByText("רמת מעורבות המטופל (1-5)")).toBeTruthy();
+      expectUsableControlWithin(dialog, "שמור תיעוד מפגש");
+      expectUsableControlWithin(dialog, "ביטול");
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "ביטול" }));
       expect(screen.queryByRole("dialog")).toBeNull();
       expectNoDocumentOverflow(width);
     },
