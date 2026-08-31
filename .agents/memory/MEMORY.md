@@ -19,3 +19,4 @@
 - [Expo build Metro port](expo-build-port.md) — static Expo builds need one configurable Metro port across health, bundle, and manifest requests.
 - [Metro image dimension safety](metro-image-size-safety.md) — npm image-size has no patched release; keep Metro on the bounded local parser until upstream ships a safe version.
 - [Release gate runtime](release-gate-runtime.md) — isolate Expo Metro from the component preview server and verify each artifact's actual build output path.
+- [Responsive route smoke tests](responsive-route-testing.md) — keep authenticated viewport checks fixture-backed and assert native DOM state when jest-dom matchers are not loaded.
