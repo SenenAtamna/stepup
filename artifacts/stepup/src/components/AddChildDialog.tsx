@@ -72,7 +72,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
-          className="gap-2 h-10 md:h-12 px-4 md:px-6 rounded-xl shadow-lg shadow-primary/20 text-sm md:text-base"
+          className="w-full gap-2 h-10 rounded-xl px-4 text-sm shadow-lg shadow-primary/20 sm:w-auto md:h-12 md:px-6 md:text-base"
           disabled={disabled}
           onClick={(e) => {
             if (disabled) {

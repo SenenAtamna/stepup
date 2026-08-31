@@ -191,7 +191,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   };
 
   return (
-    <Card className="border-none shadow-sm" dir="rtl">
+    <Card className="min-w-0 border-none shadow-sm" dir="rtl">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-lg">
           <Sparkles className="w-5 h-5 text-primary" />
@@ -204,7 +204,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="rounded-2xl border border-primary/15 bg-primary/5 p-4 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-bold text-primary">
+          <div className="min-w-0 flex items-start gap-2 break-words text-sm font-bold text-primary">
             <Wand2 className="w-4 h-4" />
             {next ? `המפגש הבא: ${dateLabel(next.date)}${next.time ? ` בשעה ${next.time}` : ""}` : "אין מפגש מתוזמן"}
           </div>
@@ -219,7 +219,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
               placeholder="מה השתנה או במה תרצו להתמקד במפגש?"
               className="bg-white"
             />
-            <Button onClick={generate} disabled={generating || !manualDate} className="gap-2">
+            <Button onClick={generate} disabled={generating || !manualDate} className="w-full gap-2 md:w-auto">
               {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
               {generating ? "יוצר..." : "צור / רענן הכנה"}
             </Button>
@@ -239,17 +239,17 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+            <div className="flex flex-col items-stretch justify-between gap-2 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex items-center gap-2 break-words text-sm font-bold text-slate-800">
                 <Calendar className="w-4 h-4 text-primary" />
                 {dateLabel(current.session_date)}
                 <span className="text-[10px] rounded-full bg-amber-50 text-amber-700 px-2 py-1">הצעה לעריכה</span>
               </div>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" className="gap-1" onClick={() => navigate(`/child/${child.id}/preparation/${current.id}/worksheet`)}>
+              <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                <Button variant="outline" size="sm" className="min-w-0 flex-1 gap-1 sm:flex-none" onClick={() => navigate(`/child/${child.id}/preparation/${current.id}/worksheet`)}>
                   <FileText className="w-3.5 h-3.5" /> דף עבודה לילד
                 </Button>
-                <Button size="sm" className="gap-1" onClick={save} disabled={saving}>
+                <Button size="sm" className="min-w-0 flex-1 gap-1 sm:flex-none" onClick={save} disabled={saving}>
                   {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} שמור עריכה
                 </Button>
               </div>
@@ -337,7 +337,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                        {worksheetPrompts.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 3).map((prompt, index) => (
                          <div key={`${prompt}-${index}`} className="flex items-center gap-2 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-700">
                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-white">{index + 1}</span>
-                           <span className="truncate">{prompt}</span>
+                           <span className="min-w-0 truncate">{prompt}</span>
                          </div>
                        ))}
                      </div>

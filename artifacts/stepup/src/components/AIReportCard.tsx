@@ -467,13 +467,13 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
         className="pb-2 p-3 md:p-4 cursor-pointer"
         onClick={() => setExpanded(!expanded)}
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-center gap-2 min-w-0">
             <div className={`p-1.5 rounded-lg shrink-0 ${config.color}`}>
               {config.icon}
             </div>
             <div className="min-w-0">
-              <CardTitle className="text-xs md:text-sm font-bold text-slate-900 truncate">
+              <CardTitle className="break-words text-xs md:text-sm font-bold text-slate-900 sm:truncate">
                 {report.title}
               </CardTitle>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
@@ -497,7 +497,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex w-full flex-wrap items-center justify-start gap-1 sm:w-auto sm:justify-end">
             {!report.is_read && (
               <span className="w-2 h-2 bg-primary rounded-full" />
             )}
@@ -506,14 +506,14 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
                 reportId={report.id}
                 childId={report.child_id}
                 reportTitle={report.title}
-                trigger={<Button variant="outline" size="sm" className="h-7 gap-1 text-[10px] md:text-xs" onClick={(e) => e.stopPropagation()}><Share2 className="w-3 h-3" />שיתוף</Button>}
+                trigger={<Button variant="outline" size="sm" className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs" onClick={(e) => e.stopPropagation()}><Share2 className="w-3 h-3" />שיתוף</Button>}
               />
             )}
             {!readOnly && canDownloadDocx && (
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 gap-1 text-[10px] md:text-xs text-violet-700 border-violet-200 hover:bg-violet-50"
+                className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs text-violet-700 border-violet-200 hover:bg-violet-50"
                 onClick={handleOpenDocx}
                 disabled={downloadingDocx}
                 title="הורדת קובץ Word"
@@ -530,7 +530,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 gap-1 text-[10px] md:text-xs text-primary border-primary/30 hover:bg-primary/5"
+                className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs text-primary border-primary/30 hover:bg-primary/5"
                 onClick={handlePrintPdf}
                 disabled={printingPdf}
                 title="הדפסת או הורדת PDF"
@@ -548,7 +548,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 text-[10px] md:text-xs"
+                className="min-w-0 whitespace-normal text-center leading-tight h-9 px-2 text-[10px] md:text-xs"
                 onClick={handleRetryDelivery}
                 disabled={retryingDelivery}
               >

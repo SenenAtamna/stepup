@@ -115,10 +115,20 @@
     max-width: 100vw;
   }
 
+  #root {
+    min-height: 100dvh;
+    min-width: 0;
+    max-width: 100%;
+  }
+
   @media (max-width: 768px) {
     button:not([role="checkbox"]), a, input, select, textarea {
       min-height: 44px;
       min-width: 44px;
+    }
+
+    input, select, textarea {
+      max-width: 100%;
     }
 
     /* Radix renders checkboxes as buttons. Keep the visual control compact;
@@ -137,6 +147,26 @@
 
   * {
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
+  }
+}
+
+/* Shared mobile browser affordances. These are intentionally opt-in so the
+   desktop shell keeps its current spacing and positioning. */
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 640px) {
+  [role="dialog"] {
+    max-width: calc(100vw - 1rem);
+  }
+
+  .break-anywhere {
+    overflow-wrap: anywhere;
   }
 }
 

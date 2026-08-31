@@ -126,14 +126,14 @@ const AdminUsers = () => {
 
   return (
     <div className="space-y-4" dir="rtl">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div>
+      <div className="flex min-w-0 flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-slate-900">ניהול משתמשים</h1>
           <p className="text-slate-500 text-sm mt-1">ניהול מטפלים וחשבונות</p>
         </div>
-        <div className="flex gap-2">
-          <AddUserDialog organizations={organizations} onSuccess={refetch} />
-          <Button variant="outline" className="gap-2 h-10 text-sm" onClick={exportCSV}>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <div className="flex-1 sm:flex-none [&>button]:w-full sm:[&>button]:w-auto"><AddUserDialog organizations={organizations} onSuccess={refetch} /></div>
+          <Button variant="outline" className="flex-1 gap-2 h-10 text-sm sm:flex-none" onClick={exportCSV}>
             <Download className="w-4 h-4" />
             ייצוא CSV
           </Button>
@@ -152,7 +152,7 @@ const AdminUsers = () => {
 
       <Card className="border-none overflow-hidden">
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto overscroll-x-contain">
             <Table>
               <TableHeader>
                 <TableRow>

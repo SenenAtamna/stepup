@@ -1033,7 +1033,7 @@ const SessionDialog = ({
             : <Button className="gap-2 text-xs md:text-sm"><Plus className="w-4 h-4" />מפגש חדש</Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0 w-[95vw]" dir="rtl">
+      <DialogContent className="w-[95vw] sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-4 md:p-6 space-y-4 md:space-y-6">
           <DialogHeader>
                <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
@@ -1912,7 +1912,7 @@ const SessionDialog = ({
               </div>
             )}
 
-            <div className="flex gap-3 pt-2 sticky bottom-0 bg-white pb-2">
+            <div className="flex flex-col-reverse gap-3 pt-2 sticky bottom-0 bg-white pb-2 sm:flex-row">
               <Button type="submit" className="flex-1 h-11 md:h-12 text-base md:text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>
                 {loading ? <Loader2 className="w-4 h-4 md:w-5 md:h-5 animate-spin ml-2" /> : <Save className="w-4 h-4 md:w-5 md:h-5 ml-2" />}
                 {loading ? "שומר..." : savedSessionId ? "עדכן תיעוד" : "שמור תיעוד מפגש"}

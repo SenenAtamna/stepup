@@ -93,15 +93,17 @@ const CalendarPage = () => {
   const weekDays = Array.from({ length: 7 }).map((_, i) => addDays(weekStart, i));
 
   return (
-      <div className="space-y-6 md:space-y-8">
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
-          <div>
+      <div className="min-w-0 space-y-6 md:space-y-8">
+        <header className="flex min-w-0 flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
+          <div className="min-w-0">
             <h1 className="text-xl md:text-2xl lg:text-3xl font-bold text-slate-900">יומן פגישות</h1>
             <p className="text-slate-500 text-xs md:text-sm">ניהול לו"ז טיפולים ופגישות כלליות.</p>
           </div>
-          <div className="flex items-center gap-2">
-            <AddEventDialog onSuccess={() => refetchEvents()} />
-            <div className="flex items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-slate-100">
+          <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
+            <div className="flex-1 md:flex-none">
+              <AddEventDialog onSuccess={() => refetchEvents()} />
+            </div>
+            <div className="flex shrink-0 items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-slate-100">
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, -7))} aria-label="שבוע קודם">
                 <ChevronRight className="w-4 h-4" />
               </Button>
@@ -115,7 +117,7 @@ const CalendarPage = () => {
           </div>
         </header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4">
+         <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4">
           {weekDays.map((day, idx) => {
             const events = getEventsForDate(day);
             const isToday = isSameDay(day, new Date());
@@ -132,7 +134,7 @@ const CalendarPage = () => {
                       <div
                         key={eIdx}
                         onClick={() => event.childId && navigate(`/child/${event.childId}`)}
-                        className={`p-2 md:p-2.5 rounded-xl border text-[10px] md:text-[11px] transition-all active:scale-95 ${event.childId ? 'cursor-pointer hover:shadow-md' : ''} ${event.color}`}
+                        className={`min-h-11 break-words p-2 md:p-2.5 rounded-xl border text-[10px] md:text-[11px] transition-all active:scale-95 ${event.childId ? 'cursor-pointer hover:shadow-md' : ''} ${event.color}`}
                       >
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center gap-1 font-bold">

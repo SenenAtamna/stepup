@@ -172,7 +172,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         <SidebarContent />
       </aside>
 
-      <main className="flex-1 p-3 md:p-6 lg:p-8 overflow-y-auto min-w-0 max-w-full">
+      <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:p-6 lg:p-8">
         <div className="max-w-full overflow-x-hidden">
           <RouteErrorBoundary>
             <Suspense fallback={<ContentLoader />}>

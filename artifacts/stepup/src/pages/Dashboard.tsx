@@ -224,13 +224,13 @@ const Dashboard = () => {
   ];
 
   return (
-      <div className="space-y-8">
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
+      <div className="min-w-0 space-y-8">
+        <header className="flex min-w-0 flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
+          <div className="min-w-0">
+            <h1 className="break-words text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
             <p className="text-sm md:text-base text-slate-500">לוח העבודה היומי שלך.</p>
           </div>
-          <div className="flex flex-col items-end gap-1">
+          <div className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
             <AddChildDialog onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })} disabled={isLimitReached} />
             {isTrialLimitReached ? (
               <p className="text-xs text-amber-700">
@@ -241,8 +241,8 @@ const Dashboard = () => {
         </header>
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
-          <Card className="border-none shadow-sm bg-white">
-            <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
+          <Card className="min-w-0 border-none shadow-sm bg-white">
+            <CardContent className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4 md:gap-4 md:p-6">
               <div className="w-10 h-10 md:w-12 md:h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 shrink-0">
                 <Calendar className="w-5 h-5 md:w-6 md:h-6" />
               </div>
@@ -252,8 +252,8 @@ const Dashboard = () => {
               </div>
             </CardContent>
           </Card>
-          <Card className="border-none shadow-sm bg-white">
-            <CardContent className="p-4 md:p-6 flex items-center gap-3 md:gap-4">
+          <Card className="min-w-0 border-none shadow-sm bg-white">
+            <CardContent className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4 md:gap-4 md:p-6">
               <div className="w-10 h-10 md:w-12 md:h-12 bg-green-50 rounded-2xl flex items-center justify-center text-green-600 shrink-0">
                 <TrendingUp className="w-5 h-5 md:w-6 md:h-6" />
               </div>
@@ -493,7 +493,7 @@ const Dashboard = () => {
                         ? last.is_locked ? "locked" : "draft"
                         : null;
                       return (
-                        <Card key={child.id} className="border-none shadow-md hover:shadow-lg transition-shadow">
+                         <Card key={child.id} className="min-w-0 border-none shadow-md hover:shadow-lg transition-shadow">
                           <CardHeader className="pb-2 p-4 md:p-6 cursor-pointer" onClick={() => navigate(`/child/${child.id}`)}>
                             <div className="flex justify-between items-start gap-2">
                               <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl flex items-center justify-center shrink-0">
@@ -503,8 +503,8 @@ const Dashboard = () => {
                                 {IEP_BADGE_LABEL[iepBadge]}
                               </span>
                             </div>
-                            <CardTitle className="text-lg md:text-xl mt-3 md:mt-4">{child.name}</CardTitle>
-                            <p className="text-[11px] text-slate-500 mt-1">
+                             <CardTitle className="mt-3 break-words text-lg md:mt-4 md:text-xl">{child.name}</CardTitle>
+                             <p className="mt-1 break-words text-[11px] text-slate-500">
                               {nextMeeting ? `המפגש הבא: ${nextMeeting}` : "אין לוח שבועי"}
                               {" · "}
                               {last
@@ -513,12 +513,12 @@ const Dashboard = () => {
                             </p>
                           </CardHeader>
                           <CardContent className="p-4 md:p-6 pt-0">
-                            <div className="flex gap-2">
-                              <Button variant="outline" size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
+                             <div className="flex min-w-0 gap-2">
+                               <Button variant="outline" size="sm" className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight md:text-xs h-9 md:h-10" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
                               {iepBadge === "none" || iepBadge === "due" ? (
                                 <Button
                                   size="sm"
-                                  className="flex-1 text-[10px] md:text-xs h-9 md:h-10"
+                                   className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight md:text-xs h-9 md:h-10"
                                   onClick={() => navigate(`/child/${child.id}?report=1`)}
                                 >
                                   {iepBadge === "none" ? 'השלם תל"א' : 'עדכן תל"א'}
@@ -530,7 +530,7 @@ const Dashboard = () => {
                                   profession={therapist?.profession}
                                   defaultDate={localDateInput()}
                                   onSuccess={refreshAfterSession}
-                                  trigger={<Button size="sm" className="flex-1 text-[10px] md:text-xs h-9 md:h-10">מפגש</Button>}
+                                   trigger={<Button size="sm" className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight md:text-xs h-9 md:h-10">מפגש</Button>}
                                 />
                               )}
                             </div>

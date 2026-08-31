@@ -367,7 +367,7 @@ const ChildProfile = () => {
   ];
 
   return (
-      <div className="space-y-8 pb-20">
+      <div className="min-w-0 space-y-8 pb-20">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
           <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm">
             <ArrowRight className="w-4 h-4" />
@@ -389,11 +389,11 @@ const ChildProfile = () => {
                   <div className="flex flex-col sm:flex-row justify-between items-start gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <h1 className="text-xl md:text-2xl font-bold text-slate-900">{child.name}</h1>
+                        <h1 className="break-words text-xl md:text-2xl font-bold text-slate-900">{child.name}</h1>
                       </div>
                       <p className="text-slate-500 text-xs md:text-sm">{child.getAgeDisplay()} | {normalizeDiagnosisForDisplay(child.diagnosis) || "ללא אבחנה פורמלית"}</p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                       {user?.id === child.therapistId && (
                         <CollaboratorsDialog
                           childId={id}
@@ -440,13 +440,13 @@ const ChildProfile = () => {
           </div>
         </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-6" dir="rtl">
-          <TabsList className="bg-slate-100 p-1 rounded-2xl w-full flex md:inline-flex overflow-x-auto whitespace-nowrap scrollbar-none h-12">
-            <TabsTrigger value="sessions" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0 space-y-6" dir="rtl">
+          <TabsList className="bg-slate-100 p-1 rounded-2xl w-full justify-start flex md:inline-flex overflow-x-auto whitespace-nowrap scrollbar-none h-12">
+            <TabsTrigger value="sessions" className="min-w-max rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
               <ClipboardList className="w-4 h-4" />
               מעקב ותיעוד מפגשים
             </TabsTrigger>
-            <TabsTrigger value="iep_summaries" className="rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
+            <TabsTrigger value="iep_summaries" className="min-w-max rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
               <Target className="w-4 h-4" />
               תל"א וסיכומים
             </TabsTrigger>
@@ -477,12 +477,12 @@ const ChildProfile = () => {
                 {yearlyGoals.length > 0 ? (
                   yearlyGoals.map((goal) => (
                     <Card key={goal.id} className="border-none shadow-sm hover:shadow-md transition-all">
-                      <CardContent className="p-4 flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-3">
+                      <CardContent className="flex items-center justify-between gap-3 p-4">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
                           <button onClick={() => updateGoalStatus(goal.id, goal.status === 'achieved' ? 'in_progress' : 'achieved')} className={`shrink-0 transition-colors ${goal.status === 'achieved' ? 'text-green-500' : 'text-slate-300 hover:text-primary'}`}>
                             {goal.status === 'achieved' ? <CheckCircle2 className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
                           </button>
-                          <p className={`text-sm font-medium ${goal.status === 'achieved' ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{goal.description}</p>
+                          <p className={`min-w-0 flex-1 break-words text-sm font-medium ${goal.status === 'achieved' ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{goal.description}</p>
                         </div>
                       </CardContent>
                     </Card>
@@ -504,7 +504,7 @@ const ChildProfile = () => {
                   <ClipboardList className="text-primary" />
                   תיעוד מפגשים שבועי
                 </h2>
-                <div className="flex items-center gap-2">
+                <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
                   <div className="relative w-full sm:w-64">
                     <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
                     <Input
@@ -514,7 +514,7 @@ const ChildProfile = () => {
                       onChange={(e) => setSearchTerm(e.target.value)}
                     />
                   </div>
-                  <SessionDialog childId={child.id} childName={child.name} profession={therapist?.profession} onSuccess={invalidateSessions} />
+                  <SessionDialog childId={child.id} childName={child.name} profession={therapist?.profession} onSuccess={invalidateSessions} trigger={<Button className="w-full gap-2 text-xs sm:w-auto"><ClipboardList className="w-4 h-4" />מפגש חדש</Button>} />
                 </div>
               </div>
               {filteredSessions.length > 0 ? (

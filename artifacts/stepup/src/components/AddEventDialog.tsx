@@ -180,7 +180,7 @@ const AddEventDialog = ({ onSuccess }: AddEventDialogProps) => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="gap-2 rounded-xl shadow-lg shadow-primary/10 text-xs md:text-sm">
+        <Button className="w-full gap-2 rounded-xl shadow-lg shadow-primary/10 text-xs md:w-auto md:text-sm">
           <CalendarPlus className="w-4 h-4" />
           אירוע חדש
         </Button>

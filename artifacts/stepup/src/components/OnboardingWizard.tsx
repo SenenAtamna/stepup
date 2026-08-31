@@ -978,11 +978,11 @@ const OnboardingWizard = ({
                 </div>
               </div>
 
-              <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
-                <Button variant="outline" onClick={handleSaveAndClose} className="h-11 rounded-2xl text-sm">
+              <div className="flex flex-col gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1 sm:flex-row sm:items-center sm:justify-between">
+                <Button variant="outline" onClick={handleSaveAndClose} className="w-full h-11 rounded-2xl text-sm sm:w-auto">
                   שמירה וסגירה
                 </Button>
-                <Button onClick={handleSaveProfile} disabled={savingProfile} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
+                <Button onClick={handleSaveProfile} disabled={savingProfile} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
                   {savingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   שמירה והמשך לאישור מטרות
                   <ArrowLeft className="w-4 h-4" />
@@ -1152,22 +1152,22 @@ const OnboardingWizard = ({
 
               {generating && <GenerationProgress stage={genStage} />}
 
-              <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
+              <div className="flex flex-col gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1 sm:flex-row sm:items-center sm:justify-between">
                 {startStep === 'profile' ? (
-                  <div className="flex gap-2">
-                    <Button variant="outline" onClick={() => setStep('profile')} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm">
+                  <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                    <Button variant="outline" onClick={() => setStep('profile')} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm sm:w-auto">
                       <ArrowRight className="w-4 h-4" />חזרה לפרופיל
                     </Button>
-                    <Button variant="ghost" onClick={handleSaveAndClose} disabled={generating} className="h-11 rounded-2xl text-sm">
+                    <Button variant="ghost" onClick={handleSaveAndClose} disabled={generating} className="w-full h-11 rounded-2xl text-sm sm:w-auto">
                       שמירה וסגירה
                     </Button>
                   </div>
                 ) : (
-                  <Button variant="outline" onClick={handleSaveAndClose} disabled={generating} className="h-11 rounded-2xl text-sm">
+                  <Button variant="outline" onClick={handleSaveAndClose} disabled={generating} className="w-full h-11 rounded-2xl text-sm sm:w-auto">
                     שמירה וסגירה
                   </Button>
                 )}
-                <Button onClick={handleGenerate} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
+                <Button onClick={handleGenerate} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
                   {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
                   {generating
                     ? 'יוצר תל"א...'
@@ -1240,11 +1240,11 @@ const OnboardingWizard = ({
 
               {generating && <GenerationProgress stage={genStage} />}
 
-              <div className="flex justify-between gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1">
-                <Button variant="outline" onClick={handleSaveAndClose} disabled={generating} className="h-11 rounded-2xl text-sm">
+              <div className="flex flex-col gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1 sm:flex-row sm:items-center sm:justify-between">
+                <Button variant="outline" onClick={handleSaveAndClose} disabled={generating} className="w-full h-11 rounded-2xl text-sm sm:w-auto">
                   שמירה וסגירה
                 </Button>
-                <Button onClick={() => { cancelAutoStart(); handleGenerate(); }} disabled={generating} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
+                <Button onClick={() => { cancelAutoStart(); handleGenerate(); }} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
                   {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
                   {generating
                     ? 'יוצר תל"א...'
@@ -1316,11 +1316,11 @@ const OnboardingWizard = ({
                 </CardContent>
               </Card>
 
-              <div className="flex justify-between gap-3 pt-2 border-t">
-                <Button variant="outline" onClick={handleSaveAndClose} className="h-11 rounded-2xl text-sm">
+              <div className="flex flex-col gap-3 pt-2 border-t sm:flex-row sm:items-center sm:justify-between">
+                <Button variant="outline" onClick={handleSaveAndClose} className="w-full h-11 rounded-2xl text-sm sm:w-auto">
                   שמירה וסגירה
                 </Button>
-                <Button onClick={handleFinish} className="h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20">
+                <Button onClick={handleFinish} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
                   <CheckCircle2 className="w-4 h-4" />סיום
                 </Button>
               </div>

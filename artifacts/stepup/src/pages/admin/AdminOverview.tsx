@@ -66,7 +66,7 @@ function TherapistActionRow({
   badgeClass: string;
 }) {
   return (
-    <div className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
+    <div className="flex min-w-0 items-center gap-1 rounded-lg hover:bg-slate-50">
       <EditUserSubscriptionDialog therapist={therapist} onSuccess={onSuccess}>
         <button
           type="button"
@@ -79,7 +79,7 @@ function TherapistActionRow({
               מטופלים: {therapist.child_count}
             </p>
           </div>
-          <Badge className={`${badgeClass} shrink-0`}>{badge}</Badge>
+          <Badge className={`${badgeClass} max-w-[45%] shrink-0 whitespace-normal text-center leading-tight`}>{badge}</Badge>
         </button>
       </EditUserSubscriptionDialog>
       <WhatsAppButton phone={therapist.phone} name={therapist.full_name} />
@@ -198,9 +198,9 @@ const AdminOverview = () => {
   };
 
   return (
-    <div className="space-y-6" dir="rtl">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
+    <div className="min-w-0 space-y-6" dir="rtl">
+      <div className="flex min-w-0 flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-slate-900">
             מה דורש טיפול היום
           </h1>
@@ -208,11 +208,11 @@ const AdminOverview = () => {
             בקשות, תשלום ותוקף מנוי — בלי לעבור בין מסכים
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => navigate("/admin/users")}>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => navigate("/admin/users")}>
             ניהול משתמשים
           </Button>
-          <Button variant="outline" onClick={() => navigate("/admin/settings")}>
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => navigate("/admin/settings")}>
             <Settings className="w-4 h-4 ml-1" />
             הגדרות מנוי
           </Button>
@@ -226,7 +226,7 @@ const AdminOverview = () => {
             className="cursor-pointer hover:shadow-md transition-all border-none"
             onClick={() => scrollTo(card.id)}
           >
-            <CardContent className="p-4">
+            <CardContent className="min-w-0 p-3 sm:p-4">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-slate-500 font-medium">
@@ -314,7 +314,7 @@ const AdminOverview = () => {
                     <p className="text-sm font-bold text-slate-900">
                       {request.full_name}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="break-words text-xs text-slate-500">
                       {request.email}
                       {request.phone ? ` · ${request.phone}` : ""}
                       {` · ${request.profession}`}
@@ -327,12 +327,12 @@ const AdminOverview = () => {
                         : ""}
                     </p>
                     {request.notes ? (
-                      <p className="text-xs text-slate-400 mt-1">
+                      <p className="break-words text-xs text-slate-400 mt-1">
                         {request.notes}
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex gap-2 items-center">
+                  <div className="flex flex-wrap gap-2 items-center">
                     <WhatsAppButton
                       phone={request.phone}
                       name={request.full_name}
