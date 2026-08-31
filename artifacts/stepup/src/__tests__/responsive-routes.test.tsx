@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Child, Therapist } from "@/lib/models";
@@ -45,6 +45,8 @@ const therapist = new Therapist({
   name: "מטפלת בדיקת מובייל",
   email: fixture.user.email,
   id_number: "123456789",
+  birth_date: "1990-01-01",
+  license_number: "LIC-123456",
   profession: "ריפוי בעיסוק",
   institution: "קליניקת בדיקה",
   subscription_status: "active",
@@ -191,18 +193,6 @@ vi.mock("@/hooks/use-join-requests", () => ({
   }),
 }));
 
-vi.mock("@/components/AddChildDialog", () => ({
-  default: ({ disabled }: { disabled?: boolean }) => (
-    <button type="button" disabled={disabled}>
-      הוספת מטופל
-    </button>
-  ),
-}));
-
-vi.mock("@/components/AddEventDialog", () => ({
-  default: () => <button type="button">הוספת אירוע</button>,
-}));
-
 vi.mock("@/components/SessionDialog", () => ({
   default: ({ trigger }: { trigger?: React.ReactNode }) =>
     trigger ?? <button type="button">תעד מפגש</button>,
@@ -253,10 +243,6 @@ vi.mock("@/components/CollaboratorsDialog", () => ({
   default: () => <button type="button">שיתוף מטופל</button>,
 }));
 
-vi.mock("@/components/AddUserDialog", () => ({
-  AddUserDialog: () => <button type="button">הוספת משתמש</button>,
-}));
-
 vi.mock("@/components/EditUserSubscriptionDialog", () => ({
   EditUserSubscriptionDialog: ({
     children,
@@ -269,12 +255,33 @@ vi.mock("@/components/ApproveJoinRequestDialog", () => ({
   ApproveJoinRequestDialog: () => <button type="button">אישור בקשה</button>,
 }));
 
-vi.mock("@/components/ConfirmDeleteDialog", () => ({
+vi.mock("@/components/AdminDataError", () => ({
+  AdminDataError: () => null,
+}));
+
+vi.mock("@/components/GenerationNotifier", () => ({
+  GenerationNotifier: () => null,
+}));
+
+vi.mock("@/components/ProfileSettingsDialog", () => ({
   default: () => null,
 }));
 
-vi.mock("@/components/AdminDataError", () => ({
-  AdminDataError: () => null,
+vi.mock("@/components/SubscriptionStatusCard", () => ({
+  default: () => null,
+}));
+
+vi.mock("@/components/RouteErrorBoundary", () => ({
+  RouteErrorBoundary: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+vi.mock("@/hooks/use-system-alerts", () => ({
+  useSystemAlerts: () => ({
+    alerts: [],
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }));
 
 vi.mock("@/utils/toast", () => ({
@@ -312,6 +319,8 @@ import ChildProfile from "@/pages/ChildProfile";
 import CalendarPage from "@/pages/Calendar";
 import AdminOverview from "@/pages/admin/AdminOverview";
 import AdminUsers from "@/pages/admin/AdminUsers";
+import DashboardLayout from "@/components/DashboardLayout";
+import AdminLayout from "@/components/AdminLayout";
 
 const VIEWPORTS = [
   { name: "small phone", width: 320 },
@@ -375,6 +384,33 @@ function expectUsableControl(name: string | RegExp) {
   return control;
 }
 
+function expectUsableControlWithin(container: HTMLElement, name: string | RegExp) {
+  const control = within(container).getByRole("button", { name });
+  expect((control as HTMLButtonElement).disabled).toBe(false);
+  expect(control.getAttribute("hidden")).toBeNull();
+  expect(control.getAttribute("aria-hidden")).not.toBe("true");
+  return control;
+}
+
+/**
+ * Overlay overflow is checked against the viewport-sized fallback because
+ * jsdom does not calculate CSS layout. In a browser runner, clientWidth and
+ * scrollWidth are the real rendered dimensions. The overflow class assertion
+ * also protects the intentional vertical-scroll contract for tall forms.
+ */
+function expectNoOverlayOverflow(overlay: HTMLElement, width: number) {
+  const renderedWidth = overlay.clientWidth || width;
+  expect(
+    overlay.scrollWidth,
+    `overlay is wider than the ${width}px viewport`,
+  ).toBeLessThanOrEqual(renderedWidth);
+  expect(overlay.className).toMatch(/overflow-y-auto/);
+}
+
+function expectOverlayCloseControl(overlay: HTMLElement) {
+  return expectUsableControlWithin(overlay, "Close");
+}
+
 beforeEach(() => {
   fixture.role = "therapist";
   setViewport(390);
@@ -392,7 +428,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
       expect(screen.getByRole("heading", { name: /שלום/ })).toBeTruthy();
-      expectUsableControl("הוספת מטופל");
+      expectUsableControl(/הוספת מטופל/);
       expectUsableControl("ללוח המלא");
       expect(screen.getByPlaceholderText("חיפוש לפי שם...")).toBeTruthy();
       expectNoDocumentOverflow(width);
@@ -424,7 +460,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       renderRoute("/calendar", "/calendar", <CalendarPage />);
 
       expect(screen.getByRole("heading", { name: "יומן פגישות" })).toBeTruthy();
-      expectUsableControl("הוספת אירוע");
+      expectUsableControl("אירוע חדש");
       expectUsableControl("שבוע קודם");
       expectUsableControl("שבוע הבא");
       fireEvent.click(screen.getByRole("button", { name: "שבוע הבא" }));
@@ -463,10 +499,150 @@ describe("authenticated administrator routes at responsive viewports", () => {
       renderRoute("/admin/users", "/admin/users", <AdminUsers />);
 
       expect(screen.getByRole("heading", { name: "ניהול משתמשים" })).toBeTruthy();
-      expectUsableControl("הוספת משתמש");
+      expectUsableControl("הוסף משתמש חדש");
       expectUsableControl("ייצוא CSV");
       expectUsableControl("שליחת קישור לאיפוס סיסמה");
       expectUsableControl("מחיקת משתמש");
+      expectNoDocumentOverflow(width);
+    },
+  );
+});
+
+describe("therapist mobile dialogs and navigation sheet", () => {
+  it.each(VIEWPORTS.slice(0, 2))(
+    "keeps the add-patient dialog usable at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute(
+        "/dashboard",
+        "/dashboard",
+        <Dashboard />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /הוספת מטופל/ }));
+      const dialog = screen.getByRole("dialog");
+
+      expectNoOverlayOverflow(dialog, width);
+      expectUsableControlWithin(dialog, "שמור מטופל");
+      expectOverlayCloseControl(dialog);
+      expect(within(dialog).getByLabelText("שם מלא")).toBeTruthy();
+      expect(within(dialog).getByLabelText("גיל")).toBeTruthy();
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expectNoDocumentOverflow(width);
+    },
+  );
+
+  it.each(VIEWPORTS.slice(0, 2))(
+    "keeps the add-event dialog usable at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute("/calendar", "/calendar", <CalendarPage />);
+
+      fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+      const dialog = screen.getByRole("dialog");
+
+      expectNoOverlayOverflow(dialog, width);
+      expectUsableControlWithin(dialog, "שמור אירוע");
+      expectOverlayCloseControl(dialog);
+      expect(within(dialog).getByPlaceholderText("למשל: שיחת עדכון עם אמא של דני")).toBeTruthy();
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expectNoDocumentOverflow(width);
+    },
+  );
+
+  it.each(VIEWPORTS.slice(0, 2))(
+    "keeps the therapist side menu navigable at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute(
+        "/dashboard",
+        "/dashboard",
+        <DashboardLayout therapist={therapist} onProfileUpdate={vi.fn()}>
+          <div>תוכן בדיקה</div>
+        </DashboardLayout>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "תפריט" }));
+      const menu = screen.getByRole("dialog");
+
+      expectNoOverlayOverflow(menu, width);
+      expectOverlayCloseControl(menu);
+      expectUsableControlWithin(menu, "מטופלים");
+      expectUsableControlWithin(menu, "יומן פגישות");
+      expectUsableControlWithin(menu, "דפי עזר");
+
+      fireEvent.click(within(menu).getByRole("button", { name: "יומן פגישות" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expectNoDocumentOverflow(width);
+    },
+  );
+});
+
+describe("administrator mobile dialogs and navigation sheet", () => {
+  it.each(VIEWPORTS.slice(0, 2))(
+    "keeps the add-user dialog usable at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute(
+        "/admin/users",
+        "/admin/users",
+        <AdminLayout>
+          <AdminUsers />
+        </AdminLayout>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "הוסף משתמש חדש" }));
+      const dialog = screen.getByRole("dialog");
+
+      expectNoOverlayOverflow(dialog, width);
+      expectUsableControlWithin(dialog, "צור משתמש ושלח מייל כניסה");
+      expectOverlayCloseControl(dialog);
+      expect(dialog.querySelector('input[type="email"]')).toBeTruthy();
+      expect(dialog.querySelectorAll('input[type="password"]')).toHaveLength(2);
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expectNoDocumentOverflow(width);
+    },
+  );
+
+  it.each(VIEWPORTS.slice(0, 2))(
+    "keeps the delete confirmation and admin side menu usable at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute(
+        "/admin/users",
+        "/admin/users",
+        <AdminLayout>
+          <AdminUsers />
+        </AdminLayout>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "מחיקת משתמש" }));
+      const confirmation = screen.getByRole("alertdialog");
+
+      expectNoOverlayOverflow(confirmation, width);
+      expectUsableControlWithin(confirmation, "מחק");
+      expectUsableControlWithin(confirmation, "ביטול");
+      fireEvent.click(within(confirmation).getByRole("button", { name: "ביטול" }));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "תפריט מנהל" }));
+      const menu = screen.getByRole("dialog");
+
+      expectNoOverlayOverflow(menu, width);
+      expectOverlayCloseControl(menu);
+      expectUsableControlWithin(menu, "סקירה כללית");
+      expectUsableControlWithin(menu, "משתמשים");
+      expectUsableControlWithin(menu, "מוסדות");
+      expectUsableControlWithin(menu, "הגדרות");
+
+      fireEvent.click(within(menu).getByRole("button", { name: "משתמשים" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
       expectNoDocumentOverflow(width);
     },
   );
