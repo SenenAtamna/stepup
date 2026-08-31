@@ -643,6 +643,32 @@ describe("administrator mobile dialogs and navigation sheet", () => {
       expectOverlayCloseControl(dialog);
       expect(dialog.querySelector('input[type="email"]')).toBeTruthy();
       expect(dialog.querySelectorAll('input[type="password"]')).toHaveLength(2);
+      const labeledFields = [
+        ["שם מלא", "add-user-full-name"],
+        ["אימייל לכניסה", "add-user-email"],
+        ["סיסמה ראשונית", "add-user-password"],
+        ["אימות סיסמה", "add-user-password-confirmation"],
+        ["מספר טלפון", "add-user-phone"],
+        ["מספר זהות (אופציונלי)", "add-user-id-number"],
+        ["מקצוע", "add-user-profession"],
+        ["מספר רישיון", "add-user-license-number"],
+        ["מוסד", "add-user-institution"],
+        ["ארגון / מוסד במערכת", "add-user-organization"],
+        ["סטטוס מנוי", "add-user-subscription-status"],
+        ["תוקף עד", "add-user-expires-at"],
+        ["אופן תשלום", "add-user-payment-method"],
+        ["סטטוס תשלום", "add-user-payment-status"],
+        ["הערות תשלום", "add-user-payment-notes"],
+        ["מנהל מערכת", "is_admin"],
+      ] as const;
+
+      for (const [labelText, controlId] of labeledFields) {
+        const label = within(dialog).getByText(labelText, { selector: "label" }) as HTMLLabelElement;
+        expect(label.getAttribute("for")).toBe(controlId);
+        const control = within(dialog).getByLabelText(labelText);
+        expect(control.id).toBe(controlId);
+        expect(label.control).toBe(control);
+      }
 
       fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
       expect(screen.queryByRole("dialog")).toBeNull();

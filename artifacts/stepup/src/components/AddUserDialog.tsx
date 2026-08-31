@@ -157,12 +157,13 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2 sm:col-span-2">
-              <Label>שם מלא</Label>
-              <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+              <Label htmlFor="add-user-full-name">שם מלא</Label>
+              <Input id="add-user-full-name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <Label>אימייל לכניסה</Label>
+              <Label htmlFor="add-user-email">אימייל לכניסה</Label>
               <Input
+                id="add-user-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -172,8 +173,9 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
               />
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <Label>סיסמה ראשונית</Label>
+              <Label htmlFor="add-user-password">סיסמה ראשונית</Label>
               <Input
+                id="add-user-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -186,8 +188,9 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
               />
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <Label>אימות סיסמה</Label>
+              <Label htmlFor="add-user-password-confirmation">אימות סיסמה</Label>
               <Input
+                id="add-user-password-confirmation"
                 type="password"
                 value={passwordConfirmation}
                 onChange={(e) => setPasswordConfirmation(e.target.value)}
@@ -199,8 +202,9 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
               />
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <Label>מספר טלפון</Label>
+              <Label htmlFor="add-user-phone">מספר טלפון</Label>
               <Input
+                id="add-user-phone"
                 type="tel"
                 inputMode="tel"
                 value={phone}
@@ -213,13 +217,13 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
               />
             </div>
             <div className="space-y-2">
-              <Label>מספר זהות (אופציונלי)</Label>
-              <Input value={idNumber} onChange={(e) => setIdNumber(e.target.value)} />
+              <Label htmlFor="add-user-id-number">מספר זהות (אופציונלי)</Label>
+              <Input id="add-user-id-number" value={idNumber} onChange={(e) => setIdNumber(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>מקצוע</Label>
+              <Label htmlFor="add-user-profession">מקצוע</Label>
               <Select value={profession} onValueChange={setProfession}>
-                <SelectTrigger>
+                <SelectTrigger id="add-user-profession">
                   <SelectValue placeholder="בחר מקצוע" />
                 </SelectTrigger>
                 <SelectContent>
@@ -232,17 +236,17 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>מספר רישיון</Label>
-              <Input value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
+              <Label htmlFor="add-user-license-number">מספר רישיון</Label>
+              <Input id="add-user-license-number" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>מוסד</Label>
-              <Input value={institution} onChange={(e) => setInstitution(e.target.value)} />
+              <Label htmlFor="add-user-institution">מוסד</Label>
+              <Input id="add-user-institution" value={institution} onChange={(e) => setInstitution(e.target.value)} />
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <Label>ארגון / מוסד במערכת</Label>
+              <Label htmlFor="add-user-organization">ארגון / מוסד במערכת</Label>
               <Select value={organizationId || "none"} onValueChange={(v) => setOrganizationId(v === "none" ? "" : v)}>
-                <SelectTrigger>
+                <SelectTrigger id="add-user-organization">
                   <SelectValue placeholder="בחר ארגון (אופציונלי)" />
                 </SelectTrigger>
                 <SelectContent>
@@ -261,9 +265,9 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
             <p className="text-sm font-bold text-slate-800">מנוי ותשלום</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>סטטוס מנוי</Label>
+                <Label htmlFor="add-user-subscription-status">סטטוס מנוי</Label>
                 <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger>
+                  <SelectTrigger id="add-user-subscription-status">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -273,13 +277,13 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>תוקף עד</Label>
-                <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+                <Label htmlFor="add-user-expires-at">תוקף עד</Label>
+                <Input id="add-user-expires-at" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>אופן תשלום</Label>
+                <Label htmlFor="add-user-payment-method">אופן תשלום</Label>
                 <Select value={paymentMethod || "none"} onValueChange={(v) => setPaymentMethod(v === "none" ? "" : v)}>
-                  <SelectTrigger>
+                  <SelectTrigger id="add-user-payment-method">
                     <SelectValue placeholder="לא צוין" />
                   </SelectTrigger>
                   <SelectContent>
@@ -293,9 +297,9 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>סטטוס תשלום</Label>
+                <Label htmlFor="add-user-payment-status">סטטוס תשלום</Label>
                 <Select value={paymentStatus} onValueChange={setPaymentStatus}>
-                  <SelectTrigger>
+                  <SelectTrigger id="add-user-payment-status">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -308,8 +312,9 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
                 </Select>
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label>הערות תשלום</Label>
+                <Label htmlFor="add-user-payment-notes">הערות תשלום</Label>
                 <Textarea
+                  id="add-user-payment-notes"
                   value={paymentNotes}
                   onChange={(e) => setPaymentNotes(e.target.value)}
                   rows={2}

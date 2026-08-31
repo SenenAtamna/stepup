@@ -14,3 +14,9 @@ Overlay-specific coverage should mount the real dialog and layout components; tr
 **Why:** A route can expose a usable trigger while the portaled overlay itself still overflows or hides its primary action on a narrow viewport.
 
 **How to apply:** Keep unrelated network-heavy children mocked, but open each target dialog/sheet in the fixture and assert its own dimensions, scroll contract, and required controls.
+
+For label accessibility checks in jsdom, assert the native `HTMLLabelElement.control` relationship and resolved accessible name instead of relying on `document.activeElement` after synthetic label clicks.
+
+**Why:** jsdom does not consistently reproduce browser focus activation for Radix labels, which can create false failures even when the rendered `for` association is correct.
+
+**How to apply:** Verify each label's `for` value, `label.control`, and `getByLabelText` target; reserve actual click/focus assertions for a browser runner.
