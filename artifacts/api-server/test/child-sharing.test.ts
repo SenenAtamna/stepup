@@ -39,6 +39,7 @@ describe("child sharing security helpers", () => {
     expect(message.text).toContain("ללא גישה לתיק המטופל");
     expect(message.text).not.toMatch(/שם הילד|אבחנה|טיפול של/);
     expect(message.html).not.toMatch(/שם הילד|אבחנה|טיפול של/);
+    expect(message.html).toContain("https://stepup.example.com/favicon.png");
   });
 
   it("builds a generic report-share email with only the secure link", () => {
@@ -48,6 +49,7 @@ describe("child sharing security helpers", () => {
     expect(message.text).toMatch(/ספאם|דואר זבל/);
     expect(message.text).not.toMatch(/שם הילד|אבחנה|טיפול של|תל"א/);
     expect(message.html).not.toMatch(/שם הילד|אבחנה|טיפול של|תל"א/);
+    expect(message.html).toContain("https://stepup.example.com/favicon.png");
   });
 
   it("allows saved work types but never alert reports", () => {

@@ -24,6 +24,7 @@ describe("document delivery security helpers", () => {
     expect(message.text).toContain("מסמך חדש מוכן");
     expect(message.text).not.toMatch(/ילד|אבחון|טיפול|attachment/i);
     expect(message.html).toContain("document-download?token=test-token");
+    expect(message.html).toContain("https://app.example.com/favicon.png");
   });
 
   it("preserves the configured deployment path in document links", () => {

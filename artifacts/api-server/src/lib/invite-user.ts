@@ -16,6 +16,7 @@ import {
   parseOptionalString,
 } from "./admin-catalog";
 import { publicAppOrigin } from "./public-app-url";
+import { buildEmailBrandHeader } from "./email-brand";
 
 export interface InviteUserInput {
   email: string;
@@ -152,7 +153,8 @@ export function buildWelcomeEmail() {
     subject: "ברוכים הבאים ל‑StepUp",
     text: `ברוכים הבאים ל‑StepUp.\n\nהחשבון שלך אושר וכעת אפשר להיכנס למערכת:\n${link}\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
     html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
-      <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">ברוכים הבאים ל‑StepUp</h1>
+       ${buildEmailBrandHeader()}
+       <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">ברוכים הבאים ל‑StepUp</h1>
       <p style="font-size:17px;line-height:1.7;">שלום,</p>
       <p style="font-size:16px;line-height:1.7;">החשבון שלך אושר וכעת אפשר להיכנס למערכת עם הסיסמה שבחרת.</p>
       <div style="margin:28px 0;text-align:center;">
@@ -177,7 +179,8 @@ ${input.resetLink}
 
 אם לא ביקשת לאפס את הסיסמה, אפשר להתעלם מהודעה זו.`,
     html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
-      <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">איפוס סיסמה ב‑StepUp</h1>
+       ${buildEmailBrandHeader()}
+       <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">איפוס סיסמה ב‑StepUp</h1>
       <p style="font-size:17px;line-height:1.7;">שלום ${escapeHtml(input.fullName)},</p>
       <p style="font-size:16px;line-height:1.7;">קיבלנו בקשה לאיפוס הסיסמה שלך ב‑StepUp.</p>
       <p style="font-size:16px;line-height:1.7;">לחצו על הכפתור כדי לבחור סיסמה חדשה:</p>
@@ -238,7 +241,8 @@ export function buildSignupNotificationEmail(input: {
 
 יש להיכנס למערכת כדי לבדוק ולאשר את הבקשה.`,
     html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
-      <h1 style="margin:0 0 16px;color:#2563eb;font-size:26px;">בקשת הצטרפות חדשה ל‑StepUp</h1>
+       ${buildEmailBrandHeader()}
+       <h1 style="margin:0 0 16px;color:#2563eb;font-size:26px;">בקשת הצטרפות חדשה ל‑StepUp</h1>
       <p style="font-size:16px;line-height:1.7;">התקבלה בקשת הצטרפות חדשה וממתינה לבדיקה.</p>
       <table style="width:100%;border-collapse:collapse;font-size:16px;line-height:1.7;">
         <tr><td style="padding:6px 0;font-weight:bold;">שם</td><td style="padding:6px 0;">${escapeHtml(input.full_name)}</td></tr>

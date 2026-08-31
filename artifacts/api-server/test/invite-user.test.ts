@@ -22,6 +22,7 @@ import {
 
 describe("buildPasswordResetEmail", () => {
   it("includes the recovery link and escapes user-controlled HTML values", () => {
+    process.env.APP_PUBLIC_URL = "https://stepup.example.com";
     const email = buildPasswordResetEmail({
       fullName: "נועה <מנהלת>",
       resetLink: "https://stepup.example/reset?token=abc&next=auth",
@@ -31,6 +32,7 @@ describe("buildPasswordResetEmail", () => {
     expect(email.text).toContain("https://stepup.example/reset?token=abc&next=auth");
     expect(email.html).toContain("נועה &lt;מנהלת&gt;");
     expect(email.html).toContain("token=abc&amp;next=auth");
+    expect(email.html).toContain("https://stepup.example.com/favicon.png");
   });
 });
 
@@ -209,6 +211,7 @@ describe("invite email", () => {
 
     expect(email.text).toContain("/auth");
     expect(email.html).toContain("/auth");
+    expect(email.html).toContain("https://app.example.com/favicon.png");
     expect(email.text).not.toContain("AcceptancePassword123!");
     expect(email.html).not.toContain("AcceptancePassword123!");
   });
@@ -216,6 +219,7 @@ describe("invite email", () => {
 
 describe("signup notification email", () => {
   it("includes signup details without ever including the password", () => {
+    process.env.APP_PUBLIC_URL = "https://stepup.example.com";
     const mail = buildSignupNotificationEmail({
       full_name: "נועה <כהן>",
       email: "noa@example.com",
@@ -227,6 +231,7 @@ describe("signup notification email", () => {
     expect(mail.subject).toContain("נועה <כהן>");
     expect(mail.text).toContain("noa@example.com");
     expect(mail.html).toContain("נועה &lt;כהן&gt;");
+    expect(mail.html).toContain("https://stepup.example.com/favicon.png");
     expect(mail.text).not.toContain("password");
     expect(mail.html).not.toContain("password");
     expect(mail.text).not.toContain("סיסמה");

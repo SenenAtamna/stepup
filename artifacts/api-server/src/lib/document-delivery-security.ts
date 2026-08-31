@@ -1,5 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import { publicAppOrigin } from "./public-app-url";
+import { buildEmailBrandHeader } from "./email-brand";
 
 export const DOCUMENT_DELIVERY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -32,7 +33,8 @@ export function buildDocumentDeliveryEmail(token: string) {
     "צוות StepUp",
   ].join("\n");
   const html = [
-    '<div dir="rtl">',
+    '<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;line-height:1.7;color:#172033">',
+    buildEmailBrandHeader(),
     "<p>שלום,</p>",
     "<p>מסמך חדש מוכן להורדה באזור המאובטח.</p>",
     `<p><a href="${url}">להורדת המסמך</a></p>`,
