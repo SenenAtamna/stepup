@@ -6,6 +6,14 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Child, Therapist } from "@/lib/models";
 
+class ResizeObserverMock {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+
 /**
  * This fixture deliberately lives in the test module instead of Supabase.
  * Responsive checks must be repeatable and must never depend on production
@@ -160,6 +168,15 @@ vi.mock("@/hooks/use-all-therapists", () => ({
 vi.mock("@/hooks/use-organizations", () => ({
   useOrganizations: () => ({
     organizations: [],
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+}));
+
+vi.mock("@/hooks/use-billing-history", () => ({
+  useBillingHistory: () => ({
+    records: [],
     loading: false,
     error: null,
     refetch: vi.fn(),
@@ -321,6 +338,10 @@ import ChildProfile from "@/pages/ChildProfile";
 import CalendarPage from "@/pages/Calendar";
 import AdminOverview from "@/pages/admin/AdminOverview";
 import AdminUsers from "@/pages/admin/AdminUsers";
+import AdminBilling from "@/pages/admin/AdminBilling";
+import AdminOrganizations from "@/pages/admin/AdminOrganizations";
+import AdminPricingCalculator from "@/pages/admin/AdminPricingCalculator";
+import AdminSettings from "@/pages/admin/AdminSettings";
 import DashboardLayout from "@/components/DashboardLayout";
 import AdminLayout from "@/components/AdminLayout";
 import SessionDialog from "@/components/SessionDialog";
@@ -709,6 +730,112 @@ describe("administrator mobile dialogs and navigation sheet", () => {
 
       fireEvent.click(within(menu).getByRole("button", { name: "משתמשים" }));
       expect(screen.queryByRole("dialog")).toBeNull();
+      expectNoDocumentOverflow(width);
+    },
+  );
+});
+
+describe("administrator form labels", () => {
+  beforeEach(() => {
+    fixture.role = "admin";
+    fixture.user = {
+      id: adminTherapist.id,
+      email: adminTherapist.email,
+    };
+  });
+
+  it.each(VIEWPORTS.slice(0, 2))(
+    "keeps the billing search accessible at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute("/admin/billing", "/admin/billing", <AdminBilling />);
+
+      expect(screen.getByRole("textbox", { name: "חיפוש בדוחות" })).toBeTruthy();
+      expectNoDocumentOverflow(width);
+    },
+  );
+
+  it.each(VIEWPORTS.slice(0, 2))(
+    "keeps the organizations search accessible at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute(
+        "/admin/organizations",
+        "/admin/organizations",
+        <AdminOrganizations />,
+      );
+
+      expect(screen.getByRole("textbox", { name: "חיפוש ארגונים" })).toBeTruthy();
+      expectNoDocumentOverflow(width);
+    },
+  );
+
+  it.each(VIEWPORTS.slice(0, 2))(
+    "associates every pricing calculator label with its control at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute(
+        "/admin/pricing-calculator",
+        "/admin/pricing-calculator",
+        <AdminPricingCalculator />,
+      );
+
+      const labeledFields = [
+        ["שם ארגון / לקוח", "pricing-organization-name"],
+        ["סוג לקוח", "pricing-client-type"],
+        ["חבילה", "pricing-tier"],
+        ["הערות", "pricing-notes"],
+      ] as const;
+
+      for (const [labelText, controlId] of labeledFields) {
+        const label = screen.getByText(labelText, { selector: "label" }) as HTMLLabelElement;
+        expect(label.getAttribute("for")).toBe(controlId);
+        const control = screen.getByLabelText(labelText);
+        expect(control.id).toBe(controlId);
+        expect(label.control).toBe(control);
+      }
+
+      const sliders = [
+        ["מספר מטפלים", "pricing-therapist-count", "pricing-therapist-count-label"],
+        ["מספר ילדים משוער", "pricing-child-count", "pricing-child-count-label"],
+      ] as const;
+
+      for (const [labelText, controlId, labelId] of sliders) {
+        const label = screen.getByText(labelText, { selector: "label" });
+        const slider = screen.getByRole("slider", { name: labelText });
+        expect(label.id).toBe(labelId);
+        expect(label.getAttribute("for")).toBe(controlId);
+        expect(slider.id).toBe(controlId);
+        expect(slider.getAttribute("aria-labelledby")).toBe(labelId);
+      }
+
+      expectNoDocumentOverflow(width);
+    },
+  );
+
+  it.each(VIEWPORTS.slice(0, 2))(
+    "associates every settings label with its control at $name",
+    ({ width }) => {
+      setViewport(width);
+      renderRoute("/admin/settings", "/admin/settings", <AdminSettings />);
+
+      const labeledFields = [
+        ["ימי ניסיון ברירת מחדל", "admin-settings-trial-days"],
+        ["מגבלת מטופלים בניסיון", "admin-settings-child-limit"],
+        ["מחיר חודשי למטפל (₪)", "admin-settings-monthly-price"],
+        ["מחיר שנתי למטפל (₪)", "admin-settings-yearly-price"],
+        ["הטקסט שמוצג למטפלים בהרשמה וב-popup", "admin-settings-payment-instructions"],
+        ["טקסט תנאי שימוש", "admin-settings-terms"],
+      ] as const;
+
+      for (const [labelText, controlId] of labeledFields) {
+        const label = screen.getByText(labelText, { selector: "label" }) as HTMLLabelElement;
+        expect(label.getAttribute("for")).toBe(controlId);
+        const control = screen.getByLabelText(labelText);
+        expect(control.id).toBe(controlId);
+        expect(label.control).toBe(control);
+      }
+
       expectNoDocumentOverflow(width);
     },
   );

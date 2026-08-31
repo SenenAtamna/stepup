@@ -71,6 +71,8 @@ const AdminOrganizations = () => {
       <div className="relative">
         <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
         <Input
+          id="admin-organizations-search"
+          aria-label="חיפוש ארגונים"
           placeholder="חיפוש לפי שם, סוג..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}

@@ -118,6 +118,8 @@ const AdminBilling = () => {
       </div>
 
       <Input
+        id="admin-billing-search"
+        aria-label="חיפוש בדוחות"
         placeholder="חיפוש בדוחות..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}

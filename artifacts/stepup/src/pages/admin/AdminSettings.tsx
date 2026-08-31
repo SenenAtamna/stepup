@@ -106,8 +106,9 @@ const AdminSettings = () => {
             </CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>ימי ניסיון ברירת מחדל</Label>
+                <Label htmlFor="admin-settings-trial-days">ימי ניסיון ברירת מחדל</Label>
                 <Input
+                  id="admin-settings-trial-days"
                   type="number"
                   min={DEFAULT_TRIAL_DAYS}
                   max={DEFAULT_TRIAL_DAYS}
@@ -117,8 +118,9 @@ const AdminSettings = () => {
                 <p className="text-xs text-slate-400">מדיניות StepUp הקבועה היא 14 ימים לכל משתמש ניסיון חדש.</p>
               </div>
               <div className="space-y-2">
-                <Label>מגבלת מטופלים בניסיון</Label>
+                <Label htmlFor="admin-settings-child-limit">מגבלת מטופלים בניסיון</Label>
                 <Input
+                  id="admin-settings-child-limit"
                   type="number"
                   min={DEFAULT_TRIAL_CHILD_LIMIT}
                   max={DEFAULT_TRIAL_CHILD_LIMIT}
@@ -128,8 +130,9 @@ const AdminSettings = () => {
                 <p className="text-xs text-slate-400">מדיניות הניסיון הקבועה מאפשרת מטופל/ת פעיל/ה אחד/ת.</p>
               </div>
               <div className="space-y-2">
-                <Label>מחיר חודשי למטפל (₪)</Label>
+                <Label htmlFor="admin-settings-monthly-price">מחיר חודשי למטפל (₪)</Label>
                 <Input
+                  id="admin-settings-monthly-price"
                   type="number"
                   min={0}
                   value={monthlyPrice}
@@ -137,8 +140,9 @@ const AdminSettings = () => {
                 />
               </div>
               <div className="space-y-2">
-                <Label>מחיר שנתי למטפל (₪)</Label>
+                <Label htmlFor="admin-settings-yearly-price">מחיר שנתי למטפל (₪)</Label>
                 <Input
+                  id="admin-settings-yearly-price"
                   type="number"
                   min={0}
                   value={yearlyPrice}
@@ -157,8 +161,11 @@ const AdminSettings = () => {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-               <Label>הטקסט שמוצג למטפלים בהרשמה וב-popup</Label>
+              <Label htmlFor="admin-settings-payment-instructions">
+                הטקסט שמוצג למטפלים בהרשמה וב-popup
+              </Label>
               <Textarea
+                id="admin-settings-payment-instructions"
                 value={paymentInstructions}
                 onChange={(e) => setPaymentInstructions(e.target.value)}
                 rows={5}
@@ -176,8 +183,9 @@ const AdminSettings = () => {
             </CardHeader>
             <CardContent>
               <div className="space-y-2">
-                <Label>טקסט תנאי שימוש</Label>
+                <Label htmlFor="admin-settings-terms">טקסט תנאי שימוש</Label>
                 <Textarea
+                  id="admin-settings-terms"
                   value={termsText}
                   onChange={(e) => setTermsText(e.target.value)}
                   rows={6}

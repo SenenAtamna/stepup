@@ -123,14 +123,19 @@ ${savings > 0 ? `חיסכון לעומת מחיר פרטי: ₪${savings.toLocal
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="space-y-2">
-              <Label>שם ארגון / לקוח</Label>
-              <Input value={orgName} onChange={(e) => setOrgName(e.target.value)} placeholder="לדוג' קליניקת שמש" />
+              <Label htmlFor="pricing-organization-name">שם ארגון / לקוח</Label>
+              <Input
+                id="pricing-organization-name"
+                value={orgName}
+                onChange={(e) => setOrgName(e.target.value)}
+                placeholder="לדוג' קליניקת שמש"
+              />
             </div>
 
             <div className="space-y-2">
-              <Label>סוג לקוח</Label>
+              <Label htmlFor="pricing-client-type">סוג לקוח</Label>
               <Select value={clientType} onValueChange={(v) => setClientType(v as ClientType)}>
-                <SelectTrigger>
+                <SelectTrigger id="pricing-client-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -143,9 +148,9 @@ ${savings > 0 ? `חיסכון לעומת מחיר פרטי: ₪${savings.toLocal
 
             {clientType === "private" && (
               <div className="space-y-2">
-                <Label>חבילה</Label>
+                <Label htmlFor="pricing-tier">חבילה</Label>
                 <Select value={tier} onValueChange={setTier}>
-                  <SelectTrigger>
+                  <SelectTrigger id="pricing-tier">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -159,23 +164,48 @@ ${savings > 0 ? `חיסכון לעומת מחיר פרטי: ₪${savings.toLocal
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label>מספר מטפלים</Label>
+                <Label id="pricing-therapist-count-label" htmlFor="pricing-therapist-count">
+                  מספר מטפלים
+                </Label>
                 <span className="text-sm font-bold text-primary">{therapistCount[0]}</span>
               </div>
-              <Slider value={therapistCount} onValueChange={setTherapistCount} min={1} max={100} step={1} />
+              <Slider
+                id="pricing-therapist-count"
+                aria-labelledby="pricing-therapist-count-label"
+                value={therapistCount}
+                onValueChange={setTherapistCount}
+                min={1}
+                max={100}
+                step={1}
+              />
             </div>
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label>מספר ילדים משוער</Label>
+                <Label id="pricing-child-count-label" htmlFor="pricing-child-count">
+                  מספר ילדים משוער
+                </Label>
                 <span className="text-sm font-bold text-primary">{childCount[0]}</span>
               </div>
-              <Slider value={childCount} onValueChange={setChildCount} min={1} max={500} step={5} />
+              <Slider
+                id="pricing-child-count"
+                aria-labelledby="pricing-child-count-label"
+                value={childCount}
+                onValueChange={setChildCount}
+                min={1}
+                max={500}
+                step={5}
+              />
             </div>
 
             <div className="space-y-2">
-              <Label>הערות</Label>
-              <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="הערות פנימיות" />
+              <Label htmlFor="pricing-notes">הערות</Label>
+              <Input
+                id="pricing-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="הערות פנימיות"
+              />
             </div>
           </CardContent>
         </Card>
