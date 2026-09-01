@@ -170,6 +170,15 @@
   }
 }
 
+/* Installed PWAs draw underneath the system status area. Keep transient
+   notifications below the compact phone/tablet header instead of covering it. */
+@media (display-mode: standalone) and (max-width: 1535px) {
+  [data-sonner-toaster][data-y-position="top"] {
+    --offset-top: calc(env(safe-area-inset-top) + 5rem) !important;
+    --mobile-offset-top: calc(env(safe-area-inset-top) + 5rem) !important;
+  }
+}
+
 /* Custom scrollbar for webkit browsers */
 ::-webkit-scrollbar {
   width: 8px;
