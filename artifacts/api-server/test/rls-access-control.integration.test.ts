@@ -564,6 +564,11 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
   it("ADMIN deletes a disposable therapist through the authenticated endpoint and preserves the audit record", async () => {
     deletedTarget = await createConfirmedUser("admin-delete-target");
     await setProfileFullName(deletedTarget.id, `מטפל למחיקה ${RUN_TAG}`);
+    const deletedTargetChildId = await seedChild(deletedTarget.id);
+    await seedSession(deletedTargetChildId, {
+      observations: `מפגש נעול שנמחק כחלק מבדיקת מחיקת מטפל ${RUN_TAG}`,
+      isLocked: true,
+    });
 
     expect(await authUserStatus(deletedTarget.id)).toBe(200);
     expect((await adminReadProfile(deletedTarget.id))?.full_name).toBe(

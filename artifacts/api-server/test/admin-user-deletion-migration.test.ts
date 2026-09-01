@@ -17,4 +17,18 @@ describe("admin user deletion migration", () => {
     }
     expect(migration).toContain("ALTER COLUMN admin_id DROP NOT NULL");
   });
+
+  it("allows Supabase Auth cascades to remove locked sessions without weakening client protection", () => {
+    const migration = readFileSync(
+      new URL(
+        "../../../supabase/migrations/20260901100000_allow_auth_cascade_locked_sessions.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+
+    expect(migration).toContain("auth.role() = 'service_role'");
+    expect(migration).toContain("session_user = 'supabase_auth_admin'");
+    expect(migration).toContain("locked sessions cannot be deleted");
+  });
 });

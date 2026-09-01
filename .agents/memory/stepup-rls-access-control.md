@@ -68,6 +68,18 @@ keep the direct UPDATE policy owner/collaborator-only, and test admin read,
 admin RPC unlock, collaborator denial, content tampering, and unlocked-session
 editing with real tokens.
 
+Supabase Auth account deletion cascades through `public.sessions` using the
+internal `supabase_auth_admin` database session. The locked-session trigger must
+allow that internal cascade while continuing to reject client-side deletes.
+
+**Why:** otherwise deleting a therapist with any locked clinical session fails
+inside Auth with `locked sessions cannot be deleted`, even though all foreign
+keys are correctly configured for cascading cleanup.
+
+**How to apply:** keep the exception scoped to `auth.role() = 'service_role'`
+or `session_user = 'supabase_auth_admin'`, and include a locked session in the
+admin-deletion acceptance test.
+
 ## Read-only patient-file sharing
 
 Patient-file sharing is a report-level share of the active תל"א, not a
