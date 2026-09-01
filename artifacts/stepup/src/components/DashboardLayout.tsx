@@ -224,6 +224,7 @@ const DashboardLayout = ({
         )}
         <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
         <AdminWhatsAppHelp variant="sidebar" />
+        <AdminWhatsAppHelp variant="sidebar" preset="issue" />
 
         {deferredPrompt && (
           <Button

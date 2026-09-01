@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import { getSubscriptionScreenMode } from '@/lib/subscription';
+import { WhatsAppIssueReport } from '@/components/WhatsAppIssueReport';
 
 export default function SubscriptionInactiveScreen() {
   const { session, subscriptionCheck, refreshSubscription, signOut } = useAuth();
@@ -84,6 +85,7 @@ export default function SubscriptionInactiveScreen() {
           <Text style={s.secondaryButtonText}>התנתקות</Text>
         )}
       </Pressable>
+      <WhatsAppIssueReport screenName="מסך המנוי" />
     </View>
   );
 }

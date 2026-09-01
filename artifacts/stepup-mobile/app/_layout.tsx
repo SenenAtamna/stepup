@@ -19,6 +19,7 @@ import { useColors } from "@/hooks/useColors";
 import { getAuthRedirect } from "@/lib/auth-routing";
 import { canRenderProtectedRoute } from "@/lib/subscription";
 import { supabase } from "@/lib/supabase";
+import { WhatsAppIssueReport } from "@/components/WhatsAppIssueReport";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -88,20 +89,33 @@ function RootLayoutNav() {
   // /patient/[id]) opened while the check is pending/blocked/unverified is
   // bounced to index, which routes to the appropriate screen.
   const protectedAllowed = canRenderProtectedRoute(!!session, subscriptionCheck);
+  const supportScreenName =
+    pathname.includes("/patient/")
+      ? "פרטי מטופל"
+      : pathname.includes("/patients")
+        ? "מטופלים"
+        : pathname.includes("/sessions")
+          ? "פגישות"
+          : pathname.includes("/progress")
+            ? "התקדמות"
+            : "לוח הבקרה";
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="login" />
-      <Stack.Screen name="subscription-inactive" />
-      <Stack.Protected guard={protectedAllowed}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen
-          name="patient/[id]"
-          options={{ headerShown: false, presentation: "card" }}
-        />
-      </Stack.Protected>
-    </Stack>
+    <View style={styles.root}>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="login" />
+        <Stack.Screen name="subscription-inactive" />
+        <Stack.Protected guard={protectedAllowed}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="patient/[id]"
+            options={{ headerShown: false, presentation: "card" }}
+          />
+        </Stack.Protected>
+      </Stack>
+      {protectedAllowed && <WhatsAppIssueReport screenName={supportScreenName} />}
+    </View>
   );
 }
 
@@ -201,6 +215,7 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   fontLoading: { flex: 1, alignItems: "center", justifyContent: "center" },
   fontRecovery: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   fontTitle: { fontSize: 22, fontWeight: "700", textAlign: "center", marginBottom: 8 },

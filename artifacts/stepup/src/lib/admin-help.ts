@@ -27,6 +27,7 @@ export function whatsAppUrlForNumber(phone: string, prefill?: string): string | 
 
 export const ADMIN_WHATSAPP_PRESETS = {
   help: "שלום, אני צריך עזרה ב-StepUp",
+  issue: "שלום, אני רוצה לדווח על תקלה ב-StepUp.\nתיאור התקלה:\nבאיזה מסך זה קרה:",
   join: "שלום, אני פונה לגבי הצטרפות ל-StepUp",
   payment: "שלום, שלחתי בקשת הצטרפות ל-StepUp. אשמח לקבל פרטי תשלום והנחיות להמשך.",
   renew: "שלום, אני צריך עזרה בחידוש המנוי ב-StepUp",

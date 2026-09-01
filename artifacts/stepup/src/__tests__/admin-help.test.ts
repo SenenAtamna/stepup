@@ -22,6 +22,14 @@ describe("admin WhatsApp help", () => {
     expect(url).toContain("972549397798");
   });
 
+  it("prefills a safe issue report without child details", () => {
+    const url = adminWhatsAppUrl(ADMIN_WHATSAPP_PRESETS.issue);
+    const message = decodeURIComponent(url);
+    expect(message).toContain("לדווח על תקלה");
+    expect(message).toContain("תיאור התקלה");
+    expect(message).not.toMatch(/מטופל|ילד|תל"א/);
+  });
+
   it("converts Israeli numbers for a therapist WhatsApp chat", () => {
     expect(israeliPhoneToE164("054-9397798")).toBe("972549397798");
     expect(whatsAppUrlForNumber("050-1234567", "שלום")).toContain("https://wa.me/972501234567");

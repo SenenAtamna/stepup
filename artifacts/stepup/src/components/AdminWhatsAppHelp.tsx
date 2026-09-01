@@ -14,7 +14,10 @@ export function AdminWhatsAppHelp({
   label,
 }: AdminWhatsAppHelpProps) {
   const href = adminWhatsAppUrl(ADMIN_WHATSAPP_PRESETS[preset]);
-  const text = label || `עזרה בוואטסאפ · ${ADMIN_WHATSAPP_DISPLAY}`;
+  const isIssueReport = preset === "issue";
+  const text = label || (isIssueReport
+    ? "דיווח על תקלה בוואטסאפ"
+    : `עזרה בוואטסאפ · ${ADMIN_WHATSAPP_DISPLAY}`);
 
   if (variant === "sidebar") {
     return (
@@ -22,11 +25,12 @@ export function AdminWhatsAppHelp({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        data-testid={isIssueReport ? "link-report-issue-whatsapp" : "link-whatsapp-help"}
         className="flex items-center gap-3 w-full h-11 md:h-12 px-4 rounded-md text-sm md:text-base text-emerald-700 hover:bg-emerald-50 transition-colors"
       >
         <MessageCircle className="w-5 h-5 shrink-0" />
         <span className="text-right leading-tight">
-          <span className="block font-medium">עזרה בוואטסאפ</span>
+          <span className="block font-medium">{isIssueReport ? "דיווח על תקלה" : "עזרה בוואטסאפ"}</span>
           <span className="block text-[11px] text-emerald-600/80" dir="ltr">
             {ADMIN_WHATSAPP_DISPLAY}
           </span>
@@ -41,6 +45,7 @@ export function AdminWhatsAppHelp({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        data-testid={isIssueReport ? "link-report-issue-whatsapp" : "link-whatsapp-help"}
         className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs md:text-sm font-bold text-emerald-700 hover:bg-emerald-100"
       >
         <MessageCircle className="w-4 h-4" />
@@ -55,6 +60,7 @@ export function AdminWhatsAppHelp({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        data-testid={isIssueReport ? "link-report-issue-whatsapp" : "link-whatsapp-help"}
         className="inline-flex items-center gap-1.5 text-emerald-700 font-bold hover:underline"
       >
         <MessageCircle className="w-4 h-4" />
@@ -68,6 +74,7 @@ export function AdminWhatsAppHelp({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
+      data-testid={isIssueReport ? "link-report-issue-whatsapp" : "link-whatsapp-help"}
       className="inline-flex items-center justify-center gap-2 w-full h-11 rounded-xl bg-[#25D366] text-white font-bold text-sm hover:bg-[#1ebe5a] transition-colors"
     >
       <MessageCircle className="w-4 h-4" />
