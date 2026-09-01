@@ -47,7 +47,20 @@ const App = () => (
     <AuthProvider>
       <TooltipProvider>
         <div dir="rtl" className="min-h-screen font-sans">
-      <Sonner dir="rtl" position="top-center" offset={16} closeButton richColors visibleToasts={3} />
+      <Sonner
+        dir="rtl"
+        position="top-center"
+        offset={{ top: 16, right: 16, bottom: 16, left: 16 }}
+        mobileOffset={{
+          top: "calc(env(safe-area-inset-top) + 5rem)",
+          right: 16,
+          bottom: 16,
+          left: 16,
+        }}
+        closeButton
+        richColors
+        visibleToasts={3}
+      />
           <BrowserRouter basename={getRouterBasename()}>
             <Suspense fallback={<PageLoader />}>
               <Routes>
