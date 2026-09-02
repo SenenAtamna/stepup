@@ -22,6 +22,7 @@ export interface Child {
   age?: number;
   diagnosis?: string;
   notes?: string;
+  initial_observation?: string | null;
   created_at: string;
   updated_at?: string;
   yearly_goals?: unknown[];

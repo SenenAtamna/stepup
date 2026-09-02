@@ -21,6 +21,7 @@ export interface GenerationRequestSnapshot {
   therapistNotes?: string;
   approvedGoals?: string[];
   customTemplateContent?: string;
+  initialObservation?: string | null;
   period?: string;
   sessionDate?: string;
   therapistInstruction?: string;
@@ -76,6 +77,12 @@ export function hashRequest(input: GenerationRequestSnapshot): string {
     sessionDate: input.sessionDate || "",
     profession: (input.profession || "").trim(),
     therapistNotes: (input.therapistNotes || "").trim(),
+    // An omitted value means "use the current child record"; null/empty is an
+    // explicit override that intentionally disables the optional evidence.
+    initialObservation:
+      input.initialObservation === undefined
+        ? "__child_record__"
+        : (input.initialObservation || "").trim(),
     therapistInstruction: (input.therapistInstruction || "").trim(),
     automatic: Boolean(input.automatic),
     approvedGoals: Array.isArray(input.approvedGoals)
@@ -231,6 +238,12 @@ export function snapshotFromBody(body: Record<string, unknown>): GenerationReque
     approvedGoals: approved,
     customTemplateContent:
       typeof body.customTemplateContent === "string" ? body.customTemplateContent : undefined,
+    initialObservation:
+      typeof body.initialObservation === "string"
+        ? body.initialObservation
+        : body.initialObservation === null
+          ? null
+          : undefined,
     period: typeof body.period === "string" ? body.period : undefined,
     sessionDate: typeof body.sessionDate === "string" ? body.sessionDate : undefined,
     therapistInstruction:

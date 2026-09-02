@@ -228,6 +228,7 @@ export function requestToBody(request: GenerationRequestSnapshot): Record<string
     therapistNotes: request.therapistNotes,
     approvedGoals: request.approvedGoals,
     customTemplateContent: request.customTemplateContent,
+    initialObservation: request.initialObservation,
     period: request.period,
     sessionDate: request.sessionDate,
     therapistInstruction: request.therapistInstruction,

@@ -11,6 +11,7 @@ import {
   snapshotFromBody,
   userFacingGenerationError,
 } from "../src/lib/generation-jobs";
+import { requestToBody } from "../src/routes/smart-content/durable-jobs";
 
 describe("generation job helpers", () => {
   it("keeps IEP, summary and parent updates on separate tracks", () => {
@@ -91,6 +92,31 @@ describe("generation job helpers", () => {
     expect(
       userFacingGenerationError("PGRST116"),
     ).not.toMatch(/PGRST/i);
+  });
+
+  it("preserves optional initial observations across durable retries and dedupes changes", () => {
+    const snap = snapshotFromBody({
+      type: "initial_iep",
+      childId: "child-1",
+      initialObservation: "  תצפית פתיחה  ",
+    });
+    expect(snap.initialObservation).toBe("  תצפית פתיחה  ");
+    expect(requestToBody(snap).initialObservation).toBe("  תצפית פתיחה  ");
+
+    const changed = snapshotFromBody({
+      type: "initial_iep",
+      childId: "child-1",
+      initialObservation: "תצפית אחרת",
+    });
+    expect(hashRequest(snap)).not.toBe(hashRequest(changed));
+
+    const blank = snapshotFromBody({
+      type: "initial_iep",
+      childId: "child-1",
+      initialObservation: null,
+    });
+    expect(blank.initialObservation).toBeNull();
+    expect(requestToBody(blank).initialObservation).toBeNull();
   });
 
   it("lets force=true start a new parent update instead of returning the last one", () => {

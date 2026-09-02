@@ -16,6 +16,7 @@ import { supabase, Child, Session, YearlyGoal } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import SessionEditor from '@/components/SessionEditor';
+import InitialObservationEditor from '@/components/InitialObservationEditor';
 
 export default function PatientDetailScreen() {
   const colors = useColors();
@@ -24,6 +25,7 @@ export default function PatientDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState<'sessions' | 'goals'>('sessions');
   const [editorOpen, setEditorOpen] = useState(false);
+  const [observationEditorOpen, setObservationEditorOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<Session | null>(null);
   const queryClient = useQueryClient();
 
@@ -161,6 +163,25 @@ export default function PatientDetailScreen() {
             />
           </View>
         </View>
+
+        <Pressable
+          testID="edit-initial-observation"
+          accessibilityRole="button"
+          accessibilityLabel="תצפית ראשונית"
+          style={s.observationButton}
+          onPress={() => setObservationEditorOpen(true)}
+        >
+          <View style={s.observationIcon}>
+            <Ionicons name="clipboard-outline" size={21} color={colors.primary} />
+          </View>
+          <View style={s.observationCopy}>
+            <Text style={s.observationTitle}>תצפית ראשונית</Text>
+            <Text style={s.observationStatus}>
+              {child.initial_observation?.trim() ? 'התצפית נשמרה — לחצו לצפייה או לעריכה' : 'תיעוד פתיחה לתל״א (לא חובה)'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-back" size={20} color={colors.mutedForeground} />
+        </Pressable>
 
         {child.notes && (
           <View style={s.notesCard}>
@@ -302,6 +323,18 @@ export default function PatientDetailScreen() {
           void queryClient.invalidateQueries({ queryKey: ['goals', id, user?.id] });
         }}
       />
+      <InitialObservationEditor
+        childId={child.id}
+        childName={child.name}
+        initialObservation={child.initial_observation}
+        visible={observationEditorOpen}
+        onClose={() => setObservationEditorOpen(false)}
+        onSaved={() => {
+          void queryClient.invalidateQueries({ queryKey: ['child', id, user?.id] });
+          void queryClient.invalidateQueries({ queryKey: ['children', user?.id] });
+          void queryClient.invalidateQueries({ queryKey: ['children'] });
+        }}
+      />
     </View>
   );
 }
@@ -358,6 +391,39 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
       borderWidth: 1,
       borderColor: colors.border,
       marginBottom: 12,
+    },
+    observationButton: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      gap: 10,
+      padding: 14,
+      marginBottom: 12,
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    observationIcon: {
+      width: 40,
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 20,
+      backgroundColor: colors.primary + '18',
+    },
+    observationCopy: { flex: 1, alignItems: 'flex-end' },
+    observationTitle: {
+      fontSize: 15,
+      fontWeight: '700' as const,
+      color: colors.foreground,
+      fontFamily: 'Cairo_700Bold',
+    },
+    observationStatus: {
+      marginTop: 2,
+      fontSize: 12,
+      color: colors.mutedForeground,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'right',
     },
     avatar: {
       width: 72,
