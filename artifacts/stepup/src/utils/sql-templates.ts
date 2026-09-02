@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS public.children (
   age INTEGER,
   diagnosis TEXT,
   background TEXT,
+  initial_observation TEXT,
   sensory_status TEXT,
   sensory_notes TEXT,
   motor_gross_status TEXT,

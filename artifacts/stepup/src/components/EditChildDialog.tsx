@@ -139,7 +139,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        {trigger || <Button variant="outline" size="sm" className="gap-2 rounded-xl border-primary/20 text-primary hover:bg-primary/5 text-xs md:text-sm"><UserCog className="w-4 h-4" />עריכת פרופיל מלא</Button>}
+        {trigger || <Button variant="outline" size="sm" className="gap-2 rounded-xl border-primary/20 text-primary hover:bg-primary/5 text-xs md:text-sm"><UserCog className="w-4 h-4" />מילוי פרופיל ילד</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[950px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-3 md:p-8 space-y-6 md:space-y-8">

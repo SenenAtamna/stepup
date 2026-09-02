@@ -49,6 +49,7 @@ import { isArchivedIepReport } from '@/lib/status-labels';
 import { userFacingGenerationMessage } from '@/lib/generation-alerts';
 import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
+import InitialObservationDialog from '@/components/InitialObservationDialog';
 import OnboardingWizard from '@/components/OnboardingWizard';
 import AIReportCard from '@/components/AIReportCard';
 const SessionProgressChart = React.lazy(() => import('@/components/SessionProgressChart'));
@@ -403,6 +404,7 @@ const ChildProfile = () => {
                         />
                       )}
                       <EditChildDialog child={child} onSuccess={invalidateChild} therapistProfession={therapist?.profession} />
+                      <InitialObservationDialog child={child} onSuccess={invalidateChild} />
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 md:gap-2">

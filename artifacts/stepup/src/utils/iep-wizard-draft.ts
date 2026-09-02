@@ -45,7 +45,7 @@ export interface IepWizardDraftScope {
   flowStartStep: WizardStep;
 }
 
-export type WizardStep = "profile" | "goals" | "generate" | "review";
+export type WizardStep = "profile" | "goals" | "observation" | "generate" | "review";
 
 /** All per-domain category notes, keyed by the domain storage key. */
 export type CategoryNotesMap = Record<string, string>;
@@ -80,6 +80,8 @@ export interface IepWizardDraftPayload {
   instructions?: string;
   /** IEP period (beginning / mid / end) chosen by the therapist. */
   period?: IepPeriod;
+  /** Optional manual initial observation sent with the IEP generation request. */
+  initialObservation?: string;
   /**
    * The generation result, if the wizard reached the review step.
    * Typed loosely; the wizard owns the concrete shape.

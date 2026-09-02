@@ -219,6 +219,7 @@ export class Child {
   age: number;
   diagnosis: string;
   background: string;
+  initialObservation: string;
   
   sensoryStatus: string;
   sensoryNotes: string;
@@ -248,6 +249,7 @@ export class Child {
     this.age = data.age;
     this.diagnosis = data.diagnosis || "";
     this.background = data.background || "";
+    this.initialObservation = data.initial_observation || "";
     
     this.sensoryStatus = data.sensory_status || "";
     this.sensoryNotes = data.sensory_notes || "";
@@ -305,6 +307,7 @@ export class Child {
       age: this.age,
       diagnosis: this.diagnosis,
       background: this.background,
+      initial_observation: this.initialObservation,
       sensory_status: this.sensoryStatus,
       sensory_notes: this.sensoryNotes,
       motor_gross_status: this.motorGrossStatus,

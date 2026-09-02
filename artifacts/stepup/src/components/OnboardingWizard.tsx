@@ -74,7 +74,7 @@ import {
   type IepWizardDraftScope,
 } from '@/utils/iep-wizard-draft';
 
-type WizardStep = 'profile' | 'goals' | 'generate' | 'review';
+type WizardStep = 'profile' | 'goals' | 'observation' | 'generate' | 'review';
 
 type WizardFormData = {
   diagnosis: string;
@@ -189,6 +189,7 @@ const OnboardingWizard = ({
 
   const [formData, setFormData] = useState<WizardFormData>(() => getInitialFormData(child));
   const [categoryNotes, setCategoryNotes] = useState<CategoryNotesMap>({});
+  const [initialObservation, setInitialObservation] = useState(child.initialObservation || '');
 
   // Goal approval state
   const [goalBank, setGoalBank] = useState<Record<string, string[]>>({});
@@ -266,6 +267,7 @@ const OnboardingWizard = ({
     advancedOpen,
     instructions,
     period,
+    initialObservation,
     result,
   };
 
@@ -291,10 +293,14 @@ const OnboardingWizard = ({
     const cleanedPrior = (priorGoals || [])
       .map(g => (typeof g === 'string' ? g.trim() : ''))
       .filter(Boolean);
-    // One-click mode needs approved goals; if none exist, ask only for the
-    // missing piece (goal approval) instead.
+    // One-click mode still pauses for the optional observation so the
+    // therapist can review or add it before generation.
     const effectiveStart: WizardStep =
-      startStep === 'generate' && cleanedPrior.length === 0 ? 'goals' : startStep;
+      startStep === 'generate'
+        ? cleanedPrior.length === 0
+          ? 'goals'
+          : 'observation'
+        : startStep;
     const initialForm = getInitialFormData(child);
     const draft = loadIepWizardDraft(draftScope);
     const restoredForm = restoreFormData(draft?.formData, initialForm);
@@ -302,6 +308,8 @@ const OnboardingWizard = ({
     const restoredStep: WizardStep =
       savedStep === 'review' && !draft?.result
         ? 'goals'
+        : savedStep === 'generate' && !draft?.result
+          ? 'observation'
         : savedStep || effectiveStart;
     const restoredGoals = Array.isArray(draft?.approvedGoals)
       ? draft.approvedGoals.filter((goal): goal is string => typeof goal === 'string')
@@ -329,7 +337,7 @@ const OnboardingWizard = ({
     setResult(draft?.result ?? null);
     // A restored generate step never auto-starts a second request. An existing
     // in-flight job is resumed by the dedicated effect below.
-    setAutoStartArmed(!draft && effectiveStart === 'generate' && !renewal);
+    setAutoStartArmed(false);
     setReplaceNeeded(renewal);
     setApprovedGoals(restoredGoals ?? (usePrior ? cleanedPrior : []));
     setPrefilledFromPrior(draft?.prefilledFromPrior ?? usePrior);
@@ -345,6 +353,11 @@ const OnboardingWizard = ({
       draft?.period && IEP_PERIOD_ORDER.includes(draft.period)
         ? draft.period
         : inferIepPeriod(),
+    );
+    setInitialObservation(
+      typeof draft?.initialObservation === 'string'
+        ? draft.initialObservation
+        : child.initialObservation || '',
     );
     setFormData(restoredForm);
     setCategoryNotes(restoredCategoryNotes);
@@ -374,6 +387,7 @@ const OnboardingWizard = ({
     advancedOpen,
     instructions,
     period,
+    initialObservation,
     result,
   ]);
 
@@ -608,6 +622,7 @@ const OnboardingWizard = ({
           cognitive_status: serializeStoredStatus(persistedFormData.cognitive), cognitive_notes: persistedFormData.cognitiveNotes,
           adl_status: serializeStoredStatus(persistedFormData.adl), adl_notes: persistedFormData.adlNotes,
           strengths: persistedFormData.strengths, adaptations: persistedFormData.adaptations,
+          initial_observation: initialObservation.trim() || null,
           yearly_goals: cleanedGoals.map((description, idx) => ({
             id: `approved_${idx + 1}`,
             description,
@@ -630,6 +645,7 @@ const OnboardingWizard = ({
         profession: profession || undefined,
         approvedGoals: cleanedGoals,
         therapistNotes: instructions.trim() || undefined,
+        initialObservation: initialObservation.trim() || null,
         force: renewal || replaceNeeded,
         period,
       });
@@ -701,8 +717,15 @@ const OnboardingWizard = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCountdown, autoStartArmed]);
 
-  const stepIndex = step === 'profile' ? 0 : step === 'goals' || step === 'generate' ? 1 : 2;
-  const totalSteps = startStep === 'profile' ? 3 : 2;
+  const stepIndex =
+    step === 'profile'
+      ? 0
+      : step === 'goals'
+        ? 1
+        : step === 'observation' || step === 'generate'
+          ? 2
+          : 3;
+  const totalSteps = startStep === 'profile' ? 4 : 3;
   const displayIndex = startStep === 'profile' ? stepIndex : Math.max(stepIndex - 1, 0);
 
   // תל"א period selector — shared by the goals + generate steps. Required
@@ -732,7 +755,7 @@ const OnboardingWizard = ({
     </div>
   );
 
-  // Optional, collapsed advanced options — shared by the goals + generate steps.
+  // Optional, collapsed advanced options — shared by the goals + observation steps.
   const advancedSection = (
     <div className="border border-slate-100 rounded-2xl overflow-hidden">
       <button
@@ -756,7 +779,7 @@ const OnboardingWizard = ({
               className="min-h-[60px] rounded-xl bg-slate-50 text-xs"
             />
           </div>
-          {step === 'generate' && (
+          {(step === 'observation' || step === 'generate') && (
             <Button
               type="button"
               variant="ghost"
@@ -790,9 +813,9 @@ const OnboardingWizard = ({
             <DialogDescription className="text-right text-xs md:text-sm">
               {step === 'profile' && 'שלב 1: מילוי פרופיל תפקודי מדויק עבור בניית התל"א.'}
               {step === 'goals' && 'אישור מטרות מתוך בנק המטרות. המערכת תנסח את התל"א רק על בסיס המטרות שתאשר/י.'}
-              {step === 'generate' && (replaceNeeded || renewal
+              {(step === 'observation' || step === 'generate') && (replaceNeeded || renewal
                 ? 'כבר קיימת תל"א פעילה. אם ברצונך להחליף אותה — אשרי את ההחלפה ושלחי.'
-                : 'הכל מוכן — התל"א יופק על בסיס המטרות המאושרות ופרופיל הילד, ללא שאלות נוספות.')}
+                : 'זהו השלב האחרון לפני בניית התל"א. אפשר להוסיף תצפית ראשונית ידנית, והיא תישלח יחד עם טופס הפרופיל והמטרות.')}
               {step === 'review' && 'סקירת התל"א שנוצר. ניתן לצפות בו במלואו בכרטיסיית הניתוח החכם.'}
             </DialogDescription>
           </DialogHeader>
@@ -1167,20 +1190,16 @@ const OnboardingWizard = ({
                     שמירה וסגירה
                   </Button>
                 )}
-                <Button onClick={handleGenerate} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
-                  {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
-                  {generating
-                    ? 'יוצר תל"א...'
-                    : replaceNeeded || renewal
-                      ? 'אישור והחלפת התל"א'
-                      : 'הפק תל"א מהמטרות המאושרות'}
+                <Button onClick={() => setStep('observation')} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
+                  <ArrowLeft className="w-4 h-4" />
+                  המשך לתצפית ראשונית
                 </Button>
               </div>
             </div>
           )}
 
-          {/* ── STEP: GENERATE (one-click) ── */}
-          {step === 'generate' && (
+          {/* ── STEP: INITIAL OBSERVATION + GENERATE (one-click) ── */}
+          {(step === 'observation' || step === 'generate') && (
             <div className="space-y-5">
               {(renewal || replaceNeeded) && (
                 <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3">
@@ -1215,6 +1234,32 @@ const OnboardingWizard = ({
                   </p>
                 </CardContent>
               </Card>
+
+              <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                <div className="flex items-start gap-2">
+                  <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <div>
+                    <Label htmlFor="wizard-initial-observation" className="text-sm font-bold text-amber-950">
+                      תצפית ראשונית
+                      <span className="mr-1 text-xs font-normal text-amber-700">(לא חובה)</span>
+                    </Label>
+                    <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
+                      התצפית תישלח יחד עם טופס הפרופיל והמטרות, ותעזור לתאר את התפקוד כפי שנצפה בפועל.
+                    </p>
+                  </div>
+                </div>
+                <Textarea
+                  id="wizard-initial-observation"
+                  value={initialObservation}
+                  onChange={(event) => {
+                    cancelAutoStart();
+                    setInitialObservation(event.target.value);
+                  }}
+                  placeholder="אפשר להשאיר ריק ולהמשיך לבניית התל״א."
+                  className="min-h-[130px] rounded-xl border-amber-200 bg-white text-sm leading-relaxed"
+                  maxLength={5000}
+                />
+              </div>
 
               {periodSection}
 

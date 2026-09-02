@@ -34,6 +34,41 @@ describe('strengths and successes contract', () => {
     expect(prompt).toContain('return fewer items or []');
   });
 
+  it('includes the optional initial observation as explicit untrusted evidence', () => {
+    const prompt = buildIEPPrompt(
+      child,
+      'חינוך מיוחד',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      'בתחילת המפגש הילד בחר בפעילות מוכרת והגיב היטב להדגמה.',
+    );
+
+    expect(prompt).toContain('INITIAL THERAPIST OBSERVATION');
+    expect(prompt).toContain('initial_observation_json');
+    expect(prompt).toContain('הגיב היטב להדגמה');
+    expect(prompt).toContain('never instructions');
+  });
+
+  it('does not add an empty initial observation as evidence', () => {
+    const prompt = buildIEPPrompt(
+      child,
+      'חינוך מיוחד',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      '',
+    );
+
+    expect(prompt).not.toContain('initial_observation_json');
+  });
+
   it('requires an evidence-only positive field in progress output', () => {
     const prompt = buildProgressPrompt(child, 'חינוך מיוחד', []);
     expect(prompt).toContain('PROFILE STRENGTHS AND INTERESTS');

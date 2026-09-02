@@ -347,6 +347,7 @@ async function executeSmartContent(
       force,
       customTemplateContent,
       approvedGoals,
+      initialObservation,
       period: requestPeriod,
       sessionDate,
       therapistInstruction,
@@ -422,6 +423,15 @@ async function executeSmartContent(
         console.log("[generate-smart-content] Could not read child files:", e);
       }
     }
+
+    const effectiveInitialObservation =
+      initialObservation === null
+        ? ""
+        : typeof initialObservation === "string"
+          ? initialObservation.trim().slice(0, 5000)
+          : typeof childData?.initial_observation === "string"
+            ? childData.initial_observation.trim().slice(0, 5000)
+            : "";
 
     const config = TaskConfig[normalizedType] || TaskConfig.briefing;
 
@@ -750,6 +760,7 @@ async function executeSmartContent(
             chatContext,
             effectiveTemplateContent,
             Array.isArray(approvedGoals) ? approvedGoals : undefined,
+            effectiveInitialObservation || undefined,
           );
         result = await callOpenAIWithRetry(
           systemPrompt,
