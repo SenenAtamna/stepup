@@ -98,3 +98,27 @@ APP_PUBLIC_URL = "https://stepupapp.co"
 
 [nix]
 channel = "stable-25_05"
+
+[[ports]]
+localPort = 8080
+externalPort = 8080
+
+[[ports]]
+localPort = 8081
+externalPort = 8081
+
+[[ports]]
+localPort = 20858
+externalPort = 3002
+
+[[ports]]
+localPort = 23653
+externalPort = 80
+
+[[ports]]
+localPort = 25719
+externalPort = 3003
+
+[[ports]]
+localPort = 25819
+externalPort = 3000
