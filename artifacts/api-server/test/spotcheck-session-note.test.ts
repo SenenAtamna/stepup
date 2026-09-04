@@ -31,6 +31,7 @@ const draft = {
   initiative: 'בחרה בעצמה את צבע העיפרון',
   helpfulSupport: 'לוח חזותי קצר',
   nextStep: 'להרחיב את משך הכתיבה העצמאית',
+  observationLocation: 'קליניקה',
 };
 
 const FORBIDDEN = [
@@ -59,6 +60,8 @@ describe('session note prompt (deterministic)', () => {
     expect(prompt).toContain('בחרה בעצמה את צבע העיפרון');
     expect(prompt).toContain('לוח חזותי קצר');
     expect(prompt).toContain('להרחיב את משך הכתיבה העצמאית');
+    expect(prompt).toContain('"observationLocation":"קליניקה"');
+    expect(prompt).toContain('treat it as ecological context');
     expect(prompt).toContain('"profileContext"');
     expect(prompt).toContain('<session_data_json>');
     expect(prompt).toContain('do not invent a success');

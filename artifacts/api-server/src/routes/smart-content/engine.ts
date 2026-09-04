@@ -2129,6 +2129,7 @@ export function buildSessionNotePrompt(
     initiative?: string;
     helpfulSupport?: string;
     nextStep?: string;
+    observationLocation?: string;
   },
 ): string {
   const g = getGenderGrammar(child.gender);
@@ -2179,6 +2180,7 @@ export function buildSessionNotePrompt(
       documentedInitiativeOrIndependence: draft.initiative?.trim() || null,
       documentedHelpfulSupport: draft.helpfulSupport?.trim() || null,
       documentedNextStep: draft.nextStep?.trim() || null,
+      observationLocation: draft.observationLocation?.trim() || null,
     },
   };
 
@@ -2199,6 +2201,8 @@ ABSOLUTE SESSION-EVIDENCE RULES (HIGHEST PRIORITY — override the profession te
 - In particular, do not invent a success, initiative, independent action, or helpful support. Include positive session content only when the therapist explicitly reported it.
 - If the input is sparse, write a shorter report — do NOT pad it with plausible-sounding invented details.
 - Do not add clinical conclusions or diagnoses; you may only organize and phrase what was reported.
+- If an observation location is provided, treat it as ecological context for the documented session. Connect the setting to the child's participation only when the therapist explicitly documented that effect; never infer a difficulty or success from the location alone.
+- The location is context, not a diagnosis or clinical finding. Do not invent environmental factors, people, noise, demands, or adaptations that were not reported.
 - The child's profile strengths below are background context for respectful phrasing only. Do NOT state that a profile strength appeared in this session unless the session data explicitly documents it.
 - Do not copy the structured ratings as a raw list — weave them naturally into flowing professional prose.
 - NEVER quote numeric scales or scores ("4 מתוך 5", "רמה 3", percentages) — describe levels qualitatively only.

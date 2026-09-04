@@ -14,6 +14,7 @@ import { invokeSmartContent } from '@/lib/smartContent';
 import { showSuccess, showError } from '@/utils/toast';
 import { isEmptyReturningError } from '@/utils/db-error';
 import { localDateInput, localTimeInput } from '@/lib/therapist-work';
+import { readObservationField } from '@/utils/session-observations';
 import {
   getBehaviorAnalysisSessionForm,
   getClassTeacherSessionForm,
@@ -101,6 +102,7 @@ const SessionDialog = ({
   const [sessionDate, setSessionDate] = useState('');
   const [sessionTime, setSessionTime] = useState('');
   const [sessionSetting, setSessionSetting] = useState('');
+  const [observationLocation, setObservationLocation] = useState('');
   const [focusDomains, setFocusDomains] = useState<string[]>([]);
   const [sensoryRegulation, setSensoryRegulation] = useState('');
   const [motorQuality, setMotorQuality] = useState('');
@@ -167,6 +169,7 @@ const SessionDialog = ({
       setHelpfulSupport('');
       setNextStep('');
       setSessionSetting('');
+      setObservationLocation('');
       setFocusDomains([]);
       setSensoryRegulation('');
       setMotorQuality('');
@@ -210,6 +213,7 @@ const SessionDialog = ({
       setWorksheet(session?.worksheet_name || '');
 
       const obs = session?.observations || "";
+      setObservationLocation(readObservationField(obs, "מיקום התצפית"));
       const storedGoalProgress = parseGoalProgress(obs);
 
       if (isOccupationalTherapy && session) {
@@ -703,6 +707,7 @@ const SessionDialog = ({
           initiative: initiative.trim() || undefined,
           helpfulSupport: helpfulSupport.trim() || undefined,
           nextStep: nextStep.trim() || undefined,
+          observationLocation: observationLocation.trim() || undefined,
           notes: sourceNotes,
         },
       });
@@ -818,6 +823,9 @@ const SessionDialog = ({
       .map(m => `**${m.label}:** ${selections[m.id] || 'לא צוין'}`)
       .join('\n');
 
+    if (observationLocation.trim()) {
+      formattedObservations += `\n**מיקום התצפית:** ${observationLocation.trim()}`;
+    }
     formattedObservations += `\n**רמת מעורבות:** ${engagement}/5`;
     if (success.trim()) formattedObservations += `\n**הצלחה מרכזית במפגש:** ${success.trim()}`;
     if (initiative.trim()) formattedObservations += `\n**יוזמה או עצמאות שנצפתה:** ${initiative.trim()}`;
@@ -1725,6 +1733,16 @@ const SessionDialog = ({
                 <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">מה קרה במפגש</Label>
                 <span className="text-[9px] md:text-[10px] text-slate-400 flex items-center gap-1"><Tag className="w-3 h-3" /> תגיות מהירות</span>
               </div>
+               <div className="space-y-2">
+                 <Label htmlFor="observation-location" className="font-bold text-slate-700 text-xs md:text-sm">מיקום התצפית</Label>
+                 <Input
+                   id="observation-location"
+                   value={observationLocation}
+                   onChange={(e) => setObservationLocation(e.target.value)}
+                   placeholder="לדוגמה: קליניקה, בית, גן, כיתה או חצר"
+                   className="h-10 text-xs md:text-sm bg-slate-50"
+                 />
+               </div>
               <div className="flex flex-wrap gap-1.5 mb-2">
                  {genericQuickTags.map(tag => (
                   <button key={tag} type="button" onClick={() => addTag(tag)} className="text-[9px] md:text-[10px] bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 px-2 py-1 rounded-full transition-colors border border-slate-200">+ {tag}</button>

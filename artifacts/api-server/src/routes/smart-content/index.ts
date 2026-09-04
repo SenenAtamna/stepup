@@ -1053,6 +1053,10 @@ async function executeSmartContent(
             initiative: typeof draft.initiative === "string" ? draft.initiative : undefined,
             helpfulSupport: typeof draft.helpfulSupport === "string" ? draft.helpfulSupport : undefined,
             nextStep: typeof draft.nextStep === "string" ? draft.nextStep : undefined,
+            observationLocation:
+              typeof draft.observationLocation === "string"
+                ? draft.observationLocation
+                : undefined,
           },
         );
         let noteResult = await callOpenAIWithRetry(
