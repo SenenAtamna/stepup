@@ -185,7 +185,12 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     expect(screen.getByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "הפק תל\"א מהמטרות המאושרות" }),
+      screen.getByRole("button", { name: "המשך לתצפית ראשונית" }),
+    );
+    expect(screen.getByText("תצפית ראשונית")).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /הפק תל"א לשנת/ }),
     );
 
     await waitFor(() => {
