@@ -265,6 +265,19 @@ async function adminReadChildSessions(childId: string): Promise<any[]> {
   return Array.isArray(rows) ? rows : [];
 }
 
+async function adminReadChildSchedule(childId: string): Promise<{
+  id: string;
+  therapist_id: string;
+  schedule: unknown;
+} | null> {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/children?id=eq.${childId}&select=id,therapist_id,schedule`,
+    { headers: serviceHeaders },
+  );
+  const rows = await res.json();
+  return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+}
+
 /** Service-role read of a single profile (elevated verification, bypasses RLS). */
 async function adminReadProfile(id: string): Promise<any | null> {
   const res = await fetch(
@@ -392,6 +405,8 @@ let childId: string;
 let workflowChildId: string;
 let countsChildId: string;
 let countsMutationChildId: string | undefined;
+let scheduleChildAId: string | undefined;
+let scheduleChildBId: string | undefined;
 let adminToken: string;
 let adminId: string;
 let victimFileId: string;
@@ -477,6 +492,12 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     }
     if (countsMutationChildId) {
       await deleteRows("children", `id=eq.${countsMutationChildId}`);
+    }
+    if (scheduleChildAId) {
+      await deleteRows("children", `id=eq.${scheduleChildAId}`);
+    }
+    if (scheduleChildBId) {
+      await deleteRows("children", `id=eq.${scheduleChildBId}`);
     }
     if (userA) {
       await deleteRows("billing_history", `therapist_id=eq.${userA.id}`);
@@ -610,6 +631,193 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
       userB.token,
     );
     expect(rows.length).toBe(0); // vulnerability if > 0
+  });
+
+  it("ALLOWS each therapist to manage only their own recurring schedule", async () => {
+    scheduleChildAId = await seedChild(userA.id);
+    scheduleChildBId = await seedChild(userB.id);
+
+    const ownerSlotA = {
+      day: "ראשון",
+      startTime: "09:00",
+      endTime: "09:45",
+    };
+    const editedSlotA = {
+      day: "שני",
+      startTime: "10:00",
+      endTime: "10:45",
+    };
+    const ownerSlotB = {
+      day: "שלישי",
+      startTime: "11:00",
+      endTime: "11:45",
+    };
+    const editedSlotB = {
+      day: "רביעי",
+      startTime: "12:00",
+      endTime: "12:45",
+    };
+    const attackerSlot = {
+      day: "חמישי",
+      startTime: "13:00",
+      endTime: "13:45",
+    };
+
+    try {
+      // RLS may represent a denied UPDATE as either an error or a successful
+      // no-op when the target row is filtered out. In both cases the schedule
+      // must remain unchanged.
+      expect(
+        (await adminReadChildSchedule(scheduleChildAId))?.schedule,
+      ).toEqual([]);
+      expect(
+        (await adminReadChildSchedule(scheduleChildBId))?.schedule,
+      ).toEqual([]);
+
+      const crossCreateA = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildAId}`,
+        userB.token,
+        { schedule: [attackerSlot] },
+      );
+      const crossCreateB = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildBId}`,
+        userA.token,
+        { schedule: [attackerSlot] },
+      );
+      expect(crossCreateA === 204 || crossCreateA >= 400).toBe(true);
+      expect(crossCreateB === 204 || crossCreateB >= 400).toBe(true);
+      expect(
+        (await adminReadChildSchedule(scheduleChildAId))?.schedule,
+      ).toEqual([]);
+      expect(
+        (await adminReadChildSchedule(scheduleChildBId))?.schedule,
+      ).toEqual([]);
+
+      const createA = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildAId}`,
+        userA.token,
+        { schedule: [ownerSlotA] },
+      );
+      expect(createA).toBeGreaterThanOrEqual(200);
+      expect(createA).toBeLessThan(300);
+      expect(
+        (await adminReadChildSchedule(scheduleChildAId))?.schedule,
+      ).toEqual([ownerSlotA]);
+
+      const createB = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildBId}`,
+        userB.token,
+        { schedule: [ownerSlotB] },
+      );
+      expect(createB).toBeGreaterThanOrEqual(200);
+      expect(createB).toBeLessThan(300);
+      expect(
+        (await adminReadChildSchedule(scheduleChildBId))?.schedule,
+      ).toEqual([ownerSlotB]);
+
+      expect(
+        await userRead(
+          `children?id=eq.${scheduleChildAId}&select=id,schedule`,
+          userA.token,
+        ),
+      ).toEqual([{ id: scheduleChildAId, schedule: [ownerSlotA] }]);
+      expect(
+        await userRead(
+          `children?id=eq.${scheduleChildBId}&select=id,schedule`,
+          userB.token,
+        ),
+      ).toEqual([{ id: scheduleChildBId, schedule: [ownerSlotB] }]);
+      expect(
+        await userRead(
+          `children?id=eq.${scheduleChildAId}&select=id,schedule`,
+          userB.token,
+        ),
+      ).toEqual([]);
+      expect(
+        await userRead(
+          `children?id=eq.${scheduleChildBId}&select=id,schedule`,
+          userA.token,
+        ),
+      ).toEqual([]);
+
+      const crossUpdateA = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildAId}`,
+        userB.token,
+        { schedule: [attackerSlot] },
+      );
+      const crossUpdateB = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildBId}`,
+        userA.token,
+        { schedule: [attackerSlot] },
+      );
+      expect(crossUpdateA === 204 || crossUpdateA >= 400).toBe(true);
+      expect(crossUpdateB === 204 || crossUpdateB >= 400).toBe(true);
+      expect(
+        (await adminReadChildSchedule(scheduleChildAId))?.schedule,
+      ).toEqual([ownerSlotA]);
+      expect(
+        (await adminReadChildSchedule(scheduleChildBId))?.schedule,
+      ).toEqual([ownerSlotB]);
+
+      const editA = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildAId}`,
+        userA.token,
+        { schedule: [editedSlotA] },
+      );
+      expect(editA).toBeGreaterThanOrEqual(200);
+      expect(editA).toBeLessThan(300);
+      expect(
+        (await adminReadChildSchedule(scheduleChildAId))?.schedule,
+      ).toEqual([editedSlotA]);
+
+      const editB = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildBId}`,
+        userB.token,
+        { schedule: [editedSlotB] },
+      );
+      expect(editB).toBeGreaterThanOrEqual(200);
+      expect(editB).toBeLessThan(300);
+      expect(
+        (await adminReadChildSchedule(scheduleChildBId))?.schedule,
+      ).toEqual([editedSlotB]);
+
+      const deleteA = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildAId}`,
+        userA.token,
+        { schedule: [] },
+      );
+      expect(deleteA).toBeGreaterThanOrEqual(200);
+      expect(deleteA).toBeLessThan(300);
+      expect(
+        (await adminReadChildSchedule(scheduleChildAId))?.schedule,
+      ).toEqual([]);
+
+      const deleteB = await userWrite(
+        "PATCH",
+        `children?id=eq.${scheduleChildBId}`,
+        userB.token,
+        { schedule: [] },
+      );
+      expect(deleteB).toBeGreaterThanOrEqual(200);
+      expect(deleteB).toBeLessThan(300);
+      expect(
+        (await adminReadChildSchedule(scheduleChildBId))?.schedule,
+      ).toEqual([]);
+    } finally {
+      await deleteRows("children", `id=eq.${scheduleChildAId}`);
+      await deleteRows("children", `id=eq.${scheduleChildBId}`);
+      scheduleChildAId = undefined;
+      scheduleChildBId = undefined;
+    }
   });
 
   it("BLOCKS a non-admin from reading aggregate admin child counts", async () => {
