@@ -23,6 +23,131 @@ export interface ScheduleLike {
   endTime?: string;
 }
 
+export interface CalendarEventLike {
+  title?: string;
+  date: string;
+}
+
+export interface ScheduleConflict {
+  childId: string;
+  childName: string;
+  scheduleIndex: number;
+  slot: ScheduleLike;
+  reason: "recurring" | "event";
+  eventTitle?: string;
+}
+
+export const DEFAULT_SESSION_DURATION_MINUTES = 45;
+
+/** Convert a local HH:mm value to minutes since midnight. */
+export function timeToMinutes(value?: string): number | null {
+  if (!value || !/^\d{2}:\d{2}$/.test(value)) return null;
+  const [hours, minutes] = value.split(":").map(Number);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+export function minutesToTime(totalMinutes: number): string {
+  const normalized = Math.max(0, Math.min(totalMinutes, 23 * 60 + 59));
+  return `${String(Math.floor(normalized / 60)).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
+}
+
+export function scheduleRange(slot: ScheduleLike): { start: number; end: number } | null {
+  const start = timeToMinutes(slot.startTime);
+  const parsedEnd = timeToMinutes(slot.endTime);
+  if (start === null) return null;
+  const end = parsedEnd ?? start + DEFAULT_SESSION_DURATION_MINUTES;
+  return end <= 24 * 60 && end > start ? { start, end } : null;
+}
+
+export function isValidScheduleSlot(slot: ScheduleLike): boolean {
+  return HEBREW_WEEKDAYS.includes(slot.day as (typeof HEBREW_WEEKDAYS)[number]) &&
+    scheduleRange(slot) !== null;
+}
+
+export function schedulesOverlap(first: ScheduleLike, second: ScheduleLike): boolean {
+  if (first.day !== second.day) return false;
+  const firstRange = scheduleRange(first);
+  const secondRange = scheduleRange(second);
+  if (!firstRange || !secondRange) return false;
+  return firstRange.start < secondRange.end && secondRange.start < firstRange.end;
+}
+
+export function upsertScheduleSlot(
+  schedule: ScheduleLike[] | undefined,
+  slot: ScheduleLike,
+  index?: number,
+): ScheduleLike[] {
+  const next = [...(schedule || [])];
+  if (index === undefined) next.push(slot);
+  else next[index] = slot;
+  return next;
+}
+
+export function removeScheduleSlot(
+  schedule: ScheduleLike[] | undefined,
+  index: number,
+): ScheduleLike[] {
+  return (schedule || []).filter((_, itemIndex) => itemIndex !== index);
+}
+
+/**
+ * Find the first overlap while preserving old schedule entries and allowing
+ * one slot to be replaced during editing.
+ */
+export function findRecurringScheduleConflict(
+  children: ChildWorkLike[],
+  candidate: ScheduleLike,
+  excluded?: { childId: string; scheduleIndex: number },
+): ScheduleConflict | null {
+  for (const child of children) {
+    for (const [scheduleIndex, slot] of (child.schedule || []).entries()) {
+      if (excluded?.childId === child.id && excluded.scheduleIndex === scheduleIndex) continue;
+      if (schedulesOverlap(slot, candidate)) {
+        return {
+          childId: child.id,
+          childName: child.name,
+          scheduleIndex,
+          slot,
+          reason: "recurring",
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/** Match a recurring slot against an actual one-off event on the same weekday. */
+export function findCalendarEventConflict(
+  events: CalendarEventLike[],
+  candidate: ScheduleLike,
+): ScheduleConflict | null {
+  const candidateRange = scheduleRange(candidate);
+  if (!candidateRange) return null;
+
+  for (const event of events) {
+    const date = new Date(event.date);
+    if (Number.isNaN(date.getTime()) || hebrewWeekday(date) !== candidate.day) continue;
+    const eventStart = date.getHours() * 60 + date.getMinutes();
+    const eventSlot: ScheduleLike = {
+      day: candidate.day,
+      startTime: minutesToTime(eventStart),
+      endTime: minutesToTime(eventStart + DEFAULT_SESSION_DURATION_MINUTES),
+    };
+    if (schedulesOverlap(eventSlot, candidate)) {
+      return {
+        childId: "",
+        childName: "",
+        scheduleIndex: -1,
+        slot: eventSlot,
+        reason: "event",
+        eventTitle: event.title,
+      };
+    }
+  }
+  return null;
+}
+
 export interface ChildWorkLike {
   id: string;
   name: string;
@@ -169,7 +294,14 @@ export function nextScheduleOccurrence(
 ): { day: string; startTime?: string; isToday: boolean } | null {
   if (!schedule?.length) return null;
   const todayName = hebrewWeekday(now);
-  const todaySlot = schedule.find((s) => s.day === todayName);
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const todaySlot = schedule
+    .filter((s) => s.day === todayName)
+    .sort((a, b) => (timeToMinutes(a.startTime) ?? 0) - (timeToMinutes(b.startTime) ?? 0))
+    .find((slot) => {
+      const range = scheduleRange(slot);
+      return range ? range.end > nowMinutes : false;
+    });
   if (todaySlot) {
     return { day: todayName, startTime: todaySlot.startTime, isToday: true };
   }
@@ -177,7 +309,9 @@ export function nextScheduleOccurrence(
     const d = new Date(now);
     d.setDate(now.getDate() + offset);
     const name = hebrewWeekday(d);
-    const slot = schedule.find((s) => s.day === name);
+    const slot = schedule
+      .filter((item) => item.day === name)
+      .sort((a, b) => (timeToMinutes(a.startTime) ?? 0) - (timeToMinutes(b.startTime) ?? 0))[0];
     if (slot) {
       return { day: name, startTime: slot.startTime, isToday: false };
     }
@@ -201,9 +335,15 @@ export function nextScheduledSession(
     const date = new Date(now);
     date.setHours(0, 0, 0, 0);
     date.setDate(now.getDate() + offset);
-    const slot = schedule.find((item) => item.day === hebrewWeekday(date));
+    const slots = schedule
+      .filter((item) => item.day === hebrewWeekday(date))
+      .sort((a, b) => (timeToMinutes(a.startTime) ?? 0) - (timeToMinutes(b.startTime) ?? 0));
+    const slot = slots.find((item) => {
+      if (offset !== 0) return true;
+      const range = scheduleRange(item);
+      return range ? range.end > now.getHours() * 60 + now.getMinutes() : false;
+    });
     if (!slot) continue;
-    if (offset === 0 && slot.endTime && localTimeInput(now) >= slot.endTime) continue;
     return { date: localDateInput(date), time: slot.startTime, isToday: offset === 0 };
   }
   return null;

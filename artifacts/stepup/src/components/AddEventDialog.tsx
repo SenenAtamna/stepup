@@ -10,6 +10,11 @@ import { CalendarPlus, Users, Briefcase, MessageSquare, Clock, Calendar } from '
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
+import {
+  findRecurringScheduleConflict,
+  hebrewWeekday,
+  minutesToTime,
+} from '@/lib/therapist-work';
 
 interface AddEventDialogProps {
   onSuccess: () => void;
@@ -123,34 +128,25 @@ const AddEventDialog = ({ onSuccess }: AddEventDialogProps) => {
         }
       }
 
-      // 2. Check patient recurring schedules for overlap
+      // 2. Check recurring schedules for overlap. The child schedule remains
+      // the source of truth for recurring care; this event is still one-off.
       if (!hasConflict) {
-        const daysOfWeek = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
-        const dayOfWeek = daysOfWeek[proposedStart.getDay()];
         const { data: childrenWithSchedules } = await supabase
           .from('children')
-          .select('name, schedule')
+          .select('id, name, schedule')
           .eq('therapist_id', user.id);
 
-        if (childrenWithSchedules) {
-          for (const child of childrenWithSchedules) {
-            const schedule = child.schedule || [];
-            for (const s of schedule) {
-              if (s.day === dayOfWeek && s.startTime) {
-                const [sHour, sMin] = s.startTime.split(':').map(Number);
-                const schedStart = new Date(proposedStart);
-                schedStart.setHours(sHour, sMin, 0, 0);
-                const schedEnd = new Date(schedStart.getTime() + 45 * 60000);
-
-                if (proposedStart < schedEnd && proposedEnd > schedStart) {
-                  hasConflict = true;
-                  conflictName = `טיפול מתוזמן של ${child.name}`;
-                  break;
-                }
-              }
-            }
-            if (hasConflict) break;
-          }
+        const recurringConflict = findRecurringScheduleConflict(
+          childrenWithSchedules || [],
+          {
+            day: hebrewWeekday(proposedStart),
+            startTime: formData.time,
+            endTime: minutesToTime(proposedStart.getHours() * 60 + proposedStart.getMinutes() + 45),
+          },
+        );
+        if (recurringConflict) {
+          hasConflict = true;
+          conflictName = `טיפול חוזר של ${recurringConflict.childName}`;
         }
       }
     } catch (e) {

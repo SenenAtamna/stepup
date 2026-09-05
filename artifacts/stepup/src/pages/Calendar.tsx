@@ -4,7 +4,7 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus } from 'lucide-react';
+import { Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus, Pencil } from 'lucide-react';
 import { useChildren } from '@/hooks/use-children';
 import { useTherapistSessions } from '@/hooks/use-sessions';
 import { useCalendarEvents } from '@/hooks/use-calendar-events';
@@ -13,12 +13,18 @@ import { useNavigate } from 'react-router-dom';
 import { format, startOfWeek, addDays, isSameDay } from 'date-fns';
 import { he } from 'date-fns/locale';
 import AddEventDialog from '@/components/AddEventDialog';
+import RecurringScheduleDialog from '@/components/RecurringScheduleDialog';
 
 const CalendarPage = () => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
-  const { data: children = [] } = useChildren();
+  const {
+    data: children = [],
+    isLoading: childrenLoading,
+    isError: childrenError,
+    refetch: refetchChildren,
+  } = useChildren();
   const { data: sessions = [] } = useTherapistSessions();
   const { data: generalEvents = [], refetch: refetchEvents } = useCalendarEvents();
 
@@ -32,15 +38,19 @@ const CalendarPage = () => {
     const dayName = daysOfWeek[date.getDay()];
     const events: any[] = [];
 
-    // 1. Scheduled child meetings
-    children.forEach(child => {
-      child.schedule?.forEach(s => {
+     // 1. Recurring child meetings. These are visual occurrences only and
+     // never become rows in the sessions table.
+     children.forEach(child => {
+       child.schedule?.forEach((s, scheduleIndex) => {
         if (s.day === dayName) {
           events.push({
             type: 'scheduled',
             time: s.startTime,
+             endTime: s.endTime,
             title: child.name,
             childId: child.id,
+             scheduleIndex,
+             child,
             color: 'bg-blue-50 text-blue-700 border-blue-100',
             icon: Users
           });
@@ -101,6 +111,14 @@ const CalendarPage = () => {
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
             <div className="flex-1 md:flex-none">
+              <RecurringScheduleDialog
+                children={children}
+                onSuccess={() => {
+                  void refetchChildren();
+                }}
+              />
+            </div>
+            <div className="flex-1 md:flex-none">
               <AddEventDialog onSuccess={() => refetchEvents()} />
             </div>
             <div className="flex shrink-0 items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-slate-100">
@@ -117,8 +135,37 @@ const CalendarPage = () => {
           </div>
         </header>
 
-         <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4">
-          {weekDays.map((day, idx) => {
+         {childrenLoading ? (
+           <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4" aria-label="טוען מערכת שעות">
+             {weekDays.map((day) => (
+               <Card key={day.toISOString()} className="border-none shadow-sm">
+                 <CardHeader className="h-[72px] animate-pulse bg-slate-100 p-3" />
+                 <CardContent className="min-h-[120px] animate-pulse bg-white p-2 md:min-h-[300px]" />
+               </Card>
+             ))}
+           </div>
+         ) : childrenError ? (
+           <Card className="border border-red-100 bg-red-50 shadow-none">
+             <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+               <p className="font-bold text-red-700">לא הצלחנו לטעון את מערכת השעות.</p>
+               <p className="text-xs text-red-600">אפשר לנסות שוב בלי לשנות את הנתונים שכבר נשמרו.</p>
+               <Button variant="outline" onClick={() => void refetchChildren()}>נסה שוב</Button>
+             </CardContent>
+           </Card>
+         ) : (
+           <>
+           {children.length === 0 && (
+             <Card className="mb-3 border border-dashed border-slate-200 bg-white shadow-none">
+               <CardContent className="flex flex-col items-center gap-2 py-6 text-center">
+                 <Users className="h-6 w-6 text-slate-300" />
+                 <p className="font-bold text-slate-700">אין עדיין מטופלים במערכת השעות</p>
+                 <p className="text-xs text-slate-500">אחרי הוספת מטופל/ת אפשר להגדיר כאן טיפול חוזר שבועי.</p>
+                 <Button variant="outline" size="sm" onClick={() => navigate('/dashboard')}>הוספת מטופל/ת</Button>
+               </CardContent>
+             </Card>
+           )}
+           <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4" dir="rtl">
+             {weekDays.map((day, idx) => {
             const events = getEventsForDate(day);
             const isToday = isSameDay(day, new Date());
             
@@ -133,30 +180,65 @@ const CalendarPage = () => {
                     events.map((event, eIdx) => (
                       <div
                         key={eIdx}
-                        onClick={() => event.childId && navigate(`/child/${event.childId}`)}
-                        className={`min-h-11 break-words p-2 md:p-2.5 rounded-xl border text-[10px] md:text-[11px] transition-all active:scale-95 ${event.childId ? 'cursor-pointer hover:shadow-md' : ''} ${event.color}`}
+                         onClick={() => event.childId && navigate(`/child/${event.childId}`)}
+                         className={`min-h-11 break-words p-2 md:p-2.5 rounded-xl border text-[10px] md:text-[11px] transition-all active:scale-95 ${event.childId ? 'cursor-pointer hover:shadow-md' : ''} ${event.color}`}
                       >
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center gap-1 font-bold">
                             <Clock className="w-2.5 h-2.5 md:w-3 md:h-3" />
-                            {event.time}
+                             {event.time}{event.endTime ? `–${event.endTime}` : ""}
                           </div>
                           <event.icon className="w-2.5 h-2.5 md:w-3 md:h-3 opacity-50" />
                         </div>
                         <div className="font-bold leading-tight">{event.title}</div>
+                         {event.type === 'scheduled' && event.child && (
+                           <div className="mt-2 flex items-center gap-1 border-t border-current/10 pt-1">
+                             <RecurringScheduleDialog
+                               children={children}
+                               child={event.child}
+                               scheduleIndex={event.scheduleIndex}
+                               onSuccess={() => void refetchChildren()}
+                               trigger={
+                                 <Button
+                                   type="button"
+                                   variant="ghost"
+                                   size="sm"
+                                   className="h-6 min-w-0 flex-1 justify-center gap-1 px-1 text-[9px] text-current hover:bg-white/60"
+                                   onClick={(clickEvent) => clickEvent.stopPropagation()}
+                                 >
+                                   <Pencil className="h-3 w-3" />עריכה
+                                 </Button>
+                               }
+                             />
+                             <Button
+                               type="button"
+                               variant="ghost"
+                               size="sm"
+                               className="h-6 min-w-0 flex-1 justify-center gap-1 px-1 text-[9px] text-current hover:bg-white/60"
+                               onClick={(clickEvent) => {
+                                 clickEvent.stopPropagation();
+                                 navigate(`/child/${event.childId}`);
+                               }}
+                             >
+                               <Users className="h-3 w-3" />תיק מטופל
+                             </Button>
+                           </div>
+                         )}
                         {event.isDone && <div className="mt-1 text-[8px] md:text-[9px] font-bold opacity-70 flex items-center gap-1">✓ תועד</div>}
                       </div>
                     ))
                   ) : (
                     <div className="h-full flex items-center justify-center text-[9px] md:text-[10px] text-slate-300 italic text-center px-2 py-6 md:py-8">
                       אין פגישות
-                    </div>
-                  )}
+                   </div>
+                 )}
                 </CardContent>
               </Card>
             );
           })}
         </div>
+        </>
+        )}
 
         <section className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 lg:gap-6">
           <Card className="border-none shadow-sm">
@@ -167,8 +249,8 @@ const CalendarPage = () => {
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-2">
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-blue-50 text-blue-700 text-[9px] md:text-[10px] font-bold">
-                <Users className="w-3 h-3" /> טיפול מתוזמן
+               <div className="flex items-center gap-2 p-2 rounded-lg bg-blue-50 text-blue-700 text-[9px] md:text-[10px] font-bold">
+                 <Users className="w-3 h-3" /> טיפול חוזר
               </div>
               <div className="flex items-center gap-2 p-2 rounded-lg bg-purple-50 text-purple-700 text-[9px] md:text-[10px] font-bold">
                 <Users className="w-3 h-3" /> שיחת משפחה
