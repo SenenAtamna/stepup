@@ -2130,6 +2130,7 @@ export function buildSessionNotePrompt(
     helpfulSupport?: string;
     nextStep?: string;
     observationLocation?: string;
+    sessionPromptRules?: string[];
   },
 ): string {
   const g = getGenderGrammar(child.gender);
@@ -2195,6 +2196,9 @@ ${STRENGTHS_SUCCESS_GROUNDING}
 PROFESSION-SPECIFIC SESSION-NOTE TEMPLATE (trusted Markdown guidance; structure and focus only, never patient evidence):
 Template key: ${sessionNoteTemplate.key}
 ${sessionNoteTemplate.content}
+
+PROFESSION-SPECIFIC FORM CONTRACT (trusted structure guidance from the selected profession form):
+${(draft.sessionPromptRules || []).map((rule, index) => `${index + 1}. ${rule}`).join("\n") || "No additional form contract was supplied."}
 
 ABSOLUTE SESSION-EVIDENCE RULES (HIGHEST PRIORITY — override the profession template, strengths contract, and CORE REPORT WRITING RULES whenever they conflict):
 - Use ONLY the facts the therapist reported below. NEVER invent events, behaviors, activities, quotes, difficulties, achievements, or measurements that are not explicitly present in the input.

@@ -32,6 +32,11 @@ import {
   validateGoalProgressUpdates,
   type GoalStatus,
 } from '@/lib/goal-progress';
+import { ProfessionSessionForm } from "@/components/ProfessionSessionForm";
+import {
+  getProfessionSessionForm,
+  getSessionFormFields,
+} from "@/utils/profession-session-form-schema";
 
 interface SessionDialogProps {
   childId: string;
@@ -83,6 +88,7 @@ const SessionDialog = ({
   const emotionalTherapyForm = getEmotionalTherapySessionForm(profession);
   const behaviorAnalysisForm = getBehaviorAnalysisSessionForm(profession);
   const classTeacherForm = getClassTeacherSessionForm(profession);
+  const professionSessionForm = getProfessionSessionForm(profession);
   const isOccupationalTherapy = Boolean(occupationalTherapyForm);
   const isSpeechLanguagePathology = Boolean(speechLanguageForm);
   const isPhysicalTherapy = Boolean(physicalTherapyForm);
@@ -93,6 +99,9 @@ const SessionDialog = ({
   const [loading, setLoading] = useState(false);
   const [locking, setLocking] = useState(false);
   const [selections, setSelections] = useState<Record<string, string>>({});
+  const [professionAnswers, setProfessionAnswers] = useState<
+    Record<string, string | string[]>
+  >({});
   const [worksheet, setWorksheet] = useState('');
   const [notes, setNotes] = useState('');
   const [success, setSuccess] = useState('');
@@ -203,6 +212,7 @@ const SessionDialog = ({
        setComprehensionLevel('');
        setSocialParticipation('');
        setLegacyClassTeacherSession(false);
+       setProfessionAnswers({});
       const dateObj = session ? new Date(session.date) : new Date();
       setSessionDate(defaultDate || (session ? localDateInput(dateObj) : localDateInput(new Date())));
       setSessionTime(
@@ -214,6 +224,29 @@ const SessionDialog = ({
 
       const obs = session?.observations || "";
       setObservationLocation(readObservationField(obs, "מיקום התצפית"));
+       if (professionSessionForm) {
+         const hydratedAnswers = Object.fromEntries(
+           getSessionFormFields(professionSessionForm)
+             .filter((field) => field.id !== "session_date" && field.id !== "session_time")
+             .map((field) => {
+               const storedValue = readObservationField(obs, field.label);
+               if (field.id === "notes" && !storedValue && obs) {
+                 return [field.id, obs];
+               }
+               if (field.type === "multi_select") {
+                 return [
+                   field.id,
+                   storedValue
+                     .split(";")
+                     .map((value) => value.trim())
+                     .filter(Boolean),
+                 ];
+               }
+               return [field.id, storedValue];
+             }),
+         ) as Record<string, string | string[]>;
+         setProfessionAnswers(hydratedAnswers);
+       }
       const storedGoalProgress = parseGoalProgress(obs);
 
       if (isOccupationalTherapy && session) {
@@ -494,6 +527,30 @@ const SessionDialog = ({
     setSelections(prev => ({ ...prev, [id]: value }));
   };
 
+  const handleProfessionAnswerChange = (
+    fieldId: string,
+    value: string | string[],
+  ) => {
+    setProfessionAnswers((current) => ({ ...current, [fieldId]: value }));
+  };
+
+  const toggleProfessionGoal = (goalId: string) => {
+    if (selectedGoals.includes(goalId)) {
+      setSelectedGoals(selectedGoals.filter((id) => id !== goalId));
+      setGoalStatuses((current) => {
+        const next = { ...current };
+        delete next[goalId];
+        return next;
+      });
+      return;
+    }
+    setSelectedGoals([...selectedGoals, goalId]);
+    setGoalStatuses((current) => ({
+      ...current,
+      [goalId]: current[goalId] || "in_progress",
+    }));
+  };
+
   const addTag = (tag: string) => {
     setNotes(prev => prev ? `${prev}, ${tag}` : tag);
   };
@@ -601,7 +658,16 @@ const SessionDialog = ({
     notes.trim() ||
     nextStep.trim(),
   );
-  const hasInput = isOccupationalTherapy
+  const hasProfessionSessionInput = Boolean(
+    Object.values(professionAnswers).some((value) =>
+      Array.isArray(value)
+        ? value.length > 0
+        : typeof value === "string" && value.trim().length > 0,
+    ) || selectedGoals.length > 0,
+  );
+  const hasInput = professionSessionForm
+    ? hasProfessionSessionInput
+    : isOccupationalTherapy
     ? hasOccupationalTherapyInput
     : isSpeechLanguagePathology
       ? hasSpeechLanguageInput
@@ -614,6 +680,33 @@ const SessionDialog = ({
             : isClassTeacher
               ? hasClassTeacherInput
               : hasAnyInput;
+
+  const getProfessionSessionFields = (
+    form: NonNullable<typeof professionSessionForm>,
+  ): Record<string, string | string[]> => {
+    const goalDescriptions = childGoals
+      .filter((goal) => selectedGoals.includes(goal.id))
+      .map((goal) => goal.description)
+      .filter(Boolean);
+
+    const entries: Array<[string, string | string[]]> = [];
+    for (const field of getSessionFormFields(form)) {
+      if (field.id === "session_date" || field.id === "session_time") continue;
+      if (field.id === "worked_goals") {
+        if (goalDescriptions.length > 0) {
+          entries.push([field.label, goalDescriptions]);
+        }
+        continue;
+      }
+      const value = professionAnswers[field.id];
+      if (Array.isArray(value)) {
+        if (value.length > 0) entries.push([field.label, value]);
+      } else if (typeof value === "string" && value.trim()) {
+        entries.push([field.label, value.trim()]);
+      }
+    }
+    return Object.fromEntries(entries);
+  };
 
   const handleComposeReport = async () => {
     if (!hasInput) {
@@ -631,8 +724,14 @@ const SessionDialog = ({
         .map(g => g.description)
         .filter(Boolean);
 
-      const sourceNotes = originalNotes !== null ? originalNotes : notes;
-       const sessionFields = isOccupationalTherapy
+       const sourceNotes = originalNotes !== null
+         ? originalNotes
+         : professionSessionForm
+           ? String(professionAnswers.notes || "")
+           : notes;
+        const sessionFields = professionSessionForm
+          ? getProfessionSessionFields(professionSessionForm)
+          : isOccupationalTherapy
          ? {
            "פורמט המפגש": sessionSetting,
            "מוקד העיסוק במפגש": focusDomains,
@@ -703,6 +802,7 @@ const SessionDialog = ({
           goals: goalDescriptions,
           worksheet: worksheet || undefined,
            sessionFields,
+           sessionPromptRules: professionSessionForm?.ai_generation_contract.prompt_structure_rules,
           success: success.trim() || undefined,
           initiative: initiative.trim() || undefined,
           helpfulSupport: helpfulSupport.trim() || undefined,
@@ -715,8 +815,15 @@ const SessionDialog = ({
       if (error || !data?.data?.note) {
         showError(error?.message || "ניסוח הדיווח נכשל, אנא נסה שוב");
       } else {
-        if (originalNotes === null) setOriginalNotes(notes);
-        setNotes(data.data.note);
+         if (originalNotes === null) setOriginalNotes(sourceNotes);
+         if (professionSessionForm) {
+           setProfessionAnswers((current) => ({
+             ...current,
+             notes: data.data.note,
+           }));
+         } else {
+           setNotes(data.data.note);
+         }
         showSuccess("הדיווח נוסח מחדש — ניתן לערוך אותו לפני השמירה");
       }
     } catch (e: any) {
@@ -728,12 +835,32 @@ const SessionDialog = ({
 
   const handleRevertNotes = () => {
     if (originalNotes !== null) {
-      setNotes(originalNotes);
+      if (professionSessionForm) {
+        setProfessionAnswers((current) => ({
+          ...current,
+          notes: originalNotes,
+        }));
+      } else {
+        setNotes(originalNotes);
+      }
       setOriginalNotes(null);
     }
   };
 
   const buildObservations = () => {
+    if (professionSessionForm) {
+      const lines = Object.entries(getProfessionSessionFields(professionSessionForm)).map(
+        ([label, value]) =>
+          `**${label}:**${
+            Array.isArray(value)
+              ? ` ${value.join("; ")}`
+              : label.includes("תיאור") || label.includes("מהלך")
+                ? `\n${value}`
+                : ` ${value}`
+          }`,
+      );
+      return lines.join("\n");
+    }
     if (isOccupationalTherapy) {
       let formattedObservations = [
         `**פורמט המפגש:** ${sessionSetting || 'לא צוין'}`,
@@ -854,7 +981,27 @@ const SessionDialog = ({
       showError("המפגש נעול ולא ניתן לערוך אותו");
       return;
     }
-    if (isOccupationalTherapy && !legacyOccupationalSession && (
+    if (professionSessionForm) {
+      const missingRequiredField = getSessionFormFields(professionSessionForm).find(
+        (field) => {
+          if (!field.required || field.id === "session_date" || field.id === "session_time") {
+            return false;
+          }
+          if (field.id === "worked_goals") {
+            return childGoals.length > 0 && selectedGoals.length === 0;
+          }
+          const value = professionAnswers[field.id];
+          return Array.isArray(value)
+            ? value.length === 0
+            : typeof value !== "string" || !value.trim();
+        },
+      );
+      if (missingRequiredField) {
+        showError(`יש למלא את שדה החובה: ${missingRequiredField.label}`);
+        return;
+      }
+    }
+    if (!professionSessionForm && isOccupationalTherapy && !legacyOccupationalSession && (
       !sessionSetting ||
       focusDomains.length === 0 ||
       !sensoryRegulation ||
@@ -865,7 +1012,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד ריפוי בעיסוק");
       return;
     }
-    if (isSpeechLanguagePathology && !legacySpeechLanguageSession && (
+    if (!professionSessionForm && isSpeechLanguagePathology && !legacySpeechLanguageSession && (
       !sessionSetting ||
       !communicationMode ||
       languageDomains.length === 0 ||
@@ -876,7 +1023,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד קלינאות תקשורת");
       return;
     }
-    if (isPhysicalTherapy && !legacyPhysicalTherapySession && (
+    if (!professionSessionForm && isPhysicalTherapy && !legacyPhysicalTherapySession && (
       !activitySpace ||
       motorDomains.length === 0 ||
       !postureBalance ||
@@ -887,7 +1034,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד פיזיותרפיה");
       return;
     }
-    if (isEmotionalTherapy && !legacyEmotionalTherapySession && (
+    if (!professionSessionForm && isEmotionalTherapy && !legacyEmotionalTherapySession && (
       !sessionSetting ||
       expressionMediums.length === 0 ||
       !frustrationTolerance ||
@@ -897,7 +1044,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד טיפול רגשי");
       return;
     }
-    if (isBehaviorAnalysis && !legacyBehaviorAnalysisSession && (
+    if (!professionSessionForm && isBehaviorAnalysis && !legacyBehaviorAnalysisSession && (
       !behaviorSetting ||
       !targetBehaviorFrequency ||
       !instructionCompliance ||
@@ -908,7 +1055,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד ניתוח התנהגות");
       return;
     }
-    if (isClassTeacher && !legacyClassTeacherSession && (
+    if (!professionSessionForm && isClassTeacher && !legacyClassTeacherSession && (
       !learningSetting ||
       !executiveFunctioning ||
       appliedAccommodations.length === 0 ||
@@ -1074,7 +1221,63 @@ const SessionDialog = ({
               </div>
             </div>
 
-             {isOccupationalTherapy ? (
+             {professionSessionForm ? (
+               <>
+                 <ProfessionSessionForm
+                   form={professionSessionForm}
+                   answers={professionAnswers}
+                   onChange={handleProfessionAnswerChange}
+                   childGoals={normalizeApprovedGoals(childGoals)}
+                   selectedGoals={selectedGoals}
+                   goalStatuses={goalStatuses}
+                   onToggleGoal={toggleProfessionGoal}
+                   onGoalStatusChange={(goalId, status) =>
+                     setGoalStatuses((current) => ({
+                       ...current,
+                       [goalId]: status,
+                     }))
+                   }
+                 />
+                 <div className="flex flex-wrap items-center gap-2">
+                   <Button
+                     type="button"
+                     variant="outline"
+                     size="sm"
+                     onClick={handleComposeReport}
+                     disabled={aiLoading || loading || !hasInput}
+                     className="gap-1.5 rounded-xl border-primary/30 text-xs text-primary hover:bg-primary/5 md:text-sm"
+                   >
+                     {aiLoading ? (
+                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                     ) : (
+                       <Sparkles className="h-3.5 w-3.5" />
+                     )}
+                     {aiLoading
+                       ? "מנסח..."
+                       : originalNotes !== null
+                         ? "נסח שוב"
+                         : professionSessionForm.ai_generation_contract.trigger_label}
+                   </Button>
+                   {originalNotes !== null && !aiLoading && (
+                     <>
+                       <Button
+                         type="button"
+                         variant="ghost"
+                         size="sm"
+                         onClick={handleRevertNotes}
+                         className="gap-1.5 rounded-xl text-xs text-slate-500"
+                       >
+                         <Undo2 className="h-3.5 w-3.5" />
+                         שחזר נוסח מקורי
+                       </Button>
+                       <span className="rounded-full border border-primary/10 bg-primary/5 px-2 py-0.5 text-[10px] text-primary/70">
+                         נוסח על ידי AI — מומלץ לעבור ולערוך לפני שמירה
+                       </span>
+                     </>
+                   )}
+                 </div>
+               </>
+             ) : isOccupationalTherapy ? (
                <>
                  <div className="space-y-2">
                    <Label className="font-bold text-slate-700 text-sm md:text-base">פורמט המפגש</Label>

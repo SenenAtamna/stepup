@@ -9,6 +9,10 @@ import {
   getSpeechLanguageSessionForm,
 } from "@/utils/profession-form-config";
 import {
+  getProfessionSessionForm,
+  getSessionFormFields,
+} from "@/utils/profession-session-form-schema";
+import {
   getCategoryNote,
   getUnclassifiedHistoricalNotes,
   isQuestionOptionSelected,
@@ -33,6 +37,25 @@ const REQUIRED_CATEGORIES = [
 ];
 
 describe("profession questionnaire form config", () => {
+  it("connects all six professional daily-session schemas", () => {
+    const professions = [
+      ["מרפאה בעיסוק", "occupational_therapist", "environmental_ergonomic_adaptations"],
+      ["קלינאית תקשורת", "speech_language_pathologist", "aac_system_use"],
+      ["פיזיותרפיסטית", "physical_therapist", "assistive_devices_used"],
+      ["מטפל רגשי", "emotional_therapist", "supportive_interventions"],
+      ["מנתחת התנהגות", "behavior_analyst", "reinforcement_effectiveness"],
+      ["מחנכת כיתה", "class_teacher", "academic_domains"],
+    ] as const;
+
+    for (const [profession, key, professionSpecificField] of professions) {
+      const form = getProfessionSessionForm(profession);
+      expect(form?.professionKey).toBe(key);
+      expect(form?.sections).toHaveLength(4);
+      expect(form?.ai_generation_contract.prompt_structure_rules.length).toBeGreaterThan(0);
+      expect(getSessionFormFields(form!).some((field) => field.id === professionSpecificField)).toBe(true);
+    }
+  });
+
   it("exposes the exact occupational therapy session fields and tags", () => {
     const config = getOccupationalTherapySessionForm("מרפאה בעיסוק");
     expect(config?.title).toBe("תיעוד מפגש יומי - ריפוי בעיסוק");

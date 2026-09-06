@@ -1057,6 +1057,12 @@ async function executeSmartContent(
               typeof draft.observationLocation === "string"
                 ? draft.observationLocation
                 : undefined,
+            sessionPromptRules: Array.isArray(draft.sessionPromptRules)
+              ? draft.sessionPromptRules.filter(
+                  (rule: unknown): rule is string =>
+                    typeof rule === "string" && rule.trim().length > 0,
+                )
+              : undefined,
           },
         );
         let noteResult = await callOpenAIWithRetry(
