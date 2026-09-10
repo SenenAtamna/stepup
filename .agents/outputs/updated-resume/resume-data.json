@@ -21,7 +21,7 @@
   ],
   [
     "body",
-    "Software developer with a Python backend foundation and hands-on experience building StepUp, an AI-assisted therapy documentation platform. Combines a nursing background with AI-assisted development to translate clinical workflows into web and mobile software."
+    "Software developer with a Python backend foundation and hands-on experience in web, mobile and AI integration. Brings a nursing background and a practical approach to building software for real user needs."
   ],
   [
     "section",
@@ -29,39 +29,23 @@
   ],
   [
     "project",
-    "StepUp | Therapy Documentation & Care Planning"
+    "StepUp | Healthcare Software"
   ],
   [
     "subtitle",
     "Independent software project | AI-assisted development"
   ],
   [
-    "body",
-    "A Hebrew, right-to-left platform for therapists and special-education professionals to manage patient records, document sessions and prepare individualized education plans (IEPs)."
+    "bullet",
+    "Built a therapy documentation platform with React, TypeScript, Express and Supabase, plus a React Native / Expo companion app."
   ],
   [
     "bullet",
-    "Developed a React and TypeScript web application backed by an Express API and Supabase, with a React Native / Expo companion app."
+    "Integrated OpenAI report drafting, user authentication and patient-access controls."
   ],
   [
     "bullet",
-    "Built profession-specific session forms for six disciplines, connecting structured observations, approved goals and editable AI-generated report drafts."
-  ],
-  [
-    "bullet",
-    "Integrated server-side OpenAI workflows for report and IEP drafting, with targeted identifier redaction before AI requests and clinician review of generated content."
-  ],
-  [
-    "bullet",
-    "Implemented patient-access controls, Supabase authentication, row-level security checks and controlled document-sharing workflows."
-  ],
-  [
-    "bullet",
-    "Added treatment scheduling, progress tracking, IEP version history and Word document export to support day-to-day clinical documentation."
-  ],
-  [
-    "bullet",
-    "Used Vitest regression tests, TypeScript checks and automated build checks to validate changes across a pnpm monorepo; managed application deployment on Replit."
+    "Validated changes using regression tests, TypeScript checks and automated web and mobile builds."
   ],
   [
     "section",
