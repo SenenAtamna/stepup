@@ -7,12 +7,13 @@ export const ALLOWED_PROFESSION_LABELS = [
   "פיזיותרפיה",
 ] as const;
 
-export const ALLOWED_SUBSCRIPTIONS = ["trial", "active", "expired", "cancelled"] as const;
+export const ALLOWED_SUBSCRIPTIONS = ["free", "trial", "active", "expired", "cancelled"] as const;
 export const ALLOWED_PAYMENT_METHODS = ["bit", "bank_transfer"] as const;
 export const ALLOWED_PAYMENT_STATUSES = ["unpaid", "pending", "paid"] as const;
 
 export const DEFAULT_TRIAL_DAYS = 14;
 export const DEFAULT_TRIAL_CHILD_LIMIT = 1;
+export const DEFAULT_FREE_CHILD_LIMIT = 1;
 
 export type ProfessionLabel = (typeof ALLOWED_PROFESSION_LABELS)[number];
 

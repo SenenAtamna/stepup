@@ -21,7 +21,9 @@ export function resolveSubscriptionCheck(result: {
   const data = result.data;
   if (!data) return 'unverified';
   if (data.is_admin || data.payment_exempt) return 'allowed';
-  if (BLOCKED_STATUSES.includes((data.subscription_status || '').toLowerCase())) {
+  const normalizedStatus = (data.subscription_status || '').toLowerCase();
+  if (normalizedStatus === "free") return "allowed";
+  if (BLOCKED_STATUSES.includes(normalizedStatus)) {
     return 'blocked';
   }
   if (isSubscriptionExpired(data.subscription_expires_at)) return 'blocked';

@@ -19,30 +19,11 @@ import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import {
-  DEFAULT_MONTHLY_PRICE_PER_THERAPIST,
-  DEFAULT_TRIAL_DAYS,
-  DEFAULT_YEARLY_PRICE_PER_THERAPIST,
-  SETTING_KEYS,
   isValidPhone,
 } from "@/lib/admin-catalog";
-import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
-import { useSystemSettings } from "@/hooks/use-system-settings";
 
 const Join = () => {
   const navigate = useNavigate();
-  const { getNumeric, getValue } = useSystemSettings();
-  const trialDays = DEFAULT_TRIAL_DAYS;
-  const monthlyPrice = getNumeric(
-    SETTING_KEYS.monthlyPricePerTherapist,
-    DEFAULT_MONTHLY_PRICE_PER_THERAPIST,
-  );
-  const yearlyPrice = getNumeric(
-    SETTING_KEYS.yearlyPricePerTherapist,
-    DEFAULT_YEARLY_PRICE_PER_THERAPIST,
-  );
-  const paymentInstructions =
-    getValue(SETTING_KEYS.paymentInstructions) ||
-    "התשלום מתבצע באמצעות BIT או העברה בנקאית. לקבלת פרטים, פנו למנהל המערכת.";
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [fullName, setFullName] = useState("");
@@ -116,26 +97,17 @@ const Join = () => {
         <div>
            <h1 className="text-2xl md:text-3xl font-bold text-slate-900">יצירת חשבון</h1>
             <p className="text-slate-500 text-sm mt-2">
-              פתחו חשבון עם שם, אימייל, טלפון, מקצוע וסיסמה אישית. החשבון מופעל אוטומטית עם {trialDays} ימי ניסיון.
+               פתחו חשבון עם שם, אימייל, טלפון, מקצוע וסיסמה אישית. החשבון מופעל אוטומטית לאחר ההרשמה.
             </p>
         </div>
 
          <Card className="border-none shadow-sm border border-emerald-100 bg-emerald-50/50">
           <CardContent className="p-5 space-y-3">
-             <p className="font-bold text-slate-900">ניסיון של {trialDays} יום ללא חיוב</p>
+              <p className="font-bold text-slate-900">חשבון חינמי קבוע</p>
             <p className="text-sm text-slate-600">
-                אין צורך להזין כרטיס או אמצעי תשלום, ולא מתבצע חיוב אוטומטי.
-                לאחר ההרשמה תקבלו גישה אוטומטית לתקופת ניסיון של {trialDays} ימים,
-                עם אפשרות לנהל מטופל פעיל אחד.
+                 אין צורך להזין כרטיס או אמצעי תשלום. לאחר ההרשמה תקבלו גישה לכלי המערכת,
+                 עם אפשרות לנהל מטופל פעיל אחד ללא הגבלת זמן.
               </p>
-              <p className="text-sm text-slate-600">
-                גישה בתשלום מתחילה רק לאחר קבלת התשלום ואישור ועדכון על ידי מנהל המערכת.
-                {paymentInstructions ? ` ${paymentInstructions}` : ""}
-            </p>
-            <AdminWhatsAppHelp
-              preset="payment"
-              label="קבלת פרטי תשלום בוואטסאפ"
-            />
           </CardContent>
         </Card>
 
@@ -144,28 +116,9 @@ const Join = () => {
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-bold">הבקשה התקבלה</h2>
                <p className="text-sm text-slate-600">
-                  החשבון נוצר ואושר באופן אוטומטי ללא חיוב. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרתם.
-                  תקופת הניסיון נמשכת {trialDays} ימים וכוללת מטופל פעיל אחד.
+                   החשבון נוצר ואושר באופן אוטומטי ללא חיוב. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרתם.
+                   החשבון כולל מטופל פעיל אחד ללא הגבלת זמן.
               </p>
-               <div className="grid grid-cols-2 gap-3">
-                 <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                   <p className="text-xs text-slate-500">מסלול חודשי</p>
-                   <p className="text-lg font-black">₪{monthlyPrice}</p>
-                   <p className="text-xs text-slate-500">לכל מטפל/ת</p>
-                 </div>
-                 <div className="rounded-xl bg-blue-50 border border-blue-100 p-3">
-                   <p className="text-xs text-slate-500">מסלול שנתי</p>
-                   <p className="text-lg font-black">₪{yearlyPrice}</p>
-                   <p className="text-xs text-slate-500">לכל מטפל/ת</p>
-                 </div>
-               </div>
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                לא מצאתם את המייל? בדקו גם בתיקיות ספאם, דואר זבל או קידומי מכירות.
-              </p>
-              <AdminWhatsAppHelp
-                preset="payment"
-                label="קבלת פרטי תשלום בוואטסאפ"
-              />
               <Button onClick={() => navigate("/auth")}>חזרה לכניסה</Button>
             </CardContent>
           </Card>
@@ -254,7 +207,7 @@ const Join = () => {
                   />
                 </div>
                 <Button type="submit" className="w-full h-11" disabled={loading}>
-                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "יצירת חשבון והתחלת ניסיון"}
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "יצירת חשבון חינמי"}
                 </Button>
               </form>
             </CardContent>

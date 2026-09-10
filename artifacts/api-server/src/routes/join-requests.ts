@@ -112,7 +112,7 @@ router.post("/join-request", async (req, res) => {
       license_number: "",
       institution: "",
       organization_id: null,
-      subscription_status: "trial",
+       subscription_status: "free",
       subscription_expires_at: null,
       payment_method: null,
       payment_status: "unpaid",

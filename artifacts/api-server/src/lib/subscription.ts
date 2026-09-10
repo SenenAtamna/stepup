@@ -19,10 +19,9 @@ export function isSubscriptionBlocked(profile: {
   if (!profile) return false;
   if (profile.is_admin) return false;
   if (profile.payment_exempt) return false;
-  return (
-    BLOCKED_STATUSES.has((profile.subscription_status || "").toLowerCase()) ||
-    isSubscriptionExpired(profile.subscription_expires_at)
-  );
+  const status = (profile.subscription_status || "").toLowerCase();
+  if (status === "free") return false;
+  return BLOCKED_STATUSES.has(status) || isSubscriptionExpired(profile.subscription_expires_at);
 }
 
 /**

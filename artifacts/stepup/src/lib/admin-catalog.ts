@@ -10,6 +10,7 @@ export const PAYMENT_STATUSES = [
 ] as const;
 
 export const SUBSCRIPTION_STATUSES = [
+  { value: "free", label: "חינם — מטופל אחד" },
   { value: "trial", label: "תקופת ניסיון" },
   { value: "active", label: "פעיל" },
   { value: "expired", label: "פג תוקף (חסום)" },
@@ -27,6 +28,7 @@ export const SETTING_KEYS = {
 
 export const DEFAULT_TRIAL_DAYS = 14;
 export const DEFAULT_TRIAL_CHILD_LIMIT = 1;
+export const DEFAULT_FREE_CHILD_LIMIT = 1;
 export const DEFAULT_MONTHLY_PRICE_PER_THERAPIST = 49;
 export const DEFAULT_YEARLY_PRICE_PER_THERAPIST = 490;
 

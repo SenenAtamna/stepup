@@ -37,7 +37,7 @@ import { isMissingDatabaseError } from '@/lib/query';
 import { SQL_SETUP_SCRIPT } from '@/utils/sql-templates';
 import { formatAppDate } from '@/lib/utils';
 import { useSystemSettings } from '@/hooks/use-system-settings';
-import { DEFAULT_TRIAL_CHILD_LIMIT, SETTING_KEYS } from '@/lib/admin-catalog';
+import { DEFAULT_FREE_CHILD_LIMIT, SETTING_KEYS } from '@/lib/admin-catalog';
 import { supabase } from '@/lib/supabase';
 import { startOneClickReport } from '@/lib/smartContent';
 import { userFacingGenerationMessage } from '@/lib/generation-alerts';
@@ -68,7 +68,7 @@ const Dashboard = () => {
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
   const { getNumeric } = useSystemSettings();
-  const trialChildLimit = DEFAULT_TRIAL_CHILD_LIMIT;
+  const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
 
   const { data: children = [], isLoading: childrenLoading, error: childrenError } = useChildren();
   const { data: recentSessions = [] } = useRecentSessions(5);
@@ -198,9 +198,10 @@ const Dashboard = () => {
     );
   }
 
-  const limit = therapist?.getLimit(trialChildLimit) || trialChildLimit;
+  const limit = therapist?.getLimit(freeChildLimit) || freeChildLimit;
   const isLimitReached = children.length >= limit;
-  const isTrialLimitReached = therapist?.subscriptionStatus === "trial" && isLimitReached;
+  const isFreeLimitReached =
+    therapist?.subscriptionStatus === "free" && isLimitReached;
   const weeklySessionsCount = children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0);
 
   const statusClass = (status: NoteStatus) =>
@@ -232,9 +233,9 @@ const Dashboard = () => {
           </div>
           <div className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
             <AddChildDialog onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })} disabled={isLimitReached} />
-            {isTrialLimitReached ? (
+            {isFreeLimitReached ? (
               <p className="text-xs text-amber-700">
-                תקופת הניסיון כוללת מטופל פעיל אחד. הרחבת הגישה מתבצעת רק לאחר אישור מנהל המערכת.
+                החשבון החינמי כולל מטופל פעיל אחד.
               </p>
             ) : null}
           </div>

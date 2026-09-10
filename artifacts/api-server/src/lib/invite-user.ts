@@ -95,7 +95,7 @@ export function parseInviteUserBody(
 
   const subscription_status = isAllowedSubscription(requestedSubscription)
     ? requestedSubscription
-    : "trial";
+    : "free";
   const payment_method = isAllowedPaymentMethod(requestedPaymentMethod)
     ? requestedPaymentMethod
     : null;
@@ -444,10 +444,10 @@ export function profileFieldsFromInvite(
   // rule here (rather than only in the public route) protects every future
   // caller that provisions a non-admin user.
   const selfSignup = !options.isAdmin;
-  const subscriptionStatus = selfSignup ? "trial" : input.subscription_status;
+  const subscriptionStatus = selfSignup ? "free" : input.subscription_status;
   const expires =
     selfSignup
-      ? defaultExpiryIso(options.trialDays)
+      ? null
       : input.subscription_expires_at ||
         (subscriptionStatus === "trial" ? defaultExpiryIso(options.trialDays) : null);
 

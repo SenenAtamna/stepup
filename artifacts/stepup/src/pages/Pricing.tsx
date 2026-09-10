@@ -8,29 +8,14 @@ import { ArrowRight, Check, HeartPulse, Sparkles, Users } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useTherapist } from '@/hooks/use-therapist';
 import { supabase } from '@/lib/supabase';
-import { useSystemSettings } from '@/hooks/use-system-settings';
 import {
-  DEFAULT_MONTHLY_PRICE_PER_THERAPIST,
-  DEFAULT_TRIAL_CHILD_LIMIT,
-  DEFAULT_TRIAL_DAYS,
-  DEFAULT_YEARLY_PRICE_PER_THERAPIST,
-  SETTING_KEYS,
+  DEFAULT_FREE_CHILD_LIMIT,
 } from '@/lib/admin-catalog';
 
 const PricingPage = () => {
   const navigate = useNavigate();
   const { therapist, refetch: refetchTherapist } = useTherapist();
-  const { getNumeric } = useSystemSettings();
-  const trialDays = DEFAULT_TRIAL_DAYS;
-  const trialChildLimit = DEFAULT_TRIAL_CHILD_LIMIT;
-  const monthlyPrice = getNumeric(
-    SETTING_KEYS.monthlyPricePerTherapist,
-    DEFAULT_MONTHLY_PRICE_PER_THERAPIST,
-  );
-  const yearlyPrice = getNumeric(
-    SETTING_KEYS.yearlyPricePerTherapist,
-    DEFAULT_YEARLY_PRICE_PER_THERAPIST,
-  );
+  const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
 
   useEffect(() => {
     const ensureSignedIn = async () => {
@@ -53,9 +38,9 @@ const PricingPage = () => {
             <div className="mx-auto w-16 h-16 rounded-3xl bg-white/15 flex items-center justify-center">
               <Sparkles className="w-8 h-8" />
             </div>
-            <h1 className="text-3xl md:text-4xl font-black">תקופת ניסיון</h1>
+             <h1 className="text-3xl md:text-4xl font-black">גישה חינמית קבועה</h1>
             <p className="text-white/80 text-sm md:text-base max-w-xl mx-auto">
-              כל מטפל/ת מקבל/ת {trialDays} ימי ניסיון מלאים, ולאחר מכן ניתן לבחור במסלול חודשי או שנתי.
+               כל מטפל/ת יכול/ה להשתמש ב‑StepUp ללא הגבלת זמן ולנהל מטופל פעיל אחד.
             </p>
           </div>
 
@@ -63,39 +48,22 @@ const PricingPage = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="rounded-2xl bg-primary/5 p-5 border border-primary/10">
                 <Users className="w-6 h-6 text-primary mb-3" />
-                <p className="font-bold text-slate-900">עד {trialChildLimit} מטופלים</p>
-                <p className="text-sm text-slate-500 mt-1">כל מטפל יכול לנהל עד {trialChildLimit} מטופלים פעילים בחינם.</p>
+                 <p className="font-bold text-slate-900">מטופל פעיל אחד</p>
+                 <p className="text-sm text-slate-500 mt-1">הגישה החינמית אינה מוגבלת בזמן.</p>
               </div>
               <div className="rounded-2xl bg-emerald-50 p-5 border border-emerald-100">
                 <HeartPulse className="w-6 h-6 text-emerald-600 mb-3" />
                 <p className="font-bold text-slate-900">כל הכלים פתוחים</p>
-                <p className="text-sm text-slate-500 mt-1">תיעוד, דוחות, יומן, AI ותיקי מטופלים זמינים בתקופת הניסיון.</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-2xl bg-slate-50 p-5 border border-slate-200">
-                <p className="text-sm text-slate-500">מסלול חודשי</p>
-                <p className="text-2xl font-black text-slate-900 mt-1">
-                  ₪{monthlyPrice}<span className="text-sm font-normal text-slate-500"> / חודש</span>
-                </p>
-                <p className="text-sm text-slate-500 mt-1">לכל מטפל/ת</p>
-              </div>
-              <div className="rounded-2xl bg-blue-50 p-5 border border-blue-100">
-                <p className="text-sm text-slate-500">מסלול שנתי</p>
-                <p className="text-2xl font-black text-slate-900 mt-1">
-                  ₪{yearlyPrice}<span className="text-sm font-normal text-slate-500"> / שנה</span>
-                </p>
-                <p className="text-sm text-slate-500 mt-1">לכל מטפל/ת</p>
+                 <p className="text-sm text-slate-500 mt-1">תיעוד, דוחות, יומן, AI ותיק מטופל זמינים ללא תשלום.</p>
               </div>
             </div>
 
             <div className="rounded-2xl bg-slate-50 p-5 space-y-3">
               {[
-                `לאחר ${trialDays} ימי ניסיון יש לבחור במסלול חודשי או שנתי`,
-                'אין חיוב אוטומטי — התשלום מתבצע מול מנהל המערכת',
-                `מגבלת הניסיון היא ${trialChildLimit} מטופלים פעילים לכל מטפל`,
-                'התשלום מתבצע מול מנהל המערכת באמצעות BIT או העברה בנקאית',
+                 `אפשר לנהל עד ${freeChildLimit} מטופל פעיל`,
+                 'אין תאריך תפוגה לחשבון',
+                 'אין צורך בכרטיס אשראי או באמצעי תשלום',
+                 'הגישה כוללת תיעוד, דוחות, יומן, AI ותיק מטופל',
               ].map((item) => (
                 <div key={item} className="flex items-center gap-2 text-sm text-slate-700">
                   <Check className="w-4 h-4 text-emerald-500" />

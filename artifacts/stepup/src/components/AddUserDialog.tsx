@@ -24,10 +24,8 @@ import { Organization } from "@/lib/models";
 import { logAuditAction } from "@/lib/audit";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import {
-  DEFAULT_TRIAL_DAYS,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
-  defaultExpiryDate,
   isValidPhone,
 } from "@/lib/admin-catalog";
 
@@ -37,7 +35,6 @@ interface AddUserDialogProps {
 }
 
 export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) => {
-  const trialDays = DEFAULT_TRIAL_DAYS;
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fullName, setFullName] = useState("");
@@ -51,8 +48,8 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
   const [institution, setInstitution] = useState("");
   const [organizationId, setOrganizationId] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
-  const [status, setStatus] = useState("trial");
-  const [expiresAt, setExpiresAt] = useState(defaultExpiryDate(trialDays));
+  const [status, setStatus] = useState("free");
+  const [expiresAt, setExpiresAt] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("unpaid");
   const [paymentNotes, setPaymentNotes] = useState("");
@@ -69,8 +66,8 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
     setInstitution("");
     setOrganizationId("");
     setIsAdmin(false);
-    setStatus("trial");
-    setExpiresAt(defaultExpiryDate(trialDays));
+    setStatus("free");
+    setExpiresAt("");
     setPaymentMethod("");
     setPaymentStatus("unpaid");
     setPaymentNotes("");
@@ -271,6 +268,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="free">חינם — מטופל אחד</SelectItem>
                     <SelectItem value="trial">תקופת ניסיון</SelectItem>
                     <SelectItem value="active">פעיל</SelectItem>
                   </SelectContent>

@@ -139,7 +139,7 @@ router.post("/admin/update-subscription", async (req, res) => {
     if (!user_id || typeof user_id !== "string") {
       return res.status(400).json({ error: "user_id required" });
     }
-    const ALLOWED_STATUSES = ["active", "trial", "expired", "cancelled"];
+    const ALLOWED_STATUSES = ["free", "active", "trial", "expired", "cancelled"];
     if (!ALLOWED_STATUSES.includes(subscription_status)) {
       return res.status(400).json({ error: "Invalid subscription_status" });
     }

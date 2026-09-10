@@ -37,7 +37,7 @@ AS \$\$
     SELECT 1 FROM public.profiles
     WHERE id = auth.uid()
       AND (
-        subscription_status IN ('active', 'trial')
+        subscription_status IN ('active', 'trial', 'free')
         OR payment_exempt = true
         OR is_admin = true
       )
@@ -138,6 +138,7 @@ BEGIN
   END IF;
 
   IF NOT v_profile.is_admin AND NOT v_profile.payment_exempt
+     AND lower(coalesce(v_profile.subscription_status, '')) <> 'free'
      AND (
        lower(coalesce(v_profile.subscription_status, '')) IN ('expired', 'cancelled', 'canceled')
        OR (v_profile.subscription_expires_at IS NOT NULL
@@ -763,7 +764,7 @@ BEGIN
     SELECT 1 FROM public.children WHERE id = p_child_id AND therapist_id = p_owner_id
   ) OR NOT EXISTS (
     SELECT 1 FROM public.profiles WHERE id = p_owner_id
-      AND (subscription_status IN ('active', 'trial') OR payment_exempt = true OR is_admin = true)
+      AND (subscription_status IN ('active', 'trial', 'free') OR payment_exempt = true OR is_admin = true)
   ) THEN RETURN; END IF;
   SELECT * INTO v_invitation FROM public.child_share_invitations
   WHERE child_id = p_child_id
@@ -810,7 +811,7 @@ BEGIN
     SELECT 1 FROM public.children WHERE id = v_child_id AND therapist_id = p_owner_id
   ) OR NOT EXISTS (
     SELECT 1 FROM public.profiles WHERE id = p_owner_id
-      AND (subscription_status IN ('active', 'trial') OR payment_exempt = true OR is_admin = true)
+      AND (subscription_status IN ('active', 'trial', 'free') OR payment_exempt = true OR is_admin = true)
   ) THEN RETURN; END IF;
   UPDATE public.child_share_invitations
   SET status = 'pending', token_hash = p_token_hash,
@@ -851,7 +852,7 @@ BEGIN
   ) OR NOT EXISTS (
     SELECT 1 FROM public.profiles
     WHERE id = p_owner_id
-      AND (subscription_status IN ('active', 'trial') OR payment_exempt = true OR is_admin = true)
+      AND (subscription_status IN ('active', 'trial', 'free') OR payment_exempt = true OR is_admin = true)
   ) THEN RETURN false; END IF;
   UPDATE public.child_share_invitations
   SET status = 'cancelled', cancelled_at = now(), updated_at = now()
@@ -1070,7 +1071,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.profiles
     WHERE id = p_new_owner_id
-      AND (subscription_status IN ('active', 'trial') OR payment_exempt = true OR is_admin = true)
+      AND (subscription_status IN ('active', 'trial', 'free') OR payment_exempt = true OR is_admin = true)
   ) THEN RETURN false; END IF;
   PERFORM id FROM public.child_share_invitations
   WHERE child_id = p_child_id AND status = 'pending'
@@ -1332,13 +1333,13 @@ const REPORT_SHARE_RPC_SETUP = String.raw`
 CREATE OR REPLACE FUNCTION public.create_report_share_invitation(p_invitation_id UUID,p_report_id UUID,p_owner_id UUID,p_recipient_email TEXT,p_token_hash TEXT,p_expires_at TIMESTAMPTZ) RETURNS SETOF public.report_share_invitations LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE c UUID; x public.report_share_invitations%ROWTYPE; BEGIN
  SELECT child_id INTO c FROM public.ai_reports WHERE id=p_report_id; IF c IS NULL THEN RETURN; END IF; PERFORM id FROM public.children WHERE id=c FOR UPDATE;
- IF NOT EXISTS(SELECT 1 FROM public.ai_reports r JOIN public.profiles p ON p.id=p_owner_id WHERE r.id=p_report_id AND r.child_id=c AND r.therapist_id=p_owner_id AND r.type IN ('iep','iep_archive','progress','summary') AND public.can_access_child(c,p_owner_id) AND (p.subscription_status IN ('active','trial') OR p.payment_exempt OR p.is_admin)) THEN RETURN; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.ai_reports r JOIN public.profiles p ON p.id=p_owner_id WHERE r.id=p_report_id AND r.child_id=c AND r.therapist_id=p_owner_id AND r.type IN ('iep','iep_archive','progress','summary') AND public.can_access_child(c,p_owner_id) AND (p.subscription_status IN ('active','trial','free') OR p.payment_exempt OR p.is_admin)) THEN RETURN; END IF;
  SELECT * INTO x FROM public.report_share_invitations WHERE report_id=p_report_id AND lower(recipient_email)=lower(p_recipient_email) AND status='pending' FOR UPDATE;
  IF FOUND THEN UPDATE public.report_share_invitations SET token_hash=p_token_hash,token_version=token_version+1,expires_at=p_expires_at,sent_at=NULL,updated_at=now() WHERE id=x.id RETURNING * INTO x;
  ELSE BEGIN INSERT INTO public.report_share_invitations(id,report_id,child_id,invited_by,recipient_email,token_hash,expires_at) VALUES(p_invitation_id,p_report_id,c,p_owner_id,lower(p_recipient_email),p_token_hash,p_expires_at) RETURNING * INTO x; EXCEPTION WHEN unique_violation THEN RETURN; END; END IF; RETURN NEXT x; END $$;
 CREATE OR REPLACE FUNCTION public.resend_report_share_invitation(p_invitation_id UUID,p_owner_id UUID,p_token_hash TEXT,p_expires_at TIMESTAMPTZ) RETURNS SETOF public.report_share_invitations LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE c UUID; x public.report_share_invitations%ROWTYPE; BEGIN SELECT child_id INTO c FROM public.report_share_invitations WHERE id=p_invitation_id; IF c IS NULL THEN RETURN; END IF; PERFORM id FROM public.children WHERE id=c FOR UPDATE; SELECT * INTO x FROM public.report_share_invitations WHERE id=p_invitation_id AND child_id=c FOR UPDATE;
- IF NOT FOUND OR x.invited_by<>p_owner_id OR x.status NOT IN ('pending','expired') OR NOT EXISTS(SELECT 1 FROM public.ai_reports r JOIN public.profiles p ON p.id=p_owner_id WHERE r.id=x.report_id AND r.child_id=c AND r.therapist_id=p_owner_id AND r.type IN ('iep','iep_archive','progress','summary') AND public.can_access_child(c,p_owner_id) AND (p.subscription_status IN ('active','trial') OR p.payment_exempt OR p.is_admin)) THEN RETURN; END IF; UPDATE public.report_share_invitations SET status='pending',token_hash=p_token_hash,token_version=token_version+1,expires_at=p_expires_at,sent_at=NULL,cancelled_at=NULL,updated_at=now() WHERE id=x.id RETURNING * INTO x; RETURN NEXT x; END $$;
+ IF NOT FOUND OR x.invited_by<>p_owner_id OR x.status NOT IN ('pending','expired') OR NOT EXISTS(SELECT 1 FROM public.ai_reports r JOIN public.profiles p ON p.id=p_owner_id WHERE r.id=x.report_id AND r.child_id=c AND r.therapist_id=p_owner_id AND r.type IN ('iep','iep_archive','progress','summary') AND public.can_access_child(c,p_owner_id) AND (p.subscription_status IN ('active','trial','free') OR p.payment_exempt OR p.is_admin)) THEN RETURN; END IF; UPDATE public.report_share_invitations SET status='pending',token_hash=p_token_hash,token_version=token_version+1,expires_at=p_expires_at,sent_at=NULL,cancelled_at=NULL,updated_at=now() WHERE id=x.id RETURNING * INTO x; RETURN NEXT x; END $$;
 CREATE OR REPLACE FUNCTION public.change_report_share_status(p_invitation_id UUID,p_owner_id UUID,p_from TEXT[],p_to TEXT) RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE c UUID; x public.report_share_invitations%ROWTYPE; BEGIN SELECT child_id INTO c FROM public.report_share_invitations WHERE id=p_invitation_id; IF c IS NULL THEN RETURN false; END IF; PERFORM id FROM public.children WHERE id=c FOR UPDATE; SELECT * INTO x FROM public.report_share_invitations WHERE id=p_invitation_id AND child_id=c FOR UPDATE;
  IF NOT FOUND OR x.invited_by<>p_owner_id OR x.status<>ALL(p_from) OR NOT EXISTS(SELECT 1 FROM public.ai_reports r WHERE r.id=x.report_id AND r.child_id=c AND r.therapist_id=p_owner_id AND public.can_access_child(c,p_owner_id)) THEN RETURN false; END IF; UPDATE public.report_share_invitations SET status=p_to,cancelled_at=CASE WHEN p_to='cancelled' THEN now() ELSE cancelled_at END,revoked_at=CASE WHEN p_to='revoked' THEN now() ELSE revoked_at END,updated_at=now() WHERE id=x.id; RETURN true; END $$;

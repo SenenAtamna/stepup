@@ -23,13 +23,16 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
 
   const daysLeft = remainingSubscriptionDays(therapist.subscriptionExpiresAt);
   const isTrial = therapist.subscriptionStatus === "trial";
+  const isFree = therapist.subscriptionStatus === "free";
   const isPaid = therapist.paymentStatus === "paid";
-  const paymentLabel = therapist.paymentExempt
+  const paymentLabel = isFree
+    ? "ללא תשלום"
+    : therapist.paymentExempt
     ? "פטור מתשלום"
     : therapist.paymentStatus
       ? paymentStatusLabel(therapist.paymentStatus)
       : "טרם עודכן";
-  const paymentClass = therapist.paymentExempt || isPaid
+  const paymentClass = isFree || therapist.paymentExempt || isPaid
     ? "bg-emerald-50 text-emerald-700 border-emerald-100"
     : therapist.paymentStatus === "pending"
       ? "bg-amber-50 text-amber-800 border-amber-100"
@@ -58,7 +61,9 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                 {isTrial
+                 {isFree
+                   ? "זהו חשבון חינמי קבוע עם מטופל פעיל אחד."
+                   : isTrial
                    ? "זהו חשבון ניסיון ללא חיוב אוטומטי. תשלום וגישה מורחבת יופעלו רק לאחר אישור מנהל המערכת."
                    : therapist.paymentExempt
                   ? "הגישה שלך אינה תלויה בתשלום."
@@ -80,7 +85,9 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
                 זמן שנותר
               </div>
               <p className="font-bold text-slate-900 mt-1">
-                {daysLeft === null
+                {isFree
+                  ? "ללא תאריך תפוגה"
+                  : daysLeft === null
                   ? "לא הוגדר"
                   : daysLeft === 0
                     ? "מסתיים היום"
@@ -89,7 +96,7 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
             </div>
             <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2 min-w-[145px]">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-                {therapist.paymentExempt || isPaid ? (
+                {isFree || therapist.paymentExempt || isPaid ? (
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                 ) : (
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
@@ -97,7 +104,9 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
                 תוקף
               </div>
               <p className="font-bold text-slate-900 mt-1">
-                {therapist.subscriptionExpiresAt
+                {isFree
+                  ? "קבוע"
+                  : therapist.subscriptionExpiresAt
                   ? `עד ${formatAppDate(
                       /^\d{4}-\d{2}-\d{2}$/.test(therapist.subscriptionExpiresAt)
                         ? `${therapist.subscriptionExpiresAt}T12:00:00`

@@ -71,7 +71,7 @@ router.post("/children", async (req, res) => {
       const message = error.message || "";
       if (message.includes("child_limit_reached")) {
         return res.status(409).json({
-          error: "תקופת הניסיון מוגבלת למטופל פעיל אחד.",
+          error: "החשבון החינמי מוגבל למטופל פעיל אחד.",
           code: "child_limit_reached",
         });
       }

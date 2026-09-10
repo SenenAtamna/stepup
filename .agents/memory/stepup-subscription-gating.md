@@ -9,6 +9,12 @@ Rule: once a user is authenticated, subscription/entitlement checks must FAIL CL
 
 **How to apply:** gate protected routes globally (not per-page), gate data queries on verified entitlement, and keep the decision logic in pure, unit-tested functions with route-level regression tests for the failure paths.
 
+Rule: the public/default entitlement is a permanent `free` account with one active patient and no expiry; paid and legacy trial statuses remain admin-managed exceptions, and every gate must treat `free` as allowed without consulting an expiry date.
+
+**Why:** StepUp is intentionally open to everyone without payment while retaining the existing admin controls for exceptional accounts.
+
+**How to apply:** new self-signups and existing non-admin profiles use `free`; keep the single-patient limit enforced in both server RPCs and client copy, and preserve billing history when converting existing accounts.
+
 Rule: `subscription_expires_at` is an entitlement boundary in addition to the stored status; date-only admin values remain valid through their calendar day, while timestamp values are compared exactly. Auth-ban synchronization should run periodically as well as at startup.
 
 **Why:** a trial can expire while its stored status still says `trial`, and an auth ban alone does not invalidate already-issued JWTs for direct Supabase access.
