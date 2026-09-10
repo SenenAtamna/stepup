@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useAuth } from '@/contexts/AuthContext';
@@ -19,6 +20,7 @@ export default function LoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { signIn } = useAuth();
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -136,6 +138,9 @@ export default function LoginScreen() {
         </View>
 
         <Text style={s.footer}>StepUp © 2025 · ניהול טיפולים מקצועי</Text>
+        <Pressable onPress={() => router.push('/privacy' as any)} style={s.privacyLink}>
+          <Text style={s.privacyLinkText}>מרכז הפרטיות</Text>
+        </Pressable>
     </KeyboardAwareScrollViewCompat>
   );
 }
@@ -258,5 +263,7 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
       fontFamily: 'Cairo_400Regular',
       marginTop: 32,
     },
+    privacyLink: { alignSelf: 'center', marginTop: 10, padding: 6 },
+    privacyLinkText: { color: colors.primary, fontSize: 13, fontFamily: 'Cairo_600SemiBold' },
   });
 }

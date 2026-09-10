@@ -48,6 +48,7 @@ function RootLayoutNav() {
     !inProtectedTree &&
     (pathname === "/" ||
       pathname === "/login" ||
+      pathname === "/privacy" ||
       pathname === "/subscription-inactive");
 
   // Keep the originally requested protected route in memory while this root
@@ -105,6 +106,7 @@ function RootLayoutNav() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="login" />
+        <Stack.Screen name="privacy" options={{ headerShown: false }} />
         <Stack.Screen name="subscription-inactive" />
         <Stack.Protected guard={protectedAllowed}>
           <Stack.Screen name="(tabs)" />

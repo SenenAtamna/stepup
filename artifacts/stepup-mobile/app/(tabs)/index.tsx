@@ -122,7 +122,12 @@ export default function DashboardScreen() {
           <Text style={s.greeting}>שלום,</Text>
           <Text style={s.userName}>{user?.email?.split('@')[0] ?? 'מטפל'} 👋</Text>
         </View>
-        <Text style={s.dateText}>{todayStr}</Text>
+        <View style={s.headerActions}>
+          <Pressable onPress={() => router.push('/privacy' as any)} style={s.privacyButton} accessibilityLabel="מרכז הפרטיות">
+            <Ionicons name="shield-checkmark-outline" size={19} color={colors.primary} />
+          </Pressable>
+          <Text style={s.dateText}>{todayStr}</Text>
+        </View>
       </View>
 
       {hasDataError ? (
@@ -377,6 +382,17 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
       justifyContent: 'space-between',
       alignItems: 'flex-start',
       marginBottom: 24,
+    },
+    headerActions: { alignItems: 'flex-end', gap: 4 },
+    privacyButton: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     greeting: { fontSize: 14, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', textAlign: 'right' },
     userName: { fontSize: 22, fontWeight: '700' as const, color: colors.foreground, fontFamily: 'Cairo_700Bold', textAlign: 'right' },

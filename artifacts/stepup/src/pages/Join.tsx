@@ -99,6 +99,13 @@ const Join = () => {
             <p className="text-slate-500 text-sm mt-2">
                פתחו חשבון עם שם, אימייל, טלפון, מקצוע וסיסמה אישית. החשבון מופעל אוטומטית לאחר ההרשמה.
             </p>
+            <p className="text-sm text-slate-600 mt-3">
+              לפני שמתחילים, אפשר לקרוא את{" "}
+              <button type="button" className="font-semibold text-primary hover:underline" onClick={() => navigate("/privacy")}>
+                מרכז הפרטיות
+              </button>
+              {" "}ולהבין איך StepUp מטפלת במידע.
+            </p>
         </div>
 
          <Card className="border-none shadow-sm border border-emerald-100 bg-emerald-50/50">

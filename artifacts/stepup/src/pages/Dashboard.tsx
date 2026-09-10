@@ -233,6 +233,9 @@ const Dashboard = () => {
           </div>
           <div className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
             <AddChildDialog onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })} disabled={isLimitReached} />
+            <Button variant="ghost" size="sm" className="h-8 text-xs text-primary" onClick={() => navigate("/privacy")}>
+              מרכז הפרטיות
+            </Button>
             {isFreeLimitReached ? (
               <p className="text-xs text-amber-700">
                 החשבון החינמי כולל מטופל פעיל אחד.

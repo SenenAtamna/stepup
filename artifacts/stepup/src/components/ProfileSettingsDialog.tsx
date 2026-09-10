@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Settings, User, CreditCard, Save, Calendar, Briefcase, GraduationCap, ShieldCheck, Lock } from 'lucide-react';
+import { Settings, User, CreditCard, Save, Calendar, Briefcase, GraduationCap, ShieldCheck, Lock, Shield } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { showSuccess, showError } from '@/utils/toast';
 import { Therapist } from '@/lib/models';
 import { invokeApi } from '@/lib/apiClient';
@@ -18,6 +19,7 @@ interface ProfileSettingsDialogProps {
 }
 
 const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogProps) => {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -97,6 +99,11 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
             עדכן את הפרטים המקצועיים והאישיים שלך המופיעים בדוחות ובמערכת.
           </DialogDescription>
         </DialogHeader>
+
+        <Button type="button" variant="outline" className="w-full justify-start gap-2" onClick={() => { setOpen(false); navigate("/privacy"); }}>
+          <Shield className="h-4 w-4 text-primary" />
+          מרכז הפרטיות — גישה, שיתוף ו-AI
+        </Button>
         
         <form onSubmit={handleSubmit} className="space-y-3 md:space-y-4 lg:space-y-5 pt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">

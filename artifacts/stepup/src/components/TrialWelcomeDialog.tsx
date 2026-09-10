@@ -97,6 +97,13 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
             <Users className="h-4 w-4 shrink-0" />
             אפשר להמשיך להשתמש בחשבון כל עוד הוא פעיל.
           </div>
+          <a
+            href={`${import.meta.env.BASE_URL}privacy`}
+            className="text-right text-sm font-semibold text-primary hover:underline"
+            onClick={dismiss}
+          >
+            לקריאת מרכז הפרטיות לפני שמתחילים
+          </a>
         </div>
 
         <DialogFooter className="mt-2">

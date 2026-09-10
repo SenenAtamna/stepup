@@ -48,7 +48,7 @@ describe("parseInviteUserBody", () => {
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       expect(parsed.value.email).toBe("therapist@example.com");
-      expect(parsed.value.subscription_status).toBe("trial");
+      expect(parsed.value.subscription_status).toBe("free");
       expect(parsed.value.payment_status).toBe("unpaid");
     }
   });
@@ -331,7 +331,7 @@ describe("inviteAndProvisionUser", () => {
     vi.useRealTimers();
   });
 
-  it("provisions an invited user with a trial expiry and no password payload", async () => {
+  it("provisions an invited user with a permanent free account and no password payload", async () => {
     const fake = fakeAdmin({ trialDays: 14 });
     const result = await inviteAndProvisionUser(fake.client, inviteInput(), {
       callerIsAdmin: false,
@@ -345,13 +345,12 @@ describe("inviteAndProvisionUser", () => {
       }),
     );
     expect(fake.updates[0]).toMatchObject({
-      subscription_status: "trial",
-      subscription_expires_at: expect.any(String),
+      subscription_status: "free",
+      subscription_expires_at: null,
     });
-    expect(new Date(String(fake.updates[0].subscription_expires_at)).getTime()).toBeGreaterThan(Date.now());
   });
 
-  it("automatically confirms password signups with a 14-day trial", async () => {
+  it("automatically confirms password signups with a permanent free account", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
     const fake = fakeAdmin({ trialDays: 14 });
@@ -367,12 +366,12 @@ describe("inviteAndProvisionUser", () => {
       expect.objectContaining({ email_confirm: true, password: "safe-password-123" }),
     );
     expect(fake.updates[0]).toMatchObject({
-      subscription_status: "trial",
-        subscription_expires_at: "2026-09-10T12:00:00.000Z",
+      subscription_status: "free",
+      subscription_expires_at: null,
     });
   });
 
-  it("calculates a 14-day trial expiry for automatic password signups", () => {
+  it("keeps automatic password signups free without an expiry", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
 
@@ -381,11 +380,11 @@ describe("inviteAndProvisionUser", () => {
       isAdmin: false,
     });
 
-    expect(profile.subscription_status).toBe("trial");
-    expect(profile.subscription_expires_at).toBe("2026-09-10T12:00:00.000Z");
+    expect(profile.subscription_status).toBe("free");
+    expect(profile.subscription_expires_at).toBeNull();
   });
 
-  it("forces every non-admin provisioning path to trial and unpaid", () => {
+  it("forces every non-admin provisioning path to free and unpaid", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
 
@@ -401,8 +400,8 @@ describe("inviteAndProvisionUser", () => {
     );
 
     expect(profile).toMatchObject({
-      subscription_status: "trial",
-      subscription_expires_at: "2026-09-10T12:00:00.000Z",
+      subscription_status: "free",
+      subscription_expires_at: null,
       payment_method: null,
       payment_status: "unpaid",
       payment_notes: null,

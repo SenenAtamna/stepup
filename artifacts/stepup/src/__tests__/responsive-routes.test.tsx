@@ -549,7 +549,7 @@ describe("therapist mobile dialogs and navigation sheet", () => {
       expectNoOverlayOverflow(dialog, width);
       expectUsableControlWithin(dialog, "שמור מטופל");
       expectOverlayCloseControl(dialog);
-      expect(within(dialog).getByLabelText("שם מלא")).toBeTruthy();
+      expect(within(dialog).getByLabelText("שם המטופל")).toBeTruthy();
       expect(within(dialog).getByLabelText("גיל")).toBeTruthy();
 
       fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
