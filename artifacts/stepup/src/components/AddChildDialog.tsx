@@ -77,7 +77,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
           onClick={(e) => {
             if (disabled) {
               e.preventDefault();
-              showError("תקופת הניסיון מוגבלת למטופל פעיל אחד.");
+               showError("החשבון החינמי מוגבל למטופל פעיל אחד.");
             }
           }}
         >
@@ -96,17 +96,20 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         {disabled && (
           <div className="bg-red-50 border border-red-100 p-3 rounded-lg flex items-center gap-2 text-red-700 text-sm mb-4">
             <AlertCircle className="w-4 h-4" />
-            תקופת הניסיון מוגבלת למטופל פעיל אחד.
+             החשבון החינמי מוגבל למטופל פעיל אחד.
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6 pt-4">
           <div className="space-y-3 md:space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="name" className="text-sm md:text-base">שם מלא</Label>
+             <div className="space-y-2">
+               <Label htmlFor="name" className="text-sm md:text-base">שם המטופל</Label>
+               <p className="text-xs text-slate-500">
+                 אפשר להשתמש בשם בדוי או בראשי תיבות במקום שם מלא.
+               </p>
               <Input
                 id="name"
-                placeholder="הזן שם מלא"
+                 placeholder="הזן שם או שם בדוי"
                 value={formData.name}
                 onChange={(e) => setFormData({...formData, name: e.target.value})}
                 required

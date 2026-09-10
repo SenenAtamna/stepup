@@ -158,7 +158,11 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
 
           <form onSubmit={handleSubmit} className="space-y-6 md:space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 md:gap-4">
-              <div className="space-y-2 md:col-span-2"><Label className="text-xs md:text-sm">שם מלא</Label><Input value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} required className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
+               <div className="space-y-2 md:col-span-2">
+                 <Label className="text-xs md:text-sm">שם המטופל</Label>
+                 <p className="text-xs text-slate-500">אפשר להשתמש בשם בדוי או בראשי תיבות במקום שם מלא.</p>
+                 <Input value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} required className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" />
+               </div>
               <div className="space-y-2"><Label className="text-xs md:text-sm">מגדר</Label><Select value={formData.gender} onValueChange={(v) => setFormData({...formData, gender: v})}><SelectTrigger className="h-10 md:h-11 bg-slate-50 rounded-xl text-right flex-row-reverse text-sm"><SelectValue /></SelectTrigger><SelectContent dir="rtl"><SelectItem value="זכר">זכר</SelectItem><SelectItem value="נקבה">נקבה</SelectItem></SelectContent></Select></div>
               <div className="space-y-2"><Label className="text-xs md:text-sm">גיל</Label><Input type="number" value={formData.age} onChange={(e) => setFormData({...formData, age: e.target.value})} required className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
             </div>
