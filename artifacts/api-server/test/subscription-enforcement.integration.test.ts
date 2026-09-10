@@ -77,6 +77,19 @@ async function setProfile(
   if (!res.ok) {
     throw new Error(`profile update failed: ${res.status} ${await res.text()}`);
   }
+
+  // Keep this route-gate fixture independent from the separate auth-ban
+  // tests. The development API process may periodically sync blocked profiles
+  // and revoke the disposable user's token while this suite is transitioning
+  // statuses; those tests must receive a valid session to assert 403 vs 400.
+  const unbanRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
+    method: "PUT",
+    headers: { ...serviceHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify({ ban_duration: "none" }),
+  });
+  if (!unbanRes.ok) {
+    throw new Error(`clear auth ban failed: ${unbanRes.status} ${await unbanRes.text()}`);
+  }
 }
 
 async function deleteUser(id: string): Promise<void> {

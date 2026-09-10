@@ -150,7 +150,11 @@ describeIf("secure child sharing lifecycle", () => {
     await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${expired.id}`, {
       method: "PATCH",
       headers: { ...serviceHeaders, Prefer: "return=minimal" },
-      body: JSON.stringify({ subscription_status: "free", payment_exempt: false }),
+      body: JSON.stringify({
+        subscription_status: "trial",
+        subscription_expires_at: new Date(Date.now() - 86400000).toISOString(),
+        payment_exempt: false,
+      }),
     });
     const child = await serviceInsert("children", {
       therapist_id: owner.id,
@@ -1074,7 +1078,11 @@ describeIf("secure child sharing lifecycle", () => {
     await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${owner.id}`, {
       method: "PATCH",
       headers: { ...serviceHeaders, Prefer: "return=minimal" },
-      body: JSON.stringify({ subscription_status: "free", payment_exempt: false }),
+      body: JSON.stringify({
+        subscription_status: "trial",
+        subscription_expires_at: new Date(Date.now() - 86400000).toISOString(),
+        payment_exempt: false,
+      }),
     });
     const expiredOwnerTransfer = await fetch(
       `${SUPABASE_URL}/rest/v1/rpc/transfer_child_ownership`,
@@ -1093,7 +1101,10 @@ describeIf("secure child sharing lifecycle", () => {
     await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${owner.id}`, {
       method: "PATCH",
       headers: { ...serviceHeaders, Prefer: "return=minimal" },
-      body: JSON.stringify({ subscription_status: "trial" }),
+      body: JSON.stringify({
+        subscription_status: "trial",
+        subscription_expires_at: new Date(Date.now() + 86400000).toISOString(),
+      }),
     });
 
     const raceRecipient = `race_${RUN_TAG}@stepupapp.co`;

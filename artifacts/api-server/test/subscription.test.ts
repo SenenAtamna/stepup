@@ -20,6 +20,15 @@ describe("isSubscriptionBlocked", () => {
     expect(isSubscriptionBlocked({})).toBe(false);
   });
 
+  it("never blocks a free account because of a stale expiry field", () => {
+    expect(
+      isSubscriptionBlocked({
+        subscription_status: "free",
+        subscription_expires_at: "2020-01-01",
+      }),
+    ).toBe(false);
+  });
+
   it("blocks a regular user after the explicit expiration date", () => {
     expect(
       isSubscriptionBlocked({

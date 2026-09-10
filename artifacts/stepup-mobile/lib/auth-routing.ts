@@ -17,6 +17,10 @@ export interface AuthRedirectInput {
 export function getAuthRedirect(input: AuthRedirectInput): string | null {
   if (input.loading) return null;
 
+  // Privacy is intentionally reachable from both the login screen and the
+  // authenticated tabs. A direct link must not bounce through the auth flow.
+  if (input.pathname === '/privacy') return null;
+
   if (!input.hasSession) {
     if (input.hasRestoreError) return input.pathname === '/' ? null : '/';
     return input.pathname === '/login' ? null : '/login';

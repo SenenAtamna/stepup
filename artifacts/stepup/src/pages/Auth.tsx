@@ -166,7 +166,7 @@ const Auth = () => {
     try {
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("is_admin, full_name, subscription_status, payment_exempt")
+        .select("is_admin, full_name, subscription_status, subscription_expires_at, payment_exempt")
         .eq("id", user.id)
         .maybeSingle();
       if (profileError) throw profileError;
@@ -186,7 +186,11 @@ const Auth = () => {
       // (user_metadata is client-editable and must never grant exemptions).
       const isAdmin = profile?.is_admin === true;
 
-      if (!isAdmin && profile && isSubscriptionBlocked(profile.subscription_status, profile.payment_exempt)) {
+      if (!isAdmin && profile && isSubscriptionBlocked(
+        profile.subscription_status,
+        profile.payment_exempt,
+        profile.subscription_expires_at,
+      )) {
         await supabase.auth.signOut();
         showError(SUBSCRIPTION_INACTIVE_MESSAGE);
         setIsLoading(false);

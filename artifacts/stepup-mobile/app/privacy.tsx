@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 
 const sections = [
@@ -46,13 +47,22 @@ const sections = [
 export default function PrivacyCenterScreen() {
   const colors = useColors();
   const router = useRouter();
+  const { session } = useAuth();
   const insets = useSafeAreaInsets();
   const s = makeStyles(colors, insets);
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace((session ? '/(tabs)' : '/login') as Href);
+  };
 
   return (
     <ScrollView style={s.container} contentContainerStyle={s.content}>
       <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.backButton} accessibilityLabel="חזרה">
+        <Pressable onPress={handleBack} style={s.backButton} accessibilityLabel="חזרה">
           <Ionicons name="arrow-forward" size={22} color={colors.foreground} />
         </Pressable>
         <View style={s.headerText}>

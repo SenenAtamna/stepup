@@ -68,4 +68,21 @@ describe('getAuthRedirect', () => {
       }),
     ).toBe('/login');
   });
+
+  it('keeps the privacy center reachable from a cold start and an active session', () => {
+    expect(
+      getAuthRedirect({
+        ...base,
+        pathname: '/privacy',
+      }),
+    ).toBeNull();
+    expect(
+      getAuthRedirect({
+        ...base,
+        pathname: '/privacy',
+        hasSession: true,
+        subscriptionCheck: 'allowed',
+      }),
+    ).toBeNull();
+  });
 });
