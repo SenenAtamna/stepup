@@ -17,6 +17,7 @@ id = "5uEnn66a3PBJdW957CGNn"
 uri = "file://artifacts/stepup-promo-video/public/audio/bg_music.mp3"
 type = "audio"
 title = "stepup therapy promo background music"
+logical_id = "1ae5bb58-fc94-4acf-9367-3840af7aad18"
 
 [[outputs]]
 id = "ZjULdYjKpjUK-jhndGhL6"
@@ -24,3 +25,32 @@ uri = "file://artifacts/stepup/public/favicon.png"
 type = "image"
 title = "StepUp email favicon"
 description = "PNG 512×512 עם רקע כהה אטום — מוכן להעלאה כסמל ה־email של StepUp."
+logical_id = "04cba314-dcf2-42a2-a512-99d31144a40b"
+
+[[outputs]]
+id = "VJ2oybSDXFZQLWWiVBzPb"
+uri = "file://.agents/outputs/updated-resume/Senen_Atamni_Resume.pdf"
+type = "pdf"
+title = "Senen Atamni — Updated Résumé"
+description = "One-page English résumé featuring StepUp only, with revised summary, project achievements and technical skills."
+logical_id = "4ea0d5b9-8194-469d-9a23-bc63ad308fde"
+content_hash = "sha256:198eebd78f1fd99b17908dcbbeb72c38c4a57bfa825792fa62bd95528905cff4"
+size = 10716
+mtime_ms = 1789055936504
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/4ea0d5b9-8194-469d-9a23-bc63ad308fde/83903c16-58a5-4932-b3ac-a9fb2cd520e1"
+storage_version_token = "1789055956415758"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "PBd8i2QEEtb73GKiEQUFK"
+uri = "file://.agents/outputs/updated-resume/Senen_Atamni_Resume.docx"
+type = "word_document"
+title = "Updated Résumé — Editable Word"
+description = "Editable Word version with the same updated StepUp-focused content."
+logical_id = "5ccc4a8d-d06e-4d16-b946-0278ffdbad14"
+content_hash = "sha256:e49c3b709ab46762b754a85c71212d1bf65fcb4a5c54783543ff05f435896c36"
+size = 2396
+mtime_ms = 1789055936535
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/5ccc4a8d-d06e-4d16-b946-0278ffdbad14/8d8c1ff5-e83f-4a08-9772-7ea6ab906334"
+storage_version_token = "1789055957669056"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

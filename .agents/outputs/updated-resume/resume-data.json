@@ -1,0 +1,98 @@
+[
+  [
+    "name",
+    "Senen Atamni"
+  ],
+  [
+    "headline",
+    "Software Developer | Backend & AI-Enabled Applications"
+  ],
+  [
+    "contact",
+    "Israel | 050-2433322 | senenatamnii@gmail.com"
+  ],
+  [
+    "contact",
+    "linkedin.com/in/senen-atamni | github.com/SenenAtamna | sracode.com"
+  ],
+  [
+    "section",
+    "PROFILE"
+  ],
+  [
+    "body",
+    "Software developer with a Python backend foundation and hands-on experience building StepUp, an AI-assisted therapy documentation platform. Combines a nursing background with AI-assisted development to translate clinical workflows into web and mobile software."
+  ],
+  [
+    "section",
+    "FEATURED PROJECT"
+  ],
+  [
+    "project",
+    "StepUp | Therapy Documentation & Care Planning"
+  ],
+  [
+    "subtitle",
+    "Independent software project | AI-assisted development"
+  ],
+  [
+    "body",
+    "A Hebrew, right-to-left platform for therapists and special-education professionals to manage patient records, document sessions and prepare individualized education plans (IEPs)."
+  ],
+  [
+    "bullet",
+    "Developed a React and TypeScript web application backed by an Express API and Supabase, with a React Native / Expo companion app."
+  ],
+  [
+    "bullet",
+    "Built profession-specific session forms for six disciplines, connecting structured observations, approved goals and editable AI-generated report drafts."
+  ],
+  [
+    "bullet",
+    "Integrated server-side OpenAI workflows for report and IEP drafting, with targeted identifier redaction before AI requests and clinician review of generated content."
+  ],
+  [
+    "bullet",
+    "Implemented patient-access controls, Supabase authentication, row-level security checks and controlled document-sharing workflows."
+  ],
+  [
+    "bullet",
+    "Added treatment scheduling, progress tracking, IEP version history and Word document export to support day-to-day clinical documentation."
+  ],
+  [
+    "bullet",
+    "Used Vitest regression tests, TypeScript checks and automated build checks to validate changes across a pnpm monorepo; managed application deployment on Replit."
+  ],
+  [
+    "section",
+    "TECHNICAL SKILLS"
+  ],
+  [
+    "skill",
+    "Backend: Python, FastAPI, Flask, Node.js, Express, REST APIs"
+  ],
+  [
+    "skill",
+    "Web & mobile: TypeScript, JavaScript, React, Vite, React Native, Expo"
+  ],
+  [
+    "skill",
+    "Data & access: SQL, PostgreSQL, Supabase, authentication, row-level security"
+  ],
+  [
+    "skill",
+    "AI & delivery: OpenAI integration, AI-assisted development, Vitest, Git, Replit"
+  ],
+  [
+    "section",
+    "EDUCATION"
+  ],
+  [
+    "education",
+    "Backend Development — Python Intensive | 2024–2025"
+  ],
+  [
+    "education",
+    "B.A. in Nursing | 2012–2016"
+  ]
+]
