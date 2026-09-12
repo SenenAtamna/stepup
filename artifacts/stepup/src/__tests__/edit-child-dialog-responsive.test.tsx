@@ -84,6 +84,9 @@ describe("edit-patient dialog responsive contract", () => {
         name: "מטרות שנתיות (תל\"א)",
       });
       const goalsActions = goalsHeading.parentElement;
+      const nameInput = within(dialog).getByLabelText("שם המטופל");
+      const genderSelect = within(dialog).getByRole("combobox");
+      const ageInput = within(dialog).getByLabelText("גיל");
 
       expect(dialog.className).toMatch(/max-h-\[90vh\]/);
       expect(dialog.className).toMatch(/overflow-y-auto/);
@@ -91,6 +94,11 @@ describe("edit-patient dialog responsive contract", () => {
       expect(title.className).toMatch(/break-words/);
       expect(goalsActions?.className).toMatch(/flex-col/);
       expect(goalsActions?.className).toMatch(/sm:flex-row/);
+      expect((nameInput as HTMLInputElement).readOnly).toBe(true);
+      expect(nameInput.getAttribute("aria-readonly")).toBe("true");
+      expect(genderSelect.getAttribute("aria-disabled")).toBe("true");
+      expect((ageInput as HTMLInputElement).readOnly).toBe(true);
+      expect(ageInput.getAttribute("aria-readonly")).toBe("true");
     },
   );
 });

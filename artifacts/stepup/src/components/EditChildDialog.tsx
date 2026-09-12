@@ -114,7 +114,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
     const { error } = await supabase
       .from('children')
       .update({ 
-        name: formData.name, gender: formData.gender, age: parseInt(formData.age), diagnosis: formData.diagnosis, background: formData.background,
+        diagnosis: formData.diagnosis, background: formData.background,
         sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: formData.sensoryNotes,
         motor_gross_status: serializeStoredStatus(formData.motorGross), motor_gross_notes: formData.motorGrossNotes,
         motor_fine_status: serializeStoredStatus(formData.motorFine), motor_fine_notes: formData.motorFineNotes,
@@ -159,12 +159,50 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
           <form onSubmit={handleSubmit} className="space-y-6 md:space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 md:gap-4">
                <div className="space-y-2 md:col-span-2">
-                 <Label className="text-xs md:text-sm">שם המטופל</Label>
-                 <p className="text-xs text-slate-500">אפשר להשתמש בשם בדוי או בראשי תיבות במקום שם מלא.</p>
-                 <Input value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} required className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" />
+                 <Label htmlFor="edit-child-name" className="flex items-center gap-1 text-xs md:text-sm">
+                   שם המטופל
+                   <Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                 </Label>
+                 <p className="text-xs text-slate-500">שם המטופל אינו ניתן לשינוי במסך זה.</p>
+                 <Input
+                   id="edit-child-name"
+                   value={formData.name}
+                   readOnly
+                   aria-readonly="true"
+                   required
+                   className="h-10 md:h-11 cursor-not-allowed rounded-xl bg-slate-100 text-sm text-slate-500"
+                 />
                </div>
-              <div className="space-y-2"><Label className="text-xs md:text-sm">מגדר</Label><Select value={formData.gender} onValueChange={(v) => setFormData({...formData, gender: v})}><SelectTrigger className="h-10 md:h-11 bg-slate-50 rounded-xl text-right flex-row-reverse text-sm"><SelectValue /></SelectTrigger><SelectContent dir="rtl"><SelectItem value="זכר">זכר</SelectItem><SelectItem value="נקבה">נקבה</SelectItem></SelectContent></Select></div>
-              <div className="space-y-2"><Label className="text-xs md:text-sm">גיל</Label><Input type="number" value={formData.age} onChange={(e) => setFormData({...formData, age: e.target.value})} required className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
+               <div className="space-y-2">
+                 <Label htmlFor="edit-child-gender" className="flex items-center gap-1 text-xs md:text-sm">
+                   מגדר
+                   <Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                 </Label>
+                 <Select value={formData.gender} disabled>
+                   <SelectTrigger id="edit-child-gender" aria-disabled="true" className="h-10 md:h-11 cursor-not-allowed bg-slate-100 text-right flex-row-reverse text-sm text-slate-500">
+                     <SelectValue />
+                   </SelectTrigger>
+                   <SelectContent dir="rtl">
+                     <SelectItem value="זכר">זכר</SelectItem>
+                     <SelectItem value="נקבה">נקבה</SelectItem>
+                   </SelectContent>
+                 </Select>
+               </div>
+               <div className="space-y-2">
+                 <Label htmlFor="edit-child-age" className="flex items-center gap-1 text-xs md:text-sm">
+                   גיל
+                   <Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                 </Label>
+                 <Input
+                   id="edit-child-age"
+                   type="number"
+                   value={formData.age}
+                   readOnly
+                   aria-readonly="true"
+                   required
+                   className="h-10 md:h-11 cursor-not-allowed rounded-xl bg-slate-100 text-sm text-slate-500"
+                 />
+               </div>
             </div>
             
             <div className="space-y-2"><Label className="text-xs md:text-sm">אבחנה פורמלית</Label><Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
