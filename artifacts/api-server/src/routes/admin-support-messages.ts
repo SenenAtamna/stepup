@@ -123,7 +123,7 @@ router.post("/admin/support-messages", async (req, res) => {
         }
       }
 
-      return res.status(200).json({
+      return res.status(200).set("Cache-Control", "no-store").json({
         messages: (messages ?? []).map((message: any) => ({
           ...message,
           therapist: names.get(message.therapist_id) ?? null,
