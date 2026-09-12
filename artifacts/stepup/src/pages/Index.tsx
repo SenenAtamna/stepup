@@ -142,7 +142,7 @@ const Index = () => {
         </div>
       </section>
 
-      <section id="pricing" className="py-12 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
+      <section id="pricing" className="py-8 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
         <div className="max-w-5xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-8">
             <p className="text-sm font-semibold text-primary mb-2">תמחור פשוט וברור</p>
@@ -152,10 +152,10 @@ const Index = () => {
             </p>
           </div>
 
-           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-5xl mx-auto">
+             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5 max-w-5xl mx-auto">
              <div className="rounded-3xl bg-white border border-primary/20 shadow-sm overflow-hidden">
                <div className="grid grid-cols-1 md:grid-cols-[1fr_1.4fr] h-full">
-              <div className="bg-primary text-white p-7 md:p-8 text-center flex flex-col items-center justify-center">
+               <div className="bg-primary text-white p-5 md:p-8 text-center flex flex-col items-center justify-center">
                 <span className="text-sm text-white/80">המסלול הנוכחי</span>
                 <p className="text-5xl font-black mt-2">₪0</p>
                 <p className="text-white/80 mt-1">חינם לתמיד</p>
@@ -168,7 +168,7 @@ const Index = () => {
                 </Button>
               </div>
 
-              <div className="p-7 md:p-8 space-y-4">
+               <div className="p-5 md:p-8 space-y-3 md:space-y-4">
                 <h3 className="text-xl font-bold text-slate-900">כל מה שצריך כדי להתחיל</h3>
                 <div className="space-y-3">
                   {[
@@ -184,16 +184,16 @@ const Index = () => {
                   ))}
                 </div>
 
-                <div className="rounded-2xl bg-amber-50 border border-amber-100 p-4 flex items-start gap-3">
+                 <div className="rounded-2xl bg-amber-50 border border-amber-100 p-3 md:p-4 flex items-start gap-3">
                   <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                  <p className="text-sm leading-6 text-slate-700">
+                   <p className="text-sm leading-5 md:leading-6 text-slate-700">
                     חוששים לפרטיות? אפשר להשתמש בראשי תיבות או בכינוי במקום בשם האמיתי של המטופל.
                     זה מפחית חשיפה, אך לא הופך מידע טיפולי לאנונימי.
                   </p>
                 </div>
               </div>
              </div>
-             <div className="rounded-3xl bg-white border border-slate-200 shadow-sm p-7 md:p-8 flex flex-col">
+             <div className="rounded-3xl bg-white border border-slate-200 shadow-sm p-5 md:p-8 flex flex-col">
                <div className="flex items-center justify-between gap-3">
                  <div>
                    <p className="text-sm font-semibold text-primary">ליותר ממטופל אחד</p>
@@ -201,7 +201,7 @@ const Index = () => {
                  </div>
                  <Users className="w-7 h-7 text-primary" />
                </div>
-               <div className="grid grid-cols-2 gap-3 mt-6">
+                <div className="grid grid-cols-2 gap-3 mt-4 md:mt-6">
                  <div className="rounded-2xl bg-slate-50 p-4 text-center">
                    <p className="text-2xl font-black text-slate-900">{MULTI_PATIENT_PRICING_COPY.monthly.split(" ")[0]}</p>
                    <p className="text-xs text-slate-500 mt-1">לחודש</p>
@@ -211,14 +211,14 @@ const Index = () => {
                    <p className="text-xs text-slate-500 mt-1">לשנה</p>
                  </div>
                </div>
-               <p className="text-sm text-slate-600 leading-relaxed mt-5">
+                <p className="text-sm text-slate-600 leading-relaxed mt-4 md:mt-5">
                  המחיר מיועד לחשבונות שצריכים לנהל יותר ממטופל פעיל אחד.
                  {MULTI_PATIENT_PRICING_COPY.annualSavings}
                </p>
-               <p className="text-xs text-slate-500 mt-3">
+                <p className="text-xs text-slate-500 mt-2 md:mt-3">
                  {MULTI_PATIENT_PRICING_COPY.adminManaged}
                </p>
-               <div className="mt-auto pt-6">
+                <div className="mt-auto pt-4 md:pt-6">
                  <AdminWhatsAppHelp preset="upgrade" label="בקשת הרחבה מול מנהל המערכת" />
                </div>
              </div>
