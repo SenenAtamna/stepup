@@ -122,9 +122,8 @@ const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
         <p className="text-muted-foreground">
           {blocked ? SUBSCRIPTION_INACTIVE_MESSAGE : SUBSCRIPTION_UNVERIFIED_MESSAGE}
         </p>
-        <AdminWhatsAppHelp preset={blocked ? "renew" : "help"} />
+        <AdminWhatsAppHelp preset={blocked ? "renew" : "support"} />
         <ContactAdminDialog />
-        <AdminWhatsAppHelp preset="issue" />
         {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
         <div className="flex justify-center gap-3">
           {!blocked && (

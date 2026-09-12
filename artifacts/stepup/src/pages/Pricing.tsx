@@ -159,8 +159,8 @@ const PricingPage = () => {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {([
-                      { value: "monthly" as const, title: "חודשי", price: MULTI_PATIENT_PRICING_COPY.monthly },
-                      { value: "annual" as const, title: "שנתי", price: MULTI_PATIENT_PRICING_COPY.yearly },
+                       { value: "monthly" as const, title: "חודשי", price: MULTI_PATIENT_PRICING_COPY.monthly },
+                       { value: "annual" as const, title: "שנתי", price: MULTI_PATIENT_PRICING_COPY.yearly },
                     ]).map((option) => (
                       <button
                         key={option.value}
@@ -173,8 +173,13 @@ const PricingPage = () => {
                         }`}
                         aria-pressed={plan === option.value}
                       >
-                        <span className="block text-sm font-bold text-slate-900">{option.title}</span>
-                        <span className="block text-xs text-slate-500 mt-1">{option.price}</span>
+                         <span className="block text-sm font-bold text-slate-900">
+                           יותר ממטופל פעיל אחד · {option.title}
+                         </span>
+                         <span className="block text-xl font-black text-primary mt-2">{option.price}</span>
+                         <span className="block text-xs text-slate-500 mt-1">
+                           הרחבת חשבון, ללא חיוב אוטומטי באתר
+                         </span>
                       </button>
                     ))}
                   </div>

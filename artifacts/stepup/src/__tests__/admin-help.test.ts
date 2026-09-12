@@ -16,6 +16,14 @@ describe("admin WhatsApp help", () => {
     expect(adminWhatsAppUrl("שלום")).toContain("972549397798");
   });
 
+  it("supports one combined help and issue-report message", () => {
+    const url = adminWhatsAppUrl(ADMIN_WHATSAPP_PRESETS.support);
+    const message = decodeURIComponent(url.split("text=")[1] || "");
+    expect(message).toContain("עזרה");
+    expect(message).toContain("תקלה");
+    expect(url).toContain("text=");
+  });
+
   it("prefills a payment-details request", () => {
     const url = adminWhatsAppUrl(ADMIN_WHATSAPP_PRESETS.payment);
     expect(decodeURIComponent(url)).toContain("פרטי תשלום");

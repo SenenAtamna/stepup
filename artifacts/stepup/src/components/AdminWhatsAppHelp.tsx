@@ -14,10 +14,18 @@ export function AdminWhatsAppHelp({
   label,
 }: AdminWhatsAppHelpProps) {
   const href = adminWhatsAppUrl(ADMIN_WHATSAPP_PRESETS[preset]);
-  const isIssueReport = preset === "issue";
-  const text = label || (isIssueReport
-    ? "דיווח על תקלה בוואטסאפ"
-    : `עזרה בוואטסאפ · ${ADMIN_WHATSAPP_DISPLAY}`);
+  const isSupportRequest = preset === "issue" || preset === "support";
+  const testId =
+    preset === "support"
+      ? "link-whatsapp-support"
+      : preset === "issue"
+        ? "link-report-issue-whatsapp"
+        : "link-whatsapp-help";
+  const text = label || (preset === "support"
+    ? "עזרה או דיווח על תקלה בוואטסאפ"
+    : preset === "issue"
+      ? "דיווח על תקלה בוואטסאפ"
+      : `עזרה בוואטסאפ · ${ADMIN_WHATSAPP_DISPLAY}`);
 
   if (variant === "sidebar") {
     return (
@@ -25,12 +33,14 @@ export function AdminWhatsAppHelp({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        data-testid={isIssueReport ? "link-report-issue-whatsapp" : "link-whatsapp-help"}
+        data-testid={testId}
         className="flex items-center gap-3 w-full h-11 md:h-12 px-4 rounded-md text-sm md:text-base text-emerald-700 hover:bg-emerald-50 transition-colors"
       >
         <MessageCircle className="w-5 h-5 shrink-0" />
         <span className="text-right leading-tight">
-          <span className="block font-medium">{isIssueReport ? "דיווח על תקלה" : "עזרה בוואטסאפ"}</span>
+          <span className="block font-medium">
+            {preset === "support" ? "עזרה או דיווח על תקלה" : preset === "issue" ? "דיווח על תקלה" : "עזרה בוואטסאפ"}
+          </span>
           <span className="block text-[11px] text-emerald-600/80" dir="ltr">
             {ADMIN_WHATSAPP_DISPLAY}
           </span>
@@ -45,7 +55,7 @@ export function AdminWhatsAppHelp({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        data-testid={isIssueReport ? "link-report-issue-whatsapp" : "link-whatsapp-help"}
+        data-testid={testId}
         className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs md:text-sm font-bold text-emerald-700 hover:bg-emerald-100"
       >
         <MessageCircle className="w-4 h-4" />
@@ -60,7 +70,7 @@ export function AdminWhatsAppHelp({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        data-testid={isIssueReport ? "link-report-issue-whatsapp" : "link-whatsapp-help"}
+        data-testid={testId}
         className="inline-flex items-center gap-1.5 text-emerald-700 font-bold hover:underline"
       >
         <MessageCircle className="w-4 h-4" />
@@ -74,7 +84,7 @@ export function AdminWhatsAppHelp({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      data-testid={isIssueReport ? "link-report-issue-whatsapp" : "link-whatsapp-help"}
+        data-testid={testId}
       className="inline-flex items-center justify-center gap-2 w-full h-11 rounded-xl bg-[#25D366] text-white font-bold text-sm hover:bg-[#1ebe5a] transition-colors"
     >
       <MessageCircle className="w-4 h-4" />
