@@ -208,9 +208,9 @@ const Index = () => {
             </p>
           </div>
 
-             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5 max-w-5xl mx-auto">
+             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-5 max-w-5xl mx-auto">
              <div className="rounded-3xl bg-white border border-primary/20 shadow-sm overflow-hidden">
-                <div className="grid grid-cols-1 md:grid-cols-[1fr_1.4fr] h-auto md:h-full">
+                 <div className="grid grid-cols-1 sm:grid-cols-[0.9fr_1.4fr] h-auto sm:h-full">
                <div className="bg-primary text-white p-5 md:p-8 text-center flex flex-col items-center justify-center">
                 <span className="text-sm text-white/80">המסלול הנוכחי</span>
                 <p className="text-5xl font-black mt-2">₪0</p>
