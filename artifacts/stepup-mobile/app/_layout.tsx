@@ -42,7 +42,9 @@ function RootLayoutNav() {
   const segments = useSegments();
   const intendedProtectedPath = useRef<string | null>(null);
   const inProtectedTree =
-    segments[0] === "(tabs)" || (segments[0] as string | undefined) === "patient";
+    segments[0] === "(tabs)" ||
+    (segments[0] as string | undefined) === "patient" ||
+    (segments[0] as string | undefined) === "support";
 
   const publicRoute =
     !inProtectedTree &&
@@ -110,6 +112,7 @@ function RootLayoutNav() {
         <Stack.Screen name="subscription-inactive" />
         <Stack.Protected guard={protectedAllowed}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="support" options={{ headerShown: false }} />
           <Stack.Screen
             name="patient/[id]"
             options={{ headerShown: false, presentation: "card" }}

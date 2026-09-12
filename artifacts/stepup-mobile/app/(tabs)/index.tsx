@@ -126,6 +126,14 @@ export default function DashboardScreen() {
           <Pressable onPress={() => router.push('/privacy' as any)} style={s.privacyButton} accessibilityLabel="מרכז הפרטיות">
             <Ionicons name="shield-checkmark-outline" size={19} color={colors.primary} />
           </Pressable>
+          <Pressable
+            onPress={() => router.push('/support' as any)}
+            style={s.privacyButton}
+            accessibilityRole="button"
+            accessibilityLabel="פניות ותשובות מהמנהל"
+          >
+            <Ionicons name="chatbubbles-outline" size={19} color={colors.primary} />
+          </Pressable>
           <Text style={s.dateText}>{todayStr}</Text>
         </View>
       </View>
