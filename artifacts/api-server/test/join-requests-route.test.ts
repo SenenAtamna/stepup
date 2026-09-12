@@ -1,0 +1,263 @@
+import express from "express";
+import type { Server } from "node:http";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  activatePendingTherapist: vi.fn(),
+  inviteAndProvisionUser: vi.fn(),
+  sendWelcomeEmail: vi.fn(),
+}));
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: mocks.createClient,
+}));
+
+vi.mock("../src/lib/invite-user", async () => {
+  const actual = await vi.importActual<typeof import("../src/lib/invite-user")>(
+    "../src/lib/invite-user",
+  );
+  return {
+    ...actual,
+    activatePendingTherapist: mocks.activatePendingTherapist,
+    inviteAndProvisionUser: mocks.inviteAndProvisionUser,
+    sendWelcomeEmail: mocks.sendWelcomeEmail,
+  };
+});
+
+import joinRequestsRouter from "../src/routes/join-requests";
+
+type JoinRequest = {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string;
+  profession: string;
+  user_id: string | null;
+  status: "pending";
+};
+
+function fakeSupabase(request: JoinRequest) {
+  const admin = {
+    from(table: string) {
+      if (table === "profiles") {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  maybeSingle: async () => ({
+                    data: { is_admin: true },
+                    error: null,
+                  }),
+                };
+              },
+            };
+          },
+        };
+      }
+      if (table === "join_requests") {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  maybeSingle: async () => ({ data: request, error: null }),
+                };
+              },
+            };
+          },
+          update() {
+            return {
+              eq: async () => ({ error: null }),
+            };
+          },
+        };
+      }
+      throw new Error(`unexpected table ${table}`);
+    },
+  };
+  const caller = {
+    auth: {
+      getUser: async () => ({
+        data: { user: { id: "admin-user-id" } },
+      }),
+    },
+  };
+
+  mocks.createClient.mockImplementation((_url: string, key: string) =>
+    key === "service-role-key" ? admin : caller,
+  );
+}
+
+async function startRoute(request: JoinRequest) {
+  fakeSupabase(request);
+  process.env.VITE_SUPABASE_URL = "https://supabase.example.test";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+  process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
+
+  const app = express();
+  app.use(express.json());
+  app.use(joinRequestsRouter);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("test server did not expose a port");
+  }
+  return {
+    server,
+    url: `http://127.0.0.1:${address.port}/admin/join-requests`,
+  };
+}
+
+async function stopServer(server: Server) {
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  });
+}
+
+const legacyEntitlementFields = {
+  subscription_status: "active",
+  subscription_expires_at: "2099-01-01T00:00:00.000Z",
+  payment_method: "bit",
+  payment_status: "paid",
+  payment_notes: "legacy paid value",
+};
+
+describe("POST /admin/join-requests approval", () => {
+  let server: Server | undefined;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.sendWelcomeEmail.mockResolvedValue(true);
+  });
+
+  afterEach(async () => {
+    if (server) await stopServer(server);
+    server = undefined;
+  });
+
+  it("activates a self-registered account as permanently free and sends its welcome email", async () => {
+    const request: JoinRequest = {
+      id: "self-registered-request",
+      email: "self-registered@example.com",
+      full_name: "מטפל שנרשם",
+      phone: "0501234567",
+      profession: "פיזיותרפיה",
+      user_id: "pending-user-id",
+      status: "pending",
+    };
+    mocks.activatePendingTherapist.mockResolvedValue({
+      userId: request.user_id,
+      emailed: false,
+    });
+    const started = await startRoute(request);
+    server = started.server;
+    const url = started.url;
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.1",
+      },
+      body: JSON.stringify({
+        action: "approve",
+        id: request.id,
+        license_number: "STALE-LICENSE",
+        institution: "מרכז ישן",
+        organization_id: "stale-org",
+        ...legacyEntitlementFields,
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      user_id: request.user_id,
+      invited: false,
+      emailed: true,
+    });
+    expect(mocks.activatePendingTherapist).toHaveBeenCalledWith(
+      expect.anything(),
+      request.user_id,
+      expect.objectContaining({
+        subscription_status: "free",
+        subscription_expires_at: null,
+        payment_method: null,
+        payment_status: "unpaid",
+        payment_notes: null,
+      }),
+    );
+    expect(mocks.activatePendingTherapist.mock.calls[0][2]).not.toEqual(
+      expect.objectContaining(legacyEntitlementFields),
+    );
+    expect(mocks.sendWelcomeEmail).toHaveBeenCalledWith(request.email, request.id);
+    expect(mocks.inviteAndProvisionUser).not.toHaveBeenCalled();
+  });
+
+  it("invites a newly approved account with permanent free fields and uses the invite result email state", async () => {
+    const request: JoinRequest = {
+      id: "new-invite-request",
+      email: "new-invite@example.com",
+      full_name: "מטפל מוזמן",
+      phone: "0507654321",
+      profession: "ריפוי בעיסוק",
+      user_id: null,
+      status: "pending",
+    };
+    mocks.inviteAndProvisionUser.mockResolvedValue({
+      userId: "invited-user-id",
+      emailed: true,
+    });
+    const started = await startRoute(request);
+    server = started.server;
+    const url = started.url;
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.2",
+      },
+      body: JSON.stringify({
+        action: "approve",
+        id: request.id,
+        license_number: "STALE-LICENSE",
+        institution: "מרכז ישן",
+        organization_id: "stale-org",
+        ...legacyEntitlementFields,
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      user_id: "invited-user-id",
+      invited: true,
+      emailed: true,
+    });
+    expect(mocks.inviteAndProvisionUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        email: request.email,
+        full_name: request.full_name,
+        phone: request.phone,
+        profession: request.profession,
+        subscription_status: "free",
+        subscription_expires_at: null,
+        payment_method: null,
+        payment_status: "unpaid",
+        payment_notes: null,
+      }),
+      { callerIsAdmin: true },
+    );
+    expect(mocks.inviteAndProvisionUser.mock.calls[0][1]).not.toEqual(
+      expect.objectContaining(legacyEntitlementFields),
+    );
+    expect(mocks.sendWelcomeEmail).not.toHaveBeenCalled();
+  });
+});
