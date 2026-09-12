@@ -1,0 +1,241 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+/**
+ * End-to-end check for the therapist → admin message center flow.
+ *
+ * The test uses the live Supabase project only for disposable setup,
+ * authenticated requests, verification, and cleanup. It never prints tokens
+ * or credentials and skips cleanly when the Supabase integration is absent.
+ */
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
+const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+const RUN_TAG = `supportflow_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+
+const serviceHeaders = {
+  apikey: SERVICE_KEY,
+  Authorization: `Bearer ${SERVICE_KEY}`,
+  "Content-Type": "application/json",
+};
+
+const anonHeaders = {
+  apikey: ANON_KEY,
+  "Content-Type": "application/json",
+};
+
+interface TestUser {
+  id: string;
+  email: string;
+  token: string;
+}
+
+async function createConfirmedTherapist(): Promise<TestUser> {
+  const email = `${RUN_TAG}@stepupapp.co`;
+  const password = `Pw_${RUN_TAG}!`;
+  const createResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: serviceHeaders,
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  });
+  if (!createResponse.ok) {
+    throw new Error(
+      `Failed to create disposable therapist: ${createResponse.status}`,
+    );
+  }
+  const created = await createResponse.json();
+
+  const tokenResponse = await fetch(
+    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+    {
+      method: "POST",
+      headers: anonHeaders,
+      body: JSON.stringify({ email, password }),
+    },
+  );
+  if (!tokenResponse.ok) {
+    throw new Error(
+      `Failed to sign in disposable therapist: ${tokenResponse.status}`,
+    );
+  }
+  const tokenJson = await tokenResponse.json();
+  if (!tokenJson.access_token) {
+    throw new Error("Disposable therapist sign-in did not return a token");
+  }
+
+  return { id: created.id, email, token: tokenJson.access_token };
+}
+
+async function createAdminSession(): Promise<TestUser> {
+  const profileResponse = await fetch(
+    `${SUPABASE_URL}/rest/v1/profiles?is_admin=eq.true&select=id,email&limit=1`,
+    { headers: serviceHeaders },
+  );
+  if (!profileResponse.ok) {
+    throw new Error(`Failed to find an admin profile: ${profileResponse.status}`);
+  }
+  const profiles = await profileResponse.json();
+  const admin = Array.isArray(profiles) ? profiles[0] : null;
+  if (!admin?.id || !admin.email) {
+    throw new Error("No admin profile is available for support-flow verification");
+  }
+
+  const linkResponse = await fetch(
+    `${SUPABASE_URL}/auth/v1/admin/generate_link`,
+    {
+      method: "POST",
+      headers: serviceHeaders,
+      body: JSON.stringify({ type: "magiclink", email: admin.email }),
+    },
+  );
+  if (!linkResponse.ok) {
+    throw new Error(`Failed to create admin sign-in link: ${linkResponse.status}`);
+  }
+  const link = await linkResponse.json();
+  if (typeof link?.action_link !== "string") {
+    throw new Error("Admin sign-in link did not include an action URL");
+  }
+
+  const verifyResponse = await fetch(link.action_link, { redirect: "manual" });
+  const location = verifyResponse.headers.get("location");
+  if (!location) {
+    throw new Error(`Admin sign-in link did not redirect: ${verifyResponse.status}`);
+  }
+  const token = new URLSearchParams(new URL(location).hash.slice(1)).get(
+    "access_token",
+  );
+  if (!token) {
+    throw new Error("Admin sign-in redirect did not include an access token");
+  }
+
+  return { id: admin.id, email: admin.email, token };
+}
+
+async function deleteUser(userId: string): Promise<void> {
+  await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
+    method: "DELETE",
+    headers: serviceHeaders,
+  }).catch(() => undefined);
+}
+
+const describeIf = hasEnv ? describe : describe.skip;
+
+describeIf("admin support messages end-to-end", () => {
+  let therapist: TestUser | undefined;
+  let messageId: string | undefined;
+  let server: Server | undefined;
+  let apiBase = "";
+
+  beforeAll(async () => {
+    therapist = await createConfirmedTherapist();
+    const { default: app } = await import("../src/app");
+    server = await new Promise<Server>((resolve) => {
+      const listeningServer = app.listen(0, () => resolve(listeningServer));
+    });
+    const address = server.address() as AddressInfo;
+    apiBase = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterAll(async () => {
+    if (messageId) {
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/admin_support_messages?id=eq.${messageId}`,
+        { method: "DELETE", headers: serviceHeaders },
+      ).catch(() => undefined);
+    }
+    if (therapist) await deleteUser(therapist.id);
+    if (server) {
+      await new Promise<void>((resolve) => server?.close(() => resolve()));
+    }
+  });
+
+  it("delivers a therapist message to admins and persists both status transitions", async () => {
+    const admin = await createAdminSession();
+    const subject = `בדיקת מרכז הודעות ${RUN_TAG}`;
+    const content = "תוכן בדיקה שנשלח ממטפל למנהל.";
+
+    const createResponse = await fetch(`${apiBase}/api/support-messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${therapist!.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ subject, content }),
+    });
+    expect(createResponse.status).toBe(201);
+    const created = await createResponse.json();
+    expect(created.message).toMatchObject({
+      subject,
+      status: "open",
+    });
+    messageId = created.message.id;
+
+    const listResponse = await fetch(`${apiBase}/api/admin/support-messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${admin.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action: "list" }),
+    });
+    expect(listResponse.status).toBe(200);
+    const listed = await listResponse.json();
+    expect(listed.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: messageId,
+          therapist_id: therapist!.id,
+          subject,
+          content,
+          status: "open",
+        }),
+      ]),
+    );
+
+    for (const status of ["in_progress", "resolved"] as const) {
+      const updateResponse = await fetch(
+        `${apiBase}/api/admin/support-messages`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${admin.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            action: "update_status",
+            id: messageId,
+            status,
+          }),
+        },
+      );
+      expect(updateResponse.status).toBe(200);
+      const updated = await updateResponse.json();
+      expect(updated.message).toMatchObject({ id: messageId, status });
+    }
+
+    const finalListResponse = await fetch(
+      `${apiBase}/api/admin/support-messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${admin.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action: "list" }),
+      },
+    );
+    expect(finalListResponse.status).toBe(200);
+    const finalList = await finalListResponse.json();
+    expect(finalList.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: messageId,
+          status: "resolved",
+          resolved_by: admin.id,
+        }),
+      ]),
+    );
+  });
+});
