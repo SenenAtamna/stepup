@@ -59,14 +59,14 @@ content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.d
 id = "J5y1oFtp4TT6bdeCrYlKs"
 uri = "file://screenshots/stepup-demo-dashboard-desktop.png"
 type = "image"
-title = "StepUp demo dashboard — desktop"
-description = "Dashboard screenshot from the newly created disposable demo account in the PWA."
+title = "StepUp Dashboard screenshot"
+description = "Dashboard screenshot captured from the logged-in demo account in the PWA."
 logical_id = "99672295-064b-41fb-9f07-8ef16bf40b9e"
 content_hash = "sha256:676a41a21dd91e708db17ef066be272e70ab172a81a5e29158f7c3dec87f9d35"
 size = 46954
 mtime_ms = 1789235442497
-storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/99672295-064b-41fb-9f07-8ef16bf40b9e/3da0b569-6f4f-4b90-a21d-26d833642204"
-storage_version_token = "1789235454403120"
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/99672295-064b-41fb-9f07-8ef16bf40b9e/5a20233e-3ba4-4c9b-8c98-69b0bac0b73a"
+storage_version_token = "1789235522547640"
 content_type = "image/png"
 
 [[outputs]]
