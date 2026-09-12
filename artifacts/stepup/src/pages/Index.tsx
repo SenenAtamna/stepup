@@ -10,6 +10,8 @@ import {
   Users,
   School,
   BookOpen,
+  LockKeyhole,
+  Share2,
   ShieldCheck,
 } from "lucide-react";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
@@ -39,6 +41,13 @@ const Index = () => {
             onClick={() => document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" })}
           >
             תמחור
+          </Button>
+          <Button
+            variant="ghost"
+            className="hidden md:inline-flex rounded-full px-4 text-sm"
+            onClick={() => document.getElementById("privacy")?.scrollIntoView({ behavior: "smooth" })}
+          >
+            פרטיות
           </Button>
           <Button
             variant="ghost"
@@ -139,6 +148,53 @@ const Index = () => {
               <p className="text-sm text-slate-500 mt-2 leading-relaxed">{item.text}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section id="privacy" className="py-12 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
+        <div className="max-w-5xl mx-auto">
+          <div className="max-w-2xl mx-auto text-center mb-8">
+            <p className="text-sm font-semibold text-primary mb-2">פרטיות ברורה לפני שמתחילים</p>
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900">אתם שולטים במה שנכנס ומה שנשלח</h2>
+            <p className="text-sm md:text-base text-slate-500 mt-3 leading-relaxed">
+              StepUp מציגה בצורה ברורה מי יכול לגשת למידע, מה אפשר לשתף ואיך להשתמש בשם בדוי
+              כשאין צורך בשם מלא.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5">
+            {[
+              {
+                icon: LockKeyhole,
+                title: "גישה לפי הרשאות",
+                text: "המידע נגיש לפי החשבון, הרשאות השיתוף והקישורים שנשלחו בפועל.",
+              },
+              {
+                icon: ShieldCheck,
+                title: "שם בדוי כשאפשר",
+                text: "אפשר להשתמש בראשי תיבות, בכינוי או במזהה פנימי במקום שם מלא.",
+              },
+              {
+                icon: Share2,
+                title: "שיתוף בשליטתכם",
+                text: "משתפים רק את המסמך הנדרש, עם הנמען המתאים, ואפשר לבטל שיתוף.",
+              },
+            ].map((item) => (
+              <div key={item.title} className="rounded-3xl bg-white border border-slate-200 p-5 md:p-6 shadow-sm">
+                <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+                  <item.icon className="w-5 h-5" />
+                </div>
+                <h3 className="font-bold text-lg text-slate-900">{item.title}</h3>
+                <p className="text-sm text-slate-500 mt-2 leading-relaxed">{item.text}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6 flex justify-center">
+            <Button variant="outline" className="rounded-2xl" onClick={() => navigate("/privacy")}>
+              למרכז הפרטיות המלא
+            </Button>
+          </div>
         </div>
       </section>
 
@@ -264,6 +320,13 @@ const Index = () => {
           </span>
         </div>
         <AdminWhatsAppHelp variant="link" />
+        <button
+          type="button"
+          className="text-primary hover:underline"
+          onClick={() => navigate("/privacy")}
+        >
+          מרכז הפרטיות
+        </button>
         <p>© 2026 StepUp - כל הזכויות שמורות</p>
       </footer>
     </div>
