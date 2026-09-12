@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+const {
+  mockChildrenUpdate,
+  mockFrom,
+  mockSessionInsert,
+  mockShowError,
+  mockShowSuccess,
+  mockOnSuccess,
+} = vi.hoisted(() => ({
+  mockChildrenUpdate: vi.fn(),
+  mockFrom: vi.fn(),
+  mockSessionInsert: vi.fn(),
+  mockShowError: vi.fn(),
+  mockShowSuccess: vi.fn(),
+  mockOnSuccess: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: mockFrom,
+  },
+}));
+
+vi.mock("@/lib/smartContent", () => ({
+  invokeSmartContent: vi.fn(),
+  getPendingJob: vi.fn(() => null),
+  resumePendingJob: vi.fn(async () => ({ data: null, error: null })),
+  startBackgroundGeneration: vi.fn(),
+}));
+
+vi.mock("@/utils/toast", () => ({
+  showError: mockShowError,
+  showSuccess: mockShowSuccess,
+}));
+
+import SessionDialog from "@/components/SessionDialog";
+import { saveTemplateRow } from "@/utils/template-save";
+
+const CHILD_ID = "save-regression-child";
+const GOAL = { id: "goal-1", description: "להשתתף בפעילות משותפת", status: "not_started" };
+
+function makeSessionTable() {
+  return {
+    insert: mockSessionInsert,
+    select: vi.fn(() => ({
+      eq: vi.fn(async () => ({ count: 0, error: null })),
+    })),
+  };
+}
+
+function makeChildrenTable() {
+  return {
+    select: vi.fn(() => ({
+      eq: vi.fn(() => ({
+        single: vi.fn(async () => ({
+          data: { yearly_goals: [GOAL] },
+          error: null,
+        })),
+      })),
+    })),
+    update: mockChildrenUpdate,
+  };
+}
+
+function renderSession() {
+  return render(
+    <SessionDialog
+      childId={CHILD_ID}
+      childName="ילד בדיקה"
+      defaultDate="2025-01-15"
+      defaultTime="10:30"
+      onSuccess={mockOnSuccess}
+      trigger={<button type="button">פתח תיעוד בדיקה</button>}
+    />,
+  );
+}
+
+async function submitSession() {
+  fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+  const notes = await screen.findByPlaceholderText("תאר בקצרה מה היה במפגש...");
+  fireEvent.change(notes, { target: { value: "תיאור שנשאר בטופס במקרה של כשל" } });
+  const goal = await screen.findByRole("checkbox");
+  fireEvent.click(goal);
+  fireEvent.click(screen.getByRole("button", { name: "שמור תיעוד מפגש" }));
+  await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
+}
+
+describe("session and template save error boundaries", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSessionInsert.mockResolvedValue({ data: null, error: null });
+    mockChildrenUpdate.mockReturnValue({
+      eq: vi.fn(async () => ({ error: null })),
+    });
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "sessions") return makeSessionTable();
+      if (table === "children") return makeChildrenTable();
+      throw new Error(`unexpected table: ${table}`);
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it.each(["PGRST116", "Success. No rows returned"])(
+    "keeps input and skips goals/callback when the session insert returns %s",
+    async (message) => {
+      mockSessionInsert.mockResolvedValue({
+        data: null,
+        error: { message },
+      });
+
+      renderSession();
+      await submitSession();
+
+      await waitFor(() => {
+        expect(mockShowError).toHaveBeenCalled();
+      });
+      expect(mockOnSuccess).not.toHaveBeenCalled();
+      expect(mockChildrenUpdate).not.toHaveBeenCalled();
+      expect(
+        (screen.getByPlaceholderText("תאר בקצרה מה היה במפגש...") as HTMLTextAreaElement)
+          .value,
+      ).toBe("תיאור שנשאר בטופס במקרה של כשל");
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect(screen.queryByText("התיעוד נשמר.")).toBeNull();
+      expect(mockShowError.mock.calls.at(-1)?.[0]).not.toMatch(/השמירה בוצעה/);
+    },
+  );
+
+  it("accepts a successful minimal session insert with null data and null error", async () => {
+    mockSessionInsert.mockResolvedValue({ data: null, error: null });
+
+    renderSession();
+    await submitSession();
+
+    await waitFor(() => {
+      expect(mockOnSuccess).toHaveBeenCalledTimes(1);
+      expect(mockChildrenUpdate).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText("התיעוד נשמר.")).toBeTruthy();
+    expect(mockShowSuccess).toHaveBeenCalledWith("המפגש תועד בהצלחה");
+  });
+
+  it.each(["PGRST116", "Success. No rows returned"])(
+    "does not resolve a template save for %s",
+    async (message) => {
+      const client = {
+        from: vi.fn(() => ({
+          insert: vi.fn(async () => ({
+            data: null,
+            error: { message },
+          })),
+        })),
+      };
+
+      await expect(
+        saveTemplateRow(client, { id: "template-1", name: "בדיקה" }),
+      ).rejects.toMatchObject({ message });
+    },
+  );
+
+  it("accepts a successful minimal template insert with null data and null error", async () => {
+    const insert = vi.fn(async () => ({ data: null, error: null }));
+    const client = {
+      from: vi.fn(() => ({ insert })),
+    };
+
+    await expect(
+      saveTemplateRow(client, { id: "template-1", name: "בדיקה" }),
+    ).resolves.toBeUndefined();
+    expect(insert).toHaveBeenCalledWith([{ id: "template-1", name: "בדיקה" }]);
+  });
+});

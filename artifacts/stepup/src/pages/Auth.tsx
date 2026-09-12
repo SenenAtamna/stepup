@@ -453,6 +453,7 @@ const Auth = () => {
                     <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                     <Input
                       id="login-id"
+                      autoComplete="username"
                       placeholder="הזן מספר זהות או אימייל"
                       className="pr-10 h-11 text-sm md:text-base"
                       value={id}

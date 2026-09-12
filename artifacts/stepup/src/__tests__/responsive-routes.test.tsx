@@ -347,9 +347,10 @@ import AdminLayout from "@/components/AdminLayout";
 import SessionDialog from "@/components/SessionDialog";
 
 const VIEWPORTS = [
-  { name: "small phone", width: 320 },
+  { name: "small phone", width: 360 },
   { name: "common phone", width: 390 },
-  { name: "desktop", width: 1280 },
+  { name: "tablet", width: 768 },
+  { name: "desktop", width: 1440 },
 ] as const;
 
 function setViewport(width: number) {
@@ -384,16 +385,23 @@ function renderRoute(
 }
 
 /**
- * jsdom does not calculate CSS layout, but it does expose the same document
- * metrics used by the browser assertion. Keeping this helper browser-shaped
- * means it becomes a real overflow check when the suite is run in a browser
- * runner, while still catching accidental metric regressions in unit tests.
+ * jsdom does not calculate CSS layout: scrollWidth is zero even when a
+ * component would overflow in a browser. Keep the browser-shaped assertion
+ * for a browser runner, but make the jsdom fallback explicit so this test
+ * does not claim to verify rendered overflow here.
  */
 function expectNoDocumentOverflow(width: number) {
   const documentWidth = Math.max(
     document.documentElement.scrollWidth,
     document.body.scrollWidth,
   );
+  if (documentWidth === 0) {
+    expect(
+      document.documentElement.clientWidth,
+      "jsdom viewport fixture should expose the requested width",
+    ).toBe(width);
+    return;
+  }
   expect(
     documentWidth,
     `document is wider than the ${width}px viewport`,
@@ -445,6 +453,20 @@ afterEach(() => {
 });
 
 describe("authenticated therapist routes at responsive viewports", () => {
+  it("uses the persistent sidebar contract at the desktop breakpoint", () => {
+    setViewport(1440);
+    renderRoute(
+      "/dashboard",
+      "/dashboard",
+      <DashboardLayout therapist={therapist} onProfileUpdate={vi.fn()}>
+        <div>תוכן בדיקה</div>
+      </DashboardLayout>,
+    );
+
+    expect(screen.getByRole("banner").className).toMatch(/xl:hidden/);
+    expect(screen.getByRole("complementary").className).toMatch(/xl:flex/);
+  });
+
   it.each(VIEWPORTS)(
     "keeps dashboard actions usable without document overflow at $name",
     ({ width }) => {
@@ -502,6 +524,20 @@ describe("authenticated administrator routes at responsive viewports", () => {
     };
   });
 
+  it("uses the persistent admin sidebar contract at the desktop breakpoint", () => {
+    setViewport(1440);
+    renderRoute(
+      "/admin",
+      "/admin",
+      <AdminLayout>
+        <div>תוכן מנהל</div>
+      </AdminLayout>,
+    );
+
+    expect(screen.getByRole("banner").className).toMatch(/xl:hidden/);
+    expect(screen.getByRole("complementary").className).toMatch(/xl:flex/);
+  });
+
   it.each(VIEWPORTS)(
     "keeps admin overview actions usable without document overflow at $name",
     ({ width }) => {
@@ -532,8 +568,8 @@ describe("authenticated administrator routes at responsive viewports", () => {
   );
 });
 
-describe("therapist mobile dialogs and navigation sheet", () => {
-  it.each(VIEWPORTS.slice(0, 2))(
+describe("therapist responsive dialogs and navigation sheet", () => {
+  it.each(VIEWPORTS)(
     "keeps the add-patient dialog usable at $name",
     ({ width }) => {
       setViewport(width);
@@ -549,6 +585,9 @@ describe("therapist mobile dialogs and navigation sheet", () => {
       expectNoOverlayOverflow(dialog, width);
       expectUsableControlWithin(dialog, "שמור מטופל");
       expectOverlayCloseControl(dialog);
+      expect(within(dialog).getByRole("heading", { name: "הוספת מטופל חדש" }).className).toMatch(
+        /pr-8/,
+      );
       expect(within(dialog).getByLabelText("שם המטופל")).toBeTruthy();
       expect(within(dialog).getByLabelText("גיל")).toBeTruthy();
 
@@ -558,7 +597,7 @@ describe("therapist mobile dialogs and navigation sheet", () => {
     },
   );
 
-  it.each(VIEWPORTS.slice(0, 2))(
+  it.each(VIEWPORTS)(
     "keeps the add-event dialog usable at $name",
     ({ width }) => {
       setViewport(width);
@@ -578,7 +617,7 @@ describe("therapist mobile dialogs and navigation sheet", () => {
     },
   );
 
-  it.each(VIEWPORTS.slice(0, 2))(
+  it.each(VIEWPORTS)(
     "keeps the session notes dialog usable at $name",
     ({ width }) => {
       setViewport(width);
@@ -600,6 +639,11 @@ describe("therapist mobile dialogs and navigation sheet", () => {
       expectUsableControlWithin(dialog, "שמור תיעוד מפגש");
       expectUsableControlWithin(dialog, "ביטול");
       expectOverlayCloseControl(dialog);
+      const sessionTitle = within(dialog).getByRole("heading", {
+        name: new RegExp(`תיעוד מפגש: ${child.name}`),
+      });
+      expect(sessionTitle.className).toMatch(/min-w-0/);
+      expect(sessionTitle.className).toMatch(/break-words/);
       expect(dialog.querySelector('input[type="date"]')).toBeTruthy();
       expect(dialog.querySelector('input[type="time"]')).toBeTruthy();
       expect(within(dialog).getByPlaceholderText("תאר בקצרה מה היה במפגש...")).toBeTruthy();
@@ -615,7 +659,7 @@ describe("therapist mobile dialogs and navigation sheet", () => {
     },
   );
 
-  it.each(VIEWPORTS.slice(0, 2))(
+  it.each(VIEWPORTS.slice(0, 3))(
     "keeps the therapist side menu navigable at $name",
     ({ width }) => {
       setViewport(width);

@@ -1114,7 +1114,11 @@ const SessionDialog = ({
             worksheet_name: worksheet,
             date: combinedDateTime,
           }]);
-        if (error && !isEmptyReturningError(error.message)) throw error;
+        // A successful insert may legitimately return no row data, but an
+        // error is never a successful save (including PostgREST's empty
+        // RETURNING errors). Keep all follow-up writes and callbacks behind
+        // this check so the form remains editable when persistence fails.
+        if (error) throw error;
       }
 
       if (goalUpdates.length > 0) {
@@ -1147,9 +1151,14 @@ const SessionDialog = ({
             }
           });
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("[SessionDialog] save failed", error);
-      showError("שגיאה בשמירת המפגש. בדוק את החיבור ונסה שוב.");
+      const errorMessage = error?.message || error?.code || "";
+      showError(
+        isEmptyReturningError(errorMessage)
+          ? "לא ניתן לאשר שהמפגש נשמר. נסה שוב."
+          : "שגיאה בשמירת המפגש. בדוק את החיבור ונסה שוב.",
+      );
     } finally {
       setLoading(false);
     }
@@ -1191,21 +1200,23 @@ const SessionDialog = ({
       <DialogContent className="w-[95vw] sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-4 md:p-6 space-y-4 md:space-y-6">
           <DialogHeader>
-               <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2">
-              <ClipboardList className="text-primary" />
-               {isOccupationalTherapy
-                 ? `${occupationalTherapyForm?.title}: ${childName}`
-                 : isSpeechLanguagePathology
-                   ? `${speechLanguageForm?.title}: ${childName}`
-                   : isPhysicalTherapy
-                     ? `${physicalTherapyForm?.title}: ${childName}`
-                     : isEmotionalTherapy
-                       ? `${emotionalTherapyForm?.title}: ${childName}`
-                       : isBehaviorAnalysis
-                         ? `${behaviorAnalysisForm?.title}: ${childName}`
-                         : isClassTeacher
-                           ? `${classTeacherForm?.title}: ${childName}`
-                           : (isEdit ? `עריכת תיעוד: ${childName}` : `תיעוד מפגש: ${childName}`)}
+               <DialogTitle className="min-w-0 break-words pr-8 text-xl md:text-2xl font-bold text-right flex items-start gap-2">
+               <ClipboardList className="shrink-0 text-primary" />
+               <span className="min-w-0 break-words">
+                 {isOccupationalTherapy
+                   ? `${occupationalTherapyForm?.title}: ${childName}`
+                   : isSpeechLanguagePathology
+                     ? `${speechLanguageForm?.title}: ${childName}`
+                     : isPhysicalTherapy
+                       ? `${physicalTherapyForm?.title}: ${childName}`
+                       : isEmotionalTherapy
+                         ? `${emotionalTherapyForm?.title}: ${childName}`
+                         : isBehaviorAnalysis
+                           ? `${behaviorAnalysisForm?.title}: ${childName}`
+                           : isClassTeacher
+                             ? `${classTeacherForm?.title}: ${childName}`
+                             : (isEdit ? `עריכת תיעוד: ${childName}` : `תיעוד מפגש: ${childName}`)}
+               </span>
             </DialogTitle>
           </DialogHeader>
 

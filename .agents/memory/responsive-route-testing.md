@@ -20,3 +20,15 @@ For label accessibility checks in jsdom, assert the native `HTMLLabelElement.con
 **Why:** jsdom does not consistently reproduce browser focus activation for Radix labels, which can create false failures even when the rendered `for` association is correct.
 
 **How to apply:** Verify each label's `for` value, `label.control`, and `getByLabelText` target; reserve actual click/focus assertions for a browser runner.
+
+Do not interpret zero `scrollWidth` measurements in jsdom as proof of responsive layout.
+
+**Why:** jsdom does not perform browser layout; overflow assertions can pass even when real content is clipped.
+
+**How to apply:** Label fixture checks as DOM/CSS-contract checks and use real-browser screenshots or measurements for actual viewport claims.
+
+Use narrow, stable selectors for repeated synchronization inside large wizard fixtures.
+
+**Why:** Repeated accessible-name scans of a large form can exhaust test budgets under parallel release-check load even when the application state is correct.
+
+**How to apply:** Keep semantic assertions, but synchronize state transitions with inexpensive targeted selectors rather than increasing timeouts.

@@ -144,10 +144,10 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
       <DialogContent className="sm:max-w-[950px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-3 md:p-8 space-y-6 md:space-y-8">
           <DialogHeader>
-            <div className="flex items-center gap-3">
-              <DialogTitle className="text-xl md:text-2xl font-bold text-right flex items-center gap-2"><Wand2 className="text-primary w-5 h-5 md:w-6 md:h-6" />בניית פרופיל חכם להפקת תל"א</DialogTitle>
+            <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-center">
+              <DialogTitle className="min-w-0 flex-1 break-words pr-8 text-xl md:text-2xl font-bold text-right flex items-start gap-2"><Wand2 className="text-primary w-5 h-5 md:w-6 md:h-6 shrink-0" /><span className="min-w-0 break-words">בניית פרופיל חכם להפקת תל"א</span></DialogTitle>
               {therapistProfession && (
-                <Badge variant="secondary" className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary border-primary/20 whitespace-nowrap">
+                <Badge variant="secondary" className="max-w-full flex items-center gap-1.5 break-words text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary border-primary/20 whitespace-normal">
                   <Stethoscope className="w-3 h-3" />
                   {therapistProfession}
                 </Badge>
@@ -287,9 +287,9 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
             </div>
 
             <div className="space-y-3 md:space-y-4 border-t pt-4 md:pt-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base"><LayoutList className="w-4 h-4 md:w-5 md:h-5 text-primary" />מטרות שנתיות (תל"א)</h3>
-                <div className="flex gap-2">
+                <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
                   <GoalBankDialog onSelect={(goal) => addGoal(goal)} profession={therapistProfession} />
                   <Button type="button" variant="ghost" size="sm" onClick={() => addGoal()} className="text-primary gap-1 text-xs md:text-sm"><Plus className="w-4 h-4" />הוסף מטרה</Button>
                 </div>

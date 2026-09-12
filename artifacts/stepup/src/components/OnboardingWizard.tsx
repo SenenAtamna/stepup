@@ -889,7 +889,7 @@ const OnboardingWizard = ({
 
           {/* ── STEP: PROFILE ── */}
           {step === 'profile' && (
-            <div className="space-y-5">
+            <div className="space-y-5" data-testid="wizard-profile-step">
               <div className="space-y-2">
                 <Label className="text-xs md:text-sm">אבחנה פורמלית</Label>
                 <Input value={formData.diagnosis} onChange={(e) => setFormData({ ...formData, diagnosis: e.target.value })} className="h-10 rounded-xl bg-slate-50 text-sm" />
@@ -1005,7 +1005,12 @@ const OnboardingWizard = ({
                 <Button variant="outline" onClick={handleSaveAndClose} className="w-full h-11 rounded-2xl text-sm sm:w-auto">
                   שמירה וסגירה
                 </Button>
-                <Button onClick={handleSaveProfile} disabled={savingProfile} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
+                <Button
+                  onClick={handleSaveProfile}
+                  disabled={savingProfile}
+                  className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto"
+                  data-testid="wizard-save-profile"
+                >
                   {savingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   שמירה והמשך לאישור מטרות
                   <ArrowLeft className="w-4 h-4" />
@@ -1128,7 +1133,10 @@ const OnboardingWizard = ({
                   {/* Approved */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-bold text-primary flex items-center gap-1.5">
+                      <h4
+                        className="text-sm font-bold text-primary flex items-center gap-1.5"
+                        data-testid="wizard-approved-goals-count"
+                      >
                         <Target className="w-4 h-4" />
                         מטרות מאושרות ({approvedGoals.length})
                       </h4>

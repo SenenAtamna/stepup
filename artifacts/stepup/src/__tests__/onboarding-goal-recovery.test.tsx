@@ -169,15 +169,17 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     });
     renderWizard();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-    );
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
 
     await waitFor(() => {
       expect(mockUpdate).toHaveBeenCalledTimes(1);
       expect(mockFetchGoalRecommendations).toHaveBeenCalledTimes(1);
     });
-    expect(await screen.findByText("מטרות מאושרות (1)")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByTestId("wizard-approved-goals-count").textContent).toContain(
+        "מטרות מאושרות (1)",
+      );
+    });
     expect(document.body.textContent).toContain("מטרות ידניות");
     expect(document.body.textContent).toContain(
       "הוצעו מטרות מתוך בנק המטרות",
@@ -209,9 +211,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
   it("keeps manual bank selection available without auto-approving local goals when the API is unavailable", async () => {
     renderWizard();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-    );
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
 
     await waitFor(() => {
       expect(mockFetchGoalRecommendations).toHaveBeenCalledTimes(1);
@@ -242,9 +242,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       );
 
     const view = renderWizard();
-    fireEvent.click(
-      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-    );
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
 
     await waitFor(() => {
       expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
@@ -262,12 +260,9 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       />,
     );
 
-    await waitFor(() => {
-      expect(screen.getByText(/אשף הקמת תל"א — ילד ב׳/)).toBeTruthy();
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-    );
+    await screen.findByTestId("wizard-profile-step");
+    expect(screen.getByText(/אשף הקמת תל"א — ילד ב׳/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
 
     await waitFor(() => {
       expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
@@ -334,9 +329,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     }));
 
     const view = renderWizard();
-    fireEvent.click(
-      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-    );
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
 
     await waitFor(() => {
       expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
@@ -357,12 +350,9 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       />,
     );
 
-    await waitFor(() => {
-      expect(screen.getByText(/אשף הקמת תל"א — ילד בדיקה/)).toBeTruthy();
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-    );
+    await screen.findByTestId("wizard-profile-step");
+    expect(screen.getByText(/אשף הקמת תל"א — ילד בדיקה/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
 
     await waitFor(() => {
       expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
@@ -423,11 +413,11 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     render(<StatefulWizardHarness />);
 
     const enterGoals = async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-      );
+      fireEvent.click(screen.getByTestId("wizard-save-profile"));
       await waitFor(() => {
-        expect(screen.getByText("מטרות מאושרות (1)")).toBeTruthy();
+        expect(screen.getByTestId("wizard-approved-goals-count").textContent).toContain(
+          "מטרות מאושרות (1)",
+        );
       });
     };
     const closeWizard = async () => {
@@ -497,9 +487,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     );
 
     const view = renderWizard();
-    fireEvent.click(
-      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-    );
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
 
     await waitFor(() => {
       expect(recommendationResolvers[professions[0]]).toBeDefined();
@@ -515,12 +503,8 @@ describe("OnboardingWizard goal recommendation recovery", () => {
         onComplete={mockOnComplete}
       />,
     );
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ })).toBeTruthy();
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-    );
+    await screen.findByTestId("wizard-profile-step");
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
     await waitFor(() => {
       expect(recommendationResolvers[professions[1]]).toBeDefined();
       expect(bankResolvers[professions[1]]).toBeDefined();
@@ -535,12 +519,8 @@ describe("OnboardingWizard goal recommendation recovery", () => {
         onComplete={mockOnComplete}
       />,
     );
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ })).toBeTruthy();
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: /שמירה והמשך לאישור מטרות/ }),
-    );
+    await screen.findByTestId("wizard-profile-step");
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
     await waitFor(() => {
       expect(recommendationResolvers[professions[2]]).toBeDefined();
       expect(bankResolvers[professions[2]]).toBeDefined();

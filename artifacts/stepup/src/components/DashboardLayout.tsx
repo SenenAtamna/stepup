@@ -248,9 +248,9 @@ const DashboardLayout = ({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col 2xl:flex-row font-sans overflow-x-hidden max-w-full" dir="rtl">
+    <div className="min-h-screen bg-slate-50 flex flex-col xl:flex-row font-sans overflow-x-hidden max-w-full" dir="rtl">
       {/* Compact header for phones and tablets */}
-      <header className="2xl:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between sticky top-0 z-40 w-full max-w-full safe-top">
+      <header className="xl:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between sticky top-0 z-40 w-full max-w-full safe-top">
         <div className="flex items-center gap-2 text-primary font-bold text-lg cursor-pointer" onClick={() => navigate('/dashboard')}>
           <div className="bg-primary p-1 rounded-lg">
             <HeartPulse className="w-4 h-4 text-white" />
@@ -273,12 +273,12 @@ const DashboardLayout = ({
       </header>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden 2xl:flex w-72 bg-white border-l border-slate-200 sticky top-0 h-screen overflow-y-auto shrink-0">
+      <aside className="hidden xl:flex w-72 bg-white border-l border-slate-200 sticky top-0 h-screen overflow-y-auto shrink-0">
         <SidebarContent />
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 2xl:p-8">
+      <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 xl:p-8">
         <div className="max-w-full overflow-x-hidden space-y-5 md:space-y-6">
           {therapist && <SubscriptionStatusCard therapist={therapist} />}
           {children}

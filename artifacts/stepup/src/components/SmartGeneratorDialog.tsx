@@ -32,6 +32,7 @@ import { loadGenPrefs as loadPrefs, saveGenPrefs as savePrefs } from '@/utils/ge
 import { IEP_PERIOD_LABELS, IEP_PERIOD_ORDER, inferIepPeriod, type IepPeriod } from '@/utils/iep-period';
 import { hebrewStatus } from '@/lib/status-labels';
 import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
+import { saveTemplateRow } from '@/utils/template-save';
 
 interface SmartGeneratorDialogProps {
   open: boolean;
@@ -196,8 +197,9 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
         type: type === 'iep' ? 'iep' : 'summary',
         content: newTemplateContent.trim()
       };
-      const { error } = await supabase.from('therapist_templates').insert([row]);
-      if (error && !isEmptyReturningError(error.message)) throw error;
+      // Supabase can return no data for a successful minimal write, but any
+      // non-null error still means the save was not confirmed.
+      await saveTemplateRow(supabase, row);
 
       showSuccess("התבנית נשמרה בהצלחה");
       setTemplates([row, ...templates]);
@@ -207,7 +209,12 @@ const SmartGeneratorDialog = ({ open, onOpenChange, childName, childId, type, in
       setNewTemplateContent('');
     } catch (err: any) {
       console.error("Failed to save template:", err);
-      showError(err.message || "שגיאה בשמירת התבנית");
+      const errorMessage = err?.message || err?.code || "";
+      showError(
+        isEmptyReturningError(errorMessage)
+          ? "לא ניתן לאשר שהתבנית נשמרה. נסה שוב."
+          : err.message || "שגיאה בשמירת התבנית",
+      );
     } finally {
       setIsSavingTemplate(false);
     }
