@@ -54,9 +54,8 @@ describe("initial observation dialog", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "הוספת תצפית" }));
-    expect(screen.getByLabelText("תיאור התצפית")).toBeTruthy();
-
     const descriptions = screen.getAllByLabelText("תיאור התצפית");
+    expect(descriptions).toHaveLength(2);
     fireEvent.change(descriptions[1], {
       target: { value: "הילד הגיב היטב להדגמה." },
     });

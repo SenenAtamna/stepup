@@ -10,6 +10,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ClipboardPen, Loader2, Plus, Save, Trash2 } from "lucide-react";
@@ -22,20 +23,51 @@ interface InitialObservationDialogProps {
   onSuccess: () => void;
 }
 
-const parseInitialObservations = (value: string): string[] => {
+interface ObservationEntry {
+  location: string;
+  date: string;
+  time: string;
+  description: string;
+}
+
+const emptyObservation = (): ObservationEntry => ({
+  location: "",
+  date: "",
+  time: "",
+  description: "",
+});
+
+const parseInitialObservations = (value: string): ObservationEntry[] => {
   const trimmed = value.trim();
-  if (!trimmed) return [""];
+  if (!trimmed) return [emptyObservation()];
 
   const sections = trimmed.split(/\n\s*\n(?=תצפית \d+:)/);
   if (sections.length > 1 || /^תצפית 1:/.test(trimmed)) {
-    const parsed = sections.map((section) =>
-      section.replace(/^תצפית \d+:\s*/, "").trim(),
-    );
-    return parsed.length > 0 ? parsed : [""];
+    return sections.map((section) => {
+      const body = section.replace(/^תצפית \d+:\s*/, "").trim();
+      const descriptionMarker = "\nתיאור:\n";
+      const descriptionStart = body.indexOf(descriptionMarker);
+      const metadata =
+        descriptionStart >= 0 ? body.slice(0, descriptionStart) : "";
+      const description =
+        descriptionStart >= 0
+          ? body.slice(descriptionStart + descriptionMarker.length).trim()
+          : body;
+      const readField = (label: string) =>
+        metadata.match(new RegExp(`(?:^|\\n)${label}:\\s*([^\\n]*)`))?.[1]?.trim() ||
+        "";
+
+      return {
+        location: readField("מיקום"),
+        date: readField("תאריך"),
+        time: readField("שעה"),
+        description,
+      };
+    });
   }
 
   // Keep older single-observation values editable without changing their text.
-  return [value];
+  return [{ ...emptyObservation(), description: value }];
 };
 
 const InitialObservationDialog = ({
@@ -43,7 +75,9 @@ const InitialObservationDialog = ({
   onSuccess,
 }: InitialObservationDialogProps) => {
   const [open, setOpen] = useState(false);
-  const [observations, setObservations] = useState<string[]>([""]);
+  const [observations, setObservations] = useState<ObservationEntry[]>([
+    emptyObservation(),
+  ]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -52,21 +86,27 @@ const InitialObservationDialog = ({
     }
   }, [open, child.initialObservation]);
 
-  const updateObservation = (index: number, value: string) => {
+  const updateObservation = (
+    index: number,
+    field: keyof ObservationEntry,
+    value: string,
+  ) => {
     setObservations((current) =>
       current.map((observation, observationIndex) =>
-        observationIndex === index ? value : observation,
+        observationIndex === index
+          ? { ...observation, [field]: value }
+          : observation,
       ),
     );
   };
 
   const addObservation = () => {
-    setObservations((current) => [...current, ""]);
+    setObservations((current) => [...current, emptyObservation()]);
   };
 
   const removeObservation = (index: number) => {
     setObservations((current) => {
-      if (current.length === 1) return [""];
+      if (current.length === 1) return [emptyObservation()];
       return current.filter((_, observationIndex) => observationIndex !== index);
     });
   };
@@ -75,10 +115,31 @@ const InitialObservationDialog = ({
     setSaving(true);
     try {
       const filledObservations = observations
-        .map((observation) => observation.trim())
-        .filter(Boolean);
+        .map((observation) => ({
+          location: observation.location.trim(),
+          date: observation.date.trim(),
+          time: observation.time.trim(),
+          description: observation.description.trim(),
+        }))
+        .filter(
+          (observation) =>
+            observation.location ||
+            observation.date ||
+            observation.time ||
+            observation.description,
+        );
       const serializedObservations = filledObservations
-        .map((observation, index) => `תצפית ${index + 1}:\n${observation}`)
+        .map(
+          (observation, index) =>
+            [
+              `תצפית ${index + 1}:`,
+              `מיקום: ${observation.location}`,
+              `תאריך: ${observation.date}`,
+              `שעה: ${observation.time}`,
+              "תיאור:",
+              observation.description,
+            ].join("\n"),
+        )
         .join("\n\n");
 
       const { error } = await supabase
@@ -98,7 +159,7 @@ const InitialObservationDialog = ({
       onSuccess();
     } catch (error) {
       console.error("[InitialObservationDialog] save failed:", error);
-      showError("שגיאה בשמירת התצפית הראשונית");
+      showError("שגיאה בשמירת התצפיות");
     } finally {
       setSaving(false);
     }
@@ -155,10 +216,7 @@ const InitialObservationDialog = ({
                 className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <Label
-                    htmlFor={`initial-observation-${index}`}
-                    className="text-sm font-bold"
-                  >
+                  <Label className="text-sm font-bold">
                     תצפית {index + 1}
                   </Label>
                   {observations.length > 1 && (
@@ -174,11 +232,71 @@ const InitialObservationDialog = ({
                     </Button>
                   )}
                 </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor={`initial-observation-location-${index}`}
+                      className="text-xs font-semibold text-slate-600"
+                    >
+                      מיקום
+                    </Label>
+                    <Input
+                      id={`initial-observation-location-${index}`}
+                      value={observation.location}
+                      onChange={(event) =>
+                        updateObservation(index, "location", event.target.value)
+                      }
+                      placeholder="לדוגמה: כיתה"
+                      className="h-10 rounded-xl bg-white text-sm"
+                      maxLength={200}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor={`initial-observation-date-${index}`}
+                      className="text-xs font-semibold text-slate-600"
+                    >
+                      תאריך
+                    </Label>
+                    <Input
+                      id={`initial-observation-date-${index}`}
+                      type="date"
+                      value={observation.date}
+                      onChange={(event) =>
+                        updateObservation(index, "date", event.target.value)
+                      }
+                      className="h-10 rounded-xl bg-white text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor={`initial-observation-time-${index}`}
+                      className="text-xs font-semibold text-slate-600"
+                    >
+                      שעה
+                    </Label>
+                    <Input
+                      id={`initial-observation-time-${index}`}
+                      type="time"
+                      value={observation.time}
+                      onChange={(event) =>
+                        updateObservation(index, "time", event.target.value)
+                      }
+                      className="h-10 rounded-xl bg-white text-sm"
+                    />
+                  </div>
+                </div>
+                <Label
+                  htmlFor={`initial-observation-${index}`}
+                  className="text-xs font-semibold text-slate-600"
+                >
+                  תיאור התצפית
+                </Label>
                 <Textarea
                   id={`initial-observation-${index}`}
-                  value={observation}
+                  value={observation.description}
                   onChange={(event) =>
-                    updateObservation(index, event.target.value)
+                    updateObservation(index, "description", event.target.value)
                   }
                   placeholder="לדוגמה: בתחילת המפגש הילד בחר בפעילות מוכרת, יצר קשר עין לפרקי זמן קצרים והגיב היטב להדגמה..."
                   className="min-h-[150px] rounded-2xl bg-white text-sm leading-relaxed"
