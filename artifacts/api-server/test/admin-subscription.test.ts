@@ -3,6 +3,10 @@ import {
   addCalendarMonths,
   requiresPaymentConfirmation,
 } from "../src/routes/admin-subscription";
+import {
+  isAllowedMultiPatientUpgradePlan,
+  isAllowedMultiPatientUpgradeRequestStatus,
+} from "../src/lib/admin-catalog";
 
 describe("addCalendarMonths", () => {
   afterEach(() => {
@@ -44,5 +48,21 @@ describe("subscription extension payment confirmation", () => {
   it("allows an explicitly exempt account to be extended without payment", () => {
     expect(requiresPaymentConfirmation(12, true, "unpaid")).toBe(false);
     expect(requiresPaymentConfirmation(null, false, "unpaid")).toBe(false);
+  });
+});
+
+describe("multi-patient upgrade request catalog", () => {
+  it("accepts only the two manually managed plan choices", () => {
+    expect(isAllowedMultiPatientUpgradePlan("monthly")).toBe(true);
+    expect(isAllowedMultiPatientUpgradePlan("annual")).toBe(true);
+    expect(isAllowedMultiPatientUpgradePlan("checkout")).toBe(false);
+  });
+
+  it("accepts the complete admin request lifecycle", () => {
+    expect(isAllowedMultiPatientUpgradeRequestStatus("pending")).toBe(true);
+    expect(isAllowedMultiPatientUpgradeRequestStatus("approved")).toBe(true);
+    expect(isAllowedMultiPatientUpgradeRequestStatus("rejected")).toBe(true);
+    expect(isAllowedMultiPatientUpgradeRequestStatus("resolved")).toBe(true);
+    expect(isAllowedMultiPatientUpgradeRequestStatus("paid")).toBe(false);
   });
 });

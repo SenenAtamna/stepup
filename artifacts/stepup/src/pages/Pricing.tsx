@@ -4,11 +4,18 @@ import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowRight, Check, HeartPulse, Sparkles, Users } from 'lucide-react';
+import { Badge } from "@/components/ui/badge";
+import { ArrowRight, Check, HeartPulse, Loader2, Sparkles, Users } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useTherapist } from '@/hooks/use-therapist';
 import { supabase } from '@/lib/supabase';
+import { invokeApi } from '@/lib/apiClient';
 import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
+import { showError, showSuccess } from '@/utils/toast';
+import type {
+  MultiPatientUpgradePlan,
+  MultiPatientUpgradeRequest,
+} from '@/lib/models';
 import {
   DEFAULT_FREE_CHILD_LIMIT,
   MULTI_PATIENT_PRICING_COPY,
@@ -18,6 +25,58 @@ const PricingPage = () => {
   const navigate = useNavigate();
   const { therapist, refetch: refetchTherapist } = useTherapist();
   const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
+  const [plan, setPlan] = React.useState<MultiPatientUpgradePlan>("monthly");
+  const [requests, setRequests] = React.useState<MultiPatientUpgradeRequest[]>([]);
+  const [requestsLoading, setRequestsLoading] = React.useState(true);
+  const [requesting, setRequesting] = React.useState(false);
+
+  const fetchRequests = React.useCallback(async () => {
+    setRequestsLoading(true);
+    try {
+      const { data, error } = await invokeApi("upgrade-requests", { action: "list" });
+      if (error) throw error;
+      setRequests(Array.isArray(data?.requests) ? data.requests : []);
+    } catch (error: any) {
+      showError(error?.message || "לא ניתן לטעון את סטטוס בקשת ההרחבה");
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (therapist) void fetchRequests();
+  }, [therapist, fetchRequests]);
+
+  const latestRequest = requests[0];
+
+  const submitRequest = async () => {
+    setRequesting(true);
+    try {
+      const { data, error } = await invokeApi("upgrade-requests", {
+        action: "create",
+        plan,
+      });
+      if (error) throw error;
+      if (!data?.request) throw new Error("תשובת השרת אינה תקינה");
+      setRequests((current) => [data.request, ...current]);
+      showSuccess("הבקשה נשלחה למנהל המערכת");
+    } catch (error: any) {
+      if (error?.message) showError(error.message);
+      else showError("לא ניתן לשלוח את הבקשה כרגע");
+      await fetchRequests();
+    } finally {
+      setRequesting(false);
+    }
+  };
+
+  const statusCopy: Record<string, { label: string; className: string }> = {
+    pending: { label: "ממתינה לטיפול", className: "bg-amber-100 text-amber-800" },
+    approved: { label: "אושרה — ממתינה להפעלה", className: "bg-blue-100 text-blue-800" },
+    rejected: { label: "נדחתה", className: "bg-rose-100 text-rose-800" },
+    resolved: { label: "טופלה", className: "bg-emerald-100 text-emerald-800" },
+  };
+  const planCopy = (value: MultiPatientUpgradePlan) =>
+    value === "annual" ? MULTI_PATIENT_PRICING_COPY.yearly : MULTI_PATIENT_PRICING_COPY.monthly;
 
   useEffect(() => {
     const ensureSignedIn = async () => {
@@ -91,6 +150,66 @@ const PricingPage = () => {
                 <p className="text-sm text-slate-500 mt-2">
                   {MULTI_PATIENT_PRICING_COPY.adminManaged} כדי לבקש הפעלה, פנו למנהל המערכת.
                 </p>
+                <div className="mt-5 rounded-2xl border border-primary/10 bg-primary/[0.03] p-4 space-y-4">
+                  <div>
+                    <p className="font-bold text-slate-900">שליחת בקשת הרחבה</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      בחרו מסלול. הבקשה תישמר במערכת, ללא חיוב באתר.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {([
+                      { value: "monthly" as const, title: "חודשי", price: MULTI_PATIENT_PRICING_COPY.monthly },
+                      { value: "annual" as const, title: "שנתי", price: MULTI_PATIENT_PRICING_COPY.yearly },
+                    ]).map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setPlan(option.value)}
+                        className={`rounded-xl border p-3 text-right transition-colors ${
+                          plan === option.value
+                            ? "border-primary bg-primary/10 ring-1 ring-primary"
+                            : "border-slate-200 bg-white hover:border-primary/40"
+                        }`}
+                        aria-pressed={plan === option.value}
+                      >
+                        <span className="block text-sm font-bold text-slate-900">{option.title}</span>
+                        <span className="block text-xs text-slate-500 mt-1">{option.price}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={submitRequest}
+                    disabled={requesting || latestRequest?.status === "pending"}
+                    className="w-full sm:w-auto"
+                  >
+                    {requesting ? <Loader2 className="w-4 h-4 animate-spin ml-2" /> : null}
+                    {latestRequest?.status === "pending" ? "בקשה ממתינה לטיפול" : "שליחת בקשת הרחבה"}
+                  </Button>
+                  {requestsLoading ? (
+                    <p className="text-xs text-slate-500 flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> טוען סטטוס בקשה…
+                    </p>
+                  ) : latestRequest ? (
+                    <div className="rounded-xl bg-white border border-slate-200 p-3 text-sm space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-800">הבקשה האחרונה שלך</span>
+                        <Badge className={statusCopy[latestRequest.status]?.className}>
+                          {statusCopy[latestRequest.status]?.label || latestRequest.status}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        מסלול: {planCopy(latestRequest.plan)}
+                      </p>
+                      {latestRequest.status === "approved" ? (
+                        <p className="text-xs text-blue-700">
+                          האישור אינו מפעיל חיוב אוטומטי. מנהל המערכת ישלים את ההפעלה ידנית.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
                 <div className="mt-4">
                   <AdminWhatsAppHelp preset="upgrade" label="בקשת הרחבה מול מנהל המערכת" />
                 </div>

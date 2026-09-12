@@ -371,6 +371,49 @@ CREATE TABLE IF NOT EXISTS public.system_settings (
 GRANT SELECT ON TABLE public.system_settings TO authenticated;
 GRANT ALL ON TABLE public.system_settings TO service_role;
 
+-- 9b. Multi-patient upgrade requests
+-- This is an admin-managed request queue only. It does not represent a
+-- checkout, recurring billing agreement, invoice, refund, or webhook.
+CREATE TABLE IF NOT EXISTS public.multi_patient_upgrade_requests (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  plan TEXT NOT NULL CHECK (plan IN ('monthly', 'annual')),
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'rejected', 'resolved')),
+  current_subscription_status TEXT NOT NULL DEFAULT 'free',
+  current_subscription_expires_at TIMESTAMP WITH TIME ZONE,
+  current_payment_exempt BOOLEAN NOT NULL DEFAULT false,
+  current_is_admin BOOLEAN NOT NULL DEFAULT false,
+  current_payment_status TEXT NOT NULL DEFAULT 'unpaid',
+  admin_notes TEXT,
+  reviewed_at TIMESTAMP WITH TIME ZONE,
+  reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_multi_patient_request_per_therapist
+  ON public.multi_patient_upgrade_requests (therapist_id)
+  WHERE status = 'pending';
+GRANT SELECT, INSERT ON TABLE public.multi_patient_upgrade_requests TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.multi_patient_upgrade_requests TO service_role;
+ALTER TABLE public.multi_patient_upgrade_requests ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "multi_patient_requests_select_policy" ON public.multi_patient_upgrade_requests;
+CREATE POLICY "multi_patient_requests_select_policy" ON public.multi_patient_upgrade_requests
+  FOR SELECT TO authenticated
+  USING (
+    therapist_id = auth.uid()
+    OR EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true)
+  );
+DROP POLICY IF EXISTS "multi_patient_requests_insert_policy" ON public.multi_patient_upgrade_requests;
+CREATE POLICY "multi_patient_requests_insert_policy" ON public.multi_patient_upgrade_requests
+  FOR INSERT TO authenticated
+  WITH CHECK (therapist_id = auth.uid());
+DROP POLICY IF EXISTS "multi_patient_requests_update_policy" ON public.multi_patient_upgrade_requests;
+CREATE POLICY "multi_patient_requests_update_policy" ON public.multi_patient_upgrade_requests
+  FOR UPDATE TO authenticated
+  USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true));
+
 -- 10. Goal Bank Table
 CREATE TABLE IF NOT EXISTS public.goal_bank (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,

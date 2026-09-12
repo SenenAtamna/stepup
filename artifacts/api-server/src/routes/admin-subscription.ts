@@ -24,9 +24,47 @@ import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import {
   isAllowedPaymentMethod,
   isAllowedPaymentStatus,
+  isAllowedMultiPatientUpgradePlan,
+  isAllowedMultiPatientUpgradeRequestStatus,
 } from "../lib/admin-catalog";
 
 const router: IRouter = Router();
+
+type UpgradeRequestStatus = "pending" | "approved" | "rejected" | "resolved";
+
+function authClients(authHeader: string) {
+  return {
+    adminClient: makeAdminClient(),
+    callerClient: makeCallerClient(authHeader),
+  };
+}
+
+async function getCaller(
+  callerClient: ReturnType<typeof makeCallerClient>,
+) {
+  const {
+    data: { user },
+    error,
+  } = await callerClient.auth.getUser();
+  if (error || !user) return null;
+  return user;
+}
+
+async function isAdmin(
+  adminClient: ReturnType<typeof makeAdminClient>,
+  userId: string,
+) {
+  const { data, error } = await adminClient
+    .from("profiles")
+    .select("is_admin")
+    .eq("id", userId)
+    .maybeSingle();
+  return !error && Boolean(data?.is_admin);
+}
+
+function upgradeRequestStatusLabel(status: UpgradeRequestStatus) {
+  return status;
+}
 
 // ── Ban duration (effectively permanent; far future so it survives token TTL) ──
 // Supabase supports "Xh", "Xm" etc. Using a very large window makes it durable
@@ -366,6 +404,206 @@ router.post("/admin/update-subscription", async (req, res) => {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
     return res.status(500).json({ error: err.message ?? "שגיאה בלתי צפויה" });
+  }
+});
+
+/**
+ * POST /api/upgrade-requests
+ *
+ * Therapists use this endpoint to create and view their multi-patient upgrade
+ * request. The server, rather than the browser, captures the current
+ * entitlement so the audit record cannot be forged.
+ */
+router.post("/upgrade-requests", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const { adminClient, callerClient } = authClients(authHeader);
+    const caller = await getCaller(callerClient);
+    if (!caller) return res.status(401).json({ error: "Invalid session" });
+
+    const action = req.body?.action || "list";
+    if (action === "list") {
+      const { data, error } = await adminClient
+        .from("multi_patient_upgrade_requests")
+        .select("*")
+        .eq("therapist_id", caller.id)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (error) throw error;
+      return res.status(200).json({ requests: data ?? [] });
+    }
+
+    if (action !== "create") {
+      return res.status(400).json({ error: "פעולה לא מוכרת" });
+    }
+
+    const plan = typeof req.body?.plan === "string" ? req.body.plan : "";
+    if (!isAllowedMultiPatientUpgradePlan(plan)) {
+      return res.status(400).json({ error: "יש לבחור מסלול חודשי או שנתי" });
+    }
+
+    const { data: existing, error: existingError } = await adminClient
+      .from("multi_patient_upgrade_requests")
+      .select("*")
+      .eq("therapist_id", caller.id)
+      .eq("status", "pending")
+      .maybeSingle();
+    if (existingError) throw existingError;
+    if (existing) {
+      return res.status(409).json({
+        error: "כבר קיימת בקשה ממתינה",
+        request: existing,
+        code: "pending_request_exists",
+      });
+    }
+
+    const { data: profile, error: profileError } = await adminClient
+      .from("profiles")
+      .select(
+        "subscription_status, subscription_expires_at, payment_exempt, is_admin, payment_status",
+      )
+      .eq("id", caller.id)
+      .maybeSingle();
+    if (profileError || !profile) {
+      return res.status(404).json({ error: "פרופיל המטפל לא נמצא" });
+    }
+
+    const { data: request, error } = await adminClient
+      .from("multi_patient_upgrade_requests")
+      .insert({
+        therapist_id: caller.id,
+        plan,
+        status: "pending",
+        current_subscription_status: profile.subscription_status ?? "free",
+        current_subscription_expires_at: profile.subscription_expires_at ?? null,
+        current_payment_exempt: Boolean(profile.payment_exempt),
+        current_is_admin: Boolean(profile.is_admin),
+        current_payment_status: profile.payment_status ?? "unpaid",
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+
+    return res.status(201).json({ request });
+  } catch (err: any) {
+    console.error("[upgrade-requests] create/list error:", err);
+    if (isDbConnectionError(err)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    if (err?.code === "23505") {
+      return res.status(409).json({
+        error: "כבר קיימת בקשה ממתינה",
+        code: "pending_request_exists",
+      });
+    }
+    return res.status(500).json({ error: err?.message ?? "שגיאה בטעינת בקשות ההרחבה" });
+  }
+});
+
+/**
+ * POST /api/admin/multi-patient-upgrade-requests
+ *
+ * Admins can list the queue and move a request through pending → approved or
+ * rejected → resolved. Approval only records the decision; activation remains
+ * the existing manual subscription operation.
+ */
+router.post("/admin/multi-patient-upgrade-requests", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const { adminClient, callerClient } = authClients(authHeader);
+    const caller = await getCaller(callerClient);
+    if (!caller) return res.status(401).json({ error: "Invalid session" });
+    if (!(await isAdmin(adminClient, caller.id))) {
+      return res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
+    }
+
+    const action = req.body?.action || "list";
+    if (action === "list") {
+      const { data: requests, error } = await adminClient
+        .from("multi_patient_upgrade_requests")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (error) throw error;
+
+      const ids = [...new Set((requests ?? []).map((request) => request.therapist_id))];
+      const { data: profiles, error: profilesError } = ids.length
+        ? await adminClient
+            .from("profiles")
+            .select("id, full_name, profession")
+            .in("id", ids)
+        : { data: [], error: null };
+      if (profilesError) throw profilesError;
+
+      const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+      return res.status(200).json({
+        requests: (requests ?? []).map((request) => ({
+          ...request,
+          therapist_name: profileById.get(request.therapist_id)?.full_name ?? "מטפל/ת ללא שם",
+          therapist_profession: profileById.get(request.therapist_id)?.profession ?? "",
+        })),
+      });
+    }
+
+    if (action !== "update") {
+      return res.status(400).json({ error: "פעולה לא מוכרת" });
+    }
+
+    const requestId = typeof req.body?.id === "string" ? req.body.id : "";
+    const status = typeof req.body?.status === "string" ? req.body.status : "";
+    if (!requestId || !isAllowedMultiPatientUpgradeRequestStatus(status)) {
+      return res.status(400).json({ error: "בקשה או סטטוס אינם תקינים" });
+    }
+
+    const { data: request, error: requestError } = await adminClient
+      .from("multi_patient_upgrade_requests")
+      .select("id, status")
+      .eq("id", requestId)
+      .maybeSingle();
+    if (requestError) throw requestError;
+    if (!request) return res.status(404).json({ error: "הבקשה לא נמצאה" });
+
+    const currentStatus = request.status as UpgradeRequestStatus;
+    const validTransition =
+      (currentStatus === "pending" && (status === "approved" || status === "rejected")) ||
+      ((currentStatus === "approved" || currentStatus === "rejected") && status === "resolved");
+    if (!validTransition) {
+      return res.status(409).json({ error: `לא ניתן לשנות מסטטוס ${upgradeRequestStatusLabel(currentStatus)}` });
+    }
+
+    const notes =
+      typeof req.body?.admin_notes === "string"
+        ? req.body.admin_notes.trim().slice(0, 2000)
+        : null;
+    const { data: updated, error: updateError } = await adminClient
+      .from("multi_patient_upgrade_requests")
+      .update({
+        status,
+        admin_notes: notes,
+        reviewed_at: new Date().toISOString(),
+        reviewed_by: caller.id,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", requestId)
+      .eq("status", currentStatus)
+      .select("*")
+      .maybeSingle();
+    if (updateError) throw updateError;
+    if (!updated) {
+      return res.status(409).json({ error: "הבקשה עודכנה על ידי מנהל אחר. רעננו את הרשימה." });
+    }
+
+    return res.status(200).json({ request: updated });
+  } catch (err: any) {
+    console.error("[admin/upgrade-requests] error:", err);
+    if (isDbConnectionError(err)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(500).json({ error: err?.message ?? "שגיאה בניהול בקשת ההרחבה" });
   }
 });
 

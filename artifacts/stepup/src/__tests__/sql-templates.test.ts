@@ -40,4 +40,22 @@ describe("SQL setup entitlement definitions", () => {
     expect(SQL_SETUP_SCRIPT).toContain("('yearly_price_per_therapist', '490', NOW())");
     expect(SQL_SETUP_SCRIPT).toContain("subscription_status = 'free'");
   });
+
+  it("declares the manually managed multi-patient request queue", () => {
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "CREATE TABLE IF NOT EXISTS public.multi_patient_upgrade_requests",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "CHECK (plan IN ('monthly', 'annual'))",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "CHECK (status IN ('pending', 'approved', 'rejected', 'resolved'))",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "one_pending_multi_patient_request_per_therapist",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "multi_patient_requests_insert_policy",
+    );
+  });
 });

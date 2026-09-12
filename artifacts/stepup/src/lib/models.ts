@@ -158,6 +158,32 @@ export interface SystemSetting {
   updated_at: string;
 }
 
+export type MultiPatientUpgradePlan = "monthly" | "annual";
+export type MultiPatientUpgradeRequestStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "resolved";
+
+export interface MultiPatientUpgradeRequest {
+  id: string;
+  therapist_id: string;
+  plan: MultiPatientUpgradePlan;
+  status: MultiPatientUpgradeRequestStatus;
+  current_subscription_status: string;
+  current_subscription_expires_at?: string | null;
+  current_payment_exempt: boolean;
+  current_is_admin: boolean;
+  current_payment_status: string;
+  admin_notes?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
+  created_at: string;
+  updated_at?: string;
+  therapist_name?: string;
+  therapist_profession?: string;
+}
+
 export interface JoinRequest {
   id: string;
   full_name: string;
