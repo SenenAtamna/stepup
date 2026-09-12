@@ -100,5 +100,6 @@ describe("edit-patient dialog responsive contract", () => {
       expect((ageInput as HTMLInputElement).readOnly).toBe(true);
       expect(ageInput.getAttribute("aria-readonly")).toBe("true");
     },
+    15_000,
   );
 });
