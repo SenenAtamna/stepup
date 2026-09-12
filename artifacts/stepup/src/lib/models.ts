@@ -165,6 +165,17 @@ export type MultiPatientUpgradeRequestStatus =
   | "rejected"
   | "resolved";
 
+export interface MultiPatientUpgradeRequestDecision {
+  id: string;
+  request_id: string;
+  acted_by?: string | null;
+  acted_by_name?: string | null;
+  acted_at: string;
+  prior_status: MultiPatientUpgradeRequestStatus;
+  new_status: MultiPatientUpgradeRequestStatus;
+  admin_notes?: string | null;
+}
+
 export interface MultiPatientUpgradeRequest {
   id: string;
   therapist_id: string;
@@ -182,6 +193,7 @@ export interface MultiPatientUpgradeRequest {
   updated_at?: string;
   therapist_name?: string;
   therapist_profession?: string;
+  decision_history?: MultiPatientUpgradeRequestDecision[];
 }
 
 export interface JoinRequest {

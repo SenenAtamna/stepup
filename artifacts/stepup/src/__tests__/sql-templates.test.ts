@@ -58,4 +58,20 @@ describe("SQL setup entitlement definitions", () => {
       "multi_patient_requests_insert_policy",
     );
   });
+
+  it("keeps multi-patient decisions in an admin-only atomic history", () => {
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "CREATE TABLE IF NOT EXISTS public.multi_patient_upgrade_request_decision_history",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "admin_update_multi_patient_upgrade_request",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain("FOR UPDATE");
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "multi_patient_upgrade_request_decision_history",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "GRANT EXECUTE ON FUNCTION public.admin_update_multi_patient_upgrade_request",
+    );
+  });
 });

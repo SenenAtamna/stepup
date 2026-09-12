@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Settings, Sparkles, Banknote, Check, X, CheckCircle2 } from "lucide-react";
+import { Loader2, Settings, Sparkles, Banknote, Check, X, CheckCircle2, History } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { invokeApi } from "@/lib/apiClient";
 import { showSuccess, showError } from "@/utils/toast";
@@ -86,6 +86,9 @@ const AdminSettings = () => {
     rejected: { label: "נדחתה", className: "bg-rose-100 text-rose-800" },
     resolved: { label: "טופלה", className: "bg-emerald-100 text-emerald-800" },
   };
+
+  const decisionStatusLabel = (status: MultiPatientUpgradeRequestStatus) =>
+    requestStatusCopy[status]?.label || status;
 
   const planLabel = (plan: MultiPatientUpgradeRequest["plan"]) =>
     plan === "annual" ? "שנתי — ₪490" : "חודשי — ₪49";
@@ -260,6 +263,34 @@ const AdminSettings = () => {
                           זכאות בזמן הבקשה: {entitlementLabel(request)}
                           {request.current_payment_exempt ? " · פטור מתשלום" : ""}
                         </div>
+                        {request.decision_history && request.decision_history.length > 0 ? (
+                          <div className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-xs text-slate-600">
+                            <div className="flex items-center gap-1.5 font-bold text-slate-700">
+                              <History className="h-3.5 w-3.5" />
+                              היסטוריית החלטות
+                            </div>
+                            <div className="mt-2 space-y-2">
+                              {request.decision_history.map((decision) => (
+                                <div
+                                  key={decision.id}
+                                  className="border-r-2 border-slate-200 pr-2"
+                                >
+                                  <p className="font-medium text-slate-700">
+                                    {decision.acted_by_name || "מנהל/ת המערכת"} ·{" "}
+                                    {decisionStatusLabel(decision.prior_status)} →{" "}
+                                    {decisionStatusLabel(decision.new_status)}
+                                  </p>
+                                  <p className="mt-0.5 text-slate-400">
+                                    {new Date(decision.acted_at).toLocaleString("he-IL")}
+                                  </p>
+                                  {decision.admin_notes ? (
+                                    <p className="mt-1 text-slate-500">{decision.admin_notes}</p>
+                                  ) : null}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
                         <div className="flex flex-wrap gap-2">
                           {request.status === "pending" ? (
                             <>

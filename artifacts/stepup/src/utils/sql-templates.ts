@@ -414,6 +414,108 @@ CREATE POLICY "multi_patient_requests_update_policy" ON public.multi_patient_upg
   USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true))
   WITH CHECK (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true));
 
+-- Each admin decision is immutable audit data. The API reads this table with
+-- the service role after checking the caller is an admin; it is not exposed
+-- to therapists or to direct client writes.
+CREATE TABLE IF NOT EXISTS public.multi_patient_upgrade_request_decision_history (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  request_id UUID NOT NULL REFERENCES public.multi_patient_upgrade_requests(id) ON DELETE CASCADE,
+  acted_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  acted_by_name TEXT,
+  acted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+  prior_status TEXT NOT NULL CHECK (prior_status IN ('pending', 'approved', 'rejected', 'resolved')),
+  new_status TEXT NOT NULL CHECK (new_status IN ('pending', 'approved', 'rejected', 'resolved')),
+  admin_notes TEXT
+);
+CREATE INDEX IF NOT EXISTS multi_patient_upgrade_request_decision_history_request_idx
+  ON public.multi_patient_upgrade_request_decision_history (request_id, acted_at, id);
+GRANT SELECT ON TABLE public.multi_patient_upgrade_request_decision_history TO service_role;
+ALTER TABLE public.multi_patient_upgrade_request_decision_history ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.admin_update_multi_patient_upgrade_request(
+  p_request_id UUID,
+  p_expected_status TEXT,
+  p_new_status TEXT,
+  p_admin_notes TEXT,
+  p_reviewed_by UUID
+)
+RETURNS TABLE (
+  request_id UUID,
+  outcome TEXT,
+  prior_status TEXT,
+  new_status TEXT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS \$\$
+DECLARE
+  v_request public.multi_patient_upgrade_requests%ROWTYPE;
+  v_actor_name TEXT;
+BEGIN
+  IF p_new_status NOT IN ('approved', 'rejected', 'resolved')
+     OR p_expected_status NOT IN ('pending', 'approved', 'rejected') THEN
+    RAISE EXCEPTION 'invalid multi-patient request transition'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = p_reviewed_by AND is_admin = true
+  ) THEN
+    RAISE EXCEPTION 'reviewer is not an admin'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT (
+    (p_expected_status = 'pending' AND p_new_status IN ('approved', 'rejected'))
+    OR (p_expected_status IN ('approved', 'rejected') AND p_new_status = 'resolved')
+  ) THEN
+    RAISE EXCEPTION 'invalid multi-patient request transition'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_request
+  FROM public.multi_patient_upgrade_requests
+  WHERE id = p_request_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT p_request_id, 'not_found', NULL::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
+  IF v_request.status <> p_expected_status THEN
+    RETURN QUERY SELECT v_request.id, 'conflict', v_request.status, v_request.status;
+    RETURN;
+  END IF;
+
+  SELECT full_name INTO v_actor_name
+  FROM public.profiles
+  WHERE id = p_reviewed_by;
+
+  UPDATE public.multi_patient_upgrade_requests
+  SET status = p_new_status,
+      admin_notes = p_admin_notes,
+      reviewed_at = NOW(),
+      reviewed_by = p_reviewed_by,
+      updated_at = NOW()
+  WHERE id = v_request.id;
+
+  INSERT INTO public.multi_patient_upgrade_request_decision_history (
+    request_id, acted_by, acted_by_name, prior_status, new_status, admin_notes
+  )
+  VALUES (
+    v_request.id, p_reviewed_by, v_actor_name,
+    p_expected_status, p_new_status, p_admin_notes
+  );
+
+  RETURN QUERY SELECT v_request.id, 'updated', p_expected_status, p_new_status;
+END;
+\$\$;
+REVOKE ALL ON FUNCTION public.admin_update_multi_patient_upgrade_request(UUID, TEXT, TEXT, TEXT, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_update_multi_patient_upgrade_request(UUID, TEXT, TEXT, TEXT, UUID) TO service_role;
+
 -- 10. Goal Bank Table
 CREATE TABLE IF NOT EXISTS public.goal_bank (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,

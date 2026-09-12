@@ -32,6 +32,17 @@ const router: IRouter = Router();
 
 type UpgradeRequestStatus = "pending" | "approved" | "rejected" | "resolved";
 
+type UpgradeRequestDecision = {
+  id: string;
+  request_id: string;
+  acted_by: string | null;
+  acted_by_name: string | null;
+  acted_at: string;
+  prior_status: UpgradeRequestStatus;
+  new_status: UpgradeRequestStatus;
+  admin_notes: string | null;
+};
+
 function authClients(authHeader: string) {
   return {
     adminClient: makeAdminClient(),
@@ -64,6 +75,32 @@ async function isAdmin(
 
 function upgradeRequestStatusLabel(status: UpgradeRequestStatus) {
   return status;
+}
+
+async function loadUpgradeRequestDecisions(
+  adminClient: ReturnType<typeof makeAdminClient>,
+  requestIds: string[],
+) {
+  const decisionsByRequestId = new Map<string, UpgradeRequestDecision[]>();
+  if (!requestIds.length) return decisionsByRequestId;
+
+  const { data, error } = await adminClient
+    .from("multi_patient_upgrade_request_decision_history")
+    .select(
+      "id, request_id, acted_by, acted_by_name, acted_at, prior_status, new_status, admin_notes",
+    )
+    .in("request_id", requestIds)
+    .order("acted_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throw error;
+
+  for (const decision of (data ?? []) as UpgradeRequestDecision[]) {
+    const requestDecisions = decisionsByRequestId.get(decision.request_id) ?? [];
+    requestDecisions.push(decision);
+    decisionsByRequestId.set(decision.request_id, requestDecisions);
+  }
+
+  return decisionsByRequestId;
 }
 
 // ── Ban duration (effectively permanent; far future so it survives token TTL) ──
@@ -540,11 +577,16 @@ router.post("/admin/multi-patient-upgrade-requests", async (req, res) => {
       if (profilesError) throw profilesError;
 
       const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+      const decisionsByRequestId = await loadUpgradeRequestDecisions(
+        adminClient,
+        (requests ?? []).map((request) => request.id),
+      );
       return res.status(200).json({
         requests: (requests ?? []).map((request) => ({
           ...request,
           therapist_name: profileById.get(request.therapist_id)?.full_name ?? "מטפל/ת ללא שם",
           therapist_profession: profileById.get(request.therapist_id)?.profession ?? "",
+          decision_history: decisionsByRequestId.get(request.id) ?? [],
         })),
       });
     }
@@ -579,25 +621,40 @@ router.post("/admin/multi-patient-upgrade-requests", async (req, res) => {
       typeof req.body?.admin_notes === "string"
         ? req.body.admin_notes.trim().slice(0, 2000)
         : null;
-    const { data: updated, error: updateError } = await adminClient
-      .from("multi_patient_upgrade_requests")
-      .update({
-        status,
-        admin_notes: notes,
-        reviewed_at: new Date().toISOString(),
-        reviewed_by: caller.id,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", requestId)
-      .eq("status", currentStatus)
-      .select("*")
-      .maybeSingle();
+    const { data: updated, error: updateError } = await adminClient.rpc(
+      "admin_update_multi_patient_upgrade_request",
+      {
+        p_request_id: requestId,
+        p_expected_status: currentStatus,
+        p_new_status: status,
+        p_admin_notes: notes,
+        p_reviewed_by: caller.id,
+      },
+    );
     if (updateError) throw updateError;
-    if (!updated) {
+
+    const mutation = Array.isArray(updated) ? updated[0] : updated;
+    if (!mutation || mutation.outcome === "not_found") {
+      return res.status(404).json({ error: "הבקשה לא נמצאה" });
+    }
+    if (mutation.outcome === "conflict") {
       return res.status(409).json({ error: "הבקשה עודכנה על ידי מנהל אחר. רעננו את הרשימה." });
     }
 
-    return res.status(200).json({ request: updated });
+    const { data: updatedRequest, error: updatedRequestError } = await adminClient
+      .from("multi_patient_upgrade_requests")
+      .select("*")
+      .eq("id", requestId)
+      .single();
+    if (updatedRequestError) throw updatedRequestError;
+
+    const decisionsByRequestId = await loadUpgradeRequestDecisions(adminClient, [requestId]);
+    return res.status(200).json({
+      request: {
+        ...updatedRequest,
+        decision_history: decisionsByRequestId.get(requestId) ?? [],
+      },
+    });
   } catch (err: any) {
     console.error("[admin/upgrade-requests] error:", err);
     if (isDbConnectionError(err)) {

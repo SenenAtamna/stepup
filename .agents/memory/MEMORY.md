@@ -22,3 +22,4 @@
 - [Responsive route smoke tests](responsive-route-testing.md) — keep authenticated viewport checks fixture-backed and assert native DOM state when jest-dom matchers are not loaded.
 - [Radix slider accessibility](radix-slider-accessibility.md) — label the focusable slider thumb, not only the Radix root wrapper, so screen readers receive the control name.
 - [Recurring treatment schedule](stepup-recurring-schedule.md) — the web weekly board reuses child schedule JSONB; recurring slots stay visual and never create session rows.
+- [StepUp upgrade request audit](stepup-upgrade-request-audit.md) — multi-patient decisions use one locked transaction for status changes and history rows, with decision-only admin responses.
