@@ -129,6 +129,19 @@ export function inviteRedirectTo(): string {
   return `${publicAppOrigin()}/auth?type=invite`;
 }
 
+export function permanentFreeAccountFields(): Pick<
+  InviteUserInput,
+  "subscription_status" | "subscription_expires_at" | "payment_method" | "payment_status" | "payment_notes"
+> {
+  return {
+    subscription_status: "free",
+    subscription_expires_at: null,
+    payment_method: null,
+    payment_status: "unpaid",
+    payment_notes: null,
+  };
+}
+
 /** Paste into Supabase Auth → Emails → Invite user if a legacy invitation is needed. */
 export const SUPABASE_INVITE_EMAIL_SUBJECT = "החשבון החינמי שלך ב‑StepUp אושר";
 
@@ -140,7 +153,10 @@ export const SUPABASE_INVITE_EMAIL_HTML = `<div
   <p style="font-size:17px;line-height:1.7;">שלום {{ .Data.full_name }},</p>
    <p style="font-size:16px;line-height:1.7;">החשבון שלך ב‑StepUp אושר והוא מוכן לשימוש ללא תשלום.</p>
    <p style="font-size:16px;line-height:1.7;">החשבון כולל שימוש עבור מטופל פעיל אחד, ללא מועד תפוגה וללא חיוב.</p>
-   <p style="font-size:16px;line-height:1.7;">לכניסה למערכת, פתחו את StepUp והשתמשו בפרטי הכניסה שהגדרתם. אין סיסמה זמנית במייל.</p>
+   <p style="font-size:16px;line-height:1.7;">כדי להשלים את ההצטרפות, לחצו על הכפתור ובחרו סיסמה אישית.</p>
+   <div style="margin:28px 0;text-align:center;">
+     <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">השלמת ההצטרפות ובחירת סיסמה</a>
+   </div>
   <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ציפית לקבל הזמנה זו, אפשר להתעלם מההודעה.</p>
 </div>
 `;
@@ -152,13 +168,13 @@ export function buildWelcomeEmail() {
   const link = `${publicAppOrigin()}/auth`;
   return {
      subject: "החשבון החינמי שלך ב‑StepUp אושר",
-     text: `החשבון החינמי שלך ב‑StepUp אושר.\n\nאפשר להשתמש בחשבון עבור מטופל פעיל אחד, ללא תשלום וללא מועד תפוגה.\n\nלכניסה למערכת:\n${link}\n\nיש להשתמש בפרטי הכניסה שהגדרתם. אין סיסמה זמנית במייל.\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
+     text: `החשבון החינמי שלך ב‑StepUp אושר.\n\nאפשר להשתמש בחשבון עבור מטופל פעיל אחד, ללא תשלום וללא מועד תפוגה.\n\nלכניסה למערכת:\n${link}\n\nיש להשתמש בפרטי הכניסה שהגדרתם.\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
     html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
        ${buildEmailBrandHeader()}
        <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">החשבון החינמי שלך ב‑StepUp אושר</h1>
       <p style="font-size:17px;line-height:1.7;">שלום,</p>
        <p style="font-size:16px;line-height:1.7;">החשבון שלך אושר לשימוש חינמי וקבוע עבור מטופל פעיל אחד, ללא חיוב.</p>
-       <p style="font-size:16px;line-height:1.7;">היכנסו עם פרטי הכניסה שהגדרתם. אין סיסמה זמנית במייל.</p>
+        <p style="font-size:16px;line-height:1.7;">היכנסו עם פרטי הכניסה שהגדרתם.</p>
       <div style="margin:28px 0;text-align:center;">
         <a href="${link}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">כניסה ל‑StepUp</a>
       </div>
@@ -379,7 +395,12 @@ export async function activatePendingTherapist(
   input: InviteUserInput,
 ): Promise<{ userId: string; emailed: boolean } | { error: string; status: number }> {
   const trialDays = await fetchTrialDays(admin);
-  const profileValues = profileFieldsFromInvite(input, { trialDays, isAdmin: true });
+  // Pending accounts come from the public join flow. Never trust stale
+  // subscription/payment fields when the manager activates one.
+  const profileValues = profileFieldsFromInvite(
+    { ...input, ...permanentFreeAccountFields() },
+    { trialDays, isAdmin: true },
+  );
   const { email, payment_method, payment_status, payment_notes, phone, ...coreProfile } = {
     ...profileValues,
     email: input.email,

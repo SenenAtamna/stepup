@@ -15,6 +15,12 @@ Rule: the public/default entitlement is a permanent `free` account with one acti
 
 **How to apply:** new self-signups and existing non-admin profiles use `free`; keep the single-patient limit enforced in both server RPCs and client copy, and preserve billing history when converting existing accounts.
 
+Rule: approval of a public join request must preserve the permanent free entitlement (`free`, no expiry, `unpaid`, and null payment fields); only a passwordless invitation may contain a provider link for the new user to choose a password.
+
+**Why:** the old manager flow retained paid/trial fields and described a temporary password even though public accounts no longer require payment and self-registered users already chose their password.
+
+**How to apply:** normalize approval fields on the server, force pending-account activation through the same free policy, and keep welcome emails credential-free; use the Supabase invitation template only for accounts created without a password.
+
 Rule: `subscription_expires_at` is an entitlement boundary in addition to the stored status; date-only admin values remain valid through their calendar day, while timestamp values are compared exactly. Auth-ban synchronization should run periodically as well as at startup.
 
 **Why:** a trial can expire while its stored status still says `trial`, and an auth ban alone does not invalidate already-issued JWTs for direct Supabase access.

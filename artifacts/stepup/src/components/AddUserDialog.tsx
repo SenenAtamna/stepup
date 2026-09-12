@@ -122,7 +122,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
         });
         showSuccess(
           data?.emailed
-            ? "Welcome to StepUp app — נשלח מייל ברוכים הבאים"
+            ? "נשלח מייל אישור למשתמש"
             : "המשתמש נוצר",
         );
         setOpen(false);
@@ -149,7 +149,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
           <DialogTitle className="text-right">הוספת משתמש חדש</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-slate-500">
-          יישלח מייל ברוכים הבאים ללא קישור להגדרת סיסמה. יש להעביר את הסיסמה למשתמש באופן מאובטח.
+          המשתמש יקבל הודעת אישור ללא פרטי סיסמה. יש להעביר את פרטי הכניסה באופן מאובטח.
         </p>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

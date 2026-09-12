@@ -6,6 +6,7 @@ import {
   activatePendingTherapist,
   inviteAndProvisionUser,
   parseInviteUserBody,
+  permanentFreeAccountFields,
   sendSignupNotificationEmail,
   sendWelcomeEmail,
 } from "../lib/invite-user";
@@ -259,11 +260,7 @@ router.post("/admin/join-requests", async (req, res) => {
          // Public join requests are permanently free. Approval must not turn
          // the account into a paid/trial subscription based on stale client
          // fields or an old admin form.
-         subscription_status: "free",
-         subscription_expires_at: null,
-         payment_method: null,
-         payment_status: "unpaid",
-         payment_notes: null,
+         ...permanentFreeAccountFields(),
         is_admin: false,
       });
       if (!parsed.ok) {

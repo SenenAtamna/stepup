@@ -3,11 +3,13 @@ import {
   buildPasswordResetEmail,
   buildSignupNotificationEmail,
   buildWelcomeEmail,
+  activatePendingTherapist,
   fetchTrialDays,
   inviteAndProvisionUser,
   inviteRedirectTo,
   parseInviteUserBody,
   profileFieldsFromInvite,
+  permanentFreeAccountFields,
   SUPABASE_INVITE_EMAIL_HTML,
   SUPABASE_INVITE_EMAIL_SUBJECT,
 } from "../src/lib/invite-user";
@@ -194,14 +196,15 @@ describe("parseTherapistProfileUpdate", () => {
 });
 
 describe("invite email", () => {
-  it("keeps the legacy invite email as a welcome message without a password link", () => {
+  it("keeps the legacy invite email focused on free access and password setup", () => {
     process.env.APP_PUBLIC_URL = "https://app.example.com";
     expect(inviteRedirectTo()).toBe(
       "https://app.example.com/auth?type=invite",
     );
-    expect(SUPABASE_INVITE_EMAIL_SUBJECT).toBe("החשבון שלך ב‑StepUp אושר");
+    expect(SUPABASE_INVITE_EMAIL_SUBJECT).toBe("החשבון החינמי שלך ב‑StepUp אושר");
     expect(SUPABASE_INVITE_EMAIL_HTML).toMatch(/[\u0590-\u05FF]/);
-    expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("{{ .ConfirmationURL }}");
+    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("{{ .ConfirmationURL }}");
+    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("בחירת סיסמה");
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("password");
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("סיסמה:");
   });
@@ -212,6 +215,11 @@ describe("invite email", () => {
     expect(email.text).toContain("/auth");
     expect(email.html).toContain("/auth");
     expect(email.html).toContain("https://app.example.com/favicon.png");
+    expect(email.text).toContain("מטופל פעיל אחד");
+    expect(email.text).not.toContain("סיסמה זמנית");
+    expect(email.text).not.toContain("סיסמה:");
+    expect(email.html).not.toContain("סיסמה זמנית");
+    expect(email.html).not.toContain("סיסמה:");
     expect(email.text).not.toContain("AcceptancePassword123!");
     expect(email.html).not.toContain("AcceptancePassword123!");
   });
@@ -275,6 +283,7 @@ function fakeAdmin(options: {
     data: { user: { id: "new-user-id" } },
     error: null,
   }));
+  const updateUserById = vi.fn(async () => ({ error: null }));
   const profiles = options.existingProfiles ?? [];
   const client = {
     from(table: string) {
@@ -319,10 +328,11 @@ function fakeAdmin(options: {
         deleteUser,
         createUser,
         inviteUserByEmail,
+        updateUserById,
       },
     },
   };
-  return { client: client as any, updates, deleteUser, createUser, inviteUserByEmail };
+  return { client: client as any, updates, deleteUser, createUser, inviteUserByEmail, updateUserById };
 }
 
 describe("inviteAndProvisionUser", () => {
@@ -347,6 +357,16 @@ describe("inviteAndProvisionUser", () => {
     expect(fake.updates[0]).toMatchObject({
       subscription_status: "free",
       subscription_expires_at: null,
+    });
+  });
+
+  it("defines the approval entitlement as permanent free and unpaid", () => {
+    expect(permanentFreeAccountFields()).toEqual({
+      subscription_status: "free",
+      subscription_expires_at: null,
+      payment_method: null,
+      payment_status: "unpaid",
+      payment_notes: null,
     });
   });
 
@@ -442,5 +462,37 @@ describe("inviteAndProvisionUser", () => {
 
     expect(result).toEqual({ error: "שגיאה בשמירת נתוני התשלום של המשתמש", status: 500 });
     expect(fake.deleteUser).toHaveBeenCalledWith("new-user-id");
+  });
+
+  it("forces an approved pending account to remain permanently free and unpaid", async () => {
+    const fake = fakeAdmin();
+    const result = await activatePendingTherapist(
+      fake.client,
+      "pending-user-id",
+      inviteInput({
+        subscription_status: "active",
+        subscription_expires_at: "2099-01-01T00:00:00.000Z",
+        payment_method: "bit",
+        payment_status: "paid",
+        payment_notes: "legacy paid value",
+      }),
+    );
+
+    expect(result).toEqual({ userId: "pending-user-id", emailed: false });
+    expect(fake.updates[0]).toMatchObject({
+      subscription_status: "free",
+      subscription_expires_at: null,
+    });
+    expect(fake.updates[1]).toMatchObject({
+      payment_method: null,
+      payment_status: "unpaid",
+      payment_notes: null,
+    });
+    expect(fake.updateUserById).toHaveBeenCalledWith(
+      "pending-user-id",
+      expect.objectContaining({
+        user_metadata: expect.objectContaining({ pending_join_request: false }),
+      }),
+    );
   });
 });
