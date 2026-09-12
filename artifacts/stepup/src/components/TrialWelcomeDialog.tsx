@@ -78,7 +78,7 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
               חשבון חינמי קבוע
             </p>
             <p className="text-sm text-slate-600 mt-1">
-              כל הכלים פתוחים, כולל AI, עבור עד {freeChildLimit} מטופל פעיל.
+               כל הכלים פתוחים, כולל הכלים החכמים, עבור עד {freeChildLimit} מטופל פעיל.
             </p>
           </div>
 

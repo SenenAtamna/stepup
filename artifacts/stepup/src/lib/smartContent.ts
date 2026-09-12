@@ -126,7 +126,7 @@ export type GenerationStage = "starting" | "collecting" | "ai" | "saving";
 export const STAGE_LABELS: Record<GenerationStage, string> = {
   starting: "מתחיל...",
   collecting: "אוסף נתונים",
-  ai: "מנתח את נתוני הילד",
+  ai: "מעבד את נתוני הילד בחוכמה",
   saving: "שומר",
 };
 

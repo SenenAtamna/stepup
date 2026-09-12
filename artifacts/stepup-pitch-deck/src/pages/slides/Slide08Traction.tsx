@@ -49,7 +49,7 @@ export default function Slide08Traction() {
                 className="text-muted"
                 style={{ fontSize: "2.5vw" }}
               >
-                All features open during beta — session logging, AI reports, progress tracking, patient files, calendar
+                All features open during beta — session logging, smart reports, progress tracking, patient files, calendar
               </div>
             </div>
             <div

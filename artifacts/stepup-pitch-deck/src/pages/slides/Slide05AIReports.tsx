@@ -41,7 +41,7 @@ export default function Slide05AIReports() {
                 className="w-[3vw] h-[3vw] rounded-full flex items-center justify-center font-black shrink-0"
                 style={{ background: "#3ECFAA", color: "#0F1B35", fontSize: "1.8vw" }}
               >
-                AI
+                Smart
               </div>
             </div>
             <div
@@ -77,7 +77,7 @@ export default function Slide05AIReports() {
               className="font-black text-text tracking-tight leading-tight mb-[3vh]"
               style={{ fontSize: "5vw", textWrap: "balance" }}
             >
-              דוחות AI
+              דוחות חכמים
               <br />
               <span style={{ color: "#3ECFAA" }}>נכתבים לבד</span>
             </h2>
@@ -90,7 +90,7 @@ export default function Slide05AIReports() {
             <div className="flex flex-col gap-[2vh]">
               <div className="flex items-start gap-[1.5vw] flex-row-reverse justify-end">
                 <span className="text-text" style={{ fontSize: "2.8vw" }}>
-                  AI drafts the report from session data
+                  Smart tools draft the report from session data
                 </span>
                 <div
                   className="mt-[0.4vh] w-[1.2vw] h-[1.2vw] rounded-full shrink-0"

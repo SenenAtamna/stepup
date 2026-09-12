@@ -56,7 +56,7 @@ const PricingPage = () => {
               <div className="rounded-2xl bg-emerald-50 p-5 border border-emerald-100">
                 <HeartPulse className="w-6 h-6 text-emerald-600 mb-3" />
                 <p className="font-bold text-slate-900">כל הכלים פתוחים</p>
-                 <p className="text-sm text-slate-500 mt-1">תיעוד, דוחות, יומן, AI ותיק מטופל זמינים ללא תשלום.</p>
+                 <p className="text-sm text-slate-500 mt-1">תיעוד, דוחות, יומן, כלים חכמים ותיק מטופל זמינים ללא תשלום.</p>
               </div>
             </div>
 
@@ -65,7 +65,7 @@ const PricingPage = () => {
                  `אפשר לנהל עד ${freeChildLimit} מטופל פעיל`,
                  'אין תאריך תפוגה לחשבון',
                  'אין צורך בכרטיס אשראי או באמצעי תשלום',
-                 'הגישה כוללת תיעוד, דוחות, יומן, AI ותיק מטופל',
+                  'הגישה כוללת תיעוד, דוחות, יומן, כלים חכמים ותיק מטופל',
               ].map((item) => (
                 <div key={item} className="flex items-center gap-2 text-sm text-slate-700">
                   <Check className="w-4 h-4 text-emerald-500" />

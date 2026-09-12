@@ -40,7 +40,7 @@ export default function Slide03Solution() {
           style={{ color: "#0F1B35", fontSize: "3.5vw", maxWidth: "55vw", textWrap: "pretty" }}
         >
           A clinical platform where therapists log sessions in minutes,
-          AI writes the reports, and progress tracks itself.
+          Smart tools write the reports, and progress tracks itself.
         </p>
         <div className="flex gap-[3vw] flex-row-reverse justify-end">
           <div
@@ -55,7 +55,7 @@ export default function Slide03Solution() {
             style={{ background: "#0F1B35", color: "#3ECFAA", fontSize: "2.5vw" }}
           >
             <span style={{ color: "#EEF2FF" }}>&#10003;</span>
-            AI Reports
+            Smart Reports
           </div>
           <div
             className="flex items-center gap-[1vw] px-[2vw] py-[1.2vh] rounded-full font-bold"

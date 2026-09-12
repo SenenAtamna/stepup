@@ -102,7 +102,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
 
         <Button type="button" variant="outline" className="w-full justify-start gap-2" onClick={() => { setOpen(false); navigate("/privacy"); }}>
           <Shield className="h-4 w-4 text-primary" />
-          מרכז הפרטיות — גישה, שיתוף ו-AI
+           מרכז הפרטיות — גישה, שיתוף וכלים חכמים
         </Button>
         
         <form onSubmit={handleSubmit} className="space-y-3 md:space-y-4 lg:space-y-5 pt-4">

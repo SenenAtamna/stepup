@@ -1282,7 +1282,7 @@ const SessionDialog = ({
                          שחזר נוסח מקורי
                        </Button>
                        <span className="rounded-full border border-primary/10 bg-primary/5 px-2 py-0.5 text-[10px] text-primary/70">
-                         נוסח על ידי AI — מומלץ לעבור ולערוך לפני שמירה
+                          נוסח בעזרת המערכת החכמה — מומלץ לעבור ולערוך לפני שמירה
                        </span>
                      </>
                    )}
@@ -1988,7 +1988,7 @@ const SessionDialog = ({
                       שחזר נוסח מקורי
                     </Button>
                     <span className="text-[10px] text-primary/70 bg-primary/5 border border-primary/10 rounded-full px-2 py-0.5">
-                      נוסח על ידי AI — מומלץ לעבור ולערוך לפני שמירה
+                       נוסח בעזרת המערכת החכמה — מומלץ לעבור ולערוך לפני שמירה
                     </span>
                   </>
                 )}

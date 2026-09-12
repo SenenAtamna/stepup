@@ -44,7 +44,7 @@ const GenerationProgress = ({ stage, hint }: GenerationProgressProps) => {
       </div>
       <p className="text-[10px] md:text-xs text-slate-500 text-center leading-relaxed">
         {stage === 'ai'
-          ? 'ניתוח נתוני הילד עשוי להימשך עד 2–3 דקות. '
+           ? 'עיבוד חכם של נתוני הילד עשוי להימשך עד 2–3 דקות. '
           : ''}
         {hint || 'אפשר לרענן או לסגור את החלון — היצירה ממשיכה בשרת והתוצאה תופיע בפרופיל המטופל.'}
       </p>

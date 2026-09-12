@@ -68,7 +68,7 @@ export default function Slide09Pricing() {
                 <div className="w-[1vw] h-[1vw] rounded-full shrink-0" style={{ background: "#E8A945" }} />
               </div>
               <div className="flex items-center gap-[1.2vw] flex-row-reverse justify-end">
-                <span className="text-text" style={{ fontSize: "2.5vw" }}>AI reports, calendar, files</span>
+                <span className="text-text" style={{ fontSize: "2.5vw" }}>Smart reports, calendar, files</span>
                 <div className="w-[1vw] h-[1vw] rounded-full shrink-0" style={{ background: "#E8A945" }} />
               </div>
             </div>

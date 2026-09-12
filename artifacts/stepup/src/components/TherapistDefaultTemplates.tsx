@@ -68,7 +68,7 @@ const DefaultSection = ({
         <span className="font-bold text-sm">{label}</span>
       </div>
       <div className="space-y-1">
-        <Label className="text-xs text-slate-500">מבנה התבנית (השלד שה-AI ימלא)</Label>
+        <Label className="text-xs text-slate-500">מבנה התבנית (השלד שהמערכת החכמה תמלא)</Label>
         <Textarea
           value={state.template}
           onChange={(e) => setState({ ...state, template: e.target.value })}
@@ -77,7 +77,7 @@ const DefaultSection = ({
         />
       </div>
       <div className="space-y-1">
-        <Label className="text-xs text-slate-500">הנחיות קבועות ל-AI (סגנון, דגשים, מבנה)</Label>
+        <Label className="text-xs text-slate-500">הנחיות קבועות למערכת החכמה (סגנון, דגשים, מבנה)</Label>
         <Textarea
           value={state.instructions}
           onChange={(e) => setState({ ...state, instructions: e.target.value })}

@@ -28,7 +28,7 @@ export function userFacingGenerationMessage(
     return EMPTY_RETURNING_HEBREW;
   }
   if (/אין חיבור לשרת|AI_INTEGRATIONS_OPENAI|incorrect api key|invalid_api_key/.test(lower)) {
-    return "אין חיבור לשרת ה-AI. בדקו את מפתח AI_INTEGRATIONS_OPENAI_API_KEY ונסו שוב.";
+    return "אין חיבור לשירות החכם. בדקו את הגדרות החיבור ונסו שוב.";
   }
   if (
     /save_failed|failed to save|failed saved|duplicate key|unique_iep_per_child|23505/.test(
