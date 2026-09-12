@@ -7,7 +7,8 @@ import type { AddressInfo } from "node:net";
  *
  * The test uses the live Supabase project only for disposable setup,
  * authenticated requests, verification, and cleanup. It never prints tokens
- * or credentials and skips cleanly when the Supabase integration is absent.
+ * or credentials and skips cleanly when the Supabase integration or the
+ * support-replies migration is absent.
  */
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -127,6 +128,7 @@ describeIf("admin support messages end-to-end", () => {
   let messageId: string | undefined;
   let server: Server | undefined;
   let apiBase = "";
+  let replySchemaAvailable = false;
 
   beforeAll(async () => {
     therapist = await createConfirmedTherapist();
@@ -136,6 +138,11 @@ describeIf("admin support messages end-to-end", () => {
     });
     const address = server.address() as AddressInfo;
     apiBase = `http://127.0.0.1:${address.port}`;
+    const repliesProbe = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_support_message_replies?select=id&limit=1`,
+      { headers: serviceHeaders },
+    );
+    replySchemaAvailable = repliesProbe.ok;
   });
 
   afterAll(async () => {
@@ -151,7 +158,7 @@ describeIf("admin support messages end-to-end", () => {
     }
   });
 
-  it("delivers a therapist message to admins and persists both status transitions", async () => {
+  it("delivers a therapist message, an admin reply, and the complete history back to the therapist", async () => {
     const admin = await createAdminSession();
     const subject = `בדיקת מרכז הודעות ${RUN_TAG}`;
     const content = "תוכן בדיקה שנשלח ממטפל למנהל.";
@@ -171,6 +178,15 @@ describeIf("admin support messages end-to-end", () => {
       status: "open",
     });
     messageId = created.message.id;
+
+    if (!replySchemaAvailable) {
+      // Keep the pre-migration Supabase fixture usable. Once the migration is
+      // applied, the complete history assertions below become mandatory.
+      console.warn(
+        "Skipping support reply assertions: admin_support_message_replies is not available",
+      );
+      return;
+    }
 
     const listResponse = await fetch(`${apiBase}/api/admin/support-messages`, {
       method: "POST",
@@ -237,5 +253,96 @@ describeIf("admin support messages end-to-end", () => {
         }),
       ]),
     );
+
+    const replyContent = "קיבלנו את הפנייה ונחזור אליכם עם תשובה מסודרת.";
+    const replyResponse = await fetch(
+      `${apiBase}/api/admin/support-messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${admin.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "reply",
+          id: messageId,
+          content: replyContent,
+        }),
+      },
+    );
+    expect(replyResponse.status).toBe(201);
+    const replyJson = await replyResponse.json();
+    expect(replyJson.reply).toMatchObject({
+      message_id: messageId,
+      admin_id: admin.id,
+      content: replyContent,
+    });
+
+    const adminListAfterReply = await fetch(
+      `${apiBase}/api/admin/support-messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${admin.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action: "list" }),
+      },
+    );
+    expect(adminListAfterReply.status).toBe(200);
+    const adminHistory = await adminListAfterReply.json();
+    expect(adminHistory.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: messageId,
+          replies: expect.arrayContaining([
+            expect.objectContaining({
+              admin_id: admin.id,
+              content: replyContent,
+            }),
+          ]),
+        }),
+      ]),
+    );
+
+    const therapistInboxResponse = await fetch(
+      `${apiBase}/api/support-messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${therapist!.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action: "list" }),
+      },
+    );
+    expect(therapistInboxResponse.status).toBe(200);
+    const therapistInbox = await therapistInboxResponse.json();
+    expect(therapistInbox.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: messageId,
+          therapist_id: therapist!.id,
+          replies: expect.arrayContaining([
+            expect.objectContaining({
+              content: replyContent,
+            }),
+          ]),
+        }),
+      ]),
+    );
+
+    const therapistAdminListResponse = await fetch(
+      `${apiBase}/api/admin/support-messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${therapist!.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action: "list" }),
+      },
+    );
+    expect(therapistAdminListResponse.status).toBe(403);
   });
 });

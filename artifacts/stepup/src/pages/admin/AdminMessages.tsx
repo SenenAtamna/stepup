@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, AlertTriangle, Eye, MessageSquare } from "lucide-react";
+import { Loader2, AlertTriangle, Eye, MessageSquare, Send } from "lucide-react";
 import { useSystemMessages } from "@/hooks/use-system-messages";
 import { useAdminSupportMessages } from "@/hooks/use-admin-support-messages";
 import { useOrganizations } from "@/hooks/use-organizations";
@@ -18,6 +18,7 @@ import { SendMessageDialog } from "@/components/SendMessageDialog";
 import { AdminDataError } from "@/components/AdminDataError";
 import { AdminSupportMessageStatus } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
+import { Textarea } from "@/components/ui/textarea";
 
 const supportStatusLabels: Record<AdminSupportMessageStatus, string> = {
   open: "חדש",
@@ -32,9 +33,12 @@ function AdminSupportInbox() {
     error,
     refetch,
     updateStatus,
+    sendReply,
   } = useAdminSupportMessages();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyingId, setReplyingId] = useState<string | null>(null);
 
   const handleStatusChange = async (
     id: string,
@@ -48,6 +52,29 @@ function AdminSupportInbox() {
       showError(statusError?.message || "עדכון הסטטוס נכשל.");
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleReply = async (id: string) => {
+    const content = (replyDrafts[id] ?? "").trim();
+    if (!content) {
+      showError("יש לכתוב תשובה לפני השליחה.");
+      return;
+    }
+
+    setReplyingId(id);
+    try {
+      await sendReply(id, content);
+      setReplyDrafts((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+      showSuccess("התשובה נשלחה למטפל.");
+    } catch (replyError: any) {
+      showError(replyError?.message || "שליחת התשובה נכשלה.");
+    } finally {
+      setReplyingId(null);
     }
   };
 
@@ -150,8 +177,58 @@ function AdminSupportInbox() {
                       {expandedId === message.id && (
                         <TableRow>
                           <TableCell colSpan={5} className="bg-slate-50">
-                            <div className="p-3 text-sm text-slate-700 whitespace-pre-wrap">
-                              {message.content}
+                            <div className="space-y-4 p-3">
+                              <div className="rounded-lg bg-white border border-slate-200 p-3 text-sm text-slate-700 whitespace-pre-wrap">
+                                <div className="text-xs font-semibold text-slate-500 mb-1">
+                                  הודעת המטפל
+                                </div>
+                                {message.content}
+                              </div>
+                              {(message.replies ?? []).map((reply) => (
+                                <div
+                                  key={reply.id}
+                                  className="rounded-lg bg-primary/5 border border-primary/10 p-3 text-sm text-slate-700 whitespace-pre-wrap"
+                                >
+                                  <div className="text-xs font-semibold text-primary mb-1">
+                                    {reply.admin?.full_name || "מנהל המערכת"} ·{" "}
+                                    {reply.created_at?.slice(0, 16).replace("T", " ") || ""}
+                                  </div>
+                                  {reply.content}
+                                </div>
+                              ))}
+                              <div className="space-y-2">
+                                <Textarea
+                                  value={replyDrafts[message.id] ?? ""}
+                                  onChange={(event) =>
+                                    setReplyDrafts((current) => ({
+                                      ...current,
+                                      [message.id]: event.target.value,
+                                    }))
+                                  }
+                                  maxLength={4000}
+                                  rows={3}
+                                  placeholder="כתבו תשובה למטפל..."
+                                  aria-label={`תשובה לפנייה ${message.subject}`}
+                                />
+                                <div className="flex justify-end">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => void handleReply(message.id)}
+                                    disabled={
+                                      replyingId === message.id ||
+                                      !(replyDrafts[message.id] ?? "").trim()
+                                    }
+                                  >
+                                    {replyingId === message.id ? (
+                                      <Loader2 className="w-4 h-4 animate-spin" />
+                                    ) : (
+                                      <Send className="w-4 h-4" />
+                                    )}
+                                    שליחת תשובה
+                                  </Button>
+                                </div>
+                              </div>
                             </div>
                           </TableCell>
                         </TableRow>

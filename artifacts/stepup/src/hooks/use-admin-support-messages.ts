@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invokeApi } from "@/lib/apiClient";
-import { AdminSupportMessage, AdminSupportMessageStatus } from "@/lib/models";
+import {
+  AdminSupportMessage,
+  AdminSupportMessageReply,
+  AdminSupportMessageStatus,
+} from "@/lib/models";
 
 export const ADMIN_SUPPORT_MESSAGES_POLL_INTERVAL_MS = 15_000;
 
@@ -110,6 +114,33 @@ export function useAdminSupportMessages() {
     [refetch],
   );
 
+  const sendReply = useCallback(
+    async (id: string, content: string) => {
+      const { data, error: apiError } = await invokeApi(
+        "admin/support-messages",
+        {
+          action: "reply",
+          id,
+          content,
+        },
+      );
+      if (apiError) throw apiError;
+
+      const reply = data?.reply as AdminSupportMessageReply | undefined;
+      if (reply) {
+        setMessages((current) =>
+          current.map((message) =>
+            message.id === id
+              ? { ...message, replies: [...(message.replies ?? []), reply] }
+              : message,
+          ),
+        );
+      }
+      return reply;
+    },
+    [],
+  );
+
   useEffect(() => {
     void refetch();
   }, [refetch]);
@@ -163,5 +194,5 @@ export function useAdminSupportMessages() {
     };
   }, [refetch]);
 
-  return { messages, loading, error, refetch, updateStatus };
+  return { messages, loading, error, refetch, updateStatus, sendReply };
 }

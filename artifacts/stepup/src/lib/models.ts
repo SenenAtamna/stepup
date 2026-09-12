@@ -139,6 +139,17 @@ export interface SystemMessage {
 
 export type AdminSupportMessageStatus = "open" | "in_progress" | "resolved";
 
+export interface AdminSupportMessageReply {
+  id: string;
+  message_id: string;
+  admin_id?: string | null;
+  content: string;
+  created_at: string;
+  admin?: {
+    full_name?: string;
+  } | null;
+}
+
 export interface AdminSupportMessage {
   id: string;
   therapist_id?: string | null;
@@ -151,6 +162,7 @@ export interface AdminSupportMessage {
   read_at?: string | null;
   resolved_at?: string | null;
   resolved_by?: string | null;
+  replies?: AdminSupportMessageReply[];
   therapist?: {
     full_name?: string;
     email?: string;
