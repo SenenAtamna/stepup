@@ -7,4 +7,4 @@ PostgREST access with the project's service-role key can read and mutate applica
 
 **Why:** The live schema needs an authenticated Supabase Management API credential (or an operator using the Supabase SQL editor) for DDL. An unavailable or rejected management credential must not be bypassed with an unsafe workaround.
 
-**How to apply:** Use a valid Supabase Management access token or the SQL editor to run the targeted schema statements, then verify the effective grants/policies in the live database. Keep data-only updates, such as a system setting, separate from DDL so existing user records are not altered.
+**How to apply:** Use a valid Supabase Management access token or the SQL editor to run the targeted schema statements. After DDL, reload PostgREST's schema cache before relying on REST probes; the PostgreSQL table can exist while PostgREST still returns a schema-cache 404. Then verify the effective grants/policies through the live API. Keep data-only updates, such as a system setting, separate from DDL so existing user records are not altered.
