@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { HeartPulse, Loader2 } from "lucide-react";
+import { Check, HeartPulse, Loader2 } from "lucide-react";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
@@ -70,8 +70,8 @@ const Join = () => {
         showError(data?.error || error?.message || "שגיאה בשליחת הבקשה");
         return;
       }
-      setSent(true);
-       showSuccess("החשבון נוצר בהצלחה. כעת אפשר להיכנס למערכת.");
+       setSent(true);
+        showSuccess("החשבון החינמי נפתח בהצלחה. כעת אפשר להיכנס עם פרטי הכניסה שהגדרתם.");
     } catch (err: any) {
       showError(err.message || "שגיאה בלתי צפויה");
     } finally {
@@ -95,9 +95,9 @@ const Join = () => {
         </div>
 
         <div>
-           <h1 className="text-2xl md:text-3xl font-bold text-slate-900">יצירת חשבון</h1>
+           <h1 className="text-2xl md:text-3xl font-bold text-slate-900">הצטרפות למערכת</h1>
             <p className="text-slate-500 text-sm mt-2">
-               פתחו חשבון עם שם, אימייל, טלפון, מקצוע וסיסמה אישית. החשבון מופעל אוטומטית לאחר ההרשמה.
+               פותחים חשבון חינמי קבוע לשימוש עם מטופל פעיל אחד, ללא תשלום וללא תאריך תפוגה.
             </p>
             <p className="text-sm text-slate-600 mt-3">
               לפני שמתחילים, אפשר לקרוא את{" "}
@@ -110,10 +110,21 @@ const Join = () => {
 
          <Card className="border-none shadow-sm border border-emerald-100 bg-emerald-50/50">
           <CardContent className="p-5 space-y-3">
-              <p className="font-bold text-slate-900">חשבון חינמי קבוע</p>
-            <p className="text-sm text-slate-600">
-                 אין צורך להזין כרטיס או אמצעי תשלום. לאחר ההרשמה תקבלו גישה לכלי המערכת,
-                 עם אפשרות לנהל מטופל פעיל אחד ללא הגבלת זמן.
+              <p className="font-bold text-slate-900">איך מצטרפים?</p>
+              <div className="space-y-2 text-sm text-slate-600">
+                {[
+                  "שולחים בקשה עם שם, אימייל, טלפון ומקצוע",
+                  "מקבלים חשבון חינמי קבוע למטופל פעיל אחד",
+                  "נכנסים עם פרטי הכניסה שהגדרתם — אין סיסמה זמנית במייל",
+                ].map((text) => (
+                  <div key={text} className="flex items-start gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{text}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-sm text-slate-600">
+                 אין צורך להזין כרטיס או אמצעי תשלום. החשבון מאפשר לנהל מטופל פעיל אחד ללא הגבלת זמן.
               </p>
                <p className="text-sm text-slate-600">
                  אפשר להשתמש עבור המטופל בשם בדוי או בראשי תיבות, בהתאם לנהלים שלך.
@@ -124,17 +135,18 @@ const Join = () => {
         {sent ? (
           <Card className="border-none">
             <CardContent className="p-6 space-y-3">
-              <h2 className="text-lg font-bold">הבקשה התקבלה</h2>
+              <h2 className="text-lg font-bold">ההצטרפות הושלמה</h2>
                <p className="text-sm text-slate-600">
-                   החשבון נוצר ואושר באופן אוטומטי ללא חיוב. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרתם.
-                   החשבון כולל מטופל פעיל אחד ללא הגבלת זמן.
+                   החשבון החינמי נוצר ואושר באופן אוטומטי ללא חיוב. אפשר להיכנס עכשיו עם פרטי הכניסה שהגדרתם —
+                   אין סיסמה זמנית במייל. החשבון כולל מטופל פעיל אחד ללא הגבלת זמן.
               </p>
               <Button onClick={() => navigate("/auth")}>חזרה לכניסה</Button>
             </CardContent>
           </Card>
         ) : (
           <Card className="border-none shadow-sm">
-            <CardContent className="p-6">
+             <CardContent className="p-6">
+              <h2 className="text-lg font-bold text-slate-900 mb-4">פרטי ההצטרפות</h2>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
                   <Label>שם מלא</Label>
@@ -213,11 +225,11 @@ const Join = () => {
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     rows={3}
-                    placeholder="למשל: שילמתי ב-BIT בתאריך..."
+                     placeholder="פרטים שתרצו לשתף עם מנהל המערכת (אופציונלי)"
                   />
                 </div>
                 <Button type="submit" className="w-full h-11" disabled={loading}>
-                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "יצירת חשבון חינמי"}
+                   {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "שליחת בקשת הצטרפות"}
                 </Button>
               </form>
             </CardContent>
