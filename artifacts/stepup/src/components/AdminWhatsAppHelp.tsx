@@ -14,7 +14,6 @@ export function AdminWhatsAppHelp({
   label,
 }: AdminWhatsAppHelpProps) {
   const href = adminWhatsAppUrl(ADMIN_WHATSAPP_PRESETS[preset]);
-  const isSupportRequest = preset === "issue" || preset === "support";
   const testId =
     preset === "support"
       ? "link-whatsapp-support"
@@ -33,7 +32,7 @@ export function AdminWhatsAppHelp({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        data-testid={testId}
+      data-testid={testId}
         className="flex items-center gap-3 w-full h-11 md:h-12 px-4 rounded-md text-sm md:text-base text-emerald-700 hover:bg-emerald-50 transition-colors"
       >
         <MessageCircle className="w-5 h-5 shrink-0" />
