@@ -208,7 +208,7 @@ const Index = () => {
             </p>
           </div>
 
-             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-5 max-w-5xl mx-auto">
+             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-5 max-w-5xl mx-auto items-start">
              <div className="rounded-3xl bg-white border border-primary/20 shadow-sm overflow-hidden">
                  <div className="grid grid-cols-1 sm:grid-cols-[0.9fr_1.4fr] h-auto sm:h-full">
                <div className="bg-primary text-white p-5 md:p-8 text-center flex flex-col items-center justify-center">
@@ -249,6 +249,7 @@ const Index = () => {
                 </div>
               </div>
              </div>
+              </div>
              <div className="rounded-3xl bg-white border border-slate-200 shadow-sm p-5 md:p-8 flex flex-col">
                <div className="flex items-center justify-between gap-3">
                  <div>
@@ -274,13 +275,12 @@ const Index = () => {
                 <p className="text-xs text-slate-500 mt-2 md:mt-3">
                  {MULTI_PATIENT_PRICING_COPY.adminManaged}
                </p>
-                <div className="mt-auto pt-4 md:pt-6">
+                 <div className="pt-4 md:pt-6">
                  <AdminWhatsAppHelp preset="upgrade" label="בקשת הרחבה מול מנהל המערכת" />
                </div>
              </div>
             </div>
           </div>
-        </div>
       </section>
 
       <section className="py-12 px-4 bg-primary/5">
