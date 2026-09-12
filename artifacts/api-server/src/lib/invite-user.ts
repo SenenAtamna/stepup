@@ -130,16 +130,17 @@ export function inviteRedirectTo(): string {
 }
 
 /** Paste into Supabase Auth → Emails → Invite user if a legacy invitation is needed. */
-export const SUPABASE_INVITE_EMAIL_SUBJECT = "החשבון שלך ב‑StepUp אושר";
+export const SUPABASE_INVITE_EMAIL_SUBJECT = "החשבון החינמי שלך ב‑StepUp אושר";
 
 export const SUPABASE_INVITE_EMAIL_HTML = `<div
   dir="rtl"
   style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;"
 >
-  <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">ברוכים הבאים ל‑StepUp</h1>
+   <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">החשבון החינמי שלך ב‑StepUp אושר</h1>
   <p style="font-size:17px;line-height:1.7;">שלום {{ .Data.full_name }},</p>
-  <p style="font-size:16px;line-height:1.7;">החשבון שלך ב‑StepUp אושר והוא מוכן לשימוש עם הסיסמה שנבחרה עבורך.</p>
-  <p style="font-size:16px;line-height:1.7;">לכניסה למערכת, פתחו את StepUp והשתמשו באימייל ובסיסמה שקיבלתם מהמנהל באופן מאובטח.</p>
+   <p style="font-size:16px;line-height:1.7;">החשבון שלך ב‑StepUp אושר והוא מוכן לשימוש ללא תשלום.</p>
+   <p style="font-size:16px;line-height:1.7;">החשבון כולל שימוש עבור מטופל פעיל אחד, ללא מועד תפוגה וללא חיוב.</p>
+   <p style="font-size:16px;line-height:1.7;">לכניסה למערכת, פתחו את StepUp והשתמשו בפרטי הכניסה שהגדרתם. אין סיסמה זמנית במייל.</p>
   <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ציפית לקבל הזמנה זו, אפשר להתעלם מההודעה.</p>
 </div>
 `;
@@ -150,13 +151,14 @@ export const BAN_DURATION_CLEAR = "none";
 export function buildWelcomeEmail() {
   const link = `${publicAppOrigin()}/auth`;
   return {
-    subject: "ברוכים הבאים ל‑StepUp",
-    text: `ברוכים הבאים ל‑StepUp.\n\nהחשבון שלך אושר וכעת אפשר להיכנס למערכת:\n${link}\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
+     subject: "החשבון החינמי שלך ב‑StepUp אושר",
+     text: `החשבון החינמי שלך ב‑StepUp אושר.\n\nאפשר להשתמש בחשבון עבור מטופל פעיל אחד, ללא תשלום וללא מועד תפוגה.\n\nלכניסה למערכת:\n${link}\n\nיש להשתמש בפרטי הכניסה שהגדרתם. אין סיסמה זמנית במייל.\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
     html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
        ${buildEmailBrandHeader()}
-       <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">ברוכים הבאים ל‑StepUp</h1>
+       <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">החשבון החינמי שלך ב‑StepUp אושר</h1>
       <p style="font-size:17px;line-height:1.7;">שלום,</p>
-      <p style="font-size:16px;line-height:1.7;">החשבון שלך אושר וכעת אפשר להיכנס למערכת עם הסיסמה שבחרת.</p>
+       <p style="font-size:16px;line-height:1.7;">החשבון שלך אושר לשימוש חינמי וקבוע עבור מטופל פעיל אחד, ללא חיוב.</p>
+       <p style="font-size:16px;line-height:1.7;">היכנסו עם פרטי הכניסה שהגדרתם. אין סיסמה זמנית במייל.</p>
       <div style="margin:28px 0;text-align:center;">
         <a href="${link}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">כניסה ל‑StepUp</a>
       </div>

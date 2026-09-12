@@ -63,7 +63,7 @@ const Index = () => {
               StepUp מרכזת מטופלים, פגישות ודפי עזר בעברית. מתיק הילד מפיקים סיכום טיפול ועדכון להורים — בלי לבחור תבניות ובלי מונחים באנגלית.
             </p>
             <p className="text-sm text-slate-500">
-              תשלום ב-BIT או בהעברה בנקאית. הגישה נפתחת אחרי אישור המנהל.
+              חשבון חינמי קבוע למטופל פעיל אחד, ללא תשלום וללא תאריך תפוגה.
             </p>
             <div className="flex flex-wrap justify-center lg:justify-start gap-3">
               <Button
@@ -138,13 +138,13 @@ const Index = () => {
         <div className="max-w-3xl mx-auto bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-primary/10">
           <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-2">הצטרפות למערכת</h2>
           <p className="text-sm text-slate-500 mb-4">
-            תשלום ב-BIT או בהעברה בנקאית. המנהל פותח גישה רק אחרי קבלת התשלום.
+            פותחים חשבון חינמי קבוע לשימוש עם מטופל פעיל אחד, ללא תשלום וללא תאריך תפוגה.
           </p>
           <div className="space-y-3">
             {[
               "שולחים בקשה עם שם, אימייל, טלפון ומקצוע",
-              "משלמים ב-BIT או בהעברה בנקאית",
-              "המנהל מאשר ומגיע מייל Welcome to StepUp app עם סיסמה זמנית",
+               "מקבלים חשבון חינמי קבוע למטופל פעיל אחד",
+               "נכנסים עם פרטי הכניסה שהגדרתם — אין סיסמה זמנית במייל",
             ].map((text) => (
               <div key={text} className="flex items-center gap-2 text-sm md:text-base text-slate-700">
                 <Check className="w-4 h-4 text-emerald-500 shrink-0" />

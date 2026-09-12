@@ -256,11 +256,14 @@ router.post("/admin/join-requests", async (req, res) => {
          license_number: req.body?.license_number,
          institution: req.body?.institution,
         organization_id: req.body?.organization_id,
-        subscription_status: req.body?.subscription_status || "active",
-        subscription_expires_at: req.body?.subscription_expires_at,
-        payment_method: req.body?.payment_method,
-        payment_status: req.body?.payment_status || "paid",
-        payment_notes: req.body?.payment_notes,
+         // Public join requests are permanently free. Approval must not turn
+         // the account into a paid/trial subscription based on stale client
+         // fields or an old admin form.
+         subscription_status: "free",
+         subscription_expires_at: null,
+         payment_method: null,
+         payment_status: "unpaid",
+         payment_notes: null,
         is_admin: false,
       });
       if (!parsed.ok) {
