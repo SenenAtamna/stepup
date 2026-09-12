@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
+import { MULTI_PATIENT_PRICING_COPY } from "@/lib/admin-catalog";
 
 const Index = () => {
   const navigate = useNavigate();
@@ -151,8 +152,9 @@ const Index = () => {
             </p>
           </div>
 
-          <div className="max-w-3xl mx-auto rounded-3xl bg-white border border-primary/20 shadow-sm overflow-hidden">
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_1.4fr]">
+           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-5xl mx-auto">
+             <div className="rounded-3xl bg-white border border-primary/20 shadow-sm overflow-hidden">
+               <div className="grid grid-cols-1 md:grid-cols-[1fr_1.4fr] h-full">
               <div className="bg-primary text-white p-7 md:p-8 text-center flex flex-col items-center justify-center">
                 <span className="text-sm text-white/80">המסלול הנוכחי</span>
                 <p className="text-5xl font-black mt-2">₪0</p>
@@ -190,6 +192,36 @@ const Index = () => {
                   </p>
                 </div>
               </div>
+             </div>
+             <div className="rounded-3xl bg-white border border-slate-200 shadow-sm p-7 md:p-8 flex flex-col">
+               <div className="flex items-center justify-between gap-3">
+                 <div>
+                   <p className="text-sm font-semibold text-primary">ליותר ממטופל אחד</p>
+                   <h3 className="text-xl font-bold text-slate-900 mt-1">הרחבת חשבון</h3>
+                 </div>
+                 <Users className="w-7 h-7 text-primary" />
+               </div>
+               <div className="grid grid-cols-2 gap-3 mt-6">
+                 <div className="rounded-2xl bg-slate-50 p-4 text-center">
+                   <p className="text-2xl font-black text-slate-900">{MULTI_PATIENT_PRICING_COPY.monthly.split(" ")[0]}</p>
+                   <p className="text-xs text-slate-500 mt-1">לחודש</p>
+                 </div>
+                 <div className="rounded-2xl bg-slate-50 p-4 text-center">
+                   <p className="text-2xl font-black text-slate-900">{MULTI_PATIENT_PRICING_COPY.yearly.split(" ")[0]}</p>
+                   <p className="text-xs text-slate-500 mt-1">לשנה</p>
+                 </div>
+               </div>
+               <p className="text-sm text-slate-600 leading-relaxed mt-5">
+                 המחיר מיועד לחשבונות שצריכים לנהל יותר ממטופל פעיל אחד.
+                 {MULTI_PATIENT_PRICING_COPY.annualSavings}
+               </p>
+               <p className="text-xs text-slate-500 mt-3">
+                 {MULTI_PATIENT_PRICING_COPY.adminManaged}
+               </p>
+               <div className="mt-auto pt-6">
+                 <AdminWhatsAppHelp preset="upgrade" label="בקשת הרחבה מול מנהל המערכת" />
+               </div>
+             </div>
             </div>
           </div>
         </div>

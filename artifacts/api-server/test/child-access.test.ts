@@ -4,16 +4,16 @@ import {
   childLimitForProfile,
   CHILD_LIMIT_ERROR,
   CHILD_SUBSCRIPTION_ERROR,
-  TRIAL_CHILD_LIMIT,
+  FREE_CHILD_LIMIT,
 } from "../src/lib/child-access";
 
 describe("server child entitlement", () => {
-  it("limits a new trial to one patient", () => {
+  it("limits a permanent free account to one patient", () => {
     const profile = {
-      subscription_status: "trial",
-      subscription_expires_at: "2099-01-01T00:00:00.000Z",
+      subscription_status: "free",
+      subscription_expires_at: null,
     };
-    expect(childLimitForProfile(profile)).toBe(TRIAL_CHILD_LIMIT);
+    expect(childLimitForProfile(profile)).toBe(FREE_CHILD_LIMIT);
     expect(canCreateChild(profile, 0)).toEqual({ allowed: true, limit: 1 });
     expect(canCreateChild(profile, 1)).toMatchObject({
       allowed: false,
@@ -28,11 +28,11 @@ describe("server child entitlement", () => {
     expect(childLimitForProfile({ subscription_status: "pro" })).toBe(25);
   });
 
-  it("blocks an expired trial instead of treating it as a free plan", () => {
+  it("blocks an expired paid account instead of treating it as a free plan", () => {
     expect(
       canCreateChild(
         {
-          subscription_status: "trial",
+          subscription_status: "active",
           subscription_expires_at: "2020-01-01T00:00:00.000Z",
         },
         0,
@@ -42,10 +42,10 @@ describe("server child entitlement", () => {
 
   it("does not cap admins or payment-exempt users", () => {
     expect(
-      canCreateChild({ subscription_status: "trial", is_admin: true }, 999),
+      canCreateChild({ subscription_status: "free", is_admin: true }, 999),
     ).toEqual({ allowed: true, limit: 1000 });
     expect(
-      canCreateChild({ subscription_status: "trial", payment_exempt: true }, 999),
+      canCreateChild({ subscription_status: "free", payment_exempt: true }, 999),
     ).toEqual({ allowed: true, limit: 1000 });
   });
 });

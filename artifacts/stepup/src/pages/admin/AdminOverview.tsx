@@ -128,7 +128,7 @@ const AdminOverview = () => {
 
   const statusCounts = therapists.reduce(
     (acc, t) => {
-      const key = t.subscription_status || "trial";
+      const key = t.subscription_status || "free";
       acc[key] = (acc[key] || 0) + 1;
       return acc;
     },
@@ -249,7 +249,6 @@ const AdminOverview = () => {
         {therapistsReady
           ? [
               { key: "active", fallback: "פעיל" },
-              { key: "trial", fallback: "תקופת ניסיון" },
               { key: "expired", fallback: "פג תוקף" },
               { key: "cancelled", fallback: "מבוטל" },
             ].map((item) => (

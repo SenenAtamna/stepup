@@ -1,6 +1,6 @@
 import { isSubscriptionBlocked } from "./subscription";
 
-export const TRIAL_CHILD_LIMIT = 1;
+export const FREE_CHILD_LIMIT = 1;
 export const CHILD_LIMIT_ERROR = "child_limit_reached";
 export const CHILD_SUBSCRIPTION_ERROR = "subscription_inactive";
 
@@ -13,7 +13,7 @@ type SubscriptionProfile = {
 
 /**
  * Keep the legacy paid plan limits that the client already exposes, while
- * making the trial limit a server-side entitlement rather than a UI hint.
+ * making the permanent free limit a server-side entitlement rather than a UI hint.
  */
 export function childLimitForProfile(
   profile: SubscriptionProfile | null | undefined,
@@ -28,10 +28,9 @@ export function childLimitForProfile(
     case "clinic":
     case "active":
       return 1000;
-    case "trial":
     case "free":
     default:
-      return TRIAL_CHILD_LIMIT;
+      return FREE_CHILD_LIMIT;
   }
 }
 

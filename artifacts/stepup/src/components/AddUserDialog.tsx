@@ -269,7 +269,6 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="free">חינם — מטופל אחד</SelectItem>
-                    <SelectItem value="trial">תקופת ניסיון</SelectItem>
                     <SelectItem value="active">פעיל</SelectItem>
                   </SelectContent>
                 </Select>

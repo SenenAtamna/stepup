@@ -864,8 +864,7 @@ describe("administrator form labels", () => {
       renderRoute("/admin/settings", "/admin/settings", <AdminSettings />);
 
       const labeledFields = [
-        ["ימי ניסיון ברירת מחדל", "admin-settings-trial-days"],
-        ["מגבלת מטופלים בניסיון", "admin-settings-child-limit"],
+        ["מגבלת מטופלים בחשבון חינמי", "admin-settings-child-limit"],
         ["מחיר חודשי למטפל (₪)", "admin-settings-monthly-price"],
         ["מחיר שנתי למטפל (₪)", "admin-settings-yearly-price"],
         ["הטקסט שמוצג למטפלים בהרשמה וב-popup", "admin-settings-payment-instructions"],

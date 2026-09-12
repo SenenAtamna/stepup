@@ -8,8 +8,10 @@ import { ArrowRight, Check, HeartPulse, Sparkles, Users } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useTherapist } from '@/hooks/use-therapist';
 import { supabase } from '@/lib/supabase';
+import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
 import {
   DEFAULT_FREE_CHILD_LIMIT,
+  MULTI_PATIENT_PRICING_COPY,
 } from '@/lib/admin-catalog';
 
 const PricingPage = () => {
@@ -27,7 +29,7 @@ const PricingPage = () => {
 
   return (
     <DashboardLayout therapist={therapist} onProfileUpdate={refetchTherapist}>
-      <div className="max-w-3xl mx-auto space-y-6 pb-16" dir="rtl">
+      <div className="max-w-5xl mx-auto space-y-6 pb-16" dir="rtl">
         <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 text-sm">
           <ArrowRight className="w-4 h-4" />
           חזרה לדאשבורד
@@ -70,6 +72,29 @@ const PricingPage = () => {
                   {item}
                 </div>
               ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-none shadow-xl bg-white">
+          <CardContent className="p-6 md:p-8">
+            <div className="flex items-start gap-3">
+              <Users className="w-6 h-6 text-primary mt-1 shrink-0" />
+              <div>
+                <h2 className="text-xl md:text-2xl font-black text-slate-900">
+                  צריכים יותר ממטופל פעיל אחד?
+                </h2>
+                <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                  הרחבת חשבון עולה {MULTI_PATIENT_PRICING_COPY.monthly} או {MULTI_PATIENT_PRICING_COPY.yearly}.
+                  {MULTI_PATIENT_PRICING_COPY.annualSavings}
+                </p>
+                <p className="text-sm text-slate-500 mt-2">
+                  {MULTI_PATIENT_PRICING_COPY.adminManaged} כדי לבקש הפעלה, פנו למנהל המערכת.
+                </p>
+                <div className="mt-4">
+                  <AdminWhatsAppHelp preset="upgrade" label="בקשת הרחבה מול מנהל המערכת" />
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>

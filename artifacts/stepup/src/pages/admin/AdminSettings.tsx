@@ -9,8 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { useSystemSettings } from "@/hooks/use-system-settings";
 import {
-  DEFAULT_TRIAL_CHILD_LIMIT,
-  DEFAULT_TRIAL_DAYS,
+  DEFAULT_FREE_CHILD_LIMIT,
   DEFAULT_MONTHLY_PRICE_PER_THERAPIST,
   DEFAULT_YEARLY_PRICE_PER_THERAPIST,
   SETTING_KEYS,
@@ -19,16 +18,13 @@ import {
 const AdminSettings = () => {
   const { settings, loading, refetch } = useSystemSettings();
   const [saving, setSaving] = useState(false);
-  const [trialDays, setTrialDays] = useState(String(DEFAULT_TRIAL_DAYS));
-  const [childLimit, setChildLimit] = useState(String(DEFAULT_TRIAL_CHILD_LIMIT));
+  const [childLimit] = useState(String(DEFAULT_FREE_CHILD_LIMIT));
   const [monthlyPrice, setMonthlyPrice] = useState(String(DEFAULT_MONTHLY_PRICE_PER_THERAPIST));
   const [yearlyPrice, setYearlyPrice] = useState(String(DEFAULT_YEARLY_PRICE_PER_THERAPIST));
   const [paymentInstructions, setPaymentInstructions] = useState("");
   const [termsText, setTermsText] = useState("");
 
   React.useEffect(() => {
-    setTrialDays(String(DEFAULT_TRIAL_DAYS));
-    setChildLimit(String(DEFAULT_TRIAL_CHILD_LIMIT));
     setMonthlyPrice(
       settings.find((s) => s.key === SETTING_KEYS.monthlyPricePerTherapist)?.value ||
         String(DEFAULT_MONTHLY_PRICE_PER_THERAPIST),
@@ -42,14 +38,9 @@ const AdminSettings = () => {
   }, [settings]);
 
   const handleSave = async () => {
-    const days = Number(trialDays);
     const limit = Number(childLimit);
     const monthly = Number(monthlyPrice);
     const yearly = Number(yearlyPrice);
-    if (!Number.isFinite(days) || days < 1) {
-      showError("יש להזין מספר ימים תקין לתקופת הניסיון");
-      return;
-    }
     if (!Number.isFinite(limit) || limit < 1) {
       showError("יש להזין מגבלת מטופלים תקינה");
       return;
@@ -63,8 +54,7 @@ const AdminSettings = () => {
     try {
       const now = new Date().toISOString();
       const rows = [
-        { key: SETTING_KEYS.trialDays, value: String(DEFAULT_TRIAL_DAYS), updated_at: now },
-        { key: SETTING_KEYS.trialChildLimit, value: String(DEFAULT_TRIAL_CHILD_LIMIT), updated_at: now },
+        { key: SETTING_KEYS.freeChildLimit, value: String(DEFAULT_FREE_CHILD_LIMIT), updated_at: now },
         { key: SETTING_KEYS.monthlyPricePerTherapist, value: String(Math.round(monthly)), updated_at: now },
         { key: SETTING_KEYS.yearlyPricePerTherapist, value: String(Math.round(yearly)), updated_at: now },
         { key: SETTING_KEYS.paymentInstructions, value: paymentInstructions, updated_at: now },
@@ -88,7 +78,7 @@ const AdminSettings = () => {
     <div className="space-y-6" dir="rtl">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">הגדרות מערכת</h1>
-        <p className="text-slate-500 text-sm mt-1">מדיניות מנוי, ניסיון ותשלום ידני</p>
+        <p className="text-slate-500 text-sm mt-1">מדיניות גישה, מחיר ותשלום ידני</p>
       </div>
 
       {loading ? (
@@ -101,33 +91,21 @@ const AdminSettings = () => {
             <CardHeader>
               <CardTitle className="text-base font-bold flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-primary" />
-                מדיניות ניסיון ומנוי
+                מדיניות גישה ומנוי
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="admin-settings-trial-days">ימי ניסיון ברירת מחדל</Label>
-                <Input
-                  id="admin-settings-trial-days"
-                  type="number"
-                  min={DEFAULT_TRIAL_DAYS}
-                  max={DEFAULT_TRIAL_DAYS}
-                  value={trialDays}
-                  disabled
-                />
-                <p className="text-xs text-slate-400">מדיניות StepUp הקבועה היא 14 ימים לכל משתמש ניסיון חדש.</p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="admin-settings-child-limit">מגבלת מטופלים בניסיון</Label>
+                <Label htmlFor="admin-settings-child-limit">מגבלת מטופלים בחשבון חינמי</Label>
                 <Input
                   id="admin-settings-child-limit"
                   type="number"
-                  min={DEFAULT_TRIAL_CHILD_LIMIT}
-                  max={DEFAULT_TRIAL_CHILD_LIMIT}
+                  min={DEFAULT_FREE_CHILD_LIMIT}
+                  max={DEFAULT_FREE_CHILD_LIMIT}
                   value={childLimit}
                   disabled
                 />
-                <p className="text-xs text-slate-400">מדיניות הניסיון הקבועה מאפשרת מטופל/ת פעיל/ה אחד/ת.</p>
+                <p className="text-xs text-slate-400">החשבון החינמי כולל מטופל/ת פעיל/ה אחד/ת ללא הגבלת זמן.</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="admin-settings-monthly-price">מחיר חודשי למטפל (₪)</Label>

@@ -54,7 +54,7 @@ export const EditOrganizationDialog = ({ organization, onSuccess }: EditOrganiza
           contact_email: contactEmail,
           max_therapists: Number(maxTherapists) || 1,
           max_children: Number(maxChildren) || 10,
-          subscription_status: "trial",
+          subscription_status: "free",
           monthly_price: null,
         })
         .eq("id", organization.id);
@@ -130,7 +130,7 @@ export const EditOrganizationDialog = ({ organization, onSuccess }: EditOrganiza
             </div>
           </div>
           <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
-            הארגון מוגדר לתקופת ניסיון בלבד.
+            הארגון מוגדר ללא תשלום; הרחבה תנוהל מול מנהל המערכת.
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "שמור שינויים"}

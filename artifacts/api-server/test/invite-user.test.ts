@@ -4,7 +4,7 @@ import {
   buildSignupNotificationEmail,
   buildWelcomeEmail,
   activatePendingTherapist,
-  fetchTrialDays,
+  normalizeLegacyTrialProfiles,
   inviteAndProvisionUser,
   inviteRedirectTo,
   parseInviteUserBody,
@@ -16,7 +16,6 @@ import {
 import {
   ALLOWED_PROFESSION_LABELS,
   isAllowedProfession,
-  DEFAULT_TRIAL_DAYS,
   isValidEmail,
   parseJoinRequestBody,
   parseTherapistProfileUpdate,
@@ -257,7 +256,7 @@ function inviteInput(overrides: Partial<Parameters<typeof profileFieldsFromInvit
     license_number: "",
     institution: "",
     organization_id: null,
-    subscription_status: "trial",
+    subscription_status: "free",
     subscription_expires_at: null,
     payment_method: null,
     payment_status: "unpaid",
@@ -269,7 +268,6 @@ function inviteInput(overrides: Partial<Parameters<typeof profileFieldsFromInvit
 
 function fakeAdmin(options: {
   existingProfiles?: Array<{ id: string }>;
-  trialDays?: number;
   profileUpdateError?: { message: string } | null;
   profileExtrasUpdateError?: { message: string } | null;
 } = {}) {
@@ -287,22 +285,6 @@ function fakeAdmin(options: {
   const profiles = options.existingProfiles ?? [];
   const client = {
     from(table: string) {
-      if (table === "system_settings") {
-        return {
-          select() {
-            return {
-              eq() {
-                return {
-                  maybeSingle: async () => ({
-                    data: { value: String(options.trialDays ?? 14) },
-                    error: null,
-                  }),
-                };
-              },
-            };
-          },
-        };
-      }
       if (table !== "profiles") throw new Error(`unexpected table ${table}`);
       return {
         select() {
@@ -342,7 +324,7 @@ describe("inviteAndProvisionUser", () => {
   });
 
   it("provisions an invited user with a permanent free account and no password payload", async () => {
-    const fake = fakeAdmin({ trialDays: 14 });
+    const fake = fakeAdmin();
     const result = await inviteAndProvisionUser(fake.client, inviteInput(), {
       callerIsAdmin: false,
     });
@@ -373,7 +355,7 @@ describe("inviteAndProvisionUser", () => {
   it("automatically confirms password signups with a permanent free account", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
-    const fake = fakeAdmin({ trialDays: 14 });
+    const fake = fakeAdmin();
 
     const result = await inviteAndProvisionUser(
       fake.client,
@@ -396,7 +378,6 @@ describe("inviteAndProvisionUser", () => {
     vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
 
     const profile = profileFieldsFromInvite(inviteInput(), {
-      trialDays: DEFAULT_TRIAL_DAYS,
       isAdmin: false,
     });
 
@@ -416,7 +397,7 @@ describe("inviteAndProvisionUser", () => {
         payment_status: "paid",
         payment_notes: "paid outside the app",
       }),
-      { trialDays: DEFAULT_TRIAL_DAYS, isAdmin: false },
+      { isAdmin: false },
     );
 
     expect(profile).toMatchObject({
@@ -429,9 +410,33 @@ describe("inviteAndProvisionUser", () => {
     });
   });
 
-  it("does not let a stale 30-day setting change new trial entitlement", async () => {
-    const fake = fakeAdmin({ trialDays: 30 });
-    await expect(fetchTrialDays(fake.client)).resolves.toBe(DEFAULT_TRIAL_DAYS);
+  it("normalizes legacy trial profiles without touching clinical records", async () => {
+    const updates: Record<string, unknown>[] = [];
+    const client = {
+      from(table: string) {
+        expect(table).toBe("profiles");
+        return {
+          update(values: Record<string, unknown>) {
+            updates.push(values);
+            return {
+              eq() {
+                return {
+                  select: async () => ({ data: [{ id: "legacy-user" }], error: null }),
+                };
+              },
+            };
+          },
+        };
+      },
+    };
+
+    await expect(normalizeLegacyTrialProfiles(client as any)).resolves.toBe(1);
+    expect(updates[0]).toMatchObject({
+      subscription_status: "free",
+      subscription_expires_at: null,
+      payment_status: "unpaid",
+      payment_notes: null,
+    });
   });
 
   it("rejects a duplicate profile before creating an Auth user", async () => {

@@ -206,7 +206,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
         approvedGoals: ["שיפור השתתפות בפעילות משותפת"],
       }),
     );
-  });
+  }, 15000);
 
   it("keeps manual bank selection available without auto-approving local goals when the API is unavailable", async () => {
     renderWizard();

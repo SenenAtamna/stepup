@@ -20,12 +20,12 @@ describe("SQL setup entitlement definitions", () => {
     );
   });
 
-  it("keeps free accounts permanent while checking expiry for legacy paid/trial accounts", () => {
+  it("keeps free accounts permanent while checking expiry for paid accounts", () => {
     expect(SQL_SETUP_SCRIPT).toContain(
       "lower(coalesce(p.subscription_status, '')) = 'free'",
     );
     expect(SQL_SETUP_SCRIPT).toContain(
-      "lower(coalesce(p.subscription_status, '')) IN ('active', 'trial')",
+      "lower(coalesce(p.subscription_status, '')) = 'active'",
     );
     expect(SQL_SETUP_SCRIPT).toContain(
       "p.subscription_expires_at IS NULL",
@@ -36,6 +36,8 @@ describe("SQL setup entitlement definitions", () => {
     expect(SQL_SETUP_SCRIPT).not.toContain(
       "subscription_status IN ('active', 'trial', 'free')",
     );
-    expect(SQL_SETUP_SCRIPT).toContain("SET value = '14', updated_at = NOW()");
+    expect(SQL_SETUP_SCRIPT).toContain("('monthly_price_per_therapist', '49', NOW())");
+    expect(SQL_SETUP_SCRIPT).toContain("('yearly_price_per_therapist', '490', NOW())");
+    expect(SQL_SETUP_SCRIPT).toContain("subscription_status = 'free'");
   });
 });

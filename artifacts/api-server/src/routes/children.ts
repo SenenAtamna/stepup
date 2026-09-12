@@ -41,7 +41,7 @@ function makeCaller(authHeader: string) {
 /**
  * Child creation is deliberately server-mediated. The database RPC locks the
  * therapist profile before counting and inserting, so two simultaneous
- * requests cannot both pass the trial limit.
+ * requests cannot both pass the free-account limit.
  */
 router.post("/children", async (req, res) => {
   try {
@@ -71,7 +71,7 @@ router.post("/children", async (req, res) => {
       const message = error.message || "";
       if (message.includes("child_limit_reached")) {
         return res.status(409).json({
-          error: "החשבון החינמי מוגבל למטופל פעיל אחד.",
+           error: "החשבון החינמי מוגבל למטופל פעיל אחד. לשימוש ביותר ממטופל אחד, פנו למנהל המערכת.",
           code: "child_limit_reached",
         });
       }

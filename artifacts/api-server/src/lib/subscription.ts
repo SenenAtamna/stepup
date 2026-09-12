@@ -26,7 +26,7 @@ export function isSubscriptionBlocked(profile: {
 
 /**
  * Date-only values from the admin date picker remain valid through that
- * calendar day. ISO timestamps (used by new trials) are compared exactly.
+ * calendar day. ISO timestamps are compared exactly.
  */
 export function isSubscriptionExpired(value?: string | null, now = new Date()): boolean {
   if (!value) return false;
@@ -55,7 +55,7 @@ export type SubscriptionCheck =
 /**
  * Fetches the caller's profile (via their RLS-scoped client) and decides
  * whether paid features are allowed:
- * - active/trial, admin, or payment_exempt  → allowed
+ * - active, free, admin, or payment_exempt  → allowed
  * - expired/cancelled                        → 403 subscription_inactive
  * - fetch error / missing profile (fail closed) → 503 subscription_unverified
  */

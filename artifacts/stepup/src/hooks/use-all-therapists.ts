@@ -109,7 +109,7 @@ export function useAllTherapists() {
         institution: p.institution || "",
         email: p.email || "",
         phone: p.phone || "",
-        subscription_status: p.subscription_status || "trial",
+        subscription_status: p.subscription_status || "free",
         payment_exempt: p.payment_exempt || false,
         payment_exempt_reason: p.payment_exempt_reason,
         payment_exempt_until: p.payment_exempt_until,

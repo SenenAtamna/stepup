@@ -50,7 +50,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
         contact_email: contactEmail,
         max_therapists: Number(maxTherapists) || 1,
         max_children: Number(maxChildren) || 10,
-        subscription_status: "trial",
+        subscription_status: "free",
       });
 
       if (error) {
@@ -132,7 +132,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
             </div>
           </div>
           <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
-            הארגון יוגדר לתקופת ניסיון.
+            הארגון יוגדר ללא תשלום; הרחבה תנוהל מול מנהל המערכת.
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור ארגון"}

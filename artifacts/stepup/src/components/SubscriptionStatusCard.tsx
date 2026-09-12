@@ -22,7 +22,6 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
   }, []);
 
   const daysLeft = remainingSubscriptionDays(therapist.subscriptionExpiresAt);
-  const isTrial = therapist.subscriptionStatus === "trial";
   const isFree = therapist.subscriptionStatus === "free";
   const isPaid = therapist.paymentStatus === "paid";
   const paymentLabel = isFree
@@ -63,8 +62,6 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
               <p className="text-xs text-slate-500 mt-1">
                  {isFree
                    ? "זהו חשבון חינמי קבוע עם מטופל פעיל אחד."
-                   : isTrial
-                   ? "זהו חשבון ניסיון ללא חיוב אוטומטי. תשלום וגישה מורחבת יופעלו רק לאחר אישור מנהל המערכת."
                    : therapist.paymentExempt
                   ? "הגישה שלך אינה תלויה בתשלום."
                   : therapist.paymentStatus === "unpaid"
@@ -112,9 +109,7 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
                         ? `${therapist.subscriptionExpiresAt}T12:00:00`
                         : therapist.subscriptionExpiresAt,
                     )}`
-                  : isTrial
-                    ? "טרם הוגדר"
-                    : "ללא תאריך"}
+                  : "ללא תאריך"}
               </p>
             </div>
           </div>

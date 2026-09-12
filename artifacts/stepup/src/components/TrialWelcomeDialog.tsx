@@ -25,7 +25,7 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
 
   React.useEffect(() => {
     if (
-      !["free", "trial"].includes(therapist.subscriptionStatus) ||
+      therapist.subscriptionStatus !== "free" ||
       isSubscriptionBlocked(
         therapist.subscriptionStatus,
         therapist.paymentExempt,
@@ -34,7 +34,7 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
     ) {
       return;
     }
-    const key = `stepup-trial-welcome-seen:${therapist.id}`;
+    const key = `stepup-free-welcome-seen:${therapist.id}`;
     try {
       if (window.localStorage.getItem(key) !== "1") {
         setOpen(true);
@@ -51,7 +51,7 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
 
   const dismiss = () => {
     try {
-      window.localStorage.setItem(`stepup-trial-welcome-seen:${therapist.id}`, "1");
+      window.localStorage.setItem(`stepup-free-welcome-seen:${therapist.id}`, "1");
     } catch {
       // The dialog should still close when storage is unavailable.
     }
@@ -75,7 +75,7 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
           </p>
           <div className="rounded-2xl bg-primary/5 border border-primary/10 p-4">
             <p className="font-bold text-slate-900">
-              {isFree ? "חשבון חינמי קבוע" : "תקופת ניסיון"}
+              חשבון חינמי קבוע
             </p>
             <p className="text-sm text-slate-600 mt-1">
               כל הכלים פתוחים, כולל AI, עבור עד {freeChildLimit} מטופל פעיל.
@@ -84,12 +84,10 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
 
           <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3 text-sm text-emerald-900">
             <p className="font-bold mb-1">
-              {isFree ? "ללא תשלום וללא תאריך תפוגה" : "תקופת ניסיון פעילה"}
+              ללא תשלום וללא תאריך תפוגה
             </p>
             <p>
-              {isFree
-                ? "אפשר להשתמש בכלי המערכת ולנהל מטופל פעיל אחד ללא הגבלת זמן."
-                : "הגישה פתוחה במהלך תקופת הניסיון הנוכחית."}
+              אפשר להשתמש בכלי המערכת ולנהל מטופל פעיל אחד ללא הגבלת זמן.
             </p>
           </div>
 

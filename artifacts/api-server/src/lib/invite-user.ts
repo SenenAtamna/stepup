@@ -2,9 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ReplitConnectors } from "@replit/connectors-sdk";
 import {
   ALLOWED_PROFESSION_LABELS,
-  DEFAULT_TRIAL_CHILD_LIMIT,
-  DEFAULT_TRIAL_DAYS,
-  defaultExpiryIso,
   isAllowedPaymentMethod,
   isAllowedPaymentStatus,
   isAllowedProfession,
@@ -374,7 +371,9 @@ export async function createPendingTherapist(
       profession: input.profession || null,
       license_number: input.license_number || null,
       institution: input.institution || null,
-      subscription_status: "expired",
+      subscription_status: "free",
+      subscription_expires_at: null,
+      payment_status: "unpaid",
       is_admin: false,
     })
     .eq("id", data.user.id);
@@ -394,12 +393,11 @@ export async function activatePendingTherapist(
   userId: string,
   input: InviteUserInput,
 ): Promise<{ userId: string; emailed: boolean } | { error: string; status: number }> {
-  const trialDays = await fetchTrialDays(admin);
   // Pending accounts come from the public join flow. Never trust stale
   // subscription/payment fields when the manager activates one.
   const profileValues = profileFieldsFromInvite(
     { ...input, ...permanentFreeAccountFields() },
-    { trialDays, isAdmin: true },
+    { isAdmin: true },
   );
   const { email, payment_method, payment_status, payment_notes, phone, ...coreProfile } = {
     ...profileValues,
@@ -428,31 +426,35 @@ export async function activatePendingTherapist(
   return { userId, emailed: false };
 }
 
-export async function fetchTrialDays(admin: SupabaseClient): Promise<number> {
-  const { data } = await admin
-    .from("system_settings")
-    .select("value")
-    .eq("key", "trial_days")
-    .maybeSingle();
-  // StepUp's trial is a fixed 14-day policy. Treat stale or manually edited
-  // values as invalid so a legacy 30-day setting can never provision a new
-  // account with the wrong entitlement.
-  const configuredDays = Number(data?.value);
-  if (configuredDays !== DEFAULT_TRIAL_DAYS) {
-    console.warn(
-      `[invite-user] ignoring invalid trial_days setting "${data?.value}"; using ${DEFAULT_TRIAL_DAYS}`,
-    );
-  }
-  return DEFAULT_TRIAL_DAYS;
+/**
+ * Convert legacy trial profiles to the permanent free entitlement without
+ * touching children, sessions, documents, or billing history.
+ */
+export async function normalizeLegacyTrialProfiles(admin: SupabaseClient): Promise<number> {
+  const { data, error } = await admin
+    .from("profiles")
+    .update({
+      subscription_status: "free",
+      subscription_expires_at: null,
+      payment_method: null,
+      payment_status: "unpaid",
+      payment_notes: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("subscription_status", "trial")
+    .select("id");
+  if (error) throw error;
+  return data?.length || 0;
 }
 
-/** Correct the live setting without changing expiry dates already assigned to users. */
-export async function enforceTrialDaysSetting(admin: SupabaseClient): Promise<void> {
+/** Keep the one-patient free policy and published admin-managed prices canonical. */
+export async function enforcePermanentFreePolicy(admin: SupabaseClient): Promise<void> {
   const now = new Date().toISOString();
   const { error } = await admin.from("system_settings").upsert(
     [
-      { key: "trial_days", value: String(DEFAULT_TRIAL_DAYS), updated_at: now },
-      { key: "trial_child_limit", value: String(DEFAULT_TRIAL_CHILD_LIMIT), updated_at: now },
+      { key: "free_child_limit", value: "1", updated_at: now },
+      { key: "monthly_price_per_therapist", value: "49", updated_at: now },
+      { key: "yearly_price_per_therapist", value: "490", updated_at: now },
     ],
     { onConflict: "key" },
   );
@@ -461,18 +463,17 @@ export async function enforceTrialDaysSetting(admin: SupabaseClient): Promise<vo
 
 export function profileFieldsFromInvite(
   input: InviteUserInput,
-  options: { trialDays: number; isAdmin: boolean },
+  options: { isAdmin: boolean },
 ) {
   // Self-signup is never allowed to choose its own entitlement. Keeping this
   // rule here (rather than only in the public route) protects every future
   // caller that provisions a non-admin user.
   const selfSignup = !options.isAdmin;
-  const subscriptionStatus = selfSignup ? "free" : input.subscription_status;
-  const expires =
-    selfSignup
-      ? null
-      : input.subscription_expires_at ||
-        (subscriptionStatus === "trial" ? defaultExpiryIso(options.trialDays) : null);
+  const requestedStatus = input.subscription_status === "trial" ? "free" : input.subscription_status;
+  const subscriptionStatus = selfSignup ? "free" : requestedStatus;
+  const expires = selfSignup || subscriptionStatus === "free"
+    ? null
+    : input.subscription_expires_at;
 
   return {
     full_name: input.full_name,
@@ -517,9 +518,7 @@ export async function inviteAndProvisionUser(
     return { error: "משתמש עם אימייל זה כבר קיים", status: 409 };
   }
 
-  const trialDays = await fetchTrialDays(admin);
   const profileValues = profileFieldsFromInvite(input, {
-    trialDays,
     isAdmin: options.callerIsAdmin,
   });
   let userId: string;

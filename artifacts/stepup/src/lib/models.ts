@@ -4,7 +4,7 @@
 import { formatAppDate } from "./utils";
 import { DEFAULT_FREE_CHILD_LIMIT } from "./admin-catalog";
 
-export type SubscriptionTier = 'trial' | 'active' | 'expired' | 'cancelled' | 'free' | 'small' | 'pro' | 'clinic';
+export type SubscriptionTier = 'active' | 'expired' | 'cancelled' | 'free' | 'small' | 'pro' | 'clinic';
 
 export class Therapist {
   id: string;
@@ -60,7 +60,6 @@ export class Therapist {
       case 'clinic':
       case 'active':
         return 1000;
-      case 'trial':
       case 'free':
       default:
         return freeChildLimit;
@@ -68,7 +67,7 @@ export class Therapist {
   }
 
   isPaid(): boolean {
-    return this.subscriptionStatus !== 'trial' && this.subscriptionStatus !== 'free';
+    return this.subscriptionStatus !== 'free';
   }
 
   getTierName(): string {
@@ -79,8 +78,6 @@ export class Therapist {
         return 'חבילת פרו';
       case 'clinic':
         return 'חבילת קליניקה';
-      case 'trial':
-        return 'תקופת ניסיון';
       case 'free':
       default:
         return 'חשבון חינמי';

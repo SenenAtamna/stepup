@@ -46,7 +46,7 @@ AS \$\$
         OR p.is_admin = true
         OR lower(coalesce(p.subscription_status, '')) = 'free'
         OR (
-          lower(coalesce(p.subscription_status, '')) IN ('active', 'trial')
+          lower(coalesce(p.subscription_status, '')) = 'active'
           AND (
             p.subscription_expires_at IS NULL
             OR p.subscription_expires_at > now()
@@ -121,7 +121,7 @@ WITH CHECK (auth.uid() = therapist_id);
 CREATE POLICY "children_delete_policy" ON public.children FOR DELETE TO authenticated
 USING (auth.uid() = therapist_id);
 
--- Child creation is server-mediated so trial limits cannot be bypassed by
+-- Child creation is server-mediated so the free-account limit cannot be bypassed by
 -- sending a direct INSERT from a browser. The profile row lock makes the
 -- count-and-insert operation atomic for concurrent requests.
 REVOKE INSERT ON TABLE public.children FROM authenticated;
@@ -173,7 +173,6 @@ BEGIN
     WHEN 'pro' THEN 25
     WHEN 'clinic' THEN 1000
     WHEN 'active' THEN 1000
-    WHEN 'trial' THEN 1
     ELSE 1
   END;
 
@@ -727,20 +726,22 @@ USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND 
 
 INSERT INTO public.system_settings (key, value, updated_at)
 VALUES
-  ('trial_days', '14', NOW()),
-  ('trial_child_limit', '1', NOW()),
+  ('free_child_limit', '1', NOW()),
+  ('monthly_price_per_therapist', '49', NOW()),
+  ('yearly_price_per_therapist', '490', NOW()),
   ('payment_instructions', 'העברה בנקאית או תשלום ב-BIT לפי הפרטים שתקבלו מהמנהל. הגישה נפתחת רק לאחר קבלת התשלום.', NOW())
 ON CONFLICT (key) DO NOTHING;
 
--- Existing installations previously seeded 30 trial days. This corrects the
--- live setting without touching the expiry dates of existing subscriptions.
-UPDATE public.system_settings
-SET value = '14', updated_at = NOW()
-WHERE key = 'trial_days' AND value = '30';
-
-UPDATE public.system_settings
-SET value = '1', updated_at = NOW()
-WHERE key = 'trial_child_limit' AND value <> '1';
+-- Existing trial profiles keep all clinical data and become permanent free
+-- accounts. Their expiry and payment fields are cleared as entitlement data.
+UPDATE public.profiles
+SET subscription_status = 'free',
+    subscription_expires_at = NULL,
+    payment_method = NULL,
+    payment_status = 'unpaid',
+    payment_notes = NULL,
+    updated_at = NOW()
+WHERE lower(coalesce(subscription_status, '')) = 'trial';
 
 -- 17. Secure therapist-to-therapist child sharing
 CREATE TABLE IF NOT EXISTS public.child_share_invitations (

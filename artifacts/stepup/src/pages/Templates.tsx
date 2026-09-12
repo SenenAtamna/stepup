@@ -507,7 +507,6 @@ const TemplateSection = ({
 const TemplatesPage = () => {
   const { therapist, refetch } = useTherapist();
   const [childCount, setChildCount] = useState(0);
-  const [trialDaysLeft] = useState<number | null>(null);
   const [childrenList, setChildrenList] = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {

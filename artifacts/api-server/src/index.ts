@@ -5,8 +5,7 @@ import { logger } from "./lib/logger";
 import { runSyncAllProfiles } from "./routes/admin-subscription";
 import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
 import { resumeDocumentDeliveries } from "./lib/document-deliveries";
-import { enforceTrialDaysSetting } from "./lib/invite-user";
-import { DEFAULT_TRIAL_CHILD_LIMIT, DEFAULT_TRIAL_DAYS } from "./lib/admin-catalog";
+import { enforcePermanentFreePolicy, normalizeLegacyTrialProfiles } from "./lib/invite-user";
 
 const rawPort = process.env["PORT"];
 
@@ -36,13 +35,13 @@ app.listen(port, (err) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    enforceTrialDaysSetting(admin)
-      .then(() => logger.info({
-        trialDays: DEFAULT_TRIAL_DAYS,
-        trialChildLimit: DEFAULT_TRIAL_CHILD_LIMIT,
-      }, "enforced fixed trial policy settings"))
+    Promise.all([
+      normalizeLegacyTrialProfiles(admin),
+      enforcePermanentFreePolicy(admin),
+    ])
+      .then(([normalized]) => logger.info({ normalizedLegacyTrials: normalized }, "enforced permanent free policy"))
       .catch((err) => {
-        logger.warn({ err }, "startup enforce trial-days setting failed (non-fatal)");
+        logger.warn({ err }, "startup permanent free policy enforcement failed (non-fatal)");
       });
   }
 

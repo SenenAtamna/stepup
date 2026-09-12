@@ -14,7 +14,7 @@ const { testState, invokeApi, showSuccess, showError } = vi.hoisted(() => ({
         institution: "",
         email: "target@example.com",
         phone: "",
-        subscription_status: "trial",
+        subscription_status: "free",
         payment_exempt: false,
         child_count: 0,
         is_admin: false,

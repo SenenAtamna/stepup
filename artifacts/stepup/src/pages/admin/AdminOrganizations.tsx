@@ -135,7 +135,7 @@ const AdminOrganizations = () => {
                       </TableCell>
                       <TableCell>{o.max_children}</TableCell>
                       <TableCell>
-                        <Badge variant="secondary">תקופת ניסיון</Badge>
+                        <Badge variant="secondary">חינם — מטופל אחד</Badge>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">

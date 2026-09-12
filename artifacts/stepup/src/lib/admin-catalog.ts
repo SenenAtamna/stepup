@@ -11,26 +11,28 @@ export const PAYMENT_STATUSES = [
 
 export const SUBSCRIPTION_STATUSES = [
   { value: "free", label: "חינם — מטופל אחד" },
-  { value: "trial", label: "תקופת ניסיון" },
   { value: "active", label: "פעיל" },
   { value: "expired", label: "פג תוקף (חסום)" },
   { value: "cancelled", label: "מבוטל (חסום)" },
 ] as const;
 
 export const SETTING_KEYS = {
-  trialDays: "trial_days",
-  trialChildLimit: "trial_child_limit",
+  freeChildLimit: "free_child_limit",
   monthlyPricePerTherapist: "monthly_price_per_therapist",
   yearlyPricePerTherapist: "yearly_price_per_therapist",
   paymentInstructions: "payment_instructions",
   termsText: "terms_text",
 } as const;
 
-export const DEFAULT_TRIAL_DAYS = 14;
-export const DEFAULT_TRIAL_CHILD_LIMIT = 1;
 export const DEFAULT_FREE_CHILD_LIMIT = 1;
 export const DEFAULT_MONTHLY_PRICE_PER_THERAPIST = 49;
 export const DEFAULT_YEARLY_PRICE_PER_THERAPIST = 490;
+export const MULTI_PATIENT_PRICING_COPY = {
+  monthly: "₪49 לחודש",
+  yearly: "₪490 לשנה",
+  annualSavings: "₪490 לשנה שווה לעשרה חודשי תשלום — שני חודשים ללא תשלום לעומת 12 תשלומים חודשיים.",
+  adminManaged: "ההרחבה מופעלת ומנוהלת מול מנהל המערכת. אין חיוב אוטומטי באתר.",
+} as const;
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]["value"];
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]["value"];
@@ -45,13 +47,8 @@ export function paymentStatusLabel(value?: string | null): string {
 }
 
 export function subscriptionStatusLabel(value?: string | null): string {
+  if (value === "trial") return "חשבון חינמי (עבר)";
   return SUBSCRIPTION_STATUSES.find((s) => s.value === value)?.label || value || "לא צוין";
-}
-
-export function defaultExpiryDate(trialDays: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + Math.max(1, trialDays));
-  return d.toISOString().slice(0, 10);
 }
 
 export function isExpiringSoon(expiresAt?: string | null, withinDays = 14): boolean {
