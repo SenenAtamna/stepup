@@ -34,6 +34,13 @@ const Index = () => {
           <AdminWhatsAppHelp variant="nav" preset="join" />
           <Button
             variant="ghost"
+            className="hidden md:inline-flex rounded-full px-4 text-sm"
+            onClick={() => document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" })}
+          >
+            תמחור
+          </Button>
+          <Button
+            variant="ghost"
             className="hidden sm:inline-flex rounded-full px-4 text-sm"
             onClick={() => navigate("/join")}
           >
@@ -131,6 +138,60 @@ const Index = () => {
               <p className="text-sm text-slate-500 mt-2 leading-relaxed">{item.text}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section id="pricing" className="py-12 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
+        <div className="max-w-5xl mx-auto">
+          <div className="text-center max-w-2xl mx-auto mb-8">
+            <p className="text-sm font-semibold text-primary mb-2">תמחור פשוט וברור</p>
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900">מתחילים בחינם, בלי הפתעות</h2>
+            <p className="text-sm md:text-base text-slate-500 mt-3">
+              כל מטפל/ת יכול/ה להשתמש ב-StepUp ללא תשלום וללא תאריך תפוגה.
+            </p>
+          </div>
+
+          <div className="max-w-3xl mx-auto rounded-3xl bg-white border border-primary/20 shadow-sm overflow-hidden">
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_1.4fr]">
+              <div className="bg-primary text-white p-7 md:p-8 text-center flex flex-col items-center justify-center">
+                <span className="text-sm text-white/80">המסלול הנוכחי</span>
+                <p className="text-5xl font-black mt-2">₪0</p>
+                <p className="text-white/80 mt-1">חינם לתמיד</p>
+                <Button
+                  variant="secondary"
+                  className="mt-6 rounded-2xl px-6"
+                  onClick={() => navigate("/join")}
+                >
+                  פתיחת חשבון חינמי
+                </Button>
+              </div>
+
+              <div className="p-7 md:p-8 space-y-4">
+                <h3 className="text-xl font-bold text-slate-900">כל מה שצריך כדי להתחיל</h3>
+                <div className="space-y-3">
+                  {[
+                    "מטופל פעיל אחד",
+                    "תיעוד, דוחות, יומן, AI ותיק מטופל",
+                    "ללא כרטיס אשראי או אמצעי תשלום",
+                    "ללא תאריך תפוגה",
+                  ].map((item) => (
+                    <div key={item} className="flex items-center gap-2 text-sm text-slate-700">
+                      <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                      {item}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-2xl bg-amber-50 border border-amber-100 p-4 flex items-start gap-3">
+                  <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                  <p className="text-sm leading-6 text-slate-700">
+                    חוששים לפרטיות? אפשר להשתמש בראשי תיבות או בכינוי במקום בשם האמיתי של המטופל.
+                    זה מפחית חשיפה, אך לא הופך מידע טיפולי לאנונימי.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
