@@ -79,7 +79,7 @@ const Index = () => {
                 className="text-base px-8 h-12 rounded-2xl shadow-lg shadow-primary/20"
                 onClick={() => navigate("/join")}
               >
-                בקשת הצטרפות
+                פתיחת חשבון חינמי
               </Button>
               <Button
                 size="lg"
@@ -235,9 +235,9 @@ const Index = () => {
           </p>
           <div className="space-y-3">
             {[
-              "שולחים בקשה עם שם, אימייל, טלפון ומקצוע",
-               "מקבלים חשבון חינמי קבוע למטופל פעיל אחד",
-               "נכנסים עם פרטי הכניסה שהגדרתם — אין סיסמה זמנית במייל",
+              "נרשמים עם שם, אימייל, טלפון, מקצוע וסיסמה אישית",
+              "נכנסים מיד עם האימייל והסיסמה שבחרתם",
+              "מתחילים עם חשבון חינמי קבוע למטופל פעיל אחד",
             ].map((text) => (
               <div key={text} className="flex items-center gap-2 text-sm md:text-base text-slate-700">
                 <Check className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -246,7 +246,7 @@ const Index = () => {
             ))}
           </div>
           <Button className="mt-6" onClick={() => navigate("/join")}>
-            שליחת בקשת הצטרפות
+            הרשמה ופתיחת חשבון
           </Button>
           <div className="mt-4">
             <AdminWhatsAppHelp preset="join" />

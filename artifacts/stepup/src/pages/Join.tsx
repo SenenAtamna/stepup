@@ -5,7 +5,6 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -30,7 +29,6 @@ const Join = () => {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [profession, setProfession] = useState("");
-  const [notes, setNotes] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
 
@@ -67,7 +65,7 @@ const Join = () => {
         { allowAnon: true },
       );
       if (error || data?.error) {
-        showError(data?.error || error?.message || "שגיאה בשליחת הבקשה");
+        showError(data?.error || error?.message || "שגיאה בפתיחת החשבון");
         return;
       }
        setSent(true);
@@ -113,9 +111,9 @@ const Join = () => {
               <p className="font-bold text-slate-900">איך מצטרפים?</p>
               <div className="space-y-2 text-sm text-slate-600">
                 {[
-                  "שולחים בקשה עם שם, אימייל, טלפון ומקצוע",
-                  "מקבלים חשבון חינמי קבוע למטופל פעיל אחד",
-                  "נכנסים עם פרטי הכניסה שהגדרתם — אין סיסמה זמנית במייל",
+                  "נרשמים עם שם, אימייל, טלפון, מקצוע וסיסמה אישית",
+                  "נכנסים מיד עם האימייל והסיסמה שבחרתם",
+                  "מתחילים עם חשבון חינמי קבוע למטופל פעיל אחד",
                 ].map((text) => (
                   <div key={text} className="flex items-start gap-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -137,7 +135,7 @@ const Join = () => {
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-bold">ההצטרפות הושלמה</h2>
                <p className="text-sm text-slate-600">
-                   החשבון החינמי נוצר ואושר באופן אוטומטי ללא חיוב. אפשר להיכנס עכשיו עם פרטי הכניסה שהגדרתם —
+                   החשבון החינמי נפתח מיד וללא חיוב. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרתם —
                    אין סיסמה זמנית במייל. החשבון כולל מטופל פעיל אחד ללא הגבלת זמן.
               </p>
               <Button onClick={() => navigate("/auth")}>חזרה לכניסה</Button>
@@ -219,17 +217,8 @@ const Join = () => {
                     autoComplete="new-password"
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label>הודעה למנהל (אופציונלי)</Label>
-                  <Textarea
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    rows={3}
-                     placeholder="פרטים שתרצו לשתף עם מנהל המערכת (אופציונלי)"
-                  />
-                </div>
                 <Button type="submit" className="w-full h-11" disabled={loading}>
-                   {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "שליחת בקשת הצטרפות"}
+                   {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "הרשמה ופתיחת חשבון"}
                 </Button>
               </form>
             </CardContent>
