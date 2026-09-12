@@ -163,7 +163,6 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                    שם המטופל
                    <Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                  </Label>
-                 <p className="text-xs text-slate-500">שם המטופל אינו ניתן לשינוי במסך זה.</p>
                  <Input
                    id="edit-child-name"
                    value={formData.name}
@@ -172,6 +171,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                    required
                    className="h-10 md:h-11 cursor-not-allowed rounded-xl bg-slate-100 text-sm text-slate-500"
                  />
+                 <p className="text-xs text-slate-500">שם המטופל אינו ניתן לשינוי במסך זה.</p>
                </div>
                <div className="space-y-2">
                  <Label htmlFor="edit-child-gender" className="flex items-center gap-1 text-xs md:text-sm">
