@@ -91,8 +91,8 @@ const InitialObservationDialog = ({
       if (error) throw error;
       showSuccess(
         serializedObservations
-          ? "התצפיות הראשוניות נשמרו"
-          : "התצפיות הראשוניות נמחקו",
+          ? "התצפיות נשמרו"
+          : "התצפיות נמחקו",
       );
       setOpen(false);
       onSuccess();
@@ -113,14 +113,14 @@ const InitialObservationDialog = ({
           className="gap-2 rounded-xl border-amber-200 text-amber-700 hover:bg-amber-50 text-xs md:text-sm"
         >
           <ClipboardPen className="w-4 h-4" />
-          תצפית ראשונית
+          תצפיות
         </Button>
       </DialogTrigger>
       <DialogContent className="w-[95vw] sm:max-w-[650px]" dir="rtl">
         <DialogHeader>
           <DialogTitle className="text-right flex items-center gap-2">
             <ClipboardPen className="w-5 h-5 text-amber-600" />
-            תצפית ראשונית — {child.name}
+            תצפיות — {child.name}
           </DialogTitle>
           <DialogDescription className="text-right">
             תיעוד ידני קצר של מה שנצפה בתחילת העבודה. השדה אינו חובה, והוא
@@ -131,7 +131,7 @@ const InitialObservationDialog = ({
         <div className="space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <Label className="text-sm font-bold">
-              תצפיות ראשוניות
+              תצפיות
               <span className="mr-1 text-xs font-normal text-slate-400">
                 (לא חובה)
               </span>

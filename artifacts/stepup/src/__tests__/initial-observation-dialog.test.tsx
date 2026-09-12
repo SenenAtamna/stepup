@@ -46,25 +46,35 @@ describe("initial observation dialog", () => {
     eqMock.mockResolvedValue({ error: null });
 
     render(<InitialObservationDialog child={child} onSuccess={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "תצפית ראשונית" }));
+    fireEvent.click(screen.getByRole("button", { name: "תצפיות" }));
 
-    expect(screen.getByLabelText("תצפית 1")).toHaveProperty(
+    expect(screen.getByLabelText("תיאור התצפית")).toHaveProperty(
       "value",
       "הילד בחר בפעילות מוכרת.",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "הוספת תצפית" }));
-    expect(screen.getByLabelText("תצפית 2")).toBeTruthy();
+    expect(screen.getByLabelText("תיאור התצפית")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("תצפית 2"), {
+    const descriptions = screen.getAllByLabelText("תיאור התצפית");
+    fireEvent.change(descriptions[1], {
       target: { value: "הילד הגיב היטב להדגמה." },
+    });
+    fireEvent.change(screen.getByLabelText("מיקום", { selector: "#initial-observation-location-1" }), {
+      target: { value: "חצר הגן" },
+    });
+    fireEvent.change(screen.getByLabelText("תאריך", { selector: "#initial-observation-date-1" }), {
+      target: { value: "2026-09-12" },
+    });
+    fireEvent.change(screen.getByLabelText("שעה", { selector: "#initial-observation-time-1" }), {
+      target: { value: "10:30" },
     });
     fireEvent.click(screen.getByRole("button", { name: "שמירת תצפית" }));
 
     await waitFor(() => expect(eqMock).toHaveBeenCalledWith("id", child.id));
     expect(updateMock).toHaveBeenCalledWith({
       initial_observation:
-        "תצפית 1:\nהילד בחר בפעילות מוכרת.\n\nתצפית 2:\nהילד הגיב היטב להדגמה.",
+        "תצפית 1:\nמיקום: \nתאריך: \nשעה: \nתיאור:\nהילד בחר בפעילות מוכרת.\n\nתצפית 2:\nמיקום: חצר הגן\nתאריך: 2026-09-12\nשעה: 10:30\nתיאור:\nהילד הגיב היטב להדגמה.",
     });
   });
 });
