@@ -275,6 +275,10 @@ vi.mock("@/components/GenerationNotifier", () => ({
   GenerationNotifier: () => null,
 }));
 
+vi.mock("@/components/SystemAlerts", () => ({
+  default: () => null,
+}));
+
 vi.mock("@/components/ProfileSettingsDialog", () => ({
   default: () => null,
 }));

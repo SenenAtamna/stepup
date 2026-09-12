@@ -37,6 +37,7 @@ import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/professi
 import { GenerationNotifier } from '@/components/GenerationNotifier';
 import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
 import SubscriptionStatusCard from '@/components/SubscriptionStatusCard';
+import SystemAlerts from '@/components/SystemAlerts';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -190,6 +191,7 @@ const DashboardLayout = ({
       <nav className="space-y-1 md:space-y-2 flex-1">
         <div className="mb-2 md:mb-3">
           <GenerationNotifier />
+          <SystemAlerts />
         </div>
         {navItems.map((item) => (
           <Button
@@ -259,6 +261,7 @@ const DashboardLayout = ({
         </div>
         <div className="flex items-center gap-1">
           <GenerationNotifier compact />
+          <SystemAlerts compact />
         <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" className="h-10 w-10" aria-label="תפריט">
