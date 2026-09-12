@@ -54,3 +54,31 @@ mtime_ms = 1789056684649
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/5ccc4a8d-d06e-4d16-b946-0278ffdbad14/4ebeb1ed-5983-4c2e-a3af-88fb991f9b7b"
 storage_version_token = "1789056701675415"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "J5y1oFtp4TT6bdeCrYlKs"
+uri = "file://screenshots/stepup-demo-dashboard-desktop.png"
+type = "image"
+title = "StepUp demo dashboard — desktop"
+description = "Dashboard screenshot from the newly created disposable demo account in the PWA."
+logical_id = "99672295-064b-41fb-9f07-8ef16bf40b9e"
+content_hash = "sha256:676a41a21dd91e708db17ef066be272e70ab172a81a5e29158f7c3dec87f9d35"
+size = 46954
+mtime_ms = 1789235442497
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/99672295-064b-41fb-9f07-8ef16bf40b9e/3da0b569-6f4f-4b90-a21d-26d833642204"
+storage_version_token = "1789235454403120"
+content_type = "image/png"
+
+[[outputs]]
+id = "MTTFn5SzAOnMPE8U7L18O"
+uri = "file://screenshots/stepup-demo-dashboard-mobile.png"
+type = "image"
+title = "StepUp demo dashboard — mobile"
+description = "Responsive Dashboard screenshot from the newly created disposable demo account in the PWA."
+logical_id = "91c3a724-0acd-4000-a6ad-8863dc6b3680"
+content_hash = "sha256:6427ba246805f229543a477bcb9fc5af105ae365b2f711604bdb6788c279ea15"
+size = 36183
+mtime_ms = 1789235443555
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/91c3a724-0acd-4000-a6ad-8863dc6b3680/c2b896fc-3049-4feb-a232-f91ba270dacb"
+storage_version_token = "1789235455740875"
+content_type = "image/png"
