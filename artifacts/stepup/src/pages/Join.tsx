@@ -59,7 +59,6 @@ const Join = () => {
           email,
           phone,
           profession,
-          notes,
           password,
         },
         { allowAnon: true },
