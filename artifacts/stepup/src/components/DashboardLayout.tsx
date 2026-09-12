@@ -31,6 +31,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { invokeApi } from '@/lib/apiClient';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
 import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
+import { ContactAdminDialog } from '@/components/ContactAdminDialog';
 import { Therapist } from '@/lib/models';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
 import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
@@ -225,6 +226,7 @@ const DashboardLayout = ({
           </Button>
         )}
         <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
+        <ContactAdminDialog variant="sidebar" />
         <AdminWhatsAppHelp variant="sidebar" />
         <AdminWhatsAppHelp variant="sidebar" preset="issue" />
 

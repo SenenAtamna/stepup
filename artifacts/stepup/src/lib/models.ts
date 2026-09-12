@@ -137,6 +137,27 @@ export interface SystemMessage {
   read_count?: number;
 }
 
+export type AdminSupportMessageStatus = "open" | "in_progress" | "resolved";
+
+export interface AdminSupportMessage {
+  id: string;
+  therapist_id?: string | null;
+  subject: string;
+  content: string;
+  status: AdminSupportMessageStatus;
+  admin_notes?: string | null;
+  created_at: string;
+  updated_at?: string;
+  read_at?: string | null;
+  resolved_at?: string | null;
+  resolved_by?: string | null;
+  therapist?: {
+    full_name?: string;
+    email?: string;
+    phone?: string;
+  } | null;
+}
+
 export interface PriceQuote {
   id: string;
   admin_id?: string;

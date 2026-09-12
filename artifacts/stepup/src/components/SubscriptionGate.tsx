@@ -12,6 +12,7 @@ import {
   SUBSCRIPTION_UNVERIFIED_MESSAGE,
 } from '@/lib/subscription';
 import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
+import { ContactAdminDialog } from '@/components/ContactAdminDialog';
 import { withTimeout } from '@/lib/async-timeout';
 
 /**
@@ -122,6 +123,7 @@ const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
           {blocked ? SUBSCRIPTION_INACTIVE_MESSAGE : SUBSCRIPTION_UNVERIFIED_MESSAGE}
         </p>
         <AdminWhatsAppHelp preset={blocked ? "renew" : "help"} />
+        <ContactAdminDialog />
         <AdminWhatsAppHelp preset="issue" />
         {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
         <div className="flex justify-center gap-3">
