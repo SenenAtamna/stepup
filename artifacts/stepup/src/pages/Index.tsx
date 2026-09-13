@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   HeartPulse,
   FileText,
@@ -24,15 +24,15 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-white font-sans" dir="rtl">
       <nav className="border-b border-slate-100 py-3 md:py-4 px-4 md:px-6 flex items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-50 gap-2">
-        <div
-          className="flex items-center gap-2 text-primary font-bold text-lg md:text-xl cursor-pointer shrink-0"
-          onClick={() => navigate("/")}
+        <Link
+          to="/"
+          className="flex items-center gap-2 text-primary font-bold text-lg md:text-xl shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           <div className="bg-primary p-1.5 rounded-lg">
             <HeartPulse className="w-4 h-4 md:w-5 md:h-5 text-white" />
           </div>
           <span>StepUp</span>
-        </div>
+        </Link>
         <div className="flex items-center gap-2">
           <AdminWhatsAppHelp variant="nav" preset="join" />
           <Button

@@ -146,12 +146,13 @@ const Join = () => {
               <h2 className="text-lg font-bold text-slate-900 mb-4">פרטי ההצטרפות</h2>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
-                  <Label>שם מלא</Label>
-                  <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                  <Label htmlFor="join-full-name">שם מלא</Label>
+                  <Input id="join-full-name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
                 </div>
                 <div className="space-y-2">
-                  <Label>אימייל לכניסה</Label>
+                  <Label htmlFor="join-email">אימייל לכניסה</Label>
                   <Input
+                    id="join-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -161,8 +162,9 @@ const Join = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>מספר טלפון</Label>
+                  <Label htmlFor="join-phone">מספר טלפון</Label>
                   <Input
+                    id="join-phone"
                     type="tel"
                     inputMode="tel"
                     value={phone}
@@ -175,9 +177,9 @@ const Join = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>מקצוע</Label>
+                  <Label id="join-profession-label">מקצוע</Label>
                   <Select value={profession} onValueChange={setProfession}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-labelledby="join-profession-label">
                       <SelectValue placeholder="בחר מקצוע" />
                     </SelectTrigger>
                     <SelectContent>
@@ -190,8 +192,9 @@ const Join = () => {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>סיסמה אישית</Label>
+                  <Label htmlFor="join-password">סיסמה אישית</Label>
                   <Input
+                    id="join-password"
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -204,8 +207,9 @@ const Join = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>אימות סיסמה</Label>
+                  <Label htmlFor="join-password-confirmation">אימות סיסמה</Label>
                   <Input
+                    id="join-password-confirmation"
                     type="password"
                     value={passwordConfirmation}
                     onChange={(e) => setPasswordConfirmation(e.target.value)}
