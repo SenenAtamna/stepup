@@ -38,3 +38,63 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/*
+ * The static introduction in index.html is available to crawlers and to
+ * users while the video bundle loads. createRoot replaces its contents on
+ * mount, so it never competes with the interactive video in the UI.
+ */
+.seo-fallback {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 3rem max(1.5rem, 8vw);
+  color: #e2e8f0;
+  background: #0f172a;
+  line-height: 1.7;
+}
+
+.seo-fallback h1,
+.seo-fallback h2,
+.seo-fallback p,
+.seo-fallback ul,
+.seo-fallback ol {
+  max-width: 70rem;
+  margin-inline: auto;
+}
+
+.seo-fallback h1,
+.seo-fallback h2 {
+  color: #fff;
+  line-height: 1.25;
+}
+
+.seo-fallback h1 {
+  margin-block: 0.35rem 1rem;
+  font-size: clamp(2rem, 5vw, 4rem);
+}
+
+.seo-fallback h2 {
+  margin-block: 2.5rem 0.75rem;
+  font-size: clamp(1.35rem, 3vw, 2rem);
+}
+
+.seo-fallback__eyebrow {
+  margin-block: 0;
+  color: #93c5fd;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.seo-fallback__lead {
+  color: #cbd5e1;
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+}
+
+.seo-fallback li + li {
+  margin-top: 0.5rem;
+}
+
+.seo-fallback strong {
+  color: #bfdbfe;
+}

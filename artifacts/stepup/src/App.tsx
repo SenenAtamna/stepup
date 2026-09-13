@@ -1,8 +1,8 @@
-import React, { Suspense } from "react";
+import React, { Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider } from "./components/AuthProvider";
 import { AdminRouteGuard } from "./components/AdminRouteGuard";
 import AdminLayout from "./components/AdminLayout";
@@ -44,6 +44,23 @@ const AdminPricingCalculator = lazyWithRetry(() => import("./pages/admin/AdminPr
 const AdminSettings = lazyWithRetry(() => import("./pages/admin/AdminSettings"), "admin-settings");
 const Join = lazyWithRetry(() => import("./pages/Join"), "join");
 
+function RouteRobots() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const isIndexablePublicRoute = ["/", "/join", "/privacy", "/pricing"].includes(pathname);
+    let robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (!robots) {
+      robots = document.createElement("meta");
+      robots.name = "robots";
+      document.head.appendChild(robots);
+    }
+    robots.content = isIndexablePublicRoute ? "index,follow" : "noindex,nofollow";
+  }, [pathname]);
+
+  return null;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -64,6 +81,7 @@ const App = () => (
         visibleToasts={3}
       />
           <BrowserRouter basename={getRouterBasename()}>
+            <RouteRobots />
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<Index />} />

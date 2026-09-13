@@ -35,6 +35,7 @@ const cleanBuildArtifacts = [
     index: "artifacts/stepup/dist/public/index.html",
     outputDir: "artifacts/stepup/dist/public",
     expectedBase: "/",
+    serverRoutes: ["/auth"],
   },
   {
     name: "StepUp pitch deck",
@@ -134,9 +135,8 @@ function verifyBuiltIndex(artifact) {
     .filter(
       (url) =>
         url &&
-        !url.startsWith("http://") &&
-        !url.startsWith("https://") &&
-        !url.startsWith("data:") &&
+        !/^[a-z][a-z0-9+.-]*:/i.test(url) &&
+        !url.startsWith("//") &&
         !url.startsWith("#"),
     );
   const invalid = urls.filter((url) => !url.startsWith(artifact.expectedBase));
@@ -149,6 +149,7 @@ function verifyBuiltIndex(artifact) {
   }
 
   const missing = urls
+    .filter((url) => !artifact.serverRoutes?.includes(url))
     .map((url) => {
       const pathWithoutQuery = url.split(/[?#]/, 1)[0];
       const relativePath =

@@ -36,6 +36,7 @@
     <!-- SEO Meta Tags -->
     <meta name="description" content="ניהול טיפולים, מעקב התקדמות והפקת תל״א חכמה לצוות פרא-רפואי" />
     <meta name="keywords" content="ריפוי בעיסוק, פיזיותרפיה, ניהול טיפולים, תל״א" />
+    <meta name="robots" content="index,follow" />
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -44,7 +45,21 @@
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- This semantic shell is replaced by React as soon as it loads. -->
+      <main id="crawler-fallback" lang="he" dir="rtl">
+        <h1>יום עבודה ברור. תל״א וסיכום בלחיצה.</h1>
+        <p>
+          StepUp מרכזת מטופלים, פגישות ודפי עזר בעברית. מתיק הילד מפיקים סיכום
+          טיפול ועדכון להורים — בלי לבחור תבניות ובלי מונחים באנגלית.
+        </p>
+        <nav aria-label="קישורים ראשיים">
+          <a href="/join">פתיחת חשבון חינמי</a>
+          <a href="/auth">כניסה למערכת</a>
+          <a href="/privacy">מרכז הפרטיות</a>
+        </nav>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
