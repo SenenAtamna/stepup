@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
+import { LEGACY_TRIAL_PROFILE_MIGRATION_SQL } from "../../stepup/src/utils/sql-templates";
 import { normalizeLegacyTrialProfiles } from "../src/lib/invite-user";
 
 /**
@@ -8,15 +9,25 @@ import { normalizeLegacyTrialProfiles } from "../src/lib/invite-user";
  * This test is intentionally environment-gated. When live Supabase credentials
  * are available it seeds one disposable profile and representative clinical
  * rows, runs the same normalizer used by the API server, and proves that only
- * entitlement fields changed. It never exercises the migration against a
- * shared or production profile.
+ * entitlement fields changed. A separate test below executes the SQL setup
+ * statement in a rolled-back transaction against the designated test project.
+ * Neither path exercises the migration against a shared or production profile.
  *
- * Required env: VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+ * Required env for the live API normalizer check:
+ * VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+ * Required env for the isolated SQL check:
+ * VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ACCESS_TOKEN,
+ * SUPABASE_TEST_PROJECT_REF.
  */
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-const hasEnv = Boolean(SUPABASE_URL && SERVICE_KEY);
+const MANAGEMENT_ACCESS_TOKEN = process.env.SUPABASE_ACCESS_TOKEN ?? "";
+const TEST_PROJECT_REF = process.env.SUPABASE_TEST_PROJECT_REF ?? "";
+const hasEnv = Boolean(SUPABASE_URL && SERVICE_KEY && TEST_PROJECT_REF);
+const hasSqlEnv = Boolean(
+  hasEnv && MANAGEMENT_ACCESS_TOKEN,
+);
 const RUN_TAG = `legacy_trial_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 
 const serviceHeaders = {
@@ -75,12 +86,35 @@ async function selectRows(
   return (data ?? []) as Record<string, unknown>[];
 }
 
+async function executeTestDatabaseSql(query: string): Promise<void> {
+  const response = await fetch(
+    `https://api.supabase.com/v1/projects/${TEST_PROJECT_REF}/database/query`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${MANAGEMENT_ACCESS_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Isolated test-database SQL failed: ${response.status} ${await response.text()}`,
+    );
+  }
+}
+
 const describeIf = hasEnv ? describe : describe.skip;
+const describeSqlIf = hasSqlEnv ? describe : describe.skip;
 
 describeIf("legacy trial entitlement migration (live integration)", () => {
   it(
     "preserves children, sessions, documents, and billing history",
     async () => {
+      const projectUrl = new URL(SUPABASE_URL);
+      expect(projectUrl.hostname).toBe(`${TEST_PROJECT_REF}.supabase.co`);
+
       const client = createClient(SUPABASE_URL, SERVICE_KEY, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
@@ -188,6 +222,147 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
           payment_status: "unpaid",
           payment_notes: null,
         });
+
+        const after = {
+          children: await selectRows(client, "children", "id", childId),
+          sessions: await selectRows(client, "sessions", "id", sessionId),
+          documents: await selectRows(client, "child_files", "id", fileId),
+          billingHistory: await selectRows(client, "billing_history", "id", billingId),
+        };
+        expect(after).toEqual(before);
+      } finally {
+        if (billingId) await deleteRows("billing_history", `id=eq.${billingId}`);
+        if (fileId) await deleteRows("child_files", `id=eq.${fileId}`);
+        if (sessionId) await deleteRows("sessions", `id=eq.${sessionId}`);
+        if (childId) await deleteRows("children", `id=eq.${childId}`);
+        if (userId) {
+          await deleteRows("profiles", `id=eq.${userId}`);
+          await deleteAuthUser(userId);
+        }
+      }
+    },
+    60_000,
+  );
+});
+
+
+describeSqlIf("legacy trial entitlement SQL (isolated test database)", () => {
+  it(
+    "executes the setup UPDATE without changing clinical snapshots",
+    async () => {
+      const projectUrl = new URL(SUPABASE_URL);
+      expect(projectUrl.hostname).toBe(`${TEST_PROJECT_REF}.supabase.co`);
+
+      const client = createClient(SUPABASE_URL, SERVICE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      let userId: string | undefined;
+      let childId: string | undefined;
+      let sessionId: string | undefined;
+      let fileId: string | undefined;
+      let billingId: string | undefined;
+
+      try {
+        userId = await createDisposableUser();
+
+        const profileUpdate = await client
+          .from("profiles")
+          .update({
+            email: `${RUN_TAG}@stepupapp.co`,
+            full_name: `בדיקת SQL מיגרציית ניסיון ${RUN_TAG}`,
+            subscription_status: "trial",
+            subscription_expires_at: "2099-01-01T00:00:00.000Z",
+            payment_method: "bit",
+            payment_status: "paid",
+            payment_notes: `legacy SQL fixture ${RUN_TAG}`,
+          })
+          .eq("id", userId);
+        if (profileUpdate.error) throw profileUpdate.error;
+
+        const childInsert = await client
+          .from("children")
+          .insert({
+            therapist_id: userId,
+            name: `ילד SQL מיגרציה ${RUN_TAG}`,
+            gender: "זכר",
+            age: 8,
+            diagnosis: "בדיקת שימור נתונים",
+            background: "נתון קליני שצריך להישאר ללא שינוי",
+            yearly_goals: [{ id: "goal-sql", description: "מטרה שנשמרת" }],
+          })
+          .select("id")
+          .single();
+        if (childInsert.error) throw childInsert.error;
+        childId = childInsert.data.id as string;
+
+        const sessionInsert = await client
+          .from("sessions")
+          .insert({
+            child_id: childId,
+            observations: `תצפית קלינית SQL ${RUN_TAG}`,
+            date: "2026-09-01T10:00:00.000Z",
+          })
+          .select("id")
+          .single();
+        if (sessionInsert.error) throw sessionInsert.error;
+        sessionId = sessionInsert.data.id as string;
+
+        const fileInsert = await client
+          .from("child_files")
+          .insert({
+            child_id: childId,
+            file_name: `מסמך-SQL-${RUN_TAG}.txt`,
+            file_url: `https://example.invalid/${RUN_TAG}.txt`,
+            file_type: "text/plain",
+            storage_path: `${childId}/${RUN_TAG}.txt`,
+            extracted_text: `תוכן מסמך קליני SQL ${RUN_TAG}`,
+          })
+          .select("id")
+          .single();
+        if (fileInsert.error) throw fileInsert.error;
+        fileId = fileInsert.data.id as string;
+
+        const billingInsert = await client
+          .from("billing_history")
+          .insert({
+            therapist_id: userId,
+            action_type: "subscription_change",
+            old_value: "trial",
+            new_value: "free",
+            notes: `היסטוריית חיוב SQL ${RUN_TAG}`,
+          })
+          .select("id")
+          .single();
+        if (billingInsert.error) throw billingInsert.error;
+        billingId = billingInsert.data.id as string;
+
+        const before = {
+          children: await selectRows(client, "children", "id", childId),
+          sessions: await selectRows(client, "sessions", "id", sessionId),
+          documents: await selectRows(client, "child_files", "id", fileId),
+          billingHistory: await selectRows(client, "billing_history", "id", billingId),
+        };
+
+        await executeTestDatabaseSql(`BEGIN;
+${LEGACY_TRIAL_PROFILE_MIGRATION_SQL}
+DO $$
+DECLARE
+  migrated_profile public.profiles%ROWTYPE;
+BEGIN
+  SELECT * INTO migrated_profile
+  FROM public.profiles
+  WHERE id = '${userId}'::uuid;
+
+  IF lower(coalesce(migrated_profile.subscription_status, '')) <> 'free'
+     OR migrated_profile.subscription_expires_at IS NOT NULL
+     OR migrated_profile.payment_method IS NOT NULL
+     OR lower(coalesce(migrated_profile.payment_status, '')) <> 'unpaid'
+     OR migrated_profile.payment_notes IS NOT NULL THEN
+    RAISE EXCEPTION 'legacy trial SQL did not produce a permanent unpaid free profile';
+  END IF;
+END
+$$;
+ROLLBACK;`);
 
         const after = {
           children: await selectRows(client, "children", "id", childId),

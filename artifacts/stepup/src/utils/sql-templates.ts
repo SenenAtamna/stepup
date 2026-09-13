@@ -1,3 +1,14 @@
+export const LEGACY_TRIAL_PROFILE_MIGRATION_SQL = `-- Existing trial profiles keep all clinical data and become permanent free
+-- accounts. Their expiry and payment fields are cleared as entitlement data.
+UPDATE public.profiles
+SET subscription_status = 'free',
+    subscription_expires_at = NULL,
+    payment_method = NULL,
+    payment_status = 'unpaid',
+    payment_notes = NULL,
+    updated_at = NOW()
+WHERE lower(coalesce(subscription_status, '')) = 'trial';`;
+
 const SQL_SETUP_BASE = `-- 1. Profiles Table
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -877,16 +888,7 @@ VALUES
   ('payment_instructions', 'העברה בנקאית או תשלום ב-BIT לפי הפרטים שתקבלו מהמנהל. הגישה נפתחת רק לאחר קבלת התשלום.', NOW())
 ON CONFLICT (key) DO NOTHING;
 
--- Existing trial profiles keep all clinical data and become permanent free
--- accounts. Their expiry and payment fields are cleared as entitlement data.
-UPDATE public.profiles
-SET subscription_status = 'free',
-    subscription_expires_at = NULL,
-    payment_method = NULL,
-    payment_status = 'unpaid',
-    payment_notes = NULL,
-    updated_at = NOW()
-WHERE lower(coalesce(subscription_status, '')) = 'trial';
+${LEGACY_TRIAL_PROFILE_MIGRATION_SQL}
 
 -- 17. Secure therapist-to-therapist child sharing
 CREATE TABLE IF NOT EXISTS public.child_share_invitations (
