@@ -25,3 +25,4 @@
 - [StepUp upgrade request audit](stepup-upgrade-request-audit.md) — multi-patient decisions use one locked transaction for status changes and history rows, with decision-only admin responses.
 - [Responsive pricing cards](responsive-pricing-cards.md) — keep plan cards as grid siblings and prevent equal-height stretching from creating misleading empty space.
 - [Shared Supabase validation](shared-supabase-validation.md) — serialize schema sync and live integration suites; parallel validators corrupt shared fixtures and create false failures.
+- [Supabase live-data inspection](supabase-live-data-inspection.md) — verify live Supabase read access before attributing AI usage to persisted user documents.
