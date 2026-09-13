@@ -12,6 +12,7 @@ import SubscriptionGate from "./components/SubscriptionGate";
 import { queryClient } from "./lib/query";
 import { getRouterBasename } from "./lib/router";
 import { lazyWithRetry } from "./lib/lazyWithRetry";
+import { AdminWhatsAppHelp } from "./components/AdminWhatsAppHelp";
 import Dashboard from "./pages/Dashboard";
 import ChildProfile from "./pages/ChildProfile";
 import HelperPages from "./pages/HelperPages";
@@ -113,6 +114,7 @@ const App = () => (
 
                 <Route path="*" element={<NotFound />} />
               </Routes>
+              <AdminWhatsAppHelp variant="floating" preset="support" />
             </Suspense>
           </BrowserRouter>
         </div>
