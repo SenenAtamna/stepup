@@ -1,16 +1,19 @@
-const CACHE_NAME = 'stepup-v2';
-const ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/favicon.svg',
-  '/favicon.png',
-  '/apple-touch-icon.png',
-  '/favicon-192.png',
-  '/favicon-512.png',
-  '/favicon-maskable-192.png',
-  '/favicon-maskable-512.png'
+const CACHE_NAME = 'stepup-v3';
+const ASSET_PATHS = [
+  './',
+  'index.html',
+  'manifest.json',
+  'favicon.svg',
+  'favicon.png',
+  'apple-touch-icon.png',
+  'favicon-192.png',
+  'favicon-512.png',
+  'favicon-maskable-192.png',
+  'favicon-maskable-512.png'
 ];
+const ASSETS = ASSET_PATHS.map(
+  (assetPath) => new URL(assetPath, self.registration.scope).href,
+);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
