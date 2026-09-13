@@ -99,27 +99,27 @@ const Index = () => {
         </div>
       </nav>
 
-      <header data-reveal className="bg-slate-50 border-b border-slate-100 py-12 md:py-20 px-4">
+      <header className="bg-slate-50 border-b border-slate-100 py-12 md:py-20 px-4">
         <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
-          <div className="space-y-5 md:space-y-6 text-center lg:text-right">
-            <div className="inline-flex items-center justify-center p-2 bg-primary/10 rounded-full">
+          <div className="landing-hero-copy space-y-5 md:space-y-6 text-center lg:text-right">
+            <div className="landing-hero-item inline-flex items-center justify-center p-2 bg-primary/10 rounded-full">
               <Sparkles className="w-5 h-5 text-primary ml-2" />
               <span className="text-primary font-medium px-2 text-xs md:text-sm">
                 למטפלים ולאנשי חינוך
               </span>
             </div>
-            <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-slate-900 leading-tight">
+            <h1 className="landing-hero-item text-3xl sm:text-4xl md:text-5xl font-extrabold text-slate-900 leading-tight">
               יום עבודה ברור.
               <br />
               <span className="text-primary">תל״א וסיכום בלחיצה.</span>
             </h1>
-            <p className="text-base md:text-lg text-slate-600 max-w-xl mx-auto lg:mx-0">
+            <p className="landing-hero-item text-base md:text-lg text-slate-600 max-w-xl mx-auto lg:mx-0">
               StepUp מרכזת מטופלים, פגישות ודפי עזר בעברית. מתיק הילד מפיקים סיכום טיפול ועדכון להורים — בלי לבחור תבניות ובלי מונחים באנגלית.
             </p>
-            <p className="text-sm text-slate-500">
+            <p className="landing-hero-item text-sm text-slate-500">
               חשבון חינמי קבוע למטופל פעיל אחד, ללא תשלום וללא תאריך תפוגה.
             </p>
-            <div className="flex flex-wrap justify-center lg:justify-start gap-3">
+            <div className="landing-hero-item flex flex-wrap justify-center lg:justify-start gap-3">
               <Button
                 size="lg"
                 className="text-base px-8 h-12 rounded-2xl shadow-lg shadow-primary/20"
@@ -136,12 +136,14 @@ const Index = () => {
                 כניסה למערכת
               </Button>
             </div>
-            <p className="text-xs text-slate-400 flex items-center justify-center lg:justify-start gap-1.5">
+            <p className="landing-hero-item text-xs text-slate-400 flex items-center justify-center lg:justify-start gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" />
               הנתונים נשמרים בישראל, בהתאם להגנת מידע רפואי
             </p>
           </div>
-          <ProductPreview />
+          <div className="landing-hero-product">
+            <ProductPreview />
+          </div>
         </div>
       </header>
 
