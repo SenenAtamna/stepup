@@ -96,3 +96,17 @@ mtime_ms = 1789294013345
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/b5225127-1484-4784-ae15-ddd36069a1ea/5ca9af7c-f3ea-4314-a4aa-0b9f61e05de0"
 storage_version_token = "1789294014672342"
 content_type = "image/png"
+
+[[outputs]]
+id = "w39wjomqmQHTrlgirkT1V"
+uri = "file://attached_assets/generated_images/stepup-facebook-instagram-ad-02.png"
+type = "image"
+title = "StepUp — מודעה לפייסבוק ולאינסטגרם"
+description = "תמונה מרובעת לפיד, עם כותרת בעברית: פחות ניירת. יותר זמן לטיפול."
+logical_id = "e554a326-62f4-4f46-a0b8-ebb39e37c565"
+content_hash = "sha256:6e61cdc48bdcf24f62cb548e7a2bbd03b417af15b4edd06ed8a1098a50921868"
+size = 1184502
+mtime_ms = 1789294149285
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/e554a326-62f4-4f46-a0b8-ebb39e37c565/2f151a80-3867-47d5-b8e9-361f4f3d954e"
+storage_version_token = "1789294170236560"
+content_type = "image/png"
