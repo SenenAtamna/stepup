@@ -1,18 +1,19 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight,
   BrainCircuit,
   Database,
   Download,
   HeartPulse,
   LockKeyhole,
+  School,
   Share2,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 
 type PrivacySection = {
   title: string;
@@ -145,76 +146,111 @@ const sections: PrivacySection[] = [
 
 export default function PrivacyCenter() {
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 md:px-8 md:py-10" dir="rtl">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-2 font-bold text-primary">
-            <span className="rounded-lg bg-primary p-1.5">
-              <HeartPulse className="h-4 w-4 text-white" />
-            </span>
-            StepUp
-          </Link>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/auth">
-              כניסה למערכת
-              <ArrowRight className="mr-2 h-4 w-4" />
-            </Link>
+    <div className="min-h-screen bg-white font-sans" dir="rtl">
+      <nav className="sticky top-0 z-50 flex items-center justify-between gap-2 border-b border-slate-100 bg-white/80 px-4 py-3 backdrop-blur-md md:px-6 md:py-4">
+        <Link
+          to="/"
+          className="flex shrink-0 items-center gap-2 rounded-lg text-lg font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 md:text-xl"
+        >
+          <span className="rounded-lg bg-primary p-1.5">
+            <HeartPulse className="h-4 w-4 text-white md:h-5 md:w-5" />
+          </span>
+          StepUp
+        </Link>
+        <div className="flex items-center gap-2">
+          <AdminWhatsAppHelp variant="nav" preset="join" />
+          <Button asChild variant="ghost" className="hidden rounded-full px-4 text-sm md:inline-flex">
+            <Link to="/join">הצטרפות</Link>
           </Button>
+          <Button asChild className="rounded-full px-4 text-sm md:px-6 md:text-base">
+            <Link to="/auth">כניסה</Link>
+          </Button>
+        </div>
+      </nav>
+
+      <main>
+        <header className="border-b border-slate-100 bg-slate-50 px-4 py-12 md:py-16">
+          <div className="mx-auto max-w-5xl">
+            <div className="mx-auto max-w-3xl text-center">
+              <div className="mb-5 inline-flex items-center justify-center rounded-full bg-primary/10 p-2">
+                <ShieldCheck className="ml-2 h-5 w-5 text-primary" />
+                <span className="px-2 text-xs font-medium text-primary md:text-sm">
+                  פרטיות ברורה לפני שמתחילים
+                </span>
+              </div>
+              <h1 className="text-3xl font-extrabold leading-tight text-slate-900 sm:text-4xl md:text-5xl">
+                אתם שולטים במה שנכנס
+                <br />
+                <span className="text-primary">ומה שנשלח.</span>
+              </h1>
+              <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-slate-600 md:text-lg">
+                כאן מוסבר בקצרה מי יכול לגשת למידע, מה אפשר לשתף, מה אפשר להוריד
+                או למחוק, ואיך הפעולות החכמות מטופלות. התוכן מתאר את ההתנהגות
+                הקיימת במערכת — לא הבטחה למדיניות שאינה מיושמת.
+              </p>
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <Button asChild size="lg" className="h-12 rounded-2xl px-8 text-base shadow-lg shadow-primary/20">
+                  <Link to="/join">פתיחת חשבון חינמי</Link>
+                </Button>
+                <Button asChild size="lg" variant="outline" className="h-12 rounded-2xl px-8 text-base">
+                  <Link to="/">חזרה לדף הבית</Link>
+                </Button>
+              </div>
+            </div>
+          </div>
         </header>
 
-        <section className="rounded-3xl bg-slate-900 p-6 text-white shadow-sm md:p-10">
-          <div className="flex items-start gap-4">
-            <div className="rounded-2xl bg-primary/20 p-3">
-              <ShieldCheck className="h-7 w-7 text-primary" />
-            </div>
-            <div className="space-y-2">
-              <p className="text-sm font-semibold text-primary">מרכז פרטיות</p>
-              <h1 className="text-2xl font-bold md:text-4xl">מידע ברור לפני שמתחילים</h1>
-              <p className="max-w-2xl text-sm leading-7 text-slate-300 md:text-base">
-                 כאן מוסבר בקצרה מי יכול לגשת למידע, מה אפשר לשתף, מה אפשר להוריד
-                 או למחוק, ואיך הפעולות החכמות מטופלות. התוכן מתאר את ההתנהגות
-                הקיימת במערכת — לא הבטחה למדיניות שאינה מיושמת.
+        <section className="bg-white px-4 py-12 md:py-16">
+          <div className="mx-auto grid max-w-5xl gap-5 md:grid-cols-2 md:gap-6">
+            {sections.map((section) => {
+              const Icon = section.icon;
+              return (
+                <Card key={section.title} className="rounded-3xl border-slate-100 bg-slate-50 shadow-none">
+                  <CardHeader className="p-6 pb-3 md:p-8 md:pb-3">
+                    <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <CardTitle className="text-lg font-bold text-slate-900">{section.title}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3 p-6 pt-0 text-sm leading-7 text-slate-600 md:p-8 md:pt-0">
+                    {section.children}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="bg-primary/5 px-4 py-12">
+          <div className="mx-auto max-w-3xl rounded-3xl border border-primary/10 bg-white p-6 shadow-sm md:p-8">
+            <div className="flex items-start gap-3 text-sm leading-7 text-slate-700">
+              <HeartPulse className="mt-1 h-5 w-5 shrink-0 text-primary" />
+              <p>
+                פרטיות טובה מתחילה גם בבחירה של המידע שמזינים: השתמשו בשם בדוי
+                כשאפשר, שתפו רק עם מי שצריך, ובדקו כל מסמך לפני הורדה או שליחה.
               </p>
             </div>
           </div>
         </section>
+      </main>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          {sections.map((section) => {
-            const Icon = section.icon;
-            return (
-              <Card key={section.title} className="border-slate-200 shadow-sm">
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Icon className="h-5 w-5 text-primary" />
-                    {section.title}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm leading-7 text-slate-600">
-                  {section.children}
-                </CardContent>
-              </Card>
-            );
-          })}
+      <footer className="space-y-3 border-t border-slate-100 px-4 py-8 text-center text-xs text-slate-400 md:py-10 md:text-sm">
+        <div className="flex items-center justify-center gap-3 text-slate-500">
+          <span className="inline-flex items-center gap-1">
+            <HeartPulse className="h-3.5 w-3.5 text-primary" /> מרפאות
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <School className="h-3.5 w-3.5 text-primary" /> בתי ספר
+          </span>
         </div>
-
-        <Card className="border-primary/20 bg-primary/5 shadow-none">
-          <CardContent className="flex items-start gap-3 p-5 text-sm leading-7 text-slate-700">
-            <HeartPulse className="mt-1 h-5 w-5 shrink-0 text-primary" />
-            <p>
-              פרטיות טובה מתחילה גם בבחירה של המידע שמזינים: השתמשו בשם בדוי
-              כשאפשר, שתפו רק עם מי שצריך, ובדקו כל מסמך לפני הורדה או שליחה.
-            </p>
-          </CardContent>
-        </Card>
-
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 text-xs text-slate-500">
-          <span>מרכז הפרטיות זמין תמיד גם מתוך ההגדרות.</span>
-          <Link to="/join" className="font-semibold text-primary hover:underline">
-            חזרה להרשמה
+        <div className="flex flex-col items-center gap-2">
+          <AdminWhatsAppHelp variant="link" />
+          <Link to="/privacy" className="text-primary hover:underline">
+            מרכז הפרטיות
           </Link>
-        </footer>
-      </div>
-    </main>
+        </div>
+        <p>© 2026 StepUp - כל הזכויות שמורות</p>
+      </footer>
+    </div>
   );
 }
