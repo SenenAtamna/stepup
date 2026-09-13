@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -20,6 +21,42 @@ import { MULTI_PATIENT_PRICING_COPY } from "@/lib/admin-catalog";
 
 const Index = () => {
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const revealElements = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-reveal]"),
+    );
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    if (prefersReducedMotion || !("IntersectionObserver" in window)) {
+      revealElements.forEach((element) => element.classList.add("is-visible"));
+      return;
+    }
+
+    revealElements.forEach((element, index) => {
+      element.classList.add("scroll-reveal");
+      element.style.setProperty(
+        "--reveal-delay",
+        `${Math.min(index % 3, 2) * 70}ms`,
+      );
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -48px" },
+    );
+
+    revealElements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div className="min-h-screen bg-white font-sans" dir="rtl">
@@ -108,7 +145,7 @@ const Index = () => {
         </div>
       </header>
 
-      <section className="py-10 px-4 bg-white border-b border-slate-100">
+      <section data-reveal className="py-10 px-4 bg-white border-b border-slate-100">
         <div className="max-w-5xl mx-auto flex flex-wrap justify-center gap-2">
           {APP_PROFESSION_LABELS.map((label) => (
             <span
@@ -121,7 +158,7 @@ const Index = () => {
         </div>
       </section>
 
-      <section className="py-12 md:py-16 px-4 bg-white">
+      <section data-reveal className="py-12 md:py-16 px-4 bg-white">
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
           {[
             {
@@ -140,7 +177,7 @@ const Index = () => {
               text: "הנחיות ושאלות לפי מקצוע, מתוך המסמכים המקצועיים שלכם — לא מונחים טכניים באנגלית.",
             },
           ].map((item) => (
-            <div key={item.title} className="rounded-3xl bg-slate-50 border border-slate-100 p-6 md:p-8">
+            <div data-reveal key={item.title} className="rounded-3xl bg-slate-50 border border-slate-100 p-6 md:p-8">
               <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
                 <item.icon className="w-6 h-6" />
               </div>
@@ -151,7 +188,7 @@ const Index = () => {
         </div>
       </section>
 
-      <section id="privacy" className="py-12 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
+      <section data-reveal id="privacy" className="py-12 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
         <div className="max-w-5xl mx-auto">
           <div className="max-w-2xl mx-auto text-center mb-8">
             <p className="text-sm font-semibold text-primary mb-2">פרטיות ברורה לפני שמתחילים</p>
@@ -180,7 +217,7 @@ const Index = () => {
                 text: "משתפים רק את המסמך הנדרש, עם הנמען המתאים, ואפשר לבטל שיתוף.",
               },
             ].map((item) => (
-              <div key={item.title} className="rounded-3xl bg-white border border-slate-200 p-5 md:p-6 shadow-sm">
+              <div data-reveal key={item.title} className="rounded-3xl bg-white border border-slate-200 p-5 md:p-6 shadow-sm">
                 <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
                   <item.icon className="w-5 h-5" />
                 </div>
@@ -198,7 +235,7 @@ const Index = () => {
         </div>
       </section>
 
-      <section id="pricing" className="py-8 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
+      <section data-reveal id="pricing" className="py-8 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
         <div className="max-w-5xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-8">
             <p className="text-sm font-semibold text-primary mb-2">תמחור פשוט וברור</p>
@@ -209,7 +246,7 @@ const Index = () => {
           </div>
 
              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-5 max-w-5xl mx-auto items-start">
-             <div className="rounded-3xl bg-white border border-primary/20 shadow-sm overflow-hidden">
+              <div data-reveal className="rounded-3xl bg-white border border-primary/20 shadow-sm overflow-hidden">
                  <div className="grid grid-cols-1 sm:grid-cols-[0.9fr_1.4fr] h-auto sm:h-full">
                <div className="bg-primary text-white p-5 md:p-8 text-center flex flex-col items-center justify-center">
                 <span className="text-sm text-white/80">המסלול הנוכחי</span>
@@ -250,7 +287,7 @@ const Index = () => {
               </div>
              </div>
               </div>
-             <div className="rounded-3xl bg-white border border-slate-200 shadow-sm p-5 md:p-8 flex flex-col">
+              <div data-reveal className="rounded-3xl bg-white border border-slate-200 shadow-sm p-5 md:p-8 flex flex-col">
                <div className="flex items-center justify-between gap-3">
                  <div>
                    <p className="text-sm font-semibold text-primary">ליותר ממטופל אחד</p>
@@ -283,8 +320,8 @@ const Index = () => {
           </div>
       </section>
 
-      <section className="py-12 px-4 bg-primary/5">
-        <div className="max-w-3xl mx-auto bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-primary/10">
+       <section data-reveal className="py-12 px-4 bg-primary/5">
+         <div data-reveal className="max-w-3xl mx-auto bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-primary/10">
           <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-2">הצטרפות למערכת</h2>
           <p className="text-sm text-slate-500 mb-4">
             פותחים חשבון חינמי קבוע לשימוש עם מטופל פעיל אחד, ללא תשלום וללא תאריך תפוגה.
@@ -319,14 +356,16 @@ const Index = () => {
             <School className="w-3.5 h-3.5 text-primary" /> בתי ספר
           </span>
         </div>
-        <AdminWhatsAppHelp variant="link" />
-        <button
-          type="button"
-          className="text-primary hover:underline"
-          onClick={() => navigate("/privacy")}
-        >
-          מרכז הפרטיות
-        </button>
+        <div className="flex flex-col items-center gap-2">
+          <AdminWhatsAppHelp variant="link" />
+          <button
+            type="button"
+            className="text-primary hover:underline"
+            onClick={() => navigate("/privacy")}
+          >
+            מרכז הפרטיות
+          </button>
+        </div>
         <p>© 2026 StepUp - כל הזכויות שמורות</p>
       </footer>
     </div>

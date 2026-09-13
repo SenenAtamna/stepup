@@ -145,6 +145,31 @@
     scroll-behavior: smooth;
   }
 
+/* Landing-page sections reveal as the visitor reaches them. The visible
+   default keeps the page usable if JavaScript or IntersectionObserver fails. */
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 560ms ease,
+    transform 560ms ease;
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal,
+  .scroll-reveal.is-visible {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
   * {
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
   }
