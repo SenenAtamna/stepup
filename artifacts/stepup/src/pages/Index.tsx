@@ -99,7 +99,7 @@ const Index = () => {
         </div>
       </nav>
 
-      <header className="bg-slate-50 border-b border-slate-100 py-12 md:py-20 px-4">
+      <header data-reveal className="bg-slate-50 border-b border-slate-100 py-12 md:py-20 px-4">
         <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
           <div className="space-y-5 md:space-y-6 text-center lg:text-right">
             <div className="inline-flex items-center justify-center p-2 bg-primary/10 rounded-full">
@@ -145,7 +145,7 @@ const Index = () => {
         </div>
       </header>
 
-      <section data-reveal className="py-10 px-4 bg-white border-b border-slate-100">
+      <section data-reveal className="landing-deferred landing-deferred--short py-10 px-4 bg-white border-b border-slate-100">
         <div className="max-w-5xl mx-auto flex flex-wrap justify-center gap-2">
           {APP_PROFESSION_LABELS.map((label) => (
             <span
@@ -158,7 +158,7 @@ const Index = () => {
         </div>
       </section>
 
-      <section data-reveal className="py-12 md:py-16 px-4 bg-white">
+      <section data-reveal className="landing-deferred landing-deferred--medium py-12 md:py-16 px-4 bg-white">
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
           {[
             {
@@ -188,7 +188,7 @@ const Index = () => {
         </div>
       </section>
 
-      <section data-reveal id="privacy" className="py-12 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
+      <section data-reveal id="privacy" className="landing-deferred landing-deferred--large py-12 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
         <div className="max-w-5xl mx-auto">
           <div className="max-w-2xl mx-auto text-center mb-8">
             <p className="text-sm font-semibold text-primary mb-2">פרטיות ברורה לפני שמתחילים</p>
@@ -235,7 +235,7 @@ const Index = () => {
         </div>
       </section>
 
-      <section data-reveal id="pricing" className="py-8 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
+      <section data-reveal id="pricing" className="landing-deferred landing-deferred--large py-8 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
         <div className="max-w-5xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-8">
             <p className="text-sm font-semibold text-primary mb-2">תמחור פשוט וברור</p>
@@ -320,7 +320,7 @@ const Index = () => {
           </div>
       </section>
 
-       <section data-reveal className="py-12 px-4 bg-primary/5">
+        <section data-reveal className="landing-deferred landing-deferred--medium py-12 px-4 bg-primary/5">
          <div data-reveal className="max-w-3xl mx-auto bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-primary/10">
           <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-2">הצטרפות למערכת</h2>
           <p className="text-sm text-slate-500 mb-4">

@@ -161,6 +161,23 @@
   transform: translateY(0);
 }
 
+.landing-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: 420px;
+}
+
+.landing-deferred--short {
+  contain-intrinsic-size: 110px;
+}
+
+.landing-deferred--medium {
+  contain-intrinsic-size: 360px;
+}
+
+.landing-deferred--large {
+  contain-intrinsic-size: 620px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .scroll-reveal,
   .scroll-reveal.is-visible {
