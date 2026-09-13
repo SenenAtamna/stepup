@@ -78,6 +78,7 @@ function formatRequestDate(request: MultiPatientUpgradeRequest) {
 
 interface SystemAlertsProps {
   compact?: boolean;
+  supportUnreadReplyCount?: number;
 }
 
 /**
@@ -88,7 +89,10 @@ interface SystemAlertsProps {
  * upgrade-request table is the source of truth and does not need a second
  * notification table or a client-writable read state.
  */
-export const SystemAlerts = ({ compact = false }: SystemAlertsProps) => {
+export const SystemAlerts = ({
+  compact = false,
+  supportUnreadReplyCount = 0,
+}: SystemAlertsProps) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [requests, setRequests] = useState<MultiPatientUpgradeRequest[]>([]);
@@ -145,6 +149,7 @@ export const SystemAlerts = ({ compact = false }: SystemAlertsProps) => {
   const unreadRequests = notificationRequests.filter(
     (request) => !seenKeys.has(requestAlertKey(request)),
   );
+  const totalUnreadCount = unreadRequests.length + (supportUnreadReplyCount > 0 ? 1 : 0);
 
   const markRead = (request: MultiPatientUpgradeRequest) => {
     const key = requestAlertKey(request);
@@ -184,9 +189,9 @@ export const SystemAlerts = ({ compact = false }: SystemAlertsProps) => {
         >
           <Bell className="w-4 h-4" />
           {!compact && <span>עדכוני בקשה</span>}
-          {unreadRequests.length > 0 && (
+          {totalUnreadCount > 0 && (
             <span className="absolute top-1 left-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-4 text-center">
-              {unreadRequests.length > 9 ? "9+" : unreadRequests.length}
+              {totalUnreadCount > 9 ? "9+" : totalUnreadCount}
             </span>
           )}
         </Button>
@@ -217,10 +222,18 @@ export const SystemAlerts = ({ compact = false }: SystemAlertsProps) => {
             </button>
           </div>
         </div>
-        {notificationRequests.length === 0 ? (
+        {notificationRequests.length === 0 && supportUnreadReplyCount === 0 ? (
           <p className="text-xs text-slate-400 py-6 text-center">אין עדכונים כרגע</p>
         ) : (
           <div className="max-h-72 overflow-y-auto space-y-2">
+            {supportUnreadReplyCount > 0 && (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 p-2.5 space-y-1">
+                <p className="text-sm font-bold leading-snug">תשובה חדשה מהמנהל</p>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  התקבלו {supportUnreadReplyCount} תשובות חדשות בפניות שלכם. פתחו את תיבת הפניות כדי לצפות בהן.
+                </p>
+              </div>
+            )}
             {notificationRequests.map((request) => {
               const copy = REQUEST_STATUS_COPY[request.status];
               const unread = !seenKeys.has(requestAlertKey(request));

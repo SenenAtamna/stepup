@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Loader2, MessageSquare, RefreshCw } from "lucide-react";
 import {
   Dialog,
@@ -8,8 +8,14 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useSupportMessages } from "@/hooks/use-support-messages";
 import { showError } from "@/utils/toast";
+import type { useSupportMessages } from "@/hooks/use-support-messages";
+
+type SupportInboxState = ReturnType<typeof useSupportMessages>;
+
+interface SupportInboxDialogProps {
+  support: SupportInboxState;
+}
 
 const statusLabels = {
   open: "חדש",
@@ -17,9 +23,14 @@ const statusLabels = {
   resolved: "טופל",
 } as const;
 
-export function SupportInboxDialog() {
+export function SupportInboxDialog({ support }: SupportInboxDialogProps) {
   const [open, setOpen] = useState(false);
-  const { messages, loading, error, refetch } = useSupportMessages(open);
+  const { messages, loading, error, refetch, unreadReplyCount, markMessageRead } = support;
+
+  useEffect(() => {
+    if (!open || loading) return;
+    messages.forEach((message) => markMessageRead(message.id));
+  }, [loading, markMessageRead, messages, open]);
 
   const handleRefresh = async () => {
     try {
@@ -36,9 +47,22 @@ export function SupportInboxDialog() {
           variant="ghost"
           className="w-full justify-start gap-3 text-sm md:text-base text-sky-700 hover:bg-sky-50 h-11 md:h-12"
           data-testid="button-support-inbox"
+          aria-label={
+            unreadReplyCount > 0
+              ? `פניות ותשובות מהמנהל, ${unreadReplyCount} תשובות חדשות`
+              : "פניות ותשובות מהמנהל"
+          }
         >
           <MessageSquare className="w-5 h-5 shrink-0" />
           פניות ותשובות מהמנהל
+          {unreadReplyCount > 0 && (
+            <span
+              className="mr-auto min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-5 text-center"
+              aria-hidden="true"
+            >
+              {unreadReplyCount > 9 ? "9+" : unreadReplyCount}
+            </span>
+          )}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl" dir="rtl">

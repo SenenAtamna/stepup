@@ -27,6 +27,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/components/AuthProvider';
 import { showSuccess, showError } from '@/utils/toast';
 import { invokeApi } from '@/lib/apiClient';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
@@ -40,6 +41,7 @@ import { GenerationNotifier } from '@/components/GenerationNotifier';
 import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
 import SubscriptionStatusCard from '@/components/SubscriptionStatusCard';
 import SystemAlerts from '@/components/SystemAlerts';
+import { useSupportMessages } from '@/hooks/use-support-messages';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -54,7 +56,9 @@ const DashboardLayout = ({
 }: DashboardLayoutProps) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const support = useSupportMessages(Boolean(therapist && user));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
 
@@ -193,7 +197,7 @@ const DashboardLayout = ({
       <nav className="space-y-1 md:space-y-2 flex-1">
         <div className="mb-2 md:mb-3">
           <GenerationNotifier />
-          <SystemAlerts />
+          <SystemAlerts supportUnreadReplyCount={support.unreadReplyCount} />
         </div>
         {navItems.map((item) => (
           <Button
@@ -228,7 +232,7 @@ const DashboardLayout = ({
         )}
         <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
         <ContactAdminDialog variant="sidebar" />
-        <SupportInboxDialog />
+        <SupportInboxDialog support={support} />
         <AdminWhatsAppHelp variant="sidebar" preset="support" />
 
         {deferredPrompt && (
@@ -264,7 +268,7 @@ const DashboardLayout = ({
         </div>
         <div className="flex items-center gap-1">
           <GenerationNotifier compact />
-          <SystemAlerts compact />
+          <SystemAlerts compact supportUnreadReplyCount={support.unreadReplyCount} />
         <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" className="h-10 w-10" aria-label="תפריט">
