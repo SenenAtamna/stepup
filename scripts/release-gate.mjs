@@ -13,6 +13,8 @@ const warnings = [
 const requiredLiveEnv = [
   "VITE_SUPABASE_URL",
   "VITE_SUPABASE_ANON_KEY",
+  "SUPABASE_ACCESS_TOKEN",
+  "SUPABASE_TEST_PROJECT_REF",
   "SUPABASE_SERVICE_ROLE_KEY",
 ];
 
@@ -22,6 +24,7 @@ const requiredFiles = [
   "artifacts/api-server/test/subscription-enforcement.integration.test.ts",
   "artifacts/api-server/test/session-preparation-contract.test.ts",
   "artifacts/api-server/test/redaction.test.ts",
+  "scripts/sync-test-supabase-schema.mjs",
   "artifacts/stepup/vite.config.ts",
 ];
 
@@ -73,14 +76,18 @@ function runCommand(label, command, args, options = {}) {
   });
 
   if (result.error) {
-    console.error(`[release-gate] ${label} failed to start: ${result.error.message}`);
+    console.error(
+      `[release-gate] ${label} failed to start: ${result.error.message}`,
+    );
   }
 
   const passed = !result.error && result.status === 0;
   if (passed) {
     console.log(`[release-gate] PASS ${label}`);
   } else {
-    const exitCode = result.error ? "start error" : `exit ${result.status ?? "unknown"}`;
+    const exitCode = result.error
+      ? "start error"
+      : `exit ${result.status ?? "unknown"}`;
     console.error(`[release-gate] BLOCKER ${label} (${exitCode})`);
     blockers.push(label);
   }
@@ -190,11 +197,18 @@ function runCleanArtifactBuilds() {
 
 console.log("[release-gate] StepUp release safety gate");
 console.log(`[release-gate] Root: ${root}`);
-console.log("[release-gate] Blocking checks run to completion before the final decision.");
+console.log(
+  "[release-gate] Blocking checks run to completion before the final decision.",
+);
 
 checkPreflight();
 
 if (blockers.length === 0) {
+  const testSchemaReady = runCommand(
+    "Synchronize test Supabase schema",
+    "pnpm",
+    ["run", "sync:test-schema"],
+  );
   runCommand("Workspace typecheck", "pnpm", ["run", "typecheck"]);
   runCommand("Web regression suite", "pnpm", [
     "--filter",
@@ -202,20 +216,31 @@ if (blockers.length === 0) {
     "run",
     "test",
   ]);
-  runCommand("API security, subscription, AI-contract, and redaction tests", "pnpm", [
-    "--filter",
-    "@workspace/api-server",
-    "exec",
-    "vitest",
-    "run",
-    "test/subscription.test.ts",
-    "test/subscription-enforcement.integration.test.ts",
-    "test/rls-access-control.integration.test.ts",
-    "test/session-preparation-contract.test.ts",
-    "test/redaction.test.ts",
-    "test/invite-user.test.ts",
-    "test/admin-subscription.test.ts",
-  ]);
+  if (testSchemaReady) {
+    runCommand(
+      "API security, subscription, AI-contract, and redaction tests",
+      "pnpm",
+      [
+        "--filter",
+        "@workspace/api-server",
+        "exec",
+        "vitest",
+        "run",
+        "test/subscription.test.ts",
+        "test/subscription-enforcement.integration.test.ts",
+        "test/rls-access-control.integration.test.ts",
+        "test/session-preparation-contract.test.ts",
+        "test/redaction.test.ts",
+        "test/invite-user.test.ts",
+        "test/admin-subscription.test.ts",
+        "test/admin-support-messages.integration.test.ts",
+      ],
+    );
+  } else {
+    console.error(
+      "[release-gate] SKIP API integration tests because the test schema did not synchronize",
+    );
+  }
   runCommand("API production build", "pnpm", [
     "--filter",
     "@workspace/api-server",
@@ -223,29 +248,33 @@ if (blockers.length === 0) {
     "build",
   ]);
   runCleanArtifactBuilds();
-  runCommand("Mobile production bundle", "pnpm", [
-    "--filter",
-    "@workspace/stepup-mobile",
-    "run",
-    "build",
-  ], {
-    env: {
-      ...process.env,
-      // The managed mockup preview commonly occupies Expo's default 8081.
-      // Use an isolated port so Expo never enters its interactive "use another
-      // port?" prompt in a non-interactive release check.
-      METRO_PORT: "19876",
+  runCommand(
+    "Mobile production bundle",
+    "pnpm",
+    ["--filter", "@workspace/stepup-mobile", "run", "build"],
+    {
+      env: {
+        ...process.env,
+        // The managed mockup preview commonly occupies Expo's default 8081.
+        // Use an isolated port so Expo never enters its interactive "use another
+        // port?" prompt in a non-interactive release check.
+        METRO_PORT: "19876",
+      },
     },
-  });
+  );
 } else {
-  console.error("[release-gate] Preflight failed; protected checks were not started.");
+  console.error(
+    "[release-gate] Preflight failed; protected checks were not started.",
+  );
 }
 
 console.log("\n[release-gate] REPORT");
 if (blockers.length === 0) {
   console.log("[release-gate] GO — all automated blocking checks passed.");
 } else {
-  console.error(`[release-gate] NO-GO — ${blockers.length} blocking check(s) failed:`);
+  console.error(
+    `[release-gate] NO-GO — ${blockers.length} blocking check(s) failed:`,
+  );
   for (const blocker of blockers) console.error(`  - ${blocker}`);
 }
 

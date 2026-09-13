@@ -7,8 +7,8 @@ import type { AddressInfo } from "node:net";
  *
  * The test uses the live Supabase project only for disposable setup,
  * authenticated requests, verification, and cleanup. It never prints tokens
- * or credentials and skips cleanly when the Supabase integration or the
- * support-replies migration is absent.
+ * or credentials. The release gate synchronizes repository migrations and
+ * refreshes PostgREST before this test begins.
  */
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -75,12 +75,16 @@ async function createAdminSession(): Promise<TestUser> {
     { headers: serviceHeaders },
   );
   if (!profileResponse.ok) {
-    throw new Error(`Failed to find an admin profile: ${profileResponse.status}`);
+    throw new Error(
+      `Failed to find an admin profile: ${profileResponse.status}`,
+    );
   }
   const profiles = await profileResponse.json();
   const admin = Array.isArray(profiles) ? profiles[0] : null;
   if (!admin?.id || !admin.email) {
-    throw new Error("No admin profile is available for support-flow verification");
+    throw new Error(
+      "No admin profile is available for support-flow verification",
+    );
   }
 
   const linkResponse = await fetch(
@@ -92,23 +96,37 @@ async function createAdminSession(): Promise<TestUser> {
     },
   );
   if (!linkResponse.ok) {
-    throw new Error(`Failed to create admin sign-in link: ${linkResponse.status}`);
+    throw new Error(
+      `Failed to create admin sign-in link: ${linkResponse.status}`,
+    );
   }
   const link = await linkResponse.json();
-  if (typeof link?.action_link !== "string") {
-    throw new Error("Admin sign-in link did not include an action URL");
+  if (
+    typeof link?.hashed_token !== "string" ||
+    typeof link?.verification_type !== "string"
+  ) {
+    throw new Error("Admin sign-in link did not include verification data");
   }
 
-  const verifyResponse = await fetch(link.action_link, { redirect: "manual" });
-  const location = verifyResponse.headers.get("location");
-  if (!location) {
-    throw new Error(`Admin sign-in link did not redirect: ${verifyResponse.status}`);
+  const verifyResponse = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+    method: "POST",
+    headers: anonHeaders,
+    body: JSON.stringify({
+      token_hash: link.hashed_token,
+      type: link.verification_type,
+    }),
+  });
+  if (!verifyResponse.ok) {
+    throw new Error(
+      `Admin sign-in verification failed: ${verifyResponse.status}`,
+    );
   }
-  const token = new URLSearchParams(new URL(location).hash.slice(1)).get(
-    "access_token",
-  );
+  const verified = await verifyResponse.json();
+  const token = verified?.access_token;
   if (!token) {
-    throw new Error("Admin sign-in redirect did not include an access token");
+    throw new Error(
+      "Admin sign-in verification did not include an access token",
+    );
   }
 
   return { id: admin.id, email: admin.email, token };
@@ -128,7 +146,6 @@ describeIf("admin support messages end-to-end", () => {
   let messageId: string | undefined;
   let server: Server | undefined;
   let apiBase = "";
-  let replySchemaAvailable = false;
 
   beforeAll(async () => {
     therapist = await createConfirmedTherapist();
@@ -138,11 +155,6 @@ describeIf("admin support messages end-to-end", () => {
     });
     const address = server.address() as AddressInfo;
     apiBase = `http://127.0.0.1:${address.port}`;
-    const repliesProbe = await fetch(
-      `${SUPABASE_URL}/rest/v1/admin_support_message_replies?select=id&limit=1`,
-      { headers: serviceHeaders },
-    );
-    replySchemaAvailable = repliesProbe.ok;
   });
 
   afterAll(async () => {
@@ -178,15 +190,6 @@ describeIf("admin support messages end-to-end", () => {
       status: "open",
     });
     messageId = created.message.id;
-
-    if (!replySchemaAvailable) {
-      // Keep the pre-migration Supabase fixture usable. Once the migration is
-      // applied, the complete history assertions below become mandatory.
-      console.warn(
-        "Skipping support reply assertions: admin_support_message_replies is not available",
-      );
-      return;
-    }
 
     const listResponse = await fetch(`${apiBase}/api/admin/support-messages`, {
       method: "POST",
@@ -255,21 +258,18 @@ describeIf("admin support messages end-to-end", () => {
     );
 
     const replyContent = "קיבלנו את הפנייה ונחזור אליכם עם תשובה מסודרת.";
-    const replyResponse = await fetch(
-      `${apiBase}/api/admin/support-messages`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${admin.token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          action: "reply",
-          id: messageId,
-          content: replyContent,
-        }),
+    const replyResponse = await fetch(`${apiBase}/api/admin/support-messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${admin.token}`,
+        "Content-Type": "application/json",
       },
-    );
+      body: JSON.stringify({
+        action: "reply",
+        id: messageId,
+        content: replyContent,
+      }),
+    });
     expect(replyResponse.status).toBe(201);
     const replyJson = await replyResponse.json();
     expect(replyJson.reply).toMatchObject({

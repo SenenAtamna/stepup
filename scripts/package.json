@@ -6,6 +6,8 @@
   "scripts": {
     "hello": "tsx ./src/hello.ts",
     "check:types-react": "tsx ./src/check-types-react.ts",
+    "sync:test-schema": "node ./sync-test-supabase-schema.mjs",
+    "test": "node --test ./sync-test-supabase-schema.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

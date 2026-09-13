@@ -32,49 +32,64 @@ args = "stepup-dashboard"
 task = "workflow.run"
 args = "release-gate"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test-schema-sync"
+
 [[workflows.workflow]]
 name = "ai-smoke"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test"
-
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "flock -x /tmp/stepup-validation.lock -c 'pnpm run sync:test-schema && pnpm --filter @workspace/api-server run test'"
 
 [[workflows.workflow]]
 name = "types-react-dedup"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm run check:types-react"
-
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "flock -x /tmp/stepup-validation.lock -c 'pnpm run check:types-react'"
 
 [[workflows.workflow]]
 name = "stepup-dashboard"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm run check:stepup"
-
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "flock -x /tmp/stepup-validation.lock -c 'pnpm run check:stepup'"
 
 [[workflows.workflow]]
 name = "release-gate"
 author = "agent"
 
+[workflows.workflow.metadata]
+isValidation = true
+
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "pnpm run release:gate"
+args = "flock -x /tmp/stepup-validation.lock -c 'pnpm run release:gate'"
+
+[[workflows.workflow]]
+name = "test-schema-sync"
+author = "agent"
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "flock -x /tmp/stepup-validation.lock -c 'pnpm run sync:test-schema && pnpm --filter @workspace/api-server exec vitest run test/admin-support-messages.integration.test.ts'"
 
 [agent]
 stack = "PNPM_WORKSPACE"
@@ -92,6 +107,7 @@ VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhY
 VITE_GOOGLE_CLIENT_ID = "755202181129-fg9fe61ia46pdbeamg06cjelfsdfvm83.apps.googleusercontent.com"
 MAIL_FROM = "StepUp <noreply@stepupapp.co>"
 ADMIN_NOTIFICATION_EMAIL = "senenatamnii@gmail.com"
+SUPABASE_TEST_PROJECT_REF = "mdyoupycutjoxxcvyvnd"
 
 [userenv.production]
 APP_PUBLIC_URL = "https://stepupapp.co"
