@@ -82,3 +82,17 @@ mtime_ms = 1789235885635
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/91c3a724-0acd-4000-a6ad-8863dc6b3680/e6602dda-8a26-4936-9f16-6e7475c16891"
 storage_version_token = "1789235914065621"
 content_type = "image/png"
+
+[[outputs]]
+id = "ywFX0Gml9fvyaMmoQKYPJ"
+uri = "file://attached_assets/generated_images/stepup-social-ad-01.png"
+type = "image"
+title = "תמונת מודעה ל-StepUp"
+description = "תמונה אנכית מקורית ביחס 4:5 למודעת Instagram או Facebook, עם מקום פנוי לכותרת בעברית."
+logical_id = "b5225127-1484-4784-ae15-ddd36069a1ea"
+content_hash = "sha256:0f5c96178df768fd252cf7be349885a298c49bbd1f753c55b1da307c0d9f0cc7"
+size = 1310867
+mtime_ms = 1789294013345
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/b5225127-1484-4784-ae15-ddd36069a1ea/5ca9af7c-f3ea-4314-a4aa-0b9f61e05de0"
+storage_version_token = "1789294014672342"
+content_type = "image/png"
