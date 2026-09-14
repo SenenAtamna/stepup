@@ -7,6 +7,7 @@ import {
 } from "vitest";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { openai } from "@workspace/integrations-openai-ai-server";
 
 /**
  * Live integration test for the AI smart-content endpoint.
@@ -122,14 +123,17 @@ async function seedChild(therapistId: string): Promise<string> {
   return rows[0].id;
 }
 
-async function seedSession(childId: string): Promise<void> {
+async function seedSession(
+  childId: string,
+  observations = "מפגש בדיקה: עבודה על מוטוריקה עדינה, שיתוף פעולה טוב.",
+): Promise<void> {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/sessions`, {
     method: "POST",
     headers: { ...serviceHeaders, Prefer: "return=minimal" },
     body: JSON.stringify({
       child_id: childId,
       date: new Date().toISOString(),
-      observations: "מפגש בדיקה: עבודה על מוטוריקה עדינה, שיתוף פעולה טוב.",
+      observations,
     }),
   });
   if (!res.ok) {
@@ -161,6 +165,7 @@ let goalRecommendationsEndpoint: string;
 let userA: SeededUser;
 let userB: SeededUser;
 let childId: string;
+let otherChildId: string;
 
 async function callEndpoint(
   body: Record<string, unknown>,
@@ -204,7 +209,21 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       createConfirmedUser("b"),
     ]);
     childId = await seedChild(userA.id);
-    await seedSession(childId);
+    // Keep the foreign observation on the second therapist's child so the
+    // target therapist's free-account fixture still has one child, matching
+    // the subscription policy assumptions used by the rest of this suite.
+    otherChildId = await seedChild(userB.id);
+    await Promise.all([
+      seedSession(
+        childId,
+        "OBSERVATION_221_TARGET: במפגש חיצוני הילד יזם משחק משותף ובנה מגדל קוביות.",
+      ),
+      seedSession(childId, ""),
+      seedSession(
+        otherChildId,
+        "OBSERVATION_221_FOREIGN: תצפית השייכת לילד אחר ואסור שתיכנס לתל״א.",
+      ),
+    ]);
   });
 
   afterAll(async () => {
@@ -215,6 +234,13 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       await deleteRows("session_preparations", `child_id=eq.${childId}`);
       await deleteRows("sessions", `child_id=eq.${childId}`);
       await deleteRows("children", `id=eq.${childId}`);
+    }
+    if (otherChildId) {
+      await deleteRows("ai_insights", `child_id=eq.${otherChildId}`);
+      await deleteRows("ai_reports", `child_id=eq.${otherChildId}`);
+      await deleteRows("session_preparations", `child_id=eq.${otherChildId}`);
+      await deleteRows("sessions", `child_id=eq.${otherChildId}`);
+      await deleteRows("children", `id=eq.${otherChildId}`);
     }
     if (userA) await deleteRows("ai_reports", `therapist_id=eq.${userA.id}`);
     if (userA) await deleteUser(userA.id);
@@ -395,6 +421,83 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(status).toBe(200);
       expect(json.success).toBe(true);
       expect(json.data && typeof json.data).toBe("object");
+    });
+
+    it("passes only this child's non-empty external observations into IEP analysis", async () => {
+      const capturedAiRequests: Array<{ messages?: Array<{ role?: string; content?: string }> }> = [];
+      const openAiClient = openai as any;
+      const models = openAiClient.models;
+      const completions = openAiClient.chat.completions;
+      const originalRetrieve = models.retrieve;
+      const originalCreate = completions.create;
+
+      // Stub the shared OpenAI client directly. The endpoint, Supabase
+      // session lookup, prompt construction, and report persistence remain
+      // real; only provider wording is deterministic for this assertion.
+      models.retrieve = async () => ({ id: "mock-model" });
+      completions.create = async (requestBody: any) => {
+        capturedAiRequests.push(requestBody);
+        return {
+          id: "chatcmpl-test-221",
+          object: "chat.completion",
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: "assistant",
+                content: JSON.stringify({
+                  title: "תל״א בדיקה",
+                  summary: "סיכום המבוסס על פרופיל הילד ועל תצפיות המפגשים.",
+                  present_level: "תפקוד נוכחי לפי התצפיות שנמסרו.",
+                  goals: [
+                    {
+                      description: "שיפור התארגנות במטלה",
+                      category: "כללי",
+                      indicators: ["התלמיד יתארגן במטלה מוכרת", "התלמיד יבקש תמיכה בעת צורך"],
+                      strategies: ["רצף חזותי קצר", "חיזוק יוזמה"],
+                      timeline: "שנת לימודים",
+                    },
+                  ],
+                  recommendations: ["מומלץ להציע רצף חזותי ברור."],
+                  parent_recommendations: ["מומלץ לתרגל יחד התארגנות במטלה."],
+                  strengths_and_successes: [],
+                }),
+              },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        };
+      };
+
+      try {
+        const { status, json } = await callEndpoint(
+          {
+            type: "initial_iep",
+            childId,
+            approvedGoals: ["שיפור התארגנות במטלה"],
+            force: true,
+            period: "end",
+          },
+          userA.token,
+        );
+
+        expect(status).toBe(200);
+        expect(json.success).toBe(true);
+        expect(capturedAiRequests).toHaveLength(1);
+
+        const userPrompt = capturedAiRequests[0]?.messages?.find(
+          (message) => message.role === "user",
+        )?.content;
+        expect(userPrompt).toContain("OBSERVATION_221_TARGET");
+        expect(userPrompt).toContain("בנה מגדל קוביות");
+        expect(userPrompt).toContain("שיפור התארגנות במטלה");
+        expect(userPrompt).not.toContain("OBSERVATION_221_FOREIGN");
+        expect(userPrompt).not.toContain("תצפית השייכת לילד אחר");
+      } finally {
+        models.retrieve = originalRetrieve;
+        completions.create = originalCreate;
+      }
     });
 
     it("progress_check generates a progress report", async () => {

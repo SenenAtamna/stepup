@@ -26,3 +26,4 @@
 - [Responsive pricing cards](responsive-pricing-cards.md) — keep plan cards as grid siblings and prevent equal-height stretching from creating misleading empty space.
 - [Shared Supabase validation](shared-supabase-validation.md) — serialize schema sync and live integration suites; parallel validators corrupt shared fixtures and create false failures.
 - [Supabase live-data inspection](supabase-live-data-inspection.md) — verify live Supabase read access before attributing AI usage to persisted user documents.
+- [OpenAI test stubbing](openai-test-stubbing.md) — stub the shared client methods directly; a late global fetch wrapper may miss its retained transport.
