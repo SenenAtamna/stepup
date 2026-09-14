@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  HeartPulse,
   Users,
   Calendar,
   LogOut,
@@ -33,6 +32,7 @@ import { invokeApi } from '@/lib/apiClient';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
 import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
 import { ContactAdminDialog } from '@/components/ContactAdminDialog';
+import { BrandMark } from '@/components/BrandMark';
 import { SupportInboxDialog } from '@/components/SupportInboxDialog';
 import { Therapist } from '@/lib/models';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
@@ -188,9 +188,7 @@ const DashboardLayout = ({
   const SidebarContent = () => (
     <div className="flex flex-col h-full py-4 md:py-6 px-4 md:px-6 overflow-x-hidden">
       <div className="flex items-center gap-2 text-primary font-bold text-xl md:text-2xl mb-6 md:mb-8 cursor-pointer" onClick={() => { navigate('/dashboard'); setIsMobileMenuOpen(false); }}>
-        <div className="bg-primary p-1.5 rounded-lg">
-          <HeartPulse className="w-4 h-4 md:w-5 md:h-5 text-white" />
-        </div>
+        <BrandMark className="h-8 w-8 md:h-9 md:w-9" />
         <span>StepUp</span>
       </div>
 
@@ -261,9 +259,7 @@ const DashboardLayout = ({
       {/* Compact header for phones and tablets */}
       <header className="xl:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between sticky top-0 z-40 w-full max-w-full safe-top">
         <div className="flex items-center gap-2 text-primary font-bold text-lg cursor-pointer" onClick={() => navigate('/dashboard')}>
-          <div className="bg-primary p-1 rounded-lg">
-            <HeartPulse className="w-4 h-4 text-white" />
-          </div>
+          <BrandMark className="h-7 w-7" />
           <span>StepUp</span>
         </div>
         <div className="flex items-center gap-1">
