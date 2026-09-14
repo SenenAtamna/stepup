@@ -10,7 +10,7 @@ export const PAYMENT_STATUSES = [
 ] as const;
 
 export const SUBSCRIPTION_STATUSES = [
-  { value: "free", label: "חינם — מטופל אחד" },
+  { value: "free", label: "חינם — עד 3 מטופלים" },
   { value: "active", label: "פעיל" },
   { value: "expired", label: "פג תוקף (חסום)" },
   { value: "cancelled", label: "מבוטל (חסום)" },
@@ -24,7 +24,7 @@ export const SETTING_KEYS = {
   termsText: "terms_text",
 } as const;
 
-export const DEFAULT_FREE_CHILD_LIMIT = 1;
+export const DEFAULT_FREE_CHILD_LIMIT = 3;
 export const DEFAULT_MONTHLY_PRICE_PER_THERAPIST = 49;
 export const DEFAULT_YEARLY_PRICE_PER_THERAPIST = 490;
 export const MULTI_PATIENT_PRICING_COPY = {

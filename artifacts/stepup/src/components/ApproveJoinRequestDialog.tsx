@@ -21,6 +21,7 @@ import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { JoinRequest, Organization } from "@/lib/models";
 import { logAuditAction } from "@/lib/audit";
+import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
 
 interface ApproveJoinRequestDialogProps {
   request: JoinRequest;
@@ -85,7 +86,7 @@ export const ApproveJoinRequestDialog = ({
           <DialogTitle className="text-right">אישור גישה — {request.full_name}</DialogTitle>
         </DialogHeader>
         <p className="text-xs text-slate-500">
-          האישור מעניק חשבון חינמי קבוע למטופל פעיל אחד, ללא תשלום וללא תאריך תפוגה.
+          האישור מעניק חשבון חינמי קבוע לעד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא תאריך תפוגה.
           יישלח מייל קצר ללא סיסמה זמנית.
         </p>
         <div className="rounded-xl bg-slate-50 p-3 text-sm space-y-1">

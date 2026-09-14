@@ -20,6 +20,7 @@ import { showSuccess, showError } from "@/utils/toast";
 import { logAuditAction } from "@/lib/audit";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { AdminDataError } from "@/components/AdminDataError";
+import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
 
 const AdminOrganizations = () => {
   const { organizations, loading, error, refetch } = useOrganizations();
@@ -135,7 +136,7 @@ const AdminOrganizations = () => {
                       </TableCell>
                       <TableCell>{o.max_children}</TableCell>
                       <TableCell>
-                        <Badge variant="secondary">חינם — מטופל אחד</Badge>
+                        <Badge variant="secondary">חינם — עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים</Badge>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">

@@ -26,6 +26,7 @@ import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import {
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
+  DEFAULT_FREE_CHILD_LIMIT,
   isValidPhone,
 } from "@/lib/admin-catalog";
 
@@ -268,7 +269,7 @@ export const AddUserDialog = ({ organizations, onSuccess }: AddUserDialogProps) 
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="free">חינם — מטופל אחד</SelectItem>
+                    <SelectItem value="free">חינם — עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים</SelectItem>
                     <SelectItem value="active">פעיל</SelectItem>
                   </SelectContent>
                 </Select>

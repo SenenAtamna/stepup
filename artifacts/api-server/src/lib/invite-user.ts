@@ -11,6 +11,7 @@ import {
   isValidEmail,
   parseEmail,
   parseOptionalString,
+  DEFAULT_FREE_CHILD_LIMIT,
 } from "./admin-catalog";
 import { publicAppOrigin } from "./public-app-url";
 import { buildEmailBrandHeader } from "./email-brand";
@@ -149,7 +150,7 @@ export const SUPABASE_INVITE_EMAIL_HTML = `<div
    <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">החשבון החינמי שלך ב‑StepUp אושר</h1>
   <p style="font-size:17px;line-height:1.7;">שלום {{ .Data.full_name }},</p>
    <p style="font-size:16px;line-height:1.7;">החשבון שלך ב‑StepUp אושר והוא מוכן לשימוש ללא תשלום.</p>
-   <p style="font-size:16px;line-height:1.7;">החשבון כולל שימוש עבור מטופל פעיל אחד, ללא מועד תפוגה וללא חיוב.</p>
+   <p style="font-size:16px;line-height:1.7;">החשבון כולל שימוש עבור עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא מועד תפוגה וללא חיוב.</p>
    <p style="font-size:16px;line-height:1.7;">כדי להשלים את ההצטרפות, לחצו על הכפתור ובחרו סיסמה אישית.</p>
    <div style="margin:28px 0;text-align:center;">
      <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">השלמת ההצטרפות ובחירת סיסמה</a>
@@ -165,12 +166,12 @@ export function buildWelcomeEmail() {
   const link = `${publicAppOrigin()}/auth`;
   return {
      subject: "החשבון החינמי שלך ב‑StepUp אושר",
-     text: `החשבון החינמי שלך ב‑StepUp אושר.\n\nאפשר להשתמש בחשבון עבור מטופל פעיל אחד, ללא תשלום וללא מועד תפוגה.\n\nלכניסה למערכת:\n${link}\n\nיש להשתמש בפרטי הכניסה שהגדרתם.\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
+     text: `החשבון החינמי שלך ב‑StepUp אושר.\n\nאפשר להשתמש בחשבון עבור עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא מועד תפוגה.\n\nלכניסה למערכת:\n${link}\n\nיש להשתמש בפרטי הכניסה שהגדרתם.\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
     html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
        ${buildEmailBrandHeader()}
        <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">החשבון החינמי שלך ב‑StepUp אושר</h1>
       <p style="font-size:17px;line-height:1.7;">שלום,</p>
-       <p style="font-size:16px;line-height:1.7;">החשבון שלך אושר לשימוש חינמי וקבוע עבור מטופל פעיל אחד, ללא חיוב.</p>
+       <p style="font-size:16px;line-height:1.7;">החשבון שלך אושר לשימוש חינמי וקבוע עבור עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא חיוב.</p>
         <p style="font-size:16px;line-height:1.7;">היכנסו עם פרטי הכניסה שהגדרתם.</p>
       <div style="margin:28px 0;text-align:center;">
         <a href="${link}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">כניסה ל‑StepUp</a>
@@ -447,12 +448,12 @@ export async function normalizeLegacyTrialProfiles(admin: SupabaseClient): Promi
   return data?.length || 0;
 }
 
-/** Keep the one-patient free policy and published admin-managed prices canonical. */
+/** Keep the free patient policy and published admin-managed prices canonical. */
 export async function enforcePermanentFreePolicy(admin: SupabaseClient): Promise<void> {
   const now = new Date().toISOString();
   const { error } = await admin.from("system_settings").upsert(
     [
-      { key: "free_child_limit", value: "1", updated_at: now },
+      { key: "free_child_limit", value: String(DEFAULT_FREE_CHILD_LIMIT), updated_at: now },
       { key: "monthly_price_per_therapist", value: "49", updated_at: now },
       { key: "yearly_price_per_therapist", value: "490", updated_at: now },
     ],

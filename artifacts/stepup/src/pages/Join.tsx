@@ -20,6 +20,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import {
   isValidPhone,
+  DEFAULT_FREE_CHILD_LIMIT,
 } from "@/lib/admin-catalog";
 
 const Join = () => {
@@ -93,7 +94,7 @@ const Join = () => {
         <div>
            <h1 className="text-2xl md:text-3xl font-bold text-slate-900">הצטרפות למערכת</h1>
             <p className="text-slate-500 text-sm mt-2">
-               פותחים חשבון חינמי קבוע לשימוש עם מטופל פעיל אחד, ללא תשלום וללא תאריך תפוגה.
+               פותחים חשבון חינמי קבוע לשימוש עם עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא תאריך תפוגה.
             </p>
             <p className="text-sm text-slate-600 mt-3">
               לפני שמתחילים, אפשר לקרוא את{" "}
@@ -111,7 +112,7 @@ const Join = () => {
                 {[
                   "נרשמים עם שם, אימייל, טלפון, מקצוע וסיסמה אישית",
                   "נכנסים מיד עם האימייל והסיסמה שבחרתם",
-                  "מתחילים עם חשבון חינמי קבוע למטופל פעיל אחד",
+                  `מתחילים עם חשבון חינמי קבוע לעד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים`,
                 ].map((text) => (
                   <div key={text} className="flex items-start gap-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -120,7 +121,7 @@ const Join = () => {
                 ))}
               </div>
               <p className="text-sm text-slate-600">
-                 אין צורך להזין כרטיס או אמצעי תשלום. החשבון מאפשר לנהל מטופל פעיל אחד ללא הגבלת זמן.
+                 אין צורך להזין כרטיס או אמצעי תשלום. החשבון מאפשר לנהל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
               </p>
                <p className="text-sm text-slate-600">
                  אפשר להשתמש עבור המטופל בשם בדוי או בראשי תיבות, בהתאם לנהלים שלך.
@@ -134,7 +135,7 @@ const Join = () => {
               <h2 className="text-lg font-bold">ההצטרפות הושלמה</h2>
                <p className="text-sm text-slate-600">
                    החשבון החינמי נפתח מיד וללא חיוב. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרתם —
-                   אין סיסמה זמנית במייל. החשבון כולל מטופל פעיל אחד ללא הגבלת זמן.
+                   אין סיסמה זמנית במייל. החשבון כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
               </p>
               <Button onClick={() => navigate("/auth")}>חזרה לכניסה</Button>
             </CardContent>

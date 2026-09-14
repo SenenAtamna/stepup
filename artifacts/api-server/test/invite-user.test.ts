@@ -214,7 +214,7 @@ describe("invite email", () => {
     expect(email.text).toContain("/auth");
     expect(email.html).toContain("/auth");
     expect(email.html).toContain("https://app.example.com/favicon.png");
-    expect(email.text).toContain("מטופל פעיל אחד");
+    expect(email.text).toContain("עד 3 מטופלים פעילים");
     expect(email.text).not.toContain("סיסמה זמנית");
     expect(email.text).not.toContain("סיסמה:");
     expect(email.html).not.toContain("סיסמה זמנית");

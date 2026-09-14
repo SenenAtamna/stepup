@@ -6,6 +6,7 @@ import {
   paymentMethodLabel,
   paymentStatusLabel,
   subscriptionStatusLabel,
+  DEFAULT_FREE_CHILD_LIMIT,
 } from "@/lib/admin-catalog";
 import { remainingSubscriptionDays } from "@/lib/subscription";
 import { formatAppDate } from "@/lib/utils";
@@ -61,7 +62,7 @@ export default function SubscriptionStatusCard({ therapist }: SubscriptionStatus
               </div>
               <p className="text-xs text-slate-500 mt-1">
                  {isFree
-                   ? "זהו חשבון חינמי קבוע עם מטופל פעיל אחד."
+                   ? `זהו חשבון חינמי קבוע עם עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.`
                    : therapist.paymentExempt
                   ? "הגישה שלך אינה תלויה בתשלום."
                   : therapist.paymentStatus === "unpaid"

@@ -10,6 +10,7 @@ import { UserPlus, AlertCircle, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { invokeApi } from '@/lib/apiClient';
 import { showSuccess, showError } from '@/utils/toast';
+import { DEFAULT_FREE_CHILD_LIMIT } from '@/lib/admin-catalog';
 
 interface AddChildDialogProps {
   onSuccess: () => void;
@@ -77,7 +78,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
           onClick={(e) => {
             if (disabled) {
               e.preventDefault();
-               showError("החשבון החינמי מוגבל למטופל פעיל אחד.");
+               showError(`החשבון החינמי מוגבל לעד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.`);
             }
           }}
         >
@@ -96,7 +97,7 @@ const AddChildDialog = ({ onSuccess, disabled }: AddChildDialogProps) => {
         {disabled && (
           <div className="bg-red-50 border border-red-100 p-3 rounded-lg flex items-center gap-2 text-red-700 text-sm mb-4">
             <AlertCircle className="w-4 h-4" />
-             החשבון החינמי מוגבל למטופל פעיל אחד.
+             החשבון החינמי מוגבל לעד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.
           </div>
         )}
 

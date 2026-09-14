@@ -16,7 +16,7 @@ import { Therapist } from "@/lib/models";
 
 describe("admin catalog and professions", () => {
   it("publishes the permanent free entitlement and multi-patient prices", () => {
-    expect(DEFAULT_FREE_CHILD_LIMIT).toBe(1);
+    expect(DEFAULT_FREE_CHILD_LIMIT).toBe(3);
     expect(DEFAULT_MONTHLY_PRICE_PER_THERAPIST).toBe(49);
     expect(DEFAULT_YEARLY_PRICE_PER_THERAPIST).toBe(490);
     expect(MULTI_PATIENT_PRICING_COPY.monthly).toContain("₪49");

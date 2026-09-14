@@ -87,7 +87,7 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
               ללא תשלום וללא תאריך תפוגה
             </p>
             <p>
-              אפשר להשתמש בכלי המערכת ולנהל מטופל פעיל אחד ללא הגבלת זמן.
+              אפשר להשתמש בכלי המערכת ולנהל עד {freeChildLimit} מטופלים פעילים ללא הגבלת זמן.
             </p>
           </div>
 

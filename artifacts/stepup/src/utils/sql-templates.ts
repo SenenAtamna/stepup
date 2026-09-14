@@ -184,7 +184,7 @@ BEGIN
     WHEN 'pro' THEN 25
     WHEN 'clinic' THEN 1000
     WHEN 'active' THEN 1000
-    ELSE 1
+  ELSE 3
   END;
 
   SELECT count(*) INTO v_count
@@ -882,7 +882,7 @@ USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND 
 
 INSERT INTO public.system_settings (key, value, updated_at)
 VALUES
-  ('free_child_limit', '1', NOW()),
+  ('free_child_limit', '3', NOW()),
   ('monthly_price_per_therapist', '49', NOW()),
   ('yearly_price_per_therapist', '490', NOW()),
   ('payment_instructions', 'העברה בנקאית או תשלום ב-BIT לפי הפרטים שתקבלו מהמנהל. הגישה נפתחת רק לאחר קבלת התשלום.', NOW())

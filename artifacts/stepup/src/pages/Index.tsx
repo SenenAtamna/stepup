@@ -18,7 +18,7 @@ import {
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
-import { MULTI_PATIENT_PRICING_COPY } from "@/lib/admin-catalog";
+import { DEFAULT_FREE_CHILD_LIMIT, MULTI_PATIENT_PRICING_COPY } from "@/lib/admin-catalog";
 
 const Index = () => {
   const navigate = useNavigate();
@@ -116,7 +116,7 @@ const Index = () => {
               StepUp מרכזת מטופלים, פגישות ודפי עזר בעברית. מתיק הילד מפיקים סיכום טיפול ועדכון להורים — בלי לבחור תבניות ובלי מונחים באנגלית.
             </p>
             <p className="landing-hero-item text-sm text-slate-500">
-              חשבון חינמי קבוע למטופל פעיל אחד, ללא תשלום וללא תאריך תפוגה.
+              חשבון חינמי קבוע לעד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא תאריך תפוגה.
             </p>
             <div className="landing-hero-item flex flex-wrap justify-center lg:justify-start gap-3">
               <Button
@@ -266,7 +266,7 @@ const Index = () => {
                 <h3 className="text-xl font-bold text-slate-900">כל מה שצריך כדי להתחיל</h3>
                 <div className="space-y-3">
                   {[
-                    "מטופל פעיל אחד",
+                    `עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים`,
                     "תיעוד, דוחות, יומן, כלים חכמים ותיק מטופל",
                     "ללא כרטיס אשראי או אמצעי תשלום",
                     "ללא תאריך תפוגה",
@@ -291,7 +291,7 @@ const Index = () => {
               <div data-reveal className="rounded-3xl bg-white border border-slate-200 shadow-sm p-5 md:p-8 flex flex-col">
                <div className="flex items-center justify-between gap-3">
                  <div>
-                   <p className="text-sm font-semibold text-primary">ליותר ממטופל אחד</p>
+                   <p className="text-sm font-semibold text-primary">ליותר מ־{DEFAULT_FREE_CHILD_LIMIT} מטופלים</p>
                    <h3 className="text-xl font-bold text-slate-900 mt-1">הרחבת חשבון</h3>
                  </div>
                  <Users className="w-7 h-7 text-primary" />
@@ -307,7 +307,7 @@ const Index = () => {
                  </div>
                </div>
                 <p className="text-sm text-slate-600 leading-relaxed mt-4 md:mt-5">
-                 המחיר מיועד לחשבונות שצריכים לנהל יותר ממטופל פעיל אחד.
+                 המחיר מיועד לחשבונות שצריכים לנהל יותר מ־{DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.
                  {MULTI_PATIENT_PRICING_COPY.annualSavings}
                </p>
                 <p className="text-xs text-slate-500 mt-2 md:mt-3">
@@ -325,13 +325,13 @@ const Index = () => {
          <div data-reveal className="max-w-3xl mx-auto bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-primary/10">
           <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-2">הצטרפות למערכת</h2>
           <p className="text-sm text-slate-500 mb-4">
-            פותחים חשבון חינמי קבוע לשימוש עם מטופל פעיל אחד, ללא תשלום וללא תאריך תפוגה.
+            פותחים חשבון חינמי קבוע לשימוש עם עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא תאריך תפוגה.
           </p>
           <div className="space-y-3">
             {[
               "נרשמים עם שם, אימייל, טלפון, מקצוע וסיסמה אישית",
               "נכנסים מיד עם האימייל והסיסמה שבחרתם",
-              "מתחילים עם חשבון חינמי קבוע למטופל פעיל אחד",
+              `מתחילים עם חשבון חינמי קבוע לעד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים`,
             ].map((text) => (
               <div key={text} className="flex items-center gap-2 text-sm md:text-base text-slate-700">
                 <Check className="w-4 h-4 text-emerald-500 shrink-0" />

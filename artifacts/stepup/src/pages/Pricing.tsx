@@ -101,7 +101,7 @@ const PricingPage = () => {
             </div>
              <h1 className="text-3xl md:text-4xl font-black">גישה חינמית קבועה</h1>
             <p className="text-white/80 text-sm md:text-base max-w-xl mx-auto">
-               כל מטפל/ת יכול/ה להשתמש ב‑StepUp ללא הגבלת זמן ולנהל מטופל פעיל אחד.
+               כל מטפל/ת יכול/ה להשתמש ב‑StepUp ללא הגבלת זמן ולנהל עד {freeChildLimit} מטופלים פעילים.
             </p>
           </div>
 
@@ -109,7 +109,7 @@ const PricingPage = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="rounded-2xl bg-primary/5 p-5 border border-primary/10">
                 <Users className="w-6 h-6 text-primary mb-3" />
-                 <p className="font-bold text-slate-900">מטופל פעיל אחד</p>
+                 <p className="font-bold text-slate-900">עד {freeChildLimit} מטופלים פעילים</p>
                  <p className="text-sm text-slate-500 mt-1">הגישה החינמית אינה מוגבלת בזמן.</p>
               </div>
               <div className="rounded-2xl bg-emerald-50 p-5 border border-emerald-100">
@@ -141,7 +141,7 @@ const PricingPage = () => {
               <Users className="w-6 h-6 text-primary mt-1 shrink-0" />
               <div>
                 <h2 className="text-xl md:text-2xl font-black text-slate-900">
-                  צריכים יותר ממטופל פעיל אחד?
+                  צריכים יותר מ־{freeChildLimit} מטופלים פעילים?
                 </h2>
                 <p className="text-sm text-slate-600 mt-2 leading-relaxed">
                   הרחבת חשבון עולה {MULTI_PATIENT_PRICING_COPY.monthly} או {MULTI_PATIENT_PRICING_COPY.yearly}.
@@ -174,7 +174,7 @@ const PricingPage = () => {
                         aria-pressed={plan === option.value}
                       >
                          <span className="block text-sm font-bold text-slate-900">
-                           יותר ממטופל פעיל אחד · {option.title}
+                           יותר מ־{freeChildLimit} מטופלים פעילים · {option.title}
                          </span>
                          <span className="block text-xl font-black text-primary mt-2">{option.price}</span>
                          <span className="block text-xs text-slate-500 mt-1">

@@ -1,6 +1,7 @@
 import { isSubscriptionBlocked } from "./subscription";
+import { DEFAULT_FREE_CHILD_LIMIT } from "./admin-catalog";
 
-export const FREE_CHILD_LIMIT = 1;
+export const FREE_CHILD_LIMIT = DEFAULT_FREE_CHILD_LIMIT;
 export const CHILD_LIMIT_ERROR = "child_limit_reached";
 export const CHILD_SUBSCRIPTION_ERROR = "subscription_inactive";
 

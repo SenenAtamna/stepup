@@ -8,17 +8,18 @@ import {
 } from "../src/lib/child-access";
 
 describe("server child entitlement", () => {
-  it("limits a permanent free account to one patient", () => {
+  it("limits a permanent free account to three patients", () => {
     const profile = {
       subscription_status: "free",
       subscription_expires_at: null,
     };
     expect(childLimitForProfile(profile)).toBe(FREE_CHILD_LIMIT);
-    expect(canCreateChild(profile, 0)).toEqual({ allowed: true, limit: 1 });
-    expect(canCreateChild(profile, 1)).toMatchObject({
+    expect(canCreateChild(profile, 0)).toEqual({ allowed: true, limit: 3 });
+    expect(canCreateChild(profile, 2)).toEqual({ allowed: true, limit: 3 });
+    expect(canCreateChild(profile, 3)).toMatchObject({
       allowed: false,
       reason: CHILD_LIMIT_ERROR,
-      limit: 1,
+      limit: 3,
     });
   });
 

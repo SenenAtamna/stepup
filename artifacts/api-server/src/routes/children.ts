@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import { FREE_CHILD_LIMIT } from "../lib/child-access";
 
 const router: IRouter = Router();
 
@@ -71,7 +72,7 @@ router.post("/children", async (req, res) => {
       const message = error.message || "";
       if (message.includes("child_limit_reached")) {
         return res.status(409).json({
-           error: "החשבון החינמי מוגבל למטופל פעיל אחד. לשימוש ביותר ממטופל אחד, פנו למנהל המערכת.",
+          error: `החשבון החינמי מוגבל לעד ${FREE_CHILD_LIMIT} מטופלים פעילים. לשימוש ביותר מטופלים, פנו למנהל המערכת.`,
           code: "child_limit_reached",
         });
       }

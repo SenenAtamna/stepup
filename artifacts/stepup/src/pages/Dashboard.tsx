@@ -238,7 +238,7 @@ const Dashboard = () => {
             </Button>
             {isFreeLimitReached ? (
               <p className="text-xs text-amber-700">
-                החשבון החינמי כולל מטופל פעיל אחד.
+                החשבון החינמי כולל עד {freeChildLimit} מטופלים פעילים.
               </p>
             ) : null}
           </div>
