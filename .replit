@@ -112,6 +112,9 @@ SUPABASE_TEST_PROJECT_REF = "mdyoupycutjoxxcvyvnd"
 [userenv.production]
 APP_PUBLIC_URL = "https://stepupapp.co"
 
+[userenv.development]
+APP_PUBLIC_URL = "https://stepupapp.co"
+
 [nix]
 channel = "stable-25_05"
 packages = ["freetype", "gumbo", "harfbuzz", "jbig2dec", "libjpeg_turbo", "mupdf", "openjpeg", "swig", "xcbuild"]
