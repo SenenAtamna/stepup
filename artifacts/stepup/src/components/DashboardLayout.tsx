@@ -193,10 +193,6 @@ const DashboardLayout = ({
       </div>
 
       <nav className="space-y-0.5 flex-1">
-        <div className="mb-2">
-          <GenerationNotifier />
-          <SystemAlerts supportUnreadReplyCount={support.unreadReplyCount} />
-        </div>
         {navItems.map((item) => (
           <Button
             key={item.id}
@@ -287,6 +283,10 @@ const DashboardLayout = ({
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 xl:p-6">
+        <div className="hidden xl:flex items-center justify-start gap-1 mb-2" dir="rtl">
+          <GenerationNotifier compact />
+          <SystemAlerts compact supportUnreadReplyCount={support.unreadReplyCount} />
+        </div>
         <div className="max-w-full overflow-x-hidden space-y-4 md:space-y-5">
           {therapist && <SubscriptionStatusCard therapist={therapist} />}
           {children}
