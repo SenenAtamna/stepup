@@ -19,6 +19,7 @@
 - [Expo build Metro port](expo-build-port.md) — static Expo builds need one configurable Metro port across health, bundle, and manifest requests.
 - [Metro image dimension safety](metro-image-size-safety.md) — npm image-size has no patched release; keep Metro on the bounded local parser until upstream ships a safe version.
 - [Release gate runtime](release-gate-runtime.md) — isolate Expo Metro from the component preview server and verify each artifact's actual build output path.
+- [Release gate Supabase token](release-gate-supabase-token.md) — test-schema sync needs a project-scoped Management token with database SQL access, not only the service-role key.
 - [Responsive route smoke tests](responsive-route-testing.md) — keep authenticated viewport checks fixture-backed and assert native DOM state when jest-dom matchers are not loaded.
 - [Radix slider accessibility](radix-slider-accessibility.md) — label the focusable slider thumb, not only the Radix root wrapper, so screen readers receive the control name.
 - [Recurring treatment schedule](stepup-recurring-schedule.md) — the web weekly board reuses child schedule JSONB; recurring slots stay visual and never create session rows.
