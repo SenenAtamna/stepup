@@ -65,7 +65,7 @@ router.post("/admin/ai-usage", async (req, res): Promise<void> => {
       const { data: page, error: allEventsError } = await admin
         .from("ai_usage_events")
         .select(
-          "job_id, task_type, model, input_tokens, output_tokens, total_tokens, estimated_cost_usd",
+          "therapist_id, job_id, task_type, model, input_tokens, output_tokens, total_tokens, estimated_cost_usd",
         )
         .order("created_at", { ascending: true })
         .range(offset, offset + 999);
@@ -84,7 +84,11 @@ router.post("/admin/ai-usage", async (req, res): Promise<void> => {
     if (recentEventsError) throw recentEventsError;
 
     const rows = recentEvents ?? [];
-    const therapistIds = [...new Set(rows.map((row: any) => row.therapist_id).filter(Boolean))];
+    const therapistIds = [
+      ...new Set(
+        [...aggregateRows, ...rows].map((row: any) => row.therapist_id).filter(Boolean),
+      ),
+    ];
     const childIds = [...new Set(rows.map((row: any) => row.child_id).filter(Boolean))];
 
     const [profilesResult, childrenResult] = await Promise.all([
@@ -155,6 +159,46 @@ router.post("/admin/ai-usage", async (req, res): Promise<void> => {
         ]),
       );
     };
+    const therapistsById = new Map<string, any>();
+    for (const row of aggregateRows) {
+      const therapistId = row.therapist_id || "unknown";
+      const bucket = therapistsById.get(therapistId) || {
+        calls: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        costUsd: 0,
+        unknownCostCount: 0,
+        jobIds: new Set<string>(),
+      };
+      bucket.calls += 1;
+      bucket.inputTokens += Number(row.input_tokens) || 0;
+      bucket.outputTokens += Number(row.output_tokens) || 0;
+      bucket.totalTokens += Number(row.total_tokens) || 0;
+      bucket.costUsd += Number(row.estimated_cost_usd) || 0;
+      if (row.estimated_cost_usd === null) bucket.unknownCostCount += 1;
+      if (row.task_type === "initial_iep" && row.job_id) {
+        bucket.jobIds.add(row.job_id);
+      }
+      therapistsById.set(therapistId, bucket);
+    }
+    const byTherapist = [...therapistsById.entries()]
+      .map(([therapistId, bucket]) => {
+        const profile = therapistId === "unknown" ? null : profiles.get(therapistId);
+        return {
+          therapistId: therapistId === "unknown" ? null : therapistId,
+          therapistName: profile?.full_name || null,
+          therapistEmail: profile?.email || null,
+          calls: bucket.calls,
+          generationCount: bucket.jobIds.size,
+          inputTokens: bucket.inputTokens,
+          outputTokens: bucket.outputTokens,
+          totalTokens: bucket.totalTokens,
+          costUsd: Number(bucket.costUsd.toFixed(8)),
+          unknownCostCount: bucket.unknownCostCount,
+        };
+      })
+      .sort((a, b) => b.costUsd - a.costUsd);
 
     res.status(200).set("Cache-Control", "no-store").json({
       summary: {
@@ -163,9 +207,14 @@ router.post("/admin/ai-usage", async (req, res): Promise<void> => {
         totalCostUsd: Number(totalCostUsd.toFixed(8)),
         totalInputTokens,
         totalOutputTokens,
+        totalTokens: aggregateRows.reduce(
+          (sum: number, row: any) => sum + (Number(row.total_tokens) || 0),
+          0,
+        ),
         unknownCostCount,
         byModel: aggregateBy("model"),
         byType: aggregateBy("task_type"),
+        byTherapist,
       },
       events: normalizedEvents,
     });

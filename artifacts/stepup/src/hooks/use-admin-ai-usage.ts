@@ -7,9 +7,11 @@ export type AdminAIUsageSummary = {
   totalCostUsd: number;
   totalInputTokens: number;
   totalOutputTokens: number;
+  totalTokens: number;
   unknownCostCount: number;
   byModel: Record<string, AdminAIUsageBucket>;
   byType: Record<string, AdminAIUsageBucket>;
+  byTherapist: AdminAIUsageTherapist[];
 };
 
 export type AdminAIUsageBucket = {
@@ -18,6 +20,14 @@ export type AdminAIUsageBucket = {
   outputTokens: number;
   totalTokens: number;
   costUsd: number;
+};
+
+export type AdminAIUsageTherapist = AdminAIUsageBucket & {
+  therapistId: string | null;
+  therapistName: string | null;
+  therapistEmail: string | null;
+  generationCount: number;
+  unknownCostCount: number;
 };
 
 export type AdminAIUsageEvent = {
@@ -43,9 +53,11 @@ const emptySummary: AdminAIUsageSummary = {
   totalCostUsd: 0,
   totalInputTokens: 0,
   totalOutputTokens: 0,
+  totalTokens: 0,
   unknownCostCount: 0,
   byModel: {},
   byType: {},
+  byTherapist: [],
 };
 
 export function useAdminAIUsage() {

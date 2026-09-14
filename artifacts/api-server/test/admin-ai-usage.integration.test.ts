@@ -41,7 +41,14 @@ interface UsageResponse {
     totalCostUsd: number;
     totalInputTokens: number;
     totalOutputTokens: number;
+      totalTokens: number;
     unknownCostCount: number;
+      byTherapist: Array<{
+        therapistId: string | null;
+        generationCount: number;
+        totalTokens: number;
+        costUsd: number;
+      }>;
   };
   events: Array<{
     id: string;
@@ -317,14 +324,25 @@ describeIf("admin AI usage dashboard end-to-end", () => {
       throw new Error("Admin AI usage response did not include a summary after seeding");
     }
 
-    expect(after.json.summary).toEqual({
+    expect(after.json.summary).toMatchObject({
       eventCount: before.json.summary.eventCount + 4,
       generationCount: before.json.summary.generationCount + 2,
       totalCostUsd: Number((before.json.summary.totalCostUsd + 27).toFixed(8)),
       totalInputTokens: before.json.summary.totalInputTokens + 2_500_007,
       totalOutputTokens: before.json.summary.totalOutputTokens + 2_250_011,
+      totalTokens: before.json.summary.totalTokens + 4_750_018,
       unknownCostCount: before.json.summary.unknownCostCount + 1,
     });
+    expect(after.json.summary.byTherapist).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          therapistId: therapist!.id,
+          generationCount: 2,
+          totalTokens: 4_750_018,
+          costUsd: 27,
+        }),
+      ]),
+    );
     expect(after.json.events).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

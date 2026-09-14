@@ -374,6 +374,39 @@ const AdminOverview = () => {
                   </div>
                 </div>
               ) : null}
+              {aiUsage.byTherapist.length > 0 ? (
+                <div className="mt-5">
+                  <p className="text-xs font-bold text-slate-600 mb-2">עלות לפי מטפל/ת</p>
+                  <div className="overflow-x-auto rounded-xl border border-slate-100">
+                    <table className="w-full text-xs">
+                      <thead className="bg-slate-50 text-slate-500">
+                        <tr>
+                          <th className="text-right p-2 font-semibold">מטפל/ת</th>
+                          <th className="text-right p-2 font-semibold">יצירות</th>
+                          <th className="text-right p-2 font-semibold">טוקנים</th>
+                          <th className="text-left p-2 font-semibold">עלות</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {aiUsage.byTherapist.map((therapist) => (
+                          <tr key={therapist.therapistId || "unknown"}>
+                            <td className="p-2 text-slate-700">
+                              {therapist.therapistName || therapist.therapistEmail || "לא מזוהה"}
+                            </td>
+                            <td className="p-2 text-slate-500">{therapist.generationCount}</td>
+                            <td className="p-2 text-slate-500" dir="ltr">
+                              {therapist.totalTokens.toLocaleString()}
+                            </td>
+                            <td className="p-2 text-left font-semibold text-slate-700" dir="ltr">
+                              ${therapist.costUsd.toFixed(4)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : null}
               {aiUsageEvents.length > 0 ? (
                 <div className="mt-4 divide-y divide-slate-100">
                   {aiUsageEvents.slice(0, 8).map((event) => (
