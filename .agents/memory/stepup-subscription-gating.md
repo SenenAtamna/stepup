@@ -27,6 +27,12 @@ Rule: `subscription_expires_at` is an entitlement boundary in addition to the st
 
 **How to apply:** every server/client gate must evaluate the expiration date, and paid renewals must calculate a new future expiration before unbanning the user.
 
+Rule: when entitlement policy changes, update both the generated SQL setup and a forward Supabase migration; otherwise the API RPC and restrictive RLS gate can disagree, letting creation succeed while a fresh dashboard query returns no rows.
+
+**Why:** live verification exposed that a stale migration still excluded permanent `free` profiles even though the current SQL template and child-creation RPC allowed them.
+
+**How to apply:** keep the free-account case explicit in every database-backed subscription gate and include a live create-then-refresh regression in the release checks.
+
 **Data-boundary enforcement (Supabase):** a Supabase auth ban blocks new logins immediately but does NOT invalidate already-issued access JWTs for PostgREST — those remain valid until TTL. Fully closing the gap requires RESTRICTIVE RLS policies in the live database; DDL cannot be applied with API keys (service-role/secret keys are PostgREST-only) — it needs a Supabase personal access token (`sbp_...`) via the Management API, or the dashboard SQL Editor.
 
 **Cross-service consistency:** the profile status and the auth ban live in different services with no shared transaction. Order operations to fail closed with compensation: ban before profile update (roll back ban if profile write fails); unban after profile update (roll back profile if unban fails).

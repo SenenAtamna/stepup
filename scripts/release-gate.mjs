@@ -229,6 +229,7 @@ if (blockers.length === 0) {
         "run",
         "test/subscription.test.ts",
         "test/subscription-enforcement.integration.test.ts",
+        "test/children-limit.integration.test.ts",
         "test/rls-access-control.integration.test.ts",
         "test/session-preparation-contract.test.ts",
         "test/redaction.test.ts",
