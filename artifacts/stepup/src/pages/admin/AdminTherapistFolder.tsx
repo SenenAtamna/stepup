@@ -46,6 +46,8 @@ const AdminTherapistFolder = () => {
   const navigate = useNavigate();
   const { therapistId } = useParams<{ therapistId: string }>();
   const { folder, loading, error, refetch } = useTherapistFolder(therapistId);
+  const [resetting, setResetting] = React.useState(false);
+  const [pendingDelete, setPendingDelete] = React.useState(false);
 
   if (loading) {
     return (
@@ -68,8 +70,6 @@ const AdminTherapistFolder = () => {
 
   const { therapist, children, billingHistory, billingHistoryAvailable, aiUsage } = folder;
   const aiSummary = aiUsage.summary;
-  const [resetting, setResetting] = React.useState(false);
-  const [pendingDelete, setPendingDelete] = React.useState(false);
   const therapistRow: TherapistRow = {
     id: therapist.id,
     full_name: therapist.full_name || "",
