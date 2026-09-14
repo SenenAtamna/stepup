@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
 import { SQL_SETUP_SCRIPT } from "../utils/sql-templates";
 
 describe("SQL setup entitlement definitions", () => {
@@ -39,6 +40,19 @@ describe("SQL setup entitlement definitions", () => {
     expect(SQL_SETUP_SCRIPT).toContain("('monthly_price_per_therapist', '49', NOW())");
     expect(SQL_SETUP_SCRIPT).toContain("('yearly_price_per_therapist', '490', NOW())");
     expect(SQL_SETUP_SCRIPT).toContain("subscription_status = 'free'");
+  });
+
+  it("uses the shared three-patient entitlement in the atomic child-creation RPC", () => {
+    const childCreationRpc = SQL_SETUP_SCRIPT.indexOf(
+      "CREATE OR REPLACE FUNCTION public.create_child_for_current_user",
+    );
+    const childCreationRpcSql = SQL_SETUP_SCRIPT.slice(childCreationRpc);
+
+    expect(DEFAULT_FREE_CHILD_LIMIT).toBe(3);
+    expect(childCreationRpcSql).toContain("SELECT count(*) INTO v_count");
+    expect(childCreationRpcSql).toContain("IF v_count >= v_limit THEN");
+    expect(childCreationRpcSql).toContain(`ELSE ${DEFAULT_FREE_CHILD_LIMIT}`);
+    expect(childCreationRpcSql).toContain("RAISE EXCEPTION 'child_limit_reached'");
   });
 
   it("declares the manually managed multi-patient request queue", () => {

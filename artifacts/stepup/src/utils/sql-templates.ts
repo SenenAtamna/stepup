@@ -1,3 +1,5 @@
+import { DEFAULT_FREE_CHILD_LIMIT } from "../lib/admin-catalog";
+
 export const LEGACY_TRIAL_PROFILE_MIGRATION_SQL = `-- Existing trial profiles keep all clinical data and become permanent free
 -- accounts. Their expiry and payment fields are cleared as entitlement data.
 UPDATE public.profiles
@@ -184,7 +186,7 @@ BEGIN
     WHEN 'pro' THEN 25
     WHEN 'clinic' THEN 1000
     WHEN 'active' THEN 1000
-  ELSE 3
+  ELSE ${DEFAULT_FREE_CHILD_LIMIT}
   END;
 
   SELECT count(*) INTO v_count

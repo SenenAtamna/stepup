@@ -14,8 +14,12 @@ describe("server child entitlement", () => {
       subscription_expires_at: null,
     };
     expect(childLimitForProfile(profile)).toBe(FREE_CHILD_LIMIT);
-    expect(canCreateChild(profile, 0)).toEqual({ allowed: true, limit: 3 });
-    expect(canCreateChild(profile, 2)).toEqual({ allowed: true, limit: 3 });
+    for (const currentChildCount of [0, 1, 2]) {
+      expect(canCreateChild(profile, currentChildCount)).toEqual({
+        allowed: true,
+        limit: 3,
+      });
+    }
     expect(canCreateChild(profile, 3)).toMatchObject({
       allowed: false,
       reason: CHILD_LIMIT_ERROR,
