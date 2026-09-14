@@ -47,6 +47,8 @@ describe("one-click therapist professional outputs", () => {
     const prompt = buildParentSnapshotPrompt(child, "קלינאית תקשורת", sessions);
     expect(prompt).toContain("עדכון להורים");
     expect(prompt).toContain("Warm, clear, everyday Hebrew");
+    expect(prompt).toContain("personal, natural, and lightly spontaneous");
+    expect(prompt).toContain("no slang, emojis, baby talk");
     expect(prompt).toContain("Never output English tokens");
     expect(prompt).toContain(sessions[0].observations);
   });

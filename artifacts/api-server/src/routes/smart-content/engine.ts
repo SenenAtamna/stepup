@@ -2582,6 +2582,9 @@ ${REPORT_WRITING_RULES}
 
 This is NOT a clinical report. Write as a kind professional speaking to parents:
 - Warm, clear, everyday Hebrew. No jargon, no English words, no status codes, no metrics.
+- For this parent-facing update, override the formal/official-authority register from the general report rules: sound personal, natural, and lightly spontaneous, like a therapist sharing a thoughtful update directly with the parents rather than writing a document.
+- Prefer simple, flowing sentences and a conversational-but-respectful rhythm. The result should feel approachable and human, not bureaucratic, academic, or like a clinical summary.
+- Keep the tone balanced: no slang, emojis, baby talk, exaggerated praise, over-familiarity, or invented emotions. Be warm without becoming too casual.
 - 2-4 short paragraphs describing what happened in treatment, based ONLY on the session data.
 - Open with something positive that is actually supported by the notes.
 - Do not invent home practice, diagnoses, or future plans. A single optional home tip is allowed only if the therapist documented that exact idea.
