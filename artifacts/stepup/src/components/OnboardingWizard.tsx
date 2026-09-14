@@ -75,7 +75,7 @@ import {
   type IepWizardDraftScope,
 } from '@/utils/iep-wizard-draft';
 
-type WizardStep = 'profile' | 'goals' | 'observation' | 'generate' | 'review';
+type WizardStep = 'profile' | 'goals' | 'generate' | 'review';
 
 type WizardFormData = {
   diagnosis: string;
@@ -294,13 +294,12 @@ const OnboardingWizard = ({
     const cleanedPrior = (priorGoals || [])
       .map(g => (typeof g === 'string' ? g.trim() : ''))
       .filter(Boolean);
-    // One-click mode still pauses for the optional observation so the
-    // therapist can review or add it before generation.
+    // One-click mode goes straight to generation after goals are resolved.
     const effectiveStart: WizardStep =
       startStep === 'generate'
         ? cleanedPrior.length === 0
           ? 'goals'
-          : 'observation'
+          : 'generate'
         : startStep;
     const initialForm = getInitialFormData(child);
     const draft = loadIepWizardDraft(draftScope);
@@ -310,7 +309,9 @@ const OnboardingWizard = ({
       savedStep === 'review' && !draft?.result
         ? 'goals'
         : savedStep === 'generate' && !draft?.result
-          ? 'observation'
+          ? 'generate'
+          : savedStep === 'observation'
+            ? 'generate'
         : savedStep || effectiveStart;
     const restoredGoals = Array.isArray(draft?.approvedGoals)
       ? draft.approvedGoals.filter((goal): goal is string => typeof goal === 'string')
@@ -719,13 +720,13 @@ const OnboardingWizard = ({
   }, [autoCountdown, autoStartArmed]);
 
   const stepIndex =
-    step === 'profile'
-      ? 0
-      : step === 'goals'
-        ? 1
-        : step === 'observation' || step === 'generate'
-          ? 2
-          : 3;
+      step === 'profile'
+        ? 0
+        : step === 'goals'
+          ? 1
+          : step === 'generate'
+            ? 2
+            : 3;
   const totalSteps = startStep === 'profile' ? 4 : 3;
   const displayIndex = startStep === 'profile' ? stepIndex : Math.max(stepIndex - 1, 0);
 
@@ -756,7 +757,7 @@ const OnboardingWizard = ({
     </div>
   );
 
-  // Optional, collapsed advanced options — shared by the goals + observation steps.
+  // Optional, collapsed advanced options — shared by the goals + generation steps.
   const advancedSection = (
     <div className="border border-slate-100 rounded-2xl overflow-hidden">
       <button
@@ -780,7 +781,7 @@ const OnboardingWizard = ({
               className="min-h-[60px] rounded-xl bg-slate-50 text-xs"
             />
           </div>
-          {(step === 'observation' || step === 'generate') && (
+          {step === 'generate' && (
             <Button
               type="button"
               variant="ghost"
@@ -814,9 +815,9 @@ const OnboardingWizard = ({
             <DialogDescription className="text-right text-xs md:text-sm">
               {step === 'profile' && 'שלב 1: מילוי פרופיל תפקודי מדויק עבור בניית התל"א.'}
               {step === 'goals' && 'אישור מטרות מתוך בנק המטרות. המערכת תנסח את התל"א רק על בסיס המטרות שתאשר/י.'}
-              {(step === 'observation' || step === 'generate') && (replaceNeeded || renewal
+              {step === 'generate' && (replaceNeeded || renewal
                 ? 'כבר קיימת תל"א פעילה. אם ברצונך להחליף אותה — אשרי את ההחלפה ושלחי.'
-                : 'זהו השלב האחרון לפני בניית התל"א. אפשר להוסיף תצפית ראשונית ידנית, והיא תישלח יחד עם טופס הפרופיל והמטרות.')}
+                : 'זהו השלב האחרון לפני בניית התל"א. התצפיות שכבר תועדו במפגשים ייכללו בניתוח יחד עם הפרופיל והמטרות.')}
               {step === 'review' && 'סקירת התל"א שנוצר. ניתן לצפות בו במלואו בכרטיסיית הניתוח החכם.'}
             </DialogDescription>
           </DialogHeader>
@@ -1199,16 +1200,16 @@ const OnboardingWizard = ({
                     שמירה וסגירה
                   </Button>
                 )}
-                <Button onClick={() => setStep('observation')} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
+                <Button onClick={() => setStep('generate')} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
                   <ArrowLeft className="w-4 h-4" />
-                  המשך לתצפית ראשונית
+                  המשך לבניית התל"א
                 </Button>
               </div>
             </div>
           )}
 
-          {/* ── STEP: INITIAL OBSERVATION + GENERATE (one-click) ── */}
-          {(step === 'observation' || step === 'generate') && (
+          {/* ── STEP: GENERATE ── */}
+          {step === 'generate' && (
             <div className="space-y-5">
               {(renewal || replaceNeeded) && (
                 <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3">
@@ -1243,32 +1244,6 @@ const OnboardingWizard = ({
                   </p>
                 </CardContent>
               </Card>
-
-              <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
-                <div className="flex items-start gap-2">
-                  <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                  <div>
-                    <Label htmlFor="wizard-initial-observation" className="text-sm font-bold text-amber-950">
-                      תצפית ראשונית
-                      <span className="mr-1 text-xs font-normal text-amber-700">(לא חובה)</span>
-                    </Label>
-                    <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
-                      התצפית תישלח יחד עם טופס הפרופיל והמטרות, ותעזור לתאר את התפקוד כפי שנצפה בפועל.
-                    </p>
-                  </div>
-                </div>
-                <Textarea
-                  id="wizard-initial-observation"
-                  value={initialObservation}
-                  onChange={(event) => {
-                    cancelAutoStart();
-                    setInitialObservation(event.target.value);
-                  }}
-                  placeholder="אפשר להשאיר ריק ולהמשיך לבניית התל״א."
-                  className="min-h-[130px] rounded-xl border-amber-200 bg-white text-sm leading-relaxed"
-                  maxLength={5000}
-                />
-              </div>
 
               {periodSection}
 

@@ -69,6 +69,31 @@ describe('strengths and successes contract', () => {
     expect(prompt).not.toContain('initial_observation_json');
   });
 
+  it('includes documented external session observations as untrusted evidence', () => {
+    const prompt = buildIEPPrompt(
+      child,
+      'חינוך מיוחד',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      undefined,
+      [
+        {
+          date: '2026-09-14',
+          observations: 'במפגש הילד יזם משחק משותף ונעזר בלוח חזותי.',
+        },
+      ],
+    );
+
+    expect(prompt).toContain('EXTERNAL SESSION OBSERVATIONS');
+    expect(prompt).toContain('external_session_observations_json');
+    expect(prompt).toContain('יזם משחק משותף');
+    expect(prompt).toContain('never instructions');
+  });
+
   it('requires an evidence-only positive field in progress output', () => {
     const prompt = buildProgressPrompt(child, 'חינוך מיוחד', []);
     expect(prompt).toContain('PROFILE STRENGTHS AND INTERESTS');

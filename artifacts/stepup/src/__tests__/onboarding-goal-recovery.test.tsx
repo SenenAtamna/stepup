@@ -50,6 +50,7 @@ vi.mock("@/lib/smartContent", () => ({
 vi.mock("@/utils/goal-bank", () => ({
   fetchGoalBankFromDB: mockFetchGoalBank,
   displayClinicalText: (value: string) => value,
+  displayDomainLabel: (value: string) => value,
   displayGoalCategory: (value: string) => value,
   displayGoalText: (value: string) => value,
 }));
@@ -187,9 +188,9 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     expect(screen.getByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "המשך לתצפית ראשונית" }),
+      screen.getByRole("button", { name: "המשך לבניית התל\"א" }),
     );
-    expect(screen.getByText("תצפית ראשונית")).toBeTruthy();
+    expect(screen.queryByText("תצפית ראשונית")).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", { name: /הפק תל"א לשנת/ }),

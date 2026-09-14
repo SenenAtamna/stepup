@@ -750,6 +750,38 @@ async function executeSmartContent(
           };
         }
 
+        let sessionObservations: Array<{ date: string; observations: string }> = [];
+        try {
+          const { data: sessionsData, error: sessionsError } = await supabaseClient
+            .from("sessions")
+            .select("date, observations")
+            .eq("child_id", childId)
+            .order("date", { ascending: false })
+            .limit(12);
+          if (sessionsError) {
+            console.warn(
+              "[generate-smart-content] Could not read external session observations:",
+              sessionsError.message,
+            );
+          } else {
+            sessionObservations = (sessionsData || [])
+              .filter(
+                (session: any) =>
+                  typeof session?.observations === "string" &&
+                  session.observations.trim(),
+              )
+              .map((session: any) => ({
+                date: typeof session.date === "string" ? session.date : "",
+                observations: session.observations,
+              }));
+          }
+        } catch (error: any) {
+          console.warn(
+            "[generate-smart-content] Could not read external session observations:",
+            error?.message,
+          );
+        }
+
         const userPrompt =
           buildIEPPrompt(
             childProfile,
@@ -761,6 +793,7 @@ async function executeSmartContent(
             effectiveTemplateContent,
             Array.isArray(approvedGoals) ? approvedGoals : undefined,
             effectiveInitialObservation || undefined,
+            sessionObservations,
           );
         result = await callOpenAIWithRetry(
           systemPrompt,
