@@ -35,6 +35,7 @@ const SharedWithMe = lazyWithRetry(() => import("./pages/SharedWithMe"), "shared
 // Lazy load admin pages
 const AdminOverview = lazyWithRetry(() => import("./pages/admin/AdminOverview"), "admin-overview");
 const AdminUsers = lazyWithRetry(() => import("./pages/admin/AdminUsers"), "admin-users");
+const AdminTherapistFolder = lazyWithRetry(() => import("./pages/admin/AdminTherapistFolder"), "admin-therapist-folder");
 const AdminOrganizations = lazyWithRetry(() => import("./pages/admin/AdminOrganizations"), "admin-organizations");
 const AdminBilling = lazyWithRetry(() => import("./pages/admin/AdminBilling"), "admin-billing");
 const AdminMessages = lazyWithRetry(() => import("./pages/admin/AdminMessages"), "admin-messages");
@@ -121,6 +122,7 @@ const App = () => (
                 >
                   <Route path="/admin" element={<AdminOverview />} />
                   <Route path="/admin/users" element={<AdminUsers />} />
+                  <Route path="/admin/therapist/:therapistId" element={<AdminTherapistFolder />} />
                   <Route path="/admin/organizations" element={<AdminOrganizations />} />
                   <Route path="/admin/billing" element={<AdminBilling />} />
                   <Route path="/admin/messages" element={<AdminMessages />} />

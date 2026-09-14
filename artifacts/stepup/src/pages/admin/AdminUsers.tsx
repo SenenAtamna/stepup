@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, Download, Trash2, Loader2, Users, KeyRound } from "lucide-react";
+import { Search, Download, Trash2, Loader2, Users, KeyRound, FolderOpen } from "lucide-react";
 import { useAllTherapists } from "@/hooks/use-all-therapists";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { AddUserDialog } from "@/components/AddUserDialog";
@@ -25,10 +25,12 @@ import {
   subscriptionStatusLabel,
 } from "@/lib/admin-catalog";
 import { invokeApi } from "@/lib/apiClient";
+import { useNavigate } from "react-router-dom";
 
 const AdminUsers = () => {
   const { therapists, loading, error, refetch } = useAllTherapists();
   const { organizations } = useOrganizations();
+  const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
@@ -218,6 +220,16 @@ const AdminUsers = () => {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1 text-violet-700 border-violet-200"
+                            onClick={() => navigate(`/admin/therapist/${t.id}`)}
+                            title="פתיחת תיק מטפל/ת"
+                          >
+                            <FolderOpen className="w-4 h-4" />
+                            <span className="hidden lg:inline">תיק מטפל</span>
+                          </Button>
                           <EditUserSubscriptionDialog therapist={t} onSuccess={refetch} />
                           <Button
                             variant="ghost"
