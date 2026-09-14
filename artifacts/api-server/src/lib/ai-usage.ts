@@ -1,0 +1,79 @@
+import { createClient } from "@supabase/supabase-js";
+
+export type AIUsageContext = {
+  therapistId?: string | null;
+  childId?: string | null;
+  jobId?: string | null;
+  taskType: string;
+};
+
+export type AIUsageRecord = AIUsageContext & {
+  model: string;
+  attempt: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+};
+
+type ModelPricing = {
+  inputPerMillion: number;
+  outputPerMillion: number;
+};
+
+// Public list pricing used for an estimate. The recorded token counts remain
+// authoritative; this table can be updated when provider pricing changes.
+const MODEL_PRICING: Record<string, ModelPricing> = {
+  "gpt-4o": { inputPerMillion: 5, outputPerMillion: 15 },
+  "gpt-4o-mini": { inputPerMillion: 0.15, outputPerMillion: 0.6 },
+};
+
+export function estimateAIUsageCostUsd(
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+): number | null {
+  const pricing = MODEL_PRICING[model];
+  if (!pricing) return null;
+  return Number(
+    (
+      (Math.max(0, inputTokens) / 1_000_000) * pricing.inputPerMillion +
+      (Math.max(0, outputTokens) / 1_000_000) * pricing.outputPerMillion
+    ).toFixed(8),
+  );
+}
+
+function adminClient() {
+  const url = process.env.VITE_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("service-role credentials missing");
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+export async function recordAIUsage(record: AIUsageRecord): Promise<void> {
+  try {
+    const { error } = await adminClient().from("ai_usage_events").insert({
+      therapist_id: record.therapistId || null,
+      child_id: record.childId || null,
+      job_id: record.jobId || null,
+      task_type: record.taskType,
+      model: record.model,
+      attempt: record.attempt,
+      input_tokens: record.inputTokens,
+      output_tokens: record.outputTokens,
+      total_tokens: record.totalTokens,
+      estimated_cost_usd: estimateAIUsageCostUsd(
+        record.model,
+        record.inputTokens,
+        record.outputTokens,
+      ),
+    });
+    if (error) {
+      console.warn("[ai-usage] Could not persist usage event:", error.message);
+    }
+  } catch (error: any) {
+    // Usage reporting must never fail the therapist's generation.
+    console.warn("[ai-usage] Usage event failed:", error?.message || error);
+  }
+}

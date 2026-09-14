@@ -16,6 +16,7 @@ import {
 } from "./library";
 import { redactText, restorePatientName, type RedactionContext } from "./redaction";
 import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/diagnosis";
+import { recordAIUsage, type AIUsageContext } from "../../lib/ai-usage";
 
 // ==================== TYPES ====================
 
@@ -2695,7 +2696,11 @@ export async function callOpenAIWithRetry(
   config: { model: string; temperature: number; maxTokens: number },
   expectedType: string,
   redaction: RedactionContext = {},
-  retry: { maxAttempts?: number; overallTimeoutMs?: number } = {},
+  retry: {
+    maxAttempts?: number;
+    overallTimeoutMs?: number;
+    usageContext?: AIUsageContext;
+  } = {},
 ): Promise<any> {
   let lastError = '';
   const MAX_ATTEMPTS = retry.maxAttempts ?? 3;
@@ -2748,6 +2753,17 @@ export async function callOpenAIWithRetry(
       const content = response.choices?.[0]?.message?.content;
       const usage = response.usage;
       if (usage) {
+        void recordAIUsage({
+          therapistId: retry.usageContext?.therapistId,
+          childId: retry.usageContext?.childId,
+          jobId: retry.usageContext?.jobId,
+          taskType: retry.usageContext?.taskType || expectedType,
+          model: config.model,
+          attempt,
+          inputTokens: usage.prompt_tokens || 0,
+          outputTokens: usage.completion_tokens || 0,
+          totalTokens: usage.total_tokens || 0,
+        });
         console.log(`[generate-smart-content] Tokens used: prompt=${usage.prompt_tokens} completion=${usage.completion_tokens} total=${usage.total_tokens}`);
       }
 

@@ -12,8 +12,10 @@ import {
   Settings,
   Banknote,
   MessageCircle,
+  Sparkles,
 } from "lucide-react";
 import { useAdminStats } from "@/hooks/use-admin-stats";
+import { useAdminAIUsage } from "@/hooks/use-admin-ai-usage";
 import { useJoinRequests } from "@/hooks/use-join-requests";
 import { useAllTherapists, TherapistRow } from "@/hooks/use-all-therapists";
 import { useOrganizations } from "@/hooks/use-organizations";
@@ -106,6 +108,13 @@ const AdminOverview = () => {
     refetch: refetchTherapists,
   } = useAllTherapists();
   const { organizations } = useOrganizations();
+  const {
+    summary: aiUsage,
+    events: aiUsageEvents,
+    loading: aiUsageLoading,
+    error: aiUsageError,
+    refetch: refetchAIUsage,
+  } = useAdminAIUsage();
   const navigate = useNavigate();
   const [rejectId, setRejectId] = useState<string | null>(null);
 
@@ -287,6 +296,118 @@ const AdminOverview = () => {
           </CardContent>
         </Card>
       ) : null}
+
+      <Card className="border-none" id="ai-usage">
+        <CardHeader className="flex flex-row items-center justify-between gap-3">
+          <div>
+            <CardTitle className="text-base font-bold flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-violet-600" />
+              שימוש ועלות AI
+            </CardTitle>
+            <p className="text-xs text-slate-500 mt-1">
+              עלות משוערת לפי טוקנים שנשלחו והתקבלו
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void refetchAIUsage()}>
+            רענון
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {aiUsageLoading ? (
+            <Skeleton className="h-24 w-full" />
+          ) : aiUsageError ? (
+            <AdminDataError message={aiUsageError} onRetry={refetchAIUsage} />
+          ) : (
+            <>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-xl bg-violet-50 p-3">
+                  <p className="text-xs text-violet-700">עלות משוערת</p>
+                  <p className="text-xl font-bold text-violet-950 mt-1" dir="ltr">
+                    ${aiUsage.totalCostUsd.toFixed(4)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">תל״אות שנוצרו</p>
+                  <p className="text-xl font-bold text-slate-900 mt-1">{aiUsage.generationCount}</p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">טוקני קלט</p>
+                  <p className="text-xl font-bold text-slate-900 mt-1">{aiUsage.totalInputTokens.toLocaleString()}</p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">טוקני פלט</p>
+                  <p className="text-xl font-bold text-slate-900 mt-1">{aiUsage.totalOutputTokens.toLocaleString()}</p>
+                </div>
+              </div>
+              {aiUsage.unknownCostCount > 0 ? (
+                <p className="text-xs text-amber-700 mt-3">
+                  {aiUsage.unknownCostCount} קריאות משתמשות במודל ללא תמחור מוגדר ולכן אינן כלולות בסכום.
+                </p>
+              ) : null}
+              {(Object.keys(aiUsage.byModel).length > 0 || Object.keys(aiUsage.byType).length > 0) ? (
+                <div className="grid md:grid-cols-2 gap-4 mt-4">
+                  <div>
+                    <p className="text-xs font-bold text-slate-600 mb-2">לפי מודל</p>
+                    <div className="space-y-1">
+                      {Object.entries(aiUsage.byModel).map(([model, bucket]) => (
+                        <div key={model} className="flex justify-between gap-3 text-xs">
+                          <span className="font-mono text-slate-600" dir="ltr">{model}</span>
+                          <span className="text-slate-500" dir="ltr">
+                            {bucket.calls} calls · ${bucket.costUsd.toFixed(4)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-slate-600 mb-2">לפי סוג יצירה</p>
+                    <div className="space-y-1">
+                      {Object.entries(aiUsage.byType).map(([type, bucket]) => (
+                        <div key={type} className="flex justify-between gap-3 text-xs">
+                          <span className="text-slate-600">{type === "initial_iep" ? "תל״א" : type}</span>
+                          <span className="text-slate-500" dir="ltr">
+                            {bucket.calls} calls · ${bucket.costUsd.toFixed(4)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+              {aiUsageEvents.length > 0 ? (
+                <div className="mt-4 divide-y divide-slate-100">
+                  {aiUsageEvents.slice(0, 8).map((event) => (
+                    <div key={event.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-800 truncate">
+                          {event.task_type === "initial_iep" ? "יצירת תל״א" : event.task_type}
+                          {event.child?.name ? ` · ${event.child.name}` : ""}
+                        </p>
+                        <p className="text-slate-400">
+                          {event.therapist?.full_name || event.therapist?.email || "מטפל/ת"}
+                          {" · "}
+                          {new Date(event.created_at).toLocaleString("he-IL")}
+                          {event.attempt > 1 ? ` · ניסיון ${event.attempt}` : ""}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-left" dir="ltr">
+                        <p className="font-semibold text-slate-700">
+                          {event.estimated_cost_usd === null ? "לא ידוע" : `$${event.estimated_cost_usd.toFixed(4)}`}
+                        </p>
+                        <p className="text-slate-400">{event.total_tokens.toLocaleString()} tokens</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-400 mt-4">
+                  עדיין לא נמדדו קריאות AI. מדידה תתחיל ביצירה הבאה.
+                </p>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="border-none" id="queue-joins">
         <CardHeader>

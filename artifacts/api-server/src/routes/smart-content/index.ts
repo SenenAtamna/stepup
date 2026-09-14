@@ -43,6 +43,7 @@ import {
 } from "./jobs";
 import { ensureIepDocx, ensureReportDocx, signIepDocxUrl } from "./iep-docx";
 import { enqueueDocumentDelivery } from "../../lib/document-deliveries";
+import type { AIUsageContext } from "../../lib/ai-usage";
 import { logger } from "../../lib/logger";
 import {
   FAST_FALLBACK_AFTER_MS,
@@ -335,7 +336,10 @@ async function executeSmartContent(
   user: any,
   body: any,
   onProgress: (stage: JobStage) => void = () => {},
-  options: { aiRetry?: { maxAttempts?: number; overallTimeoutMs?: number } } = {},
+  options: {
+    aiRetry?: { maxAttempts?: number; overallTimeoutMs?: number };
+    usageContext?: Partial<AIUsageContext>;
+  } = {},
 ): Promise<{ status: number; payload: any }> {
   try {
     const {
@@ -434,6 +438,15 @@ async function executeSmartContent(
             : "";
 
     const config = TaskConfig[normalizedType] || TaskConfig.briefing;
+    const aiRetry = {
+      ...options.aiRetry,
+      usageContext: {
+        therapistId: user.id,
+        childId: childId || null,
+        jobId: options.usageContext?.jobId || null,
+        taskType: normalizedType,
+      },
+    };
 
     // ── Read admin-configured AI system context ──────────────────────────────
     let adminSystemContext = "";
@@ -804,7 +817,7 @@ async function executeSmartContent(
             patientName: childData?.name,
             extraValues: collectKnownIdentifiers(childData),
           },
-          options.aiRetry,
+          aiRetry,
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
@@ -896,7 +909,7 @@ async function executeSmartContent(
             patientName: childData?.name,
             extraValues: collectKnownIdentifiers(childData),
           },
-          options.aiRetry,
+          aiRetry,
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
@@ -957,7 +970,7 @@ async function executeSmartContent(
             patientName: childData?.name,
             extraValues: collectKnownIdentifiers(childData),
           },
-          options.aiRetry,
+          aiRetry,
         );
         result = restorePatientName(
           ensureParentUpdateContent(
@@ -1010,7 +1023,7 @@ async function executeSmartContent(
             patientName: childData?.name,
             extraValues: collectKnownIdentifiers(childData),
           },
-          options.aiRetry,
+          aiRetry,
         );
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
@@ -1159,7 +1172,7 @@ async function executeSmartContent(
             patientName: childData?.name,
             extraValues: collectKnownIdentifiers(childData),
           },
-          options.aiRetry,
+          aiRetry,
         );
         const approved = Array.isArray(childData.yearly_goals)
           ? childData.yearly_goals
@@ -1918,6 +1931,7 @@ async function runGenerationJob(
           maxAttempts: attempt >= 2 ? 1 : 2,
           overallTimeoutMs: FAST_FALLBACK_AFTER_MS,
         },
+        usageContext: { jobId },
       },
     );
     const retrySignal =

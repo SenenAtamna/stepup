@@ -14,6 +14,7 @@ import adminChildCountsRouter from "./admin-child-counts";
 import adminUsersRouter from "./admin-users";
 import childrenRouter from "./children";
 import adminSupportMessagesRouter from "./admin-support-messages";
+import adminAIUsageRouter from "./admin-ai-usage";
 
 const router: IRouter = Router();
 
@@ -32,5 +33,6 @@ router.use(adminChildCountsRouter);
 router.use(adminUsersRouter);
 router.use(childrenRouter);
 router.use(adminSupportMessagesRouter);
+router.use(adminAIUsageRouter);
 
 export default router;

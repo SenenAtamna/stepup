@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ const DocumentDownload = () => {
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [redeeming, setRedeeming] = useState(false);
+  const redeemingTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     const tokenFromUrl = new URLSearchParams(window.location.search).get("token");
@@ -45,7 +46,11 @@ const DocumentDownload = () => {
   }, [navigate, session, token]);
 
   const redeem = async () => {
-    if (!token || redeeming) return;
+    if (!token || redeeming || redeemingTokenRef.current === token) return;
+    // Route/session changes and development effect replays can invoke this
+    // callback more than once before React commits the state update. The
+    // delivery token is single-use, so protect the request synchronously.
+    redeemingTokenRef.current = token;
     setRedeeming(true);
     setError("");
     try {
@@ -58,6 +63,9 @@ const DocumentDownload = () => {
       // The signed URL is intentionally neither rendered nor logged.
       window.location.assign(signedUrl);
     } catch {
+      // Allow the visible retry button to make a fresh request after a real
+      // failure. A successful request navigates away/downloads immediately.
+      redeemingTokenRef.current = null;
       setError("לא ניתן לפתוח את המסמך. ייתכן שהקישור אינו תקף או שפג תוקפו.");
     } finally {
       setRedeeming(false);
