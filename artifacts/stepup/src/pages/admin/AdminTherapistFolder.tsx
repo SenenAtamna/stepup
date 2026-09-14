@@ -10,8 +10,12 @@ import {
   CreditCard,
   FolderOpen,
   IdCard,
+  KeyRound,
   Loader2,
   Mail,
+  MessageCircle,
+  RefreshCw,
+  Trash2,
   Phone,
   Stethoscope,
   Users,
@@ -21,7 +25,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AdminDataError } from "@/components/AdminDataError";
 import { useTherapistFolder } from "@/hooks/use-therapist-folder";
+import { type TherapistRow } from "@/hooks/use-all-therapists";
+import { EditUserSubscriptionDialog } from "@/components/EditUserSubscriptionDialog";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { paymentStatusLabel, subscriptionStatusLabel } from "@/lib/admin-catalog";
+import { invokeApi } from "@/lib/apiClient";
+import { logAuditAction } from "@/lib/audit";
+import { showError, showSuccess } from "@/utils/toast";
+import { whatsAppUrlForNumber } from "@/lib/admin-help";
 
 const formatDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString("he-IL") : "—";
@@ -57,6 +68,71 @@ const AdminTherapistFolder = () => {
 
   const { therapist, children, billingHistory, billingHistoryAvailable, aiUsage } = folder;
   const aiSummary = aiUsage.summary;
+  const [resetting, setResetting] = React.useState(false);
+  const [pendingDelete, setPendingDelete] = React.useState(false);
+  const therapistRow: TherapistRow = {
+    id: therapist.id,
+    full_name: therapist.full_name || "",
+    id_number: therapist.id_number || "",
+    profession: therapist.profession || "",
+    institution: therapist.institution || "",
+    email: therapist.email || "",
+    phone: therapist.phone || "",
+    subscription_status: therapist.subscription_status || "free",
+    payment_exempt: therapist.payment_exempt,
+    payment_exempt_reason: therapist.payment_exempt_reason || undefined,
+    payment_exempt_until: therapist.payment_exempt_until || undefined,
+    subscription_expires_at: therapist.subscription_expires_at || undefined,
+    payment_method: therapist.payment_method || undefined,
+    payment_status: therapist.payment_status || undefined,
+    payment_notes: therapist.payment_notes || undefined,
+    organization_id: therapist.organization_id || undefined,
+    organization_name: therapist.organization?.name,
+    child_count: children.length,
+    is_admin: therapist.is_admin,
+    created_at: therapist.created_at || therapist.updated_at || new Date().toISOString(),
+  };
+
+  const handleResetPassword = async () => {
+    if (!therapist.email) {
+      showError("למשתמש אין כתובת אימייל");
+      return;
+    }
+    setResetting(true);
+    try {
+      const { error: requestError } = await invokeApi("admin/reset-password", {
+        user_id: therapist.id,
+      });
+      if (requestError) {
+        showError(requestError.message);
+        return;
+      }
+      await logAuditAction("reset_password", "profile", therapist.id, {
+        name: therapist.full_name,
+        email: therapist.email,
+      });
+      showSuccess("קישור לאיפוס סיסמה נשלח לאימייל של המשתמש");
+    } catch (error: any) {
+      showError(error?.message || "שגיאה בשליחת קישור איפוס");
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    const { error: requestError } = await invokeApi("admin/delete-user", {
+      user_id: therapist.id,
+    });
+    if (requestError) {
+      showError(requestError.message);
+      return;
+    }
+    showSuccess("המשתמש נמחק בהצלחה");
+    navigate("/admin/users");
+  };
+  const whatsappHref = therapist.phone
+    ? whatsAppUrlForNumber(therapist.phone, `שלום ${therapist.full_name || ""}, בנוגע ל-StepUp`)
+    : null;
 
   return (
     <div className="space-y-5 pb-8" dir="rtl">
@@ -91,6 +167,59 @@ const AdminTherapistFolder = () => {
           <Stat icon={<BrainCircuit className="w-4 h-4" />} label="קריאות AI" value={aiSummary.eventCount.toString()} />
           <Stat icon={<BadgeCheck className="w-4 h-4" />} label="יצירות תל״א" value={aiSummary.generationCount.toString()} />
           <Stat icon={<CreditCard className="w-4 h-4" />} label="עלות AI" value={`$${aiSummary.totalCostUsd.toFixed(4)}`} dir="ltr" />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg flex items-center gap-2">
+            <BadgeCheck className="w-5 h-5 text-violet-600" />
+            פעולות מנהל
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <EditUserSubscriptionDialog
+            therapist={therapistRow}
+            onSuccess={() => void refetch()}
+          >
+            <Button variant="outline" className="gap-2">
+              <CreditCard className="w-4 h-4" />
+              ניהול מנוי ותשלום
+            </Button>
+          </EditUserSubscriptionDialog>
+          <Button
+            variant="outline"
+            className="gap-2"
+            onClick={() => void handleResetPassword()}
+            disabled={resetting || !therapist.email}
+          >
+            {resetting ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <KeyRound className="w-4 h-4" />
+            )}
+            איפוס סיסמה
+          </Button>
+          {whatsappHref ? (
+            <Button variant="outline" className="gap-2 text-emerald-700 border-emerald-200" asChild>
+              <a href={whatsappHref} target="_blank" rel="noopener noreferrer">
+                <MessageCircle className="w-4 h-4" />
+                WhatsApp
+              </a>
+            </Button>
+          ) : null}
+          <Button variant="outline" className="gap-2" onClick={() => void refetch()}>
+            <RefreshCw className="w-4 h-4" />
+            רענון תיק
+          </Button>
+          <Button
+            variant="outline"
+            className="gap-2 text-red-600 border-red-200 hover:text-red-700 hover:bg-red-50"
+            onClick={() => setPendingDelete(true)}
+          >
+            <Trash2 className="w-4 h-4" />
+            מחיקת משתמש
+          </Button>
         </CardContent>
       </Card>
 
@@ -189,6 +318,13 @@ const AdminTherapistFolder = () => {
           )}
         </CardContent>
       </Card>
+      <ConfirmDeleteDialog
+        open={pendingDelete}
+        onOpenChange={setPendingDelete}
+        title="מחיקת משתמש"
+        description={`האם אתה בטוח שברצונך למחוק את המשתמש "${therapist.full_name || ""}"? פעולה זו אינה הפיכה ותמחק גם את הנתונים המשויכים אליו.`}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 };
