@@ -73,14 +73,16 @@ const FAST_MODEL = getOpenAIFastModel();
 const QUALITY_MODEL = getOpenAIQualityModel();
 
 const TaskConfig: Record<string, { model: string; temperature: number; maxTokens: number }> = {
-  initial_iep:        { model: QUALITY_MODEL, temperature: 0.3,  maxTokens: 8000 },
+  // Start every generation with the cost-efficient model. The IEP route has
+  // an explicit quality-model fallback when the mini response cannot be used.
+  initial_iep:        { model: FAST_MODEL,    temperature: 0.3,  maxTokens: 8000 },
   goal_recommendations: { model: FAST_MODEL, temperature: 0.1, maxTokens: 1200 },
   progress_check:     { model: FAST_MODEL,    temperature: 0.25, maxTokens: 5000 },
   parent_snapshot:    { model: FAST_MODEL,    temperature: 0.35, maxTokens: 2500 },
   intervention_alert: { model: FAST_MODEL,    temperature: 0.3,  maxTokens: 4000 },
   briefing:           { model: FAST_MODEL,    temperature: 0.35, maxTokens: 2000 },
   session_note_improvement: { model: FAST_MODEL, temperature: 0.25, maxTokens: 3500 },
-  session_preparation: { model: QUALITY_MODEL, temperature: 0.35, maxTokens: 4500 },
+  session_preparation: { model: FAST_MODEL, temperature: 0.35, maxTokens: 4500 },
   health_check:       { model: FAST_MODEL,    temperature: 0.0,  maxTokens: 100  },
 };
 

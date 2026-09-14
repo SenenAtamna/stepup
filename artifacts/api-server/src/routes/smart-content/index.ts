@@ -808,17 +808,39 @@ async function executeSmartContent(
             effectiveInitialObservation || undefined,
             sessionObservations,
           );
-        result = await callOpenAIWithRetry(
-          systemPrompt,
-          userPrompt,
-          config,
-          "initial_iep",
-          {
-            patientName: childData?.name,
-            extraValues: collectKnownIdentifiers(childData),
-          },
-          aiRetry,
-        );
+        const redaction = {
+          patientName: childData?.name,
+          extraValues: collectKnownIdentifiers(childData),
+        };
+        try {
+          result = await callOpenAIWithRetry(
+            systemPrompt,
+            userPrompt,
+            config,
+            "initial_iep",
+            redaction,
+            aiRetry,
+          );
+        } catch (miniError: any) {
+          // The cost-efficient model is the default for every task. For an
+          // IEP only, retry once with the quality model when mini exhausted
+          // its own retries or could not produce an accepted contract.
+          if (config.model !== QUALITY_MODEL) {
+            console.warn(
+              `[generate-smart-content] Mini IEP generation failed; retrying with quality model: ${miniError?.message || miniError}`,
+            );
+            result = await callOpenAIWithRetry(
+              systemPrompt,
+              userPrompt,
+              { ...config, model: QUALITY_MODEL },
+              "initial_iep",
+              redaction,
+              { ...aiRetry, maxAttempts: 1 },
+            );
+          } else {
+            throw miniError;
+          }
+        }
         // Restore the real patient name into AI output for the therapist.
         result = restorePatientName(result, childData?.name);
         result = enforceApprovedGoals(
