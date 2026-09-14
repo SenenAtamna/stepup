@@ -2587,7 +2587,7 @@ This is NOT a clinical report. Write as a kind professional speaking to parents:
 - Keep the tone balanced: no slang, emojis, baby talk, exaggerated praise, over-familiarity, or invented emotions. Be warm without becoming too casual.
 - 2-4 short paragraphs describing what happened in treatment, based ONLY on the session data.
 - Open with something positive that is actually supported by the notes.
-- Do not invent home practice, diagnoses, or future plans. A single optional home tip is allowed only if the therapist documented that exact idea.
+- Do not invent diagnoses, treatment outcomes, or future plans. You may offer ONE optional, everyday home activity when it clearly practices a skill, strength, or goal explicitly documented in the profile or recent sessions, even if that exact activity was not written by the therapist. Prefer simple activities already found at home, such as peeling a banana to practice independence or fine-motor skills, sorting socks, helping set the table, or choosing between two options. Phrase it as an inviting possibility ("אפשר לנסות יחד..."), not a command or a treatment prescription; do not require special equipment, imply guaranteed progress, or suggest an activity with no clear evidence link. If there is no clear link, return an empty string.
 - Use "[PATIENT_NAME]" as the child's name placeholder.
 - Never output English tokens such as progressing, stagnant, achieved, good, moderate, concerning.
 
@@ -2610,7 +2610,7 @@ Return ONLY a valid JSON object in this exact shape:
   "kind": "parent_snapshot",
   "summary": "string (2-4 warm Hebrew paragraphs for parents)",
   "strengths_and_successes": ["string (evidence-based; empty array when none)"],
-  "homeTip": "string (one short home idea only if documented; otherwise empty string)"
+  "homeTip": "string (one short, safe, everyday home activity linked to documented evidence; phrase as an optional invitation, or return an empty string)"
 }`;
 }
 

@@ -49,6 +49,8 @@ describe("one-click therapist professional outputs", () => {
     expect(prompt).toContain("Warm, clear, everyday Hebrew");
     expect(prompt).toContain("personal, natural, and lightly spontaneous");
     expect(prompt).toContain("no slang, emojis, baby talk");
+    expect(prompt).toContain("peeling a banana");
+    expect(prompt).toContain("If there is no clear link, return an empty string");
     expect(prompt).toContain("Never output English tokens");
     expect(prompt).toContain(sessions[0].observations);
   });
