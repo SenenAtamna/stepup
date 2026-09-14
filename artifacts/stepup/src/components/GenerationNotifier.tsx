@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, Check, CheckCheck, Loader2, X } from "lucide-react";
+import { Check, CheckCheck, Loader2, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useQueryClient } from "@tanstack/react-query";
@@ -139,14 +139,15 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
           variant="ghost"
           size={compact ? "icon" : "sm"}
           className={compact ? "h-10 w-10 relative" : "relative h-10 w-full justify-start gap-2"}
-          aria-label="התראות יצירה"
+          aria-label="יצירות AI"
+          title="יצירות AI"
         >
           {activeCount > 0 ? (
             <Loader2 className="w-4 h-4 animate-spin text-primary" />
           ) : (
-            <Bell className="w-4 h-4" />
+            <Sparkles className="w-4 h-4 text-primary" />
           )}
-          {!compact && <span>התראות</span>}
+          {!compact && <span>יצירות AI</span>}
           {unread.length > 0 && (
             <span className="absolute top-1 left-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-4 text-center">
               {unread.length > 9 ? "9+" : unread.length}
@@ -163,7 +164,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
         dir="rtl"
       >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-bold">התראות יצירה</p>
+            <p className="text-sm font-bold">יצירות AI</p>
             <div className="flex items-center gap-1">
               {unread.length > 0 && (
                 <button

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, Check, CheckCheck, X } from "lucide-react";
+import { Check, CheckCheck, ClipboardCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/components/AuthProvider";
@@ -186,8 +186,9 @@ export const SystemAlerts = ({
           size={compact ? "icon" : "sm"}
           className={compact ? "h-10 w-10 relative" : "relative h-10 w-full justify-start gap-2"}
           aria-label="התראות בקשות הרחבה"
+          title="עדכוני בקשות הרחבה"
         >
-          <Bell className="w-4 h-4" />
+          <ClipboardCheck className="w-4 h-4 text-amber-600" />
           {!compact && <span>עדכוני בקשה</span>}
           {totalUnreadCount > 0 && (
             <span className="absolute top-1 left-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-4 text-center">
