@@ -47,6 +47,11 @@ export type AdminAIUsageEvent = {
   child?: { name?: string | null } | null;
 };
 
+export type AdminAIUsagePayload = {
+  summary: AdminAIUsageSummary;
+  events: AdminAIUsageEvent[];
+};
+
 const emptySummary: AdminAIUsageSummary = {
   eventCount: 0,
   generationCount: 0,
@@ -66,28 +71,40 @@ export function useAdminAIUsage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const fetchUsage = useCallback(async (therapistId?: string): Promise<AdminAIUsagePayload> => {
+    const { data, error: requestError } = await invokeApi(
+      "admin/ai-usage",
+      therapistId ? { therapistId } : {},
+    );
+    if (requestError) {
+      throw requestError;
+    }
+    if (!data?.summary || !Array.isArray(data.events)) {
+      throw new Error("התקבלה תשובת שימוש לא תקינה");
+    }
+    return {
+      summary: { ...emptySummary, ...data.summary },
+      events: data.events,
+    };
+  }, []);
+
   const refetch = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const { data, error: requestError } = await invokeApi("admin/ai-usage", {});
-    if (requestError) {
-      setError(requestError.message || "נתוני השימוש אינם זמינים כרגע");
+    try {
+      const result = await fetchUsage();
+      setSummary(result.summary);
+      setEvents(result.events);
+    } catch (requestError: any) {
+      setError(requestError?.message || "נתוני השימוש אינם זמינים כרגע");
+    } finally {
       setLoading(false);
-      return;
     }
-    if (!data?.summary || !Array.isArray(data.events)) {
-      setError("התקבלה תשובת שימוש לא תקינה");
-      setLoading(false);
-      return;
-    }
-    setSummary({ ...emptySummary, ...data.summary });
-    setEvents(data.events);
-    setLoading(false);
-  }, []);
+  }, [fetchUsage]);
 
   useEffect(() => {
     void refetch();
   }, [refetch]);
 
-  return { summary, events, loading, error, refetch };
+  return { summary, events, loading, error, refetch, fetchUsage };
 }

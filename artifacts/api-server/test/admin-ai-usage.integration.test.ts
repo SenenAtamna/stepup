@@ -184,7 +184,11 @@ async function deleteUser(id: string): Promise<void> {
   }).catch(() => undefined);
 }
 
-async function callUsage(endpoint: string, token: string): Promise<{
+async function callUsage(
+  endpoint: string,
+  token: string,
+  body: Record<string, unknown> = {},
+): Promise<{
   status: number;
   json: UsageResponse | { error?: string };
 }> {
@@ -194,7 +198,7 @@ async function callUsage(endpoint: string, token: string): Promise<{
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify(body),
   });
   return { status: response.status, json: await response.json() };
 }
@@ -361,5 +365,24 @@ describeIf("admin AI usage dashboard end-to-end", () => {
         }),
       ]),
     );
+
+    const therapistFolder = await callUsage(endpoint, admin!.token, {
+      therapistId: therapist!.id,
+    });
+    expect(therapistFolder.status).toBe(200);
+    if (therapistFolder.status !== 200 || !("summary" in therapistFolder.json)) {
+      throw new Error("Therapist AI usage folder did not include a summary");
+    }
+    expect(therapistFolder.json.summary).toMatchObject({
+      eventCount: 4,
+      generationCount: 2,
+      totalCostUsd: 27,
+      totalInputTokens: 2_500_007,
+      totalOutputTokens: 2_250_011,
+      totalTokens: 4_750_018,
+      unknownCostCount: 1,
+    });
+    expect(therapistFolder.json.events).toHaveLength(4);
+    expect(therapistFolder.json.summary.byTherapist).toHaveLength(1);
   });
 });

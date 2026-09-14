@@ -13,9 +13,14 @@ import {
   Banknote,
   MessageCircle,
   Sparkles,
+  FolderOpen,
+  Loader2,
 } from "lucide-react";
 import { useAdminStats } from "@/hooks/use-admin-stats";
-import { useAdminAIUsage } from "@/hooks/use-admin-ai-usage";
+import {
+  useAdminAIUsage,
+  type AdminAIUsagePayload,
+} from "@/hooks/use-admin-ai-usage";
 import { useJoinRequests } from "@/hooks/use-join-requests";
 import { useAllTherapists, TherapistRow } from "@/hooks/use-all-therapists";
 import { useOrganizations } from "@/hooks/use-organizations";
@@ -114,9 +119,31 @@ const AdminOverview = () => {
     loading: aiUsageLoading,
     error: aiUsageError,
     refetch: refetchAIUsage,
+    fetchUsage: fetchAIUsage,
   } = useAdminAIUsage();
   const navigate = useNavigate();
   const [rejectId, setRejectId] = useState<string | null>(null);
+  const [therapistFolder, setTherapistFolder] =
+    useState<AdminAIUsagePayload | null>(null);
+  const [therapistFolderId, setTherapistFolderId] = useState<string | null>(null);
+  const [therapistFolderLoading, setTherapistFolderLoading] = useState<string | null>(null);
+
+  const openTherapistFolder = async (therapistId: string) => {
+    if (therapistFolderId === therapistId) {
+      setTherapistFolder(null);
+      setTherapistFolderId(null);
+      return;
+    }
+    setTherapistFolderId(therapistId);
+    setTherapistFolderLoading(therapistId);
+    try {
+      setTherapistFolder(await fetchAIUsage(therapistId));
+    } catch (error: any) {
+      showError(error?.message || "לא ניתן לטעון את תיק השימוש של המטפל/ת");
+    } finally {
+      setTherapistFolderLoading(null);
+    }
+  };
 
   const expired = therapists.filter((t) =>
     isExpired(t.subscription_expires_at, t.subscription_status),
@@ -400,10 +427,112 @@ const AdminOverview = () => {
                             <td className="p-2 text-left font-semibold text-slate-700" dir="ltr">
                               ${therapist.costUsd.toFixed(4)}
                             </td>
+                            <td className="p-2 text-left">
+                              {therapist.therapistId ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 gap-1 text-violet-700"
+                                  onClick={() => void openTherapistFolder(therapist.therapistId!)}
+                                  disabled={therapistFolderLoading === therapist.therapistId}
+                                >
+                                  {therapistFolderLoading === therapist.therapistId ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <FolderOpen className="w-3.5 h-3.5" />
+                                  )}
+                                  תיק
+                                </Button>
+                              ) : null}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
+                  </div>
+                </div>
+              ) : null}
+              {therapistFolder ? (
+                <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50/40 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-violet-950">
+                        תיק שימוש AI —{" "}
+                        {therapistFolder.summary.byTherapist[0]?.therapistName ||
+                          therapistFolder.summary.byTherapist[0]?.therapistEmail ||
+                          therapists.find((therapist) => therapist.id === therapistFolderId)?.full_name ||
+                          "מטפל/ת"}
+                      </p>
+                      <p className="text-xs text-violet-700 mt-1">
+                        כל הקריאות שנשמרו עבור המטפל/ת, כולל ניסיונות חוזרים.
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-violet-700"
+                      onClick={() => {
+                        setTherapistFolder(null);
+                        setTherapistFolderId(null);
+                      }}
+                    >
+                      סגירת תיק
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-4">
+                    <div className="rounded-lg bg-white/80 p-2">
+                      <p className="text-[11px] text-slate-500">עלות</p>
+                      <p className="font-bold text-slate-900" dir="ltr">
+                        ${(therapistFolder.summary.byTherapist[0]?.costUsd || 0).toFixed(4)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white/80 p-2">
+                      <p className="text-[11px] text-slate-500">יצירות תל״א</p>
+                      <p className="font-bold text-slate-900">
+                        {therapistFolder.summary.byTherapist[0]?.generationCount || 0}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white/80 p-2">
+                      <p className="text-[11px] text-slate-500">טוקנים</p>
+                      <p className="font-bold text-slate-900" dir="ltr">
+                        {(therapistFolder.summary.byTherapist[0]?.totalTokens || 0).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white/80 p-2">
+                      <p className="text-[11px] text-slate-500">קריאות</p>
+                      <p className="font-bold text-slate-900">
+                        {therapistFolder.summary.byTherapist[0]?.calls || 0}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-3 divide-y divide-violet-100">
+                    {therapistFolder.events.slice(0, 20).map((event) => (
+                      <div key={event.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                        <div>
+                          <p className="font-semibold text-slate-700">
+                            {event.task_type === "initial_iep" ? "יצירת תל״א" : event.task_type}
+                            {event.child?.name ? ` · ${event.child.name}` : ""}
+                          </p>
+                          <p className="text-slate-400">
+                            {event.model} · {new Date(event.created_at).toLocaleString("he-IL")}
+                            {event.attempt > 1 ? ` · ניסיון ${event.attempt}` : ""}
+                          </p>
+                        </div>
+                        <div className="text-left shrink-0" dir="ltr">
+                          <p className="font-semibold text-slate-700">
+                            {event.estimated_cost_usd === null
+                              ? "לא ידוע"
+                              : `$${event.estimated_cost_usd.toFixed(4)}`}
+                          </p>
+                          <p className="text-slate-400">
+                            {event.total_tokens.toLocaleString()} tokens
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                    {therapistFolder.events.length === 0 ? (
+                      <p className="py-3 text-xs text-slate-500">אין עדיין קריאות AI שמורות למטפל/ת.</p>
+                    ) : null}
                   </div>
                 </div>
               ) : null}

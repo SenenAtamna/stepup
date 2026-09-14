@@ -59,28 +59,36 @@ router.post("/admin/ai-usage", async (req, res): Promise<void> => {
       res.status(gate.status).json({ error: gate.error });
       return;
     }
+    const therapistId =
+      typeof req.body?.therapistId === "string" && req.body.therapistId.trim().length > 0
+        ? req.body.therapistId.trim()
+        : null;
 
     const aggregateRows: any[] = [];
     for (let offset = 0; ; offset += 1000) {
-      const { data: page, error: allEventsError } = await admin
+      let aggregateQuery = admin
         .from("ai_usage_events")
         .select(
           "therapist_id, job_id, task_type, model, input_tokens, output_tokens, total_tokens, estimated_cost_usd",
         )
         .order("created_at", { ascending: true })
         .range(offset, offset + 999);
+      if (therapistId) aggregateQuery = aggregateQuery.eq("therapist_id", therapistId);
+      const { data: page, error: allEventsError } = await aggregateQuery;
       if (allEventsError) throw allEventsError;
       aggregateRows.push(...(page ?? []));
       if (!page || page.length < 1000) break;
     }
 
-    const { data: recentEvents, error: recentEventsError } = await admin
+    let recentQuery = admin
       .from("ai_usage_events")
       .select(
         "id, therapist_id, child_id, job_id, task_type, model, attempt, input_tokens, output_tokens, total_tokens, estimated_cost_usd, created_at",
       )
       .order("created_at", { ascending: false })
       .limit(100);
+    if (therapistId) recentQuery = recentQuery.eq("therapist_id", therapistId);
+    const { data: recentEvents, error: recentEventsError } = await recentQuery;
     if (recentEventsError) throw recentEventsError;
 
     const rows = recentEvents ?? [];
