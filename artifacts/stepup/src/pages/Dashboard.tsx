@@ -225,8 +225,8 @@ const Dashboard = () => {
   ];
 
   return (
-      <div className="min-w-0 space-y-8">
-        <header className="flex min-w-0 flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
+      <div className="min-w-0 space-y-6">
+        <header className="flex min-w-0 flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3">
           <div className="min-w-0">
             <h1 className="break-words text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
             <p className="text-sm md:text-base text-slate-500">לוח העבודה היומי שלך.</p>
@@ -246,9 +246,9 @@ const Dashboard = () => {
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="min-w-0 border-none shadow-sm bg-white">
-            <CardContent className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4 md:gap-4 md:p-6">
-              <div className="w-10 h-10 md:w-12 md:h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 shrink-0">
-                <Calendar className="w-5 h-5 md:w-6 md:h-6" />
+            <CardContent className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
+              <div className="w-9 h-9 md:w-10 md:h-10 bg-purple-50 rounded-xl flex items-center justify-center text-purple-600 shrink-0">
+                <Calendar className="w-4 h-4 md:w-5 md:h-5" />
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] md:text-xs text-slate-500 truncate">מפגשים השבוע</p>
@@ -257,9 +257,9 @@ const Dashboard = () => {
             </CardContent>
           </Card>
           <Card className="min-w-0 border-none shadow-sm bg-white">
-            <CardContent className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4 md:gap-4 md:p-6">
-              <div className="w-10 h-10 md:w-12 md:h-12 bg-green-50 rounded-2xl flex items-center justify-center text-green-600 shrink-0">
-                <TrendingUp className="w-5 h-5 md:w-6 md:h-6" />
+            <CardContent className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
+              <div className="w-9 h-9 md:w-10 md:h-10 bg-green-50 rounded-xl flex items-center justify-center text-green-600 shrink-0">
+                <TrendingUp className="w-4 h-4 md:w-5 md:h-5" />
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] md:text-xs text-slate-500 truncate">מפגשים היום</p>
@@ -278,9 +278,9 @@ const Dashboard = () => {
           onFilter={handleBriefingFilter}
         />
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-8">
-            <section id="today-queue" className="space-y-3 md:space-y-4 scroll-mt-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 space-y-6">
+            <section id="today-queue" className="space-y-3 scroll-mt-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                   <Clock className="text-primary w-4 h-4 md:w-5 md:h-5" />
@@ -295,7 +295,7 @@ const Dashboard = () => {
                   todayQueue.map((item) => {
                     return (
                       <Card key={item.childId} className="border-none shadow-sm bg-white">
-                        <CardContent className="p-4 space-y-3">
+                        <CardContent className="p-3 md:p-4 space-y-2">
                           <div className="flex items-start justify-between gap-3">
                             <button
                               type="button"
@@ -417,7 +417,7 @@ const Dashboard = () => {
               </div>
             </section>
 
-            <section id="patient-list" className="space-y-3 md:space-y-4 scroll-mt-4">
+            <section id="patient-list" className="space-y-3 scroll-mt-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                   <Users className="text-primary w-4 h-4 md:w-5 md:h-5" />
@@ -454,7 +454,7 @@ const Dashboard = () => {
               </div>
 
               {loading ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
                   {[1, 2, 3, 4].map((i) => (
                     <Card key={i} className="border-none shadow-sm">
                       <CardHeader className="pb-2 p-4 md:p-6">
@@ -498,7 +498,7 @@ const Dashboard = () => {
                         : null;
                       return (
                          <Card key={child.id} className="min-w-0 border-none shadow-md hover:shadow-lg transition-shadow">
-                          <CardHeader className="pb-2 p-4 md:p-6 cursor-pointer" onClick={() => navigate(`/child/${child.id}`)}>
+                          <CardHeader className="pb-2 p-3 md:p-4 cursor-pointer" onClick={() => navigate(`/child/${child.id}`)}>
                             <div className="flex justify-between items-start gap-2">
                               <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl flex items-center justify-center shrink-0">
                                 <Users className="text-slate-400 w-5 h-5 md:w-6 md:h-6" />
@@ -507,7 +507,7 @@ const Dashboard = () => {
                                 {IEP_BADGE_LABEL[iepBadge]}
                               </span>
                             </div>
-                             <CardTitle className="mt-3 break-words text-lg md:mt-4 md:text-xl">{child.name}</CardTitle>
+                             <CardTitle className="mt-2 break-words text-lg md:mt-3 md:text-xl">{child.name}</CardTitle>
                              <p className="mt-1 break-words text-[11px] text-slate-500">
                               {nextMeeting ? `המפגש הבא: ${nextMeeting}` : "אין לוח שבועי"}
                               {" · "}
@@ -516,7 +516,7 @@ const Dashboard = () => {
                                 : "אין תיעוד"}
                             </p>
                           </CardHeader>
-                          <CardContent className="p-4 md:p-6 pt-0">
+                          <CardContent className="p-3 md:p-4 pt-0">
                              <div className="flex min-w-0 gap-2">
                                <Button variant="outline" size="sm" className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight md:text-xs h-9 md:h-10" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
                               {iepBadge === "none" || iepBadge === "due" ? (
@@ -559,7 +559,7 @@ const Dashboard = () => {
             </section>
           </div>
 
-          <div className="space-y-8">
+          <div className="space-y-6">
             <Card className="border-none shadow-sm bg-white">
               <CardHeader className="pb-2">
                 <CardTitle className="text-lg flex items-center gap-2">
@@ -573,7 +573,7 @@ const Dashboard = () => {
                     recentSessions.map((session) => (
                       <div
                         key={session.id}
-                        className="p-4 hover:bg-slate-50 transition-colors cursor-pointer"
+                        className="p-3 hover:bg-slate-50 transition-colors cursor-pointer"
                         onClick={() => navigate(`/child/${session.child_id}`)}
                       >
                         <div className="flex justify-between items-start mb-1">
@@ -596,7 +596,7 @@ const Dashboard = () => {
 
             <Card className="border-none shadow-sm bg-slate-900 text-white overflow-hidden relative">
               <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 rounded-full -mr-16 -mt-16 blur-2xl" />
-              <CardContent className="p-6 space-y-4 relative z-10">
+              <CardContent className="p-4 space-y-3 relative z-10">
                 <div className="flex items-center gap-2 text-primary font-bold text-sm">
                   <FileText className="w-4 h-4" />
                   משאבים מהירים

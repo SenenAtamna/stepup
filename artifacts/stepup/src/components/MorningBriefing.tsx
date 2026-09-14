@@ -101,12 +101,12 @@ const MorningBriefing = ({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Card className="border-none shadow-md bg-gradient-to-r from-primary/10 via-primary/5 to-transparent overflow-hidden relative">
         <div className="absolute top-0 right-0 p-2 opacity-10">
           <Coffee className="w-16 h-16 md:w-20 md:h-20 text-primary" />
         </div>
-        <CardContent className="p-4 md:p-6 relative z-10">
+        <CardContent className="p-3 md:p-4 relative z-10">
           <div className="space-y-1.5 md:space-y-2">
             <div className="flex items-center gap-2 text-primary font-bold text-sm md:text-base">
               <Sparkles className="w-3 h-3 md:w-4 md:h-4 animate-pulse" />
@@ -138,9 +138,9 @@ const MorningBriefing = ({
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <Card className={chipClass("today")} onClick={() => onFilter?.("today")}>
-          <CardContent className="p-4 flex items-center gap-3">
+          <CardContent className="p-3 flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
               <Calendar className="w-4 h-4" />
             </div>
@@ -157,7 +157,7 @@ const MorningBriefing = ({
         </Card>
 
         <Card className={chipClass("unlocked")} onClick={() => onFilter?.("unlocked")}>
-          <CardContent className="p-4 flex items-center gap-3">
+          <CardContent className="p-3 flex items-center gap-3">
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${unlockedSessionsCount > 0 ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
               {unlockedSessionsCount > 0 ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
             </div>
@@ -174,7 +174,7 @@ const MorningBriefing = ({
         </Card>
 
         <Card className={chipClass("iep_due")} onClick={() => onFilter?.("iep_due")}>
-          <CardContent className="p-4 flex items-center gap-3">
+          <CardContent className="p-3 flex items-center gap-3">
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pendingIepReviewsCount > 0 ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'}`}>
               <FileText className="w-4 h-4" />
             </div>

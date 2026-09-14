@@ -186,14 +186,14 @@ const DashboardLayout = ({
   ];
 
   const SidebarContent = () => (
-    <div className="flex flex-col h-full py-4 md:py-6 px-4 md:px-6 overflow-x-hidden">
-      <div className="flex items-center gap-2 text-primary font-bold text-xl md:text-2xl mb-6 md:mb-8 cursor-pointer" onClick={() => { navigate('/dashboard'); setIsMobileMenuOpen(false); }}>
+    <div className="flex flex-col h-full py-3 md:py-4 px-3 md:px-4 overflow-x-hidden">
+      <div className="flex items-center gap-2 text-primary font-bold text-xl mb-4 md:mb-5 cursor-pointer" onClick={() => { navigate('/dashboard'); setIsMobileMenuOpen(false); }}>
         <BrandMark className="h-8 w-8 md:h-9 md:w-9" />
         <span>StepUp</span>
       </div>
 
-      <nav className="space-y-1 md:space-y-2 flex-1">
-        <div className="mb-2 md:mb-3">
+      <nav className="space-y-0.5 flex-1">
+        <div className="mb-2">
           <GenerationNotifier />
           <SystemAlerts supportUnreadReplyCount={support.unreadReplyCount} />
         </div>
@@ -201,7 +201,7 @@ const DashboardLayout = ({
           <Button
             key={item.id}
             variant="ghost"
-            className={`w-full justify-start gap-3 transition-all h-11 md:h-12 text-sm md:text-base ${
+            className={`w-full justify-start gap-2 transition-all h-10 text-sm ${
               item.match(location.pathname)
               ? "bg-primary/5 text-primary font-bold"
               : "text-slate-600 hover:text-primary hover:bg-primary/5"
@@ -211,43 +211,45 @@ const DashboardLayout = ({
               setIsMobileMenuOpen(false);
             }}
           >
-            <item.icon className="w-5 h-5" />
+            <item.icon className="w-4 h-4" />
             {item.label}
           </Button>
         ))}
         {therapist?.isAdmin && (
           <Button
             variant="ghost"
-            className={`w-full justify-start gap-3 transition-all h-11 md:h-12 text-sm md:text-base text-amber-600 hover:text-amber-700 hover:bg-amber-50`}
+            className={`w-full justify-start gap-2 transition-all h-10 text-sm text-amber-600 hover:text-amber-700 hover:bg-amber-50`}
             onClick={() => {
               navigate('/admin');
               setIsMobileMenuOpen(false);
             }}
           >
-            <Shield className="w-5 h-5" />
+            <Shield className="w-4 h-4" />
             פאנל ניהול
           </Button>
         )}
-        <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
-        <ContactAdminDialog variant="sidebar" />
-        <SupportInboxDialog support={support} />
-        <AdminWhatsAppHelp variant="sidebar" preset="support" />
+        <div className="mt-3 border-t border-slate-100 pt-2 space-y-0.5">
+          <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
+          <ContactAdminDialog variant="sidebar" />
+          <SupportInboxDialog support={support} />
+          <AdminWhatsAppHelp variant="sidebar" preset="support" />
+        </div>
 
         {deferredPrompt && (
           <Button
             variant="outline"
-            className="w-full justify-start gap-3 text-primary border-primary/20 bg-primary/5 h-11 md:h-12 mt-3 md:mt-4 text-sm md:text-base"
+            className="w-full justify-start gap-2 text-primary border-primary/20 bg-primary/5 h-10 mt-2 text-sm"
             onClick={handleInstall}
           >
-            <Download className="w-5 h-5" />
+            <Download className="w-4 h-4" />
             התקן אפליקציה
           </Button>
         )}
       </nav>
 
-      <div className="pt-4 md:pt-6 space-y-3 md:space-y-4">
-        <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-3 text-red-500 hover:bg-red-50 h-10 md:h-11 text-sm md:text-base">
-          <LogOut className="w-5 h-5" />
+      <div className="pt-3 space-y-2">
+        <Button variant="ghost" onClick={handleLogout} className="w-full justify-start gap-2 text-red-500 hover:bg-red-50 h-10 text-sm">
+          <LogOut className="w-4 h-4" />
           התנתקות
         </Button>
       </div>
@@ -271,7 +273,7 @@ const DashboardLayout = ({
               <Menu className="w-5 h-5" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="right" className="p-0 w-72 max-w-[85vw]">
+          <SheetContent side="right" className="p-0 w-64 max-w-[85vw]">
             <SidebarContent />
           </SheetContent>
         </Sheet>
@@ -279,13 +281,13 @@ const DashboardLayout = ({
       </header>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden xl:flex w-72 bg-white border-l border-slate-200 sticky top-0 h-screen overflow-y-auto shrink-0">
+      <aside className="hidden xl:flex w-64 bg-white border-l border-slate-200 sticky top-0 h-screen overflow-y-auto shrink-0">
         <SidebarContent />
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 xl:p-8">
-        <div className="max-w-full overflow-x-hidden space-y-5 md:space-y-6">
+      <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 xl:p-6">
+        <div className="max-w-full overflow-x-hidden space-y-4 md:space-y-5">
           {therapist && <SubscriptionStatusCard therapist={therapist} />}
           {children}
         </div>

@@ -33,9 +33,9 @@ export function AdminWhatsAppHelp({
         target="_blank"
         rel="noopener noreferrer"
       data-testid={testId}
-        className="flex items-center gap-3 w-full h-11 md:h-12 px-4 rounded-md text-sm md:text-base text-emerald-700 hover:bg-emerald-50 transition-colors"
+        className="flex items-center gap-2 w-full h-10 px-3 rounded-md text-sm text-emerald-700 hover:bg-emerald-50 transition-colors"
       >
-        <MessageCircle className="w-5 h-5 shrink-0" />
+        <MessageCircle className="w-4 h-4 shrink-0" />
         <span className="text-right leading-tight">
           <span className="block font-medium">
             {preset === "support" ? "עזרה או דיווח על תקלה" : preset === "issue" ? "דיווח על תקלה" : "עזרה בוואטסאפ"}

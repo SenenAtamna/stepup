@@ -84,8 +84,8 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" className="w-full justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/5 h-11">
-          <Settings className="w-5 h-5" />
+        <Button variant="ghost" className="w-full justify-start gap-2 text-sm text-slate-600 hover:text-primary hover:bg-primary/5 h-10">
+          <Settings className="w-4 h-4" />
           הגדרות פרופיל
         </Button>
       </DialogTrigger>

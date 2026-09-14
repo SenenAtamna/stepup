@@ -60,10 +60,10 @@ export function ContactAdminDialog({
         {variant === "sidebar" ? (
           <Button
             variant="ghost"
-            className="w-full justify-start gap-3 text-sm md:text-base text-sky-700 hover:bg-sky-50 h-11 md:h-12"
+            className="w-full justify-start gap-2 text-sm text-sky-700 hover:bg-sky-50 h-10"
             data-testid="button-contact-admin"
           >
-            <Mail className="w-5 h-5 shrink-0" />
+            <Mail className="w-4 h-4 shrink-0" />
             שליחת הודעה למנהל
           </Button>
         ) : (

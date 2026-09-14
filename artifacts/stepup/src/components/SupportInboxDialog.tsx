@@ -45,7 +45,7 @@ export function SupportInboxDialog({ support }: SupportInboxDialogProps) {
       <DialogTrigger asChild>
         <Button
           variant="ghost"
-          className="w-full justify-start gap-3 text-sm md:text-base text-sky-700 hover:bg-sky-50 h-11 md:h-12"
+          className="w-full justify-start gap-2 text-sm text-sky-700 hover:bg-sky-50 h-10"
           data-testid="button-support-inbox"
           aria-label={
             unreadReplyCount > 0
@@ -53,7 +53,7 @@ export function SupportInboxDialog({ support }: SupportInboxDialogProps) {
               : "פניות ותשובות מהמנהל"
           }
         >
-          <MessageSquare className="w-5 h-5 shrink-0" />
+          <MessageSquare className="w-4 h-4 shrink-0" />
           פניות ותשובות מהמנהל
           {unreadReplyCount > 0 && (
             <span
