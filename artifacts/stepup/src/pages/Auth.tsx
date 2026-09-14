@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
-import { HeartPulse, Lock, CreditCard, WifiOff } from 'lucide-react';
+import { Lock, CreditCard, WifiOff } from 'lucide-react';
+import { BrandMark } from "@/components/BrandMark";
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 import { isConnectionError, DB_WAKING_UP_MSG } from '@/utils/db-error';
@@ -346,9 +347,7 @@ const Auth = () => {
 
         <div className="text-center space-y-2">
           <div className="flex justify-center">
-            <div className="bg-primary p-2.5 md:p-3 rounded-2xl shadow-lg">
-              <HeartPulse className="w-7 h-7 md:w-8 md:h-8 text-white" />
-            </div>
+            <BrandMark className="h-16 w-16 rounded-2xl shadow-lg md:h-[4.5rem] md:w-[4.5rem]" />
           </div>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900">StepUp</h1>
           <p className="text-sm md:text-base text-slate-500">ניהול טיפולים ומעקב חינוכי פשוט וחכם</p>

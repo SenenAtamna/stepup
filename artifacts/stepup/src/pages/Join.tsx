@@ -13,9 +13,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Check, HeartPulse, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
+import { BrandMark } from "@/components/BrandMark";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import {
   isValidPhone,
@@ -81,9 +82,7 @@ const Join = () => {
       <div className="max-w-xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <button className="flex items-center gap-2 text-primary font-bold" onClick={() => navigate("/")}>
-            <div className="bg-primary p-1.5 rounded-lg">
-              <HeartPulse className="w-4 h-4 text-white" />
-            </div>
+            <BrandMark className="h-8 w-8" />
             StepUp
           </button>
           <Button variant="outline" onClick={() => navigate("/auth")}>

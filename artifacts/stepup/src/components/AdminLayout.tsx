@@ -5,7 +5,6 @@ import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import {
-  HeartPulse,
   LayoutDashboard,
   Users,
   Building2,
@@ -17,6 +16,7 @@ import {
   Menu,
   Shield,
 } from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
 import { supabase } from "@/lib/supabase";
 import { useJoinRequests } from "@/hooks/use-join-requests";
 import { useSystemAlerts } from "@/hooks/use-system-alerts";
@@ -68,9 +68,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           setIsMobileMenuOpen(false);
         }}
       >
-        <div className="bg-primary p-1.5 rounded-lg">
-          <HeartPulse className="w-4 h-4 md:w-5 md:h-5 text-white" />
-        </div>
+        <BrandMark className="h-8 w-8 md:h-9 md:w-9" />
         <span>StepUp</span>
         <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-md font-bold mr-1">
           מנהל מערכת
@@ -148,9 +146,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     >
       <header className="xl:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between sticky top-0 z-40 w-full max-w-full safe-top">
         <div className="flex items-center gap-2 text-primary font-bold text-lg">
-          <div className="bg-primary p-1 rounded-lg">
-            <HeartPulse className="w-4 h-4 text-white" />
-          </div>
+          <BrandMark className="h-7 w-7" />
           <span>StepUp</span>
           <span className="text-[9px] bg-amber-100 text-amber-700 px-1 py-0.5 rounded font-bold">
             מנהל

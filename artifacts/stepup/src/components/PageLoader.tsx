@@ -1,5 +1,6 @@
 import React from "react";
-import { HeartPulse, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
 
 /** In-layout loader: keeps the sidebar mounted during a route change. */
 export function ContentLoader() {
@@ -26,9 +27,7 @@ export default function PageLoader() {
       <div className="flex w-full max-w-sm flex-col items-center rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-xl shadow-slate-200/60">
         <div className="relative mb-5 flex h-16 w-16 items-center justify-center">
           <div className="absolute inset-0 animate-spin rounded-full border-4 border-slate-100 border-t-primary" />
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary">
-            <HeartPulse className="h-6 w-6 text-white" />
-          </div>
+          <BrandMark className="h-11 w-11 rounded-2xl" />
         </div>
         <h3 className="text-lg font-bold text-slate-900">טוען את StepUp</h3>
         <p className="mt-1 text-sm text-slate-500">מכין את מרחב הטיפול שלך...</p>

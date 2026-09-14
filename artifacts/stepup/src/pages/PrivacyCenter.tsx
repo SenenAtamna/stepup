@@ -14,6 +14,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
+import { BrandMark } from "@/components/BrandMark";
 
 type PrivacySection = {
   title: string;
@@ -152,9 +153,7 @@ export default function PrivacyCenter() {
           to="/"
           className="flex shrink-0 items-center gap-2 rounded-lg text-lg font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 md:text-xl"
         >
-          <span className="rounded-lg bg-primary p-1.5">
-            <HeartPulse className="h-4 w-4 text-white md:h-5 md:w-5" />
-          </span>
+          <BrandMark className="h-8 w-8 md:h-9 md:w-9" />
           StepUp
         </Link>
         <div className="flex items-center gap-2">

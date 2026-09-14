@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
+import { BrandMark } from "@/components/BrandMark";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { MULTI_PATIENT_PRICING_COPY } from "@/lib/admin-catalog";
 
@@ -65,9 +66,7 @@ const Index = () => {
           to="/"
           className="flex items-center gap-2 text-primary font-bold text-lg md:text-xl shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
-          <div className="bg-primary p-1.5 rounded-lg">
-            <HeartPulse className="w-4 h-4 md:w-5 md:h-5 text-white" />
-          </div>
+          <BrandMark className="h-8 w-8 md:h-9 md:w-9" />
           <span>StepUp</span>
         </Link>
         <div className="flex items-center gap-2">
