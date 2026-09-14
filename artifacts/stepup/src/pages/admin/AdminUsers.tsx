@@ -25,12 +25,10 @@ import {
   subscriptionStatusLabel,
 } from "@/lib/admin-catalog";
 import { invokeApi } from "@/lib/apiClient";
-import { useNavigate } from "react-router-dom";
 
 const AdminUsers = () => {
   const { therapists, loading, error, refetch } = useAllTherapists();
   const { organizations } = useOrganizations();
-  const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
@@ -221,14 +219,15 @@ const AdminUsers = () => {
                       <TableCell>
                         <div className="flex items-center gap-1">
                           <Button
+                            asChild
                             variant="outline"
                             size="sm"
                             className="h-8 gap-1 text-violet-700 border-violet-200"
-                            onClick={() => navigate(`/admin/therapist/${t.id}`)}
-                            title="פתיחת תיק מטפל/ת"
                           >
-                            <FolderOpen className="w-4 h-4" />
-                            <span className="hidden lg:inline">תיק מטפל</span>
+                            <a href={`/admin/therapist/${t.id}`} title="פתיחת תיק מטפל/ת">
+                              <FolderOpen className="w-4 h-4" />
+                              <span className="hidden lg:inline">תיק מטפל</span>
+                            </a>
                           </Button>
                           <EditUserSubscriptionDialog therapist={t} onSuccess={refetch} />
                           <Button
