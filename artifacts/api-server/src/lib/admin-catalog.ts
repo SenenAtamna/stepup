@@ -1,3 +1,5 @@
+export { DEFAULT_FREE_CHILD_LIMIT } from "@workspace/stepup-catalog";
+
 export const ALLOWED_PROFESSION_LABELS = [
   "ריפוי בעיסוק",
   "קלינאות תקשורת",
@@ -18,7 +20,6 @@ export const MULTI_PATIENT_UPGRADE_REQUEST_STATUSES = [
   "resolved",
 ] as const;
 
-export const DEFAULT_FREE_CHILD_LIMIT = 3;
 export type ProfessionLabel = (typeof ALLOWED_PROFESSION_LABELS)[number];
 
 export function isAllowedProfession(value: string): value is ProfessionLabel {

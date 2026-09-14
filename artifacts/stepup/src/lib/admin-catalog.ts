@@ -1,3 +1,5 @@
+export { DEFAULT_FREE_CHILD_LIMIT } from "@workspace/stepup-catalog";
+
 export const PAYMENT_METHODS = [
   { value: "bit", label: "BIT" },
   { value: "bank_transfer", label: "העברה בנקאית" },
@@ -24,7 +26,6 @@ export const SETTING_KEYS = {
   termsText: "terms_text",
 } as const;
 
-export const DEFAULT_FREE_CHILD_LIMIT = 3;
 export const DEFAULT_MONTHLY_PRICE_PER_THERAPIST = 49;
 export const DEFAULT_YEARLY_PRICE_PER_THERAPIST = 490;
 export const MULTI_PATIENT_PRICING_COPY = {

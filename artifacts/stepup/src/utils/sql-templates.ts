@@ -1,4 +1,4 @@
-import { DEFAULT_FREE_CHILD_LIMIT } from "../lib/admin-catalog";
+import { DEFAULT_FREE_CHILD_LIMIT } from "@workspace/stepup-catalog";
 
 export const LEGACY_TRIAL_PROFILE_MIGRATION_SQL = `-- Existing trial profiles keep all clinical data and become permanent free
 -- accounts. Their expiry and payment fields are cleared as entitlement data.
@@ -884,7 +884,7 @@ USING (EXISTS (SELECT 1 FROM public.profiles WHERE profiles.id = auth.uid() AND 
 
 INSERT INTO public.system_settings (key, value, updated_at)
 VALUES
-  ('free_child_limit', '3', NOW()),
+  ('free_child_limit', '${DEFAULT_FREE_CHILD_LIMIT}', NOW()),
   ('monthly_price_per_therapist', '49', NOW()),
   ('yearly_price_per_therapist', '490', NOW()),
   ('payment_instructions', 'העברה בנקאית או תשלום ב-BIT לפי הפרטים שתקבלו מהמנהל. הגישה נפתחת רק לאחר קבלת התשלום.', NOW())

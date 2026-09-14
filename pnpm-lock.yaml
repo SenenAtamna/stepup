@@ -215,6 +215,9 @@ importers:
       '@workspace/integrations-openai-ai-server':
         specifier: workspace:*
         version: link:../../lib/integrations-openai-ai-server
+      '@workspace/stepup-catalog':
+        specifier: workspace:*
+        version: link:../../lib/stepup-catalog
       cookie-parser:
         specifier: ^1.4.7
         version: 1.4.7
@@ -456,6 +459,9 @@ importers:
       '@supabase/supabase-js':
         specifier: ^2.108.2
         version: 2.108.2
+      '@workspace/stepup-catalog':
+        specifier: workspace:*
+        version: link:../../lib/stepup-catalog
       mammoth:
         specifier: ^1.12.0
         version: 1.12.0
@@ -990,6 +996,8 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 25.9.4
+
+  lib/stepup-catalog: {}
 
   scripts:
     devDependencies:

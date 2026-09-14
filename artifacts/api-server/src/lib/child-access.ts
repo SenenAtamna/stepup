@@ -1,5 +1,5 @@
 import { isSubscriptionBlocked } from "./subscription";
-import { DEFAULT_FREE_CHILD_LIMIT } from "./admin-catalog";
+import { DEFAULT_FREE_CHILD_LIMIT } from "@workspace/stepup-catalog";
 
 export const FREE_CHILD_LIMIT = DEFAULT_FREE_CHILD_LIMIT;
 export const CHILD_LIMIT_ERROR = "child_limit_reached";
