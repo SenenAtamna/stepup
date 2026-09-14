@@ -296,6 +296,7 @@ describeIf("admin AI usage dashboard end-to-end", () => {
       },
       {
         therapist_id: therapist!.id,
+        job_id: null,
         task_type: "progress",
         model: "gpt-4o",
         attempt: 1,
