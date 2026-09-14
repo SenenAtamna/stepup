@@ -202,6 +202,19 @@ export const GOAL_BANK: Record<string, string[]> = {
  */
 export function displayClinicalText(value: string): string {
   return value
+    .replace(/\bEmotional Regulation\b/gi, "ויסות רגשי")
+    .replace(/\bCognitive and Executive Functioning\b/gi, "תפקוד קוגניטיבי וניהולי")
+    .replace(/\bCommunication and Language\b/gi, "תקשורת ושפה")
+    .replace(/\bSocial Participation and Play\b/gi, "השתתפות חברתית ומשחק")
+    .replace(/\bSensory Processing\b/gi, "עיבוד חושי")
+    .replace(/\bMotor Function\b/gi, "תפקוד מוטורי")
+    .replace(/\bAdaptive Daily Living\b/gi, "תפקודי יום-יום ועצמאות")
+    .replace(/\bLearning and Academic Participation\b/gi, "למידה והשתתפות אקדמית")
+    .replace(/\bBehavior, Initiative and Independence\b/gi, "התנהגות, יוזמה ועצמאות")
+    .replace(/\bHealth and Safety\b/gi, "בריאות ובטיחות")
+    .replace(/\bmotor[\s_-]+gross\b/gi, "מוטוריקה גסה")
+    .replace(/\bmotor[\s_-]+fine\b/gi, "מוטוריקה עדינה")
+    .replace(/\bsocial[\s_-]+emotional\b/gi, "חברתי-רגשי")
     .replace(/\bActivities of Daily Living\s*\(ADL\)\b/gi, "מיומנויות חיים יומיומיות")
     .replace(/\bFunctional Communication(?:\s+Training)?\b/gi, "תקשורת תפקודית")
     .replace(/\bFCT\s*-\s*תקשורת תפקודית\b/gi, "תקשורת תפקודית")
@@ -226,6 +239,31 @@ export function displayClinicalText(value: string): string {
     .replace(/\bASD\b/gi, "הספקטרום האוטיסטי")
     .replace(/\bIEP\b/gi, 'תל"א')
     .replace(/\bAI\b/gi, "המערכת");
+}
+
+const DOMAIN_LABELS: Record<string, string> = {
+  emotional_regulation: "ויסות רגשי",
+  cognitive_executive: "תפקוד קוגניטיבי וניהולי",
+  communication_language: "תקשורת ושפה",
+  social_participation_play: "השתתפות חברתית ומשחק",
+  sensory_processing: "עיבוד חושי",
+  motor_function: "תפקוד מוטורי",
+  adaptive_daily_living: "תפקודי יום-יום ועצמאות",
+  learning_academic_participation: "למידה והשתתפות אקדמית",
+  behavior_initiative_independence: "התנהגות, יוזמה ועצמאות",
+  health_safety: "בריאות ובטיחות",
+  motor_gross: "מוטוריקה גסה",
+  motor_fine: "מוטוריקה עדינה",
+  sensory: "עיבוד חושי",
+  social: "חברתי",
+};
+
+/**
+ * Converts questionnaire domain identifiers and legacy English labels into
+ * therapist-facing Hebrew without changing the stored identifiers.
+ */
+export function displayDomainLabel(value: string): string {
+  return DOMAIN_LABELS[value] || displayClinicalText(value);
 }
 
 export function displayGoalText(value: string): string {

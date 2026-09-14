@@ -39,6 +39,7 @@ import {
   toggleQuestionOption,
   type QuestionnaireStatusFormKey,
 } from '@/utils/questionnaire-storage';
+import { displayDomainLabel } from '@/utils/goal-bank';
 
 interface EditChildDialogProps {
   child: Child;
@@ -227,7 +228,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                       data-testid={`questionnaire-category-${domain.id}`}
                     >
                       <div className="space-y-4">
-                        <Label className="text-sm md:text-base font-bold text-primary flex items-center gap-2">{domain.label}</Label>
+                        <Label className="text-sm md:text-base font-bold text-primary flex items-center gap-2">{displayDomainLabel(domain.label || domain.id)}</Label>
                         <div className="space-y-3.5">
                           {domain.questions.map((question) => {
                             const stateKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];

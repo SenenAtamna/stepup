@@ -56,6 +56,7 @@ import {
 } from '@/utils/questionnaire-storage';
 import {
   displayClinicalText,
+  displayDomainLabel,
   displayGoalCategory,
   displayGoalText,
   fetchGoalBankFromDB,
@@ -918,7 +919,7 @@ const OnboardingWizard = ({
                         data-testid={`questionnaire-category-${domain.id}`}
                       >
                         <div className="space-y-3">
-                          <Label className="text-sm font-bold text-primary">{domain.label}</Label>
+                          <Label className="text-sm font-bold text-primary">{displayDomainLabel(domain.label || domain.id)}</Label>
                           <div className="space-y-3">
                             {domain.questions.map((question) => {
                               const stateKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];

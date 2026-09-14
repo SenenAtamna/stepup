@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   displayClinicalText,
+  displayDomainLabel,
   displayGoalCategory,
   displayGoalText,
 } from "@/utils/goal-bank";
@@ -29,5 +30,13 @@ describe("therapist-facing goal labels", () => {
       "עצמאות ומיומנויות חיים יומיומיות",
     );
     expect(displayGoalCategory("תקשורת פרגמטית")).toBe("תקשורת פרגמטית");
+  });
+
+  it("translates questionnaire domain identifiers and English labels for display", () => {
+    expect(displayDomainLabel("motor_gross")).toBe("מוטוריקה גסה");
+    expect(displayDomainLabel("sensory")).toBe("עיבוד חושי");
+    expect(displayDomainLabel("Social Participation and Play")).toBe(
+      "השתתפות חברתית ומשחק",
+    );
   });
 });
