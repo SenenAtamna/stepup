@@ -3,6 +3,12 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 
 const router: IRouter = Router();
+const BILLING_ACTION_TYPES = new Set([
+  "payment_received",
+  "subscription_change",
+  "refund",
+  "manual_note",
+]);
 
 function clients(authHeader: string) {
   const url = process.env.VITE_SUPABASE_URL ?? "";
@@ -194,6 +200,94 @@ router.post("/admin/therapist-folder", async (req, res): Promise<void> => {
       return;
     }
     res.status(500).json({ error: "לא ניתן לטעון את תיק המטפל/ת" });
+  }
+});
+
+router.post("/admin/therapist-billing-history", async (req, res): Promise<void> => {
+  try {
+    const authHeader = req.headers.authorization;
+    const therapistId = typeof req.body?.therapistId === "string" ? req.body.therapistId.trim() : "";
+    const actionType = typeof req.body?.actionType === "string" ? req.body.actionType.trim() : "";
+    const oldValue = typeof req.body?.oldValue === "string" ? req.body.oldValue.trim() : "";
+    const newValue = typeof req.body?.newValue === "string" ? req.body.newValue.trim() : "";
+    const notes = typeof req.body?.notes === "string" ? req.body.notes.trim() : "";
+    const amount = typeof req.body?.amount === "string" ? req.body.amount.trim() : "";
+    const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
+
+    if (!authHeader) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    if (!therapistId || !BILLING_ACTION_TYPES.has(actionType)) {
+      res.status(400).json({ error: "יש לבחור מטפל/ת וסוג פעולה תקין" });
+      return;
+    }
+    if (oldValue.length > 200 || newValue.length > 200 || notes.length > 2000 || reference.length > 200) {
+      res.status(400).json({ error: "אחד מהשדות ארוך מדי" });
+      return;
+    }
+    if (amount && (!/^\d{1,9}([.,]\d{1,2})?$/.test(amount) || Number(amount.replace(",", ".")) < 0)) {
+      res.status(400).json({ error: "סכום התשלום אינו תקין" });
+      return;
+    }
+
+    const { caller, admin } = clients(authHeader);
+    const {
+      data: { user },
+      error: authError,
+    } = await caller.auth.getUser();
+    if (authError || !user) {
+      res.status(401).json({ error: "Invalid session" });
+      return;
+    }
+    const { data: callerProfile, error: callerProfileError } = await admin
+      .from("profiles")
+      .select("is_admin")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (callerProfileError) throw callerProfileError;
+    if (!callerProfile?.is_admin) {
+      res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
+      return;
+    }
+
+    const { data: therapist, error: therapistError } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("id", therapistId)
+      .maybeSingle();
+    if (therapistError) throw therapistError;
+    if (!therapist) {
+      res.status(404).json({ error: "המטפל/ת לא נמצא/ה" });
+      return;
+    }
+
+    const historyNotes = [
+      amount ? `סכום: ${amount} ₪` : "",
+      reference ? `אסמכתא: ${reference}` : "",
+      notes,
+    ].filter(Boolean).join(" | ");
+    const { data, error } = await admin
+      .from("billing_history")
+      .insert({
+        therapist_id: therapistId,
+        action_type: actionType,
+        old_value: oldValue || null,
+        new_value: newValue || null,
+        notes: historyNotes || null,
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+
+    res.status(201).json({ history: data });
+  } catch (error: any) {
+    console.error("[admin-therapist-billing-history] failed:", error?.message || error);
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(500).json({ error: "לא ניתן להוסיף את היסטוריית התשלום" });
   }
 });
 

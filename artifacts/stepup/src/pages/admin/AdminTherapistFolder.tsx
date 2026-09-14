@@ -33,6 +33,7 @@ import { invokeApi } from "@/lib/apiClient";
 import { logAuditAction } from "@/lib/audit";
 import { showError, showSuccess } from "@/utils/toast";
 import { whatsAppUrlForNumber } from "@/lib/admin-help";
+import { AddBillingHistoryDialog } from "@/components/AddBillingHistoryDialog";
 
 const formatDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString("he-IL") : "—";
@@ -304,7 +305,14 @@ const AdminTherapistFolder = () => {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-lg flex items-center gap-2"><CalendarDays className="w-5 h-5 text-violet-600" />היסטוריית מנוי ותשלומים</CardTitle></CardHeader>
+        <CardHeader className="flex-row items-center justify-between gap-3">
+          <CardTitle className="text-lg flex items-center gap-2"><CalendarDays className="w-5 h-5 text-violet-600" />היסטוריית מנוי ותשלומים</CardTitle>
+          <AddBillingHistoryDialog
+            therapistId={therapist.id}
+            therapistName={therapist.full_name || "מטפל/ת"}
+            onSuccess={refetch}
+          />
+        </CardHeader>
         <CardContent>
           {!billingHistoryAvailable ? <p className="text-sm text-slate-500">היסטוריית התשלומים אינה זמינה כרגע.</p> : billingHistory.length === 0 ? <p className="text-sm text-slate-500">אין עדיין פעולות שמורות.</p> : (
             <div className="space-y-2">{billingHistory.map((entry, index) => (
