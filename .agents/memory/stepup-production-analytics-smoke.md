@@ -8,3 +8,9 @@ Published StepUp responses can return HTTP 200 while serving crawler fallback HT
 **Why:** A successful deployment status and a 200 response do not prove that the live asset set contains the current analytics instrumentation.
 
 **How to apply:** Keep the smoke check pointed at an explicit published URL, fail clearly when route rendering or event calls are absent, and do not replace browser behavior checks with static bundle-string checks.
+
+Browser-native required-field validation can prevent a client-side validation handler from running at all. Safe smoke interactions must fill non-sensitive required fields with placeholders while leaving the specific field under test empty.
+
+**Why:** Clicking an entirely empty signup form was blocked by the browser before the expected `signup_failed` analytics event could be emitted.
+
+**How to apply:** When checking validation analytics, satisfy unrelated HTML required constraints in the browser action and never include the placeholder values in evidence output.

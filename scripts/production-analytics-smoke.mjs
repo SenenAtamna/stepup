@@ -35,6 +35,22 @@ const routeChecks = [
     path: "/join",
     readyExpression: 'document.querySelector("#join-full-name")',
     actionExpression: `(() => {
+      const setValue = (selector, value) => {
+        const input = document.querySelector(selector);
+        if (!input) throw new Error(\`Signup field not found: \${selector}\`);
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )?.set;
+        setter?.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      setValue("#join-full-name", "Analytics Smoke");
+      setValue("#join-email", "analytics-smoke-invalid@example.invalid");
+      setValue("#join-phone", "050-1234567");
+      setValue("#join-password", "not-a-real-password");
+      setValue("#join-password-confirmation", "not-a-real-password");
       const submit = document.querySelector('form button[type="submit"]');
       if (!submit) throw new Error("Signup submit button was not found");
       submit.click();
@@ -82,6 +98,21 @@ function renderUrl(baseUrl, pathname) {
 
 function describeEvent(event) {
   return `${event.name} ${JSON.stringify(event.data)}`;
+}
+
+function observedEventNames(events) {
+  return [
+    ...new Set(
+      events
+        .map((event) => event?.name)
+        .filter((name) => typeof name === "string" && name.length > 0),
+    ),
+  ];
+}
+
+function formatEvidence(check, events) {
+  const eventNames = observedEventNames(events);
+  return `[production-analytics-smoke] EVIDENCE route=${check.path} check="${check.name}" observed_events=${eventNames.join(",") || "none"}`;
 }
 
 export function staleBundleFailure(baseUrl, details) {
@@ -357,57 +388,68 @@ async function runSmoke(baseUrl) {
   assertSourceInstrumentation(sourceText);
 
   const browser = await launchChromium();
+  const evidence = [];
   try {
     await installSmokeHooks(browser.client);
 
     for (const check of routeChecks) {
-      await browser.client.send("Page.navigate", {
-        url: renderUrl(baseUrl, check.path),
-      });
       try {
+        await browser.client.send("Page.navigate", {
+          url: renderUrl(baseUrl, check.path),
+        });
         await waitForExpression(
           browser.client,
           check.readyExpression,
           `${check.name} page`,
         );
+        const eventsBeforeAction = await readEvents(browser.client);
+        await browser.client.evaluate(check.actionExpression);
+
+        if (check.expectedPath) {
+          await waitForExpression(
+            browser.client,
+            `window.location.pathname === ${JSON.stringify(check.expectedPath)}`,
+            `${check.name} navigation`,
+          );
+        }
+
+        if (check.name === "login rejected credentials") {
+          await waitForExpression(
+            browser.client,
+            'document.body.innerText.includes("פרטי הכניסה שגויים") || document.body.innerText.includes("Invalid login credentials")',
+            "login rejection",
+          );
+        }
+
+        const actualEvents = await readEvents(browser.client);
+        const expectedEvents = check.events || [check.event];
+        assertEvents(actualEvents, expectedEvents, check.name, baseUrl);
+        const checkEvidence = formatEvidence(
+          check,
+          actualEvents.slice(eventsBeforeAction.length),
+        );
+        evidence.push(checkEvidence);
+        console.log(checkEvidence);
+        console.log(`[production-analytics-smoke] PASS ${check.name}`);
       } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message.includes("REPUBLISH REQUIRED")
+        ) {
+          throw error;
+        }
         throw new Error(
           staleBundleFailure(
             baseUrl,
-            `the ${check.path} route did not render the current ${check.name} UI (${error.message})`,
+            `the ${check.path} route did not complete the current ${check.name} check (${error instanceof Error ? error.message : String(error)})`,
           ),
         );
       }
-      await browser.client.evaluate(check.actionExpression);
-
-      if (check.expectedPath) {
-        await waitForExpression(
-          browser.client,
-          `window.location.pathname === ${JSON.stringify(check.expectedPath)}`,
-          `${check.name} navigation`,
-        );
-      }
-
-      if (check.name === "login rejected credentials") {
-        await waitForExpression(
-          browser.client,
-          'document.body.innerText.includes("פרטי הכניסה שגויים") || document.body.innerText.includes("Invalid login credentials")',
-          "login rejection",
-        );
-      }
-
-      const expectedEvents = check.events || [check.event];
-      assertEvents(
-        await readEvents(browser.client),
-        expectedEvents,
-        check.name,
-        baseUrl,
-      );
-      console.log(`[production-analytics-smoke] PASS ${check.name}`);
     }
   } finally {
     browser.close();
   }
+  return evidence;
 }
 
 const baseUrl = process.env.STEPUP_PRODUCTION_URL;

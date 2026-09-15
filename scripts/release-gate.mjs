@@ -5,6 +5,7 @@ import process from "node:process";
 
 const root = process.cwd();
 const blockers = [];
+const publishedAnalyticsEvidence = [];
 const warnings = [
   "Real-device mobile authentication and blocked-subscription checks still require human/device evidence (Tasks #7 and #74).",
 ];
@@ -68,12 +69,19 @@ function runCommand(label, command, args, options = {}) {
   console.log(`\n[release-gate] START ${label}`);
   console.log(`[release-gate] $ ${rendered}`);
 
+  const captureOutput = options.captureOutput === true;
   const result = spawnSync(command, args, {
     cwd: root,
     env: options.env ?? process.env,
-    stdio: "inherit",
+    stdio: captureOutput ? ["ignore", "pipe", "pipe"] : "inherit",
     timeout: options.timeout ?? 20 * 60 * 1000,
+    encoding: "utf8",
   });
+
+  if (captureOutput) {
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+  }
 
   if (result.error) {
     console.error(
@@ -91,7 +99,13 @@ function runCommand(label, command, args, options = {}) {
     console.error(`[release-gate] BLOCKER ${label} (${exitCode})`);
     blockers.push(label);
   }
-  return passed;
+  return captureOutput
+    ? {
+        passed,
+        stdout: result.stdout ?? "",
+        stderr: result.stderr ?? "",
+      }
+    : passed;
 }
 
 function checkPreflight() {
@@ -206,10 +220,24 @@ function runPublishedAnalyticsSmoke() {
     return;
   }
 
-  runCommand(
+  const result = runCommand(
     "Published StepUp analytics smoke check",
     "pnpm",
     ["exec", "node", "scripts/production-analytics-smoke.mjs"],
+    { captureOutput: true },
+  );
+  const output = `${result.stdout}\n${result.stderr}`;
+  publishedAnalyticsEvidence.push(
+    ...new Set(
+      output
+        .split(/\r?\n/)
+        .filter((line) =>
+          line.startsWith("[production-analytics-smoke] EVIDENCE "),
+        )
+        .map((line) =>
+          line.replace("[production-analytics-smoke] ", "").trim(),
+        ),
+    ),
   );
 }
 
@@ -302,6 +330,13 @@ if (blockers.length === 0) {
 if (warnings.length > 0) {
   console.log("[release-gate] WARNINGS / MANUAL EVIDENCE:");
   for (const warning of warnings) console.log(`  - ${warning}`);
+}
+
+if (publishedAnalyticsEvidence.length > 0) {
+  console.log("[release-gate] PUBLISHED ANALYTICS EVIDENCE:");
+  for (const evidence of publishedAnalyticsEvidence) {
+    console.log(`  - ${evidence}`);
+  }
 }
 
 process.exitCode = blockers.length === 0 ? 0 : 1;
