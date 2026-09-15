@@ -13,8 +13,10 @@ import {
   ChevronLeft,
   CircleHelp,
   ClipboardList,
+  Copy,
   FileText,
   Filter,
+  Link2,
   LayoutDashboard,
   Menu,
   MoreHorizontal,
@@ -22,12 +24,15 @@ import {
   Plus,
   Printer,
   Search,
+  Share2,
   ShieldCheck,
   Stethoscope,
   Target,
   Trash2,
   TrendingUp,
   UserPlus,
+  UserRoundCheck,
+  UserRoundX,
   Users,
   X,
 } from 'lucide-react';
@@ -37,13 +42,16 @@ import '@/index.css';
 type ChildStatus = 'פעיל' | 'ממתין לשיבוץ' | 'בתהליך קליטה';
 type TeamStatus = 'פעיל' | 'מוזמן' | 'לא פעיל';
 type Role = 'מנהל/ת ארגון' | 'רכז/ת' | 'מטפל/ת' | 'מורה' | 'הורה' | 'צפייה בלבד';
+type OrgKind = 'בית ספר' | 'קליניקה';
 type Child = { id: string; name: string; age: number; className: string; status: ChildStatus; therapistId?: string; updated: string; goals: number; progress: number };
 type TeamMember = { id: string; name: string; role: Role; focus: string; status: TeamStatus; email: string; initials: string };
 type Session = { id: string; childId: string; therapistId: string; date: string; type: string; note: string };
 type Goal = { id: string; childId: string; title: string; progress: number; category: string };
 type Task = { id: string; title: string; meta: string; priority: 'גבוהה' | 'רגילה'; done: boolean };
 type ActivityItem = { id: string; text: string; time: string; tone: 'teal' | 'coral' | 'sand' };
-type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; tasks: Task[]; activities: ActivityItem[]; org: 'בית ספר' | 'קליניקה' };
+type Organization = { id: string; name: string; type: OrgKind; connectionCode: string };
+type JoinRequest = { id: string; name: string; email: string; profession: string; requestedRole: Role; status: 'ממתין לאישור' | 'אושר' | 'נדחה'; createdAt: string };
+type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; joinRequests: JoinRequest[] };
 
 const seed: Store = {
   children: [
@@ -85,13 +93,29 @@ const seed: Store = {
     { id: 'ac-4', text: 'מיכל רז הוזמנה לצוות הארגון', time: 'אתמול, 11:10', tone: 'teal' },
   ],
   org: 'בית ספר',
+  organization: {
+    id: 'org-8F4K2M',
+    name: 'שביל האור',
+    type: 'בית ספר',
+    connectionCode: 'STEP-8F4K2M',
+  },
+  joinRequests: [
+    { id: 'jr-1', name: 'אורית לוי', email: 'orit.levi@example.com', profession: 'קלינאות תקשורת', requestedRole: 'מטפל/ת', status: 'ממתין לאישור', createdAt: 'היום, 08:45' },
+  ],
 };
 
 const storeKey = 'stepup-school-clinic-demo-v1';
 function readStore(): Store {
   try {
     const value = localStorage.getItem(storeKey);
-    return value ? JSON.parse(value) as Store : seed;
+    if (!value) return seed;
+    const parsed = JSON.parse(value) as Partial<Store>;
+    return {
+      ...seed,
+      ...parsed,
+      organization: { ...seed.organization, ...(parsed.organization ?? {}) },
+      joinRequests: parsed.joinRequests ?? seed.joinRequests,
+    };
   } catch { return seed; }
 }
 
@@ -99,6 +123,7 @@ const navItems: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/', label: 'סקירה כללית', icon: LayoutDashboard },
   { href: '/children', label: 'ילדים', icon: Users },
   { href: '/team', label: 'צוות', icon: BriefcaseMedical },
+  { href: '/organization', label: 'חיבור ארגון', icon: Link2 },
   { href: '/reports', label: 'דוחות והתקדמות', icon: BarChart3 },
 ];
 
