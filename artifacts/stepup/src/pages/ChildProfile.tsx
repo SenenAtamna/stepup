@@ -403,7 +403,12 @@ const ChildProfile = () => {
                           reportTitle={existingIep?.title}
                         />
                       )}
-                      <EditChildDialog child={child} onSuccess={invalidateChild} therapistProfession={therapist?.profession} />
+                      <EditChildDialog
+                        child={child}
+                        onSuccess={invalidateChild}
+                        therapistProfession={therapist?.profession}
+                        organizationId={therapist?.organizationId}
+                      />
                       <InitialObservationDialog child={child} onSuccess={invalidateChild} />
                     </div>
                   </div>

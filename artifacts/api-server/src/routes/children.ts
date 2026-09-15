@@ -8,7 +8,7 @@ const router: IRouter = Router();
 
 export function parseCreateChildBody(
   body: unknown,
-): { ok: true; value: { name: string; age: number; gender: string } } | {
+): { ok: true; value: { name: string; age: number; gender: string; organizationId?: string } } | {
   ok: false;
   error: string;
 } {
@@ -19,6 +19,10 @@ export function parseCreateChildBody(
     typeof raw.gender === "string" && raw.gender.trim()
       ? raw.gender.trim()
       : "זכר";
+  const organizationId =
+    typeof raw.organization_id === "string" && raw.organization_id.trim()
+      ? raw.organization_id.trim()
+      : null;
 
   if (!name || name.length > 200) {
     return { ok: false, error: "יש להזין שם מטופל תקין" };
@@ -26,7 +30,9 @@ export function parseCreateChildBody(
   if (!Number.isInteger(age) || age <= 0 || age > 150) {
     return { ok: false, error: "נא להזין גיל תקין" };
   }
-  return { ok: true, value: { name, age, gender } };
+  return organizationId
+    ? { ok: true, value: { name, age, gender, organizationId } }
+    : { ok: true, value: { name, age, gender } };
 }
 
 function makeCaller(authHeader: string) {
@@ -58,15 +64,17 @@ router.post("/children", async (req, res) => {
 
     const parsed = parseCreateChildBody(req.body);
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
-    const { name, age, gender } = parsed.value;
+    const { name, age, gender, organizationId } = parsed.value;
 
     const childId = randomUUID();
-    const { data, error } = await caller.rpc("create_child_for_current_user", {
+    const rpcArgs: Record<string, unknown> = {
       p_child_id: childId,
       p_name: name,
       p_age: age,
       p_gender: gender,
-    });
+    };
+    if (organizationId) rpcArgs.p_organization_id = organizationId;
+    const { data, error } = await caller.rpc("create_child_for_current_user", rpcArgs);
 
     if (error) {
       const message = error.message || "";

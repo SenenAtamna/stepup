@@ -1,0 +1,214 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { Building2, Check, Copy, Loader2, UserCheck, X } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { invokeApi } from "@/lib/apiClient";
+import { showError, showSuccess } from "@/utils/toast";
+import type { Therapist } from "@/lib/models";
+
+type JoinRequest = {
+  id: string;
+  full_name: string;
+  email: string;
+  profession?: string;
+  created_at: string;
+};
+
+export default function OrganizationConnectionPanel({
+  therapist,
+}: {
+  therapist: Therapist | null;
+}) {
+  const [joinCode, setJoinCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [requests, setRequests] = useState<JoinRequest[]>([]);
+  const [organization, setOrganization] = useState<{
+    id: string;
+    name: string;
+    join_code?: string;
+  } | null>(null);
+  const [pendingRequest, setPendingRequest] = useState<{ institution?: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const loadContext = useCallback(async () => {
+    const result = await invokeApi("organization-context", {});
+    if (result.error || result.data?.error) {
+      showError(result.data?.error || result.error?.message || "לא ניתן לטעון את פרטי הארגון");
+      return;
+    }
+    setOrganization(result.data?.organization || null);
+    setPendingRequest(result.data?.pending_request || null);
+
+    if (result.data?.organization_role === "manager") {
+      const pending = await invokeApi("organization-manager/join-requests", { action: "list" });
+      if (pending.error || pending.data?.error) {
+        showError(pending.data?.error || pending.error?.message || "לא ניתן לטעון בקשות הצטרפות");
+        return;
+      }
+      setRequests(pending.data?.requests || []);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (therapist) void loadContext();
+  }, [therapist, loadContext]);
+
+  const submitJoinRequest = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setLoading(true);
+    try {
+      const result = await invokeApi("organization-join-requests", { join_code: joinCode });
+      if (result.error || result.data?.error) {
+        showError(result.data?.error || result.error?.message || "לא ניתן לשלוח את הבקשה");
+        return;
+      }
+      setJoinCode("");
+      showSuccess("בקשת ההצטרפות נשלחה למנהל/ת הארגון");
+      await loadContext();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const decide = async (id: string, action: "approve" | "reject") => {
+    setLoading(true);
+    try {
+      const result = await invokeApi("organization-manager/join-requests", { action, id });
+      if (result.error || result.data?.error) {
+        showError(result.data?.error || result.error?.message || "לא ניתן לעדכן את הבקשה");
+        return;
+      }
+      showSuccess(action === "approve" ? "המטפל/ת אושר/ה לארגון" : "הבקשה נדחתה");
+      await loadContext();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copyCode = async () => {
+    if (!organization?.join_code) return;
+    await navigator.clipboard.writeText(organization.join_code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  if (!therapist || therapist.isAdmin) return null;
+
+  if (therapist.organizationRole === "manager") {
+    return (
+      <Card className="border-none shadow-sm bg-white" dir="rtl">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Building2 className="h-5 w-5 text-primary" />
+            ניהול צוות הארגון
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="rounded-xl border border-primary/10 bg-primary/5 p-3 text-sm">
+            <p className="font-semibold">{organization?.name || "הארגון שלך"}</p>
+            <p className="mt-1 text-slate-600">קוד חיבור למטפלים:</p>
+            <div className="mt-2 flex gap-2">
+              <Input readOnly value={organization?.join_code || "טוען..."} className="font-mono" />
+              <Button type="button" variant="outline" size="icon" onClick={copyCode} disabled={!organization?.join_code}>
+                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              </Button>
+            </div>
+          </div>
+          {requests.length === 0 ? (
+            <p className="text-sm text-slate-500">אין בקשות הצטרפות ממתינות.</p>
+          ) : (
+            <div className="space-y-2">
+              {requests.map((request) => (
+                <div key={request.id} className="flex flex-col gap-3 rounded-xl border border-slate-100 p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-semibold text-slate-800">{request.full_name}</p>
+                    <p className="text-xs text-slate-500">{request.email} · {request.profession || "מטפל/ת"}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => decide(request.id, "approve")} disabled={loading}>
+                      <UserCheck className="ml-1 h-4 w-4" /> אישור
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => decide(request.id, "reject")} disabled={loading}>
+                      <X className="ml-1 h-4 w-4" /> דחייה
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (therapist.organizationId) {
+    return (
+      <Card className="border-none shadow-sm bg-white" dir="rtl">
+        <CardContent className="flex items-center gap-3 p-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+            <Check className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="font-semibold text-slate-800">מחובר/ת לבית ספר או קליניקה</p>
+            <p className="text-sm text-slate-500">{organization?.name || "הארגון המחובר"} · אפשר להמשיך גם בעבודה פרטית</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (pendingRequest) {
+    return (
+      <Card className="border-none shadow-sm bg-white" dir="rtl">
+        <CardContent className="flex items-center gap-3 p-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </div>
+          <div>
+            <p className="font-semibold text-slate-800">בקשת ההצטרפות ממתינה לאישור</p>
+            <p className="text-sm text-slate-500">
+              {pendingRequest.institution || "הארגון"} · לאחר האישור אפשר יהיה לשייך מטופלים לארגון.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="border-none shadow-sm bg-white" dir="rtl">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <Building2 className="h-5 w-5 text-primary" />
+          חיבור לבית ספר או קליניקה
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submitJoinRequest} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="flex-1 space-y-2">
+            <Label htmlFor="organization-join-code">קוד חיבור שקיבלת מהארגון</Label>
+            <Input
+              id="organization-join-code"
+              value={joinCode}
+              onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+              placeholder="לדוגמה: A1B2C3D4"
+              maxLength={16}
+              required
+              disabled={loading}
+              className="font-mono tracking-wider"
+            />
+          </div>
+          <Button type="submit" disabled={loading || !joinCode.trim()}>
+            {loading ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
+            שלח בקשת הצטרפות
+          </Button>
+        </form>
+        <p className="mt-2 text-xs text-slate-500">
+          הבקשה תופיע למנהל/ת הארגון לאישור. עד האישור המטופלים נשארים בעבודה הפרטית שלך.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}

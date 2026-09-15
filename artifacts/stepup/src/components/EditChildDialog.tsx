@@ -47,9 +47,10 @@ interface EditChildDialogProps {
   trigger?: React.ReactNode;
   /** Therapist's profession — controls which form fields are shown */
   therapistProfession?: string | null;
+  organizationId?: string;
 }
 
-const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: EditChildDialogProps) => {
+const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession, organizationId }: EditChildDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -60,7 +61,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
     social: [] as string[], socialNotes: '',
     cognitive: [] as string[], cognitiveNotes: '',
     adl: [] as string[], adlNotes: '',
-    strengths: '', adaptations: ''
+    strengths: '', adaptations: '', organizationId: ''
   });
   const [yearlyGoals, setYearlyGoals] = useState<YearlyGoal[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
@@ -78,7 +79,8 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
         social: parseStoredStatus(child.socialStatus), socialNotes: child.socialNotes || '',
         cognitive: parseStoredStatus(child.cognitiveStatus), cognitiveNotes: child.cognitiveNotes || '',
         adl: parseStoredStatus(child.adlStatus), adlNotes: child.adlNotes || '',
-        strengths: child.strengths || '', adaptations: child.adaptations || ''
+        strengths: child.strengths || '', adaptations: child.adaptations || '',
+        organizationId: child.organizationId || ''
       });
       setYearlyGoals(child.yearlyGoals || []);
       setSchedule(child.schedule || []);
@@ -123,7 +125,8 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
         cognitive_status: serializeStoredStatus(formData.cognitive), cognitive_notes: formData.cognitiveNotes,
         adl_status: serializeStoredStatus(formData.adl), adl_notes: formData.adlNotes,
         strengths: formData.strengths, adaptations: formData.adaptations,
-        yearly_goals: yearlyGoals, schedule: schedule
+        yearly_goals: yearlyGoals, schedule: schedule,
+        organization_id: formData.organizationId || null,
       })
       .eq('id', child.id);
 
@@ -205,6 +208,32 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                  />
                </div>
             </div>
+
+           <div className="space-y-2">
+             <Label className="text-xs md:text-sm">מסגרת טיפול</Label>
+             <Select
+               value={formData.organizationId || "private"}
+               onValueChange={(value) =>
+                 setFormData({
+                   ...formData,
+                   organizationId: value === "private" ? "" : value,
+                 })
+               }
+             >
+               <SelectTrigger className="h-10 md:h-11 rounded-xl bg-slate-50 text-right flex-row-reverse text-sm">
+                 <SelectValue />
+               </SelectTrigger>
+               <SelectContent dir="rtl">
+                 <SelectItem value="private">עבודה פרטית</SelectItem>
+                 {organizationId ? (
+                   <SelectItem value={organizationId}>בית הספר / הקליניקה המחוברים</SelectItem>
+                 ) : null}
+               </SelectContent>
+             </Select>
+             <p className="text-xs text-slate-500">
+               שינוי השיוך משפיע על הקשר שבו המטופל מופיע בדשבורד.
+             </p>
+           </div>
             
             <div className="space-y-2"><Label className="text-xs md:text-sm">אבחנה פורמלית</Label><Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
 

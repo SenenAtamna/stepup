@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
@@ -51,12 +52,22 @@ router.post("/admin/create-organization-manager", async (req, res) => {
 
     const { data: organization, error: organizationError } = await adminClient
       .from("organizations")
-      .select("id, name")
+      .select("id, name, join_code")
       .eq("id", organizationId)
       .maybeSingle();
     if (organizationError) throw organizationError;
     if (!organization) {
       return res.status(404).json({ error: "הארגון לא נמצא" });
+    }
+
+    let joinCode = organization.join_code as string | null;
+    if (!joinCode) {
+      joinCode = randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+      const { error: joinCodeError } = await adminClient
+        .from("organizations")
+        .update({ join_code: joinCode })
+        .eq("id", organization.id);
+      if (joinCodeError) throw joinCodeError;
     }
 
     const parsed = parseInviteUserBody(
@@ -89,11 +100,25 @@ router.post("/admin/create-organization-manager", async (req, res) => {
       return res.status(provisioned.status).json({ error: provisioned.error });
     }
 
+    const { error: roleError } = await adminClient
+      .from("profiles")
+      .update({ organization_role: "manager" })
+      .eq("id", provisioned.userId);
+    if (roleError) {
+      try {
+        await adminClient.auth.admin.deleteUser(provisioned.userId);
+      } catch {
+        // Best-effort cleanup if the profile role could not be stored.
+      }
+      return res.status(500).json({ error: "שגיאה בהגדרת הרשאות מנהל/ת הארגון" });
+    }
+
     return res.status(200).json({
       success: true,
       user_id: provisioned.userId,
       emailed: provisioned.emailed,
       organization_id: organization.id,
+      join_code: joinCode,
     });
   } catch (error: any) {
     console.error("[admin/create-organization-manager] unexpected error", error);

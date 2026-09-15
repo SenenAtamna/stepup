@@ -25,6 +25,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
+import OrganizationConnectionPanel from '@/components/OrganizationConnectionPanel';
 import SessionDialog from '@/components/SessionDialog';
 import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
@@ -239,7 +240,11 @@ const Dashboard = () => {
             <p className="text-sm md:text-base text-slate-500">לוח העבודה היומי שלך.</p>
           </div>
           <div className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
-            <AddChildDialog onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })} disabled={isLimitReached} />
+            <AddChildDialog
+              organizationId={therapist?.organizationId}
+              onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+              disabled={isLimitReached}
+            />
             <Button variant="ghost" size="sm" className="h-8 text-xs text-primary" onClick={() => navigate("/privacy")}>
               מרכז הפרטיות
             </Button>
@@ -250,6 +255,8 @@ const Dashboard = () => {
             ) : null}
           </div>
         </header>
+
+        <OrganizationConnectionPanel therapist={therapist} />
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="min-w-0 border-none shadow-sm bg-white">

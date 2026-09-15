@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   subscription_expires_at TIMESTAMP WITH TIME ZONE,
   payment_exempt BOOLEAN NOT NULL DEFAULT false,
   is_admin BOOLEAN NOT NULL DEFAULT false,
+  organization_id UUID,
+  organization_role TEXT,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   PRIMARY KEY (id)
 );
@@ -31,6 +33,10 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 -- Keep existing installations compatible with the entitlement routines below.
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS subscription_expires_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS organization_id UUID;
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS organization_role TEXT;
 
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.profiles FROM authenticated;
 GRANT SELECT ON TABLE public.profiles TO authenticated;
@@ -84,6 +90,7 @@ GRANT EXECUTE ON FUNCTION public.check_subscription_allowed() TO authenticated;
 CREATE TABLE IF NOT EXISTS public.children (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   therapist_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  organization_id UUID,
   name TEXT NOT NULL,
   gender TEXT DEFAULT 'זכר',
   age INTEGER,
@@ -109,6 +116,8 @@ CREATE TABLE IF NOT EXISTS public.children (
   is_locked BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+ALTER TABLE public.children
+  ADD COLUMN IF NOT EXISTS organization_id UUID;
 
 GRANT SELECT, UPDATE, DELETE ON TABLE public.children TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.children TO service_role;
@@ -142,7 +151,8 @@ CREATE OR REPLACE FUNCTION public.create_child_for_current_user(
   p_child_id UUID,
   p_name TEXT,
   p_age INTEGER,
-  p_gender TEXT DEFAULT 'זכר'
+  p_gender TEXT DEFAULT 'זכר',
+  p_organization_id UUID DEFAULT NULL
 )
 RETURNS SETOF public.children
 LANGUAGE plpgsql
@@ -169,6 +179,10 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'profile_not_found' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_organization_id IS NOT NULL
+     AND v_profile.organization_id IS DISTINCT FROM p_organization_id THEN
+    RAISE EXCEPTION 'child_organization_not_allowed' USING ERRCODE = 'P0001';
   END IF;
 
   IF NOT v_profile.is_admin AND NOT v_profile.payment_exempt
@@ -197,13 +211,13 @@ BEGIN
   END IF;
 
   RETURN QUERY
-  INSERT INTO public.children (id, therapist_id, name, age, gender)
-  VALUES (p_child_id, v_user_id, trim(p_name), p_age, coalesce(nullif(trim(p_gender), ''), 'זכר'))
+  INSERT INTO public.children (id, therapist_id, organization_id, name, age, gender)
+  VALUES (p_child_id, v_user_id, p_organization_id, trim(p_name), p_age, coalesce(nullif(trim(p_gender), ''), 'זכר'))
   RETURNING *;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.create_child_for_current_user(UUID, TEXT, INTEGER, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.create_child_for_current_user(UUID, TEXT, INTEGER, TEXT) TO authenticated;
+REVOKE ALL ON FUNCTION public.create_child_for_current_user(UUID, TEXT, INTEGER, TEXT, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_child_for_current_user(UUID, TEXT, INTEGER, TEXT, UUID) TO authenticated;
 
 -- 3. Child Collaborators Table
 CREATE TABLE IF NOT EXISTS public.child_collaborators (
@@ -893,6 +907,7 @@ CREATE TABLE IF NOT EXISTS public.join_requests (
 );
 
 ALTER TABLE public.join_requests ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE public.join_requests ADD COLUMN IF NOT EXISTS organization_id UUID;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.join_requests TO service_role;
 GRANT SELECT ON TABLE public.join_requests TO authenticated;

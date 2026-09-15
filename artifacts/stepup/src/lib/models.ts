@@ -18,6 +18,7 @@ export class Therapist {
   subscriptionStatus: SubscriptionTier;
   isAdmin: boolean;
   organizationId?: string;
+  organizationRole?: string;
   paymentExempt: boolean;
   paymentExemptReason?: string;
   paymentExemptUntil?: string;
@@ -38,6 +39,7 @@ export class Therapist {
     this.subscriptionStatus = (data.subscription_status || 'free') as SubscriptionTier;
     this.isAdmin = data.is_admin || false;
     this.organizationId = data.organization_id;
+    this.organizationRole = data.organization_role || undefined;
     this.paymentExempt = data.payment_exempt || false;
     this.paymentExemptReason = data.payment_exempt_reason;
     this.paymentExemptUntil = data.payment_exempt_until;
@@ -99,6 +101,7 @@ export interface Organization {
   monthly_price?: number;
   created_at: string;
   therapist_count?: number;
+  join_code?: string;
 }
 
 export interface BillingRecord {
@@ -310,6 +313,7 @@ export class Child {
   schedule: ScheduleItem[];
   yearlyGoals: YearlyGoal[];
   isLocked: boolean;
+  organizationId?: string;
 
   constructor(data: any) {
     this.id = data.id;
@@ -340,6 +344,7 @@ export class Child {
     this.schedule = data.schedule || [];
     this.yearlyGoals = data.yearly_goals || [];
     this.isLocked = data.is_locked || false;
+    this.organizationId = data.organization_id || undefined;
   }
 
   getAgeDisplay(): string {

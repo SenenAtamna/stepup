@@ -31,3 +31,4 @@
 - [StepUp production analytics smoke](stepup-production-analytics-smoke.md) — live 200/deployment-success responses can still serve fallback or stale bundles; exercise routes and tracker calls in a browser.
 - [School/clinic workspace isolation](stepup-school-clinic-isolation.md) — organization management starts as a separate artifact; do not couple it to the existing StepUp app without explicit approval.
 - [School/clinic child assignments](stepup-school-clinic-assignments.md) — children belong to the organization; assignments, primary clinician, session author, and goal ownership are distinct relationships.
+- [Therapist organization context](stepup-organization-context.md) — one approved organization membership coexists with private patients; patient context is enforced below the UI.
