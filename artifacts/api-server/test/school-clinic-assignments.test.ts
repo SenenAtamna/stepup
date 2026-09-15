@@ -1,0 +1,315 @@
+import express from "express";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  userId: "tm-1",
+}));
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: mocks.createClient,
+}));
+
+import schoolClinicRouter from "../src/routes/school-clinic";
+import {
+  migrateLegacyChildAssignments,
+  migrateLegacyLocalStorageSnapshot,
+} from "../../stepup-school-clinic/src/lib/childAssignments";
+
+type Row = Record<string, any>;
+
+const organizationId = "org-test";
+const children: Row[] = [];
+const assignments: Row[] = [];
+const goals: Row[] = [];
+const sessions: Row[] = [];
+const notes: Row[] = [];
+let idCounter = 0;
+
+function nextId(prefix: string) {
+  idCounter += 1;
+  return `${prefix}-${idCounter}`;
+}
+
+function matches(row: Row, filters: Array<[string, unknown]>, inFilters: Array<[string, unknown[]]>) {
+  return (
+    filters.every(([key, value]) => row[key] === value) &&
+    inFilters.every(([key, values]) => values.includes(row[key]))
+  );
+}
+
+function queryFor(table: string) {
+  let operation: "select" | "insert" | "update" = "select";
+  let payload: Row | Row[] | undefined;
+  const filters: Array<[string, unknown]> = [];
+  const inFilters: Array<[string, unknown[]]> = [];
+  let selectedColumns: string | undefined;
+
+  const builder: any = {
+    select(columns = "*") {
+      selectedColumns = columns;
+      return builder;
+    },
+    eq(key: string, value: unknown) {
+      filters.push([key, value]);
+      return builder;
+    },
+    in(key: string, values: unknown[]) {
+      inFilters.push([key, values]);
+      return builder;
+    },
+    order() {
+      return builder;
+    },
+    limit() {
+      return builder;
+    },
+    insert(value: Row | Row[]) {
+      operation = "insert";
+      payload = value;
+      return builder;
+    },
+    update(value: Row) {
+      operation = "update";
+      payload = value;
+      return builder;
+    },
+    maybeSingle: async () => resolve(true),
+    single: async () => resolve(true),
+    then(onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
+      return Promise.resolve(resolve(false)).then(onFulfilled, onRejected);
+    },
+  };
+
+  function tableRows() {
+    if (table === "school_clinic_children") return children;
+    if (table === "school_clinic_child_assignments") return assignments;
+    if (table === "school_clinic_goals") return goals;
+    if (table === "school_clinic_sessions") return sessions;
+    if (table === "school_clinic_notes") return notes;
+    if (table === "organizations") return [{ id: organizationId, name: "ארגון בדיקה" }];
+    if (table === "profiles") {
+      return [
+        { id: "tm-1", full_name: "מטפלת אחת", email: "one@test", profession: "ריפוי בעיסוק", organization_id: organizationId, is_admin: false },
+        { id: "tm-2", full_name: "מטפלת שתיים", email: "two@test", profession: "קלינאות תקשורת", organization_id: organizationId, is_admin: false },
+        { id: "tm-3", full_name: "מטפלת שלוש", email: "three@test", profession: "פיזיותרפיה", organization_id: organizationId, is_admin: false },
+      ];
+    }
+    if (table === "school_clinic_audit_log") return [];
+    return [];
+  }
+
+  function resolve(single: boolean) {
+    const rows = tableRows();
+    if (operation === "insert") {
+      const inserted = Array.isArray(payload) ? payload : [payload];
+      const created = inserted.map((item) => ({
+        ...item,
+        id: item?.id ?? nextId(table),
+        created_at: item?.created_at ?? "2026-09-15T00:00:00.000Z",
+        updated_at: item?.updated_at ?? "2026-09-15T00:00:00.000Z",
+      }));
+      rows.push(...created);
+      return { data: single ? created[0] : created, error: null };
+    }
+    if (operation === "update") {
+      const matched = rows.filter((row) => matches(row, filters, inFilters));
+      matched.forEach((row) => Object.assign(row, payload));
+      return { data: single ? matched[0] ?? null : matched, error: null };
+    }
+
+    const filtered = rows.filter((row) => matches(row, filters, inFilters));
+    const data = selectedColumns && selectedColumns !== "*" ? filtered.map((row) => {
+      const selected = selectedColumns!.split(",").map((column) => column.trim());
+      return Object.fromEntries(selected.map((column) => [column, row[column]]));
+    }) : filtered;
+    return { data: single ? data[0] ?? null : data, error: null };
+  }
+
+  return builder;
+}
+
+function resetDatabase() {
+  children.length = 0;
+  assignments.length = 0;
+  goals.length = 0;
+  sessions.length = 0;
+  notes.length = 0;
+  idCounter = 0;
+  mocks.userId = "tm-1";
+}
+
+async function withServer(callback: (baseUrl: string) => Promise<void>) {
+  process.env.VITE_SUPABASE_URL = "https://supabase.test";
+  process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+  mocks.createClient.mockImplementation((_url: string, key: string) => {
+    if (key === "anon-key") {
+      return {
+        auth: {
+          getUser: async () => ({ data: { user: { id: mocks.userId } }, error: null }),
+        },
+      };
+    }
+    return {
+      from: (table: string) => queryFor(table),
+    };
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use(schoolClinicRouter);
+  const server = app.listen(0);
+  try {
+    const address = server.address() as { port: number };
+    await callback(`http://127.0.0.1:${address.port}`);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+async function request(baseUrl: string, path: string, init: RequestInit = {}) {
+  return fetch(`${baseUrl}${path}`, {
+    ...init,
+    headers: {
+      Authorization: "Bearer test-token",
+      "Content-Type": "application/json",
+      ...(init.headers ?? {}),
+    },
+  });
+}
+
+const childBody = (childName = "ילד בדיקה") => ({
+  name: childName,
+  age: 8,
+  className: "ג׳2",
+  status: "פעיל",
+});
+
+const teamAssignments = [
+  { therapistId: "tm-1", role: "מובילה", startDate: "2026-09-01" },
+  { therapistId: "tm-2", role: "מטפלת נוספת", startDate: "2026-09-01" },
+];
+
+describe("school/clinic care-team regression coverage", () => {
+  beforeEach(resetDatabase);
+
+  it("creates and edits a child with two therapists and exactly one lead", async () => {
+    await withServer(async (baseUrl) => {
+      const createdResponse = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      expect(createdResponse.status).toBe(201);
+      const childId = children[0].id;
+      expect(assignments.filter((row) => row.child_id === childId && row.status === "פעילה")).toHaveLength(2);
+      expect(assignments.filter((row) => row.child_id === childId && row.status === "פעילה" && row.role === "מובילה")).toHaveLength(1);
+
+      const editedResponse = await request(baseUrl, `/school-clinic/children/${childId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...childBody("ילד בדיקה מעודכן"),
+          assignments: [
+            { therapistId: "tm-1", role: "מטפלת נוספת", startDate: "2026-09-01" },
+            { therapistId: "tm-2", role: "מובילה", startDate: "2026-09-01" },
+          ],
+        }),
+      });
+      expect(editedResponse.status).toBe(200);
+      const active = assignments.filter((row) => row.child_id === childId && row.status === "פעילה");
+      expect(active).toHaveLength(2);
+      expect(active.filter((row) => row.role === "מובילה")).toHaveLength(1);
+      expect(active.map((row) => row.therapist_id).sort()).toEqual(["tm-1", "tm-2"]);
+      expect(assignments.filter((row) => row.child_id === childId && row.status === "לא פעילה")).toHaveLength(2);
+    });
+  });
+
+  it("allows a new session only for an actively assigned therapist", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = children[0].id;
+
+      mocks.userId = "tm-2";
+      const assignedResponse = await request(baseUrl, `/school-clinic/children/${childId}/sessions`, {
+        method: "POST",
+        body: JSON.stringify({ note: "סיכום של המטפלת המשויכת", type: "קלינאות תקשורת" }),
+      });
+      expect(assignedResponse.status).toBe(201);
+      expect(sessions[0]).toMatchObject({ child_id: childId, therapist_id: "tm-2" });
+
+      mocks.userId = "tm-3";
+      const unassignedResponse = await request(baseUrl, `/school-clinic/children/${childId}/sessions`, {
+        method: "POST",
+        body: JSON.stringify({ note: "ניסיון של מטפלת שאינה משויכת" }),
+      });
+      expect(unassignedResponse.status).toBe(403);
+      expect(sessions).toHaveLength(1);
+    });
+  });
+
+  it("preserves personal and team-shared goal ownership", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = children[0].id;
+
+      const personalResponse = await request(baseUrl, `/school-clinic/children/${childId}/goals`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: "מטרה אישית",
+          progress: 20,
+          category: "שפה",
+          ownerTherapistId: "tm-1",
+          shared: false,
+        }),
+      });
+      const sharedResponse = await request(baseUrl, `/school-clinic/children/${childId}/goals`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: "מטרה משותפת",
+          progress: 10,
+          category: "ויסות",
+          ownerTherapistId: "tm-2",
+          shared: true,
+        }),
+      });
+
+      expect(personalResponse.status).toBe(201);
+      expect(sharedResponse.status).toBe(201);
+      expect(goals).toEqual(expect.arrayContaining([
+        expect.objectContaining({ child_id: childId, owner_therapist_id: "tm-1", shared: false }),
+        expect.objectContaining({ child_id: childId, owner_therapist_id: "tm-2", shared: true }),
+      ]));
+    });
+  });
+});
+
+describe("legacy school/clinic browser-state migration", () => {
+  it("converts a localStorage child with one therapistId into one lead assignment", () => {
+    const snapshot = JSON.stringify({
+      children: [{ id: "legacy-child", name: "ילד ישן", therapistId: "tm-legacy" }],
+    });
+    const migrated = migrateLegacyLocalStorageSnapshot(snapshot);
+    const child = migrated?.children as Array<Record<string, any>>;
+
+    expect(child[0].assignments).toEqual([
+      {
+        id: "legacy-legacy-child",
+        therapistId: "tm-legacy",
+        role: "מובילה",
+        status: "פעילה",
+        startDate: "לא ידוע",
+      },
+    ]);
+    expect(migrateLegacyChildAssignments({
+      id: "already-team-child",
+      assignments: [{ id: "as-1", therapistId: "tm-1", role: "מובילה", status: "פעילה", startDate: "2026-09-01" }],
+      therapistId: "tm-old",
+    }).assignments).toHaveLength(1);
+  });
+});

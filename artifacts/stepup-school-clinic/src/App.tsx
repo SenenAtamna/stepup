@@ -48,6 +48,7 @@ import {
   getSchoolClinicWorkspace,
   updateSchoolClinicChild,
 } from '@/lib/schoolClinicApi';
+import { migrateLegacyChildAssignments } from '@/lib/childAssignments';
 import { supabase } from '@/integrations/supabase/client';
 
 type ChildStatus = 'פעיל' | 'ממתין לשיבוץ' | 'בתהליך קליטה';
@@ -153,10 +154,7 @@ function therapistName(team: TeamMember[], id?: string) {
   return team.find((member) => member.id === id)?.name ?? 'טרם שובץ';
 }
 function childAssignments(child: Child): ChildAssignment[] {
-  if (child.assignments?.length) return child.assignments;
-  return child.therapistId
-    ? [{ id:`legacy-${child.id}`, therapistId:child.therapistId, role:'מובילה', status:'פעילה', startDate:'לא ידוע' }]
-    : [];
+  return migrateLegacyChildAssignments(child).assignments;
 }
 
 function activeChildAssignments(child: Child) {
@@ -498,7 +496,7 @@ function serverStore(value: any): Store {
     createdAt: organization.created_at,
   };
   return {
-    children: value.children ?? [],
+    children: Array.isArray(value.children) ? value.children.map(migrateLegacyChildAssignments) : [],
     team: value.team ?? [],
     sessions: value.sessions ?? [],
     goals: value.goals ?? [],

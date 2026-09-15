@@ -106,6 +106,7 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
   const goals = asArray(goalsResult.data);
   const profiles = asArray(teamResult.data);
   return {
+    currentUserId: auth.user.id,
     organization: organizationResult.data,
     team: profiles.map((member: any) => ({
       id: member.id,
@@ -291,6 +292,16 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     const auth = await authenticate(req, res);
     if (!auth) return;
     if (!await ensureChild(auth, req.params.childId)) return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    const { data: assignment, error: assignmentError } = await auth.admin
+      .from("school_clinic_child_assignments")
+      .select("id")
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", req.params.childId)
+      .eq("therapist_id", auth.user.id)
+      .eq("status", "פעילה")
+      .maybeSingle();
+    if (assignmentError) throw assignmentError;
+    if (!assignment) return res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לתעד מפגש עבור הילד/ה" });
     const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
     if (!note) return res.status(400).json({ error: "יש להזין סיכום מפגש" });
     const { data, error } = await auth.admin.from("school_clinic_sessions").insert({
