@@ -30,3 +30,4 @@
 - [OpenAI test stubbing](openai-test-stubbing.md) — stub the shared client methods directly; a late global fetch wrapper may miss its retained transport.
 - [StepUp production analytics smoke](stepup-production-analytics-smoke.md) — live 200/deployment-success responses can still serve fallback or stale bundles; exercise routes and tracker calls in a browser.
 - [School/clinic workspace isolation](stepup-school-clinic-isolation.md) — organization management starts as a separate artifact; do not couple it to the existing StepUp app without explicit approval.
+- [School/clinic child assignments](stepup-school-clinic-assignments.md) — children belong to the organization; assignments, primary clinician, session author, and goal ownership are distinct relationships.
