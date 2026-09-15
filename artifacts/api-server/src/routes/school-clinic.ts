@@ -172,31 +172,18 @@ async function replaceAssignments(admin: SupabaseClient, organizationId: string,
     if (error) throw error;
     if (asArray(members).length !== therapistIds.length) throw new Error("ניתן לשייך רק מטפלות מאותו ארגון");
   }
-  const { data: existing, error: existingError } = await admin
-    .from("school_clinic_child_assignments").select("*").eq("organization_id", organizationId).eq("child_id", childId).eq("status", "פעילה");
-  if (existingError) throw existingError;
-  const existingRows = asArray(existing);
-  for (const row of existingRows) {
-    const next = selected.find((assignment) => assignment.therapistId === row.therapist_id);
-    if (!next || next.role !== row.role) {
-      const { error } = await admin.from("school_clinic_child_assignments").update({ status: "לא פעילה", end_date: today(), updated_at: new Date().toISOString() }).eq("id", row.id);
-      if (error) throw error;
-    }
-  }
-  for (const assignment of selected) {
-    const previous = existingRows.find((row) => row.therapist_id === assignment.therapistId && row.role === assignment.role);
-    if (previous) continue;
-    const { error } = await admin.from("school_clinic_child_assignments").insert({
-      organization_id: organizationId,
-      child_id: childId,
-      therapist_id: assignment.therapistId,
-      role: assignment.role,
-      status: "פעילה",
-      start_date: assignment.startDate || today(),
-      created_by: userId,
-    });
-    if (error) throw error;
-  }
+  const { error } = await admin.rpc("replace_school_clinic_child_assignments", {
+    p_organization_id: organizationId,
+    p_child_id: childId,
+    p_user_id: userId,
+    p_assignments: selected,
+  });
+  if (error) throw error;
+}
+
+function isAssignmentConflict(error: any) {
+  return error?.code === "23505"
+    || String(error?.message ?? "").includes("school_clinic_one_active_primary");
 }
 
 router.get("/school-clinic/workspace", async (req, res) => {
@@ -231,6 +218,9 @@ router.post("/school-clinic/children", async (req, res) => {
   } catch (error: any) {
     console.error("[school-clinic] child create failed", error);
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isAssignmentConflict(error)) {
+      return res.status(409).json({ error: "הילד/ה עודכן/ה על ידי מנהל/ת אחר/ת. יש לרענן ולנסות שוב.", code: "assignment_conflict" });
+    }
     return res.status(400).json({ error: error.message || "שגיאה בשמירת הילד/ה" });
   }
 });
@@ -255,6 +245,9 @@ router.patch("/school-clinic/children/:childId", async (req, res) => {
   } catch (error: any) {
     console.error("[school-clinic] child update failed", error);
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isAssignmentConflict(error)) {
+      return res.status(409).json({ error: "הילד/ה עודכן/ה על ידי מנהל/ת אחר/ת. יש לרענן ולנסות שוב.", code: "assignment_conflict" });
+    }
     return res.status(400).json({ error: error.message || "שגיאה בעדכון הילד/ה" });
   }
 });

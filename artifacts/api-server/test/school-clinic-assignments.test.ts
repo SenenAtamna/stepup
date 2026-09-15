@@ -25,6 +25,8 @@ const goals: Row[] = [];
 const sessions: Row[] = [];
 const notes: Row[] = [];
 let idCounter = 0;
+let assignmentRpcCalls = 0;
+let assignmentRpcTail: Promise<void> = Promise.resolve();
 
 function nextId(prefix: string) {
   idCounter += 1;
@@ -136,7 +138,54 @@ function resetDatabase() {
   sessions.length = 0;
   notes.length = 0;
   idCounter = 0;
+  assignmentRpcCalls = 0;
+  assignmentRpcTail = Promise.resolve();
   mocks.userId = "tm-1";
+}
+
+function replaceAssignmentsAtomically(args: Record<string, any>) {
+  const operation = assignmentRpcTail.then(async () => {
+    assignmentRpcCalls += 1;
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    const selected = Array.isArray(args.p_assignments) ? args.p_assignments : [];
+    const existingRows = assignments.filter((row) =>
+      row.organization_id === args.p_organization_id
+      && row.child_id === args.p_child_id
+      && row.status === "פעילה",
+    );
+    for (const row of existingRows) {
+      const next = selected.find((assignment: Row) =>
+        assignment.therapistId === row.therapist_id && assignment.role === row.role,
+      );
+      if (!next) {
+        Object.assign(row, { status: "לא פעילה", end_date: "2026-09-15" });
+      }
+    }
+    for (const assignment of selected) {
+      const previous = assignments.find((row) =>
+        row.organization_id === args.p_organization_id
+        && row.child_id === args.p_child_id
+        && row.status === "פעילה"
+        && row.therapist_id === assignment.therapistId
+        && row.role === assignment.role,
+      );
+      if (previous) continue;
+      assignments.push({
+        organization_id: args.p_organization_id,
+        child_id: args.p_child_id,
+        therapist_id: assignment.therapistId,
+        role: assignment.role,
+        status: "פעילה",
+        start_date: assignment.startDate || "2026-09-15",
+        created_by: args.p_user_id,
+        id: nextId("school_clinic_child_assignments"),
+      });
+    }
+    return { data: null, error: null };
+  });
+  assignmentRpcTail = operation.then(() => undefined, () => undefined);
+  return operation;
 }
 
 async function withServer(callback: (baseUrl: string) => Promise<void>) {
@@ -153,6 +202,10 @@ async function withServer(callback: (baseUrl: string) => Promise<void>) {
     }
     return {
       from: (table: string) => queryFor(table),
+      rpc: (name: string, args: Record<string, any>) => {
+        if (name === "replace_school_clinic_child_assignments") return replaceAssignmentsAtomically(args);
+        return Promise.resolve({ data: null, error: new Error(`unexpected RPC ${name}`) });
+      },
     };
   });
 
@@ -221,6 +274,45 @@ describe("school/clinic care-team regression coverage", () => {
       expect(active.filter((row) => row.role === "מובילה")).toHaveLength(1);
       expect(active.map((row) => row.therapist_id).sort()).toEqual(["tm-1", "tm-2"]);
       expect(assignments.filter((row) => row.child_id === childId && row.status === "לא פעילה")).toHaveLength(2);
+    });
+  });
+
+  it("serializes concurrent care-team replacements so only the winning edit has one active lead", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = children[0].id;
+
+      const [firstResponse, secondResponse] = await Promise.all([
+        request(baseUrl, `/school-clinic/children/${childId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            ...childBody("עדכון ראשון"),
+            assignments: [
+              { therapistId: "tm-2", role: "מובילה", startDate: "2026-09-15" },
+              { therapistId: "tm-1", role: "מטפלת נוספת", startDate: "2026-09-15" },
+            ],
+          }),
+        }),
+        request(baseUrl, `/school-clinic/children/${childId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            ...childBody("עדכון שני"),
+            assignments: [
+              { therapistId: "tm-3", role: "מובילה", startDate: "2026-09-15" },
+              { therapistId: "tm-1", role: "מטפלת נוספת", startDate: "2026-09-15" },
+            ],
+          }),
+        }),
+      ]);
+
+      expect([firstResponse.status, secondResponse.status].sort()).toEqual([200, 200]);
+      expect(assignmentRpcCalls).toBe(3);
+      const active = assignments.filter((row) => row.child_id === childId && row.status === "פעילה");
+      expect(active.filter((row) => row.role === "מובילה")).toHaveLength(1);
+      expect(["tm-2", "tm-3"]).toContain(active.filter((row) => row.role === "מובילה")[0].therapist_id);
     });
   });
 
