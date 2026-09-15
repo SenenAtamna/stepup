@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import {
+  getAuthCallbackHashParams,
+  hasAuthCallbackHash,
+  sanitizeAuthCallbackUrl,
+} from "../lib/auth-callback";
+
+describe("auth callback URL sanitization", () => {
+  it("removes Supabase tokens from the hash while preserving safe context", () => {
+    const input =
+      "https://stepupapp.co/auth?type=recovery&returnTo=%2Fdashboard#access_token=secret-access-token&refresh_token=secret-refresh-token&expires_in=3600";
+
+    const output = sanitizeAuthCallbackUrl(input);
+
+    expect(output).toBe(
+      "https://stepupapp.co/auth?type=recovery&returnTo=%2Fdashboard",
+    );
+    expect(output).not.toContain("access_token");
+    expect(output).not.toContain("refresh_token");
+  });
+
+  it("removes one-time PKCE codes and callback errors from the query", () => {
+    const input =
+      "https://stepupapp.co/auth?type=invite&code=one-time-code&error=access_denied&returnTo=%2Fdashboard";
+
+    expect(sanitizeAuthCallbackUrl(input)).toBe(
+      "https://stepupapp.co/auth?type=invite&returnTo=%2Fdashboard",
+    );
+  });
+
+  it("recognizes auth callback hash parameters without exposing their values", () => {
+    const params = getAuthCallbackHashParams(
+      "#access_token=secret&refresh_token=secret&expires_at=123",
+    );
+
+    expect(hasAuthCallbackHash(params.toString())).toBe(true);
+    expect(params.get("access_token")).toBe("secret");
+  });
+
+  it("leaves ordinary marketing hash links unchanged", () => {
+    const input = "https://stepupapp.co/#features";
+
+    expect(sanitizeAuthCallbackUrl(input)).toBe(input);
+    expect(hasAuthCallbackHash("#features")).toBe(false);
+  });
+});

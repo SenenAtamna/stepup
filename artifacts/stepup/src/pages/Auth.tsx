@@ -14,6 +14,11 @@ import { supabase } from '@/lib/supabase';
 import { isConnectionError, DB_WAKING_UP_MSG } from '@/utils/db-error';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
 import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
+import {
+  clearAuthCallbackUrl,
+  getAuthCallbackHashParams,
+  hasAuthCallbackHash,
+} from '@/lib/auth-callback';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -57,14 +62,18 @@ const Auth = () => {
     const params = new URLSearchParams(window.location.search);
     const inviteOrRecovery = params.get("type") === "recovery" || params.get("type") === "invite";
     const callbackCode = params.get("code");
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const hashParams = getAuthCallbackHashParams(window.location.hash);
     const hasAuthCallback = Boolean(
       callbackCode ||
-      hashParams.get("access_token") ||
-      hashParams.get("refresh_token") ||
-      hashParams.get("error") ||
+      hasAuthCallbackHash(window.location.hash) ||
       ["invite", "recovery"].includes(hashParams.get("type") || ""),
     );
+
+    // Supabase has already initialized its client by the time this route
+    // mounts, so it can consume the callback from the original URL. Remove
+    // credentials before analytics or another navigation can record them.
+    clearAuthCallbackUrl();
+
     if (inviteOrRecovery) {
       setSetPasswordMode(true);
     }
@@ -90,8 +99,6 @@ const Auth = () => {
           const { data, error } = await supabase.auth.exchangeCodeForSession(callbackCode);
           if (error) throw error;
           session = data.session;
-          params.delete("code");
-          window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
         }
         if (inviteOrRecovery) {
           if (session && hasAuthCallback) {
