@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   BarChart3,
   Bell,
+  Building2,
   BriefcaseMedical,
   CalendarDays,
   Check,
@@ -18,6 +19,7 @@ import {
   Filter,
   Link2,
   LayoutDashboard,
+  KeyRound,
   Menu,
   MoreHorizontal,
   Pencil,
@@ -49,9 +51,9 @@ type Session = { id: string; childId: string; therapistId: string; date: string;
 type Goal = { id: string; childId: string; title: string; progress: number; category: string };
 type Task = { id: string; title: string; meta: string; priority: 'גבוהה' | 'רגילה'; done: boolean };
 type ActivityItem = { id: string; text: string; time: string; tone: 'teal' | 'coral' | 'sand' };
-type Organization = { id: string; name: string; type: OrgKind; connectionCode: string };
-type JoinRequest = { id: string; name: string; email: string; profession: string; requestedRole: Role; status: 'ממתין לאישור' | 'אושר' | 'נדחה'; createdAt: string };
-type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; joinRequests: JoinRequest[] };
+type Organization = { id: string; name: string; type: OrgKind; connectionCode: string; createdAt?: string };
+type JoinRequest = { id: string; orgId?: string; name: string; email: string; profession: string; requestedRole: Role; status: 'ממתין לאישור' | 'אושר' | 'נדחה'; createdAt: string };
+type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; joinRequests: JoinRequest[] };
 
 const seed: Store = {
   children: [
@@ -98,7 +100,15 @@ const seed: Store = {
     name: 'שביל האור',
     type: 'בית ספר',
     connectionCode: 'STEP-8F4K2M',
+    createdAt: '19.06.2024',
   },
+  organizations: [{
+    id: 'org-8F4K2M',
+    name: 'שביל האור',
+    type: 'בית ספר',
+    connectionCode: 'STEP-8F4K2M',
+    createdAt: '19.06.2024',
+  }],
   joinRequests: [
     { id: 'jr-1', name: 'אורית לוי', email: 'orit.levi@example.com', profession: 'קלינאות תקשורת', requestedRole: 'מטפל/ת', status: 'ממתין לאישור', createdAt: 'היום, 08:45' },
   ],
@@ -114,6 +124,9 @@ function readStore(): Store {
       ...seed,
       ...parsed,
       organization: { ...seed.organization, ...(parsed.organization ?? {}) },
+      organizations: parsed.organizations?.length
+        ? parsed.organizations
+        : [{ ...seed.organization, ...(parsed.organization ?? {}) }],
       joinRequests: parsed.joinRequests ?? seed.joinRequests,
     };
   } catch { return seed; }
@@ -126,6 +139,15 @@ const navItems: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/organization', label: 'חיבור ארגון', icon: Link2 },
   { href: '/reports', label: 'דוחות והתקדמות', icon: BarChart3 },
 ];
+
+function createToken(length = 6) {
+  return Math.random().toString(36).slice(2, 2 + length).toUpperCase();
+}
+
+function inviteUrl(code: string) {
+  const base = `${window.location.origin}${import.meta.env.BASE_URL}`.replace(/\/?$/, '/');
+  return `${base}join/${encodeURIComponent(code)}`;
+}
 
 function initials(name: string) {
   return name.split(' ').slice(0, 2).map((word) => word[0]).join('');
@@ -156,7 +178,7 @@ function Modal({ title, subtitle, onClose, children }: { title: string; subtitle
   </div>;
 }
 
-function Sidebar({ org, setOrg }: { org: Store['org']; setOrg: (value: Store['org']) => void }) {
+function Sidebar({ org, organization, setOrg }: { org: Store['org']; organization: Organization; setOrg: (value: Store['org']) => void }) {
   const [location] = useLocation();
   return <aside className="sidebar">
     <div style={{ padding: '27px 23px 24px', borderBottom: '1px solid hsl(var(--sidebar-border))' }}>
@@ -169,7 +191,7 @@ function Sidebar({ org, setOrg }: { org: Store['org']; setOrg: (value: Store['or
       <label style={{ display:'block', fontSize:'.68rem', opacity:.55, fontWeight:700, margin:'0 10px 7px' }}>ארגון פעיל</label>
       <div style={{ position:'relative', margin:'0 4px 22px' }}>
         <select value={org} onChange={(event) => setOrg(event.target.value as Store['org'])} className="select" style={{ color:'inherit', background:'hsl(var(--sidebar-accent))', borderColor:'hsl(var(--sidebar-border))', appearance:'none', paddingLeft:30 }} data-testid="select-organization">
-          <option value="בית ספר">בית ספר — שביל האור</option><option value="קליניקה">קליניקה — שביל האור</option>
+          <option value="בית ספר">בית ספר — {organization.name}</option><option value="קליניקה">קליניקה — {organization.name}</option>
         </select>
         <ChevronDown size={15} style={{ position:'absolute', left:10, top:14, pointerEvents:'none', opacity:.7 }} />
       </div>
@@ -178,6 +200,9 @@ function Sidebar({ org, setOrg }: { org: Store['org']; setOrg: (value: Store['or
           <Icon size={18} /><span>{label}</span>{href === '/children' && <span className="nav-count">5</span>}
         </Link>)}
       </nav>
+      <Link href="/system-admin" className="nav-link" style={{ marginTop:22, borderTop:'1px solid hsl(var(--sidebar-border))', borderRadius:0, paddingTop:18 }} data-testid="link-nav-system-admin">
+        <ShieldCheck size={18} /><span>מנהל מערכת</span>
+      </Link>
     </div>
     <div style={{ position:'absolute', bottom:0, right:0, left:0, padding:'15px 18px', borderTop:'1px solid hsl(var(--sidebar-border))' }}>
       <div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar" style={{ background:'hsl(var(--sidebar-primary)/.18)', color:'hsl(var(--sidebar-primary))' }}>רכ</div><div style={{ minWidth:0 }}><strong style={{ display:'block', fontSize:'.85rem' }}>רוני כהן</strong><small style={{ opacity:.58 }}>רכזת · מנהלת</small></div><MoreHorizontal size={17} style={{ marginRight:'auto', opacity:.6 }} /></div>
@@ -185,14 +210,14 @@ function Sidebar({ org, setOrg }: { org: Store['org']; setOrg: (value: Store['or
   </aside>;
 }
 
-function MobileHeader({ org, setOrg }: { org: Store['org']; setOrg: (value: Store['org']) => void }) {
+function MobileHeader({ org, organization, setOrg }: { org: Store['org']; organization: Organization; setOrg: (value: Store['org']) => void }) {
   const [location] = useLocation();
-  return <><div className="mobile-top"><div style={{ display:'flex', alignItems:'center', gap:9 }}><span style={{ width:32, height:32, display:'grid', placeItems:'center', borderRadius:10, background:'hsl(var(--sidebar-primary))', color:'hsl(var(--sidebar-primary-foreground))' }}><Stethoscope size={18} /></span><strong>StepUp</strong></div><select value={org} onChange={(event) => setOrg(event.target.value as Store['org'])} style={{ color:'inherit', background:'transparent', border:0, fontWeight:700 }} data-testid="select-organization-mobile"><option value="בית ספר">בית ספר</option><option value="קליניקה">קליניקה</option></select></div><nav className="mobile-nav">{navItems.map(({ href, label }) => <Link key={href} href={href} className={location === href ? 'active' : ''} data-testid={`link-mobile-nav-${label}`}>{label}</Link>)}</nav></>;
+  return <><div className="mobile-top"><div style={{ display:'flex', alignItems:'center', gap:9 }}><span style={{ width:32, height:32, display:'grid', placeItems:'center', borderRadius:10, background:'hsl(var(--sidebar-primary))', color:'hsl(var(--sidebar-primary-foreground))' }}><Stethoscope size={18} /></span><strong>StepUp</strong></div><select value={org} onChange={(event) => setOrg(event.target.value as Store['org'])} style={{ color:'inherit', background:'transparent', border:0, fontWeight:700 }} data-testid="select-organization-mobile"><option value="בית ספר">{organization.name}</option><option value="קליניקה">{organization.name}</option></select></div><nav className="mobile-nav">{navItems.map(({ href, label }) => <Link key={href} href={href} className={location === href ? 'active' : ''} data-testid={`link-mobile-nav-${label}`}>{label}</Link>)}<Link href="/system-admin" className={location === '/system-admin' ? 'active' : ''} data-testid="link-mobile-nav-system-admin">מנהל מערכת</Link></nav></>;
 }
 
 function Shell({ store, setStore, children }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; children: ReactNode }) {
   const setOrg = (org: Store['org']) => setStore((current) => ({ ...current, org }));
-  return <div className="app-shell" dir="rtl"><Sidebar org={store.org} setOrg={setOrg} /><div className="main-area"><MobileHeader org={store.org} setOrg={setOrg} /><div className="content-wrap">{children}</div></div></div>;
+  return <div className="app-shell" dir="rtl"><Sidebar org={store.org} organization={store.organization} setOrg={setOrg} /><div className="main-area"><MobileHeader org={store.org} organization={store.organization} setOrg={setOrg} /><div className="content-wrap">{children}</div></div></div>;
 }
 
 function StatCard({ label, value, note, icon: Icon, accent }: { label: string; value: string | number; note: string; icon: LucideIcon; accent?: string }) {
@@ -312,12 +337,105 @@ function ChildDetail({ store, setStore }: { store: Store; setStore: React.Dispat
 
 function ChevronRightIcon() { return <ChevronLeft size={15} />; }
 
-function TeamPage({ store, setStore, openInvite }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; openInvite: () => void }) {
+function ConnectionDetails({ organization }: { organization: Organization }) {
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
+  const link = inviteUrl(organization.connectionCode);
+  const copy = async (value: string, type: 'code' | 'link') => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(type);
+      window.setTimeout(() => setCopied(null), 1800);
+    } catch {
+      setCopied(null);
+    }
+  };
+  return <section className="card connection-card animate-in" data-testid="card-organization-connection">
+    <div className="connection-card-copy">
+      <div className="eyebrow">החיבור של {organization.name}</div>
+      <h2 className="section-title" style={{ fontSize:'1.35rem', marginTop:5 }}>מזמינים את הצוות להצטרף לבד</h2>
+      <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:7 }}>שלחו את הקישור או את הקוד למטפלים. הם יפתחו חשבון בעצמם, והצטרפותם תופיע אצלכם לאישור.</p>
+    </div>
+    <div className="connection-values">
+      <div className="connection-value">
+        <div><span className="field-label">קוד חיבור</span><strong className="connection-code" dir="ltr">{organization.connectionCode}</strong></div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => copy(organization.connectionCode, 'code')} data-testid="button-copy-connection-code"><Copy size={15} />{copied === 'code' ? 'הועתק' : 'העתקה'}</button>
+      </div>
+      <div className="connection-value">
+        <div style={{ minWidth:0, flex:1 }}><span className="field-label">קישור הצטרפות</span><div className="connection-link" dir="ltr">{link}</div></div>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => copy(link, 'link')} data-testid="button-copy-join-link"><Link2 size={15} />{copied === 'link' ? 'הועתק' : 'העתקת קישור'}</button>
+      </div>
+    </div>
+  </section>;
+}
+
+function OrganizationPage({ store }: { store: Store }) {
+  const pending = store.joinRequests.filter((request) => request.status === 'ממתין לאישור');
+  return <main>
+    <div className="page-header animate-in"><div><div className="eyebrow">חיבור הצוות</div><h1 className="page-title">חיבור ארגון</h1><p className="page-subtitle">הצוות נרשם בעצמו באמצעות קוד או קישור, ואתם מאשרים את ההצטרפות.</p></div><Link href="/team" className="btn btn-secondary" data-testid="link-organization-team"><Users size={17} />לניהול הצוות</Link></div>
+    <ConnectionDetails organization={store.organization} />
+    <div className="organization-help-grid">
+      <section className="card" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">איך זה עובד?</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>תהליך הצטרפות מאובטח וברור</p></div><KeyRound size={21} style={{ color:'hsl(var(--primary))' }} /></div><ol className="steps-list"><li><span>1</span><div><strong>משתפים</strong><small>מעבירים את הקישור או הקוד לצוות.</small></div></li><li><span>2</span><div><strong>נרשמים</strong><small>המטפל/ת ממלא/ת את הפרטים ומבקש/ת להצטרף.</small></div></li><li><span>3</span><div><strong>מאשרים</strong><small>מנהל/ת הארגון מאשר/ת את הבקשה במסך הצוות.</small></div></li></ol></section>
+      <section className="card" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">ממתינים לאישור</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>בקשות הצטרפות של הצוות</p></div><span className="chip chip-coral">{pending.length} חדשות</span></div>{pending.length ? <div style={{ display:'grid', gap:10 }}>{pending.slice(0,3).map((request) => <div key={request.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 0', borderBottom:'1px solid hsl(var(--border))' }}><div className="avatar">{initials(request.name)}</div><div><strong>{request.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{request.profession} · {request.createdAt}</small></div></div>)}<Link href="/team" className="section-link" style={{ display:'inline-block', marginTop:12 }} data-testid="link-review-join-requests">לבדיקת הבקשות <ArrowLeft size={14} style={{ verticalAlign:'middle' }} /></Link></div> : <p className="page-subtitle" style={{ lineHeight:1.7 }}>אין כרגע בקשות חדשות. שתפו את הקישור כדי לצרף את הצוות.</p>}</section>
+    </div>
+  </main>;
+}
+
+function SystemAdminPage({ store, setStore }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>> }) {
+  const [name, setName] = useState('');
+  const [type, setType] = useState<OrgKind>('בית ספר');
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const created = store.organizations.find((organization) => organization.id === createdId);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+    const token = createToken();
+    const organization: Organization = { id:`org-${token}`, name:trimmedName, type, connectionCode:`STEP-${token}`, createdAt:'זה עתה' };
+    setStore((current) => ({
+      ...current,
+      organizations:[organization, ...current.organizations],
+      activities:[{ id:`ac-${Date.now()}`, text:`${organization.type} חדש נוצר — ${organization.name}`, time:'זה עתה', tone:'teal' as const }, ...current.activities].slice(0,6),
+    }));
+    setCreatedId(organization.id);
+    setName('');
+  };
+  return <main>
+    <div className="page-header animate-in"><div><div className="eyebrow">ניהול פלטפורמה</div><h1 className="page-title">יצירת בית ספר או קליניקה</h1><p className="page-subtitle">מנהל המערכת יוצר את הארגון פעם אחת, ולאחר מכן מוסר לצוות את פרטי החיבור.</p></div><div className="admin-badge"><ShieldCheck size={17} />מנהל מערכת</div></div>
+    <div className="admin-layout">
+      <section className="card admin-create-card animate-in delay-1"><div className="section-head"><div><h2 className="section-title">ארגון חדש</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>הפרטים שיופיעו לצוות הארגון</p></div><Building2 size={22} style={{ color:'hsl(var(--primary))' }} /></div><form onSubmit={submit}><label className="field-label" htmlFor="organization-name">שם בית הספר או הקליניקה</label><input id="organization-name" className="input" value={name} onChange={(event) => setName(event.target.value)} placeholder="למשל: בית ספר אופק" required data-testid="input-organization-name" /><label className="field-label" htmlFor="organization-type" style={{ marginTop:16 }}>סוג ארגון</label><select id="organization-type" className="select" value={type} onChange={(event) => setType(event.target.value as OrgKind)} data-testid="select-organization-type"><option value="בית ספר">בית ספר</option><option value="קליניקה">קליניקה</option></select><button type="submit" className="btn btn-primary" style={{ marginTop:22, width:'100%' }} data-testid="button-create-organization"><Plus size={17} />יצירת ארגון והפקת קוד</button></form>{created && <div className="success-note" role="status"><CheckCircle2 size={18} /><div><strong>הארגון נוצר בהצלחה</strong><small>קוד החיבור מוכן לשיתוף עם הצוות.</small></div></div>}</section>
+      <section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">ארגונים שנוצרו</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>{store.organizations.length} ארגונים במערכת</p></div><Building2 size={20} style={{ color:'hsl(var(--accent))' }} /></div><div className="organization-list">{store.organizations.map((organization) => <button type="button" className={`organization-list-item ${organization.id === createdId ? 'selected' : ''}`} key={organization.id} onClick={() => setCreatedId(organization.id)} data-testid={`button-organization-${organization.id}`}><span className="avatar">{organization.type === 'בית ספר' ? 'ב׳' : 'ק׳'}</span><span style={{ textAlign:'right', minWidth:0 }}><strong style={{ display:'block' }}>{organization.name}</strong><small>{organization.type} · {organization.id}</small></span><ChevronLeft size={16} style={{ marginRight:'auto', color:'hsl(var(--muted-foreground))' }} /></button>)}</div></section>
+    </div>
+    {created && <div style={{ marginTop:18 }}><ConnectionDetails organization={created} /><div className="admin-next-step"><CheckCircle2 size={19} /><span><strong>השלב הבא:</strong> העתיקו את הקישור ושלחו אותו למנהל/ת הארגון או לצוות המטפלים.</span><Link href="/organization" className="btn btn-secondary btn-sm" data-testid="link-open-organization-connection">פתיחת מסך החיבור</Link></div></div>}
+  </main>;
+}
+
+function JoinPage({ store, setStore }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>> }) {
+  const { code = '' } = useParams<{ code: string }>();
+  const organization = store.organizations.find((item) => item.connectionCode.toLowerCase() === decodeURIComponent(code).toLowerCase()) ?? (store.organization.connectionCode.toLowerCase() === decodeURIComponent(code).toLowerCase() ? store.organization : undefined);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [profession, setProfession] = useState('');
+  const [role, setRole] = useState<Role>('מטפל/ת');
+  const [submitted, setSubmitted] = useState(false);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!organization || !name.trim() || !email.trim() || !profession.trim()) return;
+    setStore((current) => ({ ...current, joinRequests:[{ id:`jr-${Date.now()}`, orgId:organization.id, name:name.trim(), email:email.trim(), profession:profession.trim(), requestedRole:role, status:'ממתין לאישור', createdAt:'זה עתה' }, ...current.joinRequests] }));
+    setSubmitted(true);
+  };
+  return <main className="join-page"><div className="join-intro"><div className="eyebrow">הצטרפות לצוות</div><h1 className="page-title">{organization ? `הצטרפות ל${organization.name}` : 'קישור הצטרפות לא תקין'}</h1><p className="page-subtitle">{organization ? 'יוצרים חשבון באופן עצמאי. לאחר האישור תוכלו להתחיל לעבוד בארגון.' : 'בדקו שהקישור או הקוד שקיבלתם נכונים.'}</p></div>{organization && !submitted && <form className="card join-form" onSubmit={submit}><h2 className="section-title">פרטים אישיים</h2><div className="form-grid" style={{ marginTop:17 }}><div><label className="field-label" htmlFor="join-name">שם מלא</label><input id="join-name" className="input" value={name} onChange={(event) => setName(event.target.value)} required data-testid="input-join-name" /></div><div><label className="field-label" htmlFor="join-email">אימייל</label><input id="join-email" className="input" type="email" dir="ltr" value={email} onChange={(event) => setEmail(event.target.value)} required data-testid="input-join-email" /></div><div><label className="field-label" htmlFor="join-profession">מקצוע / תחום</label><input id="join-profession" className="input" value={profession} onChange={(event) => setProfession(event.target.value)} placeholder="למשל: ריפוי בעיסוק" required data-testid="input-join-profession" /></div><div><label className="field-label" htmlFor="join-role">תפקיד בארגון</label><select id="join-role" className="select" value={role} onChange={(event) => setRole(event.target.value as Role)} data-testid="select-join-role"><option value="מטפל/ת">מטפל/ת</option><option value="רכז/ת">רכז/ת</option><option value="מורה">מורה</option></select></div></div><button type="submit" className="btn btn-primary" style={{ marginTop:22 }} data-testid="button-submit-join-request"><UserRoundCheck size={17} />שליחת בקשת הצטרפות</button></form>}{submitted && <section className="card join-success"><CheckCircle2 size={36} /><h2>הבקשה נשלחה</h2><p>מנהל/ת הארגון יקבל/תקבל את הבקשה ויאשר/תאשר אותה. לאחר האישור תוכלו להתחבר עם האימייל שלכם.</p><Link href="/organization" className="btn btn-secondary" data-testid="link-join-success-home">חזרה למסך החיבור</Link></section>}</main>;
+}
+
+function TeamPage({ store, setStore }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>> }) {
   const [role, setRole] = useState('הכול');
   const members = role === 'הכול' ? store.team : store.team.filter((member) => member.role === role);
   const remove = (member: TeamMember) => { if (window.confirm(`להסיר את ${member.name} מהצוות?`)) setStore((current) => ({ ...current, team:current.team.filter((item) => item.id !== member.id) })); };
+  const pendingRequests = store.joinRequests.filter((request) => request.status === 'ממתין לאישור' && (!request.orgId || request.orgId === store.organization.id));
+  const approve = (request: JoinRequest) => setStore((current) => ({ ...current, joinRequests:current.joinRequests.map((item) => item.id === request.id ? { ...item, status:'אושר' as const } : item), team:[...current.team, { id:`tm-${Date.now()}`, name:request.name, role:request.requestedRole, focus:request.profession, status:'פעיל', email:request.email, initials:initials(request.name) }], activities:[{ id:`ac-${Date.now()}`, text:`${request.name} אושר/ה לצוות`, time:'זה עתה', tone:'teal' as const }, ...current.activities].slice(0,6) })); 
+  const reject = (request: JoinRequest) => setStore((current) => ({ ...current, joinRequests:current.joinRequests.map((item) => item.id === request.id ? { ...item, status:'נדחה' as const } : item) }));
   return <main>
-    <div className="page-header animate-in"><div><div className="eyebrow">אנשים והרשאות</div><h1 className="page-title">הצוות שלך</h1><p className="page-subtitle">מי עושה מה, ומי צריך להיות בלופ.</p></div><button type="button" className="btn btn-primary" onClick={openInvite} data-testid="button-invite-member"><UserPlus size={18} />הזמנת חבר/ת צוות</button></div>
+    <div className="page-header animate-in"><div><div className="eyebrow">אנשים והרשאות</div><h1 className="page-title">הצוות שלך</h1><p className="page-subtitle">מי עושה מה, ומי צריך להיות בלופ.</p></div><Link href="/organization" className="btn btn-primary" data-testid="button-share-join-link"><Share2 size={18} />שיתוף קישור הצטרפות</Link></div>
+    {pendingRequests.length > 0 && <section className="card pending-requests animate-in delay-1"><div className="section-head"><div><h2 className="section-title">בקשות הצטרפות</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>מטפלים שנרשמו בעצמם וממתינים לאישור</p></div><span className="chip chip-coral">{pendingRequests.length} ממתינות</span></div><div className="pending-request-list">{pendingRequests.map((request) => <div className="pending-request" key={request.id} data-testid={`join-request-${request.id}`}><div className="avatar">{initials(request.name)}</div><div style={{ flex:1, minWidth:0 }}><strong>{request.name}</strong><small>{request.email} · {request.profession} · {request.createdAt}</small></div><button type="button" className="btn btn-primary btn-sm" onClick={() => approve(request)} data-testid={`button-approve-${request.id}`}><Check size={15} />אישור</button><button type="button" className="btn btn-danger btn-sm" onClick={() => reject(request)} data-testid={`button-reject-${request.id}`}><X size={15} />דחייה</button></div>)}</div></section>}
     <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:14, marginBottom:20 }} className="animate-in delay-1"><div className="card" style={{ padding:18, display:'flex', alignItems:'center', gap:13 }}><div className="avatar" style={{ background:'hsl(var(--primary)/.1)' }}><Users size={18} /></div><div><div className="stat-label">חברי צוות</div><strong style={{ fontSize:'1.45rem' }}>{store.team.length}</strong></div></div><div className="card" style={{ padding:18, display:'flex', alignItems:'center', gap:13 }}><div className="avatar" style={{ background:'hsl(var(--accent)/.18)', color:'hsl(19 59% 43%)' }}><ShieldCheck size={18} /></div><div><div className="stat-label">פעילים עכשיו</div><strong style={{ fontSize:'1.45rem' }}>{store.team.filter((member) => member.status === 'פעיל').length}</strong></div></div><div className="card" style={{ padding:18, display:'flex', alignItems:'center', gap:13 }}><div className="avatar" style={{ background:'hsl(42 73% 73% / .3)', color:'hsl(37 42% 37%)' }}><ClipboardList size={18} /></div><div><div className="stat-label">ילדים באחריות</div><strong style={{ fontSize:'1.45rem' }}>{store.children.filter((child) => child.therapistId).length}</strong></div></div></div>
     <div className="card animate-in delay-2" style={{ padding:16, marginBottom:18, display:'flex', gap:6, overflowX:'auto' }}>{['הכול','מטפל/ת','רכז/ת','מורה','הורה','צפייה בלבד'].map((item) => <button type="button" className={`btn btn-sm ${role === item ? 'btn-primary':'btn-ghost'}`} onClick={() => setRole(item)} key={item} data-testid={`button-filter-role-${item}`}>{item}</button>)}</div>
     <section className="card animate-in delay-3"><div className="table-wrap"><table className="data-table"><thead><tr><th>חבר/ת צוות</th><th>תפקיד</th><th>תחום / כיתה</th><th>ילדים באחריות</th><th>סטטוס</th><th aria-label="פעולות" /></tr></thead><tbody>{members.map((member) => { const count = store.children.filter((child) => child.therapistId === member.id).length; return <tr key={member.id} data-testid={`row-member-${member.id}`}><td><div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar">{member.initials}</div><div><strong>{member.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{member.email}</small></div></div></td><td><span className="chip chip-slate">{member.role}</span></td><td>{member.focus}</td><td><strong style={{ color:count ? 'hsl(var(--primary))':'hsl(var(--muted-foreground))' }}>{count}</strong> <span style={{ color:'hsl(var(--muted-foreground))' }}>ילדים</span></td><td><span className={`chip ${statusClass(member.status)}`}><span style={{ width:6, height:6, borderRadius:'50%', background:'currentColor' }} />{member.status}</span></td><td><IconButton label="הסרת חבר/ת צוות" onClick={() => remove(member)} testId={`button-remove-member-${member.id}`}><Trash2 size={16} /></IconButton></td></tr>; })}</tbody></table></div></section>
