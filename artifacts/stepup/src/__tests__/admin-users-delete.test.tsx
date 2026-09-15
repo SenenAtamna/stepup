@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { testState, invokeApi, showSuccess, showError } = vi.hoisted(() => ({
@@ -69,7 +70,11 @@ beforeEach(() => {
 
 describe("AdminUsers delete confirmation", () => {
   it("opens the Hebrew in-app confirmation and cancels without calling the API", async () => {
-    render(<AdminUsers />);
+    render(
+      <MemoryRouter initialEntries={["/admin/users"]}>
+        <AdminUsers />
+      </MemoryRouter>,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "מחיקת משתמש" }));
 
@@ -88,7 +93,11 @@ describe("AdminUsers delete confirmation", () => {
   });
 
   it("confirms deletion through the real admin API contract and refreshes the list", async () => {
-    render(<AdminUsers />);
+    render(
+      <MemoryRouter initialEntries={["/admin/users"]}>
+        <AdminUsers />
+      </MemoryRouter>,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "מחיקת משתמש" }));
     fireEvent.click(screen.getByRole("button", { name: "מחק" }));
