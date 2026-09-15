@@ -20,9 +20,11 @@ export interface Child {
   name: string;
   therapist_id: string;
   age?: number;
+  gender?: string;
   diagnosis?: string;
   notes?: string;
   initial_observation?: string | null;
+  organization_id?: string | null;
   created_at: string;
   updated_at?: string;
   yearly_goals?: unknown[];

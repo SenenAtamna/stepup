@@ -127,6 +127,15 @@ export default function DashboardScreen() {
             <Ionicons name="shield-checkmark-outline" size={19} color={colors.primary} />
           </Pressable>
           <Pressable
+            onPress={() => router.push('/organization' as any)}
+            style={s.privacyButton}
+            accessibilityRole="button"
+            accessibilityLabel="חיבור לארגון"
+            testID="organization-link"
+          >
+            <Ionicons name="business-outline" size={19} color={colors.primary} />
+          </Pressable>
+          <Pressable
             onPress={() => router.push('/support' as any)}
             style={s.privacyButton}
             accessibilityRole="button"

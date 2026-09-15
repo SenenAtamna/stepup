@@ -9,7 +9,10 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
 }));
 
-import childrenRouter, { parseCreateChildBody } from "../src/routes/children";
+import childrenRouter, {
+  parseCreateChildBody,
+  parseUpdateChildBody,
+} from "../src/routes/children";
 
 async function withChildrenServer(
   rpc: (
@@ -62,6 +65,39 @@ describe("create-child API input", () => {
   it("requires a non-empty name", () => {
     expect(parseCreateChildBody({ name: "  ", age: 7 })).toMatchObject({
       ok: false,
+    });
+  });
+
+  it("normalizes an organization assignment for updates", () => {
+    expect(
+      parseUpdateChildBody({
+        name: "יעל",
+        age: "7",
+        gender: "נקבה",
+        organization_id: " org-1 ",
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        name: "יעל",
+        age: 7,
+        gender: "נקבה",
+        organizationId: "org-1",
+      },
+    });
+  });
+
+  it("treats an empty organization assignment as private work", () => {
+    expect(
+      parseUpdateChildBody({ name: "יעל", age: 7, organization_id: "" }),
+    ).toEqual({
+      ok: true,
+      value: {
+        name: "יעל",
+        age: 7,
+        gender: "זכר",
+        organizationId: null,
+      },
     });
   });
 
@@ -125,5 +161,59 @@ describe("create-child API input", () => {
       });
       expect(createdCount).toBe(3);
     });
+  });
+
+  it("rejects assigning a patient to an unapproved organization", async () => {
+    process.env.VITE_SUPABASE_URL = "https://supabase.test";
+    process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
+    const update = vi.fn();
+    mocks.createClient.mockReturnValue({
+      auth: {
+        getUser: async () => ({ data: { user: { id: "therapist-1" } }, error: null }),
+      },
+      from: (table: string) => {
+        if (table === "profiles") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { organization_id: "approved-org", is_admin: false },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return { update };
+      },
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(childrenRouter);
+    const server = app.listen(0);
+    try {
+      const address = server.address() as { port: number };
+      const response = await fetch(`http://127.0.0.1:${address.port}/children/child-1`, {
+        method: "PATCH",
+        headers: {
+          Authorization: "Bearer therapist-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: "מטופל",
+          age: 8,
+          organization_id: "different-org",
+        }),
+      });
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: "אפשר לשייך מטופל רק לארגון המאושר של החשבון",
+      });
+      expect(update).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

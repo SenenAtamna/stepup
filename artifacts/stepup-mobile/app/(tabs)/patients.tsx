@@ -11,20 +11,24 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, Child } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
+import { fetchOrganizationContext, OrganizationSummary } from '@/lib/mobile-api';
+import PatientEditorModal from '@/components/PatientEditorModal';
 
 export default function PatientsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
 
   const { data: children = [], refetch, isLoading, isError } = useQuery({
     queryKey: ['children', user?.id],
@@ -37,6 +41,11 @@ export default function PatientsScreen() {
       if (error) throw error;
       return (data ?? []) as Child[];
     },
+    enabled: !!user,
+  });
+  const { data: organizationContext } = useQuery({
+    queryKey: ['organization-context', user?.id],
+    queryFn: fetchOrganizationContext,
     enabled: !!user,
   });
 
@@ -58,8 +67,19 @@ export default function PatientsScreen() {
   return (
     <View style={s.container}>
       <View style={s.header}>
-        <Text style={s.title}>מטופלים</Text>
-        <Text style={s.count}>{children.length} מטופלים</Text>
+        <View style={s.headerCopy}>
+          <Text style={s.title}>מטופלים</Text>
+          <Text style={s.count}>{children.length} מטופלים</Text>
+        </View>
+        <Pressable
+          style={s.addButton}
+          onPress={() => setEditorOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="הוספת מטופל"
+          testID="add-patient"
+        >
+          <Ionicons name="add" size={22} color={colors.primaryForeground} />
+        </Pressable>
       </View>
 
       <View style={s.searchWrapper}>
@@ -113,8 +133,14 @@ export default function PatientsScreen() {
                 {search ? 'לא נמצאו מטופלים' : 'אין מטופלים עדיין'}
               </Text>
               <Text style={s.emptySubtitle}>
-                {search ? 'נסה לחפש שם אחר' : 'הוסף מטופלים דרך הממשק הנייד'}
+                {search ? 'נסה לחפש שם אחר' : 'הוסף מטופל חדש כדי להתחיל'}
               </Text>
+              {!search && (
+                <Pressable style={s.emptyAddButton} onPress={() => setEditorOpen(true)}>
+                  <Ionicons name="person-add-outline" size={18} color={colors.primaryForeground} />
+                  <Text style={s.retryButtonText}>הוספת מטופל</Text>
+                </Pressable>
+              )}
             </View>
           }
           renderItem={({ item: child }) => {
@@ -141,6 +167,15 @@ export default function PatientsScreen() {
           }}
         />
       )}
+      <PatientEditorModal
+        visible={editorOpen}
+        organization={(organizationContext?.organization ?? null) as OrganizationSummary | null}
+        onClose={() => setEditorOpen(false)}
+        onSaved={(childId) => {
+          void queryClient.invalidateQueries({ queryKey: ['children', user?.id] });
+          if (childId) router.push(`/patient/${childId}` as any);
+        }}
+      />
     </View>
   );
 }
@@ -157,6 +192,15 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
       paddingHorizontal: 16,
       paddingTop: topPad,
       paddingBottom: 12,
+    },
+    headerCopy: { alignItems: 'flex-end' },
+    addButton: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.primary,
     },
     title: { fontSize: 26, fontWeight: '700' as const, color: colors.foreground, fontFamily: 'Cairo_700Bold' },
     count: { fontSize: 13, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular' },
@@ -240,5 +284,15 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
     emptyContainer: { flex: 1, alignItems: 'center', paddingTop: 80, gap: 10 },
     emptyTitle: { fontSize: 17, fontWeight: '600' as const, color: colors.foreground, fontFamily: 'Cairo_600SemiBold' },
     emptySubtitle: { fontSize: 14, color: colors.mutedForeground, fontFamily: 'Cairo_400Regular', textAlign: 'center' },
+    emptyAddButton: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      gap: 7,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      marginTop: 5,
+    },
   });
 }

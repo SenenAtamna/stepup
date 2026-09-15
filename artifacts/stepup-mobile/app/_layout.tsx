@@ -44,7 +44,8 @@ function RootLayoutNav() {
   const inProtectedTree =
     segments[0] === "(tabs)" ||
     (segments[0] as string | undefined) === "patient" ||
-    (segments[0] as string | undefined) === "support";
+    (segments[0] as string | undefined) === "support" ||
+    (segments[0] as string | undefined) === "organization";
 
   const publicRoute =
     !inProtectedTree &&
@@ -101,6 +102,8 @@ function RootLayoutNav() {
           ? "פגישות"
           : pathname.includes("/progress")
             ? "התקדמות"
+            : pathname.includes("/organization")
+              ? "חיבור לארגון"
             : "לוח הבקרה";
 
   return (
@@ -113,6 +116,10 @@ function RootLayoutNav() {
         <Stack.Protected guard={protectedAllowed}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="support" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="organization"
+            options={{ headerShown: false, presentation: "card" }}
+          />
           <Stack.Screen
             name="patient/[id]"
             options={{ headerShown: false, presentation: "card" }}

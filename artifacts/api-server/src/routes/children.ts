@@ -35,6 +35,22 @@ export function parseCreateChildBody(
     : { ok: true, value: { name, age, gender } };
 }
 
+export function parseUpdateChildBody(
+  body: unknown,
+): { ok: true; value: { name: string; age: number; gender: string; organizationId: string | null } } | {
+  ok: false;
+  error: string;
+} {
+  const parsed = parseCreateChildBody(body);
+  if (!parsed.ok) return parsed;
+  const raw = body && typeof body === "object" ? body as Record<string, unknown> : {};
+  const organizationId =
+    typeof raw.organization_id === "string" && raw.organization_id.trim()
+      ? raw.organization_id.trim()
+      : null;
+  return { ok: true, value: { ...parsed.value, organizationId } };
+}
+
 function makeCaller(authHeader: string) {
   const url = process.env.VITE_SUPABASE_URL ?? "";
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -111,6 +127,63 @@ router.post("/children", async (req, res) => {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
     return res.status(500).json({ error: "שגיאה בלתי צפויה ביצירת המטופל" });
+  }
+});
+
+router.patch("/children/:childId", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const caller = makeCaller(authHeader);
+    const {
+      data: { user },
+      error: userError,
+    } = await caller.auth.getUser();
+    if (userError || !user) return res.status(401).json({ error: "Invalid session" });
+
+    const parsed = parseUpdateChildBody(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+    const childId = typeof req.params.childId === "string" ? req.params.childId.trim() : "";
+    if (!childId) return res.status(400).json({ error: "מזהה מטופל חסר" });
+
+    const { data: profile, error: profileError } = await caller
+      .from("profiles")
+      .select("organization_id, is_admin")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    if (!profile) return res.status(404).json({ error: "הפרופיל לא נמצא" });
+
+    if (
+      parsed.value.organizationId &&
+      !profile.is_admin &&
+      parsed.value.organizationId !== profile.organization_id
+    ) {
+      return res.status(403).json({ error: "אפשר לשייך מטופל רק לארגון המאושר של החשבון" });
+    }
+
+    const { data, error } = await caller
+      .from("children")
+      .update({
+        name: parsed.value.name,
+        age: parsed.value.age,
+        gender: parsed.value.gender,
+        organization_id: parsed.value.organizationId,
+      })
+      .eq("id", childId)
+      .eq("therapist_id", user.id)
+      .select("id, name, age, gender, organization_id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: "המטופל לא נמצא או שאינו שייך לחשבון" });
+    return res.status(200).json({ success: true, child: data });
+  } catch (err: any) {
+    console.error("[children] update failed:", err);
+    if (isDbConnectionError(err)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(500).json({ error: "שגיאה בעדכון המטופל" });
   }
 });
 

@@ -17,6 +17,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import SessionEditor from '@/components/SessionEditor';
 import InitialObservationEditor from '@/components/InitialObservationEditor';
+import PatientEditorModal from '@/components/PatientEditorModal';
+import { fetchOrganizationContext, OrganizationSummary } from '@/lib/mobile-api';
 
 export default function PatientDetailScreen() {
   const colors = useColors();
@@ -27,12 +29,18 @@ export default function PatientDetailScreen() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [observationEditorOpen, setObservationEditorOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<Session | null>(null);
+  const [patientEditorOpen, setPatientEditorOpen] = useState(false);
   const queryClient = useQueryClient();
 
   const { user, subscriptionCheck } = useAuth();
   // FAIL CLOSED (defense in depth): this screen and its queries require a
   // positively verified entitlement.
   const entitled = subscriptionCheck === 'allowed';
+  const { data: organizationContext } = useQuery({
+    queryKey: ['organization-context', user?.id],
+    queryFn: fetchOrganizationContext,
+    enabled: !!user && entitled,
+  });
 
   const {
     data: child,
@@ -123,12 +131,20 @@ export default function PatientDetailScreen() {
 
   return (
     <View style={s.container}>
-      <View style={s.topBar}>
+        <View style={s.topBar}>
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Ionicons name="chevron-forward" size={24} color={colors.foreground} />
         </Pressable>
         <Text style={s.topBarTitle}>פרטי מטופל</Text>
-        <View style={{ width: 24 }} />
+        <Pressable
+          onPress={() => setPatientEditorOpen(true)}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="עריכת פרטי מטופל"
+          testID="edit-patient"
+        >
+          <Ionicons name="create-outline" size={22} color={colors.primary} />
+        </Pressable>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scrollContent}>
@@ -329,6 +345,17 @@ export default function PatientDetailScreen() {
         initialObservation={child.initial_observation}
         visible={observationEditorOpen}
         onClose={() => setObservationEditorOpen(false)}
+        onSaved={() => {
+          void queryClient.invalidateQueries({ queryKey: ['child', id, user?.id] });
+          void queryClient.invalidateQueries({ queryKey: ['children', user?.id] });
+          void queryClient.invalidateQueries({ queryKey: ['children'] });
+        }}
+      />
+      <PatientEditorModal
+        visible={patientEditorOpen}
+        child={child}
+        organization={(organizationContext?.organization ?? null) as OrganizationSummary | null}
+        onClose={() => setPatientEditorOpen(false)}
         onSaved={() => {
           void queryClient.invalidateQueries({ queryKey: ['child', id, user?.id] });
           void queryClient.invalidateQueries({ queryKey: ['children', user?.id] });
