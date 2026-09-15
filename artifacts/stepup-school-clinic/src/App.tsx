@@ -473,18 +473,19 @@ function NotFound() { return <div dir="rtl" className="card" style={{ margin:40,
 function AppContent() {
   const [store, setStore] = useState<Store>(() => readStore());
   const [addOpen, setAddOpen] = useState(false);
-  const [inviteOpen, setInviteOpen] = useState(false);
   useEffect(() => { localStorage.setItem(storeKey, JSON.stringify(store)); }, [store]);
   const addChild = (value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => { const child: Child = { ...value, id:`ch-${Date.now()}`, updated:'זה עתה', goals:0, progress:0 }; setStore((current) => ({ ...current, children:[child, ...current.children], activities:[{ id:`ac-${Date.now()}`, text:`${child.name} נוספה למאגר הילדים`, time:'זה עתה', tone:'coral' as const }, ...current.activities].slice(0,6) })); setAddOpen(false); };
-  const invite = (value: Omit<TeamMember, 'id' | 'initials'>) => { const member: TeamMember = { ...value, id:`tm-${Date.now()}`, initials:initials(value.name) }; setStore((current) => ({ ...current, team:[...current.team, member], activities:[{ id:`ac-${Date.now()}`, text:`הזמנה נשלחה ל${member.name}`, time:'זה עתה', tone:'teal' as const }, ...current.activities].slice(0,6) })); setInviteOpen(false); };
   return <Shell store={store} setStore={setStore}><Switch>
     <Route path="/"><Overview store={store} setStore={setStore} openAddChild={() => setAddOpen(true)} /></Route>
     <Route path="/children"><ChildrenPage store={store} setStore={setStore} openAddChild={() => setAddOpen(true)} /></Route>
     <Route path="/children/:id"><ChildDetail store={store} setStore={setStore} /></Route>
-    <Route path="/team"><TeamPage store={store} setStore={setStore} openInvite={() => setInviteOpen(true)} /></Route>
+    <Route path="/team"><TeamPage store={store} setStore={setStore} /></Route>
+    <Route path="/organization"><OrganizationPage store={store} /></Route>
+    <Route path="/system-admin"><SystemAdminPage store={store} setStore={setStore} /></Route>
+    <Route path="/join/:code"><JoinPage store={store} setStore={setStore} /></Route>
     <Route path="/reports"><ReportsPage store={store} /></Route>
     <Route><NotFound /></Route>
-  </Switch>{addOpen && <Modal title="הוספת ילד/ה לארגון" subtitle="הפרטים יישמרו במאגר המקומי של הארגון" onClose={() => setAddOpen(false)}><ChildForm team={store.team} onSave={addChild} onClose={() => setAddOpen(false)} /></Modal>}{inviteOpen && <Modal title="הזמנת חבר/ת צוות" subtitle="ההזמנה תופיע ברשימת הצוות כ׳מוזמן׳" onClose={() => setInviteOpen(false)}><InviteForm onSave={invite} onClose={() => setInviteOpen(false)} /></Modal>}</Shell>;
+  </Switch>{addOpen && <Modal title="הוספת ילד/ה לארגון" subtitle="הפרטים יישמרו במאגר המקומי של הארגון" onClose={() => setAddOpen(false)}><ChildForm team={store.team} onSave={addChild} onClose={() => setAddOpen(false)} /></Modal>}</Shell>;
 }
 
 function App() {
