@@ -18,6 +18,7 @@ import adminAIUsageRouter from "./admin-ai-usage";
 import adminTherapistFolderRouter from "./admin-therapist-folder";
 import adminOrganizationManagerRouter from "./admin-organization-manager";
 import organizationJoinRequestsRouter from "./organization-join-requests";
+import schoolClinicRouter from "./school-clinic";
 
 const router: IRouter = Router();
 
@@ -40,5 +41,5 @@ router.use(adminAIUsageRouter);
 router.use(adminTherapistFolderRouter);
 router.use(adminOrganizationManagerRouter);
 router.use(organizationJoinRequestsRouter);
-
+router.use(schoolClinicRouter);
 export default router;

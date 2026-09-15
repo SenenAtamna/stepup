@@ -1,0 +1,328 @@
+import { Router, type IRouter, type Request, type Response } from "express";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+
+const router: IRouter = Router();
+
+type ClientPair = { caller: SupabaseClient; admin: SupabaseClient };
+
+function clients(authHeader: string): ClientPair {
+  const url = process.env.VITE_SUPABASE_URL ?? "";
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (!url || !anonKey || !serviceRoleKey) throw new Error("missing supabase env");
+  return {
+    caller: createClient(url, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    }),
+    admin: createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    }),
+  };
+}
+
+async function authenticate(req: Request, res: Response) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    res.status(401).json({ error: "Unauthorized" });
+    return null;
+  }
+  const { caller, admin } = clients(authHeader);
+  const { data: { user }, error } = await caller.auth.getUser();
+  if (error || !user) {
+    res.status(401).json({ error: "Invalid session" });
+    return null;
+  }
+  const { data: profile, error: profileError } = await admin
+    .from("profiles")
+    .select("id, full_name, email, profession, organization_id, is_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profileError) throw profileError;
+  if (!profile?.organization_id && !profile?.is_admin) {
+    res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
+    return null;
+  }
+  if (!profile?.organization_id) {
+    res.status(403).json({ error: "למנהל מערכת נדרש ארגון פעיל לצפייה במרחב" });
+    return null;
+  }
+  return { caller, admin, user, profile, organizationId: profile.organization_id as string };
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function asArray<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function toChild(row: any, assignments: any[], goals: any[]) {
+  const childGoals = goals.filter((goal) => goal.child_id === row.id);
+  const childAssignments = assignments.filter((assignment) => assignment.child_id === row.id);
+  return {
+    id: row.id,
+    name: row.name,
+    age: row.age,
+    className: row.class_name,
+    status: row.status,
+    updated: row.updated_at,
+    goals: childGoals.length,
+    progress: childGoals.length
+      ? Math.round(childGoals.reduce((sum, goal) => sum + Number(goal.progress || 0), 0) / childGoals.length)
+      : 0,
+    assignments: childAssignments.map((assignment) => ({
+      id: assignment.id,
+      therapistId: assignment.therapist_id,
+      role: assignment.role,
+      status: assignment.status,
+      startDate: assignment.start_date,
+      endDate: assignment.end_date ?? undefined,
+    })),
+  };
+}
+
+async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
+  const { admin, organizationId } = auth;
+  const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult] =
+    await Promise.all([
+      admin.from("organizations").select("id, name").eq("id", organizationId).maybeSingle(),
+      admin.from("profiles").select("id, full_name, email, profession, is_admin").eq("organization_id", organizationId),
+      admin.from("school_clinic_children").select("*").eq("organization_id", organizationId).order("updated_at", { ascending: false }),
+      admin.from("school_clinic_child_assignments").select("*").eq("organization_id", organizationId).order("created_at"),
+      admin.from("school_clinic_goals").select("*").eq("organization_id", organizationId).order("created_at"),
+      admin.from("school_clinic_sessions").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }),
+      admin.from("school_clinic_notes").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }),
+      admin.from("school_clinic_audit_log").select("id, action, entity_type, entity_id, actor_id, created_at").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(50),
+    ]);
+  const result = [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult]
+    .find((item) => item.error);
+  if (result?.error) throw result.error;
+
+  const children = asArray(childrenResult.data);
+  const assignments = asArray(assignmentsResult.data);
+  const goals = asArray(goalsResult.data);
+  const profiles = asArray(teamResult.data);
+  return {
+    organization: organizationResult.data,
+    team: profiles.map((member: any) => ({
+      id: member.id,
+      name: member.full_name ?? member.email ?? "חבר/ת צוות",
+      role: member.is_admin ? "מנהל/ת ארגון" : "מטפל/ת",
+      focus: member.profession ?? "כללי",
+      status: "פעיל",
+      email: member.email ?? "",
+      initials: (member.full_name ?? member.email ?? "צוות").split(/\s+/).slice(0, 2).map((part: string) => part[0]).join(""),
+    })),
+    children: children.map((child) => toChild(child, assignments, goals)),
+    goals: goals.map((goal: any) => ({
+      id: goal.id,
+      childId: goal.child_id,
+      title: goal.title,
+      progress: goal.progress,
+      category: goal.category,
+      ownerTherapistId: goal.owner_therapist_id ?? undefined,
+      shared: goal.shared,
+    })),
+    sessions: asArray(sessionsResult.data).map((session: any) => ({
+      id: session.id,
+      childId: session.child_id,
+      therapistId: session.therapist_id,
+      date: session.session_date,
+      type: session.session_type,
+      note: session.note,
+    })),
+    notes: asArray(notesResult.data).map((note: any) => ({
+      id: note.id,
+      childId: note.child_id,
+      authorId: note.author_id,
+      body: note.body,
+      createdAt: note.created_at,
+    })),
+    audit: asArray(auditResult.data),
+  };
+}
+
+function validateChildBody(body: any) {
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  const className = typeof body?.className === "string" ? body.className.trim() : "";
+  const age = Number(body?.age);
+  const status = body?.status;
+  if (!name || name.length > 200 || !className || className.length > 100) return "יש להזין שם וכיתה תקינים";
+  if (!Number.isInteger(age) || age <= 0 || age > 30) return "נא להזין גיל תקין";
+  if (!["פעיל", "ממתין לשיבוץ", "בתהליך קליטה"].includes(status)) return "סטטוס ילד/ה אינו תקין";
+  return null;
+}
+
+async function replaceAssignments(admin: SupabaseClient, organizationId: string, childId: string, userId: string, assignments: any[]) {
+  const requested = Array.isArray(assignments) ? assignments : [];
+  const selected = requested.filter((assignment) => typeof assignment?.therapistId === "string");
+  const allowedRoles = new Set(["מובילה", "מטפלת נוספת", "יועצת", "צפייה בלבד"]);
+  if (selected.some((assignment) => !allowedRoles.has(assignment.role))) {
+    throw new Error("תפקיד השיוך אינו תקין");
+  }
+  const primaryCount = selected.filter((assignment) => assignment.role === "מובילה").length;
+  if (primaryCount > 1) throw new Error("לכל ילד/ה יכולה להיות מטפלת מובילה אחת בלבד");
+  const therapistIds = [...new Set(selected.map((assignment) => assignment.therapistId))];
+  if (therapistIds.length) {
+    const { data: members, error } = await admin.from("profiles").select("id").eq("organization_id", organizationId).in("id", therapistIds);
+    if (error) throw error;
+    if (asArray(members).length !== therapistIds.length) throw new Error("ניתן לשייך רק מטפלות מאותו ארגון");
+  }
+  const { data: existing, error: existingError } = await admin
+    .from("school_clinic_child_assignments").select("*").eq("organization_id", organizationId).eq("child_id", childId).eq("status", "פעילה");
+  if (existingError) throw existingError;
+  const existingRows = asArray(existing);
+  for (const row of existingRows) {
+    const next = selected.find((assignment) => assignment.therapistId === row.therapist_id);
+    if (!next || next.role !== row.role) {
+      const { error } = await admin.from("school_clinic_child_assignments").update({ status: "לא פעילה", end_date: today(), updated_at: new Date().toISOString() }).eq("id", row.id);
+      if (error) throw error;
+    }
+  }
+  for (const assignment of selected) {
+    const previous = existingRows.find((row) => row.therapist_id === assignment.therapistId && row.role === assignment.role);
+    if (previous) continue;
+    const { error } = await admin.from("school_clinic_child_assignments").insert({
+      organization_id: organizationId,
+      child_id: childId,
+      therapist_id: assignment.therapistId,
+      role: assignment.role,
+      status: "פעילה",
+      start_date: assignment.startDate || today(),
+      created_by: userId,
+    });
+    if (error) throw error;
+  }
+}
+
+router.get("/school-clinic/workspace", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    return res.json(await workspace(auth));
+  } catch (error: any) {
+    console.error("[school-clinic] workspace read failed", error);
+    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    return res.status(500).json({ error: "שגיאה בטעינת נתוני הארגון" });
+  }
+});
+
+router.post("/school-clinic/children", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    const invalid = validateChildBody(req.body);
+    if (invalid) return res.status(400).json({ error: invalid });
+    const { data: child, error } = await auth.admin.from("school_clinic_children").insert({
+      organization_id: auth.organizationId,
+      name: req.body.name.trim(),
+      age: Number(req.body.age),
+      class_name: req.body.className.trim(),
+      status: req.body.status,
+      created_by: auth.user.id,
+    }).select("*").single();
+    if (error) throw error;
+    await replaceAssignments(auth.admin, auth.organizationId, child.id, auth.user.id, req.body.assignments);
+    return res.status(201).json({ child: toChild(child, [], []) });
+  } catch (error: any) {
+    console.error("[school-clinic] child create failed", error);
+    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    return res.status(400).json({ error: error.message || "שגיאה בשמירת הילד/ה" });
+  }
+});
+
+router.patch("/school-clinic/children/:childId", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    const invalid = validateChildBody(req.body);
+    if (invalid) return res.status(400).json({ error: invalid });
+    const { data: child, error } = await auth.admin.from("school_clinic_children").update({
+      name: req.body.name.trim(),
+      age: Number(req.body.age),
+      class_name: req.body.className.trim(),
+      status: req.body.status,
+      updated_at: new Date().toISOString(),
+    }).eq("id", req.params.childId).eq("organization_id", auth.organizationId).select("*").maybeSingle();
+    if (error) throw error;
+    if (!child) return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    await replaceAssignments(auth.admin, auth.organizationId, child.id, auth.user.id, req.body.assignments);
+    return res.json({ child: toChild(child, [], []) });
+  } catch (error: any) {
+    console.error("[school-clinic] child update failed", error);
+    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    return res.status(400).json({ error: error.message || "שגיאה בעדכון הילד/ה" });
+  }
+});
+
+async function ensureChild(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>, childId: string) {
+  const { data, error } = await auth.admin.from("school_clinic_children").select("id").eq("id", childId).eq("organization_id", auth.organizationId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+router.post("/school-clinic/children/:childId/goals", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!await ensureChild(auth, req.params.childId)) return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+    const progress = Number(req.body?.progress ?? 0);
+    if (!title || progress < 0 || progress > 100) return res.status(400).json({ error: "נתוני המטרה אינם תקינים" });
+    const { data, error } = await auth.admin.from("school_clinic_goals").insert({
+      organization_id: auth.organizationId, child_id: req.params.childId, title,
+      progress, category: req.body.category || "כללי",
+      owner_therapist_id: req.body.ownerTherapistId || auth.user.id,
+      shared: Boolean(req.body.shared), created_by: auth.user.id,
+    }).select("*").single();
+    if (error) throw error;
+    return res.status(201).json({ goal: data });
+  } catch (error: any) {
+    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    return res.status(400).json({ error: error.message || "שגיאה בשמירת המטרה" });
+  }
+});
+
+router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!await ensureChild(auth, req.params.childId)) return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
+    if (!note) return res.status(400).json({ error: "יש להזין סיכום מפגש" });
+    const { data, error } = await auth.admin.from("school_clinic_sessions").insert({
+      organization_id: auth.organizationId, child_id: req.params.childId,
+      therapist_id: auth.user.id, session_date: req.body.date || today(),
+      session_type: req.body.type || "מפגש טיפולי", note,
+    }).select("*").single();
+    if (error) throw error;
+    return res.status(201).json({ session: data });
+  } catch (error: any) {
+    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    return res.status(400).json({ error: error.message || "שגיאה בשמירת המפגש" });
+  }
+});
+
+router.post("/school-clinic/children/:childId/notes", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!await ensureChild(auth, req.params.childId)) return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    const body = typeof req.body?.body === "string" ? req.body.body.trim() : "";
+    if (!body) return res.status(400).json({ error: "יש להזין הערה" });
+    const { data, error } = await auth.admin.from("school_clinic_notes").insert({
+      organization_id: auth.organizationId, child_id: req.params.childId,
+      author_id: auth.user.id, body,
+    }).select("*").single();
+    if (error) throw error;
+    return res.status(201).json({ note: data });
+  } catch (error: any) {
+    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    return res.status(400).json({ error: error.message || "שגיאה בשמירת ההערה" });
+  }
+});
+
+export default router;

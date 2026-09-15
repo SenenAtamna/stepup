@@ -1,0 +1,10 @@
+---
+name: School/clinic server persistence
+description: Durable architecture choices for moving the isolated school/clinic artifact from demo state to authenticated server storage.
+---
+
+The school/clinic artifact must call the shared API at `/api`, not append its own `/stepup-school-clinic/` base path. Its data belongs in organization-scoped Supabase tables with RLS and audit triggers; the API derives organization and author identity from the authenticated profile.
+
+**Why:** The artifact has a non-root preview path, while the API is a separate artifact mounted at `/api`; using the web base path produces a proxy 502. Browser storage cannot provide cross-device or cross-user persistence or authorization.
+
+**How to apply:** Keep mutations server-mediated, validate the caller's organization before every child-scoped operation, and refresh the workspace after successful writes and auth changes. Never reintroduce localStorage as the source of truth.
