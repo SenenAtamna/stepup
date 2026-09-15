@@ -7,7 +7,6 @@ const root = process.cwd();
 const blockers = [];
 const warnings = [
   "Real-device mobile authentication and blocked-subscription checks still require human/device evidence (Tasks #7 and #74).",
-  "A post-publish production smoke check is still required after the release is published.",
 ];
 
 const requiredLiveEnv = [
@@ -196,6 +195,24 @@ function runCleanArtifactBuilds() {
   }
 }
 
+function runPublishedAnalyticsSmoke() {
+  if (!process.env.STEPUP_PRODUCTION_URL) {
+    warnings.push(
+      "Published analytics smoke check was not run; set STEPUP_PRODUCTION_URL after publishing to verify the live bundle.",
+    );
+    console.log(
+      "[release-gate] WARN Published analytics smoke check skipped (STEPUP_PRODUCTION_URL is not set)",
+    );
+    return;
+  }
+
+  runCommand(
+    "Published StepUp analytics smoke check",
+    "pnpm",
+    ["exec", "node", "scripts/production-analytics-smoke.mjs"],
+  );
+}
+
 console.log("[release-gate] StepUp release safety gate");
 console.log(`[release-gate] Root: ${root}`);
 console.log(
@@ -265,6 +282,7 @@ if (blockers.length === 0) {
       },
     },
   );
+  runPublishedAnalyticsSmoke();
 } else {
   console.error(
     "[release-gate] Preflight failed; protected checks were not started.",

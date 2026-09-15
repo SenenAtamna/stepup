@@ -19,4 +19,19 @@ describe("trackEvent", () => {
   it("is a safe no-op when the tracker is not available", () => {
     expect(() => trackEvent("landing_cta_click", { location: "hero" })).not.toThrow();
   });
+
+  it("does not let a throwing tracker break the product flow", () => {
+    window.umami = {
+      track: () => {
+        throw new Error("tracker unavailable");
+      },
+    };
+
+    expect(() =>
+      trackEvent("landing_cta_click", {
+        location: "hero",
+        destination: "signup",
+      }),
+    ).not.toThrow();
+  });
 });

@@ -28,3 +28,4 @@
 - [Shared Supabase validation](shared-supabase-validation.md) — serialize schema sync and live integration suites; parallel validators corrupt shared fixtures and create false failures.
 - [Supabase live-data inspection](supabase-live-data-inspection.md) — verify live Supabase read access before attributing AI usage to persisted user documents.
 - [OpenAI test stubbing](openai-test-stubbing.md) — stub the shared client methods directly; a late global fetch wrapper may miss its retained transport.
+- [StepUp production analytics smoke](stepup-production-analytics-smoke.md) — live 200/deployment-success responses can still serve fallback or stale bundles; exercise routes and tracker calls in a browser.
