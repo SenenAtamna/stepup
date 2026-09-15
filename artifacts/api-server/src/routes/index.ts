@@ -16,6 +16,7 @@ import childrenRouter from "./children";
 import adminSupportMessagesRouter from "./admin-support-messages";
 import adminAIUsageRouter from "./admin-ai-usage";
 import adminTherapistFolderRouter from "./admin-therapist-folder";
+import adminOrganizationManagerRouter from "./admin-organization-manager";
 
 const router: IRouter = Router();
 
@@ -36,5 +37,6 @@ router.use(childrenRouter);
 router.use(adminSupportMessagesRouter);
 router.use(adminAIUsageRouter);
 router.use(adminTherapistFolderRouter);
+router.use(adminOrganizationManagerRouter);
 
 export default router;

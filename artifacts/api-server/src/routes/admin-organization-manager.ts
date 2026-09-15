@@ -1,0 +1,107 @@
+import { Router, type IRouter } from "express";
+import { createClient } from "@supabase/supabase-js";
+import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import {
+  inviteAndProvisionUser,
+  parseInviteUserBody,
+} from "../lib/invite-user";
+
+const router: IRouter = Router();
+
+router.post("/admin/create-organization-manager", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const supabaseUrl = process.env.VITE_SUPABASE_URL ?? "";
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+    const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+    if (!supabaseUrl || !serviceRoleKey || !anonKey) {
+      return res.status(500).json({ error: "תצורת השרת חסרה" });
+    }
+
+    const callerClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const {
+      data: { user: caller },
+    } = await callerClient.auth.getUser();
+    if (!caller) return res.status(401).json({ error: "Invalid session" });
+
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: callerProfile } = await adminClient
+      .from("profiles")
+      .select("is_admin")
+      .eq("id", caller.id)
+      .maybeSingle();
+    if (!callerProfile?.is_admin) {
+      return res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
+    }
+
+    const organizationId =
+      typeof req.body?.organization_id === "string"
+        ? req.body.organization_id.trim()
+        : "";
+    if (!organizationId) {
+      return res.status(400).json({ error: "חסר מזהה ארגון" });
+    }
+
+    const { data: organization, error: organizationError } = await adminClient
+      .from("organizations")
+      .select("id, name")
+      .eq("id", organizationId)
+      .maybeSingle();
+    if (organizationError) throw organizationError;
+    if (!organization) {
+      return res.status(404).json({ error: "הארגון לא נמצא" });
+    }
+
+    const parsed = parseInviteUserBody(
+      {
+        email: req.body?.email,
+        full_name: req.body?.full_name,
+        phone: req.body?.phone,
+        id_number: "",
+        profession: "מנהל/ת ארגון",
+        license_number: "",
+        institution: organization.name,
+        organization_id: organization.id,
+        subscription_status: "free",
+        subscription_expires_at: null,
+        payment_method: null,
+        payment_status: "unpaid",
+        payment_notes: null,
+        is_admin: false,
+      },
+      { requireProfession: false, allowPassword: false },
+    );
+    if (!parsed.ok) {
+      return res.status(parsed.status).json({ error: parsed.error });
+    }
+
+    const provisioned = await inviteAndProvisionUser(adminClient, parsed.value, {
+      callerIsAdmin: true,
+    });
+    if ("error" in provisioned) {
+      return res.status(provisioned.status).json({ error: provisioned.error });
+    }
+
+    return res.status(200).json({
+      success: true,
+      user_id: provisioned.userId,
+      emailed: provisioned.emailed,
+      organization_id: organization.id,
+    });
+  } catch (error: any) {
+    console.error("[admin/create-organization-manager] unexpected error", error);
+    if (isDbConnectionError(error)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(500).json({ error: error?.message || "שגיאה ביצירת מנהל/ת הארגון" });
+  }
+});
+
+export default router;

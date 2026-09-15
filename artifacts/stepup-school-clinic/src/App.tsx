@@ -226,9 +226,6 @@ function Sidebar({ org, organization, setOrg }: { org: Store['org']; organizatio
           <Icon size={18} /><span>{label}</span>{href === '/children' && <span className="nav-count">5</span>}
         </Link>)}
       </nav>
-      <Link href="/system-admin" className="nav-link" style={{ marginTop:22, borderTop:'1px solid hsl(var(--sidebar-border))', borderRadius:0, paddingTop:18 }} data-testid="link-nav-system-admin">
-        <ShieldCheck size={18} /><span>מנהל מערכת</span>
-      </Link>
     </div>
     <div style={{ position:'absolute', bottom:0, right:0, left:0, padding:'15px 18px', borderTop:'1px solid hsl(var(--sidebar-border))' }}>
       <div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar" style={{ background:'hsl(var(--sidebar-primary)/.18)', color:'hsl(var(--sidebar-primary))' }}>רכ</div><div style={{ minWidth:0 }}><strong style={{ display:'block', fontSize:'.85rem' }}>רוני כהן</strong><small style={{ opacity:.58 }}>רכזת · מנהלת</small></div><MoreHorizontal size={17} style={{ marginRight:'auto', opacity:.6 }} /></div>
@@ -238,7 +235,7 @@ function Sidebar({ org, organization, setOrg }: { org: Store['org']; organizatio
 
 function MobileHeader({ org, organization, setOrg }: { org: Store['org']; organization: Organization; setOrg: (value: Store['org']) => void }) {
   const [location] = useLocation();
-  return <><div className="mobile-top"><div style={{ display:'flex', alignItems:'center', gap:9 }}><span style={{ width:32, height:32, display:'grid', placeItems:'center', borderRadius:10, background:'hsl(var(--sidebar-primary))', color:'hsl(var(--sidebar-primary-foreground))' }}><Stethoscope size={18} /></span><strong>StepUp</strong></div><select value={org} onChange={(event) => setOrg(event.target.value as Store['org'])} style={{ color:'inherit', background:'transparent', border:0, fontWeight:700 }} data-testid="select-organization-mobile"><option value="בית ספר">{organization.name}</option><option value="קליניקה">{organization.name}</option></select></div><nav className="mobile-nav">{navItems.map(({ href, label }) => <Link key={href} href={href} className={location === href ? 'active' : ''} data-testid={`link-mobile-nav-${label}`}>{label}</Link>)}<Link href="/system-admin" className={location === '/system-admin' ? 'active' : ''} data-testid="link-mobile-nav-system-admin">מנהל מערכת</Link></nav></>;
+  return <><div className="mobile-top"><div style={{ display:'flex', alignItems:'center', gap:9 }}><span style={{ width:32, height:32, display:'grid', placeItems:'center', borderRadius:10, background:'hsl(var(--sidebar-primary))', color:'hsl(var(--sidebar-primary-foreground))' }}><Stethoscope size={18} /></span><strong>StepUp</strong></div><select value={org} onChange={(event) => setOrg(event.target.value as Store['org'])} style={{ color:'inherit', background:'transparent', border:0, fontWeight:700 }} data-testid="select-organization-mobile"><option value="בית ספר">{organization.name}</option><option value="קליניקה">{organization.name}</option></select></div><nav className="mobile-nav">{navItems.map(({ href, label }) => <Link key={href} href={href} className={location === href ? 'active' : ''} data-testid={`link-mobile-nav-${label}`}>{label}</Link>)}</nav></>;
 }
 
 function Shell({ store, setStore, children }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; children: ReactNode }) {
@@ -424,41 +421,6 @@ function OrganizationPage({ store }: { store: Store }) {
   </main>;
 }
 
-function SystemAdminPage({ store, setStore }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>> }) {
-  const [name, setName] = useState('');
-  const [type, setType] = useState<OrgKind>('בית ספר');
-  const [createdId, setCreatedId] = useState<string | null>(store.organization.id);
-  const created = store.organizations.find((organization) => organization.id === createdId);
-  const selectOrganization = (organization: Organization) => {
-    setCreatedId(organization.id);
-    setStore((current) => ({ ...current, organization, org: organization.type }));
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const trimmedName = name.trim();
-    if (!trimmedName) return;
-    const token = createToken();
-    const organization: Organization = { id:`org-${token}`, name:trimmedName, type, connectionCode:`STEP-${token}`, createdAt:'זה עתה' };
-    setStore((current) => ({
-      ...current,
-      organizations:[organization, ...current.organizations],
-      organization,
-      org:organization.type,
-      activities:[{ id:`ac-${Date.now()}`, text:`${organization.type} חדש נוצר — ${organization.name}`, time:'זה עתה', tone:'teal' as const }, ...current.activities].slice(0,6),
-    }));
-    setCreatedId(organization.id);
-    setName('');
-  };
-  return <main>
-    <div className="page-header animate-in"><div><div className="eyebrow">ניהול פלטפורמה</div><h1 className="page-title">ניהול ארגונים</h1><p className="page-subtitle">מנהל המערכת יוצר ארגון חדש, בוחר את הארגון הפעיל ומוסר לצוות את פרטי החיבור.</p></div><div className="admin-badge"><ShieldCheck size={17} />מנהל מערכת</div></div>
-    <div className="admin-layout">
-      <section className="card admin-create-card animate-in delay-1"><div className="section-head"><div><h2 className="section-title">ארגון חדש</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>הפרטים שיופיעו לצוות הארגון</p></div><Building2 size={22} style={{ color:'hsl(var(--primary))' }} /></div><form onSubmit={submit}><label className="field-label" htmlFor="organization-name">שם בית הספר או הקליניקה</label><input id="organization-name" className="input" value={name} onChange={(event) => setName(event.target.value)} placeholder="למשל: בית ספר אופק" required data-testid="input-organization-name" /><label className="field-label" htmlFor="organization-type" style={{ marginTop:16 }}>סוג ארגון</label><select id="organization-type" className="select" value={type} onChange={(event) => setType(event.target.value as OrgKind)} data-testid="select-organization-type"><option value="בית ספר">בית ספר</option><option value="קליניקה">קליניקה</option></select><button type="submit" className="btn btn-primary" style={{ marginTop:22, width:'100%' }} data-testid="button-create-organization"><Plus size={17} />יצירת ארגון והפקת קוד</button></form>{created && <div className="success-note" role="status"><CheckCircle2 size={18} /><div><strong>הארגון נוצר בהצלחה</strong><small>קוד החיבור מוכן לשיתוף עם הצוות.</small></div></div>}</section>
-      <section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">ארגונים שנוצרו</h2><p className="page-subtitle" style={{ fontSize:'.84rem' }}>{store.organizations.length} ארגונים במערכת · {store.organization.name} פעיל</p></div><Building2 size={20} style={{ color:'hsl(var(--accent))' }} /></div><div className="organization-list">{store.organizations.map((organization) => <button type="button" className={`organization-list-item ${organization.id === store.organization.id ? 'selected' : ''}`} key={organization.id} onClick={() => selectOrganization(organization)} data-testid={`button-organization-${organization.id}`}><span className="avatar">{organization.type === 'בית ספר' ? 'ב׳' : 'ק׳'}</span><span style={{ textAlign:'right', minWidth:0 }}><strong style={{ display:'block' }}>{organization.name}</strong><small>{organization.type} · {organization.id}{organization.id === store.organization.id ? ' · פעיל' : ''}</small></span><ChevronLeft size={16} style={{ marginRight:'auto', color:'hsl(var(--muted-foreground))' }} /></button>)}</div></section>
-    </div>
-    {created && <div style={{ marginTop:18 }}><ConnectionDetails organization={created} /><div className="admin-next-step"><CheckCircle2 size={19} /><span><strong>השלב הבא:</strong> העתיקו את הקישור ושלחו אותו למנהל/ת הארגון או לצוות המטפלים.</span><Link href="/organization" className="btn btn-secondary btn-sm" data-testid="link-open-organization-connection">פתיחת מסך החיבור</Link></div></div>}
-  </main>;
-}
-
 function JoinPage({ store, setStore }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>> }) {
   const { code = '' } = useParams<{ code: string }>();
   const organization = store.organizations.find((item) => item.connectionCode.toLowerCase() === decodeURIComponent(code).toLowerCase()) ?? (store.organization.connectionCode.toLowerCase() === decodeURIComponent(code).toLowerCase() ? store.organization : undefined);
@@ -531,7 +493,6 @@ function AppContent() {
     <Route path="/children/:id"><ChildDetail store={store} setStore={setStore} /></Route>
     <Route path="/team"><TeamPage store={store} setStore={setStore} /></Route>
     <Route path="/organization"><OrganizationPage store={store} /></Route>
-    <Route path="/system-admin"><SystemAdminPage store={store} setStore={setStore} /></Route>
     <Route path="/join/:code"><JoinPage store={store} setStore={setStore} /></Route>
     <Route path="/reports"><ReportsPage store={store} /></Route>
     <Route><NotFound /></Route>

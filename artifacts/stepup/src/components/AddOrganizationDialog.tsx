@@ -20,6 +20,7 @@ import { Plus, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
 import { logAuditAction } from "@/lib/audit";
+import { invokeApi } from "@/lib/apiClient";
 
 interface AddOrganizationDialogProps {
   onSuccess: () => void;
@@ -34,6 +35,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
   const [phone, setPhone] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
+  const [managerPhone, setManagerPhone] = useState("");
   const [maxTherapists, setMaxTherapists] = useState("5");
   const [maxChildren, setMaxChildren] = useState("50");
 
@@ -41,7 +43,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
     e.preventDefault();
     setLoading(true);
     try {
-      const { error } = await supabase.from("organizations").insert({
+      const { data: organization, error } = await supabase.from("organizations").insert({
         name,
         type,
         address,
@@ -51,19 +53,37 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
         max_therapists: Number(maxTherapists) || 1,
         max_children: Number(maxChildren) || 10,
         subscription_status: "free",
-      });
+      }).select("id").single();
 
       if (error) {
         showError(error.message);
+      } else if (!organization) {
+        showError("הארגון נוצר ללא מזהה. לא ניתן להקים עבורו כניסה.");
       } else {
+        const manager = await invokeApi("admin/create-organization-manager", {
+          organization_id: organization.id,
+          full_name: contactName,
+          email: contactEmail,
+          phone: managerPhone,
+        });
+        if (manager.error || manager.data?.error) {
+          await supabase.from("organizations").delete().eq("id", organization.id);
+          showError(manager.data?.error || manager.error?.message || "לא ניתן ליצור את כניסת מנהל/ת הארגון");
+          return;
+        }
         await logAuditAction("create_organization", "organization", undefined, { name, type });
-        showSuccess("הארגון נוצר בהצלחה!");
+        await logAuditAction("create_organization_manager", "profile", manager.data?.user_id, {
+          organization_id: organization.id,
+          email: contactEmail,
+        });
+        showSuccess("הארגון נוצר ונשלחה הזמנה למנהל/ת הארגון");
         setOpen(false);
         setName("");
         setAddress("");
         setPhone("");
         setContactName("");
         setContactEmail("");
+        setManagerPhone("");
         setMaxTherapists("5");
         setMaxChildren("50");
         onSuccess();
@@ -114,12 +134,16 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
             <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>איש קשר</Label>
-            <Input value={contactName} onChange={(e) => setContactName(e.target.value)} />
+            <Label>שם מנהל/ת בית הספר או הקליניקה</Label>
+            <Input value={contactName} onChange={(e) => setContactName(e.target.value)} required />
           </div>
           <div className="space-y-2">
-            <Label>אימייל איש קשר</Label>
-            <Input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
+            <Label>אימייל כניסה של מנהל/ת הארגון</Label>
+            <Input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} required />
+          </div>
+          <div className="space-y-2">
+            <Label>טלפון מנהל/ת הארגון</Label>
+            <Input value={managerPhone} onChange={(e) => setManagerPhone(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
@@ -132,10 +156,10 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
             </div>
           </div>
           <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
-            הארגון יוגדר ללא תשלום; הרחבה תנוהל מול מנהל המערכת.
+            לאחר היצירה תישלח לאימייל הזמנה מאובטחת. מנהל/ת הארגון יבחר/תבחר סיסמה אישית וייכנס/תיכנס דרך אפליקציית StepUp הראשית.
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור ארגון"}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור ארגון ושלח הזמנת מנהל/ת"}
           </Button>
         </form>
       </DialogContent>

@@ -3,13 +3,13 @@ name: School/clinic workspace isolation
 description: Decision for introducing school and clinic organization management without destabilizing the existing StepUp therapist app.
 ---
 
-The school/clinic management experience is intentionally developed as a separate artifact first, with browser-persisted demo state and no changes to the existing StepUp routes, schema, API, or RLS.
+The school/clinic workspace remains a separate artifact, but platform administration is owned by the main StepUp app. The workspace must not expose a system-admin organization-creation or account-provisioning flow.
 
-**Why:** The current StepUp app is a working therapist workflow with owner-oriented access control. Introducing organization-wide roster, roles, and assignments directly into it would create a high-risk cross-cutting change before the organization model is agreed and tested.
+**Why:** The user explicitly assigned organization creation and school/clinic manager access to the main system-admin area; keeping a second local admin flow would create conflicting sources of truth.
 
-**How to apply:** Keep new organization-management work in the isolated school/clinic artifact until the user explicitly approves a reviewed data/API integration. When integrating, preserve the existing artifact and add server-side organization access control before replacing local demo state.
+**How to apply:** Put organization records and manager invitations in the main app/API. Keep the separate artifact focused on organization workspace screens and never restore a `/system-admin` route or sidebar entry there.
 
-The intended onboarding sequence is system-admin organization creation → generated organization ID and connection code/link → therapist self-registration → organization-manager approval. Manual creation of therapist accounts is not the primary flow.
+The intended onboarding sequence is main-app system-admin organization creation → manager invitation to the organization → organization-manager access → therapist self-registration and approval.
 
 **Why:** The organization should control who joins while keeping therapist onboarding self-service and traceable.
 
