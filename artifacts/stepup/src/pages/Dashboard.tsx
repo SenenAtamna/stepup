@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -56,6 +56,7 @@ import {
   type NoteStatus,
 } from '@/lib/therapist-work';
 import type { BriefingFilter } from '@/components/MorningBriefing';
+import { trackEvent } from '@/lib/analytics';
 
 const Dashboard = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -66,6 +67,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
+  const dashboardTracked = useRef(false);
   const { therapist } = useTherapist();
   const { getNumeric } = useSystemSettings();
   const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
@@ -82,6 +84,11 @@ const Dashboard = () => {
     if (authLoading) return;
     if (!user) {
       navigate('/auth');
+      return;
+    }
+    if (!dashboardTracked.current) {
+      dashboardTracked.current = true;
+      trackEvent("dashboard_reached", { destination: "dashboard" });
     }
   }, [authLoading, user, navigate]);
 

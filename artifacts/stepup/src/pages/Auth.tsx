@@ -19,6 +19,7 @@ import {
   getAuthCallbackHashParams,
   hasAuthCallbackHash,
 } from '@/lib/auth-callback';
+import { trackEvent } from '@/lib/analytics';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -187,7 +188,7 @@ const Auth = () => {
         await supabase.auth.signOut();
         showError("לא ניתן לאמת את סטטוס החשבון. אנא פנה למנהל המערכת.");
         setIsLoading(false);
-        return;
+        return false;
       }
 
       // Authorization derives ONLY from the server-controlled profiles.is_admin
@@ -202,13 +203,14 @@ const Auth = () => {
         await supabase.auth.signOut();
         showError(SUBSCRIPTION_INACTIVE_MESSAGE);
         setIsLoading(false);
-        return;
+        return false;
       }
 
       if (options?.welcome) {
         showSuccess("ברוך הבא!");
       }
       navigate(returnTo, { replace: true });
+      return true;
     } catch (e) {
       // FAIL CLOSED: if the subscription/profile check cannot be completed we
       // do NOT let the user through to the dashboard — they stay on /auth.
@@ -221,12 +223,14 @@ const Auth = () => {
           : "לא ניתן לאמת את סטטוס החשבון כרגע. אנא נסה שוב.",
       );
       setIsLoading(false);
+      return false;
     }
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    trackEvent("login_started", { location: "auth_form" });
 
     const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
     const cleanPassword = password.trim();
@@ -238,6 +242,7 @@ const Auth = () => {
       });
 
       if (error) {
+        trackEvent("login_failed", { reason: "invalid_or_rejected" });
         if (isConnectionError(error)) {
           setServiceDown(true);
           showError(DB_WAKING_UP_MSG);
@@ -252,12 +257,17 @@ const Auth = () => {
 
       const user = signInData?.user;
       if (user) {
-        await checkAdminAndRedirect(user, { welcome: true });
+        const redirected = await checkAdminAndRedirect(user, { welcome: true });
+        if (redirected) {
+          trackEvent("login_completed", { destination: returnTo === "/dashboard" ? "dashboard" : "requested_route" });
+        }
       } else {
+        trackEvent("login_completed", { destination: returnTo === "/dashboard" ? "dashboard" : "requested_route" });
         showSuccess("ברוך הבא!");
         navigate(returnTo, { replace: true });
       }
     } catch (err: any) {
+      trackEvent("login_failed", { reason: "unexpected_error" });
       if (import.meta.env.DEV) {
         console.error("[Auth] Login failed unexpectedly");
       }

@@ -19,9 +19,20 @@ import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { DEFAULT_FREE_CHILD_LIMIT, MULTI_PATIENT_PRICING_COPY } from "@/lib/admin-catalog";
+import { trackEvent } from "@/lib/analytics";
 
 const Index = () => {
   const navigate = useNavigate();
+
+  const goToJoin = (location: string) => {
+    trackEvent("landing_cta_click", { location, destination: "signup" });
+    navigate("/join");
+  };
+
+  const goToAuth = (location: string) => {
+    trackEvent("landing_cta_click", { location, destination: "login" });
+    navigate("/auth");
+  };
 
   useEffect(() => {
     const revealElements = Array.from(
@@ -88,11 +99,11 @@ const Index = () => {
           <Button
             variant="ghost"
             className="hidden sm:inline-flex rounded-full px-4 text-sm"
-            onClick={() => navigate("/join")}
+            onClick={() => goToJoin("nav")}
           >
             הצטרפות
           </Button>
-          <Button onClick={() => navigate("/auth")} className="rounded-full px-4 md:px-6 text-sm md:text-base">
+          <Button onClick={() => goToAuth("nav")} className="rounded-full px-4 md:px-6 text-sm md:text-base">
             כניסה
           </Button>
         </div>
@@ -122,7 +133,7 @@ const Index = () => {
               <Button
                 size="lg"
                 className="text-base px-8 h-12 rounded-2xl shadow-lg shadow-primary/20"
-                onClick={() => navigate("/join")}
+                onClick={() => goToJoin("hero")}
               >
                 פתיחת חשבון חינמי
               </Button>
@@ -130,7 +141,7 @@ const Index = () => {
                 size="lg"
                 variant="outline"
                 className="text-base px-8 h-12 rounded-2xl"
-                onClick={() => navigate("/auth")}
+                onClick={() => goToAuth("hero")}
               >
                 כניסה למערכת
               </Button>
@@ -256,7 +267,7 @@ const Index = () => {
                 <Button
                   variant="secondary"
                   className="mt-6 rounded-2xl px-6"
-                  onClick={() => navigate("/join")}
+                   onClick={() => goToJoin("pricing")}
                 >
                   פתיחת חשבון חינמי
                 </Button>
@@ -339,7 +350,7 @@ const Index = () => {
               </div>
             ))}
           </div>
-          <Button className="mt-6" onClick={() => navigate("/join")}>
+           <Button className="mt-6" onClick={() => goToJoin("bottom")}>
             הרשמה ופתיחת חשבון
           </Button>
           <div className="mt-4">

@@ -22,6 +22,7 @@ import {
   isValidPhone,
   DEFAULT_FREE_CHILD_LIMIT,
 } from "@/lib/admin-catalog";
+import { trackEvent } from "@/lib/analytics";
 
 const Join = () => {
   const navigate = useNavigate();
@@ -37,22 +38,27 @@ const Join = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profession) {
+      trackEvent("signup_failed", { stage: "validation", reason: "missing_profession" });
       showError("יש לבחור מקצוע");
       return;
     }
     if (!isValidPhone(phone)) {
+      trackEvent("signup_failed", { stage: "validation", reason: "invalid_phone" });
       showError("יש למלא מספר טלפון תקין, למשל 050-1234567");
       return;
     }
     if (password.length < 8) {
+      trackEvent("signup_failed", { stage: "validation", reason: "short_password" });
       showError("הסיסמה חייבת להכיל לפחות 8 תווים");
       return;
     }
     if (password !== passwordConfirmation) {
+      trackEvent("signup_failed", { stage: "validation", reason: "password_mismatch" });
       showError("הסיסמאות אינן תואמות");
       return;
     }
     setLoading(true);
+    trackEvent("signup_started", { location: "join_form" });
     try {
       const { data, error } = await invokeApi(
         "join-request",
@@ -66,12 +72,15 @@ const Join = () => {
         { allowAnon: true },
       );
       if (error || data?.error) {
+        trackEvent("signup_failed", { stage: "request", reason: "api_error" });
         showError(data?.error || error?.message || "שגיאה בפתיחת החשבון");
         return;
       }
-       setSent(true);
-        showSuccess("החשבון החינמי נפתח בהצלחה. כעת אפשר להיכנס עם פרטי הכניסה שהגדרתם.");
+      setSent(true);
+      trackEvent("signup_completed", { location: "join_form" });
+      showSuccess("החשבון החינמי נפתח בהצלחה. כעת אפשר להיכנס עם פרטי הכניסה שהגדרתם.");
     } catch (err: any) {
+      trackEvent("signup_failed", { stage: "request", reason: "unexpected_error" });
       showError(err.message || "שגיאה בלתי צפויה");
     } finally {
       setLoading(false);
