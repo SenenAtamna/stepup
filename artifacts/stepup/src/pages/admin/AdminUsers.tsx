@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -224,10 +225,10 @@ const AdminUsers = () => {
                             size="sm"
                             className="h-8 gap-1 text-violet-700 border-violet-200"
                           >
-                            <a href={`/admin/therapist/${t.id}`} title="פתיחת תיק מטפל/ת">
+                            <Link to={`/admin/therapist/${t.id}`} title="פתיחת תיק מטפל/ת">
                               <FolderOpen className="w-4 h-4" />
                               <span className="hidden lg:inline">תיק מטפל</span>
-                            </a>
+                            </Link>
                           </Button>
                           <EditUserSubscriptionDialog therapist={t} onSuccess={refetch} />
                           <Button
