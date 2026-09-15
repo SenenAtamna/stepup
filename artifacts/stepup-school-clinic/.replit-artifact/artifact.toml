@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/stepup-school-clinic/"
+title = "StepUp School Clinic"
+description = "An isolated management workspace for schools and clinics that organizes children, staff, responsibilities, goals, sessions, and reports without changing the existing StepUp therapist application."
+version = "1.0.0"
+id = "artifacts/stepup-school-clinic"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/stepup-school-clinic/" ]
+localPort = 24139
+
+[services.development]
+run = "pnpm --filter @workspace/stepup-school-clinic run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/stepup-school-clinic", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/stepup-school-clinic/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24139"
+BASE_PATH = "/stepup-school-clinic/"
