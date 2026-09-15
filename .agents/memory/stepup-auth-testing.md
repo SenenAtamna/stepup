@@ -42,6 +42,16 @@ fallback unusable.
 **How to apply:** use the action link exactly once and parse its redirect fragment without logging token
 values; never print generated links or session credentials.
 
+Supabase invite/recovery callbacks can arrive at `/auth` with session credentials in the URL hash.
+The client must consume the callback first, then immediately remove token/error/code parameters with
+`history.replaceState`, while preserving safe context such as `type` and `returnTo`.
+
+**Why:** the published site's analytics tracker can record the current URL, so leaving the callback
+hash in the address bar can persist a live access token in analytics data.
+
+**How to apply:** keep callback parsing and URL sanitization together in the web auth route; add a
+regression test for implicit hash tokens, PKCE codes, callback errors, and ordinary anchor hashes.
+
 The IEP "הפקת תל"א" button is intentionally disabled until `child.isProfileComplete()` is true;
 use "סיכום טיפול" (progress_check) for an ungated AI-generation UI check.
 
