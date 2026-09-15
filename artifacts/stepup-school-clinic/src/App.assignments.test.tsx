@@ -1,0 +1,249 @@
+import "@testing-library/jest-dom/vitest";
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const fixture = vi.hoisted(() => {
+  const team = [
+    {
+      id: "tm-1",
+      name: "מטפלת אחת",
+      role: "מטפל/ת",
+      focus: "ריפוי בעיסוק",
+      status: "פעיל",
+      email: "one@example.test",
+      initials: "מא",
+    },
+    {
+      id: "tm-2",
+      name: "מטפלת שתיים",
+      role: "מטפל/ת",
+      focus: "קלינאות תקשורת",
+      status: "פעיל",
+      email: "two@example.test",
+      initials: "מש",
+    },
+  ];
+
+  return {
+    team,
+    currentUserId: "tm-1",
+    children: [] as Array<Record<string, unknown>>,
+    goals: [] as Array<Record<string, unknown>>,
+    sessions: [] as Array<Record<string, unknown>>,
+    getWorkspace: vi.fn(),
+    createChild: vi.fn(),
+    updateChild: vi.fn(),
+    createGoal: vi.fn(),
+    createSession: vi.fn(),
+    createNote: vi.fn(),
+  };
+});
+
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    auth: {
+      onAuthStateChange: () => ({
+        data: { subscription: { unsubscribe: vi.fn() } },
+      }),
+    },
+  },
+}));
+
+vi.mock("@/lib/schoolClinicApi", () => ({
+  getSchoolClinicWorkspace: fixture.getWorkspace,
+  createSchoolClinicChild: fixture.createChild,
+  updateSchoolClinicChild: fixture.updateChild,
+  createSchoolClinicGoal: fixture.createGoal,
+  createSchoolClinicSession: fixture.createSession,
+  createSchoolClinicNote: fixture.createNote,
+}));
+
+import App from "./App";
+
+function workspace() {
+  return {
+    organization: {
+      id: "org-fixture",
+      name: "מרחב בדיקה",
+      type: "בית ספר",
+      connection_code: "FIXTURE01",
+    },
+    children: fixture.children,
+    team: fixture.team,
+    goals: fixture.goals,
+    sessions: fixture.sessions,
+    notes: [],
+    audit: [],
+    currentUserId: fixture.currentUserId,
+  };
+}
+
+function nextChildId() {
+  return "child-fixture";
+}
+
+function makeAssignment(
+  therapistId: string,
+  role: "מובילה" | "מטפלת נוספת",
+  index: number,
+) {
+  return {
+    id: `assignment-${therapistId}`,
+    therapistId,
+    role,
+    status: "פעילה",
+    startDate: "היום",
+    endDate: undefined,
+    index,
+  };
+}
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/");
+  fixture.children = [];
+  fixture.goals = [];
+  fixture.sessions = [];
+  fixture.getWorkspace.mockReset().mockImplementation(async () => workspace());
+  fixture.createChild.mockReset().mockImplementation(async (value: Record<string, unknown>) => {
+    fixture.children = [{
+      ...value,
+      id: nextChildId(),
+      updated: "עכשיו",
+      goals: 0,
+      progress: 0,
+    }];
+    return fixture.children[0];
+  });
+  fixture.updateChild.mockReset().mockImplementation(async (id: string, value: Record<string, unknown>) => {
+    fixture.children = fixture.children.map((child) => child.id === id ? {
+      ...child,
+      ...value,
+      updated: "זה עתה",
+    } : child);
+    return fixture.children.find((child) => child.id === id);
+  });
+  fixture.createGoal.mockReset().mockImplementation(async (childId: string, value: Record<string, unknown>) => {
+    const goal = { ...value, id: "goal-fixture", childId };
+    fixture.goals = [goal];
+    return goal;
+  });
+  fixture.createSession.mockReset().mockImplementation(async (childId: string, value: Record<string, unknown>) => {
+    const session = { ...value, id: "session-fixture", childId };
+    fixture.sessions = [session];
+    return session;
+  });
+  fixture.createNote.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("school/clinic child assignment browser flow", () => {
+  it("creates a child with two therapists and one lead, then preserves both after a server refresh", async () => {
+    render(<App />);
+
+    await screen.findByRole("button", { name: "ילד/ה חדש/ה" });
+    fireEvent.click(screen.getByTestId("button-add-child-overview"));
+
+    const dialog = await screen.findByRole("dialog", { name: "הוספת ילד/ה לארגון" });
+    fireEvent.change(within(dialog).getByTestId("input-child-name"), { target: { value: "ילד בדיקת שיבוץ" } });
+    fireEvent.change(within(dialog).getByTestId("input-child-class"), { target: { value: "ג׳2" } });
+    fireEvent.click(within(dialog).getByTestId("checkbox-child-therapist-tm-1"));
+    fireEvent.click(within(dialog).getByTestId("checkbox-child-therapist-tm-2"));
+    fireEvent.change(within(dialog).getByTestId("select-child-primary-therapist"), { target: { value: "tm-1" } });
+    fireEvent.click(within(dialog).getByTestId("button-save-child"));
+
+    await waitFor(() => expect(fixture.createChild).toHaveBeenCalledWith(expect.objectContaining({
+      name: "ילד בדיקת שיבוץ",
+      assignments: [
+        expect.objectContaining({ therapistId: "tm-1", role: "מובילה" }),
+        expect.objectContaining({ therapistId: "tm-2", role: "מטפלת נוספת" }),
+      ],
+    })));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "הוספת ילד/ה לארגון" })).toBeNull());
+    expect(fixture.getWorkspace).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByTestId("card-progress-child-fixture"));
+    await screen.findByRole("heading", { name: "ילד בדיקת שיבוץ" });
+    expect(screen.getByText("מטפלת אחת")).toBeTruthy();
+    expect(screen.getByText("מטפלת שתיים")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("button-edit-assignment"));
+    const editDialog = await screen.findByRole("dialog", { name: "עריכת רשומה ושיבוץ" });
+    expect((within(editDialog).getByTestId("checkbox-child-therapist-tm-1") as HTMLInputElement).checked).toBe(true);
+    expect((within(editDialog).getByTestId("checkbox-child-therapist-tm-2") as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(within(editDialog).getByTestId("select-child-primary-therapist"), { target: { value: "tm-2" } });
+    fireEvent.click(within(editDialog).getByTestId("button-save-child"));
+
+    await waitFor(() => expect(fixture.updateChild).toHaveBeenCalledWith(
+      "child-fixture",
+      expect.objectContaining({
+        assignments: [
+          expect.objectContaining({ therapistId: "tm-1", role: "מטפלת נוספת" }),
+          expect.objectContaining({ therapistId: "tm-2", role: "מובילה" }),
+        ],
+      }),
+    ));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "עריכת רשומה ושיבוץ" })).toBeNull());
+    expect(fixture.getWorkspace).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("מטפלת אחת")).toBeTruthy();
+    expect(screen.getByText("מטפלת שתיים")).toBeTruthy();
+    expect(screen.getAllByText("מובילה")).toHaveLength(1);
+  });
+
+  it("shows assigned therapists in goal and session dialogs and sends the expected ownership", async () => {
+    fixture.children = [{
+      id: "child-fixture",
+      name: "ילד קיים",
+      age: 8,
+      className: "ג׳2",
+      status: "פעיל",
+      assignments: [
+        makeAssignment("tm-1", "מובילה", 0),
+        makeAssignment("tm-2", "מטפלת נוספת", 1),
+      ],
+      updated: "היום",
+      goals: 0,
+      progress: 0,
+    }];
+    render(<App />);
+
+    await screen.findByRole("heading", { name: "בוקר טוב, רוני" });
+    fireEvent.click(screen.getByTestId("card-progress-child-fixture"));
+    await screen.findByRole("heading", { name: "ילד קיים" });
+
+    fireEvent.click(screen.getByTestId("button-add-goal"));
+    const goalDialog = await screen.findByRole("dialog", { name: "מטרה חדשה" });
+    const owner = within(goalDialog).getByTestId("select-goal-owner") as HTMLSelectElement;
+    expect(Array.from(owner.options).map((option) => option.value)).toEqual(["tm-1", "tm-2"]);
+    expect(within(goalDialog).getByTestId("checkbox-goal-shared")).toBeTruthy();
+    fireEvent.change(within(goalDialog).getByTestId("input-goal-title"), { target: { value: "מטרה משותפת לצוות" } });
+    fireEvent.click(within(goalDialog).getByTestId("checkbox-goal-shared"));
+    fireEvent.click(within(goalDialog).getByTestId("button-save-goal"));
+
+    await waitFor(() => expect(fixture.createGoal).toHaveBeenCalledWith("child-fixture", {
+      title: "מטרה משותפת לצוות",
+      category: "מוטוריקה עדינה",
+      progress: 0,
+      ownerTherapistId: "tm-1",
+      shared: true,
+    }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "מטרה חדשה" })).toBeNull());
+
+    fireEvent.click(screen.getByTestId("button-add-session"));
+    const sessionDialog = await screen.findByRole("dialog", { name: "תיעוד מפגש" });
+    expect(within(sessionDialog).getByText("המשתמש/ת המחובר/ת")).toBeTruthy();
+    fireEvent.change(within(sessionDialog).getByTestId("textarea-session-note"), { target: { value: "תרגול fixture" } });
+    fireEvent.click(within(sessionDialog).getByTestId("button-save-session"));
+
+    await waitFor(() => expect(fixture.createSession).toHaveBeenCalledWith("child-fixture", {
+      type: "ריפוי בעיסוק",
+      therapistId: "tm-1",
+      note: "תרגול fixture",
+      date: "היום",
+    }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "תיעוד מפגש" })).toBeNull());
+  });
+});
