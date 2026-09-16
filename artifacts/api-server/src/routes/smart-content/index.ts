@@ -10,6 +10,7 @@ import {
   buildIEPPrompt,
   buildProgressPrompt,
   buildParentSnapshotPrompt,
+  buildBriefingPrompt,
   buildInterventionPrompt,
   buildSessionNotePrompt,
   buildSessionPreparationPrompt,
@@ -470,6 +471,7 @@ async function executeSmartContent(
     let insightsToInsert: any[] = [];
     let usedFallback = false;
     let requestedSessionId: string | null = null;
+    let briefingFallback: { greeting: string; insight: string } | null = null;
 
     // Map internal type to database type constraint
     const typeMap: Record<string, string> = {
@@ -1269,10 +1271,22 @@ async function executeSmartContent(
           insight += "כל המטופלים הגיעו באופן סדיר.";
         }
 
-        result = {
+        briefingFallback = {
           greeting: `${greeting}, ${body.clinicalData?.therapistName || ""}!`,
           insight,
         };
+        result = await callOpenAIWithRetry(
+          systemPrompt,
+          buildBriefingPrompt({
+            therapistName: body.clinicalData?.therapistName,
+            todayPatientCount: todayPatients.length,
+            missingPatientCount: missingPatients?.length || 0,
+          }),
+          config,
+          "briefing",
+          {},
+          aiRetry,
+        );
         reportTitle = "סיכום יומי";
       } else {
         return { status: 400, payload: { error: "Unknown type" } };
@@ -1288,6 +1302,13 @@ async function executeSmartContent(
           childData?.name,
         );
         reportTitle = result.title || `עדכון להורים - ${fallbackName}`;
+        usedFallback = true;
+      } else if (normalizedType === "briefing") {
+        result = briefingFallback || {
+          greeting: `שלום, ${body.clinicalData?.therapistName || ""}!`,
+          insight: "לא ניתן היה לטעון את התובנה היומית כרגע. אפשר לנסות שוב בעוד רגע.",
+        };
+        reportTitle = "סיכום יומי";
         usedFallback = true;
       } else {
           result = buildFallbackResponse(

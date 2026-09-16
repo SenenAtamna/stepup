@@ -152,6 +152,26 @@ async function deleteRows(table: string, filter: string): Promise<void> {
   }).catch(() => undefined);
 }
 
+async function waitForUsageEvents(
+  therapistId: string,
+  taskTypes: string[],
+): Promise<any[]> {
+  const query = encodeURIComponent(`"${taskTypes.join('","')}"`);
+  const url =
+    `${SUPABASE_URL}/rest/v1/ai_usage_events?therapist_id=eq.${therapistId}` +
+    `&task_type=in.(${query})&select=model,estimated_cost_usd,task_type` +
+    "&order=created_at.desc";
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const response = await fetch(url, { headers: serviceHeaders });
+    if (response.ok) {
+      const rows = await response.json();
+      if (Array.isArray(rows) && rows.length > 0) return rows;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return [];
+}
+
 async function deleteUser(id: string): Promise<void> {
   await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
     method: "DELETE",
@@ -243,6 +263,8 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       await deleteRows("children", `id=eq.${otherChildId}`);
     }
     if (userA) await deleteRows("ai_reports", `therapist_id=eq.${userA.id}`);
+    if (userA) await deleteRows("ai_usage_events", `therapist_id=eq.${userA.id}`);
+    if (userB) await deleteRows("ai_usage_events", `therapist_id=eq.${userB.id}`);
     if (userA) await deleteUser(userA.id);
     if (userB) await deleteUser(userB.id);
 
@@ -400,6 +422,76 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(json.success).toBe(true);
       expect(typeof json.data?.greeting).toBe("string");
       expect(typeof json.data?.insight).toBe("string");
+      expect(json.data.greeting).toMatch(/[\u0590-\u05FF]/);
+      expect(json.data.insight).toMatch(/[\u0590-\u05FF]/);
+      expect(json.usedFallback).toBe(false);
+
+      const events = await waitForUsageEvents(userA.id, ["briefing"]);
+      expect(events.some((event) => event.model === "gpt-5-nano")).toBe(true);
+      const nanoEvent = events.find((event) => event.model === "gpt-5-nano");
+      expect(typeof Number(nanoEvent?.estimated_cost_usd)).toBe("number");
+      expect(Number(nanoEvent?.estimated_cost_usd)).toBeGreaterThanOrEqual(0);
+    });
+
+    it("parent_snapshot returns a Hebrew parent update and records nano usage", async () => {
+      const { status, json } = await callEndpoint(
+        { type: "parent_snapshot", childId, force: true },
+        userA.token,
+      );
+      expect(status).toBe(200);
+      expect(json.success).toBe(true);
+      expect(json.data?.kind).toBe("parent_snapshot");
+      expect(typeof json.data?.summary).toBe("string");
+      expect(json.data.summary.length).toBeGreaterThan(40);
+      expect(json.data.summary).toMatch(/[\u0590-\u05FF]/);
+      expect(json.usedFallback).toBe(false);
+
+      const events = await waitForUsageEvents(userA.id, ["parent_snapshot"]);
+      expect(events.some((event) => event.model === "gpt-5-nano")).toBe(true);
+      const nanoEvent = events.find((event) => event.model === "gpt-5-nano");
+      expect(typeof Number(nanoEvent?.estimated_cost_usd)).toBe("number");
+      expect(Number(nanoEvent?.estimated_cost_usd)).toBeGreaterThanOrEqual(0);
+    });
+
+    it("uses a complete parent fallback without persisting partial model output", async () => {
+      const openAiClient = openai as any;
+      const models = openAiClient.models;
+      const completions = openAiClient.chat.completions;
+      const originalRetrieve = models.retrieve;
+      const originalCreate = completions.create;
+      models.retrieve = async () => ({ id: "mock-model" });
+      completions.create = async () => {
+        throw new Error("simulated gpt-5-nano failure");
+      };
+
+      try {
+        const { status, json } = await callEndpoint(
+          { type: "parent_snapshot", childId, force: true },
+          userA.token,
+        );
+        expect(status).toBe(200);
+        expect(json.success).toBe(true);
+        expect(json.usedFallback).toBe(true);
+        expect(json.data?.kind).toBe("parent_snapshot");
+        expect(typeof json.data?.summary).toBe("string");
+        expect(json.data.summary).not.toContain("simulated gpt-5-nano failure");
+        expect(json.data.summary).not.toContain("partial");
+
+        const savedResponse = await fetch(
+          `${SUPABASE_URL}/rest/v1/ai_reports?id=eq.${json.reportId}` +
+            "&select=content,ai_model",
+          { headers: serviceHeaders },
+        );
+        expect(savedResponse.ok).toBe(true);
+        const savedRows = await savedResponse.json();
+        expect(savedRows).toHaveLength(1);
+        expect(savedRows[0].content?.summary).toBe(json.data.summary);
+        expect(savedRows[0].content?.summary).not.toContain("partial");
+        expect(savedRows[0].ai_model).toBe("gpt-5-nano (fallback)");
+      } finally {
+        models.retrieve = originalRetrieve;
+        completions.create = originalCreate;
+      }
     });
 
     it("rejects the removed chat types with 400 Unknown type", async () => {
