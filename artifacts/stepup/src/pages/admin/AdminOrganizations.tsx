@@ -37,9 +37,22 @@ const AdminOrganizations = () => {
   const handleDelete = async (id: string, name: string) => {
     setDeleting(id);
     try {
+      const { count, error: membersError } = await supabase
+        .from("profiles")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", id);
+      if (membersError) {
+        showError("לא ניתן לבדוק אם יש משתמשים בארגון. נסו שוב.");
+        return;
+      }
+      if ((count || 0) > 0) {
+        showError("לא ניתן למחוק ארגון עם משתמשים משויכים. יש להעביר או להסיר את המשתמשים לפני המחיקה.");
+        return;
+      }
+
       const { error } = await supabase.from("organizations").delete().eq("id", id);
       if (error) {
-        showError(error.message);
+        showError("לא ניתן למחוק את הארגון. ייתכן שיש אליו נתונים או משתמשים משויכים.");
       } else {
         await logAuditAction("delete_organization", "organization", id, { name });
         showSuccess("הארגון נמחק בהצלחה");

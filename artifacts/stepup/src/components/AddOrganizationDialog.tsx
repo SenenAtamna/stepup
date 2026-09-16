@@ -78,8 +78,9 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
           initial_password: initialPassword,
         });
         if (manager.error || manager.data?.error) {
-          await supabase.from("organizations").delete().eq("id", organization.id);
-          showError(manager.data?.error || manager.error?.message || "לא ניתן ליצור את כניסת מנהל/ת הארגון");
+          showError(
+            `הארגון נשמר, אך לא ניתן היה להשלים את כניסת מנהל/ת הארגון. ${manager.data?.error || manager.error?.message || "יש להשלים את הכניסה מול מנהל המערכת."}`,
+          );
           return;
         }
         await logAuditAction("create_organization", "organization", undefined, { name, type });
