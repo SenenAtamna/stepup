@@ -3,18 +3,27 @@ export function publicAppOrigin(): string {
   const developmentFallback = process.env.REPLIT_DEV_DOMAIN
     ? `https://${process.env.REPLIT_DEV_DOMAIN}`
     : "";
-  let base = process.env.NODE_ENV === "development" ? developmentFallback : "";
+  const isDevelopment = process.env.NODE_ENV === "development";
+
+  // Preview workflows share some environment variables with production. The
+  // preview domain must win in development, otherwise emailed auth links send
+  // the tester to the live app instead of the current preview.
+  if (isDevelopment && developmentFallback) {
+    return developmentFallback.replace(/\/$/, "");
+  }
+
+  let base = "";
   if (raw) {
     try {
       const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
       const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
       // Never bake localhost into a live invite — therapists then land on 127.0.0.1.
-      if (!local || process.env.NODE_ENV === "development") {
+      if (!local || isDevelopment) {
         const pathname = url.pathname.replace(/\/+$/, "");
         base = `${url.protocol}//${url.host}${pathname === "/" ? "" : pathname}`;
       }
     } catch {
-      base = process.env.NODE_ENV === "development" ? developmentFallback : "";
+      base = isDevelopment ? developmentFallback : "";
     }
   }
   if (!base) {

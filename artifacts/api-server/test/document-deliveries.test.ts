@@ -37,4 +37,22 @@ describe("document delivery security helpers", () => {
       process.env.APP_PUBLIC_URL = previous;
     }
   });
+
+  it("prefers the preview domain over shared production URL in development", () => {
+    const previousPublicUrl = process.env.APP_PUBLIC_URL;
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousDevDomain = process.env.REPLIT_DEV_DOMAIN;
+    process.env.APP_PUBLIC_URL = "https://stepupapp.co";
+    process.env.NODE_ENV = "development";
+    process.env.REPLIT_DEV_DOMAIN = "preview.example.replit.dev";
+
+    expect(publicAppOrigin()).toBe("https://preview.example.replit.dev");
+
+    if (previousPublicUrl === undefined) delete process.env.APP_PUBLIC_URL;
+    else process.env.APP_PUBLIC_URL = previousPublicUrl;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousDevDomain === undefined) delete process.env.REPLIT_DEV_DOMAIN;
+    else process.env.REPLIT_DEV_DOMAIN = previousDevDomain;
+  });
 });
