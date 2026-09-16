@@ -25,6 +25,7 @@ type ModelPricing = {
 const MODEL_PRICING: Record<string, ModelPricing> = {
   "gpt-4o": { inputPerMillion: 5, outputPerMillion: 15 },
   "gpt-4o-mini": { inputPerMillion: 0.15, outputPerMillion: 0.6 },
+  "gpt-5-nano": { inputPerMillion: 0.05, outputPerMillion: 0.4 },
 };
 
 export function estimateAIUsageCostUsd(

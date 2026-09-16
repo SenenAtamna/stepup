@@ -10,6 +10,10 @@ describe("AI usage cost estimates", () => {
     expect(estimateAIUsageCostUsd("gpt-4o-mini", 1_000_000, 1_000_000)).toBe(0.75);
   });
 
+  it("calculates the configured gpt-5-nano estimate", () => {
+    expect(estimateAIUsageCostUsd("gpt-5-nano", 1_000_000, 1_000_000)).toBe(0.45);
+  });
+
   it("returns null when the model has no configured public price", () => {
     expect(estimateAIUsageCostUsd("custom-model", 100, 100)).toBeNull();
   });

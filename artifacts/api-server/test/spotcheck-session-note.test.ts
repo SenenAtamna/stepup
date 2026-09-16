@@ -34,6 +34,16 @@ const draft = {
   observationLocation: 'קליניקה',
 };
 
+describe('short report model routing', () => {
+  it('uses gpt-5-nano only for the short report paths', () => {
+    expect(TaskConfig.briefing.model).toBe('gpt-5-nano');
+    expect(TaskConfig.parent_snapshot.model).toBe('gpt-5-nano');
+    expect(TaskConfig.session_note_improvement.model).toBe('gpt-5-nano');
+    expect(TaskConfig.progress_check.model).not.toBe('gpt-5-nano');
+    expect(TaskConfig.initial_iep.model).not.toBe('gpt-5-nano');
+  });
+});
+
 const FORBIDDEN = [
   /יופעל/, /יוגדרו/, /יוטמע/, /תבוצע/,
   /לא מסוגלת/, /אגרסיבי/, /סובלת מ/,
