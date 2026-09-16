@@ -1,3 +1,8 @@
+The school/clinic artifact must keep its shell, overview, and join-request list derived from the authenticated workspace response; seeded UI data is not acceptable in the manager view.
+
+**Why:** The artifact had real server-backed children/team data but still rendered a seeded manager name, date, tasks, and join request, which made unrelated information appear to belong to the signed-in organization.
+
+**How to apply:** Include the current profile identity and organization-scoped pending join requests in the workspace response, and route approve/reject actions through the manager endpoint before refreshing the workspace.
 ---
 name: School/clinic server persistence
 description: Durable architecture choices for moving the isolated school/clinic artifact from demo state to authenticated server storage.

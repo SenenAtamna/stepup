@@ -46,6 +46,7 @@ import {
   createSchoolClinicNote,
   createSchoolClinicSession,
   getSchoolClinicWorkspace,
+  reviewOrganizationJoinRequest,
   SchoolClinicApiError,
   setSchoolClinicOrganizationId,
   updateSchoolClinicChild,
@@ -69,7 +70,7 @@ type Task = { id: string; title: string; meta: string; priority: 'גבוהה' | 
 type ActivityItem = { id: string; text: string; time: string; tone: 'teal' | 'coral' | 'sand' };
 type Organization = { id: string; name: string; type: OrgKind; connectionCode: string; createdAt?: string };
 type JoinRequest = { id: string; orgId?: string; name: string; email: string; profession: string; requestedRole: Role; status: 'ממתין לאישור' | 'אושר' | 'נדחה'; createdAt: string };
-type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; audit: unknown[]; currentUserId: string; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
+type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; audit: unknown[]; currentUserId: string; currentUserName: string; currentUserRole: string; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
 
 const seed: Store = {
   children: [
@@ -101,6 +102,8 @@ const seed: Store = {
   notes: [],
   audit: [],
   currentUserId: '',
+  currentUserName: '',
+  currentUserRole: 'member',
   tasks: [
     { id: 'ta-1', title: 'לאשר תל״א עבור נועה לוי', meta: 'ממתין לאישור · היום', priority: 'גבוהה', done: false },
     { id: 'ta-2', title: 'לשבץ מטפל/ת לאלה מזרחי', meta: 'קליטה חדשה · עד מחר', priority: 'גבוהה', done: false },
@@ -194,8 +197,10 @@ function Modal({ title, subtitle, onClose, children }: { title: string; subtitle
   </div>;
 }
 
-function Sidebar({ organizations, activeOrganizationId, onOrganizationChange }: { organizations: Organization[]; activeOrganizationId: string; onOrganizationChange: (id: string) => void }) {
+function Sidebar({ store, activeOrganizationId, onOrganizationChange }: { store: Store; activeOrganizationId: string; onOrganizationChange: (id: string) => void }) {
   const [location] = useLocation();
+  const displayName = store.currentUserName || "מנהל/ת הארגון";
+  const displayRole = store.currentUserRole === "admin" ? "מנהל/ת מערכת" : "מנהל/ת ארגון";
   return <aside className="sidebar">
     <div style={{ padding: '27px 23px 24px', borderBottom: '1px solid hsl(var(--sidebar-border))' }}>
       <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 11, color: 'inherit', textDecoration: 'none' }} data-testid="link-logo">
@@ -207,7 +212,7 @@ function Sidebar({ organizations, activeOrganizationId, onOrganizationChange }: 
       <label style={{ display:'block', fontSize:'.68rem', opacity:.55, fontWeight:700, margin:'0 10px 7px' }}>ארגון פעיל</label>
       <div style={{ position:'relative', margin:'0 4px 22px' }}>
         <select value={activeOrganizationId} onChange={(event) => onOrganizationChange(event.target.value)} className="select" style={{ color:'inherit', background:'hsl(var(--sidebar-accent))', borderColor:'hsl(var(--sidebar-border))', appearance:'none', paddingLeft:30 }} data-testid="select-organization">
-          {organizations.map((organization) => (
+          {store.organizations.map((organization) => (
             <option key={organization.id} value={organization.id}>{organization.type} — {organization.name}</option>
           ))}
         </select>
@@ -220,7 +225,7 @@ function Sidebar({ organizations, activeOrganizationId, onOrganizationChange }: 
       </nav>
     </div>
     <div style={{ position:'absolute', bottom:0, right:0, left:0, padding:'15px 18px', borderTop:'1px solid hsl(var(--sidebar-border))' }}>
-      <div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar" style={{ background:'hsl(var(--sidebar-primary)/.18)', color:'hsl(var(--sidebar-primary))' }}>רכ</div><div style={{ minWidth:0 }}><strong style={{ display:'block', fontSize:'.85rem' }}>רוני כהן</strong><small style={{ opacity:.58 }}>רכזת · מנהלת</small></div><MoreHorizontal size={17} style={{ marginRight:'auto', opacity:.6 }} /></div>
+      <div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar" style={{ background:'hsl(var(--sidebar-primary)/.18)', color:'hsl(var(--sidebar-primary))' }}>{initials(displayName)}</div><div style={{ minWidth:0 }}><strong style={{ display:'block', fontSize:'.85rem' }}>{displayName}</strong><small style={{ opacity:.58 }}>{displayRole}</small></div><MoreHorizontal size={17} style={{ marginRight:'auto', opacity:.6 }} /></div>
     </div>
   </aside>;
 }
@@ -235,7 +240,7 @@ function Shell({ store, setStore, children }: { store: Store; setStore: React.Di
     setSchoolClinicOrganizationId(organizationId);
     window.dispatchEvent(new CustomEvent('stepup-organization-change', { detail: organizationId }));
   };
-  return <div className="app-shell" dir="rtl"><Sidebar organizations={store.organizations} activeOrganizationId={store.activeOrganizationId} onOrganizationChange={changeOrganization} /><div className="main-area"><MobileHeader organizations={store.organizations} activeOrganizationId={store.activeOrganizationId} onOrganizationChange={changeOrganization} /><div className="content-wrap">{children}</div></div></div>;
+  return <div className="app-shell" dir="rtl"><Sidebar store={store} activeOrganizationId={store.activeOrganizationId} onOrganizationChange={changeOrganization} /><div className="main-area"><MobileHeader organizations={store.organizations} activeOrganizationId={store.activeOrganizationId} onOrganizationChange={changeOrganization} /><div className="content-wrap">{children}</div></div></div>;
 }
 
 function StatCard({ label, value, note, icon: Icon, accent }: { label: string; value: string | number; note: string; icon: LucideIcon; accent?: string }) {
@@ -245,30 +250,37 @@ function StatCard({ label, value, note, icon: Icon, accent }: { label: string; v
 function Overview({ store, setStore, openAddChild }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; openAddChild: () => void }) {
   const active = store.children.filter((child) => child.status === 'פעיל').length;
   const sessions = store.sessions.length;
-  const doneTasks = store.tasks.filter((task) => task.done).length;
+  const pendingRequests = store.joinRequests.filter((request) => request.status === 'ממתין לאישור');
+  const activeAssignments = store.children.reduce((total, child) => total + activeChildAssignments(child).length, 0);
+  const activeTeam = store.team.filter((member) => member.status === 'פעיל').length;
+  const averageProgress = store.children.length
+    ? Math.round(store.children.reduce((total, child) => total + child.progress, 0) / store.children.length)
+    : 0;
+  const today = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   return <main>
     <div className="page-header animate-in">
-      <div><div className="eyebrow">יום רביעי, 19 ביוני 2024</div><h1 className="page-title">בוקר טוב, רוני</h1><p className="page-subtitle">הנה מה שקורה ב{store.org === 'בית ספר' ? 'בית הספר' : 'קליניקה'} שלך היום.</p></div>
+      <div><div className="eyebrow">{today}</div><h1 className="page-title">בוקר טוב, {store.currentUserName || 'מנהל/ת הארגון'}</h1><p className="page-subtitle">הנה תמונת המצב של {store.organization.name}.</p></div>
       <button type="button" className="btn btn-primary" onClick={openAddChild} data-testid="button-add-child-overview"><Plus size={18} />ילד/ה חדש/ה</button>
     </div>
     <div className="stats-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:14, marginBottom:26 }}>
-      <StatCard label="ילדים פעילים" value={active} note="מתוך 5 ילדים בארגון" icon={Users} />
-      <StatCard label="מפגשים החודש" value={sessions} note="2 מפגשים מתוכננים להיום" icon={CalendarDays} accent="hsl(var(--accent))" />
-      <StatCard label="התקדמות ממוצעת" value="62%" note="עלייה של 6% מהחודש שעבר" icon={TrendingUp} accent="hsl(42 73% 56%)" />
-      <StatCard label="משימות פתוחות" value={store.tasks.length - doneTasks} note="2 דורשות תשומת לב היום" icon={ClipboardList} accent="hsl(205 51% 55%)" />
+      <StatCard label="ילדים פעילים" value={active} note={`מתוך ${store.children.length} ילדים בארגון`} icon={Users} />
+      <StatCard label="חברי צוות" value={store.team.length} note={`${activeTeam} פעילים כרגע`} icon={BriefcaseMedical} accent="hsl(var(--accent))" />
+      <StatCard label="בקשות הצטרפות" value={pendingRequests.length} note={pendingRequests.length ? "ממתינות לאישור" : "אין בקשות ממתינות"} icon={UserRoundCheck} accent="hsl(42 73% 56%)" />
+      <StatCard label="שיבוצי ילדים" value={activeAssignments} note={`התקדמות ממוצעת ${averageProgress}%`} icon={ClipboardList} accent="hsl(205 51% 55%)" />
     </div>
     <div style={{ display:'grid', gridTemplateColumns:'minmax(0, 1.45fr) minmax(280px, .8fr)', gap:18 }}>
       <section className="card animate-in delay-1" style={{ padding:22 }}>
-        <div className="section-head"><div><h2 className="section-title">תור עבודה</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>הדברים שמחכים לך ולצוות</p></div><Link href="/children" className="section-link" data-testid="link-view-all-tasks">לכל הילדים <ArrowLeft size={14} style={{ verticalAlign:'middle' }} /></Link></div>
-        <div style={{ display:'grid', gap:4 }}>{store.tasks.map((task) => <div key={task.id} style={{ display:'flex', alignItems:'center', gap:12, padding:'13px 0', borderBottom:'1px solid hsl(var(--border))', opacity:task.done ? .55 : 1 }} data-testid={`task-${task.id}`}>
-          <button type="button" onClick={() => setStore((current) => ({ ...current, tasks: current.tasks.map((item) => item.id === task.id ? { ...item, done:!item.done } : item) }))} style={{ border: `1px solid ${task.done ? 'hsl(var(--primary))' : 'hsl(var(--border))'}`, background:task.done ? 'hsl(var(--primary))':'transparent', color:task.done ? 'hsl(var(--primary-foreground))':'transparent', borderRadius:'50%', width:22, height:22, display:'grid', placeItems:'center', flex:'0 0 auto' }} aria-label={task.done ? 'סימון כלא בוצע' : 'סימון כבוצע'} data-testid={`button-toggle-task-${task.id}`}><Check size={14} /></button>
-          <div style={{ flex:1 }}><div style={{ fontWeight:700, textDecoration:task.done ? 'line-through':'none' }}>{task.title}</div><small style={{ color:'hsl(var(--muted-foreground))' }}>{task.meta}</small></div><span className={`chip ${task.priority === 'גבוהה' ? 'chip-coral':'chip-slate'}`}>{task.priority}</span>
-        </div>)}</div>
+        <div className="section-head"><div><h2 className="section-title">בקשות הצטרפות</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>בקשות אמיתיות שממתינות לאישור שלך</p></div><Link href="/team" className="section-link" data-testid="link-review-join-requests-overview">לכל הבקשות <ArrowLeft size={14} style={{ verticalAlign:'middle' }} /></Link></div>
+        {pendingRequests.length ? <div style={{ display:'grid', gap:4 }}>{pendingRequests.slice(0, 4).map((request) => <div key={request.id} style={{ display:'flex', alignItems:'center', gap:12, padding:'13px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`overview-join-request-${request.id}`}>
+          <div className="avatar">{initials(request.name)}</div>
+          <div style={{ flex:1, minWidth:0 }}><div style={{ fontWeight:700 }}>{request.name}</div><small style={{ color:'hsl(var(--muted-foreground))' }}>{request.profession} · {request.createdAt}</small></div>
+          <span className="chip chip-coral">ממתינה</span>
+        </div>)}</div> : <p className="page-subtitle" style={{ lineHeight:1.7 }}>אין כרגע בקשות הצטרפות ממתינות.</p>}
       </section>
       <section className="card animate-in delay-2" style={{ padding:22 }}>
         <div className="section-head"><h2 className="section-title">פעילות אחרונה</h2><span aria-label="התראות" style={{ color:'hsl(var(--muted-foreground))' }}><Bell size={17} /></span></div>
-        <div style={{ display:'grid', gap:17 }}>{store.activities.map((activity) => <div key={activity.id} style={{ display:'flex', gap:11 }} data-testid={`activity-${activity.id}`}><span className="activity-dot" style={{ background: activity.tone === 'coral' ? 'hsl(var(--accent))' : activity.tone === 'sand' ? 'hsl(42 73% 60%)' : 'hsl(var(--primary))' }} /><div><div style={{ fontSize:'.88rem', lineHeight:1.45, fontWeight:600 }}>{activity.text}</div><small style={{ color:'hsl(var(--muted-foreground))' }}>{activity.time}</small></div></div>)}</div>
-        <div style={{ marginTop:22, paddingTop:16, borderTop:'1px solid hsl(var(--border))', display:'flex', alignItems:'center', justifyContent:'space-between' }}><span style={{ fontSize:'.82rem', color:'hsl(var(--muted-foreground))' }}>סטטוס הצוות</span><span className="chip chip-teal"><span style={{ width:6, height:6, borderRadius:'50%', background:'currentColor' }} /> 3 מחוברים</span></div>
+        {store.activities.length ? <div style={{ display:'grid', gap:17 }}>{store.activities.map((activity) => <div key={activity.id} style={{ display:'flex', gap:11 }} data-testid={`activity-${activity.id}`}><span className="activity-dot" style={{ background: activity.tone === 'coral' ? 'hsl(var(--accent))' : activity.tone === 'sand' ? 'hsl(42 73% 60%)' : 'hsl(var(--primary))' }} /><div><div style={{ fontSize:'.88rem', lineHeight:1.45, fontWeight:600 }}>{activity.text}</div><small style={{ color:'hsl(var(--muted-foreground))' }}>{activity.time}</small></div></div>)}</div> : <p className="page-subtitle" style={{ lineHeight:1.7 }}>אין עדיין פעילות ארגונית להצגה.</p>}
+        <div style={{ marginTop:22, paddingTop:16, borderTop:'1px solid hsl(var(--border))', display:'flex', alignItems:'center', justifyContent:'space-between' }}><span style={{ fontSize:'.82rem', color:'hsl(var(--muted-foreground))' }}>סטטוס הצוות</span><span className="chip chip-teal"><span style={{ width:6, height:6, borderRadius:'50%', background:'currentColor' }} /> {activeTeam} פעילים</span></div>
       </section>
     </div>
     <section className="card animate-in delay-3" style={{ padding:22, marginTop:18 }}>
@@ -449,16 +461,14 @@ function JoinPage({ store, setStore }: { store: Store; setStore: React.Dispatch<
   return <main className="join-page"><div className="join-intro"><div className="eyebrow">הצטרפות לצוות</div><h1 className="page-title">{organization ? `הצטרפות ל${organization.name}` : 'קישור הצטרפות לא תקין'}</h1><p className="page-subtitle">{organization ? 'יוצרים חשבון באופן עצמאי. לאחר האישור תוכלו להתחיל לעבוד בארגון.' : 'בדקו שהקישור או הקוד שקיבלתם נכונים.'}</p></div>{organization && !submitted && <form className="card join-form" onSubmit={submit}><h2 className="section-title">פרטים אישיים</h2><div className="form-grid" style={{ marginTop:17 }}><div><label className="field-label" htmlFor="join-name">שם מלא</label><input id="join-name" className="input" value={name} onChange={(event) => setName(event.target.value)} required data-testid="input-join-name" /></div><div><label className="field-label" htmlFor="join-email">אימייל</label><input id="join-email" className="input" type="email" dir="ltr" value={email} onChange={(event) => setEmail(event.target.value)} required data-testid="input-join-email" /></div><div><label className="field-label" htmlFor="join-profession">מקצוע / תחום</label><input id="join-profession" className="input" value={profession} onChange={(event) => setProfession(event.target.value)} placeholder="למשל: ריפוי בעיסוק" required data-testid="input-join-profession" /></div><div><label className="field-label" htmlFor="join-role">תפקיד בארגון</label><select id="join-role" className="select" value={role} onChange={(event) => setRole(event.target.value as Role)} data-testid="select-join-role"><option value="מטפל/ת">מטפל/ת</option><option value="רכז/ת">רכז/ת</option><option value="מורה">מורה</option></select></div></div><button type="submit" className="btn btn-primary" style={{ marginTop:22 }} data-testid="button-submit-join-request"><UserRoundCheck size={17} />שליחת בקשת הצטרפות</button></form>}{submitted && <section className="card join-success"><CheckCircle2 size={36} /><h2>הבקשה נשלחה</h2><p>מנהל/ת הארגון יקבל/תקבל את הבקשה ויאשר/תאשר אותה. לאחר האישור תוכלו להתחבר עם האימייל שלכם.</p><Link href="/organization" className="btn btn-secondary" data-testid="link-join-success-home">חזרה למסך החיבור</Link></section>}</main>;
 }
 
-function TeamPage({ store, setStore }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>> }) {
+function TeamPage({ store, setStore, approveJoinRequest, rejectJoinRequest }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; approveJoinRequest: (requestId: string) => Promise<void>; rejectJoinRequest: (requestId: string) => Promise<void> }) {
   const [role, setRole] = useState('הכול');
   const members = role === 'הכול' ? store.team : store.team.filter((member) => member.role === role);
   const remove = (member: TeamMember) => { if (window.confirm(`להסיר את ${member.name} מהצוות?`)) setStore((current) => ({ ...current, team:current.team.filter((item) => item.id !== member.id) })); };
   const pendingRequests = store.joinRequests.filter((request) => request.status === 'ממתין לאישור' && (!request.orgId || request.orgId === store.organization.id));
-  const approve = (request: JoinRequest) => setStore((current) => ({ ...current, joinRequests:current.joinRequests.map((item) => item.id === request.id ? { ...item, status:'אושר' as const } : item), team:[...current.team, { id:`tm-${Date.now()}`, name:request.name, role:request.requestedRole, focus:request.profession, status:'פעיל', email:request.email, initials:initials(request.name) }], activities:[{ id:`ac-${Date.now()}`, text:`${request.name} אושר/ה לצוות`, time:'זה עתה', tone:'teal' as const }, ...current.activities].slice(0,6) })); 
-  const reject = (request: JoinRequest) => setStore((current) => ({ ...current, joinRequests:current.joinRequests.map((item) => item.id === request.id ? { ...item, status:'נדחה' as const } : item) }));
   return <main>
     <div className="page-header animate-in"><div><div className="eyebrow">אנשים והרשאות</div><h1 className="page-title">הצוות שלך</h1><p className="page-subtitle">מי עושה מה, ומי צריך להיות בלופ.</p></div><Link href="/organization" className="btn btn-primary" data-testid="button-share-join-link"><Share2 size={18} />שיתוף קישור הצטרפות</Link></div>
-    {pendingRequests.length > 0 && <section className="card pending-requests animate-in delay-1"><div className="section-head"><div><h2 className="section-title">בקשות הצטרפות</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>מטפלים שנרשמו בעצמם וממתינים לאישור</p></div><span className="chip chip-coral">{pendingRequests.length} ממתינות</span></div><div className="pending-request-list">{pendingRequests.map((request) => <div className="pending-request" key={request.id} data-testid={`join-request-${request.id}`}><div className="avatar">{initials(request.name)}</div><div style={{ flex:1, minWidth:0 }}><strong>{request.name}</strong><small>{request.email} · {request.profession} · {request.createdAt}</small></div><button type="button" className="btn btn-primary btn-sm" onClick={() => approve(request)} data-testid={`button-approve-${request.id}`}><Check size={15} />אישור</button><button type="button" className="btn btn-danger btn-sm" onClick={() => reject(request)} data-testid={`button-reject-${request.id}`}><X size={15} />דחייה</button></div>)}</div></section>}
+    {pendingRequests.length > 0 && <section className="card pending-requests animate-in delay-1"><div className="section-head"><div><h2 className="section-title">בקשות הצטרפות</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>מטפלים שנרשמו בעצמם וממתינים לאישור</p></div><span className="chip chip-coral">{pendingRequests.length} ממתינות</span></div><div className="pending-request-list">{pendingRequests.map((request) => <div className="pending-request" key={request.id} data-testid={`join-request-${request.id}`}><div className="avatar">{initials(request.name)}</div><div style={{ flex:1, minWidth:0 }}><strong>{request.name}</strong><small>{request.email} · {request.profession} · {request.createdAt}</small></div><button type="button" className="btn btn-primary btn-sm" onClick={() => void approveJoinRequest(request.id)} data-testid={`button-approve-${request.id}`}><Check size={15} />אישור</button><button type="button" className="btn btn-danger btn-sm" onClick={() => void rejectJoinRequest(request.id)} data-testid={`button-reject-${request.id}`}><X size={15} />דחייה</button></div>)}</div></section>}
     <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:14, marginBottom:20 }} className="animate-in delay-1"><div className="card" style={{ padding:18, display:'flex', alignItems:'center', gap:13 }}><div className="avatar" style={{ background:'hsl(var(--primary)/.1)' }}><Users size={18} /></div><div><div className="stat-label">חברי צוות</div><strong style={{ fontSize:'1.45rem' }}>{store.team.length}</strong></div></div><div className="card" style={{ padding:18, display:'flex', alignItems:'center', gap:13 }}><div className="avatar" style={{ background:'hsl(var(--accent)/.18)', color:'hsl(19 59% 43%)' }}><ShieldCheck size={18} /></div><div><div className="stat-label">פעילים עכשיו</div><strong style={{ fontSize:'1.45rem' }}>{store.team.filter((member) => member.status === 'פעיל').length}</strong></div></div><div className="card" style={{ padding:18, display:'flex', alignItems:'center', gap:13 }}><div className="avatar" style={{ background:'hsl(42 73% 73% / .3)', color:'hsl(37 42% 37%)' }}><ClipboardList size={18} /></div><div><div className="stat-label">שיבוצי ילדים</div><strong style={{ fontSize:'1.45rem' }}>{store.children.reduce((total, child) => total + childAssignments(child).length, 0)}</strong></div></div></div>
     <div className="card animate-in delay-2" style={{ padding:16, marginBottom:18, display:'flex', gap:6, overflowX:'auto' }}>{['הכול','מטפל/ת','רכז/ת','מורה','הורה','צפייה בלבד'].map((item) => <button type="button" className={`btn btn-sm ${role === item ? 'btn-primary':'btn-ghost'}`} onClick={() => setRole(item)} key={item} data-testid={`button-filter-role-${item}`}>{item}</button>)}</div>
     <section className="card animate-in delay-3"><div className="table-wrap"><table className="data-table"><thead><tr><th>חבר/ת צוות</th><th>תפקיד</th><th>תחום / כיתה</th><th>ילדים באחריות</th><th>סטטוס</th><th aria-label="פעולות" /></tr></thead><tbody>{members.map((member) => { const count = store.children.filter((child) => childAssignments(child).some((assignment) => assignment.therapistId === member.id && assignment.status === 'פעילה')).length; return <tr key={member.id} data-testid={`row-member-${member.id}`}><td><div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar">{member.initials}</div><div><strong>{member.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{member.email}</small></div></div></td><td><span className="chip chip-slate">{member.role}</span></td><td>{member.focus}</td><td><strong style={{ color:count ? 'hsl(var(--primary))':'hsl(var(--muted-foreground))' }}>{count}</strong> <span style={{ color:'hsl(var(--muted-foreground))' }}>ילדים</span></td><td><span className={`chip ${statusClass(member.status)}`}><span style={{ width:6, height:6, borderRadius:'50%', background:'currentColor' }} />{member.status}</span></td><td><IconButton label="הסרת חבר/ת צוות" onClick={() => remove(member)} testId={`button-remove-member-${member.id}`}><Trash2 size={16} /></IconButton></td></tr>; })}</tbody></table></div></section>
@@ -549,13 +559,28 @@ function serverStore(value: any): Store {
     notes: value.notes ?? [],
     audit: value.audit ?? [],
     currentUserId: value.currentUserId ?? "",
-    tasks: seed.tasks,
+    currentUserName: value.currentUserName ?? "",
+    currentUserRole: value.currentUserRole ?? "member",
+    tasks: [],
     activities: [],
     org: normalizedOrganization.type,
     organization: normalizedOrganization,
     organizations: normalizedOrganizations,
     activeOrganizationId: normalizedOrganization.id,
-    joinRequests: [],
+    joinRequests: Array.isArray(value.joinRequests)
+      ? value.joinRequests.map((request: any) => ({
+          id: request.id,
+          orgId: request.orgId,
+          name: request.name ?? request.email ?? "משתמש/ת",
+          email: request.email ?? "",
+          profession: request.profession ?? "לא צוין",
+          requestedRole: request.requestedRole ?? "מטפל/ת",
+          status: request.status ?? "ממתין לאישור",
+          createdAt: request.createdAt
+            ? new Date(request.createdAt).toLocaleString("he-IL")
+            : "לא ידוע",
+        }))
+      : [],
   };
 }
 function AppContent() {
@@ -621,6 +646,10 @@ function AppContent() {
     mutate(() => createSchoolClinicSession(childId, value));
   const addNote = (childId: string, value: { body: string }) =>
     mutate(() => createSchoolClinicNote(childId, value));
+  const approveJoinRequest = (requestId: string) =>
+    mutate(() => reviewOrganizationJoinRequest(requestId, "approve"));
+  const rejectJoinRequest = (requestId: string) =>
+    mutate(() => reviewOrganizationJoinRequest(requestId, "reject"));
 
   if (loading && !store) {
     return <div className="join-page" dir="rtl"><section className="card join-success" role="status"><Activity size={28} /><h2>טוענים את מרחב הארגון</h2><p>הנתונים מגיעים מהשרת המאובטח.</p></section></div>;
@@ -632,7 +661,7 @@ function AppContent() {
     <Route path="/"><Overview store={store} setStore={setStore} openAddChild={() => setAddOpen(true)} /></Route>
     <Route path="/children"><ChildrenPage store={store} setStore={setStore} openAddChild={() => setAddOpen(true)} saveChild={saveChild} /></Route>
     <Route path="/children/:id"><ChildDetail store={store} setStore={setStore} saveChild={saveChild} addGoal={addGoal} addSession={addSession} addNote={addNote} /></Route>
-    <Route path="/team"><TeamPage store={store} setStore={setStore} /></Route>
+     <Route path="/team"><TeamPage store={store} setStore={setStore} approveJoinRequest={approveJoinRequest} rejectJoinRequest={rejectJoinRequest} /></Route>
     <Route path="/organization"><OrganizationPage store={store} /></Route>
     <Route path="/join/:code"><JoinPage store={store} setStore={setStore} /></Route>
     <Route path="/reports"><ReportsPage store={store} /></Route>

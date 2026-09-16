@@ -35,9 +35,9 @@ async function authenticate(req: Request, res: Response) {
     res.status(401).json({ error: "Invalid session" });
     return null;
   }
-  const { data: profile, error: profileError } = await admin
+    const { data: profile, error: profileError } = await admin
     .from("profiles")
-    .select("id, full_name, email, profession, organization_id, is_admin")
+      .select("id, full_name, email, profession, organization_id, organization_role, is_admin")
     .eq("id", user.id)
     .maybeSingle();
   if (profileError) throw profileError;
@@ -129,7 +129,8 @@ function toChild(row: any, assignments: any[], goals: any[]) {
 
 async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
   const { admin, organizationId } = auth;
-  const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult] =
+  const canReviewJoinRequests = Boolean(auth.profile.is_admin || auth.profile.organization_role === "manager");
+  const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult] =
     await Promise.all([
       admin.from("organizations").select("id, name, type, join_code").eq("id", organizationId).maybeSingle(),
       admin.from("profiles").select("id, full_name, email, profession, is_admin, organization_role").eq("organization_id", organizationId),
@@ -139,8 +140,11 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
       admin.from("school_clinic_sessions").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }),
       admin.from("school_clinic_notes").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }),
       admin.from("school_clinic_audit_log").select("id, action, entity_type, entity_id, actor_id, created_at").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(50),
+      canReviewJoinRequests
+        ? admin.from("join_requests").select("id, full_name, email, profession, status, created_at, organization_id").eq("organization_id", organizationId).eq("status", "pending").order("created_at", { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
     ]);
-  const result = [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult]
+  const result = [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult]
     .find((item) => item.error);
   if (result?.error) throw result.error;
 
@@ -150,6 +154,8 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
   const profiles = asArray(teamResult.data);
   return {
     currentUserId: auth.user.id,
+    currentUserName: auth.profile.full_name ?? auth.profile.email ?? auth.user.email ?? "",
+    currentUserRole: auth.profile.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
     organization: organizationResult.data,
       organizations: auth.availableOrganizations,
     team: profiles.map((member: any) => ({
@@ -187,6 +193,16 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
       createdAt: note.created_at,
     })),
     audit: asArray(auditResult.data),
+    joinRequests: asArray<any>(joinRequestsResult.data as any[] | null | undefined).map((request: any) => ({
+      id: request.id,
+      orgId: request.organization_id,
+      name: request.full_name ?? request.email ?? "משתמש/ת",
+      email: request.email ?? "",
+      profession: request.profession ?? "לא צוין",
+      requestedRole: "מטפל/ת",
+      status: "ממתין לאישור",
+      createdAt: request.created_at,
+    })),
   };
 }
 

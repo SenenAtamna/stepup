@@ -210,7 +210,7 @@ describe("school/clinic child assignment browser flow", () => {
     }];
     render(<App />);
 
-    await screen.findByRole("heading", { name: "בוקר טוב, רוני" });
+    await screen.findByRole("heading", { name: "בוקר טוב, מנהל/ת הארגון" });
     fireEvent.click(screen.getByTestId("card-progress-child-fixture"));
     await screen.findByRole("heading", { name: "ילד קיים" });
 

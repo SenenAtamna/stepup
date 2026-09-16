@@ -78,6 +78,22 @@ export async function updateSchoolClinicChild(childId: string, value: Record<str
   return body;
 }
 
+export async function getOrganizationJoinRequests() {
+  const { body } = await request("organization-manager/join-requests", {
+    method: "POST",
+    body: JSON.stringify({ action: "list" }),
+  });
+  return body;
+}
+
+export async function reviewOrganizationJoinRequest(id: string, action: "approve" | "reject") {
+  const { body } = await request("organization-manager/join-requests", {
+    method: "POST",
+    body: JSON.stringify({ action, id }),
+  });
+  return body;
+}
+
 export async function createSchoolClinicGoal(childId: string, value: Record<string, unknown>) {
   const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/goals`, {
     method: "POST",
