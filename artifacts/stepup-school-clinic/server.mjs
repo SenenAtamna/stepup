@@ -25,6 +25,41 @@ function replaceMeta(html, selector, value) {
   return html.replace(pattern, `$1${value}$2`);
 }
 
+function escapeHtml(value) {
+  return value.replace(
+    /[&<>"']/g,
+    (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[character],
+  );
+}
+
+function joinPageHtml(encodedCode) {
+  const safeCode = escapeHtml(encodedCode);
+  return `<main class="join-page" data-prerendered-route="join">
+      <div class="join-intro">
+        <div class="eyebrow">הצטרפות לצוות</div>
+        <h1 class="page-title">הצטרפות למרחב ארגוני ב-StepUp</h1>
+        <p class="page-subtitle">הוזמנתם להצטרף לצוות טיפולי בבית ספר או בקליניקה. מלאו את הפרטים ולאחר אישור מנהל או מנהלת הארגון תוכלו להתחיל לעבוד יחד.</p>
+      </div>
+      <form class="card join-form" aria-label="בקשת הצטרפות למרחב ארגוני">
+        <h2 class="section-title">פרטים אישיים</h2>
+        <p>קוד ההצטרפות שלכם: <strong dir="ltr">${safeCode}</strong></p>
+        <div class="form-grid">
+          <div><label class="field-label" for="prerendered-join-name">שם מלא</label><input id="prerendered-join-name" class="input" name="name" autocomplete="name" required /></div>
+          <div><label class="field-label" for="prerendered-join-email">אימייל</label><input id="prerendered-join-email" class="input" name="email" type="email" dir="ltr" autocomplete="email" required /></div>
+          <div><label class="field-label" for="prerendered-join-profession">מקצוע או תחום</label><input id="prerendered-join-profession" class="input" name="profession" required /></div>
+        </div>
+        <button type="submit" class="btn btn-primary">שליחת בקשת הצטרפות</button>
+        <noscript><p role="status">כדי לשלוח את בקשת ההצטרפות יש להפעיל JavaScript בדפדפן.</p></noscript>
+      </form>
+    </main>`;
+}
+
 export function joinMetadataHtml(html, encodedCode) {
   const joinUrl = `${productionOrigin}${basePath}/join/${encodedCode}`;
   const title = "הצטרפות למרחב ארגוני | StepUp";
@@ -46,6 +81,7 @@ export function joinMetadataHtml(html, encodedCode) {
   result = replaceMeta(result, 'property="og:description"', description);
   result = replaceMeta(result, 'name="twitter:title"', title);
   result = replaceMeta(result, 'name="twitter:description"', description);
+  result = result.replace('<div id="root"></div>', `<div id="root">${joinPageHtml(encodedCode)}</div>`);
   return result;
 }
 

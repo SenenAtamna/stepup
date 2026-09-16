@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { createSchoolClinicServer } from "../server.mjs";
+import { createSchoolClinicServer, joinMetadataHtml } from "../server.mjs";
 
 let server;
 let origin;
@@ -31,6 +31,10 @@ test("serves route-specific metadata to a non-JavaScript join crawler", async ()
   assert.match(html, /property="og:description" content="הוזמנתם להצטרף/);
   assert.match(html, /property="og:image" content="https:\/\/stepupapp\.co\/opengraph\.jpg"/);
   assert.match(html, /name="twitter:image" content="https:\/\/stepupapp\.co\/opengraph\.jpg"/);
+  assert.match(html, /<main class="join-page" data-prerendered-route="join">/);
+  assert.match(html, /<h1 class="page-title">הצטרפות למרחב ארגוני ב-StepUp<\/h1>/);
+  assert.match(html, /<form class="card join-form" aria-label="בקשת הצטרפות למרחב ארגוני">/);
+  assert.match(html, /קוד ההצטרפות שלכם: <strong dir="ltr">STEP-ABC123<\/strong>/);
 });
 
 test("keeps authenticated workspace routes out of search results", async () => {
@@ -40,4 +44,14 @@ test("keeps authenticated workspace routes out of search results", async () => {
   assert.equal(response.status, 200);
   assert.match(html, /name="robots" content="noindex, nofollow"/);
   assert.doesNotMatch(html, /name="robots" content="index, follow"/);
+  assert.doesNotMatch(html, /data-prerendered-route="join"/);
+  assert.match(html, /<div id="root"><\/div>/);
+});
+
+test("escapes join codes before adding them to crawlable HTML", () => {
+  const source = '<div id="root"></div>';
+  const html = joinMetadataHtml(source, `STEP-&quot;-<unsafe>`);
+
+  assert.match(html, /STEP-&amp;quot;-/);
+  assert.doesNotMatch(html, /<unsafe>/);
 });
