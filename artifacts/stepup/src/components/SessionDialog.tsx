@@ -824,7 +824,7 @@ const SessionDialog = ({
          } else {
            setNotes(data.data.note);
          }
-        showSuccess("הדיווח נוסח מחדש — ניתן לערוך אותו לפני השמירה");
+        showSuccess("הדיווח סודר בניסוח מקצועי — ניתן לערוך אותו לפני השמירה");
       }
     } catch (e: any) {
       showError(e?.message || "ניסוח הדיווח נכשל");
@@ -1264,10 +1264,10 @@ const SessionDialog = ({
                        <Sparkles className="h-3.5 w-3.5" />
                      )}
                      {aiLoading
-                       ? "מנסח..."
+                       ? "מסדר..."
                        : originalNotes !== null
-                         ? "נסח שוב"
-                         : professionSessionForm.ai_generation_contract.trigger_label}
+                         ? "סדר שוב"
+                         : "סדר דיווח מקצועי"}
                    </Button>
                    {originalNotes !== null && !aiLoading && (
                      <>
@@ -1392,7 +1392,7 @@ const SessionDialog = ({
                  <div className="flex items-center gap-2 flex-wrap">
                    <Button type="button" variant="outline" size="sm" onClick={handleComposeReport} disabled={aiLoading || loading || !hasOccupationalTherapyInput} className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5">
                      {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                     {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                     {aiLoading ? "מסדר..." : originalNotes !== null ? "סדר שוב" : "סדר דיווח מקצועי"}
                    </Button>
                    {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
                  </div>
@@ -1510,7 +1510,7 @@ const SessionDialog = ({
                   <div className="flex items-center gap-2 flex-wrap">
                     <Button type="button" variant="outline" size="sm" onClick={handleComposeReport} disabled={aiLoading || loading || !hasSpeechLanguageInput} className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5">
                       {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                      {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                      {aiLoading ? "מסדר..." : originalNotes !== null ? "סדר שוב" : "סדר דיווח מקצועי"}
                     </Button>
                     {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
                   </div>
@@ -1619,7 +1619,7 @@ const SessionDialog = ({
                   <div className="flex items-center gap-2 flex-wrap">
                     <Button type="button" variant="outline" size="sm" onClick={handleComposeReport} disabled={aiLoading || loading || !hasPhysicalTherapyInput} className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5">
                       {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                      {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                      {aiLoading ? "מסדר..." : originalNotes !== null ? "סדר שוב" : "סדר דיווח מקצועי"}
                     </Button>
                     {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
                   </div>
@@ -1732,7 +1732,7 @@ const SessionDialog = ({
                   <div className="flex items-center gap-2 flex-wrap">
                     <Button type="button" variant="outline" size="sm" onClick={handleComposeReport} disabled={aiLoading || loading || !hasEmotionalTherapyInput} className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5">
                       {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                      {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                      {aiLoading ? "מסדר..." : originalNotes !== null ? "סדר שוב" : "סדר דיווח מקצועי"}
                     </Button>
                     {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
                   </div>
@@ -1827,7 +1827,7 @@ const SessionDialog = ({
                   <div className="flex items-center gap-2 flex-wrap">
                     <Button type="button" variant="outline" size="sm" onClick={handleComposeReport} disabled={aiLoading || loading || !hasBehaviorAnalysisInput} className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5">
                       {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                      {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                      {aiLoading ? "מסדר..." : originalNotes !== null ? "סדר שוב" : "סדר דיווח מקצועי"}
                     </Button>
                     {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
                   </div>
@@ -1936,7 +1936,7 @@ const SessionDialog = ({
                   <div className="flex items-center gap-2 flex-wrap">
                     <Button type="button" variant="outline" size="sm" onClick={handleComposeReport} disabled={aiLoading || loading || !hasClassTeacherInput} className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5">
                       {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                      {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                      {aiLoading ? "מסדר..." : originalNotes !== null ? "סדר שוב" : "סדר דיווח מקצועי"}
                     </Button>
                     {originalNotes !== null && !aiLoading && <Button type="button" variant="ghost" size="sm" onClick={handleRevertNotes} className="gap-1.5 rounded-xl text-xs text-slate-500"><Undo2 className="w-3.5 h-3.5" />שחזר נוסח מקורי</Button>}
                   </div>
@@ -1973,7 +1973,7 @@ const SessionDialog = ({
                   className="gap-1.5 rounded-xl text-xs md:text-sm border-primary/30 text-primary hover:bg-primary/5"
                 >
                   {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  {aiLoading ? "מנסח..." : originalNotes !== null ? "נסח שוב" : "נסח דיווח מקצועי"}
+                  {aiLoading ? "מסדר..." : originalNotes !== null ? "סדר שוב" : "סדר דיווח מקצועי"}
                 </Button>
                 {originalNotes !== null && !aiLoading && (
                   <>
