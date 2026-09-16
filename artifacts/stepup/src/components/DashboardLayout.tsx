@@ -79,6 +79,7 @@ const DashboardLayout = ({
     institution: ''
   });
   const [onboardingLoading, setOnboardingLoading] = useState(false);
+  const isOrganizationManager = therapist?.organizationRole === "manager";
 
   useEffect(() => {
     if (therapist) {
@@ -178,12 +179,14 @@ const DashboardLayout = ({
     );
   }
 
-  const navItems = [
-    { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard', match: (path: string) => path === '/dashboard' || path.startsWith('/child/') },
-    { id: 'calendar', label: 'יומן פגישות', icon: Calendar, path: '/calendar', match: (path: string) => path === '/calendar' },
-    { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers', match: (path: string) => path === '/helpers' },
-    { id: 'shared-with-me', label: 'שיתפו איתי', icon: Share2, path: '/shared-with-me', match: (path: string) => path.startsWith('/shared-with-me') },
-  ];
+  const navItems = isOrganizationManager
+    ? []
+    : [
+        { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard', match: (path: string) => path === '/dashboard' || path.startsWith('/child/') },
+        { id: 'calendar', label: 'יומן פגישות', icon: Calendar, path: '/calendar', match: (path: string) => path === '/calendar' },
+        { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers', match: (path: string) => path === '/helpers' },
+        { id: 'shared-with-me', label: 'שיתפו איתי', icon: Share2, path: '/shared-with-me', match: (path: string) => path.startsWith('/shared-with-me') },
+      ];
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full py-3 md:py-4 px-3 md:px-4 overflow-x-hidden">
@@ -288,7 +291,7 @@ const DashboardLayout = ({
           <SystemAlerts compact supportUnreadReplyCount={support.unreadReplyCount} />
         </div>
         <div className="max-w-full overflow-x-hidden space-y-4 md:space-y-5">
-          {therapist && <SubscriptionStatusCard therapist={therapist} />}
+          {therapist && !isOrganizationManager && <SubscriptionStatusCard therapist={therapist} />}
           {children}
         </div>
       </main>

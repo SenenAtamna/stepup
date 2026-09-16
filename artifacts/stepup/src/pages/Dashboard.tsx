@@ -219,6 +219,40 @@ const Dashboard = () => {
     );
   }
 
+  if (therapist?.organizationRole === "manager") {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center py-8" dir="rtl">
+        <Card className="w-full max-w-2xl border-none shadow-sm bg-white overflow-hidden">
+          <CardContent className="p-6 md:p-8">
+            <div className="flex flex-col items-center text-center gap-5">
+              <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+                <Building2 className="w-8 h-8" />
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-slate-500">מרחב ניהול ארגון</p>
+                <h1 className="text-2xl md:text-3xl font-bold text-slate-900">
+                  שלום, {therapist.getFirstName()}
+                </h1>
+                <p className="text-slate-500">
+                  מכאן מנהלים את הארגון, הצוות והאישורים. ניהול טיפולים ומטופלים נמצא במרחב הארגון.
+                </p>
+              </div>
+              <Button
+                type="button"
+                className="w-full sm:w-auto h-11 gap-2"
+                onClick={() => { window.location.href = "/stepup-school-clinic/"; }}
+                data-testid="button-open-organization-workspace"
+              >
+                פתיחת מרחב הארגון
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const limit = therapist?.getLimit(freeChildLimit) || freeChildLimit;
   const isLimitReached = children.length >= limit;
   const isFreeLimitReached =
