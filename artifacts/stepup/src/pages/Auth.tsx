@@ -110,6 +110,12 @@ const Auth = () => {
           }
         }
         if (session?.user && !inviteOrRecovery) {
+          if (session.user.user_metadata?.must_change_password === true) {
+            setSetPasswordMode(true);
+            setPasswordSessionReady(true);
+            setIsLoading(false);
+            return;
+          }
           await checkAdminAndRedirect(session.user);
           return;
         }
@@ -149,7 +155,10 @@ const Auth = () => {
     }
     setIsLoading(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+        data: { must_change_password: false },
+      });
       if (error) {
         showError(/session/i.test(error.message)
           ? "קישור ההזמנה אינו תקף או שכבר נוצל. בקשו הזמנה חדשה."
@@ -227,6 +236,9 @@ const Auth = () => {
     }
   };
 
+  const requiresPasswordChange = (user: any) =>
+    user?.user_metadata?.must_change_password === true;
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -257,6 +269,12 @@ const Auth = () => {
 
       const user = signInData?.user;
       if (user) {
+        if (requiresPasswordChange(user)) {
+          setSetPasswordMode(true);
+          setPasswordSessionReady(true);
+          setIsLoading(false);
+          return;
+        }
         const redirected = await checkAdminAndRedirect(user, { welcome: true });
         if (redirected) {
           trackEvent("login_completed", { destination: returnTo === "/dashboard" ? "dashboard" : "requested_route" });

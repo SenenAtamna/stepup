@@ -496,7 +496,7 @@ export function profileFieldsFromInvite(
 export async function inviteAndProvisionUser(
   admin: SupabaseClient,
   input: InviteUserInput,
-  options: { callerIsAdmin: boolean },
+  options: { callerIsAdmin: boolean; forcePasswordChange?: boolean },
 ): Promise<{ userId: string; emailed: boolean } | { error: string; status: number }> {
   if (input.id_number) {
     const { data: existingUsers, error: existingError } = await admin
@@ -534,6 +534,7 @@ export async function inviteAndProvisionUser(
         id_number: input.id_number || null,
         is_admin: profileValues.is_admin,
         subscription_status: profileValues.subscription_status,
+        ...(options.forcePasswordChange ? { must_change_password: true } : {}),
       },
     } as any);
     if (createError || !created?.user) {

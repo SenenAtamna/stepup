@@ -86,8 +86,9 @@ router.post("/admin/create-organization-manager", async (req, res) => {
         payment_status: "unpaid",
         payment_notes: null,
         is_admin: false,
+        password: req.body?.initial_password,
       },
-      { requireProfession: false, allowPassword: false },
+      { requireProfession: false, allowPassword: true, requirePassword: true },
     );
     if (!parsed.ok) {
       return res.status(parsed.status).json({ error: parsed.error });
@@ -95,6 +96,7 @@ router.post("/admin/create-organization-manager", async (req, res) => {
 
     const provisioned = await inviteAndProvisionUser(adminClient, parsed.value, {
       callerIsAdmin: true,
+      forcePasswordChange: true,
     });
     if ("error" in provisioned) {
       return res.status(provisioned.status).json({ error: provisioned.error });

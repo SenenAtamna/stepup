@@ -36,11 +36,21 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [managerPhone, setManagerPhone] = useState("");
+  const [initialPassword, setInitialPassword] = useState("");
+  const [initialPasswordConfirmation, setInitialPasswordConfirmation] = useState("");
   const [maxTherapists, setMaxTherapists] = useState("5");
   const [maxChildren, setMaxChildren] = useState("50");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (initialPassword.length < 8) {
+      showError("הסיסמה הראשונית חייבת להכיל לפחות 8 תווים");
+      return;
+    }
+    if (initialPassword !== initialPasswordConfirmation) {
+      showError("הסיסמאות הראשוניות אינן תואמות");
+      return;
+    }
     setLoading(true);
     try {
       const { data: organization, error } = await supabase.from("organizations").insert({
@@ -65,6 +75,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
           full_name: contactName,
           email: contactEmail,
           phone: managerPhone,
+          initial_password: initialPassword,
         });
         if (manager.error || manager.data?.error) {
           await supabase.from("organizations").delete().eq("id", organization.id);
@@ -84,6 +95,8 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
         setContactName("");
         setContactEmail("");
         setManagerPhone("");
+        setInitialPassword("");
+        setInitialPasswordConfirmation("");
         setMaxTherapists("5");
         setMaxChildren("50");
         onSuccess();
@@ -141,10 +154,39 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
             <Label>אימייל כניסה של מנהל/ת הארגון</Label>
             <Input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} required />
           </div>
-          <div className="space-y-2">
-            <Label>טלפון מנהל/ת הארגון</Label>
-            <Input value={managerPhone} onChange={(e) => setManagerPhone(e.target.value)} />
-          </div>
+           <div className="space-y-2">
+             <Label>טלפון מנהל/ת הארגון</Label>
+             <Input value={managerPhone} onChange={(e) => setManagerPhone(e.target.value)} />
+           </div>
+           <div className="space-y-2">
+             <Label htmlFor="organization-manager-initial-password">סיסמה ראשונית</Label>
+             <Input
+               id="organization-manager-initial-password"
+               type="password"
+               value={initialPassword}
+               onChange={(e) => setInitialPassword(e.target.value)}
+               required
+               minLength={8}
+               dir="ltr"
+               className="text-left"
+               autoComplete="new-password"
+               placeholder="לפחות 8 תווים"
+             />
+           </div>
+           <div className="space-y-2">
+             <Label htmlFor="organization-manager-initial-password-confirmation">אימות סיסמה ראשונית</Label>
+             <Input
+               id="organization-manager-initial-password-confirmation"
+               type="password"
+               value={initialPasswordConfirmation}
+               onChange={(e) => setInitialPasswordConfirmation(e.target.value)}
+               required
+               minLength={8}
+               dir="ltr"
+               className="text-left"
+               autoComplete="new-password"
+             />
+           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label>מכסת מטפלים</Label>
@@ -156,7 +198,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
             </div>
           </div>
           <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
-            לאחר היצירה תישלח לאימייל הזמנה מאובטחת. מנהל/ת הארגון יבחר/תבחר סיסמה אישית וייכנס/תיכנס דרך אפליקציית StepUp הראשית.
+             מנהל/ת הארגון יתחבר/תתחבר עם הסיסמה הראשונית. בכניסה הראשונה תופיע חובה לבחור סיסמה קבועה.
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "צור ארגון ושלח הזמנת מנהל/ת"}

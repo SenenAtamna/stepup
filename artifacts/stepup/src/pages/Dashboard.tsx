@@ -20,7 +20,9 @@ import {
   Lock,
   Heart,
   FileDown,
-  Sparkles
+  Sparkles,
+  Building2,
+  ShieldCheck,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
@@ -134,6 +136,17 @@ const Dashboard = () => {
     setFilter(next);
     document.getElementById("patient-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  const roleLabel = therapist?.isAdmin
+    ? "מנהל/ת מערכת"
+    : therapist?.organizationRole === "manager"
+      ? "מנהל/ת ארגון"
+      : "מטפל/ת";
+  const organizationAction = therapist?.isAdmin
+    ? { label: "ניהול ארגונים", onClick: () => navigate("/admin/organizations") }
+    : therapist?.organizationRole === "manager" || therapist?.organizationId
+      ? { label: therapist.organizationRole === "manager" ? "ניהול הארגון" : "פתיחת מרחב הארגון", onClick: () => { window.location.href = "/stepup-school-clinic/"; } }
+      : { label: "הצטרפות לארגון", onClick: () => document.getElementById("organization-connection")?.scrollIntoView({ behavior: "smooth" }) };
 
   const lockSession = async (sessionId: string) => {
     setLockingId(sessionId);
@@ -256,7 +269,34 @@ const Dashboard = () => {
           </div>
         </header>
 
-        <OrganizationConnectionPanel therapist={therapist} />
+        <Card className="border-none shadow-sm bg-white overflow-hidden" dir="rtl" data-testid="card-role-summary">
+          <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                {therapist?.isAdmin ? <ShieldCheck className="h-5 w-5" /> : <Building2 className="h-5 w-5" />}
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500">החשבון שלך</p>
+                <p className="text-base font-bold text-slate-900">{roleLabel}</p>
+                <p className="text-sm text-slate-500">
+                  {therapist?.isAdmin
+                    ? "גישה לניהול המערכת ולכל הארגונים"
+                    : therapist?.organizationId
+                      ? `מחובר/ת לארגון${therapist.institution ? ` · ${therapist.institution}` : ""}`
+                      : "עדיין לא מחובר/ת לארגון"}
+                </p>
+              </div>
+            </div>
+            <Button type="button" variant="outline" className="gap-2" onClick={organizationAction.onClick}>
+              {organizationAction.label}
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+          </CardContent>
+        </Card>
+
+        <div id="organization-connection">
+          <OrganizationConnectionPanel therapist={therapist} />
+        </div>
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="min-w-0 border-none shadow-sm bg-white">
