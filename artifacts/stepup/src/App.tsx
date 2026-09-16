@@ -2,7 +2,7 @@ import React, { Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider } from "./components/AuthProvider";
 import { AdminRouteGuard } from "./components/AdminRouteGuard";
 import AdminLayout from "./components/AdminLayout";
@@ -62,6 +62,26 @@ function RouteRobots() {
   return null;
 }
 
+function AuthCallbackErrorRedirect() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!location.hash || !location.hash.includes("error")) return;
+    const hashParams = new URLSearchParams(location.hash.replace(/^#/, ""));
+    if (!hashParams.get("error") && !hashParams.get("error_code")) return;
+
+    const query = new URLSearchParams({
+      type: hashParams.get("type") === "invite" ? "invite" : "recovery",
+    });
+    const errorCode = hashParams.get("error_code");
+    if (errorCode) query.set("error_code", errorCode);
+    navigate(`/auth?${query.toString()}`, { replace: true });
+  }, [location.hash, navigate]);
+
+  return null;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -83,6 +103,7 @@ const App = () => (
       />
           <BrowserRouter basename={getRouterBasename()}>
             <RouteRobots />
+            <AuthCallbackErrorRedirect />
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<Index />} />

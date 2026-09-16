@@ -20,6 +20,7 @@ import {
   hasAuthCallbackHash,
 } from '@/lib/auth-callback';
 import { trackEvent } from '@/lib/analytics';
+import { getRouterBasename } from '@/lib/router';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -64,6 +65,7 @@ const Auth = () => {
     const inviteOrRecovery = params.get("type") === "recovery" || params.get("type") === "invite";
     const callbackCode = params.get("code");
     const hashParams = getAuthCallbackHashParams(window.location.hash);
+    const callbackErrorCode = params.get("error_code") || hashParams.get("error_code");
     const hasAuthCallback = Boolean(
       callbackCode ||
       hasAuthCallbackHash(window.location.hash) ||
@@ -77,6 +79,9 @@ const Auth = () => {
 
     if (inviteOrRecovery) {
       setSetPasswordMode(true);
+      if (callbackErrorCode === "otp_expired") {
+        setPasswordLinkError("קישור איפוס הסיסמה פג או כבר נוצל. חזרו למסך הכניסה ובקשו קישור חדש.");
+      }
     }
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -106,7 +111,11 @@ const Auth = () => {
             setPasswordSessionReady(true);
             setPasswordLinkError("");
           } else {
-            setPasswordLinkError("קישור ההזמנה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח הזמנה חדשה.");
+            setPasswordLinkError(
+              callbackErrorCode === "otp_expired"
+                ? "קישור איפוס הסיסמה פג או כבר נוצל. חזרו למסך הכניסה ובקשו קישור חדש."
+                : "קישור ההזמנה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח הזמנה חדשה.",
+            );
           }
         }
         if (session?.user && !inviteOrRecovery) {
@@ -309,8 +318,9 @@ const Auth = () => {
 
     const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
     try {
+      const basePath = (getRouterBasename() || "").replace(/\/$/, "");
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth?type=recovery`,
+        redirectTo: `${window.location.origin}${basePath}/auth?type=recovery`,
       });
 
       if (error) {
