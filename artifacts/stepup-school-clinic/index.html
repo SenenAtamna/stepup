@@ -1,17 +1,44 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
-    <title>StepUp School Clinic</title>
-    <meta name="description" content="StepUp School Clinic — built on Replit. Update this description to reflect the app." />
-    <meta name="robots" content="index, follow" />
-    <meta property="og:title" content="StepUp School Clinic" />
-    <meta property="og:description" content="StepUp School Clinic — built on Replit. Update this description to reflect the app." />
+    <title>מרחב ארגוני לבתי ספר וקליניקות | StepUp</title>
+    <meta name="description" content="הצטרפו למרחב הארגוני של StepUp לניהול צוותים טיפוליים, שיבוץ מטפלים, מעקב אחר מטרות ותיעוד התקדמות ילדים בבתי ספר ובקליניקות." />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="canonical" href="https://stepupapp.co/stepup-school-clinic/" />
+    <meta property="og:url" content="https://stepupapp.co/stepup-school-clinic/" />
+    <meta property="og:site_name" content="StepUp" />
+    <meta property="og:locale" content="he_IL" />
+    <meta property="og:title" content="מרחב ארגוני לבתי ספר וקליניקות | StepUp" />
+    <meta property="og:description" content="הצטרפו למרחב הארגוני של StepUp לניהול צוותים טיפוליים, שיבוץ מטפלים, מעקב אחר מטרות ותיעוד התקדמות ילדים בבתי ספר ובקליניקות." />
     <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://stepupapp.co/opengraph.jpg" />
+    <meta property="og:image:alt" content="StepUp — מרחב ארגוני לבתי ספר וקליניקות" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="StepUp School Clinic" />
-    <meta name="twitter:description" content="StepUp School Clinic — built on Replit. Update this description to reflect the app." />
+    <meta name="twitter:title" content="מרחב ארגוני לבתי ספר וקליניקות | StepUp" />
+    <meta name="twitter:description" content="הצטרפו למרחב הארגוני של StepUp לניהול צוותים טיפוליים, שיבוץ מטפלים, מעקב אחר מטרות ותיעוד התקדמות ילדים בבתי ספר ובקליניקות." />
+    <meta name="twitter:image" content="https://stepupapp.co/opengraph.jpg" />
+    <meta name="twitter:image:alt" content="StepUp — מרחב ארגוני לבתי ספר וקליניקות" />
+    <script>
+      (() => {
+        const match = window.location.pathname.match(/\/stepup-school-clinic\/join\/([^/?#]+)\/?$/);
+        if (!match) return;
+
+        const joinUrl = `https://stepupapp.co/stepup-school-clinic/join/${match[1]}`;
+        const joinTitle = "הצטרפות למרחב ארגוני | StepUp";
+        const joinDescription = "הוזמנתם להצטרף למרחב ארגוני ב-StepUp ולעבוד יחד עם הצוות הטיפולי בניהול ילדים, מטרות, מפגשים ומעקב התקדמות.";
+        document.title = joinTitle;
+        document.querySelector('meta[name="robots"]').content = "index, follow";
+        document.querySelector('link[rel="canonical"]').href = joinUrl;
+        document.querySelector('meta[property="og:url"]').content = joinUrl;
+        document.querySelector('meta[property="og:title"]').content = joinTitle;
+        document.querySelector('meta[property="og:description"]').content = joinDescription;
+        document.querySelector('meta[name="twitter:title"]').content = joinTitle;
+        document.querySelector('meta[name="twitter:description"]').content = joinDescription;
+        document.querySelector('meta[name="description"]').content = joinDescription;
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

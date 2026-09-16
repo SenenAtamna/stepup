@@ -16,12 +16,13 @@ run = "pnpm --filter @workspace/stepup-school-clinic run dev"
 
 [services.production]
 build = [ "pnpm", "--filter", "@workspace/stepup-school-clinic", "run", "build" ]
-serve = "static"
-publicDir = "artifacts/stepup-school-clinic/dist/public"
 
-[[services.production.rewrites]]
-from = "/*"
-to = "/index.html"
+[services.production.run]
+args = [ "node", "artifacts/stepup-school-clinic/server.mjs" ]
+
+[services.production.run.env]
+NODE_ENV = "production"
+PORT = "24139"
 
 [services.env]
 PORT = "24139"
