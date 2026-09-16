@@ -37,4 +37,17 @@ describe("needsProfessionalProfileCompletion", () => {
       }),
     ).toBe(false);
   });
+
+  it("does not require clinical profile details from organization managers", () => {
+    expect(
+      needsProfessionalProfileCompletion({
+        organizationRole: "manager",
+        profession: "מנהל/ת ארגון",
+        idNumber: "",
+        birthDate: "",
+        licenseNumber: "",
+        institution: "",
+      }),
+    ).toBe(false);
+  });
 });

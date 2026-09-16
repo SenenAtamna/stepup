@@ -33,6 +33,7 @@
 - [School/clinic workspace isolation](stepup-school-clinic-isolation.md) — organization management starts as a separate artifact; do not couple it to the existing StepUp app without explicit approval.
 - [School/clinic child assignments](stepup-school-clinic-assignments.md) — children belong to the organization; assignments, primary clinician, session author, and goal ownership are distinct relationships.
 - [Therapist organization context](stepup-organization-context.md) — one approved organization membership coexists with private patients; patient context is enforced below the UI.
+- [Organization manager onboarding](stepup-organization-manager-onboarding.md) — organization managers skip therapist-only professional profile completion; they use the organization workspace instead.
 - [School/clinic server persistence](school-clinic-server-persistence.md) — the school/clinic web artifact calls the shared /api server; organization-scoped tables and RLS replace browser-only demo state.
 - [School/clinic UI test isolation](school-clinic-ui-testing.md) — reset browser history between Wouter-mounted fixture tests so routes from a prior case cannot leak into the next case.
 - [StepUp auth recovery links](stepup-auth-recovery-links.md) — invalid Supabase recovery links can fall back to a root hash; test the published bundle, not only the dev preview.
