@@ -24,6 +24,9 @@ export interface Child {
   diagnosis?: string;
   notes?: string;
   initial_observation?: string | null;
+  parent_conversation_date?: string | null;
+  parent_conversation_method?: 'in_person' | 'phone' | null;
+  parent_conversation_notes?: string | null;
   organization_id?: string | null;
   created_at: string;
   updated_at?: string;

@@ -97,6 +97,9 @@ CREATE TABLE IF NOT EXISTS public.children (
   diagnosis TEXT,
   background TEXT,
   initial_observation TEXT,
+  parent_conversation_date DATE,
+  parent_conversation_method TEXT,
+  parent_conversation_notes TEXT,
   sensory_status TEXT,
   sensory_notes TEXT,
   motor_gross_status TEXT,
@@ -118,6 +121,30 @@ CREATE TABLE IF NOT EXISTS public.children (
 );
 ALTER TABLE public.children
   ADD COLUMN IF NOT EXISTS organization_id UUID;
+ALTER TABLE public.children
+  ADD COLUMN IF NOT EXISTS parent_conversation_date DATE;
+ALTER TABLE public.children
+  ADD COLUMN IF NOT EXISTS parent_conversation_method TEXT;
+ALTER TABLE public.children
+  ADD COLUMN IF NOT EXISTS parent_conversation_notes TEXT;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'children_parent_conversation_method_check'
+      AND conrelid = 'public.children'::regclass
+  ) THEN
+    ALTER TABLE public.children
+      ADD CONSTRAINT children_parent_conversation_method_check
+      CHECK (
+        parent_conversation_method IS NULL
+        OR parent_conversation_method IN ('in_person', 'phone')
+      );
+  END IF;
+END
+$$;
 
 GRANT SELECT, UPDATE, DELETE ON TABLE public.children TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.children TO service_role;

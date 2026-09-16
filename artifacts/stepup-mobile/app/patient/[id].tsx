@@ -17,6 +17,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import SessionEditor from '@/components/SessionEditor';
 import InitialObservationEditor from '@/components/InitialObservationEditor';
+import ParentConversationEditor from '@/components/ParentConversationEditor';
 import PatientEditorModal from '@/components/PatientEditorModal';
 import { fetchOrganizationContext, OrganizationSummary } from '@/lib/mobile-api';
 
@@ -28,6 +29,7 @@ export default function PatientDetailScreen() {
   const [activeTab, setActiveTab] = useState<'sessions' | 'goals'>('sessions');
   const [editorOpen, setEditorOpen] = useState(false);
   const [observationEditorOpen, setObservationEditorOpen] = useState(false);
+  const [parentConversationEditorOpen, setParentConversationEditorOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<Session | null>(null);
   const [patientEditorOpen, setPatientEditorOpen] = useState(false);
   const queryClient = useQueryClient();
@@ -199,6 +201,27 @@ export default function PatientDetailScreen() {
           <Ionicons name="chevron-back" size={20} color={colors.mutedForeground} />
         </Pressable>
 
+        <Pressable
+          testID="edit-parent-conversation"
+          accessibilityRole="button"
+          accessibilityLabel="שיחת הורים"
+          style={s.observationButton}
+          onPress={() => setParentConversationEditorOpen(true)}
+        >
+          <View style={s.observationIcon}>
+            <Ionicons name="chatbubbles-outline" size={21} color={colors.primary} />
+          </View>
+          <View style={s.observationCopy}>
+            <Text style={s.observationTitle}>שיחת הורים</Text>
+            <Text style={s.observationStatus}>
+              {child.parent_conversation_notes?.trim() || child.parent_conversation_date
+                ? 'השיחה נשמרה — לחצו לצפייה או לעריכה'
+                : 'תיעוד שיחת הורים (לא חובה)'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-back" size={20} color={colors.mutedForeground} />
+        </Pressable>
+
         {child.notes && (
           <View style={s.notesCard}>
             <Text style={s.notesLabel}>הערות</Text>
@@ -345,6 +368,20 @@ export default function PatientDetailScreen() {
         initialObservation={child.initial_observation}
         visible={observationEditorOpen}
         onClose={() => setObservationEditorOpen(false)}
+        onSaved={() => {
+          void queryClient.invalidateQueries({ queryKey: ['child', id, user?.id] });
+          void queryClient.invalidateQueries({ queryKey: ['children', user?.id] });
+          void queryClient.invalidateQueries({ queryKey: ['children'] });
+        }}
+      />
+      <ParentConversationEditor
+        childId={child.id}
+        childName={child.name}
+        conversationDate={child.parent_conversation_date}
+        conversationMethod={child.parent_conversation_method}
+        conversationNotes={child.parent_conversation_notes}
+        visible={parentConversationEditorOpen}
+        onClose={() => setParentConversationEditorOpen(false)}
         onSaved={() => {
           void queryClient.invalidateQueries({ queryKey: ['child', id, user?.id] });
           void queryClient.invalidateQueries({ queryKey: ['children', user?.id] });

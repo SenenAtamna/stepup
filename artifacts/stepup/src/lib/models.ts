@@ -283,6 +283,8 @@ export interface Session {
   };
 }
 
+export type ParentConversationMethod = "in_person" | "phone";
+
 export class Child {
 
   id: string;
@@ -292,6 +294,9 @@ export class Child {
   diagnosis: string;
   background: string;
   initialObservation: string;
+  parentConversationDate: string | null;
+  parentConversationMethod: ParentConversationMethod | null;
+  parentConversationNotes: string;
   
   sensoryStatus: string;
   sensoryNotes: string;
@@ -323,6 +328,13 @@ export class Child {
     this.diagnosis = data.diagnosis || "";
     this.background = data.background || "";
     this.initialObservation = data.initial_observation || "";
+    this.parentConversationDate = data.parent_conversation_date || null;
+    this.parentConversationMethod =
+      data.parent_conversation_method === "in_person" ||
+      data.parent_conversation_method === "phone"
+        ? data.parent_conversation_method
+        : null;
+    this.parentConversationNotes = data.parent_conversation_notes || "";
     
     this.sensoryStatus = data.sensory_status || "";
     this.sensoryNotes = data.sensory_notes || "";
@@ -382,6 +394,9 @@ export class Child {
       diagnosis: this.diagnosis,
       background: this.background,
       initial_observation: this.initialObservation,
+      parent_conversation_date: this.parentConversationDate,
+      parent_conversation_method: this.parentConversationMethod,
+      parent_conversation_notes: this.parentConversationNotes,
       sensory_status: this.sensoryStatus,
       sensory_notes: this.sensoryNotes,
       motor_gross_status: this.motorGrossStatus,

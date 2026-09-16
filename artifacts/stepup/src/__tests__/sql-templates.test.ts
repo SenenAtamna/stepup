@@ -88,4 +88,13 @@ describe("SQL setup entitlement definitions", () => {
       "GRANT EXECUTE ON FUNCTION public.admin_update_multi_patient_upgrade_request",
     );
   });
+
+  it("declares the dedicated parent conversation columns and stable methods", () => {
+    expect(SQL_SETUP_SCRIPT).toContain("parent_conversation_date DATE");
+    expect(SQL_SETUP_SCRIPT).toContain("parent_conversation_method TEXT");
+    expect(SQL_SETUP_SCRIPT).toContain("parent_conversation_notes TEXT");
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "parent_conversation_method IN ('in_person', 'phone')",
+    );
+  });
 });
