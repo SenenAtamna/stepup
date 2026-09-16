@@ -14,3 +14,9 @@ Platform administrators may inspect any organization without being members of on
 **Why:** Requiring `profiles.organization_id` for `is_admin` made the organization workspace inaccessible to system administrators, whose role is intentionally platform-wide.
 
 **How to apply:** Keep the selected organization scoped to the workspace request/header; never turn it into a membership or patient assignment. Non-admin users must continue to use only their approved organization.
+
+The separate school/clinic artifact delegates authentication to the main StepUp `/auth` route and must distinguish an unauthenticated session from an authenticated account with zero organizations.
+
+**Why:** Direct artifact visits are common, and exposing raw API errors makes a normal sign-in or first-organization setup look like a system failure.
+
+**How to apply:** Show a sign-in entry screen for 401/no-session responses; show a separate no-organization state with a path back to StepUp for organization setup.

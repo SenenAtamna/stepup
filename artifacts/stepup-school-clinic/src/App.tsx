@@ -46,6 +46,7 @@ import {
   createSchoolClinicNote,
   createSchoolClinicSession,
   getSchoolClinicWorkspace,
+  SchoolClinicApiError,
   setSchoolClinicOrganizationId,
   updateSchoolClinicChild,
 } from '@/lib/schoolClinicApi';
@@ -490,6 +491,40 @@ function EmptyState({ title, text, action, onAction }: { title: string; text: st
   return <div style={{ textAlign:'center', padding:'25px 10px' }}><CircleHelp size={28} style={{ color:'hsl(var(--primary))', marginBottom:8 }} /><h3 style={{ margin:'0 0 5px', fontSize:'1rem' }}>{title}</h3><p className="page-subtitle" style={{ fontSize:'.85rem', marginBottom:14 }}>{text}</p><button type="button" className="btn btn-secondary btn-sm" onClick={onAction} data-testid="button-empty-state-action"><Plus size={14} />{action}</button></div>;
 }
 
+function WorkspaceEntryPage({ error, status, code, onRetry }: { error: string | null; status?: number; code?: string; onRetry: () => void }) {
+  const loginHref = `/auth?returnTo=${encodeURIComponent('/stepup-school-clinic/')}`;
+  const isUnauthenticated = status === 401 || code === "not_authenticated" || error === "יש להתחבר כדי לפתוח את מרחב הארגון";
+  const hasNoOrganizations = code === "no_organizations";
+
+  if (isUnauthenticated) {
+    return <div className="join-page" dir="rtl"><section className="card join-success" role="status">
+      <ShieldCheck size={32} style={{ color:'hsl(var(--primary))' }} />
+      <h1>כניסה למרחב הארגון</h1>
+      <p>כדי לפתוח את מרחב בית הספר או הקליניקה, יש להתחבר לחשבון StepUp.</p>
+      <a href={loginHref} className="btn btn-primary" data-testid="button-open-login">כניסה ל-StepUp</a>
+    </section></div>;
+  }
+
+  if (hasNoOrganizations) {
+    return <div className="join-page" dir="rtl"><section className="card join-success" role="status">
+      <Building2 size={32} style={{ color:'hsl(var(--primary))' }} />
+      <h1>אין עדיין ארגון זמין</h1>
+      <p>החשבון מחובר, אבל עדיין לא נוצר ארגון שאפשר לפתוח. צרו ארגון או חזרו ל-StepUp כדי לבחור ארגון קיים.</p>
+      <div style={{ display:'flex', gap:10, justifyContent:'center', flexWrap:'wrap' }}>
+        <a href="/dashboard" className="btn btn-primary" data-testid="button-open-dashboard">חזרה ל-StepUp</a>
+        <button type="button" className="btn btn-ghost" onClick={onRetry} data-testid="button-retry-workspace">ניסיון נוסף</button>
+      </div>
+    </section></div>;
+  }
+
+  return <div className="join-page" dir="rtl"><section className="card join-success" role="alert">
+    <X size={32} style={{ color:'hsl(var(--accent))' }} />
+    <h1>לא ניתן לפתוח את מרחב הארגון</h1>
+    <p>{error || "שגיאה בטעינת נתוני הארגון"}</p>
+    <button type="button" className="btn btn-primary" onClick={onRetry} data-testid="button-retry-workspace">ניסיון נוסף</button>
+  </section></div>;
+}
+
 function NotFound() { return <div dir="rtl" className="card" style={{ margin:40, padding:50, textAlign:'center' }}><h1>העמוד לא נמצא</h1><p className="page-subtitle">נראה שהקישור הזה כבר לא פעיל.</p><Link href="/" className="btn btn-primary" data-testid="link-not-found-home">חזרה לסקירה</Link></div>; }
 
 function serverStore(value: any): Store {
@@ -527,14 +562,20 @@ function AppContent() {
   const [store, setStore] = useState<Store | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | undefined>();
+  const [errorCode, setErrorCode] = useState<string | undefined>();
   const [addOpen, setAddOpen] = useState(false);
   const refresh = async (organizationId?: string) => {
     setLoading(true);
     try {
       setStore(serverStore(await getSchoolClinicWorkspace(organizationId)));
       setError(null);
+      setErrorStatus(undefined);
+      setErrorCode(undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "שגיאה בטעינת נתוני הארגון");
+      setErrorStatus(err instanceof SchoolClinicApiError ? err.status : undefined);
+      setErrorCode(err instanceof SchoolClinicApiError ? err.code : undefined);
     } finally {
       setLoading(false);
     }
@@ -585,7 +626,7 @@ function AppContent() {
     return <div className="join-page" dir="rtl"><section className="card join-success" role="status"><Activity size={28} /><h2>טוענים את מרחב הארגון</h2><p>הנתונים מגיעים מהשרת המאובטח.</p></section></div>;
   }
   if (!store) {
-    return <div className="join-page" dir="rtl"><section className="card join-success" role="alert"><X size={28} /><h2>לא ניתן לפתוח את מרחב הארגון</h2><p>{error}</p><button type="button" className="btn btn-primary" onClick={() => void refresh()} data-testid="button-retry-workspace">ניסיון נוסף</button></section></div>;
+    return <WorkspaceEntryPage error={error} status={errorStatus} code={errorCode} onRetry={() => void refresh()} />;
   }
   return <Shell store={store} setStore={setStore}><>{error && <div role="alert" style={{ marginBottom:18, padding:'12px 16px', borderRadius:12, background:'hsl(var(--accent)/.14)', color:'hsl(19 59% 35%)', fontWeight:700 }}>{error}</div>}</><Switch>
     <Route path="/"><Overview store={store} setStore={setStore} openAddChild={() => setAddOpen(true)} /></Route>

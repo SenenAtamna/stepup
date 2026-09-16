@@ -3,17 +3,29 @@ import { supabase } from "@/integrations/supabase/client";
 type ApiResult = { response: Response; body: any };
 let activeOrganizationId: string | undefined;
 
+export class SchoolClinicApiError extends Error {
+  readonly status?: number;
+  readonly code?: string;
+
+  constructor(message: string, status?: number, code?: string) {
+    super(message);
+    this.name = "SchoolClinicApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export function setSchoolClinicOrganizationId(organizationId?: string) {
   activeOrganizationId = organizationId || undefined;
 }
 
 async function request(path: string, init: RequestInit = {}): Promise<ApiResult> {
   if (!supabase) {
-    throw new Error("חיבור Supabase לא מוגדר עבור מרחב בית הספר/קליניקה");
+    throw new SchoolClinicApiError("חיבור Supabase לא מוגדר עבור מרחב בית הספר/קליניקה", undefined, "supabase_unconfigured");
   }
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) throw new Error("יש להתחבר כדי לפתוח את מרחב הארגון");
+  if (!token) throw new SchoolClinicApiError("יש להתחבר כדי לפתוח את מרחב הארגון", 401, "not_authenticated");
   // The API server is a separate artifact mounted at /api. Do not append the
   // web artifact's /stepup-school-clinic/ base path to API requests.
   const response = await fetch(`/api/${path}`, {
@@ -31,7 +43,13 @@ async function request(path: string, init: RequestInit = {}): Promise<ApiResult>
   } catch {
     // The API can return a proxy error page while it is waking up.
   }
-  if (!response.ok) throw new Error(body?.error || `HTTP ${response.status}`);
+  if (!response.ok) {
+    throw new SchoolClinicApiError(
+      body?.error || `HTTP ${response.status}`,
+      response.status,
+      body?.code,
+    );
+  }
   return { response, body };
 }
 

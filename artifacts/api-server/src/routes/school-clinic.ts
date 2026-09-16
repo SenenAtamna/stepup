@@ -72,7 +72,10 @@ async function authenticate(req: Request, res: Response) {
 
     organizationId = selectedOrganization?.id || availableOrganizations[0]?.id || null;
     if (!organizationId) {
-      res.status(404).json({ error: "לא נמצאו ארגונים זמינים לפתיחת מרחב הארגון" });
+      res.status(404).json({
+        error: "לא נמצאו ארגונים זמינים לפתיחת מרחב הארגון",
+        code: "no_organizations",
+      });
       return null;
     }
   }
