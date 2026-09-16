@@ -14,8 +14,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Loader2, MessageCircle, Save, Trash2 } from "lucide-react";
+import { Loader2, MessageCircle, Save, Sparkles, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { invokeSmartContent } from "@/lib/smartContent";
 import { Child, ParentConversationMethod } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
 
@@ -33,18 +34,61 @@ const ParentConversationDialog = ({
   const [method, setMethod] = useState<ParentConversationMethod | "">("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [originalNotes, setOriginalNotes] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setDate(child.parentConversationDate || "");
     setMethod(child.parentConversationMethod || "");
     setNotes(child.parentConversationNotes || "");
+    setAiLoading(false);
+    setOriginalNotes(null);
   }, [
     open,
     child.parentConversationDate,
     child.parentConversationMethod,
     child.parentConversationNotes,
   ]);
+
+  const handleComposeReport = async () => {
+    const sourceNotes = originalNotes ?? notes;
+    if (!sourceNotes.trim()) {
+      showError("מלא את תוכן השיחה לפני ניסוח הדיווח");
+      return;
+    }
+
+    setAiLoading(true);
+    try {
+      const methodLabel =
+        method === "in_person"
+          ? "פרונטלי"
+          : method === "phone"
+            ? "טלפוני"
+            : undefined;
+      const { data, error } = await invokeSmartContent({
+        type: "session_note_improvement",
+        childId: child.id,
+        sessionDraft: {
+          notes: sourceNotes,
+          sessionFields: methodLabel ? { "אופן השיחה": methodLabel } : undefined,
+        },
+      });
+
+      if (error || !data?.data?.note) {
+        showError(error?.message || "ניסוח הדיווח נכשל, אנא נסה שוב");
+        return;
+      }
+
+      if (originalNotes === null) setOriginalNotes(sourceNotes);
+      setNotes(data.data.note);
+      showSuccess("שיחת ההורים סודרה בניסוח מקצועי — ניתן לערוך אותה לפני השמירה");
+    } catch (error: any) {
+      showError(error?.message || "ניסוח הדיווח נכשל");
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   const save = async (
     values: {
@@ -164,6 +208,25 @@ const ParentConversationDialog = ({
               className="min-h-[160px] rounded-2xl bg-white text-sm leading-relaxed"
               maxLength={5000}
             />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleComposeReport()}
+              disabled={saving || aiLoading}
+              className="w-full gap-1.5 rounded-xl border-primary/30 text-primary hover:bg-primary/5 sm:w-auto"
+            >
+              {aiLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )}
+              {aiLoading
+                ? "מסדר..."
+                : originalNotes !== null
+                  ? "סדר שוב"
+                  : "סדר דיווח מקצועי"}
+            </Button>
           </div>
         </div>
 

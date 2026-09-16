@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ClipboardPen, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { invokeSmartContent } from "@/lib/smartContent";
 import { Child } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
 
@@ -79,10 +80,14 @@ const InitialObservationDialog = ({
     emptyObservation(),
   ]);
   const [saving, setSaving] = useState(false);
+  const [aiLoadingIndex, setAiLoadingIndex] = useState<number | null>(null);
+  const [originalDescriptions, setOriginalDescriptions] = useState<Record<number, string>>({});
 
   useEffect(() => {
     if (open) {
       setObservations(parseInitialObservations(child.initialObservation || ""));
+      setAiLoadingIndex(null);
+      setOriginalDescriptions({});
     }
   }, [open, child.initialObservation]);
 
@@ -109,6 +114,45 @@ const InitialObservationDialog = ({
       if (current.length === 1) return [emptyObservation()];
       return current.filter((_, observationIndex) => observationIndex !== index);
     });
+  };
+
+  const handleComposeObservation = async (index: number) => {
+    const observation = observations[index];
+    const sourceDescription = originalDescriptions[index] ?? observation.description;
+    if (!sourceDescription.trim()) {
+      showError("מלא את תיאור התצפית לפני ניסוח הדיווח");
+      return;
+    }
+
+    setAiLoadingIndex(index);
+    try {
+      const { data, error } = await invokeSmartContent({
+        type: "session_note_improvement",
+        childId: child.id,
+        sessionDraft: {
+          notes: sourceDescription,
+          observationLocation: observation.location.trim() || undefined,
+        },
+      });
+
+      if (error || !data?.data?.note) {
+        showError(error?.message || "ניסוח הדיווח נכשל, אנא נסה שוב");
+        return;
+      }
+
+      if (!(index in originalDescriptions)) {
+        setOriginalDescriptions((current) => ({
+          ...current,
+          [index]: sourceDescription,
+        }));
+      }
+      updateObservation(index, "description", data.data.note);
+      showSuccess("התצפית סודרה בניסוח מקצועי — ניתן לערוך אותה לפני השמירה");
+    } catch (error: any) {
+      showError(error?.message || "ניסוח הדיווח נכשל");
+    } finally {
+      setAiLoadingIndex(null);
+    }
   };
 
   const handleSave = async () => {
@@ -302,6 +346,25 @@ const InitialObservationDialog = ({
                   className="min-h-[150px] rounded-2xl bg-white text-sm leading-relaxed"
                   maxLength={5000}
                 />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleComposeObservation(index)}
+                  disabled={saving || aiLoadingIndex !== null}
+                  className="w-full gap-1.5 rounded-xl border-primary/30 text-primary hover:bg-primary/5 sm:w-auto"
+                >
+                  {aiLoadingIndex === index ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ClipboardPen className="h-4 w-4" />
+                  )}
+                  {aiLoadingIndex === index
+                    ? "מסדר..."
+                    : originalDescriptions[index] !== undefined
+                      ? "סדר שוב"
+                      : "סדר דיווח מקצועי"}
+                </Button>
               </div>
             ))}
           </div>

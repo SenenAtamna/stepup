@@ -10,6 +10,7 @@ const { fromMock, updateMock, eqMock } = vi.hoisted(() => ({
   updateMock: vi.fn(),
   eqMock: vi.fn(),
 }));
+const invokeSmartContentMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/supabase", () => ({
   supabase: {
@@ -20,6 +21,10 @@ vi.mock("@/lib/supabase", () => ({
 vi.mock("@/utils/toast", () => ({
   showError: vi.fn(),
   showSuccess: vi.fn(),
+}));
+
+vi.mock("@/lib/smartContent", () => ({
+  invokeSmartContent: invokeSmartContentMock,
 }));
 
 const child = new Child({
@@ -75,5 +80,29 @@ describe("initial observation dialog", () => {
       initial_observation:
         "תצפית 1:\nמיקום: \nתאריך: \nשעה: \nתיאור:\nהילד בחר בפעילות מוכרת.\n\nתצפית 2:\nמיקום: חצר הגן\nתאריך: 2026-09-12\nשעה: 10:30\nתיאור:\nהילד הגיב היטב להדגמה.",
     });
+  });
+
+  it("polishes an observation before saving", async () => {
+    invokeSmartContentMock.mockResolvedValue({
+      data: { data: { note: "נוסח מקצועי של התצפית." } },
+      error: null,
+    });
+    render(<InitialObservationDialog child={child} onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "תצפיות" }));
+    fireEvent.click(screen.getByRole("button", { name: "סדר דיווח מקצועי" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("תיאור התצפית")).toHaveProperty(
+        "value",
+        "נוסח מקצועי של התצפית.",
+      ),
+    );
+    expect(invokeSmartContentMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "session_note_improvement",
+        childId: child.id,
+      }),
+    );
+    expect(screen.getByRole("button", { name: "סדר שוב" })).toBeTruthy();
   });
 });

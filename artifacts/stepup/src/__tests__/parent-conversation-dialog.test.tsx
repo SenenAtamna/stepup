@@ -10,6 +10,7 @@ const { fromMock, updateMock, eqMock } = vi.hoisted(() => ({
   updateMock: vi.fn(),
   eqMock: vi.fn(),
 }));
+const invokeSmartContentMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/supabase", () => ({
   supabase: { from: fromMock },
@@ -18,6 +19,10 @@ vi.mock("@/lib/supabase", () => ({
 vi.mock("@/utils/toast", () => ({
   showError: vi.fn(),
   showSuccess: vi.fn(),
+}));
+
+vi.mock("@/lib/smartContent", () => ({
+  invokeSmartContent: invokeSmartContentMock,
 }));
 
 const child = new Child({
@@ -92,5 +97,29 @@ describe("parent conversation dialog", () => {
 
     await waitFor(() => expect(screen.getByLabelText("תוכן השיחה")).toBeTruthy());
     expect(screen.getByRole("button", { name: "ביטול" })).toBeTruthy();
+  });
+
+  it("polishes the parent conversation before saving", async () => {
+    invokeSmartContentMock.mockResolvedValue({
+      data: { data: { note: "נוסח מקצועי של שיחת ההורים." } },
+      error: null,
+    });
+    render(<ParentConversationDialog child={child} onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "שיחת הורים" }));
+    fireEvent.click(screen.getByRole("button", { name: "סדר דיווח מקצועי" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("תוכן השיחה")).toHaveProperty(
+        "value",
+        "נוסח מקצועי של שיחת ההורים.",
+      ),
+    );
+    expect(invokeSmartContentMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "session_note_improvement",
+        childId: child.id,
+      }),
+    );
+    expect(screen.getByRole("button", { name: "סדר שוב" })).toBeTruthy();
   });
 });
