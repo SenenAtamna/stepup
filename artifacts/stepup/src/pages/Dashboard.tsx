@@ -60,6 +60,7 @@ import {
 } from '@/lib/therapist-work';
 import type { BriefingFilter } from '@/components/MorningBriefing';
 import { trackEvent } from '@/lib/analytics';
+import { invokeApi } from '@/lib/apiClient';
 
 const Dashboard = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -74,6 +75,13 @@ const Dashboard = () => {
   const { therapist } = useTherapist();
   const { getNumeric } = useSystemSettings();
   const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
+  const [managerSummary, setManagerSummary] = useState<{
+    organization?: { name?: string; type?: string; join_code?: string } | null;
+    therapist_count?: number;
+    child_count?: number;
+  } | null>(null);
+  const [managerSummaryLoading, setManagerSummaryLoading] = useState(false);
+  const [managerCodeCopied, setManagerCodeCopied] = useState(false);
 
   const { data: children = [], isLoading: childrenLoading, error: childrenError } = useChildren();
   const { data: recentSessions = [] } = useRecentSessions(5);
@@ -100,6 +108,26 @@ const Dashboard = () => {
       showError(`שגיאה בטעינת מטופלים: ${(childrenError as Error).message}`);
     }
   }, [childrenError]);
+
+  useEffect(() => {
+    if (therapist?.organizationRole !== "manager") return;
+    let active = true;
+    setManagerSummaryLoading(true);
+    invokeApi("organization-context", {}).then(({ data, error }) => {
+      if (!active) return;
+      if (!error && data?.organization) {
+        setManagerSummary({
+          organization: data.organization,
+          therapist_count: data.manager_summary?.therapist_count,
+          child_count: data.manager_summary?.child_count,
+        });
+      }
+      setManagerSummaryLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [therapist?.organizationId, therapist?.organizationRole]);
 
   const refreshAfterSession = () => {
     queryClient.invalidateQueries({ queryKey: ["sessions"] });
@@ -220,11 +248,32 @@ const Dashboard = () => {
   }
 
   if (therapist?.organizationRole === "manager") {
+    const organizationName =
+      managerSummary?.organization?.name || therapist.institution || "הארגון שלך";
+    const organizationType = managerSummary?.organization?.type === "school"
+      ? "בית ספר"
+      : managerSummary?.organization?.type === "clinic"
+        ? "קליניקה"
+        : "ארגון";
+    const organizationJoinCode = managerSummary?.organization?.join_code || "";
+    const copyManagerCode = async () => {
+      if (!organizationJoinCode) return;
+      try {
+        await navigator.clipboard.writeText(organizationJoinCode);
+        setManagerCodeCopied(true);
+        showSuccess("קוד הזימון הועתק");
+        window.setTimeout(() => setManagerCodeCopied(false), 2000);
+      } catch {
+        showError("לא ניתן להעתיק את קוד הזימון כרגע");
+      }
+    };
+
     return (
       <div className="min-h-[60vh] flex items-center justify-center py-8" dir="rtl">
-        <Card className="w-full max-w-2xl border-none shadow-sm bg-white overflow-hidden">
-          <CardContent className="p-6 md:p-8">
-            <div className="flex flex-col items-center text-center gap-5">
+        <div className="w-full max-w-3xl space-y-4">
+          <Card className="border-none shadow-sm bg-white overflow-hidden">
+            <CardContent className="p-6 md:p-8">
+              <div className="flex flex-col items-center text-center gap-5">
               <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
                 <Building2 className="w-8 h-8" />
               </div>
@@ -246,9 +295,55 @@ const Dashboard = () => {
                 פתיחת מרחב הארגון
                 <ChevronLeft className="w-4 h-4" />
               </Button>
-            </div>
-          </CardContent>
-        </Card>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-none shadow-sm bg-white overflow-hidden">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg text-right">תקציר הארגון</CardTitle>
+              <p className="text-sm text-slate-500 text-right">{organizationType} · {organizationName}</p>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <p className="text-xs text-slate-500">מטפלים</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">
+                  {managerSummaryLoading ? "…" : managerSummary?.therapist_count ?? "—"}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <p className="text-xs text-slate-500">ילדים</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">
+                  {managerSummaryLoading ? "…" : managerSummary?.child_count ?? "—"}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <p className="text-xs text-slate-500">קוד זימון</p>
+                <div className="flex items-center gap-2 mt-1">
+                  <p className="text-base font-bold font-mono text-slate-900" dir="ltr">
+                    {managerSummaryLoading ? "…" : organizationJoinCode || "—"}
+                  </p>
+                  {organizationJoinCode && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={copyManagerCode}
+                      aria-label="העתקת קוד זימון"
+                    >
+                      {managerCodeCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3">
+                <p className="text-xs text-emerald-700">סטטוס</p>
+                <p className="text-base font-bold text-emerald-800 mt-1">פעיל</p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     );
   }

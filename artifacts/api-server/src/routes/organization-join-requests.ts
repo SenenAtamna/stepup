@@ -77,10 +77,36 @@ router.post("/organization-context", async (req, res) => {
       .maybeSingle();
     if (error) throw error;
 
+    let managerSummary: {
+      therapist_count: number;
+      child_count: number;
+    } | undefined;
+    if (context.profile.organization_role === "manager") {
+      const [membersResult, childrenResult] = await Promise.all([
+        admin
+          .from("profiles")
+          .select("organization_role")
+          .eq("organization_id", context.profile.organization_id),
+        admin
+          .from("children")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", context.profile.organization_id),
+      ]);
+      if (membersResult.error) throw membersResult.error;
+      if (childrenResult.error) throw childrenResult.error;
+      managerSummary = {
+        therapist_count: (membersResult.data || []).filter(
+          (member) => member.organization_role !== "manager",
+        ).length,
+        child_count: childrenResult.count || 0,
+      };
+    }
+
     return res.status(200).json({
       organization: organization || null,
       organization_role: context.profile.organization_role,
       pending_request: null,
+      ...(managerSummary ? { manager_summary: managerSummary } : {}),
     });
   } catch (error: any) {
     console.error("[organization-context] unexpected error", error);
