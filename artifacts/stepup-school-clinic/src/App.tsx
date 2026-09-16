@@ -202,6 +202,10 @@ function Sidebar({ store, activeOrganizationId, onOrganizationChange }: { store:
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const displayName = store.currentUserName || "מנהל/ת הארגון";
   const displayRole = store.currentUserRole === "admin" ? "מנהל/ת מערכת" : "מנהל/ת ארגון";
+  const handleLogout = async () => {
+    if (supabase) await supabase.auth.signOut();
+    window.location.href = '/stepup/auth';
+  };
   return <aside className="sidebar">
     <div style={{ padding: '27px 23px 24px', borderBottom: '1px solid hsl(var(--sidebar-border))' }}>
       <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 11, color: 'inherit', textDecoration: 'none' }} data-testid="link-logo">
@@ -264,6 +268,16 @@ function Sidebar({ store, activeOrganizationId, onOrganizationChange }: { store:
               data-testid="button-return-to-stepup"
             >
               חזרה ל־StepUp
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="btn btn-ghost btn-sm"
+              style={{ width:'100%', justifyContent:'flex-start', color:'hsl(0 65% 58%)' }}
+              onClick={() => void handleLogout()}
+              data-testid="button-logout"
+            >
+              התנתקות
             </button>
           </div>
         )}
