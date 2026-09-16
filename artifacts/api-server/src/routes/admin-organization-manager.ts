@@ -80,7 +80,7 @@ router.post("/admin/create-organization-manager", async (req, res) => {
         license_number: "",
         institution: organization.name,
         organization_id: organization.id,
-        subscription_status: "free",
+        subscription_status: "clinic",
         subscription_expires_at: null,
         payment_method: null,
         payment_status: "unpaid",

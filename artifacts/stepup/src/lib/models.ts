@@ -97,7 +97,7 @@ export interface Organization {
   contact_email?: string;
   max_therapists: number;
   max_children: number;
-  subscription_status: string;
+  subscription_status?: string;
   monthly_price?: number;
   created_at: string;
   therapist_count?: number;

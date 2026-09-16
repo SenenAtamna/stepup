@@ -54,7 +54,7 @@ export const EditOrganizationDialog = ({ organization, onSuccess }: EditOrganiza
           contact_email: contactEmail,
           max_therapists: Number(maxTherapists) || 1,
           max_children: Number(maxChildren) || 10,
-          subscription_status: "free",
+           subscription_status: "clinic",
           monthly_price: null,
         })
         .eq("id", organization.id);
@@ -129,9 +129,9 @@ export const EditOrganizationDialog = ({ organization, onSuccess }: EditOrganiza
               <Input type="number" value={maxChildren} onChange={(e) => setMaxChildren(e.target.value)} />
             </div>
           </div>
-          <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
-            הארגון מוגדר ללא תשלום; הרחבה תנוהל מול מנהל המערכת.
-          </div>
+           <div className="rounded-xl bg-primary/5 border border-primary/10 p-3 text-sm text-slate-600">
+             זהו מסלול ארגוני. מכסת הילדים נקבעת לפי שדה "מכסת ילדים" של הארגון, ולא לפי מסלול החשבון האישי של מטפל/ת.
+           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "שמור שינויים"}
           </Button>

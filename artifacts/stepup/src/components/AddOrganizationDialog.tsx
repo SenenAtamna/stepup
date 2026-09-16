@@ -62,7 +62,7 @@ export const AddOrganizationDialog = ({ onSuccess }: AddOrganizationDialogProps)
         contact_email: contactEmail,
         max_therapists: Number(maxTherapists) || 1,
         max_children: Number(maxChildren) || 10,
-        subscription_status: "free",
+         subscription_status: "clinic",
       }).select("id").single();
 
       if (error) {
