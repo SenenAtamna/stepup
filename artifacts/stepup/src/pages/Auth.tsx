@@ -245,12 +245,12 @@ const Auth = () => {
     trackEvent("login_started", { location: "auth_form" });
 
     const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
-    const cleanPassword = password.trim();
-
     try {
       const { data: signInData, error } = await supabase.auth.signInWithPassword({
         email,
-        password: cleanPassword,
+        // Passwords are exact values. Do not trim spaces that may be part of
+        // the initial or permanent password.
+        password,
       });
 
       if (error) {
@@ -483,6 +483,9 @@ const Auth = () => {
               <form onSubmit={handleLogin} className="space-y-3 md:space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="login-id" className="text-sm md:text-base">מספר זהות או אימייל</Label>
+                  <p className="text-xs text-slate-500">
+                    מנהל/ת ארגון מתחבר/ת באמצעות האימייל שהוגדר בעת יצירת הארגון.
+                  </p>
                   <div className="relative">
                     <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                     <Input
