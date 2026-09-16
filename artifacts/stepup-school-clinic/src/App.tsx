@@ -199,6 +199,7 @@ function Modal({ title, subtitle, onClose, children }: { title: string; subtitle
 
 function Sidebar({ store, activeOrganizationId, onOrganizationChange }: { store: Store; activeOrganizationId: string; onOrganizationChange: (id: string) => void }) {
   const [location] = useLocation();
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const displayName = store.currentUserName || "מנהל/ת הארגון";
   const displayRole = store.currentUserRole === "admin" ? "מנהל/ת מערכת" : "מנהל/ת ארגון";
   return <aside className="sidebar">
@@ -225,7 +226,48 @@ function Sidebar({ store, activeOrganizationId, onOrganizationChange }: { store:
       </nav>
     </div>
     <div style={{ position:'absolute', bottom:0, right:0, left:0, padding:'15px 18px', borderTop:'1px solid hsl(var(--sidebar-border))' }}>
-      <div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar" style={{ background:'hsl(var(--sidebar-primary)/.18)', color:'hsl(var(--sidebar-primary))' }}>{initials(displayName)}</div><div style={{ minWidth:0 }}><strong style={{ display:'block', fontSize:'.85rem' }}>{displayName}</strong><small style={{ opacity:.58 }}>{displayRole}</small></div><MoreHorizontal size={17} style={{ marginRight:'auto', opacity:.6 }} /></div>
+      <div style={{ display:'flex', alignItems:'center', gap:10, position:'relative' }}>
+        <div className="avatar" style={{ background:'hsl(var(--sidebar-primary)/.18)', color:'hsl(var(--sidebar-primary))' }}>{initials(displayName)}</div>
+        <div style={{ minWidth:0 }}><strong style={{ display:'block', fontSize:'.85rem' }}>{displayName}</strong><small style={{ opacity:.58 }}>{displayRole}</small></div>
+        <button
+          type="button"
+          onClick={() => setAccountMenuOpen((open) => !open)}
+          className="btn btn-ghost btn-sm"
+          style={{ marginRight:'auto', color:'inherit', padding:6, minWidth:32 }}
+          aria-label="אפשרויות חשבון"
+          aria-expanded={accountMenuOpen}
+          data-testid="button-account-menu"
+        >
+          <MoreHorizontal size={17} />
+        </button>
+        {accountMenuOpen && (
+          <div
+            role="menu"
+            style={{ position:'absolute', bottom:'calc(100% + 9px)', left:0, right:0, padding:6, borderRadius:12, background:'hsl(var(--sidebar-accent))', border:'1px solid hsl(var(--sidebar-border))', boxShadow:'0 12px 30px rgb(0 0 0 / .2)', zIndex:20 }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="btn btn-ghost btn-sm"
+              style={{ width:'100%', justifyContent:'flex-start', color:'inherit' }}
+              onClick={() => window.location.reload()}
+              data-testid="button-refresh-organization"
+            >
+              רענון נתוני הארגון
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="btn btn-ghost btn-sm"
+              style={{ width:'100%', justifyContent:'flex-start', color:'inherit' }}
+              onClick={() => { window.location.href = '/stepup/'; }}
+              data-testid="button-return-to-stepup"
+            >
+              חזרה ל־StepUp
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   </aside>;
 }
