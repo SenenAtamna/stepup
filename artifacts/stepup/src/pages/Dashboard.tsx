@@ -253,7 +253,7 @@ const Dashboard = () => {
     const organizationType = managerSummary?.organization?.type === "school"
       ? "בית ספר"
       : managerSummary?.organization?.type === "clinic"
-        ? "קליניקה"
+        ? "ארגון"
         : "ארגון";
     const organizationJoinCode = managerSummary?.organization?.join_code || "";
     const copyManagerCode = async () => {

@@ -57,7 +57,7 @@ import { supabase } from '@/integrations/supabase/client';
 type ChildStatus = 'פעיל' | 'ממתין לשיבוץ' | 'בתהליך קליטה';
 type TeamStatus = 'פעיל' | 'מוזמן' | 'לא פעיל';
 type Role = 'מנהל/ת ארגון' | 'רכז/ת' | 'מטפל/ת' | 'מורה' | 'הורה' | 'צפייה בלבד';
-type OrgKind = 'בית ספר' | 'קליניקה';
+type OrgKind = 'בית ספר' | 'ארגון';
 type AssignmentRole = 'מובילה' | 'מטפלת נוספת' | 'יועצת' | 'צפייה בלבד';
 type ChildAssignment = { id: string; therapistId: string; role: AssignmentRole; status: 'פעילה' | 'לא פעילה'; startDate: string; endDate?: string };
 type Child = { id: string; name: string; age: number; className: string; status: ChildStatus; assignments: ChildAssignment[]; therapistId?: string; updated: string; goals: number; progress: number };
@@ -140,7 +140,7 @@ const navItems: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/', label: 'סקירה כללית', icon: LayoutDashboard },
   { href: '/children', label: 'ילדים', icon: Users },
   { href: '/team', label: 'צוות', icon: BriefcaseMedical },
-  { href: '/organization', label: 'חיבור ארגון', icon: Link2 },
+  { href: '/organization', label: 'ארגון', icon: Link2 },
   { href: '/reports', label: 'דוחות והתקדמות', icon: BarChart3 },
 ];
 
@@ -222,9 +222,9 @@ function Sidebar({ store, activeOrganizationId, onOrganizationChange }: { store:
         </select>
         <ChevronDown size={15} style={{ position:'absolute', left:10, top:14, pointerEvents:'none', opacity:.7 }} />
       </div>
-      <nav aria-label="ניווט ראשי">
+      <nav aria-label="ניווט ראשי" className="sidebar-nav">
         {navItems.map(({ href, label, icon: Icon }) => <Link href={href} key={href} className={`nav-link ${location === href || (href !== '/' && location.startsWith(href)) ? 'active' : ''}`} data-testid={`link-nav-${label}`}>
-          <Icon size={18} /><span>{label}</span>{href === '/children' && <span className="nav-count">5</span>}
+          <Icon size={18} /><span>{label}</span>{href === '/children' && <span className="nav-count">{store.children.length}</span>}
         </Link>)}
       </nav>
     </div>
@@ -490,7 +490,7 @@ function ConnectionDetails({ organization }: { organization: Organization }) {
 function OrganizationPage({ store }: { store: Store }) {
   const pending = store.joinRequests.filter((request) => request.status === 'ממתין לאישור');
   return <main>
-    <div className="page-header animate-in"><div><div className="eyebrow">חיבור הצוות</div><h1 className="page-title">חיבור ארגון</h1><p className="page-subtitle">הצוות נרשם בעצמו באמצעות קוד או קישור, ואתם מאשרים את ההצטרפות.</p></div><Link href="/team" className="btn btn-secondary" data-testid="link-organization-team"><Users size={17} />לניהול הצוות</Link></div>
+    <div className="page-header animate-in"><div><div className="eyebrow">חיבור הצוות</div><h1 className="page-title">ארגון</h1><p className="page-subtitle">הצוות נרשם בעצמו באמצעות קוד או קישור, ואתם מאשרים את ההצטרפות.</p></div><Link href="/team" className="btn btn-secondary" data-testid="link-organization-team"><Users size={17} />לניהול הצוות</Link></div>
     <ConnectionDetails organization={store.organization} />
     <div className="organization-help-grid">
       <section className="card" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">איך זה עובד?</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>תהליך הצטרפות מאובטח וברור</p></div><KeyRound size={21} style={{ color:'hsl(var(--primary))' }} /></div><ol className="steps-list"><li><span>1</span><div><strong>משתפים</strong><small>מעבירים את הקישור או הקוד לצוות.</small></div></li><li><span>2</span><div><strong>נרשמים</strong><small>המטפל/ת ממלא/ת את הפרטים ומבקש/ת להצטרף.</small></div></li><li><span>3</span><div><strong>מאשרים</strong><small>מנהל/ת הארגון מאשר/ת את הבקשה במסך הצוות.</small></div></li></ol></section>
@@ -565,7 +565,7 @@ function WorkspaceEntryPage({ error, status, code, onRetry }: { error: string | 
     return <div className="join-page" dir="rtl"><section className="card join-success" role="status">
       <ShieldCheck size={32} style={{ color:'hsl(var(--primary))' }} />
       <h1>כניסה למרחב הארגון</h1>
-      <p>כדי לפתוח את מרחב בית הספר או הקליניקה, יש להתחבר לחשבון StepUp.</p>
+      <p>כדי לפתוח את מרחב בית הספר או הארגון, יש להתחבר לחשבון StepUp.</p>
       <a href={loginHref} className="btn btn-primary" data-testid="button-open-login">כניסה ל-StepUp</a>
     </section></div>;
   }
@@ -601,7 +601,7 @@ function serverStore(value: any): Store {
   ).map((item: any) => ({
     id: item.id,
     name: item.name ?? "הארגון שלך",
-    type: item.type === "קליניקה" || item.type === "clinic" ? "קליניקה" : "בית ספר",
+    type: item.type === "school" || item.type === "בית ספר" ? "בית ספר" : "ארגון",
     connectionCode: item.connection_code ?? item.join_code ?? "",
     createdAt: item.created_at,
   }));

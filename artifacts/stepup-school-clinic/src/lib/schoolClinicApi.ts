@@ -21,7 +21,7 @@ export function setSchoolClinicOrganizationId(organizationId?: string) {
 
 async function request(path: string, init: RequestInit = {}): Promise<ApiResult> {
   if (!supabase) {
-    throw new SchoolClinicApiError("חיבור Supabase לא מוגדר עבור מרחב בית הספר/קליניקה", undefined, "supabase_unconfigured");
+    throw new SchoolClinicApiError("חיבור Supabase לא מוגדר עבור מרחב בית הספר/הארגון", undefined, "supabase_unconfigured");
   }
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;

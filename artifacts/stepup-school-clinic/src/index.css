@@ -107,6 +107,7 @@
 
 .app-shell { min-height: 100dvh; display: flex; background: hsl(var(--background)); }
 .sidebar { width: 246px; flex: 0 0 246px; background: hsl(var(--sidebar)); color: hsl(var(--sidebar-foreground)); min-height: 100dvh; position: sticky; top: 0; align-self: flex-start; }
+.sidebar-nav { display:grid; gap:4px; }
 .nav-link { display:flex; align-items:center; gap:11px; color:hsl(var(--sidebar-foreground)); opacity:.72; text-decoration:none; border-radius:11px; padding:11px 12px; margin:3px 0; font-weight:600; font-size:.9rem; transition:opacity .2s ease, background-color .2s ease, color .2s ease; }
 .nav-link:hover { opacity:1; background:hsl(var(--sidebar-accent)); }
 .nav-link.active { opacity:1; color:hsl(var(--sidebar-primary)); background:hsl(var(--sidebar-accent)); }
