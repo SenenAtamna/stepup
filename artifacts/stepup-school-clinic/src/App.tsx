@@ -509,9 +509,9 @@ function WorkspaceEntryPage({ error, status, code, onRetry }: { error: string | 
     return <div className="join-page" dir="rtl"><section className="card join-success" role="status">
       <Building2 size={32} style={{ color:'hsl(var(--primary))' }} />
       <h1>אין עדיין ארגון זמין</h1>
-      <p>החשבון מחובר, אבל עדיין לא נוצר ארגון שאפשר לפתוח. צרו ארגון או חזרו ל-StepUp כדי לבחור ארגון קיים.</p>
+      <p>החשבון מחובר כמנהל מערכת, אבל עדיין לא נוצר ארגון שאפשר לפתוח. צרו את הארגון הראשון במסך ניהול הארגונים, ולאחר מכן חזרו לכאן.</p>
       <div style={{ display:'flex', gap:10, justifyContent:'center', flexWrap:'wrap' }}>
-        <a href="/dashboard" className="btn btn-primary" data-testid="button-open-dashboard">חזרה ל-StepUp</a>
+        <a href="/admin/organizations" className="btn btn-primary" data-testid="button-open-organization-management">ניהול ארגונים</a>
         <button type="button" className="btn btn-ghost" onClick={onRetry} data-testid="button-retry-workspace">ניסיון נוסף</button>
       </div>
     </section></div>;
