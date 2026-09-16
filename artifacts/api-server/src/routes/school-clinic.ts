@@ -5,6 +5,7 @@ import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 const router: IRouter = Router();
 
 type ClientPair = { caller: SupabaseClient; admin: SupabaseClient };
+type OrganizationOption = { id: string; name: string; type?: string | null };
 
 function clients(authHeader: string): ClientPair {
   const url = process.env.VITE_SUPABASE_URL ?? "";
@@ -44,11 +45,50 @@ async function authenticate(req: Request, res: Response) {
     res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
     return null;
   }
-  if (!profile?.organization_id) {
-    res.status(403).json({ error: "למנהל מערכת נדרש ארגון פעיל לצפייה במרחב" });
+
+  const requestedOrganizationId =
+    typeof req.query.organization_id === "string"
+      ? req.query.organization_id.trim()
+      : typeof req.headers["x-organization-id"] === "string"
+        ? req.headers["x-organization-id"].trim()
+        : "";
+
+  let availableOrganizations: OrganizationOption[] = [];
+  let organizationId = profile.organization_id as string | null;
+
+  if (profile.is_admin) {
+    const { data: organizations, error: organizationsError } = await admin
+      .from("organizations")
+      .select("id, name, type")
+      .order("name", { ascending: true });
+    if (organizationsError) throw organizationsError;
+
+    availableOrganizations = (organizations || []) as OrganizationOption[];
+    const selectedOrganization = requestedOrganizationId
+      ? availableOrganizations.find((organization) => organization.id === requestedOrganizationId)
+      : organizationId
+        ? availableOrganizations.find((organization) => organization.id === organizationId)
+        : undefined;
+
+    organizationId = selectedOrganization?.id || availableOrganizations[0]?.id || null;
+    if (!organizationId) {
+      res.status(404).json({ error: "לא נמצאו ארגונים זמינים לפתיחת מרחב הארגון" });
+      return null;
+    }
+  }
+
+  if (!organizationId) {
+    res.status(403).json({ error: "למשתמש נדרש ארגון פעיל לצפייה במרחב" });
     return null;
   }
-  return { caller, admin, user, profile, organizationId: profile.organization_id as string };
+  return {
+    caller,
+    admin,
+    user,
+    profile,
+    organizationId,
+    availableOrganizations,
+  };
 }
 
 function today() {
@@ -88,8 +128,8 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
   const { admin, organizationId } = auth;
   const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult] =
     await Promise.all([
-      admin.from("organizations").select("id, name").eq("id", organizationId).maybeSingle(),
-      admin.from("profiles").select("id, full_name, email, profession, is_admin").eq("organization_id", organizationId),
+      admin.from("organizations").select("id, name, type, join_code").eq("id", organizationId).maybeSingle(),
+      admin.from("profiles").select("id, full_name, email, profession, is_admin, organization_role").eq("organization_id", organizationId),
       admin.from("school_clinic_children").select("*").eq("organization_id", organizationId).order("updated_at", { ascending: false }),
       admin.from("school_clinic_child_assignments").select("*").eq("organization_id", organizationId).order("created_at"),
       admin.from("school_clinic_goals").select("*").eq("organization_id", organizationId).order("created_at"),
@@ -108,10 +148,11 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
   return {
     currentUserId: auth.user.id,
     organization: organizationResult.data,
+      organizations: auth.availableOrganizations,
     team: profiles.map((member: any) => ({
       id: member.id,
       name: member.full_name ?? member.email ?? "חבר/ת צוות",
-      role: member.is_admin ? "מנהל/ת ארגון" : "מטפל/ת",
+        role: member.is_admin || member.organization_role === "manager" ? "מנהל/ת ארגון" : "מטפל/ת",
       focus: member.profession ?? "כללי",
       status: "פעיל",
       email: member.email ?? "",

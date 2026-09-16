@@ -1,6 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
 
 type ApiResult = { response: Response; body: any };
+let activeOrganizationId: string | undefined;
+
+export function setSchoolClinicOrganizationId(organizationId?: string) {
+  activeOrganizationId = organizationId || undefined;
+}
 
 async function request(path: string, init: RequestInit = {}): Promise<ApiResult> {
   if (!supabase) {
@@ -16,6 +21,7 @@ async function request(path: string, init: RequestInit = {}): Promise<ApiResult>
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
+      ...(activeOrganizationId ? { "X-Organization-Id": activeOrganizationId } : {}),
       ...(init.headers ?? {}),
     },
   });
@@ -29,8 +35,12 @@ async function request(path: string, init: RequestInit = {}): Promise<ApiResult>
   return { response, body };
 }
 
-export async function getSchoolClinicWorkspace() {
-  const { body } = await request("school-clinic/workspace");
+export async function getSchoolClinicWorkspace(organizationId?: string) {
+  if (organizationId) activeOrganizationId = organizationId;
+  const query = activeOrganizationId
+    ? `?organization_id=${encodeURIComponent(activeOrganizationId)}`
+    : "";
+  const { body } = await request(`school-clinic/workspace${query}`);
   return body;
 }
 

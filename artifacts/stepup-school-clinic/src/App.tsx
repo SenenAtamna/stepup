@@ -46,6 +46,7 @@ import {
   createSchoolClinicNote,
   createSchoolClinicSession,
   getSchoolClinicWorkspace,
+  setSchoolClinicOrganizationId,
   updateSchoolClinicChild,
 } from '@/lib/schoolClinicApi';
 import { migrateLegacyChildAssignments } from '@/lib/childAssignments';
@@ -67,7 +68,7 @@ type Task = { id: string; title: string; meta: string; priority: 'גבוהה' | 
 type ActivityItem = { id: string; text: string; time: string; tone: 'teal' | 'coral' | 'sand' };
 type Organization = { id: string; name: string; type: OrgKind; connectionCode: string; createdAt?: string };
 type JoinRequest = { id: string; orgId?: string; name: string; email: string; profession: string; requestedRole: Role; status: 'ממתין לאישור' | 'אושר' | 'נדחה'; createdAt: string };
-type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; audit: unknown[]; currentUserId: string; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; joinRequests: JoinRequest[] };
+type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; audit: unknown[]; currentUserId: string; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
 
 const seed: Store = {
   children: [
@@ -119,6 +120,7 @@ const seed: Store = {
     connectionCode: 'STEP-8F4K2M',
     createdAt: '19.06.2024',
   },
+  activeOrganizationId: 'org-8F4K2M',
   organizations: [{
     id: 'org-8F4K2M',
     name: 'שביל האור',
@@ -191,7 +193,7 @@ function Modal({ title, subtitle, onClose, children }: { title: string; subtitle
   </div>;
 }
 
-function Sidebar({ org, organization, setOrg }: { org: Store['org']; organization: Organization; setOrg: (value: Store['org']) => void }) {
+function Sidebar({ organizations, activeOrganizationId, onOrganizationChange }: { organizations: Organization[]; activeOrganizationId: string; onOrganizationChange: (id: string) => void }) {
   const [location] = useLocation();
   return <aside className="sidebar">
     <div style={{ padding: '27px 23px 24px', borderBottom: '1px solid hsl(var(--sidebar-border))' }}>
@@ -203,8 +205,10 @@ function Sidebar({ org, organization, setOrg }: { org: Store['org']; organizatio
     <div style={{ padding: '22px 14px' }}>
       <label style={{ display:'block', fontSize:'.68rem', opacity:.55, fontWeight:700, margin:'0 10px 7px' }}>ארגון פעיל</label>
       <div style={{ position:'relative', margin:'0 4px 22px' }}>
-        <select value={org} onChange={(event) => setOrg(event.target.value as Store['org'])} className="select" style={{ color:'inherit', background:'hsl(var(--sidebar-accent))', borderColor:'hsl(var(--sidebar-border))', appearance:'none', paddingLeft:30 }} data-testid="select-organization">
-          <option value="בית ספר">בית ספר — {organization.name}</option><option value="קליניקה">קליניקה — {organization.name}</option>
+        <select value={activeOrganizationId} onChange={(event) => onOrganizationChange(event.target.value)} className="select" style={{ color:'inherit', background:'hsl(var(--sidebar-accent))', borderColor:'hsl(var(--sidebar-border))', appearance:'none', paddingLeft:30 }} data-testid="select-organization">
+          {organizations.map((organization) => (
+            <option key={organization.id} value={organization.id}>{organization.type} — {organization.name}</option>
+          ))}
         </select>
         <ChevronDown size={15} style={{ position:'absolute', left:10, top:14, pointerEvents:'none', opacity:.7 }} />
       </div>
@@ -220,14 +224,17 @@ function Sidebar({ org, organization, setOrg }: { org: Store['org']; organizatio
   </aside>;
 }
 
-function MobileHeader({ org, organization, setOrg }: { org: Store['org']; organization: Organization; setOrg: (value: Store['org']) => void }) {
+function MobileHeader({ organizations, activeOrganizationId, onOrganizationChange }: { organizations: Organization[]; activeOrganizationId: string; onOrganizationChange: (id: string) => void }) {
   const [location] = useLocation();
-  return <><div className="mobile-top"><div style={{ display:'flex', alignItems:'center', gap:9 }}><span style={{ width:32, height:32, display:'grid', placeItems:'center', borderRadius:10, background:'hsl(var(--sidebar-primary))', color:'hsl(var(--sidebar-primary-foreground))' }}><Stethoscope size={18} /></span><strong>StepUp</strong></div><select value={org} onChange={(event) => setOrg(event.target.value as Store['org'])} style={{ color:'inherit', background:'transparent', border:0, fontWeight:700 }} data-testid="select-organization-mobile"><option value="בית ספר">{organization.name}</option><option value="קליניקה">{organization.name}</option></select></div><nav className="mobile-nav">{navItems.map(({ href, label }) => <Link key={href} href={href} className={location === href ? 'active' : ''} data-testid={`link-mobile-nav-${label}`}>{label}</Link>)}</nav></>;
+  return <><div className="mobile-top"><div style={{ display:'flex', alignItems:'center', gap:9 }}><span style={{ width:32, height:32, display:'grid', placeItems:'center', borderRadius:10, background:'hsl(var(--sidebar-primary))', color:'hsl(var(--sidebar-primary-foreground))' }}><Stethoscope size={18} /></span><strong>StepUp</strong></div><select value={activeOrganizationId} onChange={(event) => onOrganizationChange(event.target.value)} style={{ color:'inherit', background:'transparent', border:0, fontWeight:700 }} data-testid="select-organization-mobile">{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></div><nav className="mobile-nav">{navItems.map(({ href, label }) => <Link key={href} href={href} className={location === href ? 'active' : ''} data-testid={`link-mobile-nav-${label}`}>{label}</Link>)}</nav></>;
 }
 
 function Shell({ store, setStore, children }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; children: ReactNode }) {
-  const setOrg = (org: Store['org']) => setStore((current) => ({ ...current, org }));
-  return <div className="app-shell" dir="rtl"><Sidebar org={store.org} organization={store.organization} setOrg={setOrg} /><div className="main-area"><MobileHeader org={store.org} organization={store.organization} setOrg={setOrg} /><div className="content-wrap">{children}</div></div></div>;
+  const changeOrganization = (organizationId: string) => {
+    setSchoolClinicOrganizationId(organizationId);
+    window.dispatchEvent(new CustomEvent('stepup-organization-change', { detail: organizationId }));
+  };
+  return <div className="app-shell" dir="rtl"><Sidebar organizations={store.organizations} activeOrganizationId={store.activeOrganizationId} onOrganizationChange={changeOrganization} /><div className="main-area"><MobileHeader organizations={store.organizations} activeOrganizationId={store.activeOrganizationId} onOrganizationChange={changeOrganization} /><div className="content-wrap">{children}</div></div></div>;
 }
 
 function StatCard({ label, value, note, icon: Icon, accent }: { label: string; value: string | number; note: string; icon: LucideIcon; accent?: string }) {
@@ -488,13 +495,17 @@ function NotFound() { return <div dir="rtl" className="card" style={{ margin:40,
 function serverStore(value: any): Store {
   const organization = value.organization;
   if (!organization?.id) throw new Error("לא נמצא ארגון פעיל למשתמש");
-  const normalizedOrganization: Organization = {
-    id: organization.id,
-    name: organization.name ?? "הארגון שלך",
-    type: organization.type === "קליניקה" ? "קליניקה" : "בית ספר",
-    connectionCode: organization.connection_code ?? "",
-    createdAt: organization.created_at,
-  };
+  const normalizedOrganizations: Organization[] = (Array.isArray(value.organizations) && value.organizations.length
+    ? value.organizations
+    : [organization]
+  ).map((item: any) => ({
+    id: item.id,
+    name: item.name ?? "הארגון שלך",
+    type: item.type === "קליניקה" || item.type === "clinic" ? "קליניקה" : "בית ספר",
+    connectionCode: item.connection_code ?? item.join_code ?? "",
+    createdAt: item.created_at,
+  }));
+  const normalizedOrganization = normalizedOrganizations.find((item) => item.id === organization.id) || normalizedOrganizations[0];
   return {
     children: Array.isArray(value.children) ? value.children.map(migrateLegacyChildAssignments) : [],
     team: value.team ?? [],
@@ -507,7 +518,8 @@ function serverStore(value: any): Store {
     activities: [],
     org: normalizedOrganization.type,
     organization: normalizedOrganization,
-    organizations: [normalizedOrganization],
+    organizations: normalizedOrganizations,
+    activeOrganizationId: normalizedOrganization.id,
     joinRequests: [],
   };
 }
@@ -516,10 +528,10 @@ function AppContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const refresh = async () => {
+  const refresh = async (organizationId?: string) => {
     setLoading(true);
     try {
-      setStore(serverStore(await getSchoolClinicWorkspace()));
+      setStore(serverStore(await getSchoolClinicWorkspace(organizationId)));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "שגיאה בטעינת נתוני הארגון");
@@ -535,6 +547,15 @@ function AppContent() {
       void refresh();
     });
     return () => authState.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const handleOrganizationChange = (event: Event) => {
+      const organizationId = (event as CustomEvent<string>).detail;
+      void refresh(organizationId);
+    };
+    window.addEventListener('stepup-organization-change', handleOrganizationChange);
+    return () => window.removeEventListener('stepup-organization-change', handleOrganizationChange);
   }, []);
 
   const mutate = async (action: () => Promise<unknown>) => {
