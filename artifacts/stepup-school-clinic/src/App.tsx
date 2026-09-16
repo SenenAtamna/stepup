@@ -149,8 +149,7 @@ function createToken(length = 6) {
 }
 
 function inviteUrl(code: string) {
-  const base = `${window.location.origin}${import.meta.env.BASE_URL}`.replace(/\/?$/, '/');
-  return `${base}join/${encodeURIComponent(code)}`;
+  return `https://STEPUPAPP.CO/join/${encodeURIComponent(code)}`;
 }
 
 function initials(name: string) {
