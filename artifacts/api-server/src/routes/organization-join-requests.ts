@@ -154,9 +154,6 @@ router.post("/organization-context", async (req, res) => {
       status: string;
       updated_at: string;
     }> = [];
-    const activeMembership = context.memberships.find(
-      (membership) => membership.organization_id === activeOrganizationId,
-    );
     const canViewAllPatients =
       Boolean(context.profile.is_admin) || activeMembership?.organization_role === "manager";
     if (activeOrganizationId) {

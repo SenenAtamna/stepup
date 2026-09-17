@@ -222,7 +222,8 @@ describe("create-child API input", () => {
 
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
-        error: "אפשר לשייך מטופל רק לארגון המאושר של החשבון",
+        error: "רק מנהל/ת הארגון יכול/ה לשייך מטופל/ת למסגרת הארגון.",
+        code: "organization_manager_required",
       });
       expect(update).not.toHaveBeenCalled();
     } finally {

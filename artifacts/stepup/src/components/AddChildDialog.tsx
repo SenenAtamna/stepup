@@ -17,9 +17,16 @@ interface AddChildDialogProps {
   disabled?: boolean;
   organizationId?: string;
   organizations?: Array<{ id: string; name: string }>;
+  canManageOrganization?: boolean;
 }
 
-const AddChildDialog = ({ onSuccess, disabled, organizationId, organizations = [] }: AddChildDialogProps) => {
+const AddChildDialog = ({
+  onSuccess,
+  disabled,
+  organizationId,
+  organizations = [],
+  canManageOrganization = false,
+}: AddChildDialogProps) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -27,12 +34,15 @@ const AddChildDialog = ({ onSuccess, disabled, organizationId, organizations = [
     name: '',
     age: '',
     gender: 'זכר',
-    organizationId: organizationId || '',
+    organizationId: canManageOrganization ? organizationId || '' : '',
   });
 
   useEffect(() => {
-    setFormData((current) => ({ ...current, organizationId: organizationId || '' }));
-  }, [organizationId]);
+    setFormData((current) => ({
+      ...current,
+      organizationId: canManageOrganization ? organizationId || '' : '',
+    }));
+  }, [canManageOrganization, organizationId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,7 +62,7 @@ const AddChildDialog = ({ onSuccess, disabled, organizationId, organizations = [
         name: formData.name.trim(),
         age: ageNum,
         gender: formData.gender,
-        organization_id: formData.organizationId || null,
+        organization_id: canManageOrganization ? formData.organizationId || null : null,
       });
 
       if (error || data?.error) {
@@ -67,7 +77,12 @@ const AddChildDialog = ({ onSuccess, disabled, organizationId, organizations = [
       }
       showSuccess("המטופל נוסף בהצלחה");
       setOpen(false);
-      setFormData({ name: '', age: '', gender: 'זכר', organizationId: organizationId || '' });
+      setFormData({
+        name: '',
+        age: '',
+        gender: 'זכר',
+        organizationId: canManageOrganization ? organizationId || '' : '',
+      });
       onSuccess();
       navigate(`/child/${childId}`);
     } catch (err) {
@@ -157,40 +172,42 @@ const AddChildDialog = ({ onSuccess, disabled, organizationId, organizations = [
                 </Select>
               </div>
             </div>
-            <div className="space-y-2">
-              <Label className="text-sm md:text-base">מסגרת טיפול</Label>
-              <Select
-                value={formData.organizationId || "private"}
-                onValueChange={(value) =>
-                  setFormData({
-                    ...formData,
-                    organizationId: value === "private" ? "" : value,
-                  })
-                }
-                disabled={disabled || loading}
-              >
-                <SelectTrigger className="h-10 md:h-11 text-right flex-row-reverse text-sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent dir="rtl">
-                  <SelectItem value="private" className="text-sm">עבודה פרטית</SelectItem>
-                  {organizations.length > 0
-                    ? organizations.map((organization) => (
-                        <SelectItem key={organization.id} value={organization.id} className="text-sm">
-                          {organization.name}
-                        </SelectItem>
-                      ))
-                    : organizationId ? (
-                        <SelectItem value={organizationId} className="text-sm">
-                          בית הספר / הקליניקה המחוברים
-                        </SelectItem>
-                      ) : null}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-slate-500">
-                השיוך קובע באיזה הקשר יופיע התיק, כדי שלא לערבב בין מטופלים.
-              </p>
-            </div>
+            {canManageOrganization ? (
+              <div className="space-y-2">
+                <Label className="text-sm md:text-base">מסגרת טיפול</Label>
+                <Select
+                  value={formData.organizationId || "private"}
+                  onValueChange={(value) =>
+                    setFormData({
+                      ...formData,
+                      organizationId: value === "private" ? "" : value,
+                    })
+                  }
+                  disabled={disabled || loading}
+                >
+                  <SelectTrigger className="h-10 md:h-11 text-right flex-row-reverse text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    <SelectItem value="private" className="text-sm">עבודה פרטית</SelectItem>
+                    {organizations.length > 0
+                      ? organizations.map((organization) => (
+                          <SelectItem key={organization.id} value={organization.id} className="text-sm">
+                            {organization.name}
+                          </SelectItem>
+                        ))
+                      : organizationId ? (
+                          <SelectItem value={organizationId} className="text-sm">
+                            בית הספר / הקליניקה המחוברים
+                          </SelectItem>
+                        ) : null}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-slate-500">
+                  רק מנהל/ת הארגון יכול/ה ליצור מטופל/ת במסגרת הארגון.
+                </p>
+              </div>
+            ) : null}
           </div>
           
           <Button type="submit" className="w-full h-11 md:h-12 text-base md:text-lg" disabled={loading || disabled}>

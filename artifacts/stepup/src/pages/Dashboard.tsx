@@ -390,6 +390,9 @@ const Dashboard = () => {
             <AddChildDialog
               organizationId={therapist?.organizationId}
               organizations={availableOrganizations}
+              canManageOrganization={Boolean(
+                therapist?.isAdmin || therapist?.organizationRole === "manager",
+              )}
               onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
               disabled={isLimitReached}
             />

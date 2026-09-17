@@ -82,6 +82,34 @@ router.post("/children", async (req, res) => {
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
     const { name, age, gender, organizationId } = parsed.value;
 
+    if (organizationId) {
+      const { data: profile, error: profileError } = await caller
+        .from("profiles")
+        .select("is_admin, organization_id, organization_role")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (profileError) throw profileError;
+      if (!profile?.is_admin) {
+        const { data: managerMembership, error: membershipError } = await caller
+          .from("organization_memberships")
+          .select("organization_id")
+          .eq("user_id", user.id)
+          .eq("organization_id", organizationId)
+          .eq("status", "approved")
+          .eq("organization_role", "manager")
+          .maybeSingle();
+        if (membershipError) throw membershipError;
+        const isLegacyManager =
+          profile?.organization_id === organizationId && profile?.organization_role === "manager";
+        if (!managerMembership && !isLegacyManager) {
+          return res.status(403).json({
+            error: "רק מנהל/ת הארגון יכול/ה ליצור מטופל/ת במסגרת הארגון.",
+            code: "organization_manager_required",
+          });
+        }
+      }
+    }
+
     const childId = randomUUID();
     const rpcArgs: Record<string, unknown> = {
       p_child_id: childId,
@@ -155,27 +183,29 @@ router.patch("/children/:childId", async (req, res) => {
 
     const { data: profile, error: profileError } = await caller
       .from("profiles")
-      .select("organization_id, is_admin")
+      .select("organization_id, organization_role, is_admin")
       .eq("id", user.id)
       .maybeSingle();
     if (profileError) throw profileError;
     if (!profile) return res.status(404).json({ error: "הפרופיל לא נמצא" });
 
-    if (
-      parsed.value.organizationId &&
-      !profile.is_admin &&
-      parsed.value.organizationId !== profile.organization_id
-    ) {
+    if (parsed.value.organizationId && !profile.is_admin) {
       const { data: membership, error: membershipError } = await caller
         .from("organization_memberships")
-        .select("organization_id")
+        .select("organization_id, organization_role")
         .eq("user_id", user.id)
         .eq("organization_id", parsed.value.organizationId)
         .eq("status", "approved")
         .maybeSingle();
       if (membershipError) throw membershipError;
-      if (!membership) {
-        return res.status(403).json({ error: "אפשר לשייך מטופל רק לארגון המאושר של החשבון" });
+      const isLegacyManager =
+        profile.organization_id === parsed.value.organizationId
+        && profile.organization_role === "manager";
+      if ((!membership || membership.organization_role !== "manager") && !isLegacyManager) {
+        return res.status(403).json({
+          error: "רק מנהל/ת הארגון יכול/ה לשייך מטופל/ת למסגרת הארגון.",
+          code: "organization_manager_required",
+        });
       }
     }
 

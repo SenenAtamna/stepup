@@ -92,9 +92,9 @@ function queryFor(table: string) {
     if (table === "organizations") return [{ id: organizationId, name: "ארגון בדיקה" }];
     if (table === "profiles") {
       return [
-        { id: "tm-1", full_name: "מטפלת אחת", email: "one@test", profession: "ריפוי בעיסוק", organization_id: organizationId, is_admin: false },
-        { id: "tm-2", full_name: "מטפלת שתיים", email: "two@test", profession: "קלינאות תקשורת", organization_id: organizationId, is_admin: false },
-        { id: "tm-3", full_name: "מטפלת שלוש", email: "three@test", profession: "פיזיותרפיה", organization_id: organizationId, is_admin: false },
+        { id: "tm-1", full_name: "מטפלת אחת", email: "one@test", profession: "ריפוי בעיסוק", organization_id: organizationId, organization_role: "manager", is_admin: false },
+        { id: "tm-2", full_name: "מטפלת שתיים", email: "two@test", profession: "קלינאות תקשורת", organization_id: organizationId, organization_role: "therapist", is_admin: false },
+        { id: "tm-3", full_name: "מטפלת שלוש", email: "three@test", profession: "פיזיותרפיה", organization_id: organizationId, organization_role: "therapist", is_admin: false },
       ];
     }
     if (table === "school_clinic_audit_log") return [];
@@ -246,6 +246,22 @@ const teamAssignments = [
 
 describe("school/clinic care-team regression coverage", () => {
   beforeEach(resetDatabase);
+
+  it("allows only an organization manager to create an organization patient", async () => {
+    await withServer(async (baseUrl) => {
+      mocks.userId = "tm-2";
+      const response = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: "רק מנהל/ת הארגון יכול/ה להוסיף מטופל/ת ולשייך אותו לצוות",
+      });
+      expect(children).toHaveLength(0);
+    });
+  });
 
   it("creates and edits a child with two therapists and exactly one lead", async () => {
     await withServer(async (baseUrl) => {

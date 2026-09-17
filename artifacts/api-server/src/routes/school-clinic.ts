@@ -48,10 +48,12 @@ async function authenticate(req: Request, res: Response) {
   const { data: memberships, error: membershipsError } = await admin
     .from("organization_memberships")
     .select("organization_id, organization_role, status")
-    .eq("user_id", user.id)
-    .eq("status", "approved");
+    .eq("user_id", user.id);
   if (membershipsError) throw membershipsError;
-  if (!profile.is_admin && !profile.organization_id && !memberships.length) {
+  const approvedMemberships = (memberships || []).filter(
+    (membership: any) => membership.status === "approved",
+  );
+  if (!profile.is_admin && !profile.organization_id && !approvedMemberships.length) {
     res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
     return null;
   }
@@ -94,7 +96,7 @@ async function authenticate(req: Request, res: Response) {
     }
   } else {
     const membershipOrganizationIds = [...new Set([
-      ...(memberships || []).map((membership) => membership.organization_id),
+      ...approvedMemberships.map((membership) => membership.organization_id),
       ...(organizationId ? [organizationId] : []),
     ])];
     if (!membershipOrganizationIds.length) {
@@ -125,7 +127,7 @@ async function authenticate(req: Request, res: Response) {
     return null;
   }
   const selectedMembership = (memberships || []).find(
-    (membership) => membership.organization_id === organizationId,
+    (membership) => membership.organization_id === organizationId && membership.status === "approved",
   );
   if (!profile.is_admin && requestedOrganizationId && organizationId !== profile.organization_id) {
     const { error: activeProfileError } = await admin
@@ -144,7 +146,7 @@ async function authenticate(req: Request, res: Response) {
     admin,
     user,
     profile,
-    memberships,
+    memberships: approvedMemberships,
     organizationId,
     availableOrganizations,
   };
@@ -422,13 +424,7 @@ router.patch("/school-clinic/children/:childId", async (req, res) => {
 });
 
 async function ensureChild(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>, childId: string) {
-  const { data, error } = await auth.admin
-    .from("school_clinic_children")
-    .select("id")
-    .eq("id", childId)
-    .eq("organization_id", auth.organizationId)
-    .maybeSingle();
-  if (error) throw error;
+  const data = await ensureChildRecord(auth, childId);
   if (!data) return null;
   if (canManageOrganization(auth)) return data;
 
@@ -442,6 +438,20 @@ async function ensureChild(auth: NonNullable<Awaited<ReturnType<typeof authentic
     .maybeSingle();
   if (assignmentError) throw assignmentError;
   return assignment ? data : null;
+}
+
+async function ensureChildRecord(
+  auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
+  childId: string,
+) {
+  const { data, error } = await auth.admin
+    .from("school_clinic_children")
+    .select("id")
+    .eq("id", childId)
+    .eq("organization_id", auth.organizationId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 router.post("/school-clinic/children/:childId/goals", async (req, res) => {
@@ -470,7 +480,9 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;
-    if (!await ensureChild(auth, req.params.childId)) return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    if (!await ensureChildRecord(auth, req.params.childId)) {
+      return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    }
     const { data: assignment, error: assignmentError } = await auth.admin
       .from("school_clinic_child_assignments")
       .select("id")
