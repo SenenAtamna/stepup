@@ -283,7 +283,7 @@ const DashboardLayout = ({
             פאנל ניהול
           </Button>
         )}
-        {!therapist?.isAdmin && (
+        {therapist && (
           <div className="mt-4 border-t border-slate-100 pt-3">
             <div className="mb-2 flex items-center gap-2 px-2 text-xs font-bold text-slate-500">
               <Building2 className="h-4 w-4 text-primary" />
