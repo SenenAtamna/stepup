@@ -40,7 +40,7 @@ export default function PatientDetailScreen() {
   const entitled = subscriptionCheck === 'allowed';
   const { data: organizationContext } = useQuery({
     queryKey: ['organization-context', user?.id],
-    queryFn: fetchOrganizationContext,
+    queryFn: () => fetchOrganizationContext(),
     enabled: !!user && entitled,
   });
 

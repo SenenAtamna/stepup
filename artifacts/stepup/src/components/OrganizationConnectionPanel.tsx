@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Building2, Check, Copy, Loader2, UserCheck, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -17,13 +16,6 @@ type JoinRequest = {
   created_at: string;
 };
 
-type OrganizationOption = {
-  id: string;
-  name: string;
-  type?: string;
-  organization_role?: string;
-};
-
 export type OrganizationConnectionStatus =
   | "loading"
   | "error"
@@ -37,11 +29,12 @@ const ORGANIZATION_CONTEXT_POLL_MS = 30_000;
 export default function OrganizationConnectionPanel({
   therapist,
   onStatusChange,
+  onOrganizationChange,
 }: {
   therapist: Therapist | null;
   onStatusChange?: (status: OrganizationConnectionStatus) => void;
+  onOrganizationChange?: (organizationId: string) => void;
 }) {
-  const queryClient = useQueryClient();
   const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [requests, setRequests] = useState<JoinRequest[]>([]);
@@ -50,11 +43,13 @@ export default function OrganizationConnectionPanel({
     name: string;
     join_code?: string;
   } | null>(null);
-  const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
   const [pendingRequest, setPendingRequest] = useState<{ institution?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [contextError, setContextError] = useState<string | null>(null);
   const [contextLoading, setContextLoading] = useState(false);
+  const [organizations, setOrganizations] = useState<Array<{ id: string; name: string }>>([]);
+  const [activeOrganizationId, setActiveOrganizationId] = useState<string>("");
+  const [organizationRole, setOrganizationRole] = useState<string | null>(therapist?.organizationRole || null);
 
   const loadContext = useCallback(async (options: { notify?: boolean } = {}) => {
     const { notify = true } = options;
@@ -71,6 +66,8 @@ export default function OrganizationConnectionPanel({
 
       setOrganization(result.data?.organization || null);
       setOrganizations(result.data?.organizations || []);
+      setActiveOrganizationId(result.data?.active_organization_id || result.data?.organization?.id || "");
+      setOrganizationRole(result.data?.organization_role || null);
       setPendingRequest(result.data?.pending_request || null);
       setContextError(null);
       onStatusChange?.(
@@ -101,6 +98,25 @@ export default function OrganizationConnectionPanel({
       setContextLoading(false);
     }
   }, [onStatusChange, therapist?.organizationId]);
+
+  const switchOrganization = async (organizationId: string) => {
+    if (!organizationId || organizationId === activeOrganizationId) return;
+    setContextLoading(true);
+    try {
+      const result = await invokeApi("organization-context", { organization_id: organizationId });
+      if (result.error || result.data?.error) {
+        showError(result.data?.error || result.error?.message || "לא ניתן להחליף ארגון");
+        return;
+      }
+      setActiveOrganizationId(result.data?.active_organization_id || organizationId);
+      setOrganization(result.data?.organization || null);
+      onOrganizationChange?.(organizationId);
+      await loadContext({ notify: false });
+      showSuccess("הארגון הפעיל עודכן");
+    } finally {
+      setContextLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!therapist) return;
@@ -166,34 +182,7 @@ export default function OrganizationConnectionPanel({
     setTimeout(() => setCopied(false), 1500);
   };
 
-  const selectOrganization = async (organizationId: string) => {
-    setLoading(true);
-    try {
-      const result = await invokeApi("organization-context", {
-        action: "select",
-        organization_id: organizationId,
-      });
-      if (result.error || result.data?.error) {
-        showError(result.data?.error || result.error?.message || "לא ניתן לבחור את הארגון");
-        return false;
-      }
-      setOrganization(result.data.organization);
-      await queryClient.invalidateQueries({ queryKey: ["therapist", therapist?.id] });
-      return true;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const enterOrganization = async (item: OrganizationOption) => {
-    if (item.id !== organization?.id) {
-      const selected = await selectOrganization(item.id);
-      if (!selected) return;
-    }
-    window.location.href = "/stepup-school-clinic/";
-  };
-
-  if (!therapist) return null;
+  if (!therapist || therapist.isAdmin) return null;
 
   if (contextError) {
     return (
@@ -217,16 +206,34 @@ export default function OrganizationConnectionPanel({
     );
   }
 
-  if (therapist.organizationRole === "manager") {
+  if (organizationRole === "manager") {
     return (
-      <Card className="border-none shadow-sm bg-white" dir="rtl">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Building2 className="h-5 w-5 text-primary" />
-            ניהול צוות הארגון
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <div className="space-y-3">
+        <Card className="border-none shadow-sm bg-white" dir="rtl">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Building2 className="h-5 w-5 text-primary" />
+              ניהול צוות הארגון
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+          {organizations.length > 1 ? (
+            <div className="space-y-2">
+              <Label htmlFor="active-organization">הארגון הפעיל</Label>
+              <select
+                id="active-organization"
+                value={activeOrganizationId}
+                onChange={(event) => void switchOrganization(event.target.value)}
+                disabled={contextLoading}
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                data-testid="select-active-organization"
+              >
+                {organizations.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div className="rounded-xl border border-primary/10 bg-primary/5 p-3 text-sm">
             <p className="font-semibold">{organization?.name || "הארגון שלך"}</p>
             <p className="mt-1 text-slate-600">קוד חיבור למטפלים:</p>
@@ -259,103 +266,55 @@ export default function OrganizationConnectionPanel({
               ))}
             </div>
           )}
-          <div className="border-t border-slate-100 pt-4">
-            <form onSubmit={submitJoinRequest} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex-1 space-y-2">
-                <Label htmlFor="organization-join-code">קוד חיבור לארגון נוסף</Label>
-                <Input
-                  id="organization-join-code"
-                  value={joinCode}
-                  onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
-                  placeholder="לדוגמה: A1B2C3D4"
-                  maxLength={16}
-                  required
-                  disabled={loading}
-                  className="font-mono tracking-wider"
-                />
-              </div>
-              <Button type="submit" disabled={loading || !joinCode.trim()}>
-                {loading ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
-                הוסף ארגון
-              </Button>
-            </form>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+        <JoinRequestForm
+          joinCode={joinCode}
+          setJoinCode={setJoinCode}
+          loading={loading}
+          onSubmit={submitJoinRequest}
+          compact
+        />
+      </div>
     );
   }
 
   if (organization || therapist.organizationId) {
     return (
-      <Card className="border-none shadow-sm bg-white" dir="rtl">
-        <CardContent className="space-y-4 p-4">
-          <div className="flex items-center gap-3">
+      <div className="space-y-3">
+        <Card className="border-none shadow-sm bg-white" dir="rtl">
+          <CardContent className="flex items-center gap-3 p-4">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
               <Check className="h-5 w-5" />
             </div>
-            <div>
-              <p className="font-semibold text-slate-800">תיק הארגונים שלך</p>
-              <p className="text-sm text-slate-500">אפשר לבחור ארגון פעיל ולצרף ארגון נוסף.</p>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-slate-800">מחובר/ת לבית ספר או קליניקה</p>
+              <p className="text-sm text-slate-500">{organization?.name || "הארגון המחובר"} · אפשר להמשיך גם בעבודה פרטית</p>
+              {organizations.length > 1 ? (
+                <select
+                  aria-label="בחירת ארגון פעיל"
+                  value={activeOrganizationId}
+                  onChange={(event) => void switchOrganization(event.target.value)}
+                  disabled={contextLoading}
+                  className="mt-2 h-9 w-full max-w-sm rounded-md border border-input bg-background px-2 text-sm"
+                  data-testid="select-active-organization"
+                >
+                  {organizations.map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              ) : null}
             </div>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {organizations.map((item) => {
-              const isActive = item.id === organization?.id;
-              return (
-                <div key={item.id} className="flex min-w-0 gap-2">
-                  <Button
-                    type="button"
-                    variant={isActive ? "default" : "outline"}
-                    className="min-w-0 flex-1 justify-start truncate"
-                    disabled={isActive || loading}
-                    onClick={async () => {
-                      const selected = await selectOrganization(item.id);
-                      if (selected) {
-                        showSuccess(`הארגון הפעיל הוחלף ל${item.name}`);
-                        onStatusChange?.("connected");
-                      }
-                    }}
-                  >
-                    <Building2 className="ml-2 h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.name}</span>
-                    {isActive ? <span className="mr-auto text-xs opacity-80">פעיל</span> : null}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="shrink-0"
-                    disabled={loading}
-                    onClick={() => void enterOrganization(item)}
-                  >
-                    כניסה
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-          <div className="border-t border-slate-100 pt-4">
-            <form onSubmit={submitJoinRequest} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex-1 space-y-2">
-                <Label htmlFor="organization-join-code">קוד חיבור לארגון נוסף</Label>
-                <Input
-                  id="organization-join-code"
-                  value={joinCode}
-                  onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
-                  placeholder="לדוגמה: A1B2C3D4"
-                  maxLength={16}
-                  required
-                  disabled={loading}
-                  className="font-mono tracking-wider"
-                />
-              </div>
-              <Button type="submit" disabled={loading || !joinCode.trim()}>
-                {loading ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
-                הוסף ארגון
-              </Button>
-            </form>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+        <JoinRequestForm
+          joinCode={joinCode}
+          setJoinCode={setJoinCode}
+          loading={loading}
+          onSubmit={submitJoinRequest}
+          compact
+        />
+      </div>
     );
   }
 
@@ -419,6 +378,61 @@ export default function OrganizationConnectionPanel({
           </Button>
         </form>
         <p className="mt-2 text-xs text-slate-500" id="organization-join-code-help">
+          הבקשה תופיע למנהל/ת הארגון לאישור. עד האישור המטופלים נשארים בעבודה הפרטית שלך.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function JoinRequestForm({
+  joinCode,
+  setJoinCode,
+  loading,
+  onSubmit,
+  compact = false,
+}: {
+  joinCode: string;
+  setJoinCode: React.Dispatch<React.SetStateAction<string>>;
+  loading: boolean;
+  onSubmit: (event: React.FormEvent) => void;
+  compact?: boolean;
+}) {
+  return (
+    <Card className="border-none shadow-sm bg-white" dir="rtl" data-testid="card-organization-connection">
+      <CardHeader className={compact ? "pb-2" : "pb-3"}>
+        <CardTitle className="flex items-center gap-2 text-lg" id={compact ? undefined : "organization-connection-title"}>
+          <Building2 className="h-5 w-5 text-primary" />
+          {compact ? "הצטרפות לארגון נוסף" : "חיבור לבית ספר או קליניקה"}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form
+          onSubmit={onSubmit}
+          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          aria-labelledby={compact ? undefined : "organization-connection-title"}
+        >
+          <div className="flex-1 space-y-2">
+            <Label htmlFor={compact ? "organization-join-code-secondary" : "organization-join-code"}>
+              קוד חיבור שקיבלת מהארגון
+            </Label>
+            <Input
+              id={compact ? "organization-join-code-secondary" : "organization-join-code"}
+              value={joinCode}
+              onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+              placeholder="לדוגמה: A1B2C3D4"
+              maxLength={16}
+              required
+              disabled={loading}
+              className="font-mono tracking-wider"
+            />
+          </div>
+          <Button type="submit" disabled={loading || !joinCode.trim()}>
+            {loading ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
+            שלח בקשת הצטרפות
+          </Button>
+        </form>
+        <p className="mt-2 text-xs text-slate-500">
           הבקשה תופיע למנהל/ת הארגון לאישור. עד האישור המטופלים נשארים בעבודה הפרטית שלך.
         </p>
       </CardContent>

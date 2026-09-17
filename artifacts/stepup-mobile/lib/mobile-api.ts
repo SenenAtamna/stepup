@@ -16,8 +16,11 @@ export interface PendingOrganizationRequest {
 
 export interface OrganizationContext {
   organization: OrganizationSummary | null;
+  organizations: OrganizationSummary[];
+  active_organization_id: string | null;
   organization_role: string | null;
   pending_request: PendingOrganizationRequest | null;
+  pending_requests: PendingOrganizationRequest[];
 }
 
 export interface OrganizationJoinRequest {
@@ -44,10 +47,10 @@ export interface ChildMutationResponse {
   child?: { id: string };
 }
 
-export async function fetchOrganizationContext(): Promise<OrganizationContext> {
+export async function fetchOrganizationContext(organizationId?: string): Promise<OrganizationContext> {
   return customFetch<OrganizationContext>("/api/organization-context", {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify(organizationId ? { organization_id: organizationId } : {}),
     responseType: "json",
   });
 }
@@ -77,12 +80,13 @@ export async function fetchManagerJoinRequests() {
 export async function decideManagerJoinRequest(
   id: string,
   action: "approve" | "reject",
+  organizationId?: string,
 ) {
   return customFetch<{ success: boolean; status: string }>(
     "/api/organization-manager/join-requests",
     {
       method: "POST",
-      body: JSON.stringify({ action, id }),
+      body: JSON.stringify({ action, id, ...(organizationId ? { organization_id: organizationId } : {}) }),
       responseType: "json",
     },
   );

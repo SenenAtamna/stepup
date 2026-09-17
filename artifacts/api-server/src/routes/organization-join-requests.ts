@@ -42,13 +42,24 @@ async function getCallerContext(
 
   const { data: memberships, error: membershipsError } = await admin
     .from("organization_memberships")
-    .select("organization_id, organization_role, status, organizations(id, name, type, join_code)")
+    .select("organization_id, organization_role, status, created_at")
     .eq("user_id", user.id)
     .eq("status", "approved")
     .order("created_at", { ascending: true });
   if (membershipsError) throw membershipsError;
 
-  return { user, profile, memberships: memberships || [] } as const;
+  const legacyMembership =
+    profile.organization_id &&
+    !(memberships || []).some((membership) => membership.organization_id === profile.organization_id)
+      ? [{
+          organization_id: profile.organization_id,
+          organization_role: profile.organization_role === "manager" ? "manager" : "therapist",
+          status: "approved",
+          created_at: null,
+        }]
+      : [];
+
+  return { user, profile, memberships: [...(memberships || []), ...legacyMembership] } as const;
 }
 
 router.post("/organization-context", async (req, res) => {
@@ -62,87 +73,95 @@ router.post("/organization-context", async (req, res) => {
       return res.status(context.error.status).json({ error: context.error.message });
     }
 
-    const organizations = context.memberships
-      .map((membership: any) => ({
-        id: membership.organization_id,
-        name: membership.organizations?.name || "ארגון",
-        type: membership.organizations?.type || "clinic",
-        join_code: membership.organizations?.join_code || null,
-        organization_role: membership.organization_role,
-      }))
-      .filter((organization: any) => organization.id);
+    const { data: pendingRequests, error: pendingError } = await admin
+      .from("join_requests")
+      .select("id, institution, created_at, organization_id, status")
+      .eq("user_id", context.user.id)
+      .eq("status", "pending")
+      .order("created_at", { ascending: false });
+    if (pendingError) throw pendingError;
 
-    const requestedAction =
-      typeof req.body?.action === "string" ? req.body.action : "";
-    if (requestedAction === "select") {
-      const organizationId =
-        typeof req.body?.organization_id === "string"
-          ? req.body.organization_id.trim()
-          : "";
-      const selected = organizations.find(
-        (organization: any) => organization.id === organizationId,
+    const membershipOrganizationIds = context.memberships.map((membership) => membership.organization_id);
+    const { data: organizations, error: organizationsError } = context.profile.is_admin
+      ? await admin
+          .from("organizations")
+          .select("id, name, type, join_code")
+          .order("name", { ascending: true })
+      : membershipOrganizationIds.length
+        ? await admin
+            .from("organizations")
+            .select("id, name, type, join_code")
+            .in("id", membershipOrganizationIds)
+        : { data: [] as Array<{ id: string; name: string; type: string | null; join_code: string | null }>, error: null };
+    if (organizationsError) throw organizationsError;
+
+    const requestedOrganizationId =
+      typeof req.body?.organization_id === "string" ? req.body.organization_id.trim() : "";
+    let activeOrganizationId =
+      context.profile.organization_id &&
+      ((organizations || []).some((organization) => organization.id === context.profile.organization_id)
+        ? context.profile.organization_id
+        : null);
+
+    if (requestedOrganizationId) {
+      const requestedMembership = context.memberships.find(
+        (membership) => membership.organization_id === requestedOrganizationId,
       );
-      if (!selected) {
-        return res.status(403).json({ error: "אין לך חברות מאושרת בארגון הזה" });
+      if (!context.profile.is_admin && !requestedMembership) {
+        return res.status(403).json({ error: "אין לך הרשאה לארגון שנבחר" });
       }
+      if (context.profile.is_admin) {
+        const { data: requestedOrganization, error: requestedOrganizationError } = await admin
+          .from("organizations")
+          .select("id")
+          .eq("id", requestedOrganizationId)
+          .maybeSingle();
+        if (requestedOrganizationError) throw requestedOrganizationError;
+        if (!requestedOrganization) return res.status(404).json({ error: "הארגון שנבחר לא נמצא" });
+      }
+      activeOrganizationId = requestedOrganizationId;
+    }
 
-      const { error: selectError } = await admin
+    if (!activeOrganizationId) {
+      activeOrganizationId = (organizations || [])[0]?.id || null;
+    }
+
+    const activeMembership = context.memberships.find(
+      (membership) => membership.organization_id === activeOrganizationId,
+    );
+    if (activeOrganizationId && activeOrganizationId !== context.profile.organization_id) {
+      const { error: activeProfileError } = await admin
         .from("profiles")
         .update({
-          organization_id: selected.id,
-          organization_role: selected.organization_role,
+          organization_id: activeOrganizationId,
+          organization_role: context.profile.is_admin
+            ? context.profile.organization_role
+            : activeMembership?.organization_role || "therapist",
         })
         .eq("id", context.user.id);
-      if (selectError) throw selectError;
-
-      return res.status(200).json({
-        organization: selected,
-        organizations,
-        active_organization_id: selected.id,
-        organization_role: selected.organization_role,
-        pending_request: null,
-      });
+      if (activeProfileError) throw activeProfileError;
+      context.profile.organization_id = activeOrganizationId;
+      if (!context.profile.is_admin) {
+        context.profile.organization_role = activeMembership?.organization_role || "therapist";
+      }
     }
 
-    if (!context.profile.organization_id) {
-      const { data: pendingRequests, error: pendingError } = await admin
-        .from("join_requests")
-        .select("id, institution, created_at, organization_id, organizations(name)")
-        .eq("user_id", context.user.id)
-        .eq("status", "pending")
-        .order("created_at", { ascending: false });
-      if (pendingError) throw pendingError;
-      return res.status(200).json({
-        organization: null,
-        organizations,
-        active_organization_id: null,
-        organization_role: context.profile.organization_role,
-        pending_request: pendingRequests?.[0] || null,
-        pending_requests: pendingRequests || [],
-      });
-    }
+    const organization = (organizations || []).find(
+      (item) => item.id === activeOrganizationId,
+    ) || null;
 
-    const { data: organization, error } = await admin
-      .from("organizations")
-      .select("id, name, type, join_code")
-      .eq("id", context.profile.organization_id)
-      .maybeSingle();
-    if (error) throw error;
-
-    let managerSummary: {
-      therapist_count: number;
-      child_count: number;
-    } | undefined;
-    if (context.profile.organization_role === "manager") {
+    let managerSummary: { therapist_count: number; child_count: number } | undefined;
+    if (activeMembership?.organization_role === "manager" || context.profile.is_admin) {
       const [membersResult, childrenResult] = await Promise.all([
         admin
-          .from("profiles")
+          .from("organization_memberships")
           .select("organization_role")
-          .eq("organization_id", context.profile.organization_id),
+          .eq("organization_id", activeOrganizationId)
+          .eq("status", "approved"),
         admin
           .from("children")
           .select("id", { count: "exact", head: true })
-          .eq("organization_id", context.profile.organization_id),
+          .eq("organization_id", activeOrganizationId),
       ]);
       if (membersResult.error) throw membersResult.error;
       if (childrenResult.error) throw childrenResult.error;
@@ -155,11 +174,12 @@ router.post("/organization-context", async (req, res) => {
     }
 
     return res.status(200).json({
-      organization: organization || null,
-        organizations,
-        active_organization_id: context.profile.organization_id,
-      organization_role: context.profile.organization_role,
-      pending_request: null,
+      organization,
+      organizations: organizations || [],
+      active_organization_id: activeOrganizationId,
+      organization_role: activeMembership?.organization_role || context.profile.organization_role,
+      pending_request: (pendingRequests || [])[0] || null,
+      pending_requests: pendingRequests || [],
       ...(managerSummary ? { manager_summary: managerSummary } : {}),
     });
   } catch (error: any) {
@@ -188,6 +208,10 @@ router.post("/organization-join-requests", async (req, res) => {
     if (!joinCode || !/^[A-Z0-9]{6,16}$/.test(joinCode)) {
       return res.status(400).json({ error: "יש להזין קוד חיבור תקין" });
     }
+    if (context.profile.is_admin) {
+      return res.status(403).json({ error: "מנהלי מערכת אינם מצטרפים דרך בקשת מטפל" });
+    }
+
     const { data: organization, error: organizationError } = await admin
       .from("organizations")
       .select("id, name")
@@ -196,16 +220,8 @@ router.post("/organization-join-requests", async (req, res) => {
     if (organizationError) throw organizationError;
     if (!organization) return res.status(404).json({ error: "קוד החיבור לא נמצא" });
 
-    const { data: membership, error: membershipError } = await admin
-      .from("organization_memberships")
-      .select("user_id")
-      .eq("user_id", context.user.id)
-      .eq("organization_id", organization.id)
-      .eq("status", "approved")
-      .maybeSingle();
-    if (membershipError) throw membershipError;
-    if (membership) {
-      return res.status(409).json({ error: "החשבון כבר מחובר לארגון הזה" });
+    if (context.memberships.some((membership) => membership.organization_id === organization.id)) {
+      return res.status(409).json({ error: "החשבון כבר משויך לארגון הזה" });
     }
 
     const { data: existing, error: existingError } = await admin
@@ -253,12 +269,22 @@ router.post("/organization-manager/join-requests", async (req, res) => {
     if (context.error) {
       return res.status(context.error.status).json({ error: context.error.message });
     }
-    if (context.profile.organization_role !== "manager" || !context.profile.organization_id) {
+    const requestedOrganizationId =
+      typeof req.body?.organization_id === "string" ? req.body.organization_id.trim() : "";
+    const managerMembership = context.memberships.find(
+      (membership) =>
+        membership.organization_id === (requestedOrganizationId || context.profile.organization_id) &&
+        membership.organization_role === "manager",
+    );
+    if (!context.profile.is_admin && !managerMembership) {
       return res.status(403).json({ error: "הפעולה מותרת למנהל/ת הארגון בלבד" });
     }
 
     const action = typeof req.body?.action === "string" ? req.body.action : "list";
-    const organizationId = context.profile.organization_id;
+    const organizationId = requestedOrganizationId || context.profile.organization_id;
+    if (!organizationId) {
+      return res.status(400).json({ error: "חסר ארגון פעיל" });
+    }
 
     if (action === "list") {
       const { data, error } = await admin
@@ -311,13 +337,24 @@ router.post("/organization-manager/join-requests", async (req, res) => {
 
     const { data: target, error: targetError } = await admin
       .from("profiles")
-      .select("id, organization_id, organization_role")
+      .select("id, organization_id")
       .eq("id", request.user_id)
       .maybeSingle();
     if (targetError) throw targetError;
     if (!target) return res.status(404).json({ error: "המשתמש לא נמצא" });
+    const { data: existingMembership, error: membershipLookupError } = await admin
+      .from("organization_memberships")
+      .select("user_id")
+      .eq("user_id", request.user_id)
+      .eq("organization_id", organizationId)
+      .eq("status", "approved")
+      .maybeSingle();
+    if (membershipLookupError) throw membershipLookupError;
+    if (existingMembership) {
+      return res.status(409).json({ error: "המשתמש כבר משויך לארגון הזה" });
+    }
 
-    const { error: membershipInsertError } = await admin
+    const { error: membershipError } = await admin
       .from("organization_memberships")
       .upsert({
         user_id: request.user_id,
@@ -327,16 +364,14 @@ router.post("/organization-manager/join-requests", async (req, res) => {
         approved_at: new Date().toISOString(),
         approved_by: context.user.id,
       }, { onConflict: "user_id,organization_id" });
-    if (membershipInsertError) throw membershipInsertError;
+    if (membershipError) throw membershipError;
 
     if (!target.organization_id) {
       const { error: profileError } = await admin
         .from("profiles")
-        .update({
-          organization_id: organizationId,
-          organization_role: "therapist",
-        })
-        .eq("id", request.user_id);
+        .update({ organization_id: organizationId, organization_role: "therapist" })
+        .eq("id", request.user_id)
+        .is("organization_id", null);
       if (profileError) throw profileError;
     }
 
@@ -350,20 +385,7 @@ router.post("/organization-manager/join-requests", async (req, res) => {
       .eq("id", requestId)
       .eq("organization_id", organizationId)
       .eq("status", "pending");
-    if (requestUpdateError) {
-      await admin
-        .from("organization_memberships")
-        .delete()
-        .eq("user_id", request.user_id)
-        .eq("organization_id", organizationId);
-      if (!target.organization_id) {
-        await admin
-          .from("profiles")
-          .update({ organization_id: null, organization_role: null })
-          .eq("id", request.user_id);
-      }
-      throw requestUpdateError;
-    }
+    if (requestUpdateError) throw requestUpdateError;
 
     return res.status(200).json({ success: true, status: "approved", user_id: request.user_id });
   } catch (error: any) {

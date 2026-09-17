@@ -74,7 +74,7 @@ const Dashboard = () => {
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
   const dashboardTracked = useRef(false);
-  const { therapist } = useTherapist();
+  const { therapist, refetch: refetchTherapist } = useTherapist();
   const { getNumeric } = useSystemSettings();
   const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
   const [managerSummary, setManagerSummary] = useState<{
@@ -149,6 +149,16 @@ const Dashboard = () => {
   const refreshAfterSession = () => {
     queryClient.invalidateQueries({ queryKey: ["sessions"] });
     queryClient.invalidateQueries({ queryKey: ["reports"] });
+  };
+
+  const handleOrganizationChange = async () => {
+    await Promise.all([
+      refetchTherapist(),
+      queryClient.invalidateQueries({ queryKey: ["children"] }),
+      queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+      queryClient.invalidateQueries({ queryKey: ["reports"] }),
+      queryClient.invalidateQueries({ queryKey: ["iep"] }),
+    ]);
   };
 
   const handleCopySql = () => {
@@ -520,6 +530,7 @@ const Dashboard = () => {
           <OrganizationConnectionPanel
             therapist={therapist}
             onStatusChange={setOrganizationStatus}
+            onOrganizationChange={() => void handleOrganizationChange()}
           />
         </div>
 

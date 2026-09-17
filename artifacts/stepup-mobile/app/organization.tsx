@@ -35,7 +35,7 @@ export default function OrganizationScreen() {
 
   const contextQuery = useQuery({
     queryKey: ["organization-context", user?.id],
-    queryFn: fetchOrganizationContext,
+    queryFn: () => fetchOrganizationContext(),
     enabled: Boolean(user),
   });
   const context = contextQuery.data;
@@ -70,7 +70,7 @@ export default function OrganizationScreen() {
 
   const decisionMutation = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "approve" | "reject" }) =>
-      decideManagerJoinRequest(id, action),
+      decideManagerJoinRequest(id, action, context?.active_organization_id || undefined),
     onSuccess: async (_result, variables) => {
       setError("");
       setNotice(variables.action === "approve" ? "המטפל/ת אושר/ה לארגון" : "הבקשה נדחתה");
@@ -82,8 +82,25 @@ export default function OrganizationScreen() {
     },
   });
 
+  const organizationSwitchMutation = useMutation({
+    mutationFn: (organizationId: string) => fetchOrganizationContext(organizationId),
+    onSuccess: async () => {
+      setError("");
+      setNotice("הארגון הפעיל עודכן");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["organization-context", user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ["children"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+      ]);
+    },
+    onError: (mutationError) => {
+      setNotice("");
+      setError(getMobileApiError(mutationError));
+    },
+  });
+
   const loading = contextQuery.isLoading;
-  const submitting = joinMutation.isPending || decisionMutation.isPending;
+  const submitting = joinMutation.isPending || decisionMutation.isPending || organizationSwitchMutation.isPending;
   const s = makeStyles(colors, insets);
 
   return (
@@ -120,31 +137,84 @@ export default function OrganizationScreen() {
               </Pressable>
             }
           />
-        ) : isManager ? (
-          <ManagerPanel
-            organization={organization}
-            requests={requestsQuery.data?.requests ?? []}
-            loading={requestsQuery.isLoading}
-            requestError={requestsQuery.isError}
-            submitting={submitting}
-            onDecision={(id, action) => decisionMutation.mutate({ id, action })}
-            colors={colors}
-          />
-        ) : organization ? (
-          <StatusCard
-            icon="checkmark-circle-outline"
-            title="החשבון מחובר לארגון"
-            message={`${organization.name} · אפשר להמשיך גם בעבודה פרטית`}
-            colors={colors}
-          />
-        ) : context?.pending_request ? (
+        ) : (
+          <>
+            {context && context.organizations.length > 1 ? (
+              <View style={s.card}>
+                <View style={s.cardHeading}>
+                  <Ionicons name="swap-horizontal-outline" size={23} color={colors.primary} />
+                  <Text style={s.cardTitle}>הארגון הפעיל</Text>
+                </View>
+                <Text style={s.cardText}>החלפת הארגון משנה את המטופלים, ההרשאות והנתונים שיוצגו באפליקציה.</Text>
+                <View style={{ gap: 8 }}>
+                  {context.organizations.map((item) => {
+                    const active = item.id === context.active_organization_id;
+                    return (
+                      <Pressable
+                        key={item.id}
+                        onPress={() => organizationSwitchMutation.mutate(item.id)}
+                        disabled={submitting || active}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        testID={`organization-option-${item.id}`}
+                        style={[
+                          s.organizationOption,
+                          active && { borderColor: colors.primary, backgroundColor: colors.primary + "12" },
+                        ]}
+                      >
+                        <Text style={[s.organizationOptionText, active && { color: colors.primary }]}>
+                          {item.name}
+                        </Text>
+                        {active ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+            {isManager ? (
+          <>
+            <ManagerPanel
+              organization={organization}
+              requests={requestsQuery.data?.requests ?? []}
+              loading={requestsQuery.isLoading}
+              requestError={requestsQuery.isError}
+              submitting={submitting}
+              onDecision={(id, action) => decisionMutation.mutate({ id, action })}
+              colors={colors}
+            />
+            <JoinOrganizationCard
+              joinCode={joinCode}
+              setJoinCode={setJoinCode}
+              submitting={submitting}
+              onSubmit={() => joinMutation.mutate()}
+              colors={colors}
+            />
+          </>
+            ) : organization ? (
+          <>
+            <StatusCard
+              icon="checkmark-circle-outline"
+              title="החשבון מחובר לארגון"
+              message={`${organization.name} · אפשר להמשיך גם בעבודה פרטית`}
+              colors={colors}
+            />
+            <JoinOrganizationCard
+              joinCode={joinCode}
+              setJoinCode={setJoinCode}
+              submitting={submitting}
+              onSubmit={() => joinMutation.mutate()}
+              colors={colors}
+            />
+          </>
+            ) : context?.pending_request ? (
           <StatusCard
             icon="time-outline"
             title="בקשת ההצטרפות ממתינה לאישור"
             message={`${context.pending_request.institution || "הארגון"} · לאחר האישור אפשר יהיה לשייך מטופלים לארגון.`}
             colors={colors}
           />
-        ) : (
+            ) : (
           <View style={s.card}>
             <View style={s.cardIcon}>
               <Ionicons name="business-outline" size={26} color={colors.primary} />
@@ -184,6 +254,8 @@ export default function OrganizationScreen() {
               )}
             </Pressable>
           </View>
+            )}
+          </>
         )}
 
         {notice ? <Text style={s.notice}>{notice}</Text> : null}
@@ -215,6 +287,62 @@ function StatusCard({
       <Text style={s.cardTitle}>{title}</Text>
       <Text style={s.cardText}>{message}</Text>
       {action}
+    </View>
+  );
+}
+
+function JoinOrganizationCard({
+  joinCode,
+  setJoinCode,
+  submitting,
+  onSubmit,
+  colors,
+}: {
+  joinCode: string;
+  setJoinCode: (value: string) => void;
+  submitting: boolean;
+  onSubmit: () => void;
+  colors: ReturnType<typeof useColors>;
+}) {
+  const s = makeStyles(colors, 0);
+  return (
+    <View style={s.card}>
+      <View style={s.cardIcon}>
+        <Ionicons name="business-outline" size={26} color={colors.primary} />
+      </View>
+      <Text style={s.cardTitle}>הצטרפות לארגון נוסף</Text>
+      <Text style={s.cardText}>
+        אפשר לשלוח בקשת הצטרפות לארגון נוסף. עד האישור המטופלים נשארים בעבודה הפרטית שלך.
+      </Text>
+      <Text style={s.label}>קוד חיבור</Text>
+      <TextInput
+        value={joinCode}
+        onChangeText={(value) => setJoinCode(value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+        placeholder="לדוגמה: A1B2C3D4"
+        placeholderTextColor={colors.mutedForeground}
+        maxLength={16}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        style={s.codeInput}
+        textAlign="center"
+        testID="organization-join-code-secondary"
+        editable={!submitting}
+      />
+      <Pressable
+        testID="submit-secondary-organization-join"
+        style={[s.primaryButton, (!joinCode.trim() || submitting) && s.disabled]}
+        onPress={onSubmit}
+        disabled={!joinCode.trim() || submitting}
+      >
+        {submitting ? (
+          <ActivityIndicator color={colors.primaryForeground} />
+        ) : (
+          <>
+            <Ionicons name="send-outline" size={18} color={colors.primaryForeground} />
+            <Text style={s.primaryButtonText}>שליחת בקשת הצטרפות</Text>
+          </>
+        )}
+      </Pressable>
     </View>
   );
 }
@@ -381,6 +509,22 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
       lineHeight: 21,
       fontFamily: "Cairo_400Regular",
       textAlign: "right",
+    },
+    organizationOption: {
+      minHeight: 46,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      flexDirection: "row-reverse",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: colors.card,
+    },
+    organizationOptionText: {
+      color: colors.foreground,
+      fontSize: 14,
+      fontFamily: "Cairo_600SemiBold",
     },
     organizationName: {
       color: colors.foreground,

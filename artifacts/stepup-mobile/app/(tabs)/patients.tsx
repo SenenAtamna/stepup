@@ -45,7 +45,7 @@ export default function PatientsScreen() {
   });
   const { data: organizationContext } = useQuery({
     queryKey: ['organization-context', user?.id],
-    queryFn: fetchOrganizationContext,
+    queryFn: () => fetchOrganizationContext(),
     enabled: !!user,
   });
 

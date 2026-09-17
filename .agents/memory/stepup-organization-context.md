@@ -20,3 +20,9 @@ The separate school/clinic artifact delegates authentication to the main StepUp 
 **Why:** Direct artifact visits are common, and exposing raw API errors makes a normal sign-in or first-organization setup look like a system failure.
 
 **How to apply:** Show a sign-in entry screen for 401/no-session responses; show a separate no-organization state with a path back to StepUp for organization setup.
+
+Organization-scoped school/clinic writes are service-role mediated, so trigger validation must verify the referenced therapist/author membership directly rather than depending on `auth.uid()`.
+
+**Why:** The API uses a service-role client after performing its own caller authorization, and service-role trigger execution does not carry the caller's JWT identity.
+
+**How to apply:** Keep actor membership checks in database triggers for assignments, goals, sessions, and notes, but validate the row's referenced user against approved memberships; reserve `auth.uid()` checks for client-facing RLS policies.

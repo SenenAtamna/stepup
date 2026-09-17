@@ -35,16 +35,27 @@ async function authenticate(req: Request, res: Response) {
     res.status(401).json({ error: "Invalid session" });
     return null;
   }
-    const { data: profile, error: profileError } = await admin
+  const { data: profile, error: profileError } = await admin
     .from("profiles")
       .select("id, full_name, email, profession, organization_id, organization_role, is_admin")
     .eq("id", user.id)
     .maybeSingle();
   if (profileError) throw profileError;
-  if (!profile?.organization_id && !profile?.is_admin) {
+  if (!profile) {
+    res.status(404).json({ error: "הפרופיל לא נמצא" });
+    return null;
+  }
+  if (!profile.is_admin && !profile.organization_id) {
     res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
     return null;
   }
+
+  const { data: memberships, error: membershipsError } = await admin
+    .from("organization_memberships")
+    .select("organization_id, organization_role, status")
+    .eq("user_id", user.id)
+    .eq("status", "approved");
+  if (membershipsError) throw membershipsError;
 
   const requestedOrganizationId =
     typeof req.query.organization_id === "string"
@@ -54,7 +65,7 @@ async function authenticate(req: Request, res: Response) {
         : "";
 
   let availableOrganizations: OrganizationOption[] = [];
-  let organizationId = profile.organization_id as string | null;
+  let organizationId = profile?.organization_id as string | null;
 
   if (profile.is_admin) {
     const { data: organizations, error: organizationsError } = await admin
@@ -78,17 +89,56 @@ async function authenticate(req: Request, res: Response) {
       });
       return null;
     }
+  } else {
+    const membershipOrganizationIds = (memberships || []).map((membership) => membership.organization_id);
+    if (!membershipOrganizationIds.length && !organizationId) {
+      res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
+      return null;
+    }
+    const { data: organizations, error: organizationsError } = membershipOrganizationIds.length
+      ? await admin
+          .from("organizations")
+          .select("id, name, type")
+          .in("id", membershipOrganizationIds)
+          .order("name", { ascending: true })
+      : { data: [] as Array<{ id: string; name: string; type: string | null }>, error: null };
+    if (organizationsError) throw organizationsError;
+    availableOrganizations = (organizations || []) as OrganizationOption[];
+    const selectedOrganization = requestedOrganizationId
+      ? availableOrganizations.find((organization) => organization.id === requestedOrganizationId)
+      : availableOrganizations.find((organization) => organization.id === organizationId);
+    if (requestedOrganizationId && !selectedOrganization) {
+      res.status(403).json({ error: "אין לך הרשאה לארגון שנבחר" });
+      return null;
+    }
+    organizationId = selectedOrganization?.id || availableOrganizations[0]?.id || organizationId;
   }
 
   if (!organizationId) {
     res.status(403).json({ error: "למשתמש נדרש ארגון פעיל לצפייה במרחב" });
     return null;
   }
+  const selectedMembership = (memberships || []).find(
+    (membership) => membership.organization_id === organizationId,
+  );
+  if (!profile.is_admin && organizationId !== profile.organization_id) {
+    const { error: activeProfileError } = await admin
+      .from("profiles")
+      .update({
+        organization_id: organizationId,
+        organization_role: selectedMembership?.organization_role || "therapist",
+      })
+      .eq("id", user.id);
+    if (activeProfileError) throw activeProfileError;
+    profile.organization_id = organizationId;
+    profile.organization_role = selectedMembership?.organization_role || "therapist";
+  }
   return {
     caller,
     admin,
     user,
     profile,
+    memberships,
     organizationId,
     availableOrganizations,
   };
@@ -129,11 +179,14 @@ function toChild(row: any, assignments: any[], goals: any[]) {
 
 async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
   const { admin, organizationId } = auth;
-  const canReviewJoinRequests = Boolean(auth.profile.is_admin || auth.profile.organization_role === "manager");
+  const selectedMembership = (auth as any).memberships?.find(
+    (membership: any) => membership.organization_id === organizationId,
+  );
+  const canReviewJoinRequests = Boolean(auth.profile.is_admin || selectedMembership?.organization_role === "manager");
   const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult] =
     await Promise.all([
       admin.from("organizations").select("id, name, type, join_code").eq("id", organizationId).maybeSingle(),
-      admin.from("profiles").select("id, full_name, email, profession, is_admin, organization_role").eq("organization_id", organizationId),
+      admin.from("organization_memberships").select("user_id, organization_role").eq("organization_id", organizationId).eq("status", "approved"),
       admin.from("school_clinic_children").select("*").eq("organization_id", organizationId).order("updated_at", { ascending: false }),
       admin.from("school_clinic_child_assignments").select("*").eq("organization_id", organizationId).order("created_at"),
       admin.from("school_clinic_goals").select("*").eq("organization_id", organizationId).order("created_at"),
@@ -151,11 +204,20 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
   const children = asArray(childrenResult.data);
   const assignments = asArray(assignmentsResult.data);
   const goals = asArray(goalsResult.data);
-  const profiles = asArray(teamResult.data);
+  const memberIds = asArray(teamResult.data).map((member: any) => member.user_id);
+  const { data: profileRows, error: profileError } = memberIds.length
+    ? await admin.from("profiles").select("id, full_name, email, profession, is_admin").in("id", memberIds)
+    : { data: [] as Array<{ id: string; full_name: string | null; email: string | null; profession: string | null; is_admin: boolean }>, error: null };
+  if (profileError) throw profileError;
+  const roleByMemberId = new Map(asArray(teamResult.data).map((member: any) => [member.user_id, member.organization_role]));
+  const profiles = asArray(profileRows).map((member: any) => ({
+    ...member,
+    organization_role: roleByMemberId.get(member.id),
+  }));
   return {
     currentUserId: auth.user.id,
     currentUserName: auth.profile.full_name ?? auth.profile.email ?? auth.user.email ?? "",
-    currentUserRole: auth.profile.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
+    currentUserRole: selectedMembership?.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
     organization: organizationResult.data,
       organizations: auth.availableOrganizations,
     team: profiles.map((member: any) => ({
