@@ -127,7 +127,6 @@ externalPort = 8080
 localPort = 8081
 externalPort = 8081
 
-
 [[ports]]
 localPort = 20858
 externalPort = 3002
@@ -135,10 +134,6 @@ externalPort = 3002
 [[ports]]
 localPort = 23653
 externalPort = 80
-
-[[ports]]
-localPort = 24139
-externalPort = 3001
 
 [[ports]]
 localPort = 25719

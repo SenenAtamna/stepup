@@ -137,6 +137,17 @@ const DashboardLayout = ({
     window.location.href = "/stepup-school-clinic/";
   };
 
+  const openOrganizations = () => {
+    navigate("/dashboard");
+    setIsMobileMenuOpen(false);
+    window.setTimeout(() => {
+      document.getElementById("organization-connection")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 0);
+  };
+
   useEffect(() => {
     if (therapist) {
       const config = getProfessionFormConfig(therapist.profession);
@@ -270,6 +281,16 @@ const DashboardLayout = ({
             {item.label}
           </Button>
         ))}
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full justify-start gap-2 transition-all h-10 text-sm text-primary hover:bg-primary/5"
+          onClick={openOrganizations}
+          data-testid="button-sidebar-organizations"
+        >
+          <Building2 className="w-4 h-4" />
+          ארגונים
+        </Button>
         {therapist?.isAdmin && (
           <Button
             variant="ghost"
