@@ -137,7 +137,16 @@ const DashboardLayout = ({
     window.location.href = "/stepup-school-clinic/";
   };
 
-  const openOrganizations = () => {
+  const openOrganizations = async () => {
+    const activeOrganization =
+      sidebarOrganizations.find((organization) => organization.id === activeOrganizationId) ||
+      sidebarOrganizations[0];
+
+    if (activeOrganization) {
+      await enterSidebarOrganization(activeOrganization);
+      return;
+    }
+
     navigate("/dashboard");
     setIsMobileMenuOpen(false);
     window.setTimeout(() => {
