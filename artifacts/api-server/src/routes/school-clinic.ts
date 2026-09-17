@@ -183,6 +183,20 @@ function toChild(row: any, assignments: any[], goals: any[]) {
   };
 }
 
+function canManageOrganization(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
+  const membership = auth.memberships.find(
+    (item: any) => item.organization_id === auth.organizationId,
+  );
+  return Boolean(
+    auth.profile.is_admin
+      || membership?.organization_role === "manager"
+      || (
+        auth.profile.organization_id === auth.organizationId
+        && auth.profile.organization_role === "manager"
+      ),
+  );
+}
+
 async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
   const { admin, organizationId } = auth;
   const selectedMembership = (auth as any).memberships?.find(
@@ -207,9 +221,30 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
     .find((item) => item.error);
   if (result?.error) throw result.error;
 
-  const children = asArray(childrenResult.data);
-  const assignments = asArray(assignmentsResult.data);
-  const goals = asArray(goalsResult.data);
+  const allChildren = asArray(childrenResult.data);
+  const allAssignments = asArray(assignmentsResult.data);
+  const canViewAllChildren = Boolean(
+    auth.profile.is_admin
+      || selectedMembership?.organization_role === "manager"
+      || (
+        auth.profile.organization_id === auth.organizationId
+        && auth.profile.organization_role === "manager"
+      ),
+  );
+  const visibleChildIds = canViewAllChildren
+    ? new Set(allChildren.map((child: any) => child.id))
+    : new Set(
+        allAssignments
+          .filter((assignment: any) =>
+            assignment.therapist_id === auth.user.id && assignment.status === "פעילה",
+          )
+          .map((assignment: any) => assignment.child_id),
+      );
+  const children = allChildren.filter((child: any) => visibleChildIds.has(child.id));
+  const assignments = allAssignments.filter((assignment: any) => visibleChildIds.has(assignment.child_id));
+  const goals = asArray(goalsResult.data).filter((goal: any) => visibleChildIds.has(goal.child_id));
+  const sessions = asArray(sessionsResult.data).filter((session: any) => visibleChildIds.has(session.child_id));
+  const notes = asArray(notesResult.data).filter((note: any) => visibleChildIds.has(note.child_id));
   const memberIds = asArray(teamResult.data).map((member: any) => member.user_id);
   const { data: profileRows, error: profileError } = memberIds.length
     ? await admin.from("profiles").select("id, full_name, email, profession, is_admin").in("id", memberIds)
@@ -245,7 +280,7 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
       ownerTherapistId: goal.owner_therapist_id ?? undefined,
       shared: goal.shared,
     })),
-    sessions: asArray(sessionsResult.data).map((session: any) => ({
+    sessions: sessions.map((session: any) => ({
       id: session.id,
       childId: session.child_id,
       therapistId: session.therapist_id,
@@ -253,7 +288,7 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
       type: session.session_type,
       note: session.note,
     })),
-    notes: asArray(notesResult.data).map((note: any) => ({
+    notes: notes.map((note: any) => ({
       id: note.id,
       childId: note.child_id,
       authorId: note.author_id,
@@ -330,6 +365,9 @@ router.post("/school-clinic/children", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;
+    if (!canManageOrganization(auth)) {
+      return res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להוסיף מטופל/ת ולשייך אותו לצוות" });
+    }
     const invalid = validateChildBody(req.body);
     if (invalid) return res.status(400).json({ error: invalid });
     const { data: child, error } = await auth.admin.from("school_clinic_children").insert({
@@ -357,6 +395,9 @@ router.patch("/school-clinic/children/:childId", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;
+    if (!canManageOrganization(auth)) {
+      return res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לערוך שיוך של מטופל/ת" });
+    }
     const invalid = validateChildBody(req.body);
     if (invalid) return res.status(400).json({ error: invalid });
     const { data: child, error } = await auth.admin.from("school_clinic_children").update({
@@ -381,9 +422,26 @@ router.patch("/school-clinic/children/:childId", async (req, res) => {
 });
 
 async function ensureChild(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>, childId: string) {
-  const { data, error } = await auth.admin.from("school_clinic_children").select("id").eq("id", childId).eq("organization_id", auth.organizationId).maybeSingle();
+  const { data, error } = await auth.admin
+    .from("school_clinic_children")
+    .select("id")
+    .eq("id", childId)
+    .eq("organization_id", auth.organizationId)
+    .maybeSingle();
   if (error) throw error;
-  return data;
+  if (!data) return null;
+  if (canManageOrganization(auth)) return data;
+
+  const { data: assignment, error: assignmentError } = await auth.admin
+    .from("school_clinic_child_assignments")
+    .select("id")
+    .eq("organization_id", auth.organizationId)
+    .eq("child_id", childId)
+    .eq("therapist_id", auth.user.id)
+    .eq("status", "פעילה")
+    .maybeSingle();
+  if (assignmentError) throw assignmentError;
+  return assignment ? data : null;
 }
 
 router.post("/school-clinic/children/:childId/goals", async (req, res) => {

@@ -146,6 +146,42 @@ router.post("/organization-context", async (req, res) => {
       (item) => item.id === activeOrganizationId,
     ) || null;
 
+    let organizationPatients: Array<{
+      id: string;
+      name: string;
+      age: number;
+      class_name: string;
+      status: string;
+      updated_at: string;
+    }> = [];
+    const activeMembership = context.memberships.find(
+      (membership) => membership.organization_id === activeOrganizationId,
+    );
+    const canViewAllPatients =
+      Boolean(context.profile.is_admin) || activeMembership?.organization_role === "manager";
+    if (activeOrganizationId) {
+      const { data: patientRows, error: patientsError } = await admin
+        .from("school_clinic_children")
+        .select("id, name, age, class_name, status, updated_at")
+        .eq("organization_id", activeOrganizationId)
+        .order("updated_at", { ascending: false });
+      if (patientsError) throw patientsError;
+
+      if (canViewAllPatients) {
+        organizationPatients = patientRows || [];
+      } else {
+        const { data: assignedRows, error: assignmentsError } = await admin
+          .from("school_clinic_child_assignments")
+          .select("child_id")
+          .eq("organization_id", activeOrganizationId)
+          .eq("therapist_id", context.user.id)
+          .eq("status", "פעילה");
+        if (assignmentsError) throw assignmentsError;
+        const assignedIds = new Set((assignedRows || []).map((row) => row.child_id));
+        organizationPatients = (patientRows || []).filter((patient) => assignedIds.has(patient.id));
+      }
+    }
+
     let managerSummary: { therapist_count: number; child_count: number } | undefined;
     if (activeMembership?.organization_role === "manager" || context.profile.is_admin) {
       const [membersResult, childrenResult] = await Promise.all([
@@ -176,6 +212,7 @@ router.post("/organization-context", async (req, res) => {
       organization_role: activeMembership?.organization_role || context.profile.organization_role,
       pending_request: (pendingRequests || [])[0] || null,
       pending_requests: pendingRequests || [],
+      organization_patients: organizationPatients,
       ...(managerSummary ? { manager_summary: managerSummary } : {}),
     });
   } catch (error: any) {
