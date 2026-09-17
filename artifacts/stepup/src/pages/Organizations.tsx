@@ -15,9 +15,18 @@ type Organization = {
   organization_role?: string;
 };
 
+type OrganizationPatient = {
+  id: string;
+  name: string;
+  age?: number;
+  class_name?: string;
+  status?: string;
+};
+
 export default function Organizations() {
   const { therapist, refetch } = useTherapist();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [patients, setPatients] = useState<OrganizationPatient[]>([]);
   const [activeOrganizationId, setActiveOrganizationId] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(true);
@@ -35,6 +44,7 @@ export default function Organizations() {
     }
 
     setOrganizations(Array.isArray(result.data?.organizations) ? result.data.organizations : []);
+    setPatients(Array.isArray(result.data?.organization_patients) ? result.data.organization_patients : []);
     setActiveOrganizationId(
       result.data?.active_organization_id ||
       result.data?.organization?.id ||
@@ -164,6 +174,38 @@ export default function Organizations() {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="border-none bg-white shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-lg">המטופלים שלי בארגון הפעיל</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center gap-2 py-4 text-sm text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              טוען מטופלים...
+            </div>
+          ) : patients.length === 0 ? (
+            <p className="py-3 text-sm text-slate-500">
+              אין כרגע מטופלים ששויכו אליך בארגון הפעיל. מטופל/ת יופיעו כאן רק לאחר שמנהל/ת הארגון יוסיפו אותם וישייכו אותם אליך.
+            </p>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {patients.map((patient) => (
+                <div key={patient.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+                  <p className="font-semibold text-slate-900">{patient.name}</p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {patient.age ? `${patient.age} שנים` : ""}
+                    {patient.age && patient.class_name ? " · " : ""}
+                    {patient.class_name ? `כיתה ${patient.class_name}` : ""}
+                  </p>
+                  {patient.status ? <p className="mt-2 text-xs text-slate-500">{patient.status}</p> : null}
+                </div>
+              ))}
             </div>
           )}
         </CardContent>
