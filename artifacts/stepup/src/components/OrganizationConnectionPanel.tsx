@@ -166,6 +166,33 @@ export default function OrganizationConnectionPanel({
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const selectOrganization = async (organizationId: string) => {
+    setLoading(true);
+    try {
+      const result = await invokeApi("organization-context", {
+        action: "select",
+        organization_id: organizationId,
+      });
+      if (result.error || result.data?.error) {
+        showError(result.data?.error || result.error?.message || "לא ניתן לבחור את הארגון");
+        return false;
+      }
+      setOrganization(result.data.organization);
+      await queryClient.invalidateQueries({ queryKey: ["therapist", therapist?.id] });
+      return true;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const enterOrganization = async (item: OrganizationOption) => {
+    if (item.id !== organization?.id) {
+      const selected = await selectOrganization(item.id);
+      if (!selected) return;
+    }
+    window.location.href = "/stepup-school-clinic/";
+  };
+
   if (!therapist) return null;
 
   if (contextError) {
@@ -272,34 +299,39 @@ export default function OrganizationConnectionPanel({
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
-            {organizations.map((item) => (
-              <Button
-                key={item.id}
-                type="button"
-                variant={item.id === organization?.id ? "default" : "outline"}
-                className="justify-start"
-                disabled={item.id === organization?.id || loading}
-                onClick={async () => {
-                  setLoading(true);
-                  const result = await invokeApi("organization-context", {
-                    action: "select",
-                    organization_id: item.id,
-                  });
-                  setLoading(false);
-                  if (result.error || result.data?.error) {
-                    showError(result.data?.error || result.error?.message || "לא ניתן לבחור את הארגון");
-                    return;
-                  }
-                  setOrganization(result.data.organization);
-                  await queryClient.invalidateQueries({ queryKey: ["therapist", therapist.id] });
-                  showSuccess(`הארגון הפעיל הוחלף ל${item.name}`);
-                  onStatusChange?.("connected");
-                }}
-              >
-                <Building2 className="ml-2 h-4 w-4" />
-                {item.name}
-              </Button>
-            ))}
+            {organizations.map((item) => {
+              const isActive = item.id === organization?.id;
+              return (
+                <div key={item.id} className="flex min-w-0 gap-2">
+                  <Button
+                    type="button"
+                    variant={isActive ? "default" : "outline"}
+                    className="min-w-0 flex-1 justify-start truncate"
+                    disabled={isActive || loading}
+                    onClick={async () => {
+                      const selected = await selectOrganization(item.id);
+                      if (selected) {
+                        showSuccess(`הארגון הפעיל הוחלף ל${item.name}`);
+                        onStatusChange?.("connected");
+                      }
+                    }}
+                  >
+                    <Building2 className="ml-2 h-4 w-4 shrink-0" />
+                    <span className="truncate">{item.name}</span>
+                    {isActive ? <span className="mr-auto text-xs opacity-80">פעיל</span> : null}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="shrink-0"
+                    disabled={loading}
+                    onClick={() => void enterOrganization(item)}
+                  >
+                    כניסה
+                  </Button>
+                </div>
+              );
+            })}
           </div>
           <div className="border-t border-slate-100 pt-4">
             <form onSubmit={submitJoinRequest} className="flex flex-col gap-3 sm:flex-row sm:items-end">
