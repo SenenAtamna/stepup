@@ -16,6 +16,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, Child, Session } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
+import {
+  PRIVATE_CHILD_RELATION_SELECT,
+  restrictDirectChildrenToPrivate,
+  restrictToPrivateChildren,
+} from '@/lib/private-child-queries';
 
 export default function DashboardScreen() {
   const colors = useColors();
@@ -33,11 +38,8 @@ export default function DashboardScreen() {
     queryKey: ['children', user?.id],
     queryFn: async () => {
       if (!user) return [];
-      const { data, error } = await supabase
-        .from('children')
-        .select('*')
-        .is('organization_id', null)
-        .order('created_at', { ascending: false });
+      const childrenQuery = restrictDirectChildrenToPrivate(supabase.from('children').select('*'));
+      const { data, error } = await childrenQuery.order('created_at', { ascending: false });
       if (error) throw error;
       return (data ?? []) as Child[];
     },
@@ -54,10 +56,10 @@ export default function DashboardScreen() {
     queryKey: ['sessions-today', user?.id, today],
     queryFn: async () => {
       if (!user) return [];
-      const { data, error } = await supabase
-        .from('sessions')
-        .select('*, children!inner(*)')
-        .is('children.organization_id', null)
+      let sessionsQuery = restrictToPrivateChildren(
+        supabase.from('sessions').select(`*, ${PRIVATE_CHILD_RELATION_SELECT}`),
+      );
+      const { data, error } = await sessionsQuery
         .gte('date', today)
         .lte('date', today + 'T23:59:59')
         .order('date', { ascending: true });

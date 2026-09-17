@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, Session } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
+import { PRIVATE_CHILD_RELATION_SELECT, restrictToPrivateChildren } from '@/lib/private-child-queries';
 
 const FILTERS = ['הכל', 'היום', 'השבוע', 'החודש'] as const;
 type Filter = typeof FILTERS[number];
@@ -32,11 +33,9 @@ export default function SessionsScreen() {
     queryKey: ['sessions', user?.id, filter],
     queryFn: async () => {
       if (!user) return [];
-      let query = supabase
-        .from('sessions')
-        .select('*, children!inner(*)')
-        .is('children.organization_id', null)
-        .order('date', { ascending: false });
+      let query = restrictToPrivateChildren(
+        supabase.from('sessions').select(`*, ${PRIVATE_CHILD_RELATION_SELECT}`).order('date', { ascending: false }),
+      );
 
       const now = new Date();
       if (filter === 'היום') {

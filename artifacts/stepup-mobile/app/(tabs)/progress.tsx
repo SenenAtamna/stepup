@@ -17,6 +17,11 @@ import { supabase, YearlyGoal } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
 import { parseWorkedGoalIds } from '@/lib/goal-progress';
+import {
+  PRIVATE_CHILD_RELATION_ID_SELECT,
+  PRIVATE_CHILD_RELATION_SELECT,
+  restrictToPrivateChildren,
+} from '@/lib/private-child-queries';
 
 const STATUS_COLORS: Record<string, string> = {
   completed: '#34c78a',
@@ -50,10 +55,10 @@ export default function ProgressScreen() {
     queryKey: ['goals', user?.id],
     queryFn: async () => {
       if (!user) return [];
-      const { data, error } = await supabase
-        .from('yearly_goals')
-        .select('*, children!inner(*)')
-        .is('children.organization_id', null)
+      const goalsQuery = restrictToPrivateChildren(
+        supabase.from('yearly_goals').select(`*, ${PRIVATE_CHILD_RELATION_SELECT}`),
+      );
+      const { data, error } = await goalsQuery
         .eq('therapist_id', user.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
@@ -66,10 +71,10 @@ export default function ProgressScreen() {
     queryKey: ['progress-sessions', user?.id],
     queryFn: async () => {
       if (!user) return [];
-      const { data, error } = await supabase
-        .from('sessions')
-        .select('id, child_id, date, observations, children!inner(organization_id)')
-        .is('children.organization_id', null)
+      const sessionsQuery = restrictToPrivateChildren(
+        supabase.from('sessions').select(`id, child_id, date, observations, ${PRIVATE_CHILD_RELATION_ID_SELECT}`),
+      );
+      const { data, error } = await sessionsQuery
         .order('date', { ascending: false })
         .limit(6);
       if (error) throw error;
