@@ -77,6 +77,7 @@ export default function OrganizationConnectionPanel({
         if (pending.error || pending.data?.error) {
           const message = pending.data?.error || pending.error?.message || "לא ניתן לטעון בקשות הצטרפות";
           setContextError(message);
+          onStatusChange?.("error");
           if (notify) showError(message);
           return false;
         }
@@ -156,6 +157,28 @@ export default function OrganizationConnectionPanel({
 
   if (!therapist || therapist.isAdmin) return null;
 
+  if (contextError) {
+    return (
+      <Card className="border-none shadow-sm bg-white" dir="rtl" role="status">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+              <Building2 className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-semibold text-slate-800">לא ניתן לאמת את מצב הארגון</p>
+              <p className="text-sm text-slate-500">לא יוצג כעת כפתור הצטרפות כדי למנוע פעולה על מידע לא מעודכן.</p>
+            </div>
+          </div>
+          <Button type="button" variant="outline" onClick={() => void loadContext()} disabled={contextLoading}>
+            {contextLoading ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
+            נסה שוב
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
   if (therapist.organizationRole === "manager") {
     return (
       <Card className="border-none shadow-sm bg-white" dir="rtl">
@@ -198,28 +221,6 @@ export default function OrganizationConnectionPanel({
               ))}
             </div>
           )}
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (contextError) {
-    return (
-      <Card className="border-none shadow-sm bg-white" dir="rtl" role="status">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-              <Building2 className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="font-semibold text-slate-800">לא ניתן לאמת את מצב הארגון</p>
-              <p className="text-sm text-slate-500">לא יוצג כעת כפתור הצטרפות כדי למנוע פעולה על מידע לא מעודכן.</p>
-            </div>
-          </div>
-          <Button type="button" variant="outline" onClick={() => void loadContext()} disabled={contextLoading}>
-            {contextLoading ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
-            נסה שוב
-          </Button>
         </CardContent>
       </Card>
     );

@@ -642,6 +642,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
     });
+    expectUsableControl("ללוח המלא");
+    expectUsableControl("תיק מטופל");
 
     organizationContext.error = "שירות הארגון אינו זמין";
     fireEvent(window, new Event("focus"));
@@ -654,6 +656,53 @@ describe("authenticated therapist routes at responsive viewports", () => {
     ).toBe(true);
     expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
     expect(screen.queryByLabelText("קוד חיבור שקיבלת מהארגון")).toBeNull();
+    expectUsableControl("ללוח המלא");
+    expectUsableControl("תיק מטופל");
+  });
+
+  it("restores the latest organization action after a transient refresh failure and retry", async () => {
+    renderRoute("/dashboard", "/dashboard", <Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
+    });
+
+    organizationContext.error = "שירות הארגון אינו זמין";
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "לא ניתן לאמת את מצב הארגון" })).toBeTruthy();
+    });
+
+    organizationContext.error = null;
+    fixture.organizationState = "pending";
+    organizationContext.pending_request = { institution: "קליניקת בדיקה" };
+    fireEvent.click(screen.getByRole("button", { name: "נסה שוב" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeTruthy();
+      expect(screen.getByText("בקשת ההצטרפות ממתינה לאישור")).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+    expect(screen.queryByLabelText("קוד חיבור שקיבלת מהארגון")).toBeNull();
+    expectUsableControl("ללוח המלא");
+    expectUsableControl("תיק מטופל");
+
+    fixture.organizationState = "connected";
+    organizationContext.pending_request = null;
+    organizationContext.organization = {
+      id: "responsive-fixture-organization",
+      name: "קליניקת בדיקה",
+      join_code: "A1B2C3D4",
+    };
+    fireEvent(window, new Event("focus"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
+      expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+    expectUsableControl("ללוח המלא");
+    expectUsableControl("תיק מטופל");
   });
 
   it.each(VIEWPORTS)(
