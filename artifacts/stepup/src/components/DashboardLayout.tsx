@@ -137,24 +137,9 @@ const DashboardLayout = ({
     window.location.href = "/stepup-school-clinic/";
   };
 
-  const openOrganizations = async () => {
-    const activeOrganization =
-      sidebarOrganizations.find((organization) => organization.id === activeOrganizationId) ||
-      sidebarOrganizations[0];
-
-    if (activeOrganization) {
-      await enterSidebarOrganization(activeOrganization);
-      return;
-    }
-
-    navigate("/dashboard");
+  const openOrganizations = () => {
     setIsMobileMenuOpen(false);
-    window.setTimeout(() => {
-      document.getElementById("organization-connection")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 0);
+    window.location.href = "/stepup-school-clinic/";
   };
 
   useEffect(() => {
