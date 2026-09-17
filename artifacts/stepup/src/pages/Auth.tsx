@@ -40,6 +40,21 @@ const Auth = () => {
   const returnTo = requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
     ? requestedReturnTo
     : "/dashboard";
+  const redirectToReturnPath = () => {
+    const isSchoolClinicPath =
+      returnTo === "/stepup-school-clinic" ||
+      returnTo.startsWith("/stepup-school-clinic/");
+
+    if (isSchoolClinicPath) {
+      // School Clinic is a separate path-routed artifact. A React Router
+      // navigation would keep the main StepUp SPA mounted and render its
+      // NotFound route instead of handing the request to that artifact.
+      window.location.assign(returnTo);
+      return;
+    }
+
+    navigate(returnTo, { replace: true });
+  };
 
   const formatToEmail = (idVal: string) => `${idVal.trim()}@stepupapp.co`;
 
@@ -227,7 +242,7 @@ const Auth = () => {
       if (options?.welcome) {
         showSuccess("ברוך הבא!");
       }
-      navigate(returnTo, { replace: true });
+      redirectToReturnPath();
       return true;
     } catch (e) {
       // FAIL CLOSED: if the subscription/profile check cannot be completed we
@@ -291,7 +306,7 @@ const Auth = () => {
       } else {
         trackEvent("login_completed", { destination: returnTo === "/dashboard" ? "dashboard" : "requested_route" });
         showSuccess("ברוך הבא!");
-        navigate(returnTo, { replace: true });
+        redirectToReturnPath();
       }
     } catch (err: any) {
       trackEvent("login_failed", { reason: "unexpected_error" });
