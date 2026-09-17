@@ -27,9 +27,6 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
-import OrganizationConnectionPanel, {
-  type OrganizationConnectionStatus,
-} from '@/components/OrganizationConnectionPanel';
 import SessionDialog from '@/components/SessionDialog';
 import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
@@ -87,10 +84,6 @@ const Dashboard = () => {
   const [availableOrganizations, setAvailableOrganizations] = useState<
     Array<{ id: string; name: string }>
   >([]);
-  const [organizationStatus, setOrganizationStatus] = useState<OrganizationConnectionStatus>(
-    therapist?.organizationId ? "connected" : "loading",
-  );
-
   const { data: children = [], isLoading: childrenLoading, error: childrenError } = useChildren();
   const { data: recentSessions = [] } = useRecentSessions(5);
   const { data: allSessions = [] } = useTherapistSessions();
@@ -151,16 +144,6 @@ const Dashboard = () => {
     queryClient.invalidateQueries({ queryKey: ["reports"] });
   };
 
-  const handleOrganizationChange = async () => {
-    await Promise.all([
-      refetchTherapist(),
-      queryClient.invalidateQueries({ queryKey: ["children"] }),
-      queryClient.invalidateQueries({ queryKey: ["sessions"] }),
-      queryClient.invalidateQueries({ queryKey: ["reports"] }),
-      queryClient.invalidateQueries({ queryKey: ["iep"] }),
-    ]);
-  };
-
   const handleCopySql = () => {
     navigator.clipboard.writeText(SQL_SETUP_SCRIPT);
     setCopied(true);
@@ -197,50 +180,6 @@ const Dashboard = () => {
     : therapist?.organizationRole === "manager"
       ? "מנהל/ת ארגון"
       : "מטפל/ת";
-  const focusOrganizationJoinCode = () => {
-    const panel = document.getElementById("organization-connection");
-    panel?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    document.getElementById("organization-join-code")?.focus();
-  };
-  const organizationAction =
-    therapist?.isAdmin
-      ? {
-          label: "ניהול ארגונים",
-          onClick: () => navigate("/admin/organizations"),
-          variant: "outline" as const,
-        }
-      : organizationStatus === "unconnected"
-        ? {
-            label: "הצטרפות לארגון",
-            onClick: focusOrganizationJoinCode,
-            variant: "default" as const,
-          }
-        : organizationStatus === "pending"
-          ? {
-              label: "בקשת ההצטרפות בבדיקה",
-              onClick: () => document.getElementById("organization-connection")?.scrollIntoView?.({ behavior: "smooth", block: "start" }),
-              variant: "outline" as const,
-            }
-        : organizationStatus === "loading"
-          ? {
-              label: "טוען מצב ארגון",
-              onClick: () => undefined,
-              variant: "outline" as const,
-              disabled: true,
-            }
-          : organizationStatus === "error"
-            ? {
-                label: "לא ניתן לאמת את מצב הארגון",
-                onClick: () => undefined,
-                variant: "outline" as const,
-                disabled: true,
-              }
-          : {
-              label: "פתיחת מרחב הארגון",
-              onClick: () => { window.location.href = "/stepup-school-clinic/"; },
-              variant: "outline" as const,
-            };
-
   const lockSession = async (sessionId: string) => {
     setLockingId(sessionId);
     const { error } = await supabase.from("sessions").update({ is_locked: true }).eq("id", sessionId).eq("is_locked", false);
@@ -360,16 +299,6 @@ const Dashboard = () => {
                 פתיחת מרחב הארגון
                 <ChevronLeft className="w-4 h-4" />
               </Button>
-               <Button
-                 type="button"
-                 variant="outline"
-                 className="w-full sm:w-auto h-11 gap-2 border-primary/20 text-primary"
-                 onClick={focusOrganizationJoinCode}
-                 data-testid="button-organization-join"
-               >
-                 <Building2 className="w-4 h-4" />
-                 חיבור לארגון
-               </Button>
               </div>
             </CardContent>
           </Card>
@@ -419,12 +348,6 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-           <div id="organization-connection" className="scroll-mt-4">
-             <OrganizationConnectionPanel
-               therapist={therapist}
-               onStatusChange={setOrganizationStatus}
-             />
-           </div>
         </div>
       </div>
     );
@@ -470,18 +393,6 @@ const Dashboard = () => {
               onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
               disabled={isLimitReached}
             />
-             <Button
-               type="button"
-               variant="outline"
-               size="sm"
-               className="h-9 w-full gap-2 border-primary/20 text-primary sm:w-auto"
-               onClick={focusOrganizationJoinCode}
-               aria-controls="organization-connection"
-               data-testid="button-organization-join"
-             >
-               <Building2 className="h-4 w-4" />
-               חיבור לארגון
-             </Button>
             <Button variant="ghost" size="sm" className="h-8 text-xs text-primary" onClick={() => navigate("/privacy")}>
               מרכז הפרטיות
             </Button>
@@ -505,34 +416,14 @@ const Dashboard = () => {
                 <p className="text-sm text-slate-500">
                   {therapist?.isAdmin
                     ? "גישה לניהול המערכת ולכל הארגונים"
-                    : therapist?.organizationId || organizationStatus === "connected"
+                    : therapist?.organizationId
                       ? `מחובר/ת לארגון${therapist?.institution ? ` · ${therapist.institution}` : ""}`
                       : "עדיין לא מחובר/ת לארגון"}
                 </p>
               </div>
             </div>
-            <Button
-              type="button"
-              variant={organizationAction.variant}
-              className={`gap-2 ${organizationStatus === "unconnected" ? "h-11 w-full sm:w-auto px-6 text-base font-bold shadow-sm" : ""}`}
-              onClick={organizationAction.onClick}
-              disabled={organizationAction.disabled}
-              aria-controls={organizationStatus === "unconnected" ? "organization-connection" : undefined}
-              data-testid="button-organization-action"
-            >
-              {organizationAction.label}
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
           </CardContent>
         </Card>
-
-        <div id="organization-connection" className="scroll-mt-4">
-          <OrganizationConnectionPanel
-            therapist={therapist}
-            onStatusChange={setOrganizationStatus}
-            onOrganizationChange={() => void handleOrganizationChange()}
-          />
-        </div>
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="min-w-0 border-none shadow-sm bg-white">

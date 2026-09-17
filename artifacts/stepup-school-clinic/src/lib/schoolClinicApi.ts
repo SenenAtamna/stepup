@@ -19,6 +19,14 @@ export function setSchoolClinicOrganizationId(organizationId?: string) {
   activeOrganizationId = organizationId || undefined;
 }
 
+export async function requestOrganizationJoin(joinCode: string) {
+  const { body } = await request("organization-join-requests", {
+    method: "POST",
+    body: JSON.stringify({ join_code: joinCode.trim().toUpperCase() }),
+  });
+  return body;
+}
+
 async function request(path: string, init: RequestInit = {}): Promise<ApiResult> {
   if (!supabase) {
     throw new SchoolClinicApiError("חיבור Supabase לא מוגדר עבור מרחב בית הספר/הארגון", undefined, "supabase_unconfigured");

@@ -47,6 +47,7 @@ import {
   createSchoolClinicSession,
   getSchoolClinicWorkspace,
   reviewOrganizationJoinRequest,
+  requestOrganizationJoin,
   SchoolClinicApiError,
   setSchoolClinicOrganizationId,
   updateSchoolClinicChild,
@@ -491,6 +492,7 @@ function OrganizationPage({ store }: { store: Store }) {
   const pending = store.joinRequests.filter((request) => request.status === 'ממתין לאישור');
   return <main>
     <div className="page-header animate-in"><div><div className="eyebrow">חיבור הצוות</div><h1 className="page-title">ארגון</h1><p className="page-subtitle">הצוות נרשם בעצמו באמצעות קוד או קישור, ואתם מאשרים את ההצטרפות.</p></div><Link href="/team" className="btn btn-secondary" data-testid="link-organization-team"><Users size={17} />לניהול הצוות</Link></div>
+    <OrganizationJoinForm />
     <ConnectionDetails organization={store.organization} />
     <div className="organization-help-grid">
       <section className="card" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">איך זה עובד?</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>תהליך הצטרפות מאובטח וברור</p></div><KeyRound size={21} style={{ color:'hsl(var(--primary))' }} /></div><ol className="steps-list"><li><span>1</span><div><strong>משתפים</strong><small>מעבירים את הקישור או הקוד לצוות.</small></div></li><li><span>2</span><div><strong>נרשמים</strong><small>המטפל/ת ממלא/ת את הפרטים ומבקש/ת להצטרף.</small></div></li><li><span>3</span><div><strong>מאשרים</strong><small>מנהל/ת הארגון מאשר/ת את הבקשה במסך הצוות.</small></div></li></ol></section>
@@ -574,7 +576,8 @@ function WorkspaceEntryPage({ error, status, code, onRetry }: { error: string | 
     return <div className="join-page" dir="rtl"><section className="card join-success" role="status">
       <Building2 size={32} style={{ color:'hsl(var(--primary))' }} />
       <h1>אין עדיין ארגון זמין</h1>
-      <p>החשבון מחובר כמנהל מערכת, אבל עדיין לא נוצר ארגון שאפשר לפתוח. צרו את הארגון הראשון במסך ניהול הארגונים, ולאחר מכן חזרו לכאן.</p>
+      <p>החשבון עדיין לא מחובר לארגון. הזינו קוד חיבור שקיבלתם ממנהל/ת הארגון כדי לשלוח בקשת הצטרפות.</p>
+      <OrganizationJoinForm onSubmitted={onRetry} />
       <div style={{ display:'flex', gap:10, justifyContent:'center', flexWrap:'wrap' }}>
         <a href="/admin/organizations" className="btn btn-primary" data-testid="button-open-organization-management">ניהול ארגונים</a>
         <button type="button" className="btn btn-ghost" onClick={onRetry} data-testid="button-retry-workspace">ניסיון נוסף</button>
@@ -588,6 +591,54 @@ function WorkspaceEntryPage({ error, status, code, onRetry }: { error: string | 
     <p>{error || "שגיאה בטעינת נתוני הארגון"}</p>
     <button type="button" className="btn btn-primary" onClick={onRetry} data-testid="button-retry-workspace">ניסיון נוסף</button>
   </section></div>;
+}
+
+function OrganizationJoinForm({ onSubmitted }: { onSubmitted?: () => void }) {
+  const [joinCode, setJoinCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!joinCode.trim() || submitting) return;
+    setSubmitting(true);
+    setMessage(null);
+    setError(null);
+    try {
+      await requestOrganizationJoin(joinCode);
+      setJoinCode("");
+      setMessage("בקשת ההצטרפות נשלחה. לאחר אישור מנהל/ת הארגון תוכלו להיכנס לכאן שוב.");
+      onSubmitted?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "לא ניתן לשלוח את בקשת ההצטרפות");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return <form onSubmit={submit} className="card" style={{ marginTop:18, padding:18, textAlign:'right' }} data-testid="form-organization-join">
+    <h2 className="section-title" style={{ fontSize:'1.05rem' }}>הצטרפות לארגון</h2>
+    <p className="page-subtitle" style={{ fontSize:'.85rem', margin:'5px 0 12px' }}>קוד החיבור מתקבל ממנהל/ת בית הספר או הקליניקה.</p>
+    <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+      <input
+        value={joinCode}
+        onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+        className="input"
+        placeholder="לדוגמה: A1B2C3D4"
+        maxLength={16}
+        required
+        disabled={submitting}
+        aria-label="קוד חיבור לארגון"
+        data-testid="input-organization-join-code"
+      />
+      <button type="submit" className="btn btn-primary" disabled={submitting || !joinCode.trim()} data-testid="button-submit-organization-join">
+        {submitting ? "שולח..." : "שליחת בקשת הצטרפות"}
+      </button>
+    </div>
+    {message ? <p role="status" style={{ color:'hsl(145 55% 35%)', marginTop:10, fontSize:'.85rem' }}>{message}</p> : null}
+    {error ? <p role="alert" style={{ color:'hsl(0 65% 48%)', marginTop:10, fontSize:'.85rem' }}>{error}</p> : null}
+  </form>;
 }
 
 function NotFound() { return <div dir="rtl" className="card" style={{ margin:40, padding:50, textAlign:'center' }}><h1>העמוד לא נמצא</h1><p className="page-subtitle">נראה שהקישור הזה כבר לא פעיל.</p><Link href="/" className="btn btn-primary" data-testid="link-not-found-home">חזרה לסקירה</Link></div>; }
