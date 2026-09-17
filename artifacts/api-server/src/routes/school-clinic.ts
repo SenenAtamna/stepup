@@ -45,17 +45,16 @@ async function authenticate(req: Request, res: Response) {
     res.status(404).json({ error: "הפרופיל לא נמצא" });
     return null;
   }
-  if (!profile.is_admin && !profile.organization_id) {
-    res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
-    return null;
-  }
-
   const { data: memberships, error: membershipsError } = await admin
     .from("organization_memberships")
     .select("organization_id, organization_role, status")
     .eq("user_id", user.id)
     .eq("status", "approved");
   if (membershipsError) throw membershipsError;
+  if (!profile.is_admin && !profile.organization_id && !memberships.length) {
+    res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
+    return null;
+  }
 
   const requestedOrganizationId =
     typeof req.query.organization_id === "string"
@@ -81,7 +80,11 @@ async function authenticate(req: Request, res: Response) {
         ? availableOrganizations.find((organization) => organization.id === organizationId)
         : undefined;
 
-    organizationId = selectedOrganization?.id || availableOrganizations[0]?.id || null;
+    organizationId = selectedOrganization?.id || null;
+    if (requestedOrganizationId && !selectedOrganization) {
+      res.status(403).json({ error: "אין לך הרשאה לארגון שנבחר" });
+      return null;
+    }
     if (!organizationId) {
       res.status(404).json({
         error: "לא נמצאו ארגונים זמינים לפתיחת מרחב הארגון",
@@ -90,8 +93,11 @@ async function authenticate(req: Request, res: Response) {
       return null;
     }
   } else {
-    const membershipOrganizationIds = (memberships || []).map((membership) => membership.organization_id);
-    if (!membershipOrganizationIds.length && !organizationId) {
+    const membershipOrganizationIds = [...new Set([
+      ...(memberships || []).map((membership) => membership.organization_id),
+      ...(organizationId ? [organizationId] : []),
+    ])];
+    if (!membershipOrganizationIds.length) {
       res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
       return null;
     }
@@ -111,7 +117,7 @@ async function authenticate(req: Request, res: Response) {
       res.status(403).json({ error: "אין לך הרשאה לארגון שנבחר" });
       return null;
     }
-    organizationId = selectedOrganization?.id || availableOrganizations[0]?.id || organizationId;
+    organizationId = selectedOrganization?.id || null;
   }
 
   if (!organizationId) {
@@ -121,7 +127,7 @@ async function authenticate(req: Request, res: Response) {
   const selectedMembership = (memberships || []).find(
     (membership) => membership.organization_id === organizationId,
   );
-  if (!profile.is_admin && organizationId !== profile.organization_id) {
+  if (!profile.is_admin && requestedOrganizationId && organizationId !== profile.organization_id) {
     const { error: activeProfileError } = await admin
       .from("profiles")
       .update({
