@@ -50,7 +50,9 @@ export class Therapist {
   }
 
   getFirstName(): string {
-    return this.name.split(' ')[0];
+    const name = this.name.trim();
+    if (!name || name.includes("[PATIENT_NAME]")) return "";
+    return name.split(/\s+/)[0];
   }
 
   getLimit(freeChildLimit = DEFAULT_FREE_CHILD_LIMIT): number {

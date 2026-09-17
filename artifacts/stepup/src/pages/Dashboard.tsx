@@ -280,7 +280,7 @@ const Dashboard = () => {
               <div className="space-y-2">
                 <p className="text-sm font-semibold text-slate-500">מרחב ניהול ארגון</p>
                 <h1 className="text-2xl md:text-3xl font-bold text-slate-900">
-                  שלום, {therapist.getFirstName()}
+                  שלום, {therapist.getFirstName() || "מנהל/ת הארגון"}
                 </h1>
                 <p className="text-slate-500">
                   מכאן מנהלים את הארגון, הצוות והאישורים. ניהול טיפולים ומטופלים נמצא במרחב הארגון.
@@ -378,7 +378,7 @@ const Dashboard = () => {
       <div className="min-w-0 space-y-6">
         <header className="flex min-w-0 flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3">
           <div className="min-w-0">
-            <h1 className="break-words text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName()}</h1>
+            <h1 className="break-words text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName() || "מטפל/ת"}</h1>
             <p className="text-sm md:text-base text-slate-500">לוח העבודה היומי שלך.</p>
           </div>
           <div className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
