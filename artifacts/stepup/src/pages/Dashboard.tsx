@@ -354,7 +354,7 @@ const Dashboard = () => {
                  type="button"
                  variant="outline"
                  className="w-full sm:w-auto h-11 gap-2 border-primary/20 text-primary"
-                 onClick={() => { window.location.href = "/stepup-school-clinic/"; }}
+                 onClick={focusOrganizationJoinCode}
                  data-testid="button-organization-join"
                >
                  <Building2 className="w-4 h-4" />
@@ -408,6 +408,13 @@ const Dashboard = () => {
               </div>
             </CardContent>
           </Card>
+
+           <div id="organization-connection" className="scroll-mt-4">
+             <OrganizationConnectionPanel
+               therapist={therapist}
+               onStatusChange={setOrganizationStatus}
+             />
+           </div>
         </div>
       </div>
     );
