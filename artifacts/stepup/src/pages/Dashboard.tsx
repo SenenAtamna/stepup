@@ -163,7 +163,7 @@ const Dashboard = () => {
   };
 
   const roleLabel = therapist?.isAdmin
-    ? "מנהל/ת מערכת"
+    ? "מנהל/ת מערכת · מטפל/ת"
     : therapist?.organizationRole === "manager"
       ? "מנהל/ת ארגון"
       : "מטפל/ת";
@@ -238,7 +238,7 @@ const Dashboard = () => {
     );
   }
 
-  if (therapist?.organizationRole === "manager") {
+  if (therapist?.organizationRole === "manager" && !therapist?.isAdmin) {
     const organizationName =
       managerSummary?.organization?.name || therapist.institution || "הארגון שלך";
     const organizationType = managerSummary?.organization?.type === "school"
@@ -400,7 +400,7 @@ const Dashboard = () => {
                 <p className="text-base font-bold text-slate-900">{roleLabel}</p>
                 <p className="text-sm text-slate-500">
                   {therapist?.isAdmin
-                    ? "גישה לניהול המערכת ולכל הארגונים"
+                    ? "ניהול מערכת + המסלול האישי · מטופלים פרטיים בלבד"
                     : therapist?.organizationRole === "manager"
                       ? `ניהול הארגון${therapist?.institution ? ` · ${therapist.institution}` : ""}`
                       : "המסלול האישי · מטופלים פרטיים בלבד"}

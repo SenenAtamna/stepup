@@ -12,19 +12,13 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { useColors } from "@/hooks/useColors";
-import {
-  createChild,
-  getMobileApiError,
-  OrganizationSummary,
-  updateChild,
-} from "@/lib/mobile-api";
+import { createChild, getMobileApiError, updateChild } from "@/lib/mobile-api";
 import { Child } from "@/lib/supabase";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface PatientEditorModalProps {
   visible: boolean;
   child?: Child | null;
-  organization: OrganizationSummary | null;
   onClose: () => void;
   onSaved: (childId?: string) => void;
 }
@@ -32,7 +26,6 @@ interface PatientEditorModalProps {
 export default function PatientEditorModal({
   visible,
   child,
-  organization,
   onClose,
   onSaved,
 }: PatientEditorModalProps) {
@@ -42,7 +35,6 @@ export default function PatientEditorModal({
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
   const [gender, setGender] = useState("זכר");
-  const [organizationId, setOrganizationId] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -51,7 +43,6 @@ export default function PatientEditorModal({
     setName(child?.name ?? "");
     setAge(child?.age ? String(child.age) : "");
     setGender(child?.gender ?? "זכר");
-    setOrganizationId(child?.organization_id ?? "");
     setError("");
   }, [visible, child]);
 
@@ -66,11 +57,6 @@ export default function PatientEditorModal({
       setError("נא להזין גיל תקין");
       return;
     }
-    if (organizationId && organizationId !== organization?.id) {
-      setError("אפשר לשייך מטופל רק לארגון המאושר שמחובר לחשבון");
-      return;
-    }
-
     setSaving(true);
     setError("");
     try {
@@ -78,7 +64,7 @@ export default function PatientEditorModal({
         name: trimmedName,
         age: parsedAge,
         gender,
-        organization_id: organizationId || null,
+        organization_id: null,
       };
       const result = child
         ? await updateChild(child.id, input)
@@ -125,8 +111,8 @@ export default function PatientEditorModal({
               {editing ? "פרטי המטופל" : "הוספת מטופל למעקב"}
             </Text>
             <Text style={s.introText}>
-              אפשר להשתמש בשם בדוי או בראשי תיבות. השיוך קובע אם התיק יופיע בעבודה
-              הפרטית או בהקשר של הארגון המאושר.
+              אפשר להשתמש בשם בדוי או בראשי תיבות. מטופל/ת שנוספ/ה כאן נשמר/ת
+              במסלול הפרטי; מטופלים ארגוניים מנוהלים במרחב הארגון.
             </Text>
           </View>
 
@@ -184,60 +170,9 @@ export default function PatientEditorModal({
             </View>
           </View>
 
-          <Text style={s.label}>מסגרת טיפול</Text>
-          <View style={s.assignmentCard}>
-            <Pressable
-              style={[s.assignmentOption, !organizationId && s.assignmentSelected]}
-              onPress={() => setOrganizationId("")}
-              disabled={saving}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: !organizationId }}
-            >
-              <View style={s.assignmentCopy}>
-                <Text style={s.assignmentTitle}>עבודה פרטית</Text>
-                <Text style={s.assignmentSubtitle}>נשאר בתיק הפרטי שלך</Text>
-              </View>
-              <Ionicons
-                name={!organizationId ? "radio-button-on" : "radio-button-off"}
-                size={22}
-                color={!organizationId ? colors.primary : colors.mutedForeground}
-              />
-            </Pressable>
-            {organization ? (
-              <Pressable
-                style={[
-                  s.assignmentOption,
-                  organizationId === organization.id && s.assignmentSelected,
-                ]}
-                onPress={() => setOrganizationId(organization.id)}
-                disabled={saving}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: organizationId === organization.id }}
-              >
-                <View style={s.assignmentCopy}>
-                  <Text style={s.assignmentTitle}>הארגון המחובר</Text>
-                  <Text style={s.assignmentSubtitle}>{organization.name}</Text>
-                </View>
-                <Ionicons
-                  name={
-                    organizationId === organization.id
-                      ? "radio-button-on"
-                      : "radio-button-off"
-                  }
-                  size={22}
-                  color={
-                    organizationId === organization.id
-                      ? colors.primary
-                      : colors.mutedForeground
-                  }
-                />
-              </Pressable>
-            ) : (
-              <Text style={s.helper}>
-                כדי לשייך מטופל לארגון, קודם יש לקבל אישור להצטרפות אליו.
-              </Text>
-            )}
-          </View>
+          <Text style={s.helper}>
+            הוספת ילד/ה לארגון מתבצעת רק על ידי מנהל/ת הארגון במרחב הארגון.
+          </Text>
 
           {error ? <Text style={s.error}>{error}</Text> : null}
           <Pressable

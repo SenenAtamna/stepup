@@ -17,7 +17,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, Child } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useColors } from '@/hooks/useColors';
-import { fetchOrganizationContext, OrganizationSummary } from '@/lib/mobile-api';
 import PatientEditorModal from '@/components/PatientEditorModal';
 
 export default function PatientsScreen() {
@@ -37,18 +36,13 @@ export default function PatientsScreen() {
       const { data, error } = await supabase
         .from('children')
         .select('*')
+        .is('organization_id', null)
         .order('name', { ascending: true });
       if (error) throw error;
       return (data ?? []) as Child[];
     },
     enabled: !!user,
   });
-  const { data: organizationContext } = useQuery({
-    queryKey: ['organization-context', user?.id],
-    queryFn: () => fetchOrganizationContext(),
-    enabled: !!user,
-  });
-
   const filtered = children.filter((c) =>
     c.name?.toLowerCase().includes(search.toLowerCase())
   );
@@ -169,7 +163,6 @@ export default function PatientsScreen() {
       )}
       <PatientEditorModal
         visible={editorOpen}
-        organization={(organizationContext?.organization ?? null) as OrganizationSummary | null}
         onClose={() => setEditorOpen(false)}
         onSaved={(childId) => {
           void queryClient.invalidateQueries({ queryKey: ['children', user?.id] });

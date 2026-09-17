@@ -50,4 +50,18 @@ describe("needsProfessionalProfileCompletion", () => {
       }),
     ).toBe(false);
   });
+
+  it("keeps the therapist onboarding flow for a system admin who is also a therapist", () => {
+    expect(
+      needsProfessionalProfileCompletion({
+        isAdmin: true,
+        organizationRole: "manager",
+        profession: "",
+        idNumber: "",
+        birthDate: "",
+        licenseNumber: "",
+        institution: "",
+      }),
+    ).toBe(true);
+  });
 });

@@ -199,6 +199,19 @@ function canManageOrganization(auth: NonNullable<Awaited<ReturnType<typeof authe
   );
 }
 
+function canCreateOrganizationChild(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
+  const membership = auth.memberships.find(
+    (item: any) => item.organization_id === auth.organizationId,
+  );
+  return Boolean(
+    membership?.organization_role === "manager"
+      || (
+        auth.profile.organization_id === auth.organizationId
+        && auth.profile.organization_role === "manager"
+      ),
+  );
+}
+
 async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
   const { admin, organizationId } = auth;
   const selectedMembership = (auth as any).memberships?.find(
@@ -367,7 +380,7 @@ router.post("/school-clinic/children", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;
-    if (!canManageOrganization(auth)) {
+    if (!canCreateOrganizationChild(auth)) {
       return res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להוסיף מטופל/ת ולשייך אותו לצוות" });
     }
     const invalid = validateChildBody(req.body);
@@ -397,7 +410,7 @@ router.patch("/school-clinic/children/:childId", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;
-    if (!canManageOrganization(auth)) {
+    if (!canCreateOrganizationChild(auth)) {
       return res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לערוך שיוך של מטופל/ת" });
     }
     const invalid = validateChildBody(req.body);

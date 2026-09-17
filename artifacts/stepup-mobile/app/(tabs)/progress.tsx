@@ -53,6 +53,7 @@ export default function ProgressScreen() {
       const { data, error } = await supabase
         .from('yearly_goals')
         .select('*, children(*)')
+        .is('children.organization_id', null)
         .eq('therapist_id', user.id)
         .order('created_at', { ascending: false });
       if (error) throw error;

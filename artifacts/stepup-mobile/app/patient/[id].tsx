@@ -19,7 +19,6 @@ import SessionEditor from '@/components/SessionEditor';
 import InitialObservationEditor from '@/components/InitialObservationEditor';
 import ParentConversationEditor from '@/components/ParentConversationEditor';
 import PatientEditorModal from '@/components/PatientEditorModal';
-import { fetchOrganizationContext, OrganizationSummary } from '@/lib/mobile-api';
 
 export default function PatientDetailScreen() {
   const colors = useColors();
@@ -38,12 +37,6 @@ export default function PatientDetailScreen() {
   // FAIL CLOSED (defense in depth): this screen and its queries require a
   // positively verified entitlement.
   const entitled = subscriptionCheck === 'allowed';
-  const { data: organizationContext } = useQuery({
-    queryKey: ['organization-context', user?.id],
-    queryFn: () => fetchOrganizationContext(),
-    enabled: !!user && entitled,
-  });
-
   const {
     data: child,
     isLoading: loadingChild,
@@ -57,6 +50,7 @@ export default function PatientDetailScreen() {
         .from('children')
         .select('*')
         .eq('id', id)
+        .is('organization_id', null)
         .single();
       if (error) throw error;
       return data as Child;
@@ -391,7 +385,6 @@ export default function PatientDetailScreen() {
       <PatientEditorModal
         visible={patientEditorOpen}
         child={child}
-        organization={(organizationContext?.organization ?? null) as OrganizationSummary | null}
         onClose={() => setPatientEditorOpen(false)}
         onSaved={() => {
           void queryClient.invalidateQueries({ queryKey: ['child', id, user?.id] });

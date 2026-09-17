@@ -76,6 +76,7 @@ function workspace() {
     notes: [],
     audit: [],
     currentUserId: fixture.currentUserId,
+    currentUserRole: "manager",
   };
 }
 

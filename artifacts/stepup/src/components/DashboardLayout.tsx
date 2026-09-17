@@ -86,7 +86,11 @@ const DashboardLayout = ({
     institution: ''
   });
   const [onboardingLoading, setOnboardingLoading] = useState(false);
-  const isOrganizationManager = therapist?.organizationRole === "manager";
+  // A platform admin can also work as a therapist. Keep the therapist
+  // navigation and private-patient workspace available even when the admin
+  // has an organization-manager role as well.
+  const isOrganizationManager =
+    therapist?.organizationRole === "manager" && !therapist?.isAdmin;
 
   useEffect(() => {
     if (!therapist) {

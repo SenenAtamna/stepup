@@ -304,6 +304,7 @@ function StatCard({ label, value, note, icon: Icon, accent }: { label: string; v
 }
 
 function Overview({ store, setStore, openAddChild }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; openAddChild: () => void }) {
+  const canCreateOrganizationChild = store.currentUserRole === "manager";
   const active = store.children.filter((child) => child.status === 'פעיל').length;
   const sessions = store.sessions.length;
   const pendingRequests = store.joinRequests.filter((request) => request.status === 'ממתין לאישור');
@@ -316,7 +317,11 @@ function Overview({ store, setStore, openAddChild }: { store: Store; setStore: R
   return <main>
     <div className="page-header animate-in">
       <div><div className="eyebrow">{today}</div><h1 className="page-title">בוקר טוב, {store.currentUserName || 'מנהל/ת הארגון'}</h1><p className="page-subtitle">הנה תמונת המצב של {store.organization.name}.</p></div>
-      <button type="button" className="btn btn-primary" onClick={openAddChild} data-testid="button-add-child-overview"><Plus size={18} />ילד/ה חדש/ה</button>
+      {canCreateOrganizationChild ? (
+        <button type="button" className="btn btn-primary" onClick={openAddChild} data-testid="button-add-child-overview"><Plus size={18} />ילד/ה חדש/ה</button>
+      ) : (
+        <span className="page-subtitle">הוספת ילד/ה מתבצעת רק על ידי מנהל/ת הארגון.</span>
+      )}
     </div>
     <div className="stats-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:14, marginBottom:26 }}>
       <StatCard label="ילדים פעילים" value={active} note={`מתוך ${store.children.length} ילדים בארגון`} icon={Users} />
@@ -401,13 +406,14 @@ function NoteForm({ onSave, onClose }: { onSave: (value: { body: string }) => vo
   return <form onSubmit={submit}><div><label className="field-label" htmlFor="child-note-body">הערה לצוות</label><textarea id="child-note-body" className="input" rows={5} value={body} onChange={(event) => setBody(event.target.value)} placeholder="מה חשוב שהצוות ידע?" required data-testid="textarea-child-note" /></div><div className="form-actions"><button type="submit" className="btn btn-primary" data-testid="button-save-note"><Check size={16} />שמירת הערה</button><button type="button" className="btn btn-ghost" onClick={onClose} data-testid="button-cancel-note">ביטול</button></div></form>;
 }
 function ChildrenPage({ store, setStore, openAddChild, saveChild }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; openAddChild: () => void; saveChild: (id: string, value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => Promise<void> }) {
+  const canCreateOrganizationChild = store.currentUserRole === "manager";
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'הכול' | ChildStatus>('הכול');
   const [editing, setEditing] = useState<Child | undefined>();
   const filtered = useMemo(() => store.children.filter((child) => (filter === 'הכול' || child.status === filter) && `${child.name} ${child.className}`.includes(query)), [store.children, query, filter]);
   const saveEdit = async (value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => { if (!editing) return; await saveChild(editing.id, value); setEditing(undefined); };
   return <main>
-    <div className="page-header animate-in"><div><div className="eyebrow">הארגון שלך · 5 רשומות</div><h1 className="page-title">ילדים</h1><p className="page-subtitle">כל הילדים, השיבוצים והסטטוסים במקום אחד.</p></div><button type="button" className="btn btn-primary" onClick={openAddChild} data-testid="button-add-child"><Plus size={18} />הוספת ילד/ה</button></div>
+    <div className="page-header animate-in"><div><div className="eyebrow">הארגון שלך · 5 רשומות</div><h1 className="page-title">ילדים</h1><p className="page-subtitle">כל הילדים, השיבוצים והסטטוסים במקום אחד.</p></div>{canCreateOrganizationChild ? <button type="button" className="btn btn-primary" onClick={openAddChild} data-testid="button-add-child"><Plus size={18} />הוספת ילד/ה</button> : <span className="page-subtitle">הוספה מתבצעת רק על ידי מנהל/ת הארגון.</span>}</div>
     <div className="card animate-in delay-1" style={{ padding:15, marginBottom:18, display:'flex', gap:11, flexWrap:'wrap', alignItems:'center' }}><div style={{ position:'relative', flex:'1 1 280px' }}><Search size={17} style={{ position:'absolute', right:12, top:12, color:'hsl(var(--muted-foreground))' }} /><input type="search" className="input" style={{ paddingRight:39 }} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="חיפוש לפי שם או כיתה..." aria-label="חיפוש ילדים" data-testid="input-search-children" /></div><div style={{ display:'flex', gap:6, alignItems:'center' }}><Filter size={16} style={{ color:'hsl(var(--muted-foreground))' }} />{(['הכול','פעיל','בתהליך קליטה','ממתין לשיבוץ'] as const).map((item) => <button type="button" key={item} onClick={() => setFilter(item)} className={`btn btn-sm ${filter === item ? 'btn-primary':'btn-ghost'}`} data-testid={`button-filter-${item}`}>{item}</button>)}</div></div>
     <section className="card animate-in delay-2"><div className="table-wrap"><table className="data-table"><thead><tr><th>ילד/ה</th><th>סטטוס</th><th>צוות מטפל</th><th>כיתה / קבוצה</th><th>מטרות</th><th>עודכן לאחרונה</th><th aria-label="פעולות" /></tr></thead><tbody>{filtered.map((child) => <tr key={child.id} data-testid={`row-child-${child.id}`}><td><Link href={`/children/${child.id}`} style={{ display:'flex', alignItems:'center', gap:10, color:'inherit', textDecoration:'none' }} data-testid={`link-child-${child.id}`}><div className="avatar">{initials(child.name)}</div><div><strong>{child.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{child.age} שנים</small></div></Link></td><td><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></td><td>{assignedMembers(store.team, child).length ? <div className="team-stack">{assignedMembers(store.team, child).map(({ assignment, member }) => <span className="team-stack-item" key={assignment.id} title={`${member.name} · ${assignment.role}`}><span className="avatar" style={{ width:27, height:27, fontSize:'.7rem' }}>{initials(member.name)}</span>{assignment.role === 'מובילה' && <small>מובילה</small>}</span>)}</div> : <span style={{ color:'hsl(var(--muted-foreground))' }}>טרם שובץ</span>}</td><td>{child.className}</td><td><span style={{ fontWeight:700 }}>{child.goals}</span>{child.progress > 0 && <small style={{ color:'hsl(var(--primary))', marginRight:6 }}>{child.progress}%</small>}</td><td style={{ color:'hsl(var(--muted-foreground))' }}>{child.updated}</td><td><IconButton label="עריכת ילד/ה" onClick={() => setEditing(child)} testId={`button-edit-child-${child.id}`}><Pencil size={16} /></IconButton></td></tr>)}</tbody></table>{filtered.length === 0 && <div style={{ padding:'60px 20px', textAlign:'center' }}><Users size={30} style={{ color:'hsl(var(--muted-foreground))', marginBottom:10 }} /><h3 style={{ margin:'0 0 5px' }}>לא מצאנו ילדים תואמים</h3><p className="page-subtitle">נסי לשנות את החיפוש או להסיר את הסינון.</p></div>}</div></section>
     {editing && <Modal title="עריכת פרטי ילד/ה" subtitle={editing.name} onClose={() => setEditing(undefined)}><ChildForm team={store.team} initial={editing} onSave={saveEdit} onClose={() => setEditing(undefined)} /></Modal>}
@@ -763,6 +769,7 @@ function AppContent() {
   if (!store) {
     return <WorkspaceEntryPage error={error} status={errorStatus} code={errorCode} onRetry={() => void refresh()} />;
   }
+  const canCreateOrganizationChild = store.currentUserRole === "manager";
   return <Shell store={store} setStore={setStore}><>{error && <div role="alert" style={{ marginBottom:18, padding:'12px 16px', borderRadius:12, background:'hsl(var(--accent)/.14)', color:'hsl(19 59% 35%)', fontWeight:700 }}>{error}</div>}</><Switch>
     <Route path="/"><Overview store={store} setStore={setStore} openAddChild={() => setAddOpen(true)} /></Route>
     <Route path="/children"><ChildrenPage store={store} setStore={setStore} openAddChild={() => setAddOpen(true)} saveChild={saveChild} /></Route>
@@ -772,7 +779,7 @@ function AppContent() {
     <Route path="/join/:code"><JoinPage store={store} setStore={setStore} /></Route>
     <Route path="/reports"><ReportsPage store={store} /></Route>
     <Route><NotFound /></Route>
-  </Switch>{addOpen && <Modal title="הוספת ילד/ה לארגון" subtitle="הפרטים יישמרו במסד הנתונים של הארגון" onClose={() => setAddOpen(false)}><ChildForm team={store.team} onSave={addChild} onClose={() => setAddOpen(false)} /></Modal>}</Shell>;
+  </Switch>{addOpen && canCreateOrganizationChild && <Modal title="הוספת ילד/ה לארגון" subtitle="הפרטים יישמרו במסד הנתונים של הארגון" onClose={() => setAddOpen(false)}><ChildForm team={store.team} onSave={addChild} onClose={() => setAddOpen(false)} /></Modal>}</Shell>;
 }
 
 function App() {

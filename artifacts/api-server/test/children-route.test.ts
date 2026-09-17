@@ -230,4 +230,72 @@ describe("create-child API input", () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  it("does not let a system admin assign a child to an organization without manager membership", async () => {
+    process.env.VITE_SUPABASE_URL = "https://supabase.test";
+    process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
+    const update = vi.fn();
+    mocks.createClient.mockReturnValue({
+      auth: {
+        getUser: async () => ({ data: { user: { id: "admin-therapist-1" } }, error: null }),
+      },
+      from: (table: string) => {
+        if (table === "profiles") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { organization_id: null, is_admin: true },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "organization_memberships") {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    maybeSingle: async () => ({ data: null, error: null }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        return { update };
+      },
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(childrenRouter);
+    const server = app.listen(0);
+    try {
+      const address = server.address() as { port: number };
+      const response = await fetch(`http://127.0.0.1:${address.port}/children/child-1`, {
+        method: "PATCH",
+        headers: {
+          Authorization: "Bearer admin-therapist-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: "מטופל",
+          age: 8,
+          organization_id: "organization-1",
+        }),
+      });
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: "רק מנהל/ת הארגון יכול/ה לשייך מטופל/ת למסגרת הארגון.",
+        code: "organization_manager_required",
+      });
+      expect(update).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });

@@ -37,6 +37,7 @@ export default function DashboardScreen() {
       const { data, error } = await supabase
         .from('children')
         .select('*')
+        .is('organization_id', null)
         .order('created_at', { ascending: false });
       if (error) throw error;
       return (data ?? []) as Child[];
@@ -57,6 +58,7 @@ export default function DashboardScreen() {
       const { data, error } = await supabase
         .from('sessions')
         .select('*, children(*)')
+        .is('children.organization_id', null)
         .gte('date', today)
         .lte('date', today + 'T23:59:59')
         .order('date', { ascending: true });

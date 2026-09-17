@@ -7,7 +7,7 @@ Therapists have one optional approved organization membership while private work
 
 **Why:** The same therapist may work in both a school/clinic and privately, so a therapist-level organization alone cannot prevent records from being mixed.
 
-**How to apply:** Treat organization membership and patient context as separate concerns. Enforce patient organization assignment in the server/database, and keep platform administrators (`is_admin`) separate from organization managers (`organization_role`).
+**How to apply:** Treat organization membership and patient context as separate concerns. Enforce patient organization assignment in the server/database. Platform administrators (`is_admin`) retain the therapist/private-patient flow, but do not bypass organization-manager checks when creating or assigning organization children.
 
 Platform administrators may inspect any organization without being members of one. Organization-context loading must only list organizations and preserve a valid existing profile organization; it must not choose or persist the first available organization. Active context changes require an explicit user selection.
 

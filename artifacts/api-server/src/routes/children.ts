@@ -89,24 +89,22 @@ router.post("/children", async (req, res) => {
         .eq("id", user.id)
         .maybeSingle();
       if (profileError) throw profileError;
-      if (!profile?.is_admin) {
-        const { data: managerMembership, error: membershipError } = await caller
-          .from("organization_memberships")
-          .select("organization_id")
-          .eq("user_id", user.id)
-          .eq("organization_id", organizationId)
-          .eq("status", "approved")
-          .eq("organization_role", "manager")
-          .maybeSingle();
-        if (membershipError) throw membershipError;
-        const isLegacyManager =
-          profile?.organization_id === organizationId && profile?.organization_role === "manager";
-        if (!managerMembership && !isLegacyManager) {
-          return res.status(403).json({
-            error: "רק מנהל/ת הארגון יכול/ה ליצור מטופל/ת במסגרת הארגון.",
-            code: "organization_manager_required",
-          });
-        }
+      const { data: managerMembership, error: membershipError } = await caller
+        .from("organization_memberships")
+        .select("organization_id")
+        .eq("user_id", user.id)
+        .eq("organization_id", organizationId)
+        .eq("status", "approved")
+        .eq("organization_role", "manager")
+        .maybeSingle();
+      if (membershipError) throw membershipError;
+      const isLegacyManager =
+        profile?.organization_id === organizationId && profile?.organization_role === "manager";
+      if (!managerMembership && !isLegacyManager) {
+        return res.status(403).json({
+          error: "רק מנהל/ת הארגון יכול/ה ליצור מטופל/ת במסגרת הארגון.",
+          code: "organization_manager_required",
+        });
       }
     }
 
@@ -189,7 +187,7 @@ router.patch("/children/:childId", async (req, res) => {
     if (profileError) throw profileError;
     if (!profile) return res.status(404).json({ error: "הפרופיל לא נמצא" });
 
-    if (parsed.value.organizationId && !profile.is_admin) {
+    if (parsed.value.organizationId) {
       const { data: membership, error: membershipError } = await caller
         .from("organization_memberships")
         .select("organization_id, organization_role")
