@@ -184,6 +184,19 @@ describe("create-child API input", () => {
             }),
           };
         }
+        if (table === "organization_memberships") {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    maybeSingle: async () => ({ data: null, error: null }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
         return { update };
       },
     });

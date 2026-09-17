@@ -84,6 +84,9 @@ const Dashboard = () => {
   } | null>(null);
   const [managerSummaryLoading, setManagerSummaryLoading] = useState(false);
   const [managerCodeCopied, setManagerCodeCopied] = useState(false);
+  const [availableOrganizations, setAvailableOrganizations] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
   const [organizationStatus, setOrganizationStatus] = useState<OrganizationConnectionStatus>(
     therapist?.organizationId ? "connected" : "loading",
   );
@@ -115,24 +118,33 @@ const Dashboard = () => {
   }, [childrenError]);
 
   useEffect(() => {
-    if (therapist?.organizationRole !== "manager") return;
+    if (!therapist) return;
     let active = true;
-    setManagerSummaryLoading(true);
     invokeApi("organization-context", {}).then(({ data, error }) => {
       if (!active) return;
-      if (!error && data?.organization) {
+      if (!error) {
+        setAvailableOrganizations(
+          Array.isArray(data?.organizations)
+            ? data.organizations.map((organization: { id: string; name: string }) => ({
+                id: organization.id,
+                name: organization.name,
+              }))
+            : [],
+        );
+      }
+      if (!error && data?.organization && therapist.organizationRole === "manager") {
         setManagerSummary({
           organization: data.organization,
           therapist_count: data.manager_summary?.therapist_count,
           child_count: data.manager_summary?.child_count,
         });
       }
-      setManagerSummaryLoading(false);
+      if (therapist.organizationRole === "manager") setManagerSummaryLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [therapist?.organizationId, therapist?.organizationRole]);
+  }, [therapist?.id, therapist?.organizationId, therapist?.organizationRole]);
 
   const refreshAfterSession = () => {
     queryClient.invalidateQueries({ queryKey: ["sessions"] });
@@ -437,6 +449,7 @@ const Dashboard = () => {
           <div className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
             <AddChildDialog
               organizationId={therapist?.organizationId}
+              organizations={availableOrganizations}
               onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
               disabled={isLimitReached}
             />

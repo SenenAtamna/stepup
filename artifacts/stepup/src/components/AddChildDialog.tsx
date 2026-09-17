@@ -16,9 +16,10 @@ interface AddChildDialogProps {
   onSuccess: () => void;
   disabled?: boolean;
   organizationId?: string;
+  organizations?: Array<{ id: string; name: string }>;
 }
 
-const AddChildDialog = ({ onSuccess, disabled, organizationId }: AddChildDialogProps) => {
+const AddChildDialog = ({ onSuccess, disabled, organizationId, organizations = [] }: AddChildDialogProps) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -173,11 +174,17 @@ const AddChildDialog = ({ onSuccess, disabled, organizationId }: AddChildDialogP
                 </SelectTrigger>
                 <SelectContent dir="rtl">
                   <SelectItem value="private" className="text-sm">עבודה פרטית</SelectItem>
-                  {organizationId ? (
-                    <SelectItem value={organizationId} className="text-sm">
-                      בית הספר / הקליניקה המחוברים
-                    </SelectItem>
-                  ) : null}
+                  {organizations.length > 0
+                    ? organizations.map((organization) => (
+                        <SelectItem key={organization.id} value={organization.id} className="text-sm">
+                          {organization.name}
+                        </SelectItem>
+                      ))
+                    : organizationId ? (
+                        <SelectItem value={organizationId} className="text-sm">
+                          בית הספר / הקליניקה המחוברים
+                        </SelectItem>
+                      ) : null}
                 </SelectContent>
               </Select>
               <p className="text-xs text-slate-500">

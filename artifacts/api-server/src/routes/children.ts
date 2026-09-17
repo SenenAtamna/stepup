@@ -106,6 +106,12 @@ router.post("/children", async (req, res) => {
           code: "subscription_inactive",
         });
       }
+      if (message.includes("child_organization_not_allowed")) {
+        return res.status(403).json({
+          error: "אפשר לשייך מטופל רק לארגון שבו החשבון חבר/ה.",
+          code: "child_organization_not_allowed",
+        });
+      }
       if (message.includes("create_child_for_current_user")) {
         return res.status(503).json({
           error: "מסד הנתונים אינו כולל עדיין את מנגנון מגבלת המטופלים. יש להריץ את קוד ה-SQL המעודכן.",
@@ -160,7 +166,17 @@ router.patch("/children/:childId", async (req, res) => {
       !profile.is_admin &&
       parsed.value.organizationId !== profile.organization_id
     ) {
-      return res.status(403).json({ error: "אפשר לשייך מטופל רק לארגון המאושר של החשבון" });
+      const { data: membership, error: membershipError } = await caller
+        .from("organization_memberships")
+        .select("organization_id")
+        .eq("user_id", user.id)
+        .eq("organization_id", parsed.value.organizationId)
+        .eq("status", "approved")
+        .maybeSingle();
+      if (membershipError) throw membershipError;
+      if (!membership) {
+        return res.status(403).json({ error: "אפשר לשייך מטופל רק לארגון המאושר של החשבון" });
+      }
     }
 
     const { data, error } = await caller

@@ -40,7 +40,15 @@ async function getCallerContext(
   if (error) throw error;
   if (!profile) return { error: { status: 404, message: "הפרופיל לא נמצא" } } as const;
 
-  return { user, profile } as const;
+  const { data: memberships, error: membershipsError } = await admin
+    .from("organization_memberships")
+    .select("organization_id, organization_role, status, organizations(id, name, type, join_code)")
+    .eq("user_id", user.id)
+    .eq("status", "approved")
+    .order("created_at", { ascending: true });
+  if (membershipsError) throw membershipsError;
+
+  return { user, profile, memberships: memberships || [] } as const;
 }
 
 router.post("/organization-context", async (req, res) => {
@@ -54,20 +62,63 @@ router.post("/organization-context", async (req, res) => {
       return res.status(context.error.status).json({ error: context.error.message });
     }
 
+    const organizations = context.memberships
+      .map((membership: any) => ({
+        id: membership.organization_id,
+        name: membership.organizations?.name || "ארגון",
+        type: membership.organizations?.type || "clinic",
+        join_code: membership.organizations?.join_code || null,
+        organization_role: membership.organization_role,
+      }))
+      .filter((organization: any) => organization.id);
+
+    const requestedAction =
+      typeof req.body?.action === "string" ? req.body.action : "";
+    if (requestedAction === "select") {
+      const organizationId =
+        typeof req.body?.organization_id === "string"
+          ? req.body.organization_id.trim()
+          : "";
+      const selected = organizations.find(
+        (organization: any) => organization.id === organizationId,
+      );
+      if (!selected) {
+        return res.status(403).json({ error: "אין לך חברות מאושרת בארגון הזה" });
+      }
+
+      const { error: selectError } = await admin
+        .from("profiles")
+        .update({
+          organization_id: selected.id,
+          organization_role: selected.organization_role,
+        })
+        .eq("id", context.user.id);
+      if (selectError) throw selectError;
+
+      return res.status(200).json({
+        organization: selected,
+        organizations,
+        active_organization_id: selected.id,
+        organization_role: selected.organization_role,
+        pending_request: null,
+      });
+    }
+
     if (!context.profile.organization_id) {
-      const { data: pendingRequest, error: pendingError } = await admin
+      const { data: pendingRequests, error: pendingError } = await admin
         .from("join_requests")
-        .select("id, institution, created_at, organization_id")
+        .select("id, institution, created_at, organization_id, organizations(name)")
         .eq("user_id", context.user.id)
         .eq("status", "pending")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .order("created_at", { ascending: false });
       if (pendingError) throw pendingError;
       return res.status(200).json({
         organization: null,
+        organizations,
+        active_organization_id: null,
         organization_role: context.profile.organization_role,
-        pending_request: pendingRequest || null,
+        pending_request: pendingRequests?.[0] || null,
+        pending_requests: pendingRequests || [],
       });
     }
 
@@ -105,6 +156,8 @@ router.post("/organization-context", async (req, res) => {
 
     return res.status(200).json({
       organization: organization || null,
+        organizations,
+        active_organization_id: context.profile.organization_id,
       organization_role: context.profile.organization_role,
       pending_request: null,
       ...(managerSummary ? { manager_summary: managerSummary } : {}),
@@ -135,13 +188,6 @@ router.post("/organization-join-requests", async (req, res) => {
     if (!joinCode || !/^[A-Z0-9]{6,16}$/.test(joinCode)) {
       return res.status(400).json({ error: "יש להזין קוד חיבור תקין" });
     }
-    if (context.profile.is_admin || context.profile.organization_role === "manager") {
-      return res.status(403).json({ error: "מנהלי מערכת וארגונים אינם מצטרפים דרך בקשת מטפל" });
-    }
-    if (context.profile.organization_id) {
-      return res.status(409).json({ error: "החשבון כבר משויך לארגון" });
-    }
-
     const { data: organization, error: organizationError } = await admin
       .from("organizations")
       .select("id, name")
@@ -149,6 +195,18 @@ router.post("/organization-join-requests", async (req, res) => {
       .maybeSingle();
     if (organizationError) throw organizationError;
     if (!organization) return res.status(404).json({ error: "קוד החיבור לא נמצא" });
+
+    const { data: membership, error: membershipError } = await admin
+      .from("organization_memberships")
+      .select("user_id")
+      .eq("user_id", context.user.id)
+      .eq("organization_id", organization.id)
+      .eq("status", "approved")
+      .maybeSingle();
+    if (membershipError) throw membershipError;
+    if (membership) {
+      return res.status(409).json({ error: "החשבון כבר מחובר לארגון הזה" });
+    }
 
     const { data: existing, error: existingError } = await admin
       .from("join_requests")
@@ -253,21 +311,34 @@ router.post("/organization-manager/join-requests", async (req, res) => {
 
     const { data: target, error: targetError } = await admin
       .from("profiles")
-      .select("id, organization_id")
+      .select("id, organization_id, organization_role")
       .eq("id", request.user_id)
       .maybeSingle();
     if (targetError) throw targetError;
     if (!target) return res.status(404).json({ error: "המשתמש לא נמצא" });
-    if (target.organization_id && target.organization_id !== organizationId) {
-      return res.status(409).json({ error: "המשתמש כבר משויך לארגון אחר" });
-    }
 
-    const { error: profileError } = await admin
-      .from("profiles")
-      .update({ organization_id: organizationId })
-      .eq("id", request.user_id)
-      .is("organization_id", null);
-    if (profileError) throw profileError;
+    const { error: membershipInsertError } = await admin
+      .from("organization_memberships")
+      .upsert({
+        user_id: request.user_id,
+        organization_id: organizationId,
+        organization_role: "therapist",
+        status: "approved",
+        approved_at: new Date().toISOString(),
+        approved_by: context.user.id,
+      }, { onConflict: "user_id,organization_id" });
+    if (membershipInsertError) throw membershipInsertError;
+
+    if (!target.organization_id) {
+      const { error: profileError } = await admin
+        .from("profiles")
+        .update({
+          organization_id: organizationId,
+          organization_role: "therapist",
+        })
+        .eq("id", request.user_id);
+      if (profileError) throw profileError;
+    }
 
     const { error: requestUpdateError } = await admin
       .from("join_requests")
@@ -281,10 +352,16 @@ router.post("/organization-manager/join-requests", async (req, res) => {
       .eq("status", "pending");
     if (requestUpdateError) {
       await admin
-        .from("profiles")
-        .update({ organization_id: null })
-        .eq("id", request.user_id)
+        .from("organization_memberships")
+        .delete()
+        .eq("user_id", request.user_id)
         .eq("organization_id", organizationId);
+      if (!target.organization_id) {
+        await admin
+          .from("profiles")
+          .update({ organization_id: null, organization_role: null })
+          .eq("id", request.user_id);
+      }
       throw requestUpdateError;
     }
 
