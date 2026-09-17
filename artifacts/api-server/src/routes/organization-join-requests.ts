@@ -122,14 +122,10 @@ router.post("/organization-context", async (req, res) => {
       activeOrganizationId = requestedOrganizationId;
     }
 
-    if (!activeOrganizationId) {
-      activeOrganizationId = (organizations || [])[0]?.id || null;
-    }
-
     const activeMembership = context.memberships.find(
       (membership) => membership.organization_id === activeOrganizationId,
     );
-    if (activeOrganizationId && activeOrganizationId !== context.profile.organization_id) {
+    if (requestedOrganizationId && activeOrganizationId && activeOrganizationId !== context.profile.organization_id) {
       const { error: activeProfileError } = await admin
         .from("profiles")
         .update({
