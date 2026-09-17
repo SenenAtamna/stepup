@@ -206,6 +206,13 @@ const Dashboard = () => {
               variant: "outline" as const,
               disabled: true,
             }
+          : organizationStatus === "error"
+            ? {
+                label: "לא ניתן לאמת את מצב הארגון",
+                onClick: () => undefined,
+                variant: "outline" as const,
+                disabled: true,
+              }
           : {
               label: "פתיחת מרחב הארגון",
               onClick: () => { window.location.href = "/stepup-school-clinic/"; },
@@ -446,8 +453,8 @@ const Dashboard = () => {
                 <p className="text-sm text-slate-500">
                   {therapist?.isAdmin
                     ? "גישה לניהול המערכת ולכל הארגונים"
-                    : therapist?.organizationId
-                      ? `מחובר/ת לארגון${therapist.institution ? ` · ${therapist.institution}` : ""}`
+                    : therapist?.organizationId || organizationStatus === "connected"
+                      ? `מחובר/ת לארגון${therapist?.institution ? ` · ${therapist.institution}` : ""}`
                       : "עדיין לא מחובר/ת לארגון"}
                 </p>
               </div>

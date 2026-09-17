@@ -32,6 +32,7 @@ const { fixture, organizationContext } = vi.hoisted(() => ({
     organization: null as { id: string; name: string; join_code: string } | null,
     pending_request: null as { institution: string } | null,
     organization_role: null as string | null,
+    error: null as string | null,
   },
 }));
 
@@ -121,6 +122,9 @@ vi.mock("@/hooks/use-therapist", () => ({
 vi.mock("@/lib/apiClient", () => ({
   invokeApi: vi.fn(async (name: string) => {
     if (name === "organization-context") {
+      if (organizationContext.error) {
+        return { data: null, error: new Error(organizationContext.error) };
+      }
       return { data: organizationContext, error: null };
     }
     return { data: {}, error: null };
@@ -487,6 +491,7 @@ beforeEach(() => {
   organizationContext.organization = null;
   organizationContext.pending_request = null;
   organizationContext.organization_role = null;
+  organizationContext.error = null;
   setViewport(390);
 });
 
@@ -583,6 +588,68 @@ describe("authenticated therapist routes at responsive viewports", () => {
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
     expect(screen.getByRole("button", { name: "ניהול ארגונים" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+  });
+
+  it("refreshes a therapist's organization action when the tab becomes active again", async () => {
+    fixture.organizationState = "pending";
+    organizationContext.pending_request = { institution: "קליניקת בדיקה" };
+    renderRoute("/dashboard", "/dashboard", <Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeTruthy();
+    });
+
+    fixture.organizationState = "connected";
+    organizationContext.pending_request = null;
+    organizationContext.organization = {
+      id: "responsive-fixture-organization",
+      name: "קליניקת בדיקה",
+      join_code: "A1B2C3D4",
+    };
+    fireEvent(window, new Event("focus"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
+      expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeNull();
+
+    fixture.organizationState = "pending";
+    organizationContext.organization = null;
+    organizationContext.pending_request = { institution: "קליניקת בדיקה" };
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeTruthy();
+    });
+
+    fixture.organizationState = "unconnected";
+    organizationContext.pending_request = null;
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
+      expect(screen.getByLabelText("קוד חיבור שקיבלת מהארגון")).toBeTruthy();
+    });
+  });
+
+  it("does not offer a join action when a status refresh fails", async () => {
+    renderRoute("/dashboard", "/dashboard", <Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
+    });
+
+    organizationContext.error = "שירות הארגון אינו זמין";
+    fireEvent(window, new Event("focus"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "לא ניתן לאמת את מצב הארגון" })).toBeTruthy();
+    });
+    expect(
+      (screen.getByRole("button", { name: "לא ניתן לאמת את מצב הארגון" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+    expect(screen.queryByLabelText("קוד חיבור שקיבלת מהארגון")).toBeNull();
   });
 
   it.each(VIEWPORTS)(

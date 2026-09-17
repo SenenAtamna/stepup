@@ -45,6 +45,7 @@ async function getCallerContext(
 
 router.post("/organization-context", async (req, res) => {
   try {
+    res.set("Cache-Control", "no-store, max-age=0");
     const authHeader = req.headers.authorization;
     if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
     const { admin, caller } = envClients(authHeader);

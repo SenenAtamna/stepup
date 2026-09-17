@@ -18,10 +18,13 @@ type JoinRequest = {
 
 export type OrganizationConnectionStatus =
   | "loading"
+  | "error"
   | "unconnected"
   | "pending"
   | "connected"
   | "manager";
+
+const ORGANIZATION_CONTEXT_POLL_MS = 30_000;
 
 export default function OrganizationConnectionPanel({
   therapist,
@@ -40,33 +43,50 @@ export default function OrganizationConnectionPanel({
   } | null>(null);
   const [pendingRequest, setPendingRequest] = useState<{ institution?: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [contextError, setContextError] = useState<string | null>(null);
+  const [contextLoading, setContextLoading] = useState(false);
 
-  const loadContext = useCallback(async () => {
-    const result = await invokeApi("organization-context", {});
-    if (result.error || result.data?.error) {
-      onStatusChange?.(therapist?.organizationId ? "connected" : "unconnected");
-      showError(result.data?.error || result.error?.message || "לא ניתן לטעון את פרטי הארגון");
-      return;
-    }
-    setOrganization(result.data?.organization || null);
-    setPendingRequest(result.data?.pending_request || null);
-    onStatusChange?.(
-      result.data?.organization_role === "manager"
-        ? "manager"
-        : result.data?.pending_request
-          ? "pending"
-          : result.data?.organization || therapist?.organizationId
-            ? "connected"
-            : "unconnected",
-    );
-
-    if (result.data?.organization_role === "manager") {
-      const pending = await invokeApi("organization-manager/join-requests", { action: "list" });
-      if (pending.error || pending.data?.error) {
-        showError(pending.data?.error || pending.error?.message || "לא ניתן לטעון בקשות הצטרפות");
-        return;
+  const loadContext = useCallback(async (options: { notify?: boolean } = {}) => {
+    const { notify = true } = options;
+    setContextLoading(true);
+    try {
+      const result = await invokeApi("organization-context", {});
+      if (result.error || result.data?.error) {
+        const message = result.data?.error || result.error?.message || "לא ניתן לטעון את פרטי הארגון";
+        setContextError(message);
+        onStatusChange?.("error");
+        if (notify) showError(message);
+        return false;
       }
-      setRequests(pending.data?.requests || []);
+
+      setOrganization(result.data?.organization || null);
+      setPendingRequest(result.data?.pending_request || null);
+      setContextError(null);
+      onStatusChange?.(
+        result.data?.organization_role === "manager"
+          ? "manager"
+          : result.data?.pending_request
+            ? "pending"
+            : result.data?.organization || therapist?.organizationId
+              ? "connected"
+              : "unconnected",
+      );
+
+      if (result.data?.organization_role === "manager") {
+        const pending = await invokeApi("organization-manager/join-requests", { action: "list" });
+        if (pending.error || pending.data?.error) {
+          const message = pending.data?.error || pending.error?.message || "לא ניתן לטעון בקשות הצטרפות";
+          setContextError(message);
+          if (notify) showError(message);
+          return false;
+        }
+        setRequests(pending.data?.requests || []);
+      } else {
+        setRequests([]);
+      }
+      return true;
+    } finally {
+      setContextLoading(false);
     }
   }, [onStatusChange, therapist?.organizationId]);
 
@@ -74,6 +94,20 @@ export default function OrganizationConnectionPanel({
     if (!therapist) return;
     onStatusChange?.(therapist.organizationId ? "connected" : "loading");
     void loadContext();
+
+    const refreshWhenActive = () => {
+      if (document.visibilityState === "hidden") return;
+      void loadContext({ notify: false });
+    };
+    const poll = window.setInterval(refreshWhenActive, ORGANIZATION_CONTEXT_POLL_MS);
+    window.addEventListener("focus", refreshWhenActive);
+    document.addEventListener("visibilitychange", refreshWhenActive);
+
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener("focus", refreshWhenActive);
+      document.removeEventListener("visibilitychange", refreshWhenActive);
+    };
   }, [therapist, loadContext, onStatusChange]);
 
   const submitJoinRequest = async (event: React.FormEvent) => {
@@ -169,7 +203,29 @@ export default function OrganizationConnectionPanel({
     );
   }
 
-  if (therapist.organizationId) {
+  if (contextError) {
+    return (
+      <Card className="border-none shadow-sm bg-white" dir="rtl" role="status">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+              <Building2 className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-semibold text-slate-800">לא ניתן לאמת את מצב הארגון</p>
+              <p className="text-sm text-slate-500">לא יוצג כעת כפתור הצטרפות כדי למנוע פעולה על מידע לא מעודכן.</p>
+            </div>
+          </div>
+          <Button type="button" variant="outline" onClick={() => void loadContext()} disabled={contextLoading}>
+            {contextLoading ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
+            נסה שוב
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (organization || therapist.organizationId) {
     return (
       <Card className="border-none shadow-sm bg-white" dir="rtl">
         <CardContent className="flex items-center gap-3 p-4">
