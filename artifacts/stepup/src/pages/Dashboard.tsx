@@ -440,20 +440,18 @@ const Dashboard = () => {
               onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
               disabled={isLimitReached}
             />
-             {!therapist?.isAdmin ? (
-               <Button
-                 type="button"
-                 variant="outline"
-                 size="sm"
-                 className="h-9 w-full gap-2 border-primary/20 text-primary sm:w-auto"
-                 onClick={focusOrganizationJoinCode}
-                 aria-controls="organization-connection"
-                 data-testid="button-organization-join"
-               >
-                 <Building2 className="h-4 w-4" />
-                 חיבור לארגון
-               </Button>
-             ) : null}
+             <Button
+               type="button"
+               variant="outline"
+               size="sm"
+               className="h-9 w-full gap-2 border-primary/20 text-primary sm:w-auto"
+               onClick={focusOrganizationJoinCode}
+               aria-controls="organization-connection"
+               data-testid="button-organization-join"
+             >
+               <Building2 className="h-4 w-4" />
+               חיבור לארגון
+             </Button>
             <Button variant="ghost" size="sm" className="h-8 text-xs text-primary" onClick={() => navigate("/privacy")}>
               מרכז הפרטיות
             </Button>
