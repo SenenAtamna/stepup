@@ -338,6 +338,16 @@ const Dashboard = () => {
                 פתיחת מרחב הארגון
                 <ChevronLeft className="w-4 h-4" />
               </Button>
+               <Button
+                 type="button"
+                 variant="outline"
+                 className="w-full sm:w-auto h-11 gap-2 border-primary/20 text-primary"
+                 onClick={() => { window.location.href = "/stepup-school-clinic/"; }}
+                 data-testid="button-organization-join"
+               >
+                 <Building2 className="w-4 h-4" />
+                 חיבור לארגון
+               </Button>
               </div>
             </CardContent>
           </Card>
@@ -430,6 +440,20 @@ const Dashboard = () => {
               onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
               disabled={isLimitReached}
             />
+             {!therapist?.isAdmin ? (
+               <Button
+                 type="button"
+                 variant="outline"
+                 size="sm"
+                 className="h-9 w-full gap-2 border-primary/20 text-primary sm:w-auto"
+                 onClick={focusOrganizationJoinCode}
+                 aria-controls="organization-connection"
+                 data-testid="button-organization-join"
+               >
+                 <Building2 className="h-4 w-4" />
+                 חיבור לארגון
+               </Button>
+             ) : null}
             <Button variant="ghost" size="sm" className="h-8 text-xs text-primary" onClick={() => navigate("/privacy")}>
               מרכז הפרטיות
             </Button>

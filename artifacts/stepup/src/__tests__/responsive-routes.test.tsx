@@ -534,6 +534,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
     });
+    expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
     const joinAction = screen.getByRole("button", { name: "הצטרפות לארגון" });
     expect(joinAction.getAttribute("aria-controls")).toBe("organization-connection");
     expect((joinAction as HTMLButtonElement).disabled).toBe(false);
@@ -553,6 +554,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeTruthy();
     });
+    expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
     expect(screen.queryByLabelText("קוד חיבור שקיבלת מהארגון")).toBeNull();
 
@@ -565,6 +567,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
     };
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
     expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
     await waitFor(() => {
       expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
     });
@@ -580,6 +583,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
     };
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
     expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
 
     cleanup();
