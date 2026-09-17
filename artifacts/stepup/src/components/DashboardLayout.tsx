@@ -134,12 +134,12 @@ const DashboardLayout = ({
       setActiveOrganizationId(organization.id);
     }
     setIsMobileMenuOpen(false);
-    navigate("/organizations");
+    navigate("/organization");
   };
 
   const openOrganizations = () => {
     setIsMobileMenuOpen(false);
-    navigate("/organizations");
+    navigate("/organization");
   };
 
   useEffect(() => {
