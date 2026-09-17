@@ -9,11 +9,11 @@ Therapists have one optional approved organization membership while private work
 
 **How to apply:** Treat organization membership and patient context as separate concerns. Enforce patient organization assignment in the server/database, and keep platform administrators (`is_admin`) separate from organization managers (`organization_role`).
 
-Platform administrators may inspect any organization without being members of one. The organization workspace therefore resolves an active organization from an explicit selection, a valid profile organization when present, or the first available organization, and carries that context on subsequent requests.
+Platform administrators may inspect any organization without being members of one. Organization-context loading must only list organizations and preserve a valid existing profile organization; it must not choose or persist the first available organization. Active context changes require an explicit user selection.
 
-**Why:** Requiring `profiles.organization_id` for `is_admin` made the organization workspace inaccessible to system administrators, whose role is intentionally platform-wide.
+**Why:** Automatically selecting and persisting the first organization made users appear connected to an organization without their action.
 
-**How to apply:** Keep the selected organization scoped to the workspace request/header; never turn it into a membership or patient assignment. Non-admin users must continue to use only their approved organization.
+**How to apply:** Keep explicit selection scoped to the workspace request/header and persist it only after the user selects it; never turn a list/load request into a membership or patient assignment. Non-admin users must continue to use only their approved organization.
 
 The separate school/clinic artifact delegates authentication to the main StepUp `/auth` route and must distinguish an unauthenticated session from an authenticated account with zero organizations.
 
