@@ -70,6 +70,11 @@ export default function Organizations() {
     }
 
     setActiveOrganizationId(result.data?.active_organization_id || organizationId);
+    setPatients(
+      Array.isArray(result.data?.organization_patients)
+        ? result.data.organization_patients
+        : [],
+    );
     await refetch();
     setSwitchingId(null);
     showSuccess("הארגון הפעיל עודכן");
@@ -99,7 +104,7 @@ export default function Organizations() {
           <p className="text-sm font-semibold text-primary">מרחב המטפל</p>
           <h1 className="text-2xl font-bold text-slate-900">הארגונים שלי</h1>
           <p className="mt-1 text-sm text-slate-500">
-            כאן אפשר לראות את הארגונים שאליהם החשבון שלך מחובר ולבחור את הארגון הפעיל.
+            כאן נכנסים למרחב הארגון ובוחרים את הארגון הפעיל. המטופלים שמופיעים כאן הם מטופלי הארגון בלבד, בנפרד מהמסלול הפרטי שלך.
           </p>
         </div>
         <Button type="button" variant="outline" onClick={() => window.history.back()}>
@@ -181,7 +186,7 @@ export default function Organizations() {
 
       <Card className="border-none bg-white shadow-sm">
         <CardHeader>
-          <CardTitle className="text-lg">המטופלים שלי בארגון הפעיל</CardTitle>
+          <CardTitle className="text-lg">מטופלי הארגון שהוקצו אליי</CardTitle>
         </CardHeader>
         <CardContent>
           {loading ? (

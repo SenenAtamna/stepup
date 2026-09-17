@@ -81,9 +81,6 @@ const Dashboard = () => {
   } | null>(null);
   const [managerSummaryLoading, setManagerSummaryLoading] = useState(false);
   const [managerCodeCopied, setManagerCodeCopied] = useState(false);
-  const [availableOrganizations, setAvailableOrganizations] = useState<
-    Array<{ id: string; name: string }>
-  >([]);
   const { data: children = [], isLoading: childrenLoading, error: childrenError } = useChildren();
   const { data: recentSessions = [] } = useRecentSessions(5);
   const { data: allSessions = [] } = useTherapistSessions();
@@ -115,16 +112,6 @@ const Dashboard = () => {
     let active = true;
     invokeApi("organization-context", {}).then(({ data, error }) => {
       if (!active) return;
-      if (!error) {
-        setAvailableOrganizations(
-          Array.isArray(data?.organizations)
-            ? data.organizations.map((organization: { id: string; name: string }) => ({
-                id: organization.id,
-                name: organization.name,
-              }))
-            : [],
-        );
-      }
       if (!error && data?.organization && therapist.organizationRole === "manager") {
         setManagerSummary({
           organization: data.organization,
@@ -388,11 +375,6 @@ const Dashboard = () => {
           </div>
           <div className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
             <AddChildDialog
-              organizationId={therapist?.organizationId}
-              organizations={availableOrganizations}
-              canManageOrganization={Boolean(
-                therapist?.isAdmin || therapist?.organizationRole === "manager",
-              )}
               onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
               disabled={isLimitReached}
             />
@@ -419,9 +401,9 @@ const Dashboard = () => {
                 <p className="text-sm text-slate-500">
                   {therapist?.isAdmin
                     ? "גישה לניהול המערכת ולכל הארגונים"
-                    : therapist?.organizationId
-                      ? `מחובר/ת לארגון${therapist?.institution ? ` · ${therapist.institution}` : ""}`
-                      : "עדיין לא מחובר/ת לארגון"}
+                    : therapist?.organizationRole === "manager"
+                      ? `ניהול הארגון${therapist?.institution ? ` · ${therapist.institution}` : ""}`
+                      : "המסלול האישי · מטופלים פרטיים בלבד"}
                 </p>
               </div>
             </div>

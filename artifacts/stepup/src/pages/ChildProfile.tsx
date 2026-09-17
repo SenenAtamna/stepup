@@ -408,7 +408,6 @@ const ChildProfile = () => {
                         child={child}
                         onSuccess={invalidateChild}
                         therapistProfession={therapist?.profession}
-                        organizationId={therapist?.organizationId}
                       />
                       <InitialObservationDialog child={child} onSuccess={invalidateChild} />
                       <ParentConversationDialog child={child} onSuccess={invalidateChild} />

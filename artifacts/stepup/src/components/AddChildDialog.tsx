@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,17 +15,11 @@ import { DEFAULT_FREE_CHILD_LIMIT } from '@/lib/admin-catalog';
 interface AddChildDialogProps {
   onSuccess: () => void;
   disabled?: boolean;
-  organizationId?: string;
-  organizations?: Array<{ id: string; name: string }>;
-  canManageOrganization?: boolean;
 }
 
 const AddChildDialog = ({
   onSuccess,
   disabled,
-  organizationId,
-  organizations = [],
-  canManageOrganization = false,
 }: AddChildDialogProps) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -34,15 +28,7 @@ const AddChildDialog = ({
     name: '',
     age: '',
     gender: 'זכר',
-    organizationId: canManageOrganization ? organizationId || '' : '',
   });
-
-  useEffect(() => {
-    setFormData((current) => ({
-      ...current,
-      organizationId: canManageOrganization ? organizationId || '' : '',
-    }));
-  }, [canManageOrganization, organizationId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,7 +48,6 @@ const AddChildDialog = ({
         name: formData.name.trim(),
         age: ageNum,
         gender: formData.gender,
-        organization_id: canManageOrganization ? formData.organizationId || null : null,
       });
 
       if (error || data?.error) {
@@ -77,12 +62,7 @@ const AddChildDialog = ({
       }
       showSuccess("המטופל נוסף בהצלחה");
       setOpen(false);
-      setFormData({
-        name: '',
-        age: '',
-        gender: 'זכר',
-        organizationId: canManageOrganization ? organizationId || '' : '',
-      });
+      setFormData({ name: '', age: '', gender: 'זכר' });
       onSuccess();
       navigate(`/child/${childId}`);
     } catch (err) {
@@ -172,42 +152,9 @@ const AddChildDialog = ({
                 </Select>
               </div>
             </div>
-            {canManageOrganization ? (
-              <div className="space-y-2">
-                <Label className="text-sm md:text-base">מסגרת טיפול</Label>
-                <Select
-                  value={formData.organizationId || "private"}
-                  onValueChange={(value) =>
-                    setFormData({
-                      ...formData,
-                      organizationId: value === "private" ? "" : value,
-                    })
-                  }
-                  disabled={disabled || loading}
-                >
-                  <SelectTrigger className="h-10 md:h-11 text-right flex-row-reverse text-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent dir="rtl">
-                    <SelectItem value="private" className="text-sm">עבודה פרטית</SelectItem>
-                    {organizations.length > 0
-                      ? organizations.map((organization) => (
-                          <SelectItem key={organization.id} value={organization.id} className="text-sm">
-                            {organization.name}
-                          </SelectItem>
-                        ))
-                      : organizationId ? (
-                          <SelectItem value={organizationId} className="text-sm">
-                            בית הספר / הקליניקה המחוברים
-                          </SelectItem>
-                        ) : null}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-slate-500">
-                  רק מנהל/ת הארגון יכול/ה ליצור מטופל/ת במסגרת הארגון.
-                </p>
-              </div>
-            ) : null}
+            <p className="text-xs text-slate-500">
+              מטופל/ת שנוספ/ה כאן נשמר/ת במסלול הפרטי שלך. מטופלים ארגוניים מנוהלים רק מתוך מרחב הארגון.
+            </p>
           </div>
           
           <Button type="submit" className="w-full h-11 md:h-12 text-base md:text-lg" disabled={loading || disabled}>

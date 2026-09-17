@@ -180,7 +180,7 @@ router.post("/organization-context", async (req, res) => {
     }
 
     let managerSummary: { therapist_count: number; child_count: number } | undefined;
-    if (activeMembership?.organization_role === "manager" || context.profile.is_admin) {
+    if (activeOrganizationId && (activeMembership?.organization_role === "manager" || context.profile.is_admin)) {
       const [membersResult, childrenResult] = await Promise.all([
         admin
           .from("organization_memberships")
