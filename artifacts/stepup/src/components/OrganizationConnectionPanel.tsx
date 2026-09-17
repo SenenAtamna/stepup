@@ -16,10 +16,19 @@ type JoinRequest = {
   created_at: string;
 };
 
+export type OrganizationConnectionStatus =
+  | "loading"
+  | "unconnected"
+  | "pending"
+  | "connected"
+  | "manager";
+
 export default function OrganizationConnectionPanel({
   therapist,
+  onStatusChange,
 }: {
   therapist: Therapist | null;
+  onStatusChange?: (status: OrganizationConnectionStatus) => void;
 }) {
   const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -35,11 +44,21 @@ export default function OrganizationConnectionPanel({
   const loadContext = useCallback(async () => {
     const result = await invokeApi("organization-context", {});
     if (result.error || result.data?.error) {
+      onStatusChange?.(therapist?.organizationId ? "connected" : "unconnected");
       showError(result.data?.error || result.error?.message || "לא ניתן לטעון את פרטי הארגון");
       return;
     }
     setOrganization(result.data?.organization || null);
     setPendingRequest(result.data?.pending_request || null);
+    onStatusChange?.(
+      result.data?.organization_role === "manager"
+        ? "manager"
+        : result.data?.pending_request
+          ? "pending"
+          : result.data?.organization || therapist?.organizationId
+            ? "connected"
+            : "unconnected",
+    );
 
     if (result.data?.organization_role === "manager") {
       const pending = await invokeApi("organization-manager/join-requests", { action: "list" });
@@ -49,17 +68,24 @@ export default function OrganizationConnectionPanel({
       }
       setRequests(pending.data?.requests || []);
     }
-  }, []);
+  }, [onStatusChange, therapist?.organizationId]);
 
   useEffect(() => {
-    if (therapist) void loadContext();
-  }, [therapist, loadContext]);
+    if (!therapist) return;
+    onStatusChange?.(therapist.organizationId ? "connected" : "loading");
+    void loadContext();
+  }, [therapist, loadContext, onStatusChange]);
 
   const submitJoinRequest = async (event: React.FormEvent) => {
     event.preventDefault();
+    const normalizedJoinCode = joinCode.trim();
+    if (!normalizedJoinCode) {
+      showError("יש להזין קוד חיבור מהארגון");
+      return;
+    }
     setLoading(true);
     try {
-      const result = await invokeApi("organization-join-requests", { join_code: joinCode });
+      const result = await invokeApi("organization-join-requests", { join_code: normalizedJoinCode });
       if (result.error || result.data?.error) {
         showError(result.data?.error || result.error?.message || "לא ניתן לשלוח את הבקשה");
         return;
@@ -178,15 +204,23 @@ export default function OrganizationConnectionPanel({
   }
 
   return (
-    <Card className="border-none shadow-sm bg-white" dir="rtl">
+    <Card
+      className="border-none shadow-sm bg-white"
+      dir="rtl"
+      data-testid="card-organization-connection"
+    >
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-lg">
+        <CardTitle className="flex items-center gap-2 text-lg" id="organization-connection-title">
           <Building2 className="h-5 w-5 text-primary" />
           חיבור לבית ספר או קליניקה
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submitJoinRequest} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <form
+          onSubmit={submitJoinRequest}
+          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          aria-labelledby="organization-connection-title"
+        >
           <div className="flex-1 space-y-2">
             <Label htmlFor="organization-join-code">קוד חיבור שקיבלת מהארגון</Label>
             <Input
@@ -198,14 +232,19 @@ export default function OrganizationConnectionPanel({
               required
               disabled={loading}
               className="font-mono tracking-wider"
+              aria-describedby="organization-join-code-help"
             />
           </div>
-          <Button type="submit" disabled={loading || !joinCode.trim()}>
+          <Button
+            type="submit"
+            disabled={loading || !joinCode.trim()}
+            aria-label="שלח בקשת הצטרפות עם קוד הארגון"
+          >
             {loading ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
             שלח בקשת הצטרפות
           </Button>
         </form>
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-slate-500" id="organization-join-code-help">
           הבקשה תופיע למנהל/ת הארגון לאישור. עד האישור המטופלים נשארים בעבודה הפרטית שלך.
         </p>
       </CardContent>

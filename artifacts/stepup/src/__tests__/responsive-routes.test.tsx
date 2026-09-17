@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Child, Therapist } from "@/lib/models";
@@ -19,13 +19,19 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
  * Responsive checks must be repeatable and must never depend on production
  * accounts, RLS policies, or live clinical data.
  */
-const { fixture } = vi.hoisted(() => ({
+const { fixture, organizationContext } = vi.hoisted(() => ({
   fixture: {
     role: "therapist" as "therapist" | "admin",
+    organizationState: "unconnected" as "unconnected" | "pending" | "connected" | "manager",
     user: {
       id: "responsive-fixture-user",
       email: "responsive-fixture@example.test",
     },
+  },
+  organizationContext: {
+    organization: null as { id: string; name: string; join_code: string } | null,
+    pending_request: null as { institution: string } | null,
+    organization_role: null as string | null,
   },
 }));
 
@@ -68,6 +74,18 @@ const adminTherapist = new Therapist({
   is_admin: true,
 });
 
+const connectedTherapist = new Therapist({
+  ...therapist,
+  organization_id: "responsive-fixture-organization",
+  organization_role: "therapist",
+});
+
+const managerTherapist = new Therapist({
+  ...therapist,
+  organization_id: "responsive-fixture-organization",
+  organization_role: "manager",
+});
+
 const child = new Child({
   id: "responsive-fixture-child",
   name: "ילד בדיקת מובייל",
@@ -85,11 +103,27 @@ const child = new Child({
 
 vi.mock("@/hooks/use-therapist", () => ({
   useTherapist: () => ({
-    therapist: fixture.role === "admin" ? adminTherapist : therapist,
+    therapist:
+      fixture.role === "admin"
+        ? adminTherapist
+        : fixture.organizationState === "connected"
+          ? connectedTherapist
+          : fixture.organizationState === "manager"
+            ? managerTherapist
+            : therapist,
     loading: false,
     error: null,
     refreshing: false,
     refetch: vi.fn(),
+  }),
+}));
+
+vi.mock("@/lib/apiClient", () => ({
+  invokeApi: vi.fn(async (name: string) => {
+    if (name === "organization-context") {
+      return { data: organizationContext, error: null };
+    }
+    return { data: {}, error: null };
   }),
 }));
 
@@ -449,6 +483,10 @@ function expectOverlayCloseControl(overlay: HTMLElement) {
 
 beforeEach(() => {
   fixture.role = "therapist";
+  fixture.organizationState = "unconnected";
+  organizationContext.organization = null;
+  organizationContext.pending_request = null;
+  organizationContext.organization_role = null;
   setViewport(390);
 });
 
@@ -484,6 +522,68 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectNoDocumentOverflow(width);
     },
   );
+
+  it("guides an unconnected therapist to the join form without regressing organization states", async () => {
+    const { container } = renderRoute("/dashboard", "/dashboard", <Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
+    });
+    const joinAction = screen.getByRole("button", { name: "הצטרפות לארגון" });
+    expect(joinAction.getAttribute("aria-controls")).toBe("organization-connection");
+    expect((joinAction as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByLabelText("קוד חיבור שקיבלת מהארגון")).toBeTruthy();
+
+    fireEvent.click(joinAction);
+    expect(document.activeElement).toBe(screen.getByLabelText("קוד חיבור שקיבלת מהארגון"));
+    expect(container.querySelector("#organization-connection")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "שלח בקשת הצטרפות עם קוד הארגון" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    cleanup();
+    fixture.organizationState = "pending";
+    organizationContext.pending_request = { institution: "קליניקת בדיקה" };
+    renderRoute("/dashboard", "/dashboard", <Dashboard />);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+    expect(screen.queryByLabelText("קוד חיבור שקיבלת מהארגון")).toBeNull();
+
+    cleanup();
+    fixture.organizationState = "connected";
+    organizationContext.organization = {
+      id: "responsive-fixture-organization",
+      name: "קליניקת בדיקה",
+      join_code: "A1B2C3D4",
+    };
+    renderRoute("/dashboard", "/dashboard", <Dashboard />);
+    expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+
+    cleanup();
+    fixture.organizationState = "manager";
+    organizationContext.organization_role = "manager";
+    organizationContext.organization = {
+      id: "responsive-fixture-organization",
+      name: "קליניקת בדיקה",
+      join_code: "A1B2C3D4",
+    };
+    renderRoute("/dashboard", "/dashboard", <Dashboard />);
+    expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+
+    cleanup();
+    fixture.role = "admin";
+    fixture.user = { id: adminTherapist.id, email: adminTherapist.email };
+    renderRoute("/dashboard", "/dashboard", <Dashboard />);
+    expect(screen.getByRole("button", { name: "ניהול ארגונים" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+  });
 
   it.each(VIEWPORTS)(
     "keeps child profile navigation and editing usable without document overflow at $name",
