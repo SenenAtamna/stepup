@@ -82,7 +82,6 @@ export default function SupportScreen() {
           <StateCard
             icon={<ActivityIndicator color={colors.primary} size="large" />}
             title="טוען את הפניות..."
-            colors={colors}
             styles={styles}
           />
         ) : query.isError ? (
@@ -110,7 +109,6 @@ export default function SupportScreen() {
             }
             actionLabel="ניסיון נוסף"
             onAction={refresh}
-            colors={colors}
             styles={styles}
           />
         ) : messages.length === 0 ? (
@@ -124,7 +122,6 @@ export default function SupportScreen() {
             }
             title="אין פניות עדיין"
             message="פניות שתשלח למנהל המערכת והתשובות להן יופיעו כאן."
-            colors={colors}
             styles={styles}
           />
         ) : (
@@ -132,7 +129,6 @@ export default function SupportScreen() {
             <SupportThread
               key={message.id}
               message={message}
-              colors={colors}
               styles={styles}
             />
           ))
@@ -144,11 +140,9 @@ export default function SupportScreen() {
 
 function SupportThread({
   message,
-  colors,
   styles,
 }: {
   message: SupportMessage;
-  colors: ReturnType<typeof useColors>;
   styles: ReturnType<typeof makeStyles>;
 }) {
   return (
@@ -166,7 +160,6 @@ function SupportThread({
         <ConversationEntry
           key={entry.id}
           entry={entry}
-          colors={colors}
           styles={styles}
         />
       ))}
@@ -176,11 +169,9 @@ function SupportThread({
 
 function ConversationEntry({
   entry,
-  colors,
   styles,
 }: {
   entry: SupportConversationEntry;
-  colors: ReturnType<typeof useColors>;
   styles: ReturnType<typeof makeStyles>;
 }) {
   const isReply = entry.kind === "reply";
@@ -210,7 +201,6 @@ function StateCard({
   message,
   actionLabel,
   onAction,
-  colors,
   styles,
 }: {
   icon: React.ReactNode;
@@ -218,7 +208,6 @@ function StateCard({
   message?: string;
   actionLabel?: string;
   onAction?: () => void;
-  colors: ReturnType<typeof useColors>;
   styles: ReturnType<typeof makeStyles>;
 }) {
   return (

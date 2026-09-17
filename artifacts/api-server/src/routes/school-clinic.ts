@@ -6,6 +6,11 @@ const router: IRouter = Router();
 
 type ClientPair = { caller: SupabaseClient; admin: SupabaseClient };
 type OrganizationOption = { id: string; name: string; type?: string | null };
+type OrganizationMembership = {
+  organization_id: string;
+  organization_role?: string | null;
+  status: string;
+};
 
 function clients(authHeader: string): ClientPair {
   const url = process.env.VITE_SUPABASE_URL ?? "";
@@ -51,9 +56,9 @@ async function authenticate(req: Request, res: Response) {
     .eq("user_id", user.id);
   if (membershipsError) throw membershipsError;
   const approvedMemberships = (memberships || []).filter(
-    (membership: any) => membership.status === "approved",
-  );
-  if (!profile.is_admin && !profile.organization_id && !approvedMemberships.length) {
+    (membership: OrganizationMembership) => membership.status === "approved",
+  ) as OrganizationMembership[];
+  if (!profile.is_admin && !approvedMemberships.length) {
     res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
     return null;
   }
@@ -66,7 +71,7 @@ async function authenticate(req: Request, res: Response) {
         : "";
 
   let availableOrganizations: OrganizationOption[] = [];
-  let organizationId = profile?.organization_id as string | null;
+  let organizationId = profile.is_admin ? profile.organization_id as string | null : null;
 
   if (profile.is_admin) {
     const { data: organizations, error: organizationsError } = await admin
@@ -95,10 +100,9 @@ async function authenticate(req: Request, res: Response) {
       return null;
     }
   } else {
-    const membershipOrganizationIds = [...new Set([
-      ...approvedMemberships.map((membership) => membership.organization_id),
-      ...(organizationId ? [organizationId] : []),
-    ])];
+    const membershipOrganizationIds = [...new Set(
+      approvedMemberships.map((membership) => membership.organization_id),
+    )];
     if (!membershipOrganizationIds.length) {
       res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
       return null;
@@ -112,9 +116,14 @@ async function authenticate(req: Request, res: Response) {
       : { data: [] as Array<{ id: string; name: string; type: string | null }>, error: null };
     if (organizationsError) throw organizationsError;
     availableOrganizations = (organizations || []) as OrganizationOption[];
+    const preferredOrganizationId = approvedMemberships.some(
+      (membership) => membership.organization_id === profile.organization_id,
+    )
+      ? profile.organization_id
+      : approvedMemberships[0]?.organization_id;
     const selectedOrganization = requestedOrganizationId
       ? availableOrganizations.find((organization) => organization.id === requestedOrganizationId)
-      : availableOrganizations.find((organization) => organization.id === organizationId);
+      : availableOrganizations.find((organization) => organization.id === preferredOrganizationId);
     if (requestedOrganizationId && !selectedOrganization) {
       res.status(403).json({ error: "אין לך הרשאה לארגון שנבחר" });
       return null;
@@ -186,37 +195,27 @@ function toChild(row: any, assignments: any[], goals: any[]) {
 }
 
 function canManageOrganization(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
-  const membership = auth.memberships.find(
-    (item: any) => item.organization_id === auth.organizationId,
-  );
+  const membership = membershipForOrganization(auth);
   return Boolean(
     auth.profile.is_admin
-      || membership?.organization_role === "manager"
-      || (
-        auth.profile.organization_id === auth.organizationId
-        && auth.profile.organization_role === "manager"
-      ),
+      || membership?.organization_role === "manager",
   );
 }
 
+function membershipForOrganization(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
+  return auth.memberships.find((item) => item.organization_id === auth.organizationId);
+}
+
 function canCreateOrganizationChild(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
-  const membership = auth.memberships.find(
-    (item: any) => item.organization_id === auth.organizationId,
-  );
+  const membership = membershipForOrganization(auth);
   return Boolean(
-    membership?.organization_role === "manager"
-      || (
-        auth.profile.organization_id === auth.organizationId
-        && auth.profile.organization_role === "manager"
-      ),
+    membership?.organization_role === "manager",
   );
 }
 
 async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
   const { admin, organizationId } = auth;
-  const selectedMembership = (auth as any).memberships?.find(
-    (membership: any) => membership.organization_id === organizationId,
-  );
+  const selectedMembership = membershipForOrganization(auth);
   const canReviewJoinRequests = Boolean(auth.profile.is_admin || selectedMembership?.organization_role === "manager");
   const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult] =
     await Promise.all([
@@ -238,14 +237,7 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
 
   const allChildren = asArray(childrenResult.data);
   const allAssignments = asArray(assignmentsResult.data);
-  const canViewAllChildren = Boolean(
-    auth.profile.is_admin
-      || selectedMembership?.organization_role === "manager"
-      || (
-        auth.profile.organization_id === auth.organizationId
-        && auth.profile.organization_role === "manager"
-      ),
-  );
+  const canViewAllChildren = canManageOrganization(auth);
   const visibleChildIds = canViewAllChildren
     ? new Set(allChildren.map((child: any) => child.id))
     : new Set(
@@ -279,7 +271,11 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
     team: profiles.map((member: any) => ({
       id: member.id,
       name: member.full_name ?? member.email ?? "חבר/ת צוות",
-        role: member.is_admin || member.organization_role === "manager" ? "מנהל/ת ארגון" : "מטפל/ת",
+      role: member.organization_role === "manager"
+        ? "מנהל/ת ארגון"
+        : member.is_admin
+          ? "מנהל/ת מערכת"
+          : "מטפל/ת",
       focus: member.profession ?? "כללי",
       status: "פעיל",
       email: member.email ?? "",
@@ -346,9 +342,16 @@ async function replaceAssignments(admin: SupabaseClient, organizationId: string,
   if (primaryCount > 1) throw new Error("לכל ילד/ה יכולה להיות מטפלת מובילה אחת בלבד");
   const therapistIds = [...new Set(selected.map((assignment) => assignment.therapistId))];
   if (therapistIds.length) {
-    const { data: members, error } = await admin.from("profiles").select("id").eq("organization_id", organizationId).in("id", therapistIds);
+    const { data: members, error } = await admin
+      .from("organization_memberships")
+      .select("user_id")
+      .eq("organization_id", organizationId)
+      .eq("status", "approved")
+      .in("user_id", therapistIds);
     if (error) throw error;
-    if (asArray(members).length !== therapistIds.length) throw new Error("ניתן לשייך רק מטפלות מאותו ארגון");
+    if (new Set(asArray(members).map((member) => member.user_id)).size !== therapistIds.length) {
+      throw new Error("ניתן לשייך רק מטפלות מאותו ארגון");
+    }
   }
   const { error } = await admin.rpc("replace_school_clinic_child_assignments", {
     p_organization_id: organizationId,

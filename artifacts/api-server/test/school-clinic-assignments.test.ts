@@ -90,6 +90,13 @@ function queryFor(table: string) {
     if (table === "school_clinic_sessions") return sessions;
     if (table === "school_clinic_notes") return notes;
     if (table === "organizations") return [{ id: organizationId, name: "ארגון בדיקה" }];
+    if (table === "organization_memberships") {
+      return [
+        { organization_id: organizationId, user_id: "tm-1", organization_role: "manager", status: "approved" },
+        { organization_id: organizationId, user_id: "tm-2", organization_role: "therapist", status: "approved" },
+        { organization_id: organizationId, user_id: "tm-3", organization_role: "therapist", status: "approved" },
+      ];
+    }
     if (table === "profiles") {
       return [
         { id: "tm-1", full_name: "מטפלת אחת", email: "one@test", profession: "ריפוי בעיסוק", organization_id: organizationId, organization_role: "manager", is_admin: false },

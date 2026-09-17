@@ -34,7 +34,8 @@ export default function SessionsScreen() {
       if (!user) return [];
       let query = supabase
         .from('sessions')
-        .select('*, children(*)')
+        .select('*, children!inner(*)')
+        .is('children.organization_id', null)
         .order('date', { ascending: false });
 
       const now = new Date();

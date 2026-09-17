@@ -1,7 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Platform,
   Pressable,
   RefreshControl,
@@ -10,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -57,7 +56,7 @@ export default function DashboardScreen() {
       if (!user) return [];
       const { data, error } = await supabase
         .from('sessions')
-        .select('*, children(*)')
+        .select('*, children!inner(*)')
         .is('children.organization_id', null)
         .gte('date', today)
         .lte('date', today + 'T23:59:59')

@@ -52,7 +52,7 @@ export default function ProgressScreen() {
       if (!user) return [];
       const { data, error } = await supabase
         .from('yearly_goals')
-        .select('*, children(*)')
+        .select('*, children!inner(*)')
         .is('children.organization_id', null)
         .eq('therapist_id', user.id)
         .order('created_at', { ascending: false });
@@ -68,7 +68,8 @@ export default function ProgressScreen() {
       if (!user) return [];
       const { data, error } = await supabase
         .from('sessions')
-        .select('id, child_id, date, observations')
+        .select('id, child_id, date, observations, children!inner(organization_id)')
+        .is('children.organization_id', null)
         .order('date', { ascending: false })
         .limit(6);
       if (error) throw error;

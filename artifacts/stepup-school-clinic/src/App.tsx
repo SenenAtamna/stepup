@@ -7,7 +7,6 @@ import {
   Bell,
   Building2,
   BriefcaseMedical,
-  CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -20,7 +19,6 @@ import {
   Link2,
   LayoutDashboard,
   KeyRound,
-  Menu,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -32,9 +30,7 @@ import {
   Target,
   Trash2,
   TrendingUp,
-  UserPlus,
   UserRoundCheck,
-  UserRoundX,
   Users,
   X,
 } from 'lucide-react';
@@ -57,7 +53,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 type ChildStatus = 'פעיל' | 'ממתין לשיבוץ' | 'בתהליך קליטה';
 type TeamStatus = 'פעיל' | 'מוזמן' | 'לא פעיל';
-type Role = 'מנהל/ת ארגון' | 'רכז/ת' | 'מטפל/ת' | 'מורה' | 'הורה' | 'צפייה בלבד';
+type Role = 'מנהל/ת מערכת' | 'מנהל/ת ארגון' | 'רכז/ת' | 'מטפל/ת' | 'מורה' | 'הורה' | 'צפייה בלבד';
 type OrgKind = 'בית ספר' | 'ארגון';
 type AssignmentRole = 'מובילה' | 'מטפלת נוספת' | 'יועצת' | 'צפייה בלבד';
 type ChildAssignment = { id: string; therapistId: string; role: AssignmentRole; status: 'פעילה' | 'לא פעילה'; startDate: string; endDate?: string };
@@ -71,72 +67,8 @@ type Task = { id: string; title: string; meta: string; priority: 'גבוהה' | 
 type ActivityItem = { id: string; text: string; time: string; tone: 'teal' | 'coral' | 'sand' };
 type Organization = { id: string; name: string; type: OrgKind; connectionCode: string; createdAt?: string };
 type JoinRequest = { id: string; orgId?: string; name: string; email: string; profession: string; requestedRole: Role; status: 'ממתין לאישור' | 'אושר' | 'נדחה'; createdAt: string };
-type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; audit: unknown[]; currentUserId: string; currentUserName: string; currentUserRole: string; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
+type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; audit: unknown[]; currentUserId: string; currentUserName: string; currentUserRole: 'admin' | 'manager' | 'member'; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
 
-const seed: Store = {
-  children: [
-    { id: 'ch-1', name: 'נועה לוי', age: 8, className: 'ג׳2', status: 'פעיל', assignments: [{ id:'as-1', therapistId:'tm-1', role:'מובילה', status:'פעילה', startDate:'01.09.2024' }, { id:'as-2', therapistId:'tm-2', role:'מטפלת נוספת', status:'פעילה', startDate:'10.09.2024' }], updated: 'היום, 09:40', goals: 4, progress: 72 },
-    { id: 'ch-2', name: 'איתי כהן', age: 10, className: 'ה׳1', status: 'פעיל', assignments: [{ id:'as-3', therapistId:'tm-2', role:'מובילה', status:'פעילה', startDate:'01.09.2024' }, { id:'as-4', therapistId:'tm-3', role:'יועצת', status:'פעילה', startDate:'12.09.2024' }], updated: 'אתמול, 14:20', goals: 3, progress: 58 },
-    { id: 'ch-3', name: 'מאיה אברהם', age: 7, className: 'ב׳3', status: 'בתהליך קליטה', assignments: [{ id:'as-5', therapistId:'tm-3', role:'מובילה', status:'פעילה', startDate:'12.06.2024' }], updated: '12.06.24', goals: 2, progress: 31 },
-    { id: 'ch-4', name: 'רועי פרץ', age: 11, className: 'ו׳1', status: 'פעיל', assignments: [{ id:'as-6', therapistId:'tm-2', role:'מובילה', status:'פעילה', startDate:'01.09.2024' }, { id:'as-7', therapistId:'tm-1', role:'מטפלת נוספת', status:'פעילה', startDate:'15.09.2024' }], updated: '11.06.24', goals: 5, progress: 81 },
-    { id: 'ch-5', name: 'אלה מזרחי', age: 9, className: 'ד׳2', status: 'ממתין לשיבוץ', assignments: [], updated: '10.06.24', goals: 0, progress: 0 },
-  ],
-  team: [
-    { id: 'tm-1', name: 'יעל שחר', role: 'מטפל/ת', focus: 'ריפוי בעיסוק', status: 'פעיל', email: 'yael@stepup.org', initials: 'יש' },
-    { id: 'tm-2', name: 'ד״ר עומר גפן', role: 'מטפל/ת', focus: 'קלינאות תקשורת', status: 'פעיל', email: 'omer@stepup.org', initials: 'עג' },
-    { id: 'tm-3', name: 'שירה בן דוד', role: 'רכז/ת', focus: 'רכזת טיפול', status: 'פעיל', email: 'shira@stepup.org', initials: 'שב' },
-    { id: 'tm-4', name: 'מיכל רז', role: 'מורה', focus: 'מחנכת ג׳2', status: 'מוזמן', email: 'michal@school.org', initials: 'מר' },
-  ],
-  sessions: [
-    { id: 'se-1', childId: 'ch-1', therapistId: 'tm-1', date: 'היום, 09:30', type: 'ריפוי בעיסוק', note: 'תרגול אחיזת עיפרון ותכנון תנועה' },
-    { id: 'se-2', childId: 'ch-2', therapistId: 'tm-2', date: 'אתמול, 13:00', type: 'קלינאות תקשורת', note: 'הרחבת אוצר מילים במשחק מובנה' },
-    { id: 'se-3', childId: 'ch-4', therapistId: 'tm-2', date: '11.06.24', type: 'קלינאות תקשורת', note: 'תרגול הבנת הוראות דו-שלביות' },
-    { id: 'se-4', childId: 'ch-1', therapistId: 'tm-1', date: '09.06.24', type: 'ריפוי בעיסוק', note: 'ויסות חושי ומעברים בין משימות' },
-  ],
-  goals: [
-    { id: 'go-1', childId: 'ch-1', title: 'עצמאות בכתיבה בכיתה', progress: 72, category: 'מוטוריקה עדינה', ownerTherapistId:'tm-1' },
-    { id: 'go-2', childId: 'ch-1', title: 'מעבר עצמאי בין פעילויות', progress: 68, category: 'ויסות', shared:true },
-    { id: 'go-3', childId: 'ch-2', title: 'הבעת רצון במשפט מלא', progress: 58, category: 'שפה', ownerTherapistId:'tm-2' },
-    { id: 'go-4', childId: 'ch-2', title: 'הבנת הוראות מורכבות', progress: 61, category: 'שפה', shared:true },
-    { id: 'go-5', childId: 'ch-4', title: 'שיח הדדי עם חברים', progress: 81, category: 'תקשורת חברתית', ownerTherapistId:'tm-2' },
-  ],
-  notes: [],
-  audit: [],
-  currentUserId: '',
-  currentUserName: '',
-  currentUserRole: 'member',
-  tasks: [
-    { id: 'ta-1', title: 'לאשר תל״א עבור נועה לוי', meta: 'ממתין לאישור · היום', priority: 'גבוהה', done: false },
-    { id: 'ta-2', title: 'לשבץ מטפל/ת לאלה מזרחי', meta: 'קליטה חדשה · עד מחר', priority: 'גבוהה', done: false },
-    { id: 'ta-3', title: 'לעבור על סיכום חודשי של כיתה ה׳1', meta: 'דוח ארגון · השבוע', priority: 'רגילה', done: false },
-    { id: 'ta-4', title: 'לעדכן מטרת טיפול עבור רועי פרץ', meta: 'הוקצה ליעל · 11.06', priority: 'רגילה', done: true },
-  ],
-  activities: [
-    { id: 'ac-1', text: 'יעל שחר הוסיפה סיכום מפגש לנועה לוי', time: 'לפני 18 דקות', tone: 'teal' },
-    { id: 'ac-2', text: 'ילד/ה חדש/ה נוספה למאגר — אלה מזרחי', time: 'לפני שעה', tone: 'coral' },
-    { id: 'ac-3', text: 'ד״ר עומר גפן עדכן התקדמות מטרה', time: 'אתמול, 16:42', tone: 'sand' },
-    { id: 'ac-4', text: 'מיכל רז הוזמנה לצוות הארגון', time: 'אתמול, 11:10', tone: 'teal' },
-  ],
-  org: 'בית ספר',
-  organization: {
-    id: 'org-8F4K2M',
-    name: 'שביל האור',
-    type: 'בית ספר',
-    connectionCode: 'STEP-8F4K2M',
-    createdAt: '19.06.2024',
-  },
-  activeOrganizationId: 'org-8F4K2M',
-  organizations: [{
-    id: 'org-8F4K2M',
-    name: 'שביל האור',
-    type: 'בית ספר',
-    connectionCode: 'STEP-8F4K2M',
-    createdAt: '19.06.2024',
-  }],
-  joinRequests: [
-    { id: 'jr-1', name: 'אורית לוי', email: 'orit.levi@example.com', profession: 'קלינאות תקשורת', requestedRole: 'מטפל/ת', status: 'ממתין לאישור', createdAt: 'היום, 08:45' },
-  ],
-};
 const navItems: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/', label: 'סקירה כללית', icon: LayoutDashboard },
   { href: '/children', label: 'ילדים', icon: Users },
@@ -144,10 +76,6 @@ const navItems: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/organization', label: 'ארגון', icon: Link2 },
   { href: '/reports', label: 'דוחות והתקדמות', icon: BarChart3 },
 ];
-
-function createToken(length = 6) {
-  return Math.random().toString(36).slice(2, 2 + length).toUpperCase();
-}
 
 function inviteUrl(code: string) {
   return `https://STEPUPAPP.CO/join/${encodeURIComponent(code)}`;
@@ -170,9 +98,6 @@ function assignedMembers(team: TeamMember[], child: Child) {
   return activeChildAssignments(child)
     .map((assignment) => ({ assignment, member: team.find((item) => item.id === assignment.therapistId) }))
     .filter((item): item is { assignment: ChildAssignment; member: TeamMember } => Boolean(item.member));
-}
-function primaryAssignment(child: Child) {
-  return activeChildAssignments(child).find((assignment) => assignment.role === 'מובילה') ?? activeChildAssignments(child)[0];
 }
 function statusClass(status: string) {
   if (status === 'פעיל') return 'chip-teal';
@@ -291,7 +216,7 @@ function MobileHeader({ organizations, activeOrganizationId, onOrganizationChang
   return <><div className="mobile-top"><div style={{ display:'flex', alignItems:'center', gap:9 }}><span style={{ width:32, height:32, display:'grid', placeItems:'center', borderRadius:10, background:'hsl(var(--sidebar-primary))', color:'hsl(var(--sidebar-primary-foreground))' }}><Stethoscope size={18} /></span><strong>StepUp</strong></div><select value={activeOrganizationId} onChange={(event) => onOrganizationChange(event.target.value)} style={{ color:'inherit', background:'transparent', border:0, fontWeight:700 }} data-testid="select-organization-mobile">{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></div><nav className="mobile-nav">{navItems.map(({ href, label }) => <Link key={href} href={href} className={location === href ? 'active' : ''} data-testid={`link-mobile-nav-${label}`}>{label}</Link>)}</nav></>;
 }
 
-function Shell({ store, setStore, children }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; children: ReactNode }) {
+function Shell({ store, children }: { store: Store; children: ReactNode }) {
   const changeOrganization = (organizationId: string) => {
     setSchoolClinicOrganizationId(organizationId);
     window.dispatchEvent(new CustomEvent('stepup-organization-change', { detail: organizationId }));
@@ -303,10 +228,9 @@ function StatCard({ label, value, note, icon: Icon, accent }: { label: string; v
   return <div className="card stat-card animate-in" style={{ borderTop: `3px solid ${accent ?? 'hsl(var(--primary))'}` }} data-testid={`stat-${label}`}><Icon size={20} style={{ color:accent ?? 'hsl(var(--primary))', marginBottom:10 }} /><div className="stat-label">{label}</div><div className="stat-value">{value}</div><div className="stat-note">{note}</div></div>;
 }
 
-function Overview({ store, setStore, openAddChild }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; openAddChild: () => void }) {
+function Overview({ store, openAddChild }: { store: Store; openAddChild: () => void }) {
   const canCreateOrganizationChild = store.currentUserRole === "manager";
   const active = store.children.filter((child) => child.status === 'פעיל').length;
-  const sessions = store.sessions.length;
   const pendingRequests = store.joinRequests.filter((request) => request.status === 'ממתין לאישור');
   const activeAssignments = store.children.reduce((total, child) => total + activeChildAssignments(child).length, 0);
   const activeTeam = store.team.filter((member) => member.status === 'פעיל').length;
@@ -405,7 +329,7 @@ function NoteForm({ onSave, onClose }: { onSave: (value: { body: string }) => vo
   };
   return <form onSubmit={submit}><div><label className="field-label" htmlFor="child-note-body">הערה לצוות</label><textarea id="child-note-body" className="input" rows={5} value={body} onChange={(event) => setBody(event.target.value)} placeholder="מה חשוב שהצוות ידע?" required data-testid="textarea-child-note" /></div><div className="form-actions"><button type="submit" className="btn btn-primary" data-testid="button-save-note"><Check size={16} />שמירת הערה</button><button type="button" className="btn btn-ghost" onClick={onClose} data-testid="button-cancel-note">ביטול</button></div></form>;
 }
-function ChildrenPage({ store, setStore, openAddChild, saveChild }: { store: Store; setStore: React.Dispatch<React.SetStateAction<Store>>; openAddChild: () => void; saveChild: (id: string, value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => Promise<void> }) {
+function ChildrenPage({ store, openAddChild, saveChild }: { store: Store; openAddChild: () => void; saveChild: (id: string, value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => Promise<void> }) {
   const canCreateOrganizationChild = store.currentUserRole === "manager";
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'הכול' | ChildStatus>('הכול');
@@ -536,12 +460,6 @@ function TeamPage({ store, setStore, approveJoinRequest, rejectJoinRequest }: { 
     <div className="card animate-in delay-2" style={{ padding:16, marginBottom:18, display:'flex', gap:6, overflowX:'auto' }}>{['הכול','מטפל/ת','רכז/ת','מורה','הורה','צפייה בלבד'].map((item) => <button type="button" className={`btn btn-sm ${role === item ? 'btn-primary':'btn-ghost'}`} onClick={() => setRole(item)} key={item} data-testid={`button-filter-role-${item}`}>{item}</button>)}</div>
     <section className="card animate-in delay-3"><div className="table-wrap"><table className="data-table"><thead><tr><th>חבר/ת צוות</th><th>תפקיד</th><th>תחום / כיתה</th><th>ילדים באחריות</th><th>סטטוס</th><th aria-label="פעולות" /></tr></thead><tbody>{members.map((member) => { const count = store.children.filter((child) => childAssignments(child).some((assignment) => assignment.therapistId === member.id && assignment.status === 'פעילה')).length; return <tr key={member.id} data-testid={`row-member-${member.id}`}><td><div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar">{member.initials}</div><div><strong>{member.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{member.email}</small></div></div></td><td><span className="chip chip-slate">{member.role}</span></td><td>{member.focus}</td><td><strong style={{ color:count ? 'hsl(var(--primary))':'hsl(var(--muted-foreground))' }}>{count}</strong> <span style={{ color:'hsl(var(--muted-foreground))' }}>ילדים</span></td><td><span className={`chip ${statusClass(member.status)}`}><span style={{ width:6, height:6, borderRadius:'50%', background:'currentColor' }} />{member.status}</span></td><td><IconButton label="הסרת חבר/ת צוות" onClick={() => remove(member)} testId={`button-remove-member-${member.id}`}><Trash2 size={16} /></IconButton></td></tr>; })}</tbody></table></div></section>
   </main>;
-}
-
-function InviteForm({ onSave, onClose }: { onSave: (member: Omit<TeamMember, 'id' | 'initials'>) => void; onClose: () => void }) {
-  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [role, setRole] = useState<Role>('מטפל/ת'); const [focus, setFocus] = useState('');
-  const submit = (event: FormEvent) => { event.preventDefault(); if (!name.trim() || !email.trim()) return; onSave({ name:name.trim(), email:email.trim(), role, focus:focus.trim() || 'כללי', status:'מוזמן' }); };
-  return <form onSubmit={submit}><div className="form-grid"><div><label className="field-label" htmlFor="member-name">שם מלא</label><input id="member-name" className="input" value={name} onChange={(event) => setName(event.target.value)} placeholder="למשל: נטע אביב" required data-testid="input-member-name" /></div><div><label className="field-label" htmlFor="member-email">כתובת אימייל</label><input id="member-email" className="input" type="email" dir="ltr" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" required data-testid="input-member-email" /></div><div><label className="field-label" htmlFor="member-role">תפקיד במערכת</label><select id="member-role" className="select" value={role} onChange={(event) => setRole(event.target.value as Role)} data-testid="select-member-role">{['מנהל/ת ארגון','רכז/ת','מטפל/ת','מורה','הורה','צפייה בלבד'].map((item) => <option key={item}>{item}</option>)}</select></div><div><label className="field-label" htmlFor="member-focus">תחום / כיתה</label><input id="member-focus" className="input" value={focus} onChange={(event) => setFocus(event.target.value)} placeholder="למשל: ריפוי בעיסוק" data-testid="input-member-focus" /></div></div><div className="form-actions"><button type="submit" className="btn btn-primary" data-testid="button-send-invite"><UserPlus size={16} />שליחת הזמנה</button><button type="button" className="btn btn-ghost" onClick={onClose} data-testid="button-cancel-invite">ביטול</button></div></form>;
 }
 
 function ReportsPage({ store }: { store: Store }) {
@@ -770,9 +688,9 @@ function AppContent() {
     return <WorkspaceEntryPage error={error} status={errorStatus} code={errorCode} onRetry={() => void refresh()} />;
   }
   const canCreateOrganizationChild = store.currentUserRole === "manager";
-  return <Shell store={store} setStore={setStore}><>{error && <div role="alert" style={{ marginBottom:18, padding:'12px 16px', borderRadius:12, background:'hsl(var(--accent)/.14)', color:'hsl(19 59% 35%)', fontWeight:700 }}>{error}</div>}</><Switch>
-    <Route path="/"><Overview store={store} setStore={setStore} openAddChild={() => setAddOpen(true)} /></Route>
-    <Route path="/children"><ChildrenPage store={store} setStore={setStore} openAddChild={() => setAddOpen(true)} saveChild={saveChild} /></Route>
+  return <Shell store={store}><>{error && <div role="alert" style={{ marginBottom:18, padding:'12px 16px', borderRadius:12, background:'hsl(var(--accent)/.14)', color:'hsl(19 59% 35%)', fontWeight:700 }}>{error}</div>}</><Switch>
+    <Route path="/"><Overview store={store} openAddChild={() => setAddOpen(true)} /></Route>
+    <Route path="/children"><ChildrenPage store={store} openAddChild={() => setAddOpen(true)} saveChild={saveChild} /></Route>
     <Route path="/children/:id"><ChildDetail store={store} setStore={setStore} saveChild={saveChild} addGoal={addGoal} addSession={addSession} addNote={addNote} /></Route>
      <Route path="/team"><TeamPage store={store} setStore={setStore} approveJoinRequest={approveJoinRequest} rejectJoinRequest={rejectJoinRequest} /></Route>
     <Route path="/organization"><OrganizationPage store={store} /></Route>
