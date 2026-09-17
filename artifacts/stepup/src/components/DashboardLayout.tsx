@@ -134,12 +134,12 @@ const DashboardLayout = ({
       setActiveOrganizationId(organization.id);
     }
     setIsMobileMenuOpen(false);
-    window.location.href = "/stepup-school-clinic/";
+    navigate("/organizations");
   };
 
   const openOrganizations = () => {
     setIsMobileMenuOpen(false);
-    window.location.href = "/stepup-school-clinic/";
+    navigate("/organizations");
   };
 
   useEffect(() => {

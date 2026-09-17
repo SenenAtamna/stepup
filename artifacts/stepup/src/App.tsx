@@ -17,6 +17,7 @@ import Dashboard from "./pages/Dashboard";
 import ChildProfile from "./pages/ChildProfile";
 import HelperPages from "./pages/HelperPages";
 import CalendarPage from "./pages/Calendar";
+import Organizations from "./pages/Organizations";
 import PreparationWorksheet from "./pages/PreparationWorksheet";
 import PrivacyCenter from "./pages/PrivacyCenter";
 
@@ -128,6 +129,7 @@ const App = () => (
                   <Route path="/child/:id/preparation/:preparationId/worksheet" element={<PreparationWorksheet />} />
                   <Route path="/helpers" element={<HelperPages />} />
                   <Route path="/calendar" element={<CalendarPage />} />
+                  <Route path="/organizations" element={<Organizations />} />
                   <Route path="/shared-with-me" element={<SharedWithMe />} />
                   <Route path="/shared-with-me/:id" element={<SharedWithMe />} />
                 </Route>
