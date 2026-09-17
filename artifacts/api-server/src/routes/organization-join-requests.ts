@@ -208,10 +208,6 @@ router.post("/organization-join-requests", async (req, res) => {
     if (!joinCode || !/^[A-Z0-9]{6,16}$/.test(joinCode)) {
       return res.status(400).json({ error: "יש להזין קוד חיבור תקין" });
     }
-    if (context.profile.is_admin) {
-      return res.status(403).json({ error: "מנהלי מערכת אינם מצטרפים דרך בקשת מטפל" });
-    }
-
     const { data: organization, error: organizationError } = await admin
       .from("organizations")
       .select("id, name")

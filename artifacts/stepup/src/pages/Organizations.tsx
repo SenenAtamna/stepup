@@ -169,34 +169,32 @@ export default function Organizations() {
         </CardContent>
       </Card>
 
-      {!therapist?.isAdmin ? (
-        <Card className="border-none bg-white shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-lg">הצטרפות לארגון נוסף</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={submitJoinRequest} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex-1 space-y-2">
-                <Label htmlFor="organization-join-code">קוד חיבור שקיבלת מהארגון</Label>
-                <Input
-                  id="organization-join-code"
-                  value={joinCode}
-                  onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
-                  placeholder="לדוגמה: A1B2C3D4"
-                  maxLength={16}
-                  required
-                  disabled={joining}
-                  className="font-mono tracking-wider"
-                />
-              </div>
-              <Button type="submit" disabled={joining || !joinCode.trim()}>
-                {joining ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
-                שליחת בקשת הצטרפות
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      ) : null}
+      <Card className="border-none bg-white shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-lg">התחברות לארגון</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submitJoinRequest} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-2">
+              <Label htmlFor="organization-join-code">קוד חיבור שקיבלת מהארגון</Label>
+              <Input
+                id="organization-join-code"
+                value={joinCode}
+                onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+                placeholder="לדוגמה: A1B2C3D4"
+                maxLength={16}
+                required
+                disabled={joining}
+                className="font-mono tracking-wider"
+              />
+            </div>
+            <Button type="submit" disabled={joining || !joinCode.trim()}>
+              {joining ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
+              התחברות לארגון
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -182,7 +182,7 @@ export default function OrganizationConnectionPanel({
     setTimeout(() => setCopied(false), 1500);
   };
 
-  if (!therapist || therapist.isAdmin) return null;
+  if (!therapist) return null;
 
   if (contextError) {
     return (
