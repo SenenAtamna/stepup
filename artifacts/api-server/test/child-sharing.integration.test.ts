@@ -10,12 +10,17 @@ vi.mock("@replit/connectors-sdk", () => ({
       _path: string,
       request: { body?: { text?: string } },
     ) {
-      (globalThis as typeof globalThis & { __stepupEmailText?: string })
-        .__stepupEmailText = request.body?.text;
+      const capture = globalThis as typeof globalThis & {
+        __stepupEmailTexts?: string[];
+      };
+      (capture.__stepupEmailTexts ??= []).push(request.body?.text ?? "");
       return { ok: true, status: 200 };
     }
   },
 }));
+
+const previousEmailDeliveryDisabled = process.env.EMAIL_DELIVERY_DISABLED;
+const previousMailFrom = process.env.MAIL_FROM;
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -141,6 +146,10 @@ describeIf("secure child sharing lifecycle", () => {
   const rawToken = `token_${RUN_TAG}`;
 
   beforeAll(async () => {
+    // The connector is mocked in this file, so email payload generation can
+    // be exercised without reaching the provider or consuming its quota.
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
+    process.env.MAIL_FROM ??= "test@stepupapp.co";
     [owner, collaborator, unrelated, expired] = await Promise.all([
       createUser("owner"),
       createUser("collaborator"),
@@ -210,6 +219,16 @@ describeIf("secure child sharing lifecycle", () => {
         method: "DELETE",
         headers: serviceHeaders,
       }).catch(() => undefined);
+    }
+    if (previousEmailDeliveryDisabled === undefined) {
+      delete process.env.EMAIL_DELIVERY_DISABLED;
+    } else {
+      process.env.EMAIL_DELIVERY_DISABLED = previousEmailDeliveryDisabled;
+    }
+    if (previousMailFrom === undefined) {
+      delete process.env.MAIL_FROM;
+    } else {
+      process.env.MAIL_FROM = previousMailFrom;
     }
   });
 
@@ -313,6 +332,8 @@ describeIf("secure child sharing lifecycle", () => {
   });
 
   it("transitions one accepted legacy share into a report-only share", async () => {
+    (globalThis as typeof globalThis & { __stepupEmailTexts?: string[] })
+      .__stepupEmailTexts = [];
     const transitionChild = await serviceInsert("children", {
       therapist_id: owner.id,
       name: `ילד מעבר היסטורי ${RUN_TAG}`,
@@ -373,9 +394,11 @@ describeIf("secure child sharing lifecycle", () => {
         invitationSent: true,
       });
       const reportTokenMatch = (
-        (globalThis as typeof globalThis & { __stepupEmailText?: string })
-          .__stepupEmailText || ""
-      ).match(/report-share\?token=([A-Za-z0-9_-]+)/);
+        (globalThis as typeof globalThis & { __stepupEmailTexts?: string[] })
+          .__stepupEmailTexts || []
+      )
+        .map((text) => text.match(/report-share\?token=([A-Za-z0-9_-]+)/))
+        .find((match): match is RegExpMatchArray => match !== null);
       expect(reportTokenMatch).not.toBeNull();
       const reportToken = reportTokenMatch![1];
       const reportInvitationRows = await fetch(

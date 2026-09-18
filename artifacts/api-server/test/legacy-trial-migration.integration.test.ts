@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { LEGACY_TRIAL_PROFILE_MIGRATION_SQL } from "../../stepup/src/utils/sql-templates";
 import { normalizeLegacyTrialProfiles } from "../src/lib/invite-user";
@@ -29,6 +30,7 @@ const hasSqlEnv = Boolean(
   hasEnv && MANAGEMENT_ACCESS_TOKEN,
 );
 const RUN_TAG = `legacy_trial_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+const fixtureTag = (label: string) => `${RUN_TAG}_${label}_${randomUUID()}`;
 
 const serviceHeaders = {
   apikey: SERVICE_KEY,
@@ -36,15 +38,15 @@ const serviceHeaders = {
   "Content-Type": "application/json",
 };
 
-async function createDisposableUser(): Promise<string> {
+async function createDisposableUser(runTag: string): Promise<string> {
   const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
     method: "POST",
     headers: serviceHeaders,
     body: JSON.stringify({
-      email: `${RUN_TAG}@stepupapp.co`,
-      password: `Pw_${RUN_TAG}!`,
+      email: `${runTag}@stepupapp.co`,
+      password: `Pw_${randomUUID()}!`,
       email_confirm: true,
-      user_metadata: { full_name: `בדיקת מיגרציית ניסיון ${RUN_TAG}` },
+      user_metadata: { full_name: `בדיקת מיגרציית ניסיון ${runTag}` },
     }),
   });
   if (!response.ok) {
@@ -112,6 +114,7 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
   it(
     "preserves children, sessions, documents, and billing history",
     async () => {
+      const runTag = fixtureTag("normalizer");
       const projectUrl = new URL(SUPABASE_URL);
       expect(projectUrl.hostname).toBe(`${TEST_PROJECT_REF}.supabase.co`);
 
@@ -125,18 +128,18 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
       let billingId: string | undefined;
 
       try {
-        userId = await createDisposableUser();
+        userId = await createDisposableUser(runTag);
 
         const profileUpdate = await client
           .from("profiles")
           .update({
-            email: `${RUN_TAG}@stepupapp.co`,
-            full_name: `בדיקת מיגרציית ניסיון ${RUN_TAG}`,
+            email: `${runTag}@stepupapp.co`,
+            full_name: `בדיקת מיגרציית ניסיון ${runTag}`,
             subscription_status: "trial",
             subscription_expires_at: "2099-01-01T00:00:00.000Z",
             payment_method: "bit",
             payment_status: "paid",
-            payment_notes: `legacy fixture ${RUN_TAG}`,
+            payment_notes: `legacy fixture ${runTag}`,
           })
           .eq("id", userId);
         if (profileUpdate.error) throw profileUpdate.error;
@@ -145,7 +148,7 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
           .from("children")
           .insert({
             therapist_id: userId,
-            name: `ילד מיגרציה ${RUN_TAG}`,
+            name: `ילד מיגרציה ${runTag}`,
             gender: "זכר",
             age: 8,
             diagnosis: "בדיקת שימור נתונים",
@@ -161,7 +164,7 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
           .from("sessions")
           .insert({
             child_id: childId,
-            observations: `תצפית קלינית ${RUN_TAG}`,
+            observations: `תצפית קלינית ${runTag}`,
             date: "2026-09-01T10:00:00.000Z",
           })
           .select("id")
@@ -173,11 +176,11 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
           .from("child_files")
           .insert({
             child_id: childId,
-            file_name: `מסמך-${RUN_TAG}.txt`,
-            file_url: `https://example.invalid/${RUN_TAG}.txt`,
+            file_name: `מסמך-${runTag}.txt`,
+            file_url: `https://example.invalid/${runTag}.txt`,
             file_type: "text/plain",
-            storage_path: `${childId}/${RUN_TAG}.txt`,
-            extracted_text: `תוכן מסמך קליני ${RUN_TAG}`,
+            storage_path: `${childId}/${runTag}.txt`,
+            extracted_text: `תוכן מסמך קליני ${runTag}`,
           })
           .select("id")
           .single();
@@ -191,7 +194,7 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
             action_type: "subscription_change",
             old_value: "trial",
             new_value: "free",
-            notes: `היסטוריית חיוב ${RUN_TAG}`,
+            notes: `היסטוריית חיוב ${runTag}`,
           })
           .select("id")
           .single();
@@ -250,6 +253,7 @@ describeSqlIf("legacy trial entitlement SQL (isolated test database)", () => {
   it(
     "executes the setup UPDATE without changing clinical snapshots",
     async () => {
+      const runTag = fixtureTag("sql");
       const projectUrl = new URL(SUPABASE_URL);
       expect(projectUrl.hostname).toBe(`${TEST_PROJECT_REF}.supabase.co`);
 
@@ -263,18 +267,18 @@ describeSqlIf("legacy trial entitlement SQL (isolated test database)", () => {
       let billingId: string | undefined;
 
       try {
-        userId = await createDisposableUser();
+        userId = await createDisposableUser(runTag);
 
         const profileUpdate = await client
           .from("profiles")
           .update({
-            email: `${RUN_TAG}@stepupapp.co`,
-            full_name: `בדיקת SQL מיגרציית ניסיון ${RUN_TAG}`,
+            email: `${runTag}@stepupapp.co`,
+            full_name: `בדיקת SQL מיגרציית ניסיון ${runTag}`,
             subscription_status: "trial",
             subscription_expires_at: "2099-01-01T00:00:00.000Z",
             payment_method: "bit",
             payment_status: "paid",
-            payment_notes: `legacy SQL fixture ${RUN_TAG}`,
+            payment_notes: `legacy SQL fixture ${runTag}`,
           })
           .eq("id", userId);
         if (profileUpdate.error) throw profileUpdate.error;
@@ -283,7 +287,7 @@ describeSqlIf("legacy trial entitlement SQL (isolated test database)", () => {
           .from("children")
           .insert({
             therapist_id: userId,
-            name: `ילד SQL מיגרציה ${RUN_TAG}`,
+            name: `ילד SQL מיגרציה ${runTag}`,
             gender: "זכר",
             age: 8,
             diagnosis: "בדיקת שימור נתונים",
@@ -299,7 +303,7 @@ describeSqlIf("legacy trial entitlement SQL (isolated test database)", () => {
           .from("sessions")
           .insert({
             child_id: childId,
-            observations: `תצפית קלינית SQL ${RUN_TAG}`,
+            observations: `תצפית קלינית SQL ${runTag}`,
             date: "2026-09-01T10:00:00.000Z",
           })
           .select("id")
@@ -311,11 +315,11 @@ describeSqlIf("legacy trial entitlement SQL (isolated test database)", () => {
           .from("child_files")
           .insert({
             child_id: childId,
-            file_name: `מסמך-SQL-${RUN_TAG}.txt`,
-            file_url: `https://example.invalid/${RUN_TAG}.txt`,
+            file_name: `מסמך-SQL-${runTag}.txt`,
+            file_url: `https://example.invalid/${runTag}.txt`,
             file_type: "text/plain",
-            storage_path: `${childId}/${RUN_TAG}.txt`,
-            extracted_text: `תוכן מסמך קליני SQL ${RUN_TAG}`,
+            storage_path: `${childId}/${runTag}.txt`,
+            extracted_text: `תוכן מסמך קליני SQL ${runTag}`,
           })
           .select("id")
           .single();
@@ -329,7 +333,7 @@ describeSqlIf("legacy trial entitlement SQL (isolated test database)", () => {
             action_type: "subscription_change",
             old_value: "trial",
             new_value: "free",
-            notes: `היסטוריית חיוב SQL ${RUN_TAG}`,
+            notes: `היסטוריית חיוב SQL ${runTag}`,
           })
           .select("id")
           .single();
