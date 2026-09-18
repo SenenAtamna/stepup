@@ -78,6 +78,8 @@ describe("Pricing multi-patient request flow", () => {
   it.each(["monthly", "annual"] as const)("submits the %s expansion request and shows pending status", async (plan) => {
     render(<PricingPage />);
 
+    expect(screen.queryByText(/₪49|₪490/)).toBeNull();
+
     const option = plan === "annual" ? /יותר מ.*3 מטופלים פעילים.*שנתי/ : /יותר מ.*3 מטופלים פעילים.*חודשי/;
     fireEvent.click(await screen.findByRole("button", { name: option }));
     fireEvent.click(await screen.findByRole("button", { name: "שליחת בקשת הרחבה" }));

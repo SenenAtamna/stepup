@@ -18,7 +18,6 @@ import type {
 } from '@/lib/models';
 import {
   DEFAULT_FREE_CHILD_LIMIT,
-  MULTI_PATIENT_PRICING_COPY,
 } from '@/lib/admin-catalog';
 
 const PricingPage = () => {
@@ -76,7 +75,7 @@ const PricingPage = () => {
     resolved: { label: "טופלה", className: "bg-emerald-100 text-emerald-800" },
   };
   const planCopy = (value: MultiPatientUpgradePlan) =>
-    value === "annual" ? MULTI_PATIENT_PRICING_COPY.yearly : MULTI_PATIENT_PRICING_COPY.monthly;
+    value === "annual" ? "שנתי" : "חודשי";
 
   useEffect(() => {
     const ensureSignedIn = async () => {
@@ -144,23 +143,23 @@ const PricingPage = () => {
                   צריכים יותר מ־{freeChildLimit} מטופלים פעילים?
                 </h2>
                 <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                  הרחבת חשבון עולה {MULTI_PATIENT_PRICING_COPY.monthly} או {MULTI_PATIENT_PRICING_COPY.yearly}.
-                  {MULTI_PATIENT_PRICING_COPY.annualSavings}
+                  החשבון החינמי פתוח לשימוש עם עד {freeChildLimit} מטופלים פעילים.
+                  אם אתם זקוקים ליותר, אפשר להשאיר בקשת הרחבה ונציג המערכת יחזור אליכם.
                 </p>
                 <p className="text-sm text-slate-500 mt-2">
-                  {MULTI_PATIENT_PRICING_COPY.adminManaged} כדי לבקש הפעלה, פנו למנהל המערכת.
+                  ההרחבה מתבצעת בתיאום מול מנהל המערכת, ללא חיוב אוטומטי באתר.
                 </p>
                 <div className="mt-5 rounded-2xl border border-primary/10 bg-primary/[0.03] p-4 space-y-4">
                   <div>
                     <p className="font-bold text-slate-900">שליחת בקשת הרחבה</p>
                     <p className="text-xs text-slate-500 mt-1">
-                      בחרו מסלול. הבקשה תישמר במערכת, ללא חיוב באתר.
+                      בחרו מסלול מועדף. הבקשה תישמר במערכת, ללא חיוב באתר.
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {([
-                       { value: "monthly" as const, title: "חודשי", price: MULTI_PATIENT_PRICING_COPY.monthly },
-                       { value: "annual" as const, title: "שנתי", price: MULTI_PATIENT_PRICING_COPY.yearly },
+                       { value: "monthly" as const, title: "חודשי" },
+                       { value: "annual" as const, title: "שנתי" },
                     ]).map((option) => (
                       <button
                         key={option.value}
@@ -176,9 +175,8 @@ const PricingPage = () => {
                          <span className="block text-sm font-bold text-slate-900">
                            יותר מ־{freeChildLimit} מטופלים פעילים · {option.title}
                          </span>
-                         <span className="block text-xl font-black text-primary mt-2">{option.price}</span>
                          <span className="block text-xs text-slate-500 mt-1">
-                           הרחבת חשבון, ללא חיוב אוטומטי באתר
+                           הרחבת חשבון בתיאום מול מנהל המערכת
                          </span>
                       </button>
                     ))}

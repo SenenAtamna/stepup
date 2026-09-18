@@ -18,7 +18,7 @@ import {
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
-import { DEFAULT_FREE_CHILD_LIMIT, MULTI_PATIENT_PRICING_COPY } from "@/lib/admin-catalog";
+import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
 import { trackEvent } from "@/lib/analytics";
 
 const Index = () => {
@@ -257,7 +257,7 @@ const Index = () => {
             </p>
           </div>
 
-             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-5 max-w-5xl mx-auto items-start">
+             <div className="grid grid-cols-1 gap-3 md:gap-5 max-w-3xl mx-auto items-start">
               <div data-reveal className="rounded-3xl bg-white border border-primary/20 shadow-sm overflow-hidden">
                  <div className="grid grid-cols-1 sm:grid-cols-[0.9fr_1.4fr] h-auto sm:h-full">
                <div className="bg-primary text-white p-5 md:p-8 text-center flex flex-col items-center justify-center">
@@ -299,35 +299,6 @@ const Index = () => {
               </div>
              </div>
               </div>
-              <div data-reveal className="rounded-3xl bg-white border border-slate-200 shadow-sm p-5 md:p-8 flex flex-col">
-               <div className="flex items-center justify-between gap-3">
-                 <div>
-                   <p className="text-sm font-semibold text-primary">ליותר מ־{DEFAULT_FREE_CHILD_LIMIT} מטופלים</p>
-                   <h3 className="text-xl font-bold text-slate-900 mt-1">הרחבת חשבון</h3>
-                 </div>
-                 <Users className="w-7 h-7 text-primary" />
-               </div>
-                <div className="grid grid-cols-2 gap-3 mt-4 md:mt-6">
-                 <div className="rounded-2xl bg-slate-50 p-4 text-center">
-                   <p className="text-2xl font-black text-slate-900">{MULTI_PATIENT_PRICING_COPY.monthly.split(" ")[0]}</p>
-                   <p className="text-xs text-slate-500 mt-1">לחודש</p>
-                 </div>
-                 <div className="rounded-2xl bg-slate-50 p-4 text-center">
-                   <p className="text-2xl font-black text-slate-900">{MULTI_PATIENT_PRICING_COPY.yearly.split(" ")[0]}</p>
-                   <p className="text-xs text-slate-500 mt-1">לשנה</p>
-                 </div>
-               </div>
-                <p className="text-sm text-slate-600 leading-relaxed mt-4 md:mt-5">
-                 המחיר מיועד לחשבונות שצריכים לנהל יותר מ־{DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.
-                 {MULTI_PATIENT_PRICING_COPY.annualSavings}
-               </p>
-                <p className="text-xs text-slate-500 mt-2 md:mt-3">
-                 {MULTI_PATIENT_PRICING_COPY.adminManaged}
-               </p>
-                 <div className="pt-4 md:pt-6">
-                 <AdminWhatsAppHelp preset="upgrade" label="בקשת הרחבה מול מנהל המערכת" />
-               </div>
-             </div>
             </div>
           </div>
       </section>

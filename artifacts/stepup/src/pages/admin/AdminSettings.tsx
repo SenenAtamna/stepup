@@ -181,7 +181,7 @@ const AdminSettings = () => {
                   value={childLimit}
                   disabled
                 />
-                <p className="text-xs text-slate-400">החשבון החינמי כולל מטופל/ת פעיל/ה אחד/ת ללא הגבלת זמן.</p>
+                <p className="text-xs text-slate-400">החשבון החינמי כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="admin-settings-monthly-price">מחיר חודשי למטפל (₪)</Label>
