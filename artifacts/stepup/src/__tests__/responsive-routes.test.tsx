@@ -488,6 +488,10 @@ function expectOverlayCloseControl(overlay: HTMLElement) {
 beforeEach(() => {
   fixture.role = "therapist";
   fixture.organizationState = "unconnected";
+  fixture.user = {
+    id: therapist.id,
+    email: therapist.email,
+  };
   organizationContext.organization = null;
   organizationContext.pending_request = null;
   organizationContext.organization_role = null;

@@ -28,6 +28,9 @@ import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import SessionDialog from '@/components/SessionDialog';
+import OrganizationConnectionPanel, {
+  type OrganizationConnectionStatus,
+} from '@/components/OrganizationConnectionPanel';
 import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useChildren } from '@/hooks/use-children';
@@ -81,6 +84,9 @@ const Dashboard = () => {
   } | null>(null);
   const [managerSummaryLoading, setManagerSummaryLoading] = useState(false);
   const [managerCodeCopied, setManagerCodeCopied] = useState(false);
+  const [organizationStatus, setOrganizationStatus] = useState<OrganizationConnectionStatus>(
+    therapist?.organizationId ? "connected" : "loading",
+  );
   const { data: children = [], isLoading: childrenLoading, error: childrenError } = useChildren();
   const { data: recentSessions = [] } = useRecentSessions(5);
   const { data: allSessions = [] } = useTherapistSessions();
@@ -167,6 +173,51 @@ const Dashboard = () => {
     : therapist?.organizationRole === "manager"
       ? "מנהל/ת ארגון"
       : "מטפל/ת";
+  const focusOrganizationConnection = () => {
+    const panel = document.getElementById("organization-connection");
+    panel?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    document.getElementById("organization-join-code")?.focus();
+  };
+  const organizationAction =
+    therapist?.isAdmin
+      ? {
+          label: "ניהול ארגונים",
+          onClick: () => navigate("/admin/organizations"),
+          variant: "outline" as const,
+        }
+      : organizationStatus === "unconnected"
+        ? {
+            label: "הצטרפות לארגון",
+            onClick: focusOrganizationConnection,
+            variant: "default" as const,
+          }
+        : organizationStatus === "pending"
+          ? {
+              label: "בקשת ההצטרפות בבדיקה",
+              onClick: focusOrganizationConnection,
+              variant: "outline" as const,
+            }
+          : organizationStatus === "error"
+            ? {
+                label: "לא ניתן לאמת את מצב הארגון",
+                onClick: () => undefined,
+                variant: "outline" as const,
+                disabled: true,
+              }
+            : organizationStatus === "loading"
+              ? {
+                  label: "טוען מצב ארגון",
+                  onClick: () => undefined,
+                  variant: "outline" as const,
+                  disabled: true,
+                }
+              : {
+                  label: "פתיחת מרחב הארגון",
+                  onClick: () => {
+                    window.location.href = "/stepup-school-clinic/";
+                  },
+                  variant: "outline" as const,
+                };
   const lockSession = async (sessionId: string) => {
     setLockingId(sessionId);
     const { error } = await supabase.from("sessions").update({ is_locked: true }).eq("id", sessionId).eq("is_locked", false);
@@ -277,15 +328,25 @@ const Dashboard = () => {
                   מכאן מנהלים את הארגון, הצוות והאישורים. ניהול טיפולים ומטופלים נמצא במרחב הארגון.
                 </p>
               </div>
-              <Button
-                type="button"
-                className="w-full sm:w-auto h-11 gap-2"
-                onClick={() => { window.location.href = "/stepup-school-clinic/"; }}
-                data-testid="button-open-organization-workspace"
-              >
-                פתיחת מרחב הארגון
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full sm:w-auto h-11 gap-2"
+                  onClick={() => { window.location.href = "/stepup-school-clinic/"; }}
+                >
+                  חיבור לארגון
+                </Button>
+                <Button
+                  type="button"
+                  className="w-full sm:w-auto h-11 gap-2"
+                  onClick={() => { window.location.href = "/stepup-school-clinic/"; }}
+                  data-testid="button-open-organization-workspace"
+                >
+                  פתיחת מרחב הארגון
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+              </div>
               </div>
             </CardContent>
           </Card>
@@ -407,8 +468,41 @@ const Dashboard = () => {
                 </p>
               </div>
             </div>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              {!therapist?.isAdmin ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="gap-2"
+                  onClick={focusOrganizationConnection}
+                >
+                  חיבור לארגון
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant={organizationAction.variant}
+                className={`gap-2 ${organizationStatus === "unconnected" ? "h-11 w-full sm:w-auto px-6 text-base font-bold shadow-sm" : ""}`}
+                onClick={organizationAction.onClick}
+                disabled={organizationAction.disabled}
+                aria-controls={organizationStatus === "unconnected" ? "organization-connection" : undefined}
+                data-testid="button-organization-action"
+              >
+                {organizationAction.label}
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+            </div>
           </CardContent>
         </Card>
+
+        {therapist && !therapist.isAdmin ? (
+          <div id="organization-connection" className="scroll-mt-4">
+            <OrganizationConnectionPanel
+              therapist={therapist}
+              onStatusChange={setOrganizationStatus}
+            />
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="min-w-0 border-none shadow-sm bg-white">
