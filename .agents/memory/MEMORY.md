@@ -38,3 +38,4 @@
 - [School/clinic UI test isolation](school-clinic-ui-testing.md) — reset browser history between Wouter-mounted fixture tests so routes from a prior case cannot leak into the next case.
 - [StepUp auth recovery links](stepup-auth-recovery-links.md) — invalid Supabase recovery links can fall back to a root hash; test the published bundle, not only the dev preview.
 - [Supabase migration history](supabase-migration-history.md) — never edit an already-recorded migration; add a later forward-only migration when schema sync detects drift.
+- [Live email test quota](email-test-quota.md) — integration tests use `aitest_` recipients and can consume the shared daily Resend quota.
