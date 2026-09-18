@@ -22,6 +22,10 @@ const result = spawnSync(
     env: {
       ...process.env,
       EMAIL_DELIVERY_DISABLED: process.env.EMAIL_DELIVERY_DISABLED ?? "1",
+      // Automated tests must never send prompts to the live AI provider.
+      // A live AI check, if ever needed, must be started separately and
+      // explicitly rather than being part of the default test suite.
+      AI_LIVE_TESTS_DISABLED: process.env.AI_LIVE_TESTS_DISABLED ?? "1",
     },
   },
 );
