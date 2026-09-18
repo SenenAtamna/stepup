@@ -10,18 +10,19 @@ import type { AddressInfo } from "node:net";
 import { openai } from "@workspace/integrations-openai-ai-server";
 
 /**
- * Live integration test for the AI smart-content endpoint.
+ * Opt-in live integration test for the AI smart-content endpoint.
  *
  * All StepUp AI features funnel through a single endpoint
  * (`POST /api/generate-smart-content`). This test boots the real Express app,
  * signs in as a freshly-seeded confirmed Supabase therapist, and exercises every
  * content type (plus the client-facing aliases) against the live endpoint — which
- * calls the real Supabase project (for RLS) and the real OpenAI integration.
+ * calls the real Supabase project (for RLS) and, only when explicitly enabled,
+ * the real OpenAI integration.
  *
  * It also guards the auth gate (401 without/with a bad token) and RLS (a user
  * cannot reach another user's child). All seeded users/rows are cleaned up.
  *
- * Required env (already present in the Replit environment):
+ * Required env for an explicit live run:
  *   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
  *   AI_INTEGRATIONS_OPENAI_API_KEY
  *   (optional) AI_INTEGRATIONS_OPENAI_BASE_URL — defaults to https://api.openai.com/v1
@@ -30,8 +31,12 @@ import { openai } from "@workspace/integrations-openai-ai-server";
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const liveAiTestsEnabled =
+  process.env.RUN_LIVE_AI_TESTS === "1" &&
+  process.env.AI_LIVE_TESTS_DISABLED !== "1";
 
 const hasEnv = Boolean(
+  liveAiTestsEnabled &&
   SUPABASE_URL &&
     ANON_KEY &&
     SERVICE_KEY &&

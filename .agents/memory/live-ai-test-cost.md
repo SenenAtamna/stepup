@@ -7,4 +7,4 @@ Live AI integration tests are not token-free mocks: they call the real Replit AI
 
 **Why:** Repeated smoke or release runs can create avoidable AI usage even when the application itself has no new user activity.
 
-**How to apply:** Treat `ai-smoke` and other live smart-content suites as billable operations; use mocked AI for routine checks and run live AI coverage only deliberately.
+**How to apply:** Automated test runs must disable live AI coverage by default; use deterministic mocks for routine checks and treat any explicitly enabled live suite as a deliberate, billable exception. Production AI behavior is unchanged.
