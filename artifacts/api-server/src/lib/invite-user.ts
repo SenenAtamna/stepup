@@ -443,8 +443,18 @@ export async function activatePendingTherapist(
 /**
  * Convert legacy trial profiles to the permanent free entitlement without
  * touching children, sessions, documents, or billing history.
+ *
+ * The profile IDs are deliberately supplied by the caller instead of querying
+ * every trial profile. This keeps the one-time migration reviewable and safe
+ * to rerun in an environment that may contain unrelated trial records.
  */
-export async function normalizeLegacyTrialProfiles(admin: SupabaseClient): Promise<number> {
+export async function normalizeLegacyTrialProfiles(
+  admin: SupabaseClient,
+  profileIds: readonly string[],
+): Promise<number> {
+  const scopedProfileIds = [...new Set(profileIds.map((id) => id.trim()).filter(Boolean))];
+  if (scopedProfileIds.length === 0) return 0;
+
   const { data, error } = await admin
     .from("profiles")
     .update({
@@ -456,6 +466,7 @@ export async function normalizeLegacyTrialProfiles(admin: SupabaseClient): Promi
       updated_at: new Date().toISOString(),
     })
     .eq("subscription_status", "trial")
+    .in("id", scopedProfileIds)
     .select("id");
   if (error) throw error;
   return data?.length || 0;

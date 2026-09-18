@@ -421,7 +421,13 @@ describe("inviteAndProvisionUser", () => {
             return {
               eq() {
                 return {
-                  select: async () => ({ data: [{ id: "legacy-user" }], error: null }),
+                  in(column: string, ids: string[]) {
+                    expect(column).toBe("id");
+                    expect(ids).toEqual(["legacy-user"]);
+                    return {
+                      select: async () => ({ data: [{ id: "legacy-user" }], error: null }),
+                    };
+                  },
                 };
               },
             };
@@ -430,13 +436,23 @@ describe("inviteAndProvisionUser", () => {
       },
     };
 
-    await expect(normalizeLegacyTrialProfiles(client as any)).resolves.toBe(1);
+    await expect(normalizeLegacyTrialProfiles(client as any, ["legacy-user"])).resolves.toBe(1);
     expect(updates[0]).toMatchObject({
       subscription_status: "free",
       subscription_expires_at: null,
       payment_status: "unpaid",
       payment_notes: null,
     });
+  });
+
+  it("does not query or update profiles when the migration scope is empty", async () => {
+    const client = {
+      from() {
+        throw new Error("an empty migration scope must not query profiles");
+      },
+    };
+
+    await expect(normalizeLegacyTrialProfiles(client as any, [])).resolves.toBe(0);
   });
 
   it("rejects a duplicate profile before creating an Auth user", async () => {

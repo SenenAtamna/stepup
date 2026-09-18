@@ -112,7 +112,7 @@ const describeSqlIf = hasSqlEnv ? describe : describe.skip;
 
 describeIf("legacy trial entitlement migration (live integration)", () => {
   it(
-    "preserves children, sessions, documents, and billing history",
+    "updates only the scoped trial profile, preserves clinical data, and is idempotent",
     async () => {
       const runTag = fixtureTag("normalizer");
       const projectUrl = new URL(SUPABASE_URL);
@@ -122,6 +122,7 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
         auth: { persistSession: false, autoRefreshToken: false },
       });
       let userId: string | undefined;
+      let unrelatedUserId: string | undefined;
       let childId: string | undefined;
       let sessionId: string | undefined;
       let fileId: string | undefined;
@@ -129,6 +130,7 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
 
       try {
         userId = await createDisposableUser(runTag);
+        unrelatedUserId = await createDisposableUser(`${runTag}_unrelated`);
 
         const profileUpdate = await client
           .from("profiles")
@@ -143,6 +145,20 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
           })
           .eq("id", userId);
         if (profileUpdate.error) throw profileUpdate.error;
+
+        const unrelatedProfileUpdate = await client
+          .from("profiles")
+          .update({
+            email: `${runTag}_unrelated@stepupapp.co`,
+            full_name: `בדיקת חשבון לא קשור ${runTag}`,
+            subscription_status: "trial",
+            subscription_expires_at: "2099-02-01",
+            payment_method: "bank_transfer",
+            payment_status: "paid",
+            payment_notes: `unrelated fixture ${runTag}`,
+          })
+          .eq("id", unrelatedUserId);
+        if (unrelatedProfileUpdate.error) throw unrelatedProfileUpdate.error;
 
         const childInsert = await client
           .from("children")
@@ -208,7 +224,8 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
           billingHistory: await selectRows(client, "billing_history", "id", billingId),
         };
 
-        await expect(normalizeLegacyTrialProfiles(client)).resolves.toBe(1);
+        await expect(normalizeLegacyTrialProfiles(client, [userId])).resolves.toBe(1);
+        await expect(normalizeLegacyTrialProfiles(client, [userId])).resolves.toBe(0);
 
         const { data: profile, error: profileError } = await client
           .from("profiles")
@@ -226,6 +243,22 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
           payment_notes: null,
         });
 
+        const { data: unrelatedProfile, error: unrelatedProfileError } = await client
+          .from("profiles")
+          .select(
+            "subscription_status, subscription_expires_at, payment_method, payment_status, payment_notes",
+          )
+          .eq("id", unrelatedUserId)
+          .single();
+        if (unrelatedProfileError) throw unrelatedProfileError;
+        expect(unrelatedProfile).toEqual({
+          subscription_status: "trial",
+          subscription_expires_at: "2099-02-01",
+          payment_method: "bank_transfer",
+          payment_status: "paid",
+          payment_notes: `unrelated fixture ${runTag}`,
+        });
+
         const after = {
           children: await selectRows(client, "children", "id", childId),
           sessions: await selectRows(client, "sessions", "id", sessionId),
@@ -241,6 +274,10 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
         if (userId) {
           await deleteRows("profiles", `id=eq.${userId}`);
           await deleteAuthUser(userId);
+        }
+        if (unrelatedUserId) {
+          await deleteRows("profiles", `id=eq.${unrelatedUserId}`);
+          await deleteAuthUser(unrelatedUserId);
         }
       }
     },

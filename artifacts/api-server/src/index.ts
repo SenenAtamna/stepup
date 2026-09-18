@@ -7,6 +7,12 @@ import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
 import { resumeDocumentDeliveries } from "./lib/document-deliveries";
 import { enforcePermanentFreePolicy, normalizeLegacyTrialProfiles } from "./lib/invite-user";
 
+const legacyTrialProfileIds = [...new Set(
+  (process.env["LEGACY_TRIAL_PROFILE_IDS"] ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean),
+)];
 const rawPort = process.env["PORT"];
 
 if (!rawPort) {
@@ -36,10 +42,13 @@ app.listen(port, (err) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     Promise.all([
-      normalizeLegacyTrialProfiles(admin),
+      normalizeLegacyTrialProfiles(admin, legacyTrialProfileIds),
       enforcePermanentFreePolicy(admin),
     ])
-      .then(([normalized]) => logger.info({ normalizedLegacyTrials: normalized }, "enforced permanent free policy"))
+      .then(([normalized]) => logger.info({
+        normalizedLegacyTrials: normalized,
+        legacyTrialScopeCount: legacyTrialProfileIds.length,
+      }, "enforced permanent free policy"))
       .catch((err) => {
         logger.warn({ err }, "startup permanent free policy enforcement failed (non-fatal)");
       });
