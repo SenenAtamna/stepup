@@ -5,14 +5,8 @@ import { logger } from "./lib/logger";
 import { runSyncAllProfiles } from "./routes/admin-subscription";
 import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
 import { resumeDocumentDeliveries } from "./lib/document-deliveries";
-import { enforcePermanentFreePolicy, normalizeLegacyTrialProfiles } from "./lib/invite-user";
+import { enforcePermanentFreePolicy, runStartupLegacyTrialMigration } from "./lib/invite-user";
 
-const legacyTrialProfileIds = [...new Set(
-  (process.env["LEGACY_TRIAL_PROFILE_IDS"] ?? "")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean),
-)];
 const rawPort = process.env["PORT"];
 
 if (!rawPort) {
@@ -42,12 +36,12 @@ app.listen(port, (err) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     Promise.all([
-      normalizeLegacyTrialProfiles(admin, legacyTrialProfileIds),
+      runStartupLegacyTrialMigration(admin),
       enforcePermanentFreePolicy(admin),
     ])
-      .then(([normalized]) => logger.info({
-        normalizedLegacyTrials: normalized,
-        legacyTrialScopeCount: legacyTrialProfileIds.length,
+      .then(([migration]) => logger.info({
+        normalizedLegacyTrials: migration.changedCount,
+        legacyTrialScopeCount: migration.profileIds.length,
       }, "enforced permanent free policy"))
       .catch((err) => {
         logger.warn({ err }, "startup permanent free policy enforcement failed (non-fatal)");

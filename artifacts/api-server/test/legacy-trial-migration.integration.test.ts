@@ -2,7 +2,10 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { LEGACY_TRIAL_PROFILE_MIGRATION_SQL } from "../../stepup/src/utils/sql-templates";
-import { normalizeLegacyTrialProfiles } from "../src/lib/invite-user";
+import {
+  normalizeLegacyTrialProfiles,
+  runStartupLegacyTrialMigration,
+} from "../src/lib/invite-user";
 
 /**
  * Database-backed regression check for the legacy-trial entitlement migration.
@@ -87,6 +90,67 @@ async function selectRows(
   if (error) throw error;
   return (data ?? []) as Record<string, unknown>[];
 }
+
+describe("legacy trial startup migration wiring", () => {
+  it("skips profile updates for an empty configured scope", async () => {
+    const client = {
+      from() {
+        throw new Error("an empty startup scope must not update profiles");
+      },
+    };
+
+    await expect(runStartupLegacyTrialMigration(client as any, " ,  , ")).resolves.toEqual({
+      profileIds: [],
+      changedCount: 0,
+    });
+  });
+
+  it("deduplicates and trims the configured scope while reporting changed rows", async () => {
+    let scopedIds: string[] | undefined;
+    const client = {
+      from(table: string) {
+        expect(table).toBe("profiles");
+        return {
+          update() {
+            return {
+              eq() {
+                return {
+                  in(column: string, ids: string[]) {
+                    expect(column).toBe("id");
+                    scopedIds = ids;
+                    return {
+                      select: async () => ({
+                        data: [{ id: "changed-profile" }],
+                        error: null,
+                      }),
+                    };
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+    };
+
+    const previousScope = process.env["LEGACY_TRIAL_PROFILE_IDS"];
+    process.env["LEGACY_TRIAL_PROFILE_IDS"] =
+      " first-profile, second-profile, first-profile, , second-profile ";
+    try {
+      await expect(runStartupLegacyTrialMigration(client as any)).resolves.toEqual({
+        profileIds: ["first-profile", "second-profile"],
+        changedCount: 1,
+      });
+    } finally {
+      if (previousScope === undefined) {
+        delete process.env["LEGACY_TRIAL_PROFILE_IDS"];
+      } else {
+        process.env["LEGACY_TRIAL_PROFILE_IDS"] = previousScope;
+      }
+    }
+    expect(scopedIds).toEqual(["first-profile", "second-profile"]);
+  });
+});
 
 async function executeTestDatabaseSql(query: string): Promise<void> {
   const response = await fetch(

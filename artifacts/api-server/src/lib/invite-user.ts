@@ -471,6 +471,35 @@ export async function normalizeLegacyTrialProfiles(
   return data?.length || 0;
 }
 
+export interface LegacyTrialMigrationResult {
+  profileIds: string[];
+  changedCount: number;
+}
+
+/**
+ * Run the one-time startup migration using the explicitly configured scope.
+ *
+ * Keeping the environment parsing next to the normalizer makes the startup
+ * contract testable without booting the whole API server or querying every
+ * trial profile.
+ */
+export async function runStartupLegacyTrialMigration(
+  admin: SupabaseClient,
+  rawProfileIds = process.env["LEGACY_TRIAL_PROFILE_IDS"],
+): Promise<LegacyTrialMigrationResult> {
+  const profileIds = [...new Set(
+    (rawProfileIds ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean),
+  )];
+
+  return {
+    profileIds,
+    changedCount: await normalizeLegacyTrialProfiles(admin, profileIds),
+  };
+}
+
 /** Keep the free patient policy and published admin-managed prices canonical. */
 export async function enforcePermanentFreePolicy(admin: SupabaseClient): Promise<void> {
   const now = new Date().toISOString();
