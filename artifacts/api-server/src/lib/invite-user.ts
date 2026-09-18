@@ -451,8 +451,67 @@ export async function normalizeLegacyTrialProfiles(
   admin: SupabaseClient,
   profileIds: readonly string[],
 ): Promise<number> {
+  return (await normalizeLegacyTrialProfilesWithIds(admin, profileIds)).length;
+}
+
+export interface LegacyTrialMigrationResult {
+  profileIds: string[];
+  changedCount: number;
+}
+
+export interface LegacyTrialProfileEntitlement {
+  id: string;
+  subscription_status: string | null;
+  subscription_expires_at: string | null;
+  payment_method: string | null;
+  payment_status: string | null;
+  payment_notes: string | null;
+}
+
+export function parseLegacyTrialProfileIds(
+  rawProfileIds: string | null | undefined,
+): string[] {
+  return [...new Set(
+    (rawProfileIds ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean),
+  )];
+}
+
+/**
+ * Read the entitlement fields for an explicitly scoped set of profiles.
+ * Passing no IDs is intentionally a no-op rather than a query for every trial.
+ */
+export async function previewLegacyTrialProfiles(
+  admin: SupabaseClient,
+  profileIds: readonly string[],
+): Promise<LegacyTrialProfileEntitlement[]> {
   const scopedProfileIds = [...new Set(profileIds.map((id) => id.trim()).filter(Boolean))];
-  if (scopedProfileIds.length === 0) return 0;
+  if (scopedProfileIds.length === 0) return [];
+
+  const { data, error } = await admin
+    .from("profiles")
+    .select(
+      "id, subscription_status, subscription_expires_at, payment_method, payment_status, payment_notes",
+    )
+    .in("id", scopedProfileIds);
+  if (error) throw error;
+
+  return (data ?? []) as LegacyTrialProfileEntitlement[];
+}
+
+/**
+ * Update only the explicitly scoped trial profiles and return the exact rows
+ * that changed. The status predicate is part of the update, so a rerun is
+ * idempotent and a non-trial profile can never be converted accidentally.
+ */
+export async function normalizeLegacyTrialProfilesWithIds(
+  admin: SupabaseClient,
+  profileIds: readonly string[],
+): Promise<string[]> {
+  const scopedProfileIds = [...new Set(profileIds.map((id) => id.trim()).filter(Boolean))];
+  if (scopedProfileIds.length === 0) return [];
 
   const { data, error } = await admin
     .from("profiles")
@@ -468,12 +527,7 @@ export async function normalizeLegacyTrialProfiles(
     .in("id", scopedProfileIds)
     .select("id");
   if (error) throw error;
-  return data?.length || 0;
-}
-
-export interface LegacyTrialMigrationResult {
-  profileIds: string[];
-  changedCount: number;
+  return (data ?? []).map((profile) => profile.id as string);
 }
 
 /**
@@ -487,12 +541,7 @@ export async function runStartupLegacyTrialMigration(
   admin: SupabaseClient,
   rawProfileIds = process.env["LEGACY_TRIAL_PROFILE_IDS"],
 ): Promise<LegacyTrialMigrationResult> {
-  const profileIds = [...new Set(
-    (rawProfileIds ?? "")
-      .split(",")
-      .map((id) => id.trim())
-      .filter(Boolean),
-  )];
+  const profileIds = parseLegacyTrialProfileIds(rawProfileIds);
 
   return {
     profileIds,

@@ -27,6 +27,11 @@ import {
   isAllowedMultiPatientUpgradePlan,
   isAllowedMultiPatientUpgradeRequestStatus,
 } from "../lib/admin-catalog";
+import {
+  normalizeLegacyTrialProfilesWithIds,
+  parseLegacyTrialProfileIds,
+  previewLegacyTrialProfiles,
+} from "../lib/invite-user";
 
 const router: IRouter = Router();
 
@@ -693,6 +698,127 @@ router.post("/admin/sync-blocked-users", async (req, res) => {
   } catch (err: any) {
     console.error("[admin-subscription] sync-blocked-users error:", err);
     return res.status(500).json({ error: err.message ?? "שגיאה בסנכרון" });
+  }
+});
+
+/**
+ * POST /api/admin/legacy-trial-migration
+ *
+ * action=preview:
+ *   Reads the explicitly supplied scope, or the configured environment scope.
+ *   With no scope it lists current trial candidates for operator review only.
+ *
+ * action=execute:
+ *   Updates only profile_ids from the request, or the non-empty
+ *   LEGACY_TRIAL_PROFILE_IDS environment variable. An empty scope is rejected
+ *   rather than being interpreted as "all trial profiles".
+ */
+router.post("/admin/legacy-trial-migration", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+
+    const adminClient = makeAdminClient();
+    const callerClient = makeCallerClient(authHeader);
+    const { data: { user: caller } } = await callerClient.auth.getUser();
+    if (!caller) return res.status(401).json({ error: "Invalid session" });
+
+    const { data: callerProfile } = await adminClient
+      .from("profiles")
+      .select("is_admin")
+      .eq("id", caller.id)
+      .maybeSingle();
+    if (!callerProfile?.is_admin) {
+      return res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
+    }
+
+    const action = req.body?.action || "preview";
+    const hasRequestScope = Object.prototype.hasOwnProperty.call(req.body ?? {}, "profile_ids");
+    let scopedProfileIds: string[];
+    let scopeSource: "request" | "environment" | "trial_candidates";
+
+    if (hasRequestScope) {
+      if (!Array.isArray(req.body.profile_ids) || req.body.profile_ids.some(
+        (id: unknown) => typeof id !== "string",
+      )) {
+        return res.status(400).json({
+          error: "יש להעביר רשימת מזהי פרופילים תקינה",
+          code: "invalid_legacy_trial_scope",
+        });
+      }
+      scopedProfileIds = parseLegacyTrialProfileIds(req.body.profile_ids.join(","));
+      scopeSource = "request";
+    } else {
+      scopedProfileIds = parseLegacyTrialProfileIds(process.env["LEGACY_TRIAL_PROFILE_IDS"]);
+      scopeSource = "environment";
+    }
+
+    if (action === "preview") {
+      const profiles = scopedProfileIds.length
+        ? await previewLegacyTrialProfiles(adminClient, scopedProfileIds)
+        : hasRequestScope
+          ? []
+        : await adminClient
+            .from("profiles")
+            .select(
+              "id, subscription_status, subscription_expires_at, payment_method, payment_status, payment_notes",
+            )
+            .eq("subscription_status", "trial")
+            .order("id", { ascending: true })
+            .limit(5000)
+            .then(({ data, error }) => {
+              if (error) throw error;
+              return data ?? [];
+            });
+
+      const profileIds = profiles.map((profile) => profile.id);
+      return res.status(200).json({
+        action: "preview",
+        scope_source: scopedProfileIds.length
+          ? scopeSource
+          : hasRequestScope
+            ? "request"
+            : "trial_candidates",
+        profile_ids: profileIds,
+        profiles,
+        count: profiles.length,
+        warning: scopedProfileIds.length
+          ? undefined
+          : "התצוגה אינה טווח ביצוע; יש להעביר מזהים מפורשים או להגדיר LEGACY_TRIAL_PROFILE_IDS לפני ביצוע",
+      });
+    }
+
+    if (action !== "execute") {
+      return res.status(400).json({
+        error: "פעולה לא מוכרת",
+        code: "invalid_legacy_trial_migration_action",
+      });
+    }
+
+    if (scopedProfileIds.length === 0) {
+      return res.status(400).json({
+        error: "ביצוע מחייב רשימת מזהי פרופילים מפורשת או LEGACY_TRIAL_PROFILE_IDS לא ריק",
+        code: "legacy_trial_scope_required",
+      });
+    }
+
+    const changedProfileIds = await normalizeLegacyTrialProfilesWithIds(
+      adminClient,
+      scopedProfileIds,
+    );
+    return res.status(200).json({
+      action: "execute",
+      scope_source: scopeSource,
+      profile_ids: scopedProfileIds,
+      changed_profile_ids: changedProfileIds,
+      changed_count: changedProfileIds.length,
+    });
+  } catch (err: any) {
+    console.error("[admin-subscription] legacy-trial-migration error:", err);
+    if (isDbConnectionError(err)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(500).json({ error: err?.message ?? "שגיאה בסקירת מיגרציית חשבונות הניסיון" });
   }
 });
 
