@@ -8,6 +8,7 @@ import {
 } from "./document-delivery-security";
 import { logger } from "./logger";
 import { randomUUID } from "node:crypto";
+import { isEmailDeliveryDisabled } from "./email-delivery";
 
 const MAX_ATTEMPTS = 3;
 let admin: any;
@@ -63,6 +64,16 @@ export async function processDelivery(id: string, suppliedToken?: string): Promi
     return;
   }
   try {
+    if (isEmailDeliveryDisabled()) {
+      await client.from("document_deliveries").update({
+        status: "failed",
+        attempts: leased.attempts + 1,
+        last_error: "Email delivery disabled for this test run",
+        next_attempt_at: null,
+        updated_at: new Date().toISOString(),
+      }).eq("id", id).eq("status", "processing");
+      return;
+    }
     if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
     const mail = buildDocumentDeliveryEmail(token);
     const response = await new ReplitConnectors().proxy("resend", "/emails", {

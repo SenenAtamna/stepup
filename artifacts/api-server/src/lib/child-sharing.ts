@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { ReplitConnectors } from "@replit/connectors-sdk";
+import { isEmailDeliveryDisabled } from "./email-delivery";
 import { publicAppOrigin } from "./public-app-url";
 import { buildEmailBrandHeader } from "./email-brand";
 
@@ -71,6 +72,10 @@ export function buildReportShareEmail(token: string) {
 }
 
 async function sendInvitation(row: any, token: string): Promise<void> {
+  if (isEmailDeliveryDisabled()) {
+    console.warn("[child-share] email delivery is disabled for this test run");
+    return;
+  }
   if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
   const response = await new ReplitConnectors().proxy("resend", "/emails", {
     method: "POST",
@@ -85,6 +90,10 @@ async function sendInvitation(row: any, token: string): Promise<void> {
 }
 
 async function sendReportInvitation(row: any, token: string): Promise<void> {
+  if (isEmailDeliveryDisabled()) {
+    console.warn("[report-share] email delivery is disabled for this test run");
+    return;
+  }
   if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
   const response = await new ReplitConnectors().proxy("resend", "/emails", {
     method: "POST",

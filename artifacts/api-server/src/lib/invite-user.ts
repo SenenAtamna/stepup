@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ReplitConnectors } from "@replit/connectors-sdk";
+import { isEmailDeliveryDisabled } from "./email-delivery";
 import {
   ALLOWED_PROFESSION_LABELS,
   isAllowedPaymentMethod,
@@ -214,6 +215,10 @@ export async function sendPasswordResetEmail(input: {
   resetLink: string;
   idempotencyKey: string;
 }): Promise<boolean> {
+  if (isEmailDeliveryDisabled()) {
+    console.warn("[password-reset] email delivery is disabled for this test run");
+    return false;
+  }
   if (!process.env.MAIL_FROM) {
     console.warn("[password-reset] MAIL_FROM is not configured; reset email was not sent");
     return false;
@@ -290,6 +295,10 @@ export async function sendSignupNotificationEmail(input: {
   profession: string;
   notes?: string | null;
 }): Promise<boolean> {
+  if (isEmailDeliveryDisabled()) {
+    console.warn("[join-request] email delivery is disabled for this test run");
+    return false;
+  }
   const recipient = process.env.ADMIN_NOTIFICATION_EMAIL;
   if (!process.env.MAIL_FROM || !recipient) {
     console.warn("[join-request] signup notification email is not configured");
@@ -314,6 +323,10 @@ export async function sendSignupNotificationEmail(input: {
 }
 
 export async function sendWelcomeEmail(email: string, idempotencyKey: string): Promise<boolean> {
+  if (isEmailDeliveryDisabled()) {
+    console.warn("[invite-user] email delivery is disabled for this test run");
+    return false;
+  }
   if (!process.env.MAIL_FROM) {
     console.warn("[invite-user] MAIL_FROM is not configured; welcome email was not sent");
     return false;

@@ -17,7 +17,13 @@ if (!runner) {
 const result = spawnSync(
   process.execPath,
   [runner, "run", ...process.argv.slice(2)],
-  { stdio: "inherit" },
+  {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      EMAIL_DELIVERY_DISABLED: process.env.EMAIL_DELIVERY_DISABLED ?? "1",
+    },
+  },
 );
 
 process.exit(result.status ?? 1);
