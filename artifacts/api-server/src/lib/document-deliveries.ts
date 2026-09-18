@@ -1,5 +1,4 @@
 import { createClient } from "@supabase/supabase-js";
-import { ReplitConnectors } from "@replit/connectors-sdk";
 import {
   buildDocumentDeliveryEmail,
   deriveDeliveryToken,
@@ -8,7 +7,7 @@ import {
 } from "./document-delivery-security";
 import { logger } from "./logger";
 import { randomUUID } from "node:crypto";
-import { isEmailDeliveryDisabled } from "./email-delivery";
+import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
 
 const MAX_ATTEMPTS = 3;
 let admin: any;
@@ -76,7 +75,7 @@ export async function processDelivery(id: string, suppliedToken?: string): Promi
     }
     if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
     const mail = buildDocumentDeliveryEmail(token);
-    const response = await new ReplitConnectors().proxy("resend", "/emails", {
+    const response = await sendEmailViaProvider({
       method: "POST",
       headers: {
         // If the provider accepted the message but the process crashed before

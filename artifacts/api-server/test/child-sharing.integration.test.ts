@@ -2,6 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  markEmailProviderMockedForTests,
+} from "../src/lib/email-delivery";
 
 vi.mock("@replit/connectors-sdk", () => ({
   ReplitConnectors: class {
@@ -21,6 +24,9 @@ vi.mock("@replit/connectors-sdk", () => ({
 
 const previousEmailDeliveryDisabled = process.env.EMAIL_DELIVERY_DISABLED;
 const previousMailFrom = process.env.MAIL_FROM;
+const previousEmailProviderMocked = (
+  globalThis as typeof globalThis & { __stepupEmailProviderMocked?: boolean }
+).__stepupEmailProviderMocked;
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -148,6 +154,7 @@ describeIf("secure child sharing lifecycle", () => {
   beforeAll(async () => {
     // The connector is mocked in this file, so email payload generation can
     // be exercised without reaching the provider or consuming its quota.
+    markEmailProviderMockedForTests();
     process.env.EMAIL_DELIVERY_DISABLED = "0";
     process.env.MAIL_FROM ??= "test@stepupapp.co";
     [owner, collaborator, unrelated, expired] = await Promise.all([
@@ -229,6 +236,15 @@ describeIf("secure child sharing lifecycle", () => {
       delete process.env.MAIL_FROM;
     } else {
       process.env.MAIL_FROM = previousMailFrom;
+    }
+    if (previousEmailProviderMocked === undefined) {
+      delete (globalThis as typeof globalThis & {
+        __stepupEmailProviderMocked?: boolean;
+      }).__stepupEmailProviderMocked;
+    } else {
+      (globalThis as typeof globalThis & {
+        __stepupEmailProviderMocked?: boolean;
+      }).__stepupEmailProviderMocked = previousEmailProviderMocked;
     }
   });
 

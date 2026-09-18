@@ -1,7 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { ReplitConnectors } from "@replit/connectors-sdk";
-import { isEmailDeliveryDisabled } from "./email-delivery";
+import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
 import { publicAppOrigin } from "./public-app-url";
 import { buildEmailBrandHeader } from "./email-brand";
 
@@ -77,7 +76,7 @@ async function sendInvitation(row: any, token: string): Promise<void> {
     return;
   }
   if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
-  const response = await new ReplitConnectors().proxy("resend", "/emails", {
+  const response = await sendEmailViaProvider({
     method: "POST",
     headers: { "Idempotency-Key": `child-share/${row.id}/${row.token_hash}` },
     body: {
@@ -95,7 +94,7 @@ async function sendReportInvitation(row: any, token: string): Promise<void> {
     return;
   }
   if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
-  const response = await new ReplitConnectors().proxy("resend", "/emails", {
+  const response = await sendEmailViaProvider({
     method: "POST",
     headers: { "Idempotency-Key": `report-share/${row.id}/${row.token_hash}` },
     body: { from: process.env.MAIL_FROM, to: [row.recipient_email], ...buildReportShareEmail(token) },

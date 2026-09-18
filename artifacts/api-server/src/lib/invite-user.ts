@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ReplitConnectors } from "@replit/connectors-sdk";
-import { isEmailDeliveryDisabled } from "./email-delivery";
+import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
 import {
   ALLOWED_PROFESSION_LABELS,
   isAllowedPaymentMethod,
@@ -224,7 +223,7 @@ export async function sendPasswordResetEmail(input: {
     return false;
   }
   try {
-    const response = await new ReplitConnectors().proxy("resend", "/emails", {
+    const response = await sendEmailViaProvider({
       method: "POST",
       headers: { "Idempotency-Key": `password-reset/${input.idempotencyKey}` },
       body: {
@@ -305,7 +304,7 @@ export async function sendSignupNotificationEmail(input: {
     return false;
   }
   try {
-    const response = await new ReplitConnectors().proxy("resend", "/emails", {
+    const response = await sendEmailViaProvider({
       method: "POST",
       headers: { "Idempotency-Key": `signup-notification/${input.requestId}` },
       body: {
@@ -332,7 +331,7 @@ export async function sendWelcomeEmail(email: string, idempotencyKey: string): P
     return false;
   }
   try {
-    const response = await new ReplitConnectors().proxy("resend", "/emails", {
+    const response = await sendEmailViaProvider({
       method: "POST",
       headers: { "Idempotency-Key": `welcome/${idempotencyKey}` },
       body: { from: process.env.MAIL_FROM, to: [email], ...buildWelcomeEmail() },
