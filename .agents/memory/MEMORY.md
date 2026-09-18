@@ -39,3 +39,4 @@
 - [StepUp auth recovery links](stepup-auth-recovery-links.md) — invalid Supabase recovery links can fall back to a root hash; test the published bundle, not only the dev preview.
 - [Supabase migration history](supabase-migration-history.md) — never edit an already-recorded migration; add a later forward-only migration when schema sync detects drift.
 - [Live email test quota](email-test-quota.md) — integration tests use `aitest_` recipients and can consume the shared daily Resend quota.
+- [Live AI test cost](live-ai-test-cost.md) — live smart-content tests call the managed AI provider and consume billable model tokens.
