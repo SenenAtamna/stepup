@@ -281,6 +281,7 @@ if (blockers.length === 0) {
         "test/invite-user.test.ts",
         "test/admin-subscription.test.ts",
         "test/admin-support-messages.integration.test.ts",
+        "test/admin-email-messages.integration.test.ts",
         "test/admin-ai-usage.integration.test.ts",
       ],
     );
