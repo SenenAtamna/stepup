@@ -37,14 +37,20 @@ const previewProfiles = [
   },
 ];
 
+let currentPreviewProfiles = previewProfiles;
+
 beforeEach(() => {
   cleanup();
   invokeApi.mockReset();
   showError.mockReset();
   showSuccess.mockReset();
-  invokeApi.mockImplementation(async (_route: string, body: { action: string; page?: number; page_size?: number; profile_id_search?: string; payment_status?: string; payment_method?: string; expiration_filter?: string }) => {
+  currentPreviewProfiles = previewProfiles;
+  invokeApi.mockImplementation(async (_route: string, body: { action: string; page?: number; page_size?: number; profile_ids?: string[]; profile_id_search?: string; payment_status?: string; payment_method?: string; expiration_filter?: string }) => {
     if (body.action === "preview") {
-      const filtered = previewProfiles.filter((profile) => {
+      const scopedProfiles = body.profile_ids
+        ? currentPreviewProfiles.filter((profile) => body.profile_ids?.includes(profile.id))
+        : currentPreviewProfiles;
+      const filtered = scopedProfiles.filter((profile) => {
         const search = body.profile_id_search?.trim().toLocaleLowerCase() ?? "";
         const paymentStatus = body.payment_status ?? "all";
         const paymentMethod = body.payment_method ?? "all";
@@ -70,7 +76,7 @@ beforeEach(() => {
           profile_ids: pageProfiles.map((profile) => profile.id),
           count: filtered.length,
           total_count: filtered.length,
-          scope_count: previewProfiles.length,
+          scope_count: scopedProfiles.length,
           page,
           page_size: pageSize,
         },
@@ -342,6 +348,56 @@ describe("AdminLegacyTrialCleanup", () => {
     expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", {
       action: "history",
     });
+  });
+
+  it("retains selections after refresh and requires review of changed and removed profiles", async () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/legacy-trial-cleanup"]}>
+        <AdminLegacyTrialCleanup />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-a")).toBeTruthy());
+    fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-a" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-b" }));
+
+    currentPreviewProfiles = [
+      {
+        ...previewProfiles[0],
+        payment_status: "paid",
+      },
+    ];
+    fireEvent.click(screen.getByRole("button", { name: "רענן תצוגה" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("הבחירה נשמרה, אבל חלק מהפרופילים השתנו מאז הבחירה")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "המשך לניקוי (2)" })).toBeTruthy();
+    });
+    expect(screen.getByText("profile-a", { selector: "span" })).toBeTruthy();
+    expect(screen.getByText("profile-b", { selector: "span" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (2)" }));
+    const confirmationDialog = screen.getByRole("alertdialog");
+    expect(within(confirmationDialog).getByText("פרופילים שהשתנו מאז הבחירה:")).toBeTruthy();
+    expect(within(confirmationDialog).getByText("פרופילים שלא נמצאו לאחר הרענון:")).toBeTruthy();
+
+    const executeButton = screen.getByRole("button", { name: "אשר ובצע ניקוי" }) as HTMLButtonElement;
+    expect(executeButton.disabled).toBe(true);
+    expect(invokeApi).not.toHaveBeenCalledWith("admin/legacy-trial-migration", {
+      action: "execute",
+      profile_ids: ["profile-a", "profile-b"],
+    });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "אישור בדיקת פרופילים שהשתנו" }));
+    expect(executeButton.disabled).toBe(false);
+    fireEvent.click(executeButton);
+
+    await waitFor(() =>
+      expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", {
+        action: "execute",
+        profile_ids: ["profile-a", "profile-b"],
+      }),
+    );
   });
 
   it("limits large previews to one page while preserving the complete selection scope", async () => {

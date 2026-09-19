@@ -44,6 +44,11 @@ type LegacyTrialProfile = {
   payment_notes: string | null;
 };
 
+type SelectionDiscrepancies = {
+  removedIds: string[];
+  changedIds: string[];
+};
+
 type CleanupResult = {
   profileIds: string[];
   changedProfileIds: string[];
@@ -107,6 +112,16 @@ function labelFor(values: Record<string, string>, value: string | null) {
   return values[value] ?? value;
 }
 
+function profileEntitlementKey(profile: LegacyTrialProfile) {
+  return [
+    profile.subscription_status,
+    profile.subscription_expires_at,
+    profile.payment_method,
+    profile.payment_status,
+    profile.payment_notes,
+  ].join("\u001f");
+}
+
 function escapeCsvValue(value: unknown) {
   const text = value == null ? "" : String(value);
   const safeText = /^[=+\-@]/.test(text) ? `'${text}` : text;
@@ -151,6 +166,34 @@ function downloadCsv(filename: string, csv: string) {
   URL.revokeObjectURL(url);
 }
 
+async function loadSelectedProfiles(profileIds: string[]) {
+  const profiles: LegacyTrialProfile[] = [];
+  let page = 1;
+  let totalCount = profileIds.length;
+
+  do {
+    const { data, error: requestError } = await invokeApi("admin/legacy-trial-migration", {
+      action: "preview",
+      profile_ids: profileIds,
+      page,
+      page_size: 500,
+      profile_id_search: "",
+      payment_status: "all",
+      payment_method: "all",
+      expiration_filter: "all",
+    });
+    if (requestError) throw requestError;
+
+    const pageProfiles = (data?.profiles ?? []) as LegacyTrialProfile[];
+    profiles.push(...pageProfiles);
+    totalCount = Number(data?.total_count ?? data?.count ?? profiles.length);
+    page += 1;
+    if (pageProfiles.length === 0) break;
+  } while (profiles.length < totalCount);
+
+  return profiles;
+}
+
 const AdminLegacyTrialCleanup = () => {
   const [profiles, setProfiles] = useState<LegacyTrialProfile[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -165,22 +208,33 @@ const AdminLegacyTrialCleanup = () => {
   const [history, setHistory] = useState<CleanupHistoryRun[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [selectionDiscrepancies, setSelectionDiscrepancies] = useState<SelectionDiscrepancies>({
+    removedIds: [],
+    changedIds: [],
+  });
+  const [discrepancyAcknowledged, setDiscrepancyAcknowledged] = useState(false);
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const [paymentMethodFilter, setPaymentMethodFilter] = useState("all");
   const [expirationFilter, setExpirationFilter] = useState<ExpirationFilter>("all");
   const [profileIdSearch, setProfileIdSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const previewRequestId = useRef(0);
+  const selectedIdsRef = useRef(selectedIds);
+  const selectedSnapshotsRef = useRef(new Map<string, LegacyTrialProfile>());
 
   const PAGE_SIZE = 50;
+
+  selectedIdsRef.current = selectedIds;
 
   const loadPreview = useCallback(async (pageOverride?: number) => {
     const requestId = ++previewRequestId.current;
     setLoading(true);
     setError(null);
     const page = pageOverride ?? currentPage;
+    const selectedIdsAtRequest = Array.from(selectedIdsRef.current);
+    const selectedSnapshotsAtRequest = new Map(selectedSnapshotsRef.current);
     try {
-      const { data, error: requestError } = await invokeApi("admin/legacy-trial-migration", {
+      const previewRequest = invokeApi("admin/legacy-trial-migration", {
         action: "preview",
         page,
         page_size: PAGE_SIZE,
@@ -189,11 +243,47 @@ const AdminLegacyTrialCleanup = () => {
         payment_method: paymentMethodFilter,
         expiration_filter: expirationFilter,
       });
+      const selectedProfilesRequest = selectedIdsAtRequest.length
+        ? loadSelectedProfiles(selectedIdsAtRequest).then((profiles) => ({
+            data: { profiles },
+            error: null,
+          }))
+        : Promise.resolve({ data: { profiles: [] }, error: null });
+      const [{ data, error: requestError }, selectedProfilesResponse] = await Promise.all([
+        previewRequest,
+        selectedProfilesRequest,
+      ]);
       if (requestError) throw requestError;
       if (requestId !== previewRequestId.current) return;
-      setProfiles(((data?.profiles ?? []) as LegacyTrialProfile[]).slice(0, PAGE_SIZE));
+      const nextProfiles = ((data?.profiles ?? []) as LegacyTrialProfile[]).slice(0, PAGE_SIZE);
+      setProfiles(nextProfiles);
       setTotalCount(Number(data?.total_count ?? data?.count ?? data?.profiles?.length ?? 0));
       setScopeCount(Number(data?.scope_count ?? data?.total_count ?? data?.count ?? data?.profiles?.length ?? 0));
+
+      if (selectedIdsAtRequest.length) {
+        if (selectedProfilesResponse.error) throw selectedProfilesResponse.error;
+        const refreshedSelectedProfiles = (selectedProfilesResponse.data?.profiles ?? []) as LegacyTrialProfile[];
+        const refreshedById = new Map(refreshedSelectedProfiles.map((profile) => [profile.id, profile]));
+        const removedIds: string[] = [];
+        const changedIds: string[] = [];
+        selectedIdsAtRequest.forEach((profileId) => {
+          const previousProfile = selectedSnapshotsAtRequest.get(profileId);
+          const refreshedProfile = refreshedById.get(profileId);
+          if (!refreshedProfile) {
+            removedIds.push(profileId);
+          } else if (
+            previousProfile &&
+            profileEntitlementKey(previousProfile) !== profileEntitlementKey(refreshedProfile)
+          ) {
+            changedIds.push(profileId);
+          }
+        });
+        setSelectionDiscrepancies({ removedIds, changedIds });
+        setDiscrepancyAcknowledged(false);
+      } else {
+        setSelectionDiscrepancies({ removedIds: [], changedIds: [] });
+        setDiscrepancyAcknowledged(false);
+      }
     } catch (requestError: any) {
       if (requestId !== previewRequestId.current) return;
       const message = requestError?.message || "לא ניתן לטעון את מועמדי ניקוי חשבונות הניסיון";
@@ -247,12 +337,19 @@ const AdminLegacyTrialCleanup = () => {
     visibleProfiles.length > 0 && visibleProfiles.every((profile) => selectedIds.has(profile.id));
 
   const toggleProfile = (profileId: string) => {
+    const profile = visibleProfiles.find((candidate) => candidate.id === profileId);
     setSelectedIds((current) => {
       const next = new Set(current);
       if (next.has(profileId)) {
         next.delete(profileId);
+        selectedSnapshotsRef.current.delete(profileId);
+        setSelectionDiscrepancies((discrepancies) => ({
+          removedIds: discrepancies.removedIds.filter((id) => id !== profileId),
+          changedIds: discrepancies.changedIds.filter((id) => id !== profileId),
+        }));
       } else {
         next.add(profileId);
+        if (profile) selectedSnapshotsRef.current.set(profileId, profile);
       }
       return next;
     });
@@ -262,16 +359,35 @@ const AdminLegacyTrialCleanup = () => {
     setSelectedIds((current) => {
       const next = new Set(current);
       if (allVisibleSelected) {
-        visibleProfiles.forEach((profile) => next.delete(profile.id));
+        visibleProfiles.forEach((profile) => {
+          next.delete(profile.id);
+          selectedSnapshotsRef.current.delete(profile.id);
+        });
       } else {
-        visibleProfiles.forEach((profile) => next.add(profile.id));
+        visibleProfiles.forEach((profile) => {
+          next.add(profile.id);
+          selectedSnapshotsRef.current.set(profile.id, profile);
+        });
       }
       return next;
     });
+    if (allVisibleSelected) {
+      const visibleIds = new Set(visibleProfiles.map((profile) => profile.id));
+      setSelectionDiscrepancies((discrepancies) => ({
+        removedIds: discrepancies.removedIds.filter((id) => !visibleIds.has(id)),
+        changedIds: discrepancies.changedIds.filter((id) => !visibleIds.has(id)),
+      }));
+    }
   };
 
   const executeCleanup = async () => {
     if (!orderedSelectedIds.length) return;
+    const hasSelectionDiscrepancies =
+      selectionDiscrepancies.removedIds.length > 0 || selectionDiscrepancies.changedIds.length > 0;
+    if (hasSelectionDiscrepancies && !discrepancyAcknowledged) {
+      showError("יש לאשר שבדקתם את הפרופילים שהשתנו לפני ביצוע הניקוי");
+      return;
+    }
 
     setExecuting(true);
     try {
@@ -289,6 +405,9 @@ const AdminLegacyTrialCleanup = () => {
       };
       setResult(cleanupResult);
       setSelectedIds(new Set());
+      selectedSnapshotsRef.current.clear();
+      setSelectionDiscrepancies({ removedIds: [], changedIds: [] });
+      setDiscrepancyAcknowledged(false);
       setConfirmOpen(false);
       setCurrentPage(1);
       showSuccess(`הניקוי הושלם עבור ${cleanupResult.changedCount} חשבונות`);
@@ -379,6 +498,33 @@ const AdminLegacyTrialCleanup = () => {
           </p>
         </CardContent>
       </Card>
+
+      {selectionDiscrepancies.removedIds.length || selectionDiscrepancies.changedIds.length ? (
+        <Card role="alert" className="border-orange-300 bg-orange-50">
+          <CardContent className="space-y-2 p-4 text-sm text-orange-950">
+            <p className="font-semibold">הבחירה נשמרה, אבל חלק מהפרופילים השתנו מאז הבחירה</p>
+            <p>
+              רענון התצוגה לא מחק את הבחירה. בדקו את הפרטים בחלון האישור לפני שתשלחו את הרשימה לביצוע.
+            </p>
+            {selectionDiscrepancies.changedIds.length ? (
+              <p>
+                <strong>פרופילים שהשתנו:</strong>{" "}
+                <span dir="ltr" className="font-mono">
+                  {selectionDiscrepancies.changedIds.join(", ")}
+                </span>
+              </p>
+            ) : null}
+            {selectionDiscrepancies.removedIds.length ? (
+              <p>
+                <strong>פרופילים שלא נמצאו לאחר הרענון:</strong>{" "}
+                <span dir="ltr" className="font-mono">
+                  {selectionDiscrepancies.removedIds.join(", ")}
+                </span>
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card className="border-slate-200">
         <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -726,7 +872,15 @@ const AdminLegacyTrialCleanup = () => {
         </CardContent>
       </Card>
 
-      <AlertDialog open={confirmOpen} onOpenChange={(open) => !executing && setConfirmOpen(open)}>
+      <AlertDialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          if (!executing) {
+            setConfirmOpen(open);
+            if (!open) setDiscrepancyAcknowledged(false);
+          }
+        }}
+      >
         <AlertDialogContent dir="rtl">
           <AlertDialogHeader>
             <AlertDialogTitle>אישור ניקוי חשבונות ניסיון</AlertDialogTitle>
@@ -746,13 +900,49 @@ const AdminLegacyTrialCleanup = () => {
               ))}
             </div>
           </div>
+          {selectionDiscrepancies.removedIds.length || selectionDiscrepancies.changedIds.length ? (
+            <div role="alert" className="space-y-3 rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-950">
+              <p className="font-semibold">נדרשת בדיקה נוספת לפני הביצוע</p>
+              {selectionDiscrepancies.changedIds.length ? (
+                <p>
+                  פרופילים שהשתנו מאז הבחירה:{" "}
+                  <span dir="ltr" className="font-mono">
+                    {selectionDiscrepancies.changedIds.join(", ")}
+                  </span>
+                </p>
+              ) : null}
+              {selectionDiscrepancies.removedIds.length ? (
+                <p>
+                  פרופילים שלא נמצאו לאחר הרענון:{" "}
+                  <span dir="ltr" className="font-mono">
+                    {selectionDiscrepancies.removedIds.join(", ")}
+                  </span>
+                </p>
+              ) : null}
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  aria-label="אישור בדיקת פרופילים שהשתנו"
+                  checked={discrepancyAcknowledged}
+                  onChange={(event) => setDiscrepancyAcknowledged(event.target.checked)}
+                  disabled={executing}
+                  className="mt-0.5 h-4 w-4 rounded border-orange-400 accent-primary"
+                />
+                <span>בדקתי את הפרופילים שהשתנו או שלא נמצאו ואני מאשר/ת להמשיך עם כל המזהים שנבחרו.</span>
+              </label>
+            </div>
+          ) : null}
           <AlertDialogFooter className="flex-row-reverse gap-2">
             <AlertDialogAction
               onClick={(event) => {
                 event.preventDefault();
                 void executeCleanup();
               }}
-              disabled={executing}
+              disabled={
+                executing ||
+                ((selectionDiscrepancies.removedIds.length > 0 || selectionDiscrepancies.changedIds.length > 0) &&
+                  !discrepancyAcknowledged)
+              }
               className="gap-2 bg-red-600 hover:bg-red-700"
             >
               {executing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
