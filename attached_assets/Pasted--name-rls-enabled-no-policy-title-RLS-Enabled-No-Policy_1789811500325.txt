@@ -1,0 +1,135 @@
+[
+  {
+    "name": "rls_enabled_no_policy",
+    "title": "RLS Enabled No Policy",
+    "level": "INFO",
+    "facing": "EXTERNAL",
+    "categories": [
+      "SECURITY"
+    ],
+    "description": "Detects cases where row level security (RLS) has been enabled on a table but no RLS policies have been created.",
+    "detail": "Table \\`public.admin_email_templates\\` has RLS enabled, but no policies exist",
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+    "metadata": {
+      "schema": "public",
+      "name": "admin_email_templates",
+      "type": "table"
+    },
+    "cache_key": "rls_enabled_no_policy_public_admin_email_templates",
+    "observed_at": "2026-09-19T09:51:39.964Z"
+  },
+  {
+    "name": "rls_enabled_no_policy",
+    "title": "RLS Enabled No Policy",
+    "level": "INFO",
+    "facing": "EXTERNAL",
+    "categories": [
+      "SECURITY"
+    ],
+    "description": "Detects cases where row level security (RLS) has been enabled on a table but no RLS policies have been created.",
+    "detail": "Table \\`public.admin_support_message_replies\\` has RLS enabled, but no policies exist",
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+    "metadata": {
+      "schema": "public",
+      "name": "admin_support_message_replies",
+      "type": "table"
+    },
+    "cache_key": "rls_enabled_no_policy_public_admin_support_message_replies",
+    "observed_at": "2026-09-19T09:51:39.964Z"
+  },
+  {
+    "name": "rls_enabled_no_policy",
+    "title": "RLS Enabled No Policy",
+    "level": "INFO",
+    "facing": "EXTERNAL",
+    "categories": [
+      "SECURITY"
+    ],
+    "description": "Detects cases where row level security (RLS) has been enabled on a table but no RLS policies have been created.",
+    "detail": "Table \\`public.admin_support_messages\\` has RLS enabled, but no policies exist",
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+    "metadata": {
+      "schema": "public",
+      "name": "admin_support_messages",
+      "type": "table"
+    },
+    "cache_key": "rls_enabled_no_policy_public_admin_support_messages",
+    "observed_at": "2026-09-19T09:51:39.964Z"
+  },
+  {
+    "name": "rls_enabled_no_policy",
+    "title": "RLS Enabled No Policy",
+    "level": "INFO",
+    "facing": "EXTERNAL",
+    "categories": [
+      "SECURITY"
+    ],
+    "description": "Detects cases where row level security (RLS) has been enabled on a table but no RLS policies have been created.",
+    "detail": "Table \\`public.ai_usage_events\\` has RLS enabled, but no policies exist",
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+    "metadata": {
+      "schema": "public",
+      "name": "ai_usage_events",
+      "type": "table"
+    },
+    "cache_key": "rls_enabled_no_policy_public_ai_usage_events",
+    "observed_at": "2026-09-19T09:51:39.964Z"
+  },
+  {
+    "name": "rls_enabled_no_policy",
+    "title": "RLS Enabled No Policy",
+    "level": "INFO",
+    "facing": "EXTERNAL",
+    "categories": [
+      "SECURITY"
+    ],
+    "description": "Detects cases where row level security (RLS) has been enabled on a table but no RLS policies have been created.",
+    "detail": "Table \\`public.child_share_invitations\\` has RLS enabled, but no policies exist",
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+    "metadata": {
+      "schema": "public",
+      "name": "child_share_invitations",
+      "type": "table"
+    },
+    "cache_key": "rls_enabled_no_policy_public_child_share_invitations",
+    "observed_at": "2026-09-19T09:51:39.964Z"
+  },
+  {
+    "name": "rls_enabled_no_policy",
+    "title": "RLS Enabled No Policy",
+    "level": "INFO",
+    "facing": "EXTERNAL",
+    "categories": [
+      "SECURITY"
+    ],
+    "description": "Detects cases where row level security (RLS) has been enabled on a table but no RLS policies have been created.",
+    "detail": "Table \\`public.multi_patient_upgrade_request_decision_history\\` has RLS enabled, but no policies exist",
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+    "metadata": {
+      "schema": "public",
+      "name": "multi_patient_upgrade_request_decision_history",
+      "type": "table"
+    },
+    "cache_key": "rls_enabled_no_policy_public_multi_patient_upgrade_request_decision_history",
+    "observed_at": "2026-09-19T09:51:39.964Z"
+  },
+  {
+    "name": "rls_enabled_no_policy",
+    "title": "RLS Enabled No Policy",
+    "level": "INFO",
+    "facing": "EXTERNAL",
+    "categories": [
+      "SECURITY"
+    ],
+    "description": "Detects cases where row level security (RLS) has been enabled on a table but no RLS policies have been created.",
+    "detail": "Table \\`public.report_share_invitations\\` has RLS enabled, but no policies exist",
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+    "metadata": {
+      "schema": "public",
+      "name": "report_share_invitations",
+      "type": "table"
+    },
+    "cache_key": "rls_enabled_no_policy_public_report_share_invitations",
+    "observed_at": "2026-09-19T09:51:39.964Z"
+  }
+]
