@@ -128,4 +128,51 @@ describe("AdminLegacyTrialCleanup", () => {
     expect(document.body.textContent).toContain("profile-a");
     expect(showError).not.toHaveBeenCalled();
   });
+
+  it("filters the local preview while preserving hidden selections in the confirmation scope", async () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/legacy-trial-cleanup"]}>
+        <AdminLegacyTrialCleanup />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText("profile-a")).toBeTruthy());
+
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
+      target: { value: "unpaid" },
+    });
+    expect(screen.queryByText("profile-a")).toBeNull();
+    expect(screen.getByText("profile-b")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
+      target: { value: "all" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי אמצעי תשלום" }), {
+      target: { value: "bit" },
+    });
+    expect(screen.getByText("profile-a")).toBeTruthy();
+    expect(screen.queryByText("profile-b")).toBeNull();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי אמצעי תשלום" }), {
+      target: { value: "all" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי תוקף" }), {
+      target: { value: "expired" },
+    });
+    expect(screen.getByText("profile-a")).toBeTruthy();
+    expect(screen.queryByText("profile-b")).toBeNull();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-a" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי תוקף" }), {
+      target: { value: "none" },
+    });
+    expect(screen.queryByText("profile-a")).toBeNull();
+    expect(screen.getByText("profile-b")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "המשך לניקוי (1)" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (1)" }));
+    expect(screen.getByText("profile-a", { selector: "code" })).toBeTruthy();
+    expect(screen.queryByText("profile-b", { selector: "code" })).toBeNull();
+    expect(invokeApi).toHaveBeenCalledTimes(1);
+  });
 });

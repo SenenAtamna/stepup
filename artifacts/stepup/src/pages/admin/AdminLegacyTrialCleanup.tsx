@@ -49,6 +49,8 @@ type CleanupResult = {
   executedAt: string;
 };
 
+type ExpirationFilter = "all" | "expired" | "active" | "none";
+
 const subscriptionStatusLabels: Record<string, string> = {
   trial: "תקופת ניסיון",
   active: "פעיל",
@@ -64,6 +66,13 @@ const paymentStatusLabels: Record<string, string> = {
   failed: "נכשל",
 };
 
+const expirationFilterLabels: Record<ExpirationFilter, string> = {
+  all: "כל תאריכי התוקף",
+  expired: "פג תוקף",
+  active: "בתוקף",
+  none: "ללא תאריך תוקף",
+};
+
 function formatDate(value: string | null) {
   if (!value) return "—";
   const date = new Date(value);
@@ -77,6 +86,15 @@ function formatDate(value: string | null) {
 function labelFor(values: Record<string, string>, value: string | null) {
   if (!value) return "—";
   return values[value] ?? value;
+}
+
+function matchesExpirationFilter(profile: LegacyTrialProfile, filter: ExpirationFilter) {
+  if (filter === "all") return true;
+  if (!profile.subscription_expires_at) return filter === "none";
+
+  const expiresAt = new Date(profile.subscription_expires_at);
+  if (Number.isNaN(expiresAt.getTime())) return filter === "none";
+  return filter === "expired" ? expiresAt.getTime() <= Date.now() : expiresAt.getTime() > Date.now();
 }
 
 function escapeCsvValue(value: unknown) {
@@ -131,6 +149,9 @@ const AdminLegacyTrialCleanup = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [result, setResult] = useState<CleanupResult | null>(null);
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState("all");
+  const [expirationFilter, setExpirationFilter] = useState<ExpirationFilter>("all");
 
   const loadPreview = useCallback(async () => {
     setLoading(true);
@@ -154,11 +175,46 @@ const AdminLegacyTrialCleanup = () => {
     void loadPreview();
   }, [loadPreview]);
 
+  const paymentStatusOptions = useMemo(
+    () =>
+      Array.from(new Set(profiles.map((profile) => profile.payment_status || "__none__"))).sort((left, right) =>
+        labelFor(paymentStatusLabels, left === "__none__" ? null : left).localeCompare(
+          labelFor(paymentStatusLabels, right === "__none__" ? null : right),
+          "he",
+        ),
+      ),
+    [profiles],
+  );
+  const paymentMethodOptions = useMemo(
+    () =>
+      Array.from(new Set(profiles.map((profile) => profile.payment_method || "__none__"))).sort((left, right) =>
+        (left === "__none__" ? "לא צוין" : left).localeCompare(right === "__none__" ? "לא צוין" : right, "he"),
+      ),
+    [profiles],
+  );
+  const filteredProfiles = useMemo(
+    () =>
+      profiles.filter(
+        (profile) =>
+          (paymentStatusFilter === "all" ||
+            (paymentStatusFilter === "__none__"
+              ? !profile.payment_status
+              : profile.payment_status === paymentStatusFilter)) &&
+          (paymentMethodFilter === "all" ||
+            (paymentMethodFilter === "__none__"
+              ? !profile.payment_method
+              : profile.payment_method === paymentMethodFilter)) &&
+          matchesExpirationFilter(profile, expirationFilter),
+      ),
+    [expirationFilter, paymentMethodFilter, paymentStatusFilter, profiles],
+  );
+
   const orderedSelectedIds = useMemo(
     () => profiles.filter((profile) => selectedIds.has(profile.id)).map((profile) => profile.id),
     [profiles, selectedIds],
   );
-  const allSelected = profiles.length > 0 && orderedSelectedIds.length === profiles.length;
+  const allVisibleSelected =
+    filteredProfiles.length > 0 && filteredProfiles.every((profile) => selectedIds.has(profile.id));
 
   const toggleProfile = (profileId: string) => {
     setSelectedIds((current) => {
@@ -173,7 +229,15 @@ const AdminLegacyTrialCleanup = () => {
   };
 
   const toggleAll = () => {
-    setSelectedIds(allSelected ? new Set() : new Set(profiles.map((profile) => profile.id)));
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) {
+        filteredProfiles.forEach((profile) => next.delete(profile.id));
+      } else {
+        filteredProfiles.forEach((profile) => next.add(profile.id));
+      }
+      return next;
+    });
   };
 
   const executeCleanup = async () => {
@@ -301,7 +365,7 @@ const AdminLegacyTrialCleanup = () => {
           <div>
             <CardTitle className="text-base font-bold">מועמדים לבדיקה</CardTitle>
             <p className="mt-1 text-xs text-slate-500">
-              {profiles.length} פרופילים נמצאו. בחרו רק פרופילים שאכן יש לנקות.
+              {filteredProfiles.length} מתוך {profiles.length} פרופילים מוצגים. בחרו רק פרופילים שאכן יש לנקות.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -312,7 +376,7 @@ const AdminLegacyTrialCleanup = () => {
               onClick={toggleAll}
               disabled={loading || profiles.length === 0 || executing}
             >
-              {allSelected ? "נקה בחירה" : "בחר הכול"}
+                {allVisibleSelected ? "נקה בחירה" : "בחר הכול"}
             </Button>
             <Button
               size="sm"
@@ -326,6 +390,60 @@ const AdminLegacyTrialCleanup = () => {
           </div>
         </CardHeader>
         <CardContent className="p-0">
+          {!loading && !error && profiles.length > 0 ? (
+            <div className="grid gap-3 border-b border-slate-100 bg-slate-50/70 p-4 sm:grid-cols-3">
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                סינון לפי סטטוס תשלום
+                <select
+                  aria-label="סינון לפי סטטוס תשלום"
+                  value={paymentStatusFilter}
+                  onChange={(event) => setPaymentStatusFilter(event.target.value)}
+                  disabled={executing}
+                  className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="all">כל סטטוסי התשלום</option>
+                  {paymentStatusOptions.map((status) => (
+                    <option key={status} value={status}>
+                      {labelFor(paymentStatusLabels, status === "__none__" ? null : status)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                סינון לפי אמצעי תשלום
+                <select
+                  aria-label="סינון לפי אמצעי תשלום"
+                  value={paymentMethodFilter}
+                  onChange={(event) => setPaymentMethodFilter(event.target.value)}
+                  disabled={executing}
+                  className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="all">כל אמצעי התשלום</option>
+                  {paymentMethodOptions.map((method) => (
+                    <option key={method} value={method}>
+                      {method === "__none__" ? "לא צוין" : method}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                סינון לפי תוקף
+                <select
+                  aria-label="סינון לפי תוקף"
+                  value={expirationFilter}
+                  onChange={(event) => setExpirationFilter(event.target.value as ExpirationFilter)}
+                  disabled={executing}
+                  className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  {Object.entries(expirationFilterLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
           {loading ? (
             <div className="flex items-center justify-center py-16">
               <Loader2 className="h-7 w-7 animate-spin text-primary" />
@@ -336,6 +454,10 @@ const AdminLegacyTrialCleanup = () => {
             <div className="py-16 text-center text-sm text-slate-500">
               לא נמצאו כרגע חשבונות ניסיון לבדיקה.
             </div>
+          ) : filteredProfiles.length === 0 ? (
+            <div className="py-16 text-center text-sm text-slate-500">
+              אין פרופילים התואמים למסננים שנבחרו.
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -345,7 +467,7 @@ const AdminLegacyTrialCleanup = () => {
                       <input
                         type="checkbox"
                         aria-label="בחר את כל הפרופילים"
-                        checked={allSelected}
+                        checked={allVisibleSelected}
                         onChange={toggleAll}
                         disabled={executing}
                         className="h-4 w-4 rounded border-slate-300 accent-primary"
@@ -360,7 +482,7 @@ const AdminLegacyTrialCleanup = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {profiles.map((profile) => (
+                  {filteredProfiles.map((profile) => (
                     <TableRow key={profile.id} data-state={selectedIds.has(profile.id) ? "selected" : undefined}>
                       <TableCell>
                         <input
