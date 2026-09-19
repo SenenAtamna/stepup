@@ -15,6 +15,7 @@ import {
   LogOut,
   Menu,
   Shield,
+  ShieldCheck,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { supabase } from "@/lib/supabase";
@@ -46,6 +47,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         { id: "users", label: "משתמשים", icon: Users, path: "/admin/users" },
         { id: "organizations", label: "מוסדות", icon: Building2, path: "/admin/organizations" },
         { id: "settings", label: "הגדרות", icon: Settings, path: "/admin/settings" },
+        { id: "legacy-trial-cleanup", label: "ניקוי חשבונות ניסיון", icon: ShieldCheck, path: "/admin/legacy-trial-cleanup" },
       ],
     },
     {

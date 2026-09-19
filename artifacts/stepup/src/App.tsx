@@ -44,6 +44,10 @@ const AdminAudit = lazyWithRetry(() => import("./pages/admin/AdminAudit"), "admi
 const AdminAlerts = lazyWithRetry(() => import("./pages/admin/AdminAlerts"), "admin-alerts");
 const AdminPricingCalculator = lazyWithRetry(() => import("./pages/admin/AdminPricingCalculator"), "admin-pricing-calculator");
 const AdminSettings = lazyWithRetry(() => import("./pages/admin/AdminSettings"), "admin-settings");
+const AdminLegacyTrialCleanup = lazyWithRetry(
+  () => import("./pages/admin/AdminLegacyTrialCleanup"),
+  "admin-legacy-trial-cleanup",
+);
 const Join = lazyWithRetry(() => import("./pages/Join"), "join");
 
 function RouteRobots() {
@@ -154,6 +158,7 @@ const App = () => (
                   <Route path="/admin/alerts" element={<AdminAlerts />} />
                   <Route path="/admin/pricing-calculator" element={<AdminPricingCalculator />} />
                   <Route path="/admin/settings" element={<AdminSettings />} />
+                  <Route path="/admin/legacy-trial-cleanup" element={<AdminLegacyTrialCleanup />} />
                 </Route>
 
                 <Route path="*" element={<NotFound />} />

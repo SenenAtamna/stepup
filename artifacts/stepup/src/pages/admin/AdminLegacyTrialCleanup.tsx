@@ -1,0 +1,350 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { invokeApi } from "@/lib/apiClient";
+import { AdminDataError } from "@/components/AdminDataError";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { showError, showSuccess } from "@/utils/toast";
+
+type LegacyTrialProfile = {
+  id: string;
+  subscription_status: string | null;
+  subscription_expires_at: string | null;
+  payment_method: string | null;
+  payment_status: string | null;
+  payment_notes: string | null;
+};
+
+type CleanupResult = {
+  profileIds: string[];
+  changedProfileIds: string[];
+  changedCount: number;
+};
+
+const subscriptionStatusLabels: Record<string, string> = {
+  trial: "תקופת ניסיון",
+  active: "פעיל",
+  free: "חינמי",
+  expired: "פג תוקף",
+  cancelled: "בוטל",
+};
+
+const paymentStatusLabels: Record<string, string> = {
+  paid: "שולם",
+  pending: "ממתין",
+  unpaid: "לא שולם",
+  failed: "נכשל",
+};
+
+function formatDate(value: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("he-IL", {
+    dateStyle: "medium",
+    timeZone: "Asia/Jerusalem",
+  }).format(date);
+}
+
+function labelFor(values: Record<string, string>, value: string | null) {
+  if (!value) return "—";
+  return values[value] ?? value;
+}
+
+const AdminLegacyTrialCleanup = () => {
+  const [profiles, setProfiles] = useState<LegacyTrialProfile[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const [result, setResult] = useState<CleanupResult | null>(null);
+
+  const loadPreview = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { data, error: requestError } = await invokeApi("admin/legacy-trial-migration", {
+        action: "preview",
+      });
+      if (requestError) throw requestError;
+      setProfiles((data?.profiles ?? []) as LegacyTrialProfile[]);
+      setSelectedIds(new Set());
+    } catch (requestError: any) {
+      const message = requestError?.message || "לא ניתן לטעון את מועמדי ניקוי חשבונות הניסיון";
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPreview();
+  }, [loadPreview]);
+
+  const orderedSelectedIds = useMemo(
+    () => profiles.filter((profile) => selectedIds.has(profile.id)).map((profile) => profile.id),
+    [profiles, selectedIds],
+  );
+  const allSelected = profiles.length > 0 && orderedSelectedIds.length === profiles.length;
+
+  const toggleProfile = (profileId: string) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(profileId)) {
+        next.delete(profileId);
+      } else {
+        next.add(profileId);
+      }
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    setSelectedIds(allSelected ? new Set() : new Set(profiles.map((profile) => profile.id)));
+  };
+
+  const executeCleanup = async () => {
+    if (!orderedSelectedIds.length) return;
+
+    setExecuting(true);
+    try {
+      const { data, error: requestError } = await invokeApi("admin/legacy-trial-migration", {
+        action: "execute",
+        profile_ids: orderedSelectedIds,
+      });
+      if (requestError) throw requestError;
+
+      const cleanupResult: CleanupResult = {
+        profileIds: (data?.profile_ids ?? orderedSelectedIds) as string[],
+        changedProfileIds: (data?.changed_profile_ids ?? []) as string[],
+        changedCount: Number(data?.changed_count ?? 0),
+      };
+      setResult(cleanupResult);
+      setSelectedIds(new Set());
+      setConfirmOpen(false);
+      showSuccess(`הניקוי הושלם עבור ${cleanupResult.changedCount} חשבונות`);
+      await loadPreview();
+    } catch (requestError: any) {
+      showError(requestError?.message || "ניקוי חשבונות הניסיון נכשל");
+    } finally {
+      setExecuting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6" dir="rtl">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-6 w-6 text-primary" />
+            <h1 className="text-2xl font-bold text-slate-900">ניקוי חשבונות ניסיון ישנים</h1>
+          </div>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+            סקירה ידנית של פרופילים מתקופת הניסיון לפני הפיכתם לחשבון חינמי קבוע. הפעולה אינה מוחקת נתונים קליניים.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          className="h-10 shrink-0 gap-2"
+          onClick={() => void loadPreview()}
+          disabled={loading || executing}
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          רענן תצוגה
+        </Button>
+      </div>
+
+      <Card className="border-amber-200 bg-amber-50/70">
+        <CardContent className="flex items-start gap-3 p-4 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <p>
+            התצוגה לקריאה בלבד עד לבחירה מפורשת. רק המזהים שתבחרו ושתאשרו בחלון הבא יישלחו לביצוע.
+          </p>
+        </CardContent>
+      </Card>
+
+      {result ? (
+        <Card className="border-emerald-200 bg-emerald-50/70">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base text-emerald-900">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              תוצאת הניקוי
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-emerald-950">
+            <p>
+              התקבלו <strong>{result.changedCount}</strong> פרופילים ששונו מתוך{" "}
+              <strong>{result.profileIds.length}</strong> מזהים שנשלחו לביצוע.
+            </p>
+            <div>
+              <p className="mb-2 font-semibold">מזהים ששונו</p>
+              {result.changedProfileIds.length ? (
+                <div className="flex flex-wrap gap-2">
+                  {result.changedProfileIds.map((profileId) => (
+                    <Badge key={profileId} variant="outline" className="border-emerald-300 bg-white font-mono text-emerald-900">
+                      {profileId}
+                    </Badge>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-emerald-800">לא נמצאו שינויים בפועל.</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card className="border-none">
+        <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base font-bold">מועמדים לבדיקה</CardTitle>
+            <p className="mt-1 text-xs text-slate-500">
+              {profiles.length} פרופילים נמצאו. בחרו רק פרופילים שאכן יש לנקות.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">{orderedSelectedIds.length} נבחרו</Badge>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={toggleAll}
+              disabled={loading || profiles.length === 0 || executing}
+            >
+              {allSelected ? "נקה בחירה" : "בחר הכול"}
+            </Button>
+            <Button
+              size="sm"
+              className="gap-2"
+              onClick={() => setConfirmOpen(true)}
+              disabled={orderedSelectedIds.length === 0 || executing}
+            >
+              <Trash2 className="h-4 w-4" />
+              המשך לניקוי ({orderedSelectedIds.length})
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+            </div>
+          ) : error ? (
+            <AdminDataError message={error} onRetry={() => void loadPreview()} />
+          ) : profiles.length === 0 ? (
+            <div className="py-16 text-center text-sm text-slate-500">
+              לא נמצאו כרגע חשבונות ניסיון לבדיקה.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-12 text-right">
+                      <input
+                        type="checkbox"
+                        aria-label="בחר את כל הפרופילים"
+                        checked={allSelected}
+                        onChange={toggleAll}
+                        disabled={executing}
+                        className="h-4 w-4 rounded border-slate-300 accent-primary"
+                      />
+                    </TableHead>
+                    <TableHead className="min-w-64 text-right">מזהה פרופיל</TableHead>
+                    <TableHead className="text-right">סטטוס מנוי</TableHead>
+                    <TableHead className="text-right">תוקף עד</TableHead>
+                    <TableHead className="text-right">אמצעי תשלום</TableHead>
+                    <TableHead className="text-right">סטטוס תשלום</TableHead>
+                    <TableHead className="min-w-52 text-right">הערות תשלום</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {profiles.map((profile) => (
+                    <TableRow key={profile.id} data-state={selectedIds.has(profile.id) ? "selected" : undefined}>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          aria-label={`בחר פרופיל ${profile.id}`}
+                          checked={selectedIds.has(profile.id)}
+                          onChange={() => toggleProfile(profile.id)}
+                          disabled={executing}
+                          className="h-4 w-4 rounded border-slate-300 accent-primary"
+                        />
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-slate-700">{profile.id}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{labelFor(subscriptionStatusLabels, profile.subscription_status)}</Badge>
+                      </TableCell>
+                      <TableCell>{formatDate(profile.subscription_expires_at)}</TableCell>
+                      <TableCell>{profile.payment_method || "—"}</TableCell>
+                      <TableCell>{labelFor(paymentStatusLabels, profile.payment_status)}</TableCell>
+                      <TableCell className="max-w-xs whitespace-normal text-sm">{profile.payment_notes || "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <AlertDialog open={confirmOpen} onOpenChange={(open) => !executing && setConfirmOpen(open)}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>אישור ניקוי חשבונות ניסיון</AlertDialogTitle>
+            <AlertDialogDescription className="text-right">
+              הפעולה תהפוך את הפרופילים שנבחרו לחשבונות חינמיים קבועים. ודאו שהטווח המדויק נכון לפני הביצוע.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <p className="mb-2 text-sm font-semibold text-slate-800">
+              {orderedSelectedIds.length} מזהים יישלחו לביצוע:
+            </p>
+            <div className="max-h-48 overflow-y-auto rounded border border-slate-200 bg-white p-2" dir="ltr">
+              {orderedSelectedIds.map((profileId) => (
+                <code key={profileId} className="block break-all py-0.5 text-xs text-slate-700">
+                  {profileId}
+                </code>
+              ))}
+            </div>
+          </div>
+          <AlertDialogFooter className="flex-row-reverse gap-2">
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                void executeCleanup();
+              }}
+              disabled={executing}
+              className="gap-2 bg-red-600 hover:bg-red-700"
+            >
+              {executing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              {executing ? "מבצע ניקוי..." : "אשר ובצע ניקוי"}
+            </AlertDialogAction>
+            <AlertDialogCancel disabled={executing}>ביטול</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+};
+
+export default AdminLegacyTrialCleanup;
