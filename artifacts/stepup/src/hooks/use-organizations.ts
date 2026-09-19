@@ -17,15 +17,17 @@ export function useOrganizations() {
         .order("created_at", { ascending: false });
       if (organizationsError) throw organizationsError;
 
-      const { data: counts, error: countsError } = await supabase
-        .from("profiles")
-        .select("organization_id")
-        .not("organization_id", "is", null);
+      const { data: memberships, error: countsError } = await supabase
+        .from("organization_memberships")
+        .select("organization_id, user_id")
+        .eq("status", "approved");
       if (countsError) throw countsError;
 
       const countMap: Record<string, number> = {};
-      counts?.forEach((c) => {
-        countMap[c.organization_id] = (countMap[c.organization_id] || 0) + 1;
+      memberships?.forEach((membership) => {
+        if (!membership.organization_id || !membership.user_id) return;
+        const key = membership.organization_id;
+        countMap[key] = (countMap[key] || 0) + 1;
       });
 
       const rows: Organization[] = (data || []).map((o: any) => ({
