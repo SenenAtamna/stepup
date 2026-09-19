@@ -39,6 +39,14 @@ const previewProfiles = [
 
 let currentPreviewProfiles = previewProfiles;
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((promiseResolve) => {
+    resolve = promiseResolve;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   cleanup();
   invokeApi.mockReset();
@@ -112,6 +120,7 @@ beforeEach(() => {
     };
   });
 });
+
 
 
 describe("AdminLegacyTrialCleanup", () => {
@@ -494,5 +503,220 @@ describe("AdminLegacyTrialCleanup", () => {
     expect(screen.getByText("profile-51", { selector: "code" })).toBeTruthy();
     expect(screen.getByText("profile-100", { selector: "code" })).toBeTruthy();
     expect(screen.queryByText("profile-2", { selector: "code" })).toBeNull();
+  });
+
+  it("reconciles selections beyond the 500-profile refresh batch and executes every selected ID", async () => {
+    const largeProfiles = Array.from({ length: 505 }, (_, index) => ({
+      ...previewProfiles[0],
+      id: `profile-${index + 1}`,
+    }));
+    invokeApi.mockImplementation(async (_route: string, body: { action: string; page?: number; page_size?: number; profile_ids?: string[]; profile_id_search?: string }) => {
+      if (body.action === "preview") {
+        const scopedProfiles = body.profile_ids
+          ? largeProfiles.filter((profile) => body.profile_ids?.includes(profile.id))
+          : largeProfiles;
+        const page = body.page ?? 1;
+        const pageSize = body.page_size ?? 50;
+        const search = body.profile_id_search?.trim().toLocaleLowerCase() ?? "";
+        const filteredProfiles = scopedProfiles.filter((profile) => profile.id.toLocaleLowerCase().includes(search));
+        const pageProfiles = filteredProfiles.slice((page - 1) * pageSize, page * pageSize);
+        return {
+          data: {
+            action: "preview",
+            profiles: pageProfiles,
+            profile_ids: pageProfiles.map((profile) => profile.id),
+            count: filteredProfiles.length,
+            total_count: filteredProfiles.length,
+            scope_count: largeProfiles.length,
+            page,
+            page_size: pageSize,
+          },
+          error: null,
+        };
+      }
+      if (body.action === "history") {
+        return { data: { action: "history", runs: [] }, error: null };
+      }
+      return {
+        data: {
+          action: "execute",
+          profile_ids: body.profile_ids,
+          changed_profile_ids: body.profile_ids,
+          changed_count: body.profile_ids?.length ?? 0,
+          executed_at: "2026-09-19T10:20:30.000Z",
+        },
+        error: null,
+      };
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin/legacy-trial-cleanup"]}>
+        <AdminLegacyTrialCleanup />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-1")).toBeTruthy());
+    const pageCount = Math.ceil(largeProfiles.length / 50);
+    for (let page = 1; page <= pageCount; page += 1) {
+      if (page > 1) {
+        fireEvent.click(screen.getByRole("button", { name: "לעמוד הבא" }));
+        await waitFor(() =>
+          expect(within(screen.getByRole("table")).getByText(`profile-${(page - 1) * 50 + 1}`)).toBeTruthy(),
+        );
+      }
+      fireEvent.click(screen.getByRole("checkbox", { name: "בחר את כל הפרופילים בעמוד הנוכחי" }));
+    }
+
+    const selectedIds = largeProfiles.map((profile) => profile.id);
+    expect(screen.getByRole("button", { name: "המשך לניקוי (505)" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "רענן תצוגה" }));
+    await waitFor(() =>
+      expect(
+        invokeApi.mock.calls.some(([, body]) => {
+          return (
+            body.action === "preview" &&
+            body.profile_ids?.length === 505 &&
+            body.page === 2 &&
+            body.page_size === 500
+          );
+        }),
+      ).toBe(true),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (505)" }));
+    expect(screen.getByText("505 מזהים יישלחו לביצוע:")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "אשר ובצע ניקוי" }));
+
+    await waitFor(() =>
+      expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", {
+        action: "execute",
+        profile_ids: selectedIds,
+      }),
+    );
+  });
+
+  it("ignores a late older refresh so newer discrepancy warnings and selections remain authoritative", async () => {
+    const originalProfileA = previewProfiles[0];
+    const originalProfileB = previewProfiles[1];
+    const changedProfileA = {
+      ...originalProfileA,
+      subscription_status: "active",
+      subscription_expires_at: "2026-10-01T00:00:00.000Z",
+    };
+    const oldRefreshMain = deferred<{ data: unknown; error: null }>();
+    const newRefreshMain = deferred<{ data: unknown; error: null }>();
+    const oldRefreshSelected = deferred<{ data: unknown; error: null }>();
+    const newRefreshSelected = deferred<{ data: unknown; error: null }>();
+    let initialPreview = true;
+    let mainRefreshIndex = 0;
+    let selectedRefreshIndex = 0;
+    const previewResponse = (
+      profiles: Array<{
+        id: string;
+        subscription_status: string | null;
+        subscription_expires_at: string | null;
+        payment_method: string | null;
+        payment_status: string | null;
+        payment_notes: string | null;
+      }>,
+    ) => ({
+      data: {
+        action: "preview",
+        profiles,
+        profile_ids: profiles.map((profile) => profile.id),
+        count: profiles.length,
+        total_count: profiles.length,
+        scope_count: profiles.length,
+        page: 1,
+        page_size: 50,
+      },
+      error: null as null,
+    });
+
+    invokeApi.mockImplementation((_route: string, body: { action: string; profile_ids?: string[] }) => {
+      if (body.action === "history") {
+        return Promise.resolve({ data: { action: "history", runs: [] }, error: null });
+      }
+      if (body.action === "preview" && body.profile_ids) {
+        const response = [oldRefreshSelected, newRefreshSelected][selectedRefreshIndex];
+        selectedRefreshIndex += 1;
+        return response?.promise ?? Promise.resolve(previewResponse([changedProfileA, originalProfileB]));
+      }
+      if (body.action === "preview") {
+        if (initialPreview) {
+          initialPreview = false;
+          return Promise.resolve(previewResponse(previewProfiles));
+        }
+        const response = [oldRefreshMain, newRefreshMain][mainRefreshIndex];
+        mainRefreshIndex += 1;
+        return response?.promise ?? Promise.resolve(previewResponse([changedProfileA, originalProfileB]));
+      }
+      if (body.action === "execute") {
+        return Promise.resolve({
+          data: {
+            action: "execute",
+            profile_ids: body.profile_ids,
+            changed_profile_ids: body.profile_ids,
+            changed_count: body.profile_ids?.length ?? 0,
+            executed_at: "2026-09-19T10:20:30.000Z",
+          },
+          error: null,
+        });
+      }
+      return Promise.resolve({ data: null, error: null });
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin/legacy-trial-cleanup"]}>
+        <AdminLegacyTrialCleanup />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-a")).toBeTruthy());
+    fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-a" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-b" }));
+
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
+      target: { value: "paid" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
+      target: { value: "all" },
+    });
+    await waitFor(() => {
+      expect(mainRefreshIndex).toBe(2);
+      expect(selectedRefreshIndex).toBe(2);
+    });
+
+    newRefreshSelected.resolve(previewResponse([changedProfileA, originalProfileB]));
+    newRefreshMain.resolve(previewResponse([changedProfileA, originalProfileB]));
+    await waitFor(() => {
+      const discrepancyAlert = screen.getByRole("alert");
+      expect(within(discrepancyAlert).getByText("profile-a")).toBeTruthy();
+      expect(within(discrepancyAlert).queryByText("profile-b")).toBeNull();
+      expect(screen.getByRole("button", { name: "המשך לניקוי (2)" })).toBeTruthy();
+    });
+
+    oldRefreshSelected.resolve(previewResponse([originalProfileA]));
+    oldRefreshMain.resolve(previewResponse([originalProfileA]));
+    await waitFor(() => {
+      const discrepancyAlert = screen.getByRole("alert");
+      expect(within(discrepancyAlert).getByText("profile-a")).toBeTruthy();
+      expect(within(discrepancyAlert).queryByText("profile-b")).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (2)" }));
+    const confirmationDialog = screen.getByRole("alertdialog");
+    expect(within(confirmationDialog).getByText("פרופילים שהשתנו מאז הבחירה:")).toBeTruthy();
+    expect(within(confirmationDialog).queryByText("פרופילים שלא נמצאו לאחר הרענון:")).toBeNull();
+    fireEvent.click(within(confirmationDialog).getByRole("checkbox", { name: "אישור בדיקת פרופילים שהשתנו" }));
+    fireEvent.click(within(confirmationDialog).getByRole("button", { name: "אשר ובצע ניקוי" }));
+
+    await waitFor(() =>
+      expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", {
+        action: "execute",
+        profile_ids: ["profile-a", "profile-b"],
+      }),
+    );
   });
 });
