@@ -48,8 +48,18 @@ function queryResult<T>(rows: T[]) {
 
 function setupSupabase(profiles: Profile[]) {
   let updateCalls = 0;
+  const auditEntries: Record<string, unknown>[] = [];
+  let auditInsertError: { message: string } | null = null;
   const admin = {
     from(table: string) {
+      if (table === "audit_log") {
+        return {
+          insert(entry: Record<string, unknown>) {
+            auditEntries.push(entry);
+            return Promise.resolve({ error: auditInsertError });
+          },
+        };
+      }
       if (table !== "profiles") throw new Error(`unexpected table ${table}`);
       return {
         select(selection: string) {
@@ -100,6 +110,10 @@ function setupSupabase(profiles: Profile[]) {
   return {
     get updateCalls() {
       return updateCalls;
+    },
+    auditEntries,
+    setAuditInsertError(error: { message: string } | null) {
+      auditInsertError = error;
     },
   };
 }
@@ -186,6 +200,7 @@ describe("POST /admin/legacy-trial-migration", () => {
       count: 2,
     });
     expect(state.updateCalls).toBe(0);
+    expect(state.auditEntries).toHaveLength(0);
     expect(profiles[0].subscription_status).toBe("trial");
   });
 
@@ -246,7 +261,47 @@ describe("POST /admin/legacy-trial-migration", () => {
       changed_count: 1,
     });
     expect(state.updateCalls).toBe(1);
+    expect(state.auditEntries).toEqual([
+      {
+        admin_id: "admin-user",
+        action: "legacy_trial_migration",
+        target_type: "subscription",
+        target_id: null,
+        details: {
+          scope_source: "request",
+          profile_ids: ["trial-user", "already-free"],
+          changed_profile_ids: ["trial-user"],
+          changed_count: 1,
+        },
+      },
+    ]);
     expect(profiles[0].subscription_status).toBe("free");
     expect(profiles[1].subscription_status).toBe("free");
+  });
+
+  it("does not report success when the permanent audit record cannot be written", async () => {
+    const state = setupSupabase([trialProfile()]);
+    state.setAuditInsertError({ message: "audit unavailable" });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "execute",
+        profile_ids: ["trial-user"],
+      }),
+    });
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({
+      code: "legacy_trial_audit_failed",
+    });
+    expect(state.auditEntries).toHaveLength(1);
+    expect(state.updateCalls).toBe(1);
   });
 });

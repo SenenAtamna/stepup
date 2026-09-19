@@ -806,6 +806,30 @@ router.post("/admin/legacy-trial-migration", async (req, res) => {
       adminClient,
       scopedProfileIds,
     );
+
+    const { error: auditError } = await adminClient.from("audit_log").insert({
+      admin_id: caller.id,
+      action: "legacy_trial_migration",
+      target_type: "subscription",
+      target_id: null,
+      details: {
+        scope_source: scopeSource,
+        profile_ids: scopedProfileIds,
+        changed_profile_ids: changedProfileIds,
+        changed_count: changedProfileIds.length,
+      },
+    });
+    if (auditError) {
+      console.error(
+        "[admin-subscription] legacy trial migration audit insert failed:",
+        auditError.message,
+      );
+      return res.status(500).json({
+        error: "שמירת תיעוד מיגרציית חשבונות הניסיון נכשלה",
+        code: "legacy_trial_audit_failed",
+      });
+    }
+
     return res.status(200).json({
       action: "execute",
       scope_source: scopeSource,
