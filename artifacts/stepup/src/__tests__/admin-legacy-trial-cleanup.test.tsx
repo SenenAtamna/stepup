@@ -42,10 +42,38 @@ beforeEach(() => {
   invokeApi.mockReset();
   showError.mockReset();
   showSuccess.mockReset();
-  invokeApi.mockImplementation(async (_route: string, body: { action: string }) => {
+  invokeApi.mockImplementation(async (_route: string, body: { action: string; page?: number; page_size?: number; profile_id_search?: string; payment_status?: string; payment_method?: string; expiration_filter?: string }) => {
     if (body.action === "preview") {
+      const filtered = previewProfiles.filter((profile) => {
+        const search = body.profile_id_search?.trim().toLocaleLowerCase() ?? "";
+        const paymentStatus = body.payment_status ?? "all";
+        const paymentMethod = body.payment_method ?? "all";
+        const expirationFilter = body.expiration_filter ?? "all";
+        const expiry = profile.subscription_expires_at ? Date.parse(profile.subscription_expires_at) : null;
+        return (
+          profile.id.toLocaleLowerCase().includes(search) &&
+          (paymentStatus === "all" ||
+            (paymentStatus === "__none__" ? !profile.payment_status : profile.payment_status === paymentStatus)) &&
+          (paymentMethod === "all" ||
+            (paymentMethod === "__none__" ? !profile.payment_method : profile.payment_method === paymentMethod)) &&
+          (expirationFilter === "all" ||
+            (expirationFilter === "none" ? expiry === null : expirationFilter === "expired" ? expiry !== null && expiry <= Date.now() : expiry !== null && expiry > Date.now()))
+        );
+      });
+      const page = body.page ?? 1;
+      const pageSize = body.page_size ?? 50;
+      const pageProfiles = filtered.slice((page - 1) * pageSize, page * pageSize);
       return {
-        data: { action: "preview", profiles: previewProfiles, profile_ids: ["profile-a", "profile-b"], count: 2 },
+        data: {
+          action: "preview",
+          profiles: pageProfiles,
+          profile_ids: pageProfiles.map((profile) => profile.id),
+          count: filtered.length,
+          total_count: filtered.length,
+          scope_count: previewProfiles.length,
+          page,
+          page_size: pageSize,
+        },
         error: null,
       };
     }
@@ -144,7 +172,17 @@ describe("AdminLegacyTrialCleanup", () => {
     expect(screen.getByRole("heading", { name: "אישור ניקוי חשבונות ניסיון" })).toBeTruthy();
     expect(screen.getByText("profile-a", { selector: "code" })).toBeTruthy();
     expect(screen.queryByText("profile-b", { selector: "code" })).toBeNull();
-    expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", { action: "preview" });
+    expect(invokeApi).toHaveBeenCalledWith(
+      "admin/legacy-trial-migration",
+      expect.objectContaining({
+        action: "preview",
+        page: 1,
+        page_size: 50,
+        payment_status: "all",
+        payment_method: "all",
+        expiration_filter: "all",
+      }),
+    );
     expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", { action: "history" });
 
     fireEvent.click(screen.getByRole("button", { name: "אשר ובצע ניקוי" }));
@@ -212,13 +250,14 @@ describe("AdminLegacyTrialCleanup", () => {
     );
 
     await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-a")).toBeTruthy());
-    const previewTable = screen.getByRole("table");
-
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
       target: { value: "unpaid" },
     });
-    expect(within(previewTable).queryByText("profile-a")).toBeNull();
-    expect(within(previewTable).getByText("profile-b")).toBeTruthy();
+    await waitFor(() => {
+      const table = screen.getByRole("table");
+      expect(within(table).queryByText("profile-a")).toBeNull();
+      expect(within(table).getByText("profile-b")).toBeTruthy();
+    });
 
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
       target: { value: "all" },
@@ -226,8 +265,11 @@ describe("AdminLegacyTrialCleanup", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי אמצעי תשלום" }), {
       target: { value: "bit" },
     });
-    expect(within(previewTable).getByText("profile-a")).toBeTruthy();
-    expect(within(previewTable).queryByText("profile-b")).toBeNull();
+    await waitFor(() => {
+      const table = screen.getByRole("table");
+      expect(within(table).getByText("profile-a")).toBeTruthy();
+      expect(within(table).queryByText("profile-b")).toBeNull();
+    });
 
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי אמצעי תשלום" }), {
       target: { value: "all" },
@@ -235,21 +277,29 @@ describe("AdminLegacyTrialCleanup", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי תוקף" }), {
       target: { value: "expired" },
     });
-    expect(within(previewTable).getByText("profile-a")).toBeTruthy();
-    expect(within(previewTable).queryByText("profile-b")).toBeNull();
+    await waitFor(() => {
+      const table = screen.getByRole("table");
+      expect(within(table).getByText("profile-a")).toBeTruthy();
+      expect(within(table).queryByText("profile-b")).toBeNull();
+    });
 
     fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-a" }));
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי תוקף" }), {
       target: { value: "none" },
     });
-    expect(within(previewTable).queryByText("profile-a")).toBeNull();
-    expect(within(previewTable).getByText("profile-b")).toBeTruthy();
+    await waitFor(() => {
+      const table = screen.getByRole("table");
+      expect(within(table).queryByText("profile-a")).toBeNull();
+      expect(within(table).getByText("profile-b")).toBeTruthy();
+    });
     expect(screen.getByRole("button", { name: "המשך לניקוי (1)" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (1)" }));
     expect(screen.getByText("profile-a", { selector: "code" })).toBeTruthy();
     expect(screen.queryByText("profile-b", { selector: "code" })).toBeNull();
-    expect(invokeApi).toHaveBeenCalledTimes(2);
+    expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", {
+      action: "history",
+    });
   });
 
   it("searches profile IDs locally, combines with filters, and preserves selections", async () => {
@@ -261,32 +311,37 @@ describe("AdminLegacyTrialCleanup", () => {
 
     await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-a")).toBeTruthy());
     const search = screen.getByRole("searchbox", { name: "חיפוש לפי מזהה פרופיל" });
-    const previewTable = screen.getByRole("table");
-
     fireEvent.change(search, { target: { value: "PROFILE-A" } });
-    expect(within(previewTable).getByText("profile-a")).toBeTruthy();
-    expect(within(previewTable).queryByText("profile-b")).toBeNull();
+    await waitFor(() => {
+      const table = screen.getByRole("table");
+      expect(within(table).getByText("profile-a")).toBeTruthy();
+      expect(within(table).queryByText("profile-b")).toBeNull();
+    });
     fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-a" }));
 
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
       target: { value: "unpaid" },
     });
-    expect(screen.getByText("אין פרופילים התואמים לחיפוש ולמסננים שנבחרו.")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("אין פרופילים התואמים לחיפוש ולמסננים שנבחרו.")).toBeTruthy());
     expect(screen.getByRole("button", { name: "המשך לניקוי (1)" })).toBeTruthy();
 
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
       target: { value: "all" },
     });
     fireEvent.change(search, { target: { value: "profile-b" } });
-    expect(within(screen.getByRole("table")).getByText("profile-b")).toBeTruthy();
-    expect(within(screen.getByRole("table")).queryByText("profile-a")).toBeNull();
+    await waitFor(() => {
+      expect(within(screen.getByRole("table")).getByText("profile-b")).toBeTruthy();
+      expect(within(screen.getByRole("table")).queryByText("profile-a")).toBeNull();
+    });
     fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-b" }));
 
     fireEvent.change(search, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (2)" }));
     expect(screen.getByText("profile-a", { selector: "code" })).toBeTruthy();
     expect(screen.getByText("profile-b", { selector: "code" })).toBeTruthy();
-    expect(invokeApi).toHaveBeenCalledTimes(2);
+    expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", {
+      action: "history",
+    });
   });
 
   it("limits large previews to one page while preserving the complete selection scope", async () => {
@@ -294,14 +349,25 @@ describe("AdminLegacyTrialCleanup", () => {
       ...previewProfiles[0],
       id: `profile-${index + 1}`,
     }));
-    invokeApi.mockImplementation(async (_route: string, body: { action: string }) => {
+    invokeApi.mockImplementation(async (_route: string, body: { action: string; page?: number; page_size?: number; profile_id_search?: string }) => {
       if (body.action === "preview") {
+        const page = body.page ?? 1;
+        const pageSize = body.page_size ?? 50;
+        const search = body.profile_id_search?.trim().toLocaleLowerCase() ?? "";
+        const filteredProfiles = largeProfiles.filter((profile) =>
+          profile.id.toLocaleLowerCase().includes(search),
+        );
+        const pageProfiles = filteredProfiles.slice((page - 1) * pageSize, page * pageSize);
         return {
           data: {
             action: "preview",
-            profiles: largeProfiles,
-            profile_ids: largeProfiles.map((profile) => profile.id),
-            count: 105,
+            profiles: pageProfiles,
+            profile_ids: pageProfiles.map((profile) => profile.id),
+            count: filteredProfiles.length,
+            total_count: filteredProfiles.length,
+            scope_count: 105,
+            page,
+            page_size: pageSize,
           },
           error: null,
         };
@@ -326,8 +392,10 @@ describe("AdminLegacyTrialCleanup", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-1" }));
     fireEvent.click(screen.getByRole("button", { name: "לעמוד הבא" }));
-    expect(within(screen.getByRole("table")).getByText("profile-51")).toBeTruthy();
-    expect(within(screen.getByRole("table")).queryByText("profile-1")).toBeNull();
+    await waitFor(() => {
+      expect(within(screen.getByRole("table")).getByText("profile-51")).toBeTruthy();
+      expect(within(screen.getByRole("table")).queryByText("profile-1")).toBeNull();
+    });
 
     fireEvent.click(screen.getByRole("checkbox", { name: "בחר את כל הפרופילים בעמוד הנוכחי" }));
     expect(screen.getByRole("button", { name: "המשך לניקוי (51)" })).toBeTruthy();
@@ -335,13 +403,15 @@ describe("AdminLegacyTrialCleanup", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "חיפוש לפי מזהה פרופיל" }), {
       target: { value: "profile-105" },
     });
-    expect(within(screen.getByRole("table")).getByText("profile-105")).toBeTruthy();
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-105")).toBeTruthy());
     expect(screen.getByRole("button", { name: "המשך לניקוי (51)" })).toBeTruthy();
 
     fireEvent.change(screen.getByRole("searchbox", { name: "חיפוש לפי מזהה פרופיל" }), {
       target: { value: "" },
     });
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-1")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "לעמוד הבא" }));
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-51")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (51)" }));
 
     expect(screen.getByText("profile-1", { selector: "code" })).toBeTruthy();

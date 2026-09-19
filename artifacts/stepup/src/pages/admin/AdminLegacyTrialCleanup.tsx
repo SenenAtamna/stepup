@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -79,6 +79,9 @@ const expirationFilterLabels: Record<ExpirationFilter, string> = {
   none: "ללא תאריך תוקף",
 };
 
+const paymentStatusOptions = ["paid", "pending", "unpaid", "failed", "__none__"];
+const paymentMethodOptions = ["bit", "bank_transfer", "__none__"];
+
 function formatDate(value: string | null) {
   if (!value) return "—";
   const date = new Date(value);
@@ -102,15 +105,6 @@ function formatDateTime(value: string) {
 function labelFor(values: Record<string, string>, value: string | null) {
   if (!value) return "—";
   return values[value] ?? value;
-}
-
-function matchesExpirationFilter(profile: LegacyTrialProfile, filter: ExpirationFilter) {
-  if (filter === "all") return true;
-  if (!profile.subscription_expires_at) return filter === "none";
-
-  const expiresAt = new Date(profile.subscription_expires_at);
-  if (Number.isNaN(expiresAt.getTime())) return filter === "none";
-  return filter === "expired" ? expiresAt.getTime() <= Date.now() : expiresAt.getTime() > Date.now();
 }
 
 function escapeCsvValue(value: unknown) {
@@ -159,8 +153,11 @@ function downloadCsv(filename: string, csv: string) {
 
 const AdminLegacyTrialCleanup = () => {
   const [profiles, setProfiles] = useState<LegacyTrialProfile[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [scopeCount, setScopeCount] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [executing, setExecuting] = useState(false);
@@ -173,27 +170,44 @@ const AdminLegacyTrialCleanup = () => {
   const [expirationFilter, setExpirationFilter] = useState<ExpirationFilter>("all");
   const [profileIdSearch, setProfileIdSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const previewRequestId = useRef(0);
 
   const PAGE_SIZE = 50;
 
-  const loadPreview = useCallback(async () => {
+  const loadPreview = useCallback(async (pageOverride?: number) => {
+    const requestId = ++previewRequestId.current;
     setLoading(true);
     setError(null);
+    const page = pageOverride ?? currentPage;
     try {
       const { data, error: requestError } = await invokeApi("admin/legacy-trial-migration", {
         action: "preview",
+        page,
+        page_size: PAGE_SIZE,
+        profile_id_search: profileIdSearch.trim(),
+        payment_status: paymentStatusFilter,
+        payment_method: paymentMethodFilter,
+        expiration_filter: expirationFilter,
       });
       if (requestError) throw requestError;
-      setProfiles((data?.profiles ?? []) as LegacyTrialProfile[]);
-      setSelectedIds(new Set());
-      setCurrentPage(1);
+      if (requestId !== previewRequestId.current) return;
+      setProfiles(((data?.profiles ?? []) as LegacyTrialProfile[]).slice(0, PAGE_SIZE));
+      setTotalCount(Number(data?.total_count ?? data?.count ?? data?.profiles?.length ?? 0));
+      setScopeCount(Number(data?.scope_count ?? data?.total_count ?? data?.count ?? data?.profiles?.length ?? 0));
     } catch (requestError: any) {
+      if (requestId !== previewRequestId.current) return;
       const message = requestError?.message || "לא ניתן לטעון את מועמדי ניקוי חשבונות הניסיון";
       setError(message);
     } finally {
-      setLoading(false);
+      if (requestId === previewRequestId.current) setLoading(false);
     }
-  }, []);
+  }, [
+    currentPage,
+    expirationFilter,
+    paymentMethodFilter,
+    paymentStatusFilter,
+    profileIdSearch,
+  ]);
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -225,56 +239,10 @@ const AdminLegacyTrialCleanup = () => {
     void loadHistory();
   }, [loadHistory, loadPreview]);
 
-  const paymentStatusOptions = useMemo(
-    () =>
-      Array.from(new Set(profiles.map((profile) => profile.payment_status || "__none__"))).sort((left, right) =>
-        labelFor(paymentStatusLabels, left === "__none__" ? null : left).localeCompare(
-          labelFor(paymentStatusLabels, right === "__none__" ? null : right),
-          "he",
-        ),
-      ),
-    [profiles],
-  );
-  const paymentMethodOptions = useMemo(
-    () =>
-      Array.from(new Set(profiles.map((profile) => profile.payment_method || "__none__"))).sort((left, right) =>
-        (left === "__none__" ? "לא צוין" : left).localeCompare(right === "__none__" ? "לא צוין" : right, "he"),
-      ),
-    [profiles],
-  );
-  const filteredProfiles = useMemo(
-    () =>
-      profiles.filter(
-        (profile) =>
-          profile.id.toLocaleLowerCase().includes(profileIdSearch.trim().toLocaleLowerCase()) &&
-          (paymentStatusFilter === "all" ||
-            (paymentStatusFilter === "__none__"
-              ? !profile.payment_status
-              : profile.payment_status === paymentStatusFilter)) &&
-          (paymentMethodFilter === "all" ||
-            (paymentMethodFilter === "__none__"
-              ? !profile.payment_method
-              : profile.payment_method === paymentMethodFilter)) &&
-          matchesExpirationFilter(profile, expirationFilter),
-      ),
-    [expirationFilter, paymentMethodFilter, paymentStatusFilter, profileIdSearch, profiles],
-  );
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [expirationFilter, paymentMethodFilter, paymentStatusFilter, profileIdSearch]);
-
-  const pageCount = Math.max(1, Math.ceil(filteredProfiles.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const activePage = Math.min(currentPage, pageCount);
-  const visibleProfiles = useMemo(
-    () => filteredProfiles.slice((activePage - 1) * PAGE_SIZE, activePage * PAGE_SIZE),
-    [activePage, filteredProfiles],
-  );
-
-  const orderedSelectedIds = useMemo(
-    () => profiles.filter((profile) => selectedIds.has(profile.id)).map((profile) => profile.id),
-    [profiles, selectedIds],
-  );
+  const visibleProfiles = profiles;
+  const orderedSelectedIds = Array.from(selectedIds);
   const allVisibleSelected =
     visibleProfiles.length > 0 && visibleProfiles.every((profile) => selectedIds.has(profile.id));
 
@@ -322,8 +290,9 @@ const AdminLegacyTrialCleanup = () => {
       setResult(cleanupResult);
       setSelectedIds(new Set());
       setConfirmOpen(false);
+      setCurrentPage(1);
       showSuccess(`הניקוי הושלם עבור ${cleanupResult.changedCount} חשבונות`);
-      await loadPreview();
+      await loadPreview(1);
       await loadHistory();
     } catch (requestError: any) {
       showError(requestError?.message || "ניקוי חשבונות הניסיון נכשל");
@@ -332,8 +301,35 @@ const AdminLegacyTrialCleanup = () => {
     }
   };
 
-  const exportReviewList = () => {
-    downloadCsv("legacy-trial-review.csv", buildLegacyTrialReviewCsv(profiles));
+  const exportReviewList = async () => {
+    setExporting(true);
+    try {
+      const exportProfiles: LegacyTrialProfile[] = [];
+      let page = 1;
+      let exportTotal = 0;
+      do {
+        const { data, error: requestError } = await invokeApi("admin/legacy-trial-migration", {
+          action: "preview",
+          page,
+          page_size: 500,
+          profile_id_search: "",
+          payment_status: "all",
+          payment_method: "all",
+          expiration_filter: "all",
+        });
+        if (requestError) throw requestError;
+        const pageProfiles = (data?.profiles ?? []) as LegacyTrialProfile[];
+        exportProfiles.push(...pageProfiles);
+        exportTotal = Number(data?.total_count ?? data?.count ?? exportProfiles.length);
+        page += 1;
+        if (pageProfiles.length === 0) break;
+      } while (exportProfiles.length < exportTotal);
+      downloadCsv("legacy-trial-review.csv", buildLegacyTrialReviewCsv(exportProfiles));
+    } catch (requestError: any) {
+      showError(requestError?.message || "לא ניתן לייצא את רשימת הבדיקה");
+    } finally {
+      setExporting(false);
+    }
   };
 
   const exportCleanupResult = () => {
@@ -358,10 +354,10 @@ const AdminLegacyTrialCleanup = () => {
             variant="outline"
             className="h-10 shrink-0 gap-2"
             onClick={exportReviewList}
-            disabled={loading || profiles.length === 0 || executing}
+            disabled={loading || exporting || scopeCount === 0 || executing}
           >
-            <Download className="h-4 w-4" />
-            ייצוא רשימת הבדיקה
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {exporting ? "מייצא..." : "ייצוא רשימת הבדיקה"}
           </Button>
           <Button
             variant="outline"
@@ -524,12 +520,12 @@ const AdminLegacyTrialCleanup = () => {
           <div>
             <CardTitle className="text-base font-bold">מועמדים לבדיקה</CardTitle>
             <p className="mt-1 text-xs text-slate-500">
-              {filteredProfiles.length > PAGE_SIZE
-                ? `מציגים ${Math.min((activePage - 1) * PAGE_SIZE + 1, filteredProfiles.length)}–${Math.min(
+              {totalCount > PAGE_SIZE
+                ? `מציגים ${Math.min((activePage - 1) * PAGE_SIZE + 1, totalCount)}–${Math.min(
                     activePage * PAGE_SIZE,
-                    filteredProfiles.length,
-                  )} מתוך ${filteredProfiles.length} פרופילים מסוננים (${profiles.length} בסך הכול).`
-                : `${filteredProfiles.length} מתוך ${profiles.length} פרופילים מוצגים.`}{" "}
+                    totalCount,
+                  )} מתוך ${totalCount} פרופילים מסוננים (${scopeCount} בסך הכול).`
+                : `${totalCount} מתוך ${scopeCount} פרופילים מוצגים.`}{" "}
               בחרו רק פרופילים שאכן יש לנקות.
             </p>
           </div>
@@ -555,7 +551,7 @@ const AdminLegacyTrialCleanup = () => {
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          {!loading && !error && profiles.length > 0 ? (
+          {!error && scopeCount > 0 ? (
             <div className="grid gap-3 border-b border-slate-100 bg-slate-50/70 p-4 sm:grid-cols-4">
               <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
                 חיפוש לפי מזהה פרופיל
@@ -566,7 +562,10 @@ const AdminLegacyTrialCleanup = () => {
                     aria-label="חיפוש לפי מזהה פרופיל"
                     placeholder="הקלידו מזהה פרופיל..."
                     value={profileIdSearch}
-                    onChange={(event) => setProfileIdSearch(event.target.value)}
+                    onChange={(event) => {
+                      setProfileIdSearch(event.target.value);
+                      setCurrentPage(1);
+                    }}
                     disabled={executing}
                     className="h-10 w-full rounded-md border border-slate-200 bg-white py-2 pr-9 pl-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
@@ -577,7 +576,10 @@ const AdminLegacyTrialCleanup = () => {
                 <select
                   aria-label="סינון לפי סטטוס תשלום"
                   value={paymentStatusFilter}
-                  onChange={(event) => setPaymentStatusFilter(event.target.value)}
+                  onChange={(event) => {
+                    setPaymentStatusFilter(event.target.value);
+                    setCurrentPage(1);
+                  }}
                   disabled={executing}
                   className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                 >
@@ -594,7 +596,10 @@ const AdminLegacyTrialCleanup = () => {
                 <select
                   aria-label="סינון לפי אמצעי תשלום"
                   value={paymentMethodFilter}
-                  onChange={(event) => setPaymentMethodFilter(event.target.value)}
+                  onChange={(event) => {
+                    setPaymentMethodFilter(event.target.value);
+                    setCurrentPage(1);
+                  }}
                   disabled={executing}
                   className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                 >
@@ -611,7 +616,10 @@ const AdminLegacyTrialCleanup = () => {
                 <select
                   aria-label="סינון לפי תוקף"
                   value={expirationFilter}
-                  onChange={(event) => setExpirationFilter(event.target.value as ExpirationFilter)}
+                  onChange={(event) => {
+                    setExpirationFilter(event.target.value as ExpirationFilter);
+                    setCurrentPage(1);
+                  }}
                   disabled={executing}
                   className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                 >
@@ -630,11 +638,11 @@ const AdminLegacyTrialCleanup = () => {
             </div>
           ) : error ? (
             <AdminDataError message={error} onRetry={() => void loadPreview()} />
-          ) : profiles.length === 0 ? (
+          ) : scopeCount === 0 ? (
             <div className="py-16 text-center text-sm text-slate-500">
               לא נמצאו כרגע חשבונות ניסיון לבדיקה.
             </div>
-          ) : filteredProfiles.length === 0 ? (
+          ) : totalCount === 0 ? (
             <div className="py-16 text-center text-sm text-slate-500">
               אין פרופילים התואמים לחיפוש ולמסננים שנבחרו.
             </div>

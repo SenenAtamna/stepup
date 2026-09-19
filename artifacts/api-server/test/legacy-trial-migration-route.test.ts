@@ -24,14 +24,53 @@ type Profile = {
 
 function queryResult<T>(rows: T[]) {
   let selectedRows = rows;
+  let matchingRowCount = rows.length;
   const chain: Record<string, any> = {
     select: () => chain,
     eq: (column: string, value: unknown) => {
       selectedRows = selectedRows.filter((row) => (row as any)[column] === value);
+      matchingRowCount = selectedRows.length;
       return chain;
     },
     in: (column: string, values: string[]) => {
       selectedRows = selectedRows.filter((row) => values.includes((row as any)[column]));
+      matchingRowCount = selectedRows.length;
+      return chain;
+    },
+    ilike: (column: string, pattern: string) => {
+      const search = pattern.replace(/^%|%$/g, "").toLocaleLowerCase();
+      selectedRows = selectedRows.filter((row) =>
+        String((row as any)[column]).toLocaleLowerCase().includes(search),
+      );
+      matchingRowCount = selectedRows.length;
+      return chain;
+    },
+    is: (column: string, value: unknown) => {
+      selectedRows = selectedRows.filter((row) => (row as any)[column] === value);
+      matchingRowCount = selectedRows.length;
+      return chain;
+    },
+    not: (column: string, operator: string, value: unknown) => {
+      if (operator === "is") {
+        selectedRows = selectedRows.filter((row) => (row as any)[column] !== value);
+        matchingRowCount = selectedRows.length;
+      }
+      return chain;
+    },
+    lte: (column: string, value: string) => {
+      selectedRows = selectedRows.filter((row) => {
+        const rowValue = (row as any)[column];
+        return rowValue != null && rowValue <= value;
+      });
+      matchingRowCount = selectedRows.length;
+      return chain;
+    },
+    gt: (column: string, value: string) => {
+      selectedRows = selectedRows.filter((row) => {
+        const rowValue = (row as any)[column];
+        return rowValue != null && rowValue > value;
+      });
+      matchingRowCount = selectedRows.length;
       return chain;
     },
     order: () => chain,
@@ -39,9 +78,13 @@ function queryResult<T>(rows: T[]) {
       selectedRows = selectedRows.slice(0, count);
       return chain;
     },
+    range: (from: number, to: number) => {
+      selectedRows = selectedRows.slice(from, to + 1);
+      return chain;
+    },
     maybeSingle: async () => ({ data: selectedRows[0] ?? null, error: null }),
     then: (resolve: (result: { data: T[]; error: null }) => unknown) =>
-      Promise.resolve({ data: selectedRows, error: null }).then(resolve),
+      Promise.resolve({ data: selectedRows, error: null, count: matchingRowCount }).then(resolve as any),
   };
   return chain;
 }
@@ -212,6 +255,60 @@ describe("POST /admin/legacy-trial-migration", () => {
     expect(state.updateCalls).toBe(0);
     expect(state.auditEntries).toHaveLength(0);
     expect(profiles[0].subscription_status).toBe("trial");
+  });
+
+  it("filters before pagination and reports filtered and review-scope totals", async () => {
+    const profiles = [
+      trialProfile(),
+      {
+        ...trialProfile(),
+        id: "pending-trial",
+        payment_status: "pending",
+      },
+      {
+        ...trialProfile(),
+        id: "paid-trial",
+      },
+      {
+        ...trialProfile(),
+        id: "free-user",
+        subscription_status: "free",
+        subscription_expires_at: null,
+        payment_method: null,
+        payment_status: "unpaid",
+        payment_notes: null,
+      },
+    ];
+    const route = await startRoute();
+    server = route.server;
+    setupSupabase(profiles);
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "preview",
+        profile_ids: profiles.map((profile) => profile.id),
+        page: 2,
+        page_size: 1,
+        payment_status: "paid",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      action: "preview",
+      profile_ids: ["paid-trial"],
+      count: 2,
+      total_count: 2,
+      scope_count: 4,
+      page: 2,
+      page_size: 1,
+      page_count: 2,
+    });
   });
 
   it("returns prior cleanup runs only to admins", async () => {

@@ -468,6 +468,25 @@ export interface LegacyTrialProfileEntitlement {
   payment_notes: string | null;
 }
 
+export type LegacyTrialExpirationFilter = "all" | "expired" | "active" | "none";
+
+export interface LegacyTrialPreviewOptions {
+  page?: number;
+  pageSize?: number;
+  profileIdSearch?: string;
+  paymentStatus?: string;
+  paymentMethod?: string;
+  expirationFilter?: LegacyTrialExpirationFilter;
+}
+
+export interface LegacyTrialPreviewPage {
+  profiles: LegacyTrialProfileEntitlement[];
+  totalCount: number;
+  scopeCount: number;
+  page: number;
+  pageSize: number;
+}
+
 export function parseLegacyTrialProfileIds(
   rawProfileIds: string | null | undefined,
 ): string[] {
@@ -487,18 +506,116 @@ export async function previewLegacyTrialProfiles(
   admin: SupabaseClient,
   profileIds: readonly string[],
 ): Promise<LegacyTrialProfileEntitlement[]> {
-  const scopedProfileIds = [...new Set(profileIds.map((id) => id.trim()).filter(Boolean))];
-  if (scopedProfileIds.length === 0) return [];
-
+  if (profileIds.length === 0) return [];
   const { data, error } = await admin
     .from("profiles")
     .select(
       "id, subscription_status, subscription_expires_at, payment_method, payment_status, payment_notes",
     )
-    .in("id", scopedProfileIds);
+    .in("id", [...new Set(profileIds.map((id) => id.trim()).filter(Boolean))]);
+  if (error) throw error;
+  return (data ?? []) as LegacyTrialProfileEntitlement[];
+}
+
+function escapeIlikeSearch(value: string): string {
+  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
+function applyLegacyTrialScope(
+  query: any,
+  profileIds: readonly string[],
+  options: LegacyTrialPreviewOptions,
+) {
+  const scopedProfileIds = [...new Set(profileIds.map((id) => id.trim()).filter(Boolean))];
+  if (scopedProfileIds.length) {
+    query = query.in("id", scopedProfileIds);
+  } else {
+    query = query.eq("subscription_status", "trial");
+  }
+
+  const profileIdSearch = options.profileIdSearch?.trim();
+  if (profileIdSearch) {
+    query = query.ilike("id", `%${escapeIlikeSearch(profileIdSearch)}%`);
+  }
+
+  if (options.paymentStatus && options.paymentStatus !== "all") {
+    query =
+      options.paymentStatus === "__none__"
+        ? query.is("payment_status", null)
+        : query.eq("payment_status", options.paymentStatus);
+  }
+
+  if (options.paymentMethod && options.paymentMethod !== "all") {
+    query =
+      options.paymentMethod === "__none__"
+        ? query.is("payment_method", null)
+        : query.eq("payment_method", options.paymentMethod);
+  }
+
+  const expirationFilter = options.expirationFilter ?? "all";
+  if (expirationFilter === "none") {
+    query = query.is("subscription_expires_at", null);
+  } else if (expirationFilter === "expired") {
+    query = query.not("subscription_expires_at", "is", null)
+      .lte("subscription_expires_at", new Date().toISOString());
+  } else if (expirationFilter === "active") {
+    query = query.not("subscription_expires_at", "is", null)
+      .gt("subscription_expires_at", new Date().toISOString());
+  }
+
+  return query;
+}
+
+/**
+ * Read one bounded, filtered page of entitlement fields. Counts are returned
+ * separately so the browser can render pagination without loading the full
+ * review scope.
+ */
+export async function previewLegacyTrialProfilesPage(
+  admin: SupabaseClient,
+  profileIds: readonly string[],
+  options: LegacyTrialPreviewOptions = {},
+): Promise<LegacyTrialPreviewPage> {
+  const scopedProfileIds = [...new Set(profileIds.map((id) => id.trim()).filter(Boolean))];
+  const page = Number.isInteger(options.page) && (options.page as number) > 0 ? (options.page as number) : 1;
+  const pageSize =
+    Number.isInteger(options.pageSize) && (options.pageSize as number) > 0
+      ? Math.min(options.pageSize as number, 500)
+      : 50;
+  if (scopedProfileIds.length === 0 && profileIds.length > 0) {
+    return { profiles: [], totalCount: 0, scopeCount: 0, page, pageSize };
+  }
+
+  const filteredQuery = applyLegacyTrialScope(
+    admin
+      .from("profiles")
+      .select(
+        "id, subscription_status, subscription_expires_at, payment_method, payment_status, payment_notes",
+        { count: "exact" },
+      ),
+    scopedProfileIds,
+    options,
+  );
+  const { data, error, count } = await filteredQuery
+    .order("id", { ascending: true })
+    .range((page - 1) * pageSize, page * pageSize - 1);
   if (error) throw error;
 
-  return (data ?? []) as LegacyTrialProfileEntitlement[];
+  const scopeQuery = applyLegacyTrialScope(
+    admin.from("profiles").select("id", { count: "exact", head: true }),
+    scopedProfileIds,
+    {},
+  );
+  const { count: scopeCount, error: scopeError } = await scopeQuery;
+  if (scopeError) throw scopeError;
+
+  return {
+    profiles: (data ?? []) as LegacyTrialProfileEntitlement[],
+    totalCount: count ?? (data ?? []).length,
+    scopeCount: scopeCount ?? count ?? (data ?? []).length,
+    page,
+    pageSize,
+  };
 }
 
 /**

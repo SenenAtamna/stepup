@@ -30,7 +30,7 @@ import {
 import {
   normalizeLegacyTrialProfilesWithIds,
   parseLegacyTrialProfileIds,
-  previewLegacyTrialProfiles,
+  previewLegacyTrialProfilesPage,
 } from "../lib/invite-user";
 
 const router: IRouter = Router();
@@ -810,24 +810,63 @@ router.post("/admin/legacy-trial-migration", async (req, res) => {
     }
 
     if (action === "preview") {
-      const profiles = scopedProfileIds.length
-        ? await previewLegacyTrialProfiles(adminClient, scopedProfileIds)
-        : hasRequestScope
-          ? []
-        : await adminClient
-            .from("profiles")
-            .select(
-              "id, subscription_status, subscription_expires_at, payment_method, payment_status, payment_notes",
-            )
-            .eq("subscription_status", "trial")
-            .order("id", { ascending: true })
-            .limit(5000)
-            .then(({ data, error }) => {
-              if (error) throw error;
-              return data ?? [];
-            });
+      const rawPage = req.body?.page ?? 1;
+      const rawPageSize = req.body?.page_size ?? 50;
+      const page = Number(rawPage);
+      const pageSize = Number(rawPageSize);
+      if (
+        !Number.isInteger(page) ||
+        page < 1 ||
+        !Number.isInteger(pageSize) ||
+        pageSize < 1 ||
+        pageSize > 500
+      ) {
+        return res.status(400).json({
+          error: "מספר העמוד או גודל העמוד אינם תקינים",
+          code: "invalid_legacy_trial_pagination",
+        });
+      }
 
-      const profileIds = profiles.map((profile) => profile.id);
+      const profileIdSearch =
+        typeof req.body?.profile_id_search === "string"
+          ? req.body.profile_id_search.trim().slice(0, 100)
+          : undefined;
+      const paymentStatusValue = req.body?.payment_status ?? req.body?.payment_status_filter;
+      const paymentStatus =
+        typeof paymentStatusValue === "string"
+          ? paymentStatusValue.trim().slice(0, 100)
+          : undefined;
+      const paymentMethodValue = req.body?.payment_method ?? req.body?.payment_method_filter;
+      const paymentMethod =
+        typeof paymentMethodValue === "string"
+          ? paymentMethodValue.trim().slice(0, 100)
+          : undefined;
+      const expirationFilter = req.body?.expiration_filter ?? "all";
+      if (!["all", "expired", "active", "none"].includes(expirationFilter)) {
+        return res.status(400).json({
+          error: "מסנן תוקף אינו תקין",
+          code: "invalid_legacy_trial_expiration_filter",
+        });
+      }
+
+      const preview = hasRequestScope && scopedProfileIds.length === 0
+        ? {
+            profiles: [],
+            totalCount: 0,
+            scopeCount: 0,
+            page,
+            pageSize,
+          }
+        : await previewLegacyTrialProfilesPage(adminClient, scopedProfileIds, {
+            page,
+            pageSize,
+            profileIdSearch,
+            paymentStatus,
+            paymentMethod,
+            expirationFilter,
+          });
+
+      const profileIds = preview.profiles.map((profile) => profile.id);
       return res.status(200).json({
         action: "preview",
         scope_source: scopedProfileIds.length
@@ -836,8 +875,13 @@ router.post("/admin/legacy-trial-migration", async (req, res) => {
             ? "request"
             : "trial_candidates",
         profile_ids: profileIds,
-        profiles,
-        count: profiles.length,
+        profiles: preview.profiles,
+        count: preview.totalCount,
+        total_count: preview.totalCount,
+        scope_count: preview.scopeCount,
+        page: preview.page,
+        page_size: preview.pageSize,
+        page_count: Math.max(1, Math.ceil(preview.totalCount / preview.pageSize)),
         warning: scopedProfileIds.length
           ? undefined
           : "התצוגה אינה טווח ביצוע; יש להעביר מזהים מפורשים או להגדיר LEGACY_TRIAL_PROFILE_IDS לפני ביצוע",
