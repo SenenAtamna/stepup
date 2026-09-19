@@ -1,5 +1,5 @@
 {
-  "system_architecture": "AI Clinical Decision Engine - School Setting (Ages 4-12)",
+  "system_architecture": "AI Clinical Decision Engine - School Setting (Ages 4-18)",
   "professions_knowledge_base": {
     "occupational_therapist": {
       "profession_label": "ריפוי בעיסוק",

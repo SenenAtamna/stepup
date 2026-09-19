@@ -159,9 +159,24 @@ const NEUTRAL_CLINICAL_FALLBACK: LibraryClinicalProfessionKnowledge = {
  */
 export function getLibraryClinicalDecisionEngine(
   normalizedProfession: string,
+  age?: number,
 ): LibraryClinicalProfessionKnowledge {
-  const key = QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION[normalizedProfession];
-  return clinicalDecisionEngineLibrary[key] || NEUTRAL_CLINICAL_FALLBACK;
+  const professionKey = QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION[normalizedProfession];
+  const key =
+    normalizedProfession === "טיפול רגשי" &&
+    typeof age === "number" &&
+    Number.isFinite(age) &&
+    age >= 13 &&
+    age <= 18
+      ? "emotional_therapist_adolescent"
+      : professionKey;
+  const selected = clinicalDecisionEngineLibrary[key];
+  if (!selected) return NEUTRAL_CLINICAL_FALLBACK;
+  return {
+    key,
+    profession_label: selected.profession_label,
+    clinical_domains: selected.clinical_domains,
+  };
 }
 
 /**

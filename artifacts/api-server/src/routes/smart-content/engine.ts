@@ -1250,15 +1250,6 @@ const EVIDENCE_STOP_WORDS = new Set([
   "קיים",
 ]);
 
-const CLINICAL_PROFESSION_KEY_BY_NORMALIZED: Record<string, string> = {
-  "ריפוי בעיסוק": "occupational_therapist",
-  "קלינאית תקשורת": "speech_language_pathologist",
-  "פיזיותרפיה": "physical_therapist",
-  "טיפול רגשי": "emotional_therapist",
-  "מנתח/ת התנהגות": "behavior_analyst",
-  "חינוך (חינוך מיוחד)": "class_teacher",
-};
-
 function normalizeKnowledgeText(value: unknown): string {
   return typeof value === "string"
     ? value
@@ -1365,7 +1356,7 @@ export function selectClinicalDecisionEngineKnowledge(
   sessions: SessionData[] = [],
 ): SelectedClinicalKnowledge {
   const normalizedProfession = normalizeProfession(profession);
-  const source = getLibraryClinicalDecisionEngine(normalizedProfession);
+  const source = getLibraryClinicalDecisionEngine(normalizedProfession, child.age);
   const evidence = normalizeKnowledgeText(
     [
       child.background,
@@ -1418,7 +1409,7 @@ export function selectClinicalDecisionEngineKnowledge(
   });
 
   return {
-    professionKey: CLINICAL_PROFESSION_KEY_BY_NORMALIZED[normalizedProfession] || "generic",
+    professionKey: source.key,
     professionLabel: source.profession_label,
     childAge: child.age,
     domains,

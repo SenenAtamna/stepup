@@ -197,6 +197,31 @@ describe("session preparation contract", () => {
         ?.environmental_adaptations,
     ).toEqual(expect.arrayContaining([expect.stringContaining("אין לכפות מגע פיזי")]));
 
+    const adolescent = selectClinicalDecisionEngineKnowledge(
+      {
+        ...child,
+        age: 16,
+        background: "קושי לסרב לבקשות חברתיות למרות אי-נוחות",
+      },
+      "טיפול רגשי",
+    );
+    expect(adolescent.professionKey).toBe("emotional_therapist_adolescent");
+    expect(adolescent.professionLabel).toBe("טיפול רגשי למתבגרים");
+    expect(adolescent.domains).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          domain_id: "adolescent_peer_boundaries_pressure",
+          activities: expect.arrayContaining([
+            expect.objectContaining({ age_group: "16-18" }),
+          ]),
+        }),
+      ]),
+    );
+    expect(adolescent.domains.flatMap((domain) => domain.activities))
+      .not.toEqual(expect.arrayContaining([
+        expect.objectContaining({ age_group: "4-12" }),
+      ]));
+
     const aba = selectClinicalDecisionEngineKnowledge(
       { ...child, age: 8, social_notes: "קושי בסיום פעילות אהובה ומעבר לשיעור" },
       "מנתח/ת התנהגות",
