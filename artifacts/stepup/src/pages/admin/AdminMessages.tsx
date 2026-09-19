@@ -15,6 +15,7 @@ import { useSystemMessages } from "@/hooks/use-system-messages";
 import { useAdminSupportMessages } from "@/hooks/use-admin-support-messages";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { SendMessageDialog } from "@/components/SendMessageDialog";
+import { AdminEmailDialog } from "@/components/AdminEmailDialog";
 import { AdminDataError } from "@/components/AdminDataError";
 import { AdminSupportMessageStatus } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
@@ -264,7 +265,10 @@ const AdminMessages = () => {
           <h1 className="text-2xl font-bold text-slate-900">מרכז הודעות</h1>
           <p className="text-slate-500 text-sm mt-1">ניהול הודעות מערכת למטפלים</p>
         </div>
-        <SendMessageDialog organizations={organizations} onSuccess={refetch} />
+        <div className="flex flex-wrap gap-2">
+          <AdminEmailDialog />
+          <SendMessageDialog organizations={organizations} onSuccess={refetch} />
+        </div>
       </div>
 
       <AdminSupportInbox />

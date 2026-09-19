@@ -1,0 +1,294 @@
+import { randomUUID } from "node:crypto";
+import { Router, type IRouter } from "express";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import {
+  isValidEmail,
+  parseEmail,
+  parseOptionalString,
+} from "../lib/admin-catalog";
+import {
+  isEmailDeliveryDisabled,
+  sendEmailViaProvider,
+} from "../lib/email-delivery";
+
+const router: IRouter = Router();
+const MAX_RECIPIENTS = 100;
+const MAX_SUBJECT_LENGTH = 120;
+const MAX_CONTENT_LENGTH = 10_000;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+type AdminEmailRecipient = {
+  id: string;
+  full_name: string | null;
+  email: string;
+  profession: string | null;
+};
+
+function authClients(authHeader?: string) {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL ?? "";
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+  if (!supabaseUrl || !serviceRoleKey || !anonKey) {
+    throw new Error("missing supabase env");
+  }
+
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const caller = authHeader
+    ? createClient(supabaseUrl, anonKey, {
+        global: { headers: { Authorization: authHeader } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      })
+    : null;
+  return { admin, caller };
+}
+
+async function getCaller(
+  caller: SupabaseClient | null,
+): Promise<{ id: string; email?: string } | null> {
+  if (!caller) return null;
+  const {
+    data: { user },
+  } = await caller.auth.getUser();
+  return user ? { id: user.id, email: user.email } : null;
+}
+
+async function requireAdmin(
+  admin: SupabaseClient,
+  caller: SupabaseClient | null,
+): Promise<
+  | { ok: true; userId: string }
+  | { ok: false; status: number; error: string }
+> {
+  const user = await getCaller(caller);
+  if (!user) return { ok: false, status: 401, error: "Unauthorized" };
+
+  const { data: profile, error } = await admin
+    .from("profiles")
+    .select("is_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!profile?.is_admin) {
+    return { ok: false, status: 403, error: "הפעולה מותרת למנהלים בלבד" };
+  }
+  return { ok: true, userId: user.id };
+}
+
+function parseText(value: unknown, maxLength: number): string {
+  return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+}
+
+function parseRecipientIds(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const ids = [
+    ...new Set(
+      value
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim()),
+    ),
+  ];
+  if (
+    ids.length === 0 ||
+    ids.length > MAX_RECIPIENTS ||
+    ids.some((id) => !UUID_PATTERN.test(id))
+  ) {
+    return null;
+  }
+  return ids;
+}
+
+function publicRecipient(profile: {
+  id: string;
+  full_name?: string | null;
+  email?: string | null;
+  profession?: string | null;
+}): AdminEmailRecipient | null {
+  const email = parseEmail(profile.email);
+  if (!email || !isValidEmail(email)) return null;
+  return {
+    id: profile.id,
+    full_name: profile.full_name ?? null,
+    email,
+    profession: profile.profession ?? null,
+  };
+}
+
+async function loadRecipients(
+  admin: SupabaseClient,
+): Promise<AdminEmailRecipient[]> {
+  const { data, error } = await admin
+    .from("profiles")
+    .select("id, full_name, email, profession")
+    .eq("is_admin", false)
+    .order("full_name", { ascending: true });
+  if (error) throw error;
+
+  return (data ?? [])
+    .map((profile) => publicRecipient(profile))
+    .filter((profile): profile is AdminEmailRecipient => profile !== null);
+}
+
+async function loadSelectedRecipients(
+  admin: SupabaseClient,
+  ids: string[],
+): Promise<AdminEmailRecipient[]> {
+  const { data, error } = await admin
+    .from("profiles")
+    .select("id, full_name, email, profession")
+    .eq("is_admin", false)
+    .in("id", ids);
+  if (error) throw error;
+
+  return (data ?? [])
+    .map((profile) => publicRecipient(profile))
+    .filter((profile): profile is AdminEmailRecipient => profile !== null);
+}
+
+function deliveryResult(
+  recipient: AdminEmailRecipient,
+  sent: boolean,
+  error?: string,
+) {
+  return {
+    id: recipient.id,
+    full_name: recipient.full_name,
+    email: recipient.email,
+    sent,
+    ...(error ? { error } : {}),
+  };
+}
+
+router.post("/admin/email-messages", async (req, res): Promise<void> => {
+  try {
+    const { admin, caller } = authClients(req.headers.authorization);
+    const gate = await requireAdmin(admin, caller);
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
+      return;
+    }
+
+    const action = parseOptionalString(req.body?.action) || "recipients";
+    if (action === "recipients") {
+      res.status(200).set("Cache-Control", "no-store").json({
+        recipients: await loadRecipients(admin),
+      });
+      return;
+    }
+
+    if (action !== "send") {
+      res.status(400).json({ error: "פעולה לא מוכרת" });
+      return;
+    }
+
+    const subject = parseText(req.body?.subject, MAX_SUBJECT_LENGTH);
+    const content = parseText(req.body?.content, MAX_CONTENT_LENGTH);
+    const recipientIds = parseRecipientIds(req.body?.recipient_ids);
+
+    if (!subject) {
+      res.status(400).json({ error: "יש למלא נושא" });
+      return;
+    }
+    if (!content) {
+      res.status(400).json({ error: "יש למלא את תוכן האימייל" });
+      return;
+    }
+    if (!recipientIds) {
+      res.status(400).json({
+        error: `יש לבחור בין נמען אחד ל־${MAX_RECIPIENTS} נמענים תקינים`,
+      });
+      return;
+    }
+
+    if (isEmailDeliveryDisabled()) {
+      res.status(503).json({ error: "שליחת אימיילים מושבתת בסביבת הבדיקה" });
+      return;
+    }
+    if (!process.env.MAIL_FROM) {
+      res.status(503).json({ error: "שליחת האימיילים אינה מוגדרת כרגע" });
+      return;
+    }
+
+    const recipients = await loadSelectedRecipients(admin, recipientIds);
+    const loadedIds = new Set(recipients.map((recipient) => recipient.id));
+    const invalidRecipientIds = recipientIds.filter((id) => !loadedIds.has(id));
+    if (invalidRecipientIds.length > 0) {
+      res.status(400).json({
+        error: "אחד או יותר מהנמענים אינם זמינים לשליחת אימייל",
+        invalid_recipient_ids: invalidRecipientIds,
+      });
+      return;
+    }
+
+    const campaignId = randomUUID();
+    const results = await Promise.all(
+      recipients.map(async (recipient) => {
+        try {
+          const response = await sendEmailViaProvider({
+            method: "POST",
+            headers: {
+              "Idempotency-Key": `admin-email/${campaignId}/${recipient.id}`,
+            },
+            body: {
+              from: process.env.MAIL_FROM,
+              to: [recipient.email],
+              subject,
+              text: content,
+            },
+          });
+          if (!response.ok) {
+            throw new Error(`provider status ${response.status}`);
+          }
+          return deliveryResult(recipient, true);
+        } catch (error: any) {
+          req.log.warn(
+            { recipientId: recipient.id, error },
+            "[admin-email] delivery failed",
+          );
+          return deliveryResult(recipient, false, "provider_error");
+        }
+      }),
+    );
+
+    const sent = results.filter((result) => result.sent).length;
+    const failed = results.length - sent;
+    const auditDetails = {
+      subject,
+      recipient_count: results.length,
+      sent_count: sent,
+      failed_count: failed,
+      failed_recipient_ids: results
+        .filter((result) => !result.sent)
+        .map((result) => result.id),
+    };
+    const { error: auditError } = await admin.from("audit_log").insert({
+      admin_id: gate.userId,
+      action: "send_email",
+      target_type: "therapist_profiles",
+      target_id: null,
+      details: auditDetails,
+    });
+    if (auditError) {
+      req.log.warn({ error: auditError }, "[admin-email] audit entry failed");
+    }
+
+    res.status(200).json({
+      success: failed === 0,
+      sent,
+      failed,
+      results,
+    });
+  } catch (err: any) {
+    req.log.error({ err }, "[admin-email] request failed");
+    if (isDbConnectionError(err)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(500).json({ error: "שליחת האימיילים נכשלה. נסו שוב." });
+  }
+});
+
+export default router;
