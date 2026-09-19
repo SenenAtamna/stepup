@@ -111,6 +111,18 @@ describe("AdminLegacyTrialCleanup", () => {
   });
 
   it("confirms and executes only the selected profile IDs, then shows the API result", async () => {
+    let exportedBlob: Blob | undefined;
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const createObjectURL = vi.fn((blob: Blob) => {
+      exportedBlob = blob;
+      return "blob:legacy-trial-cleanup-result";
+    });
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
     render(
       <MemoryRouter initialEntries={["/admin/legacy-trial-cleanup"]}>
         <AdminLegacyTrialCleanup />
@@ -149,6 +161,32 @@ describe("AdminLegacyTrialCleanup", () => {
     expect(document.body.textContent).toContain("זמן ביצוע");
     expect(document.body.textContent).toContain("19 בספט׳ 2026, 13:20");
     expect(screen.getAllByText("profile-a").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "ייצוא תוצאת הניקוי" }));
+
+    expect(anchorClick).toHaveBeenCalledOnce();
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:legacy-trial-cleanup-result");
+    expect(exportedBlob).toBeDefined();
+    expect(await exportedBlob!.text()).toContain('"זמן ביצוע","2026-09-19T10:20:30.000Z"');
+
+    anchorClick.mockRestore();
+    if (originalCreateObjectURL) {
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: originalCreateObjectURL,
+      });
+    } else {
+      Reflect.deleteProperty(URL, "createObjectURL");
+    }
+    if (originalRevokeObjectURL) {
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        value: originalRevokeObjectURL,
+      });
+    } else {
+      Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
     expect(showError).not.toHaveBeenCalled();
   });
 
