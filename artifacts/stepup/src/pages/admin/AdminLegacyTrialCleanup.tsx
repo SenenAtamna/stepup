@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { invokeApi } from "@/lib/apiClient";
 import { AdminDataError } from "@/components/AdminDataError";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +46,7 @@ type CleanupResult = {
   profileIds: string[];
   changedProfileIds: string[];
   changedCount: number;
+  executedAt: string;
 };
 
 const subscriptionStatusLabels: Record<string, string> = {
@@ -68,6 +77,50 @@ function formatDate(value: string | null) {
 function labelFor(values: Record<string, string>, value: string | null) {
   if (!value) return "—";
   return values[value] ?? value;
+}
+
+function escapeCsvValue(value: unknown) {
+  const text = value == null ? "" : String(value);
+  const safeText = /^[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
+}
+
+function buildCsv(rows: unknown[][]) {
+  return `\ufeff${rows.map((row) => row.map(escapeCsvValue).join(",")).join("\r\n")}\r\n`;
+}
+
+export function buildLegacyTrialReviewCsv(profiles: LegacyTrialProfile[]) {
+  return buildCsv([
+    ["מזהה פרופיל", "סטטוס מנוי", "תוקף עד", "אמצעי תשלום", "סטטוס תשלום", "הערות תשלום"],
+    ...profiles.map((profile) => [
+      profile.id,
+      labelFor(subscriptionStatusLabels, profile.subscription_status),
+      profile.subscription_expires_at ?? "",
+      profile.payment_method ?? "",
+      labelFor(paymentStatusLabels, profile.payment_status),
+      profile.payment_notes ?? "",
+    ]),
+  ]);
+}
+
+export function buildLegacyTrialCleanupResultCsv(result: CleanupResult) {
+  return buildCsv([
+    ["פרטי ביצוע", "ערך"],
+    ["מזהים שנשלחו לביצוע", result.profileIds.join(", ")],
+    ["מזהים ששונו", result.changedProfileIds.join(", ")],
+    ["מספר שינויים", result.changedCount],
+    ["זמן ביצוע", result.executedAt],
+  ]);
+}
+
+function downloadCsv(filename: string, csv: string) {
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 const AdminLegacyTrialCleanup = () => {
@@ -138,6 +191,7 @@ const AdminLegacyTrialCleanup = () => {
         profileIds: (data?.profile_ids ?? orderedSelectedIds) as string[],
         changedProfileIds: (data?.changed_profile_ids ?? []) as string[],
         changedCount: Number(data?.changed_count ?? 0),
+        executedAt: typeof data?.executed_at === "string" ? data.executed_at : new Date().toISOString(),
       };
       setResult(cleanupResult);
       setSelectedIds(new Set());
@@ -149,6 +203,15 @@ const AdminLegacyTrialCleanup = () => {
     } finally {
       setExecuting(false);
     }
+  };
+
+  const exportReviewList = () => {
+    downloadCsv("legacy-trial-review.csv", buildLegacyTrialReviewCsv(profiles));
+  };
+
+  const exportCleanupResult = () => {
+    if (!result) return;
+    downloadCsv("legacy-trial-cleanup-result.csv", buildLegacyTrialCleanupResultCsv(result));
   };
 
   return (
@@ -163,15 +226,26 @@ const AdminLegacyTrialCleanup = () => {
             סקירה ידנית של פרופילים מתקופת הניסיון לפני הפיכתם לחשבון חינמי קבוע. הפעולה אינה מוחקת נתונים קליניים.
           </p>
         </div>
-        <Button
-          variant="outline"
-          className="h-10 shrink-0 gap-2"
-          onClick={() => void loadPreview()}
-          disabled={loading || executing}
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          רענן תצוגה
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            className="h-10 shrink-0 gap-2"
+            onClick={exportReviewList}
+            disabled={loading || profiles.length === 0 || executing}
+          >
+            <Download className="h-4 w-4" />
+            ייצוא רשימת הבדיקה
+          </Button>
+          <Button
+            variant="outline"
+            className="h-10 shrink-0 gap-2"
+            onClick={() => void loadPreview()}
+            disabled={loading || executing}
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            רענן תצוגה
+          </Button>
+        </div>
       </div>
 
       <Card className="border-amber-200 bg-amber-50/70">
@@ -210,6 +284,14 @@ const AdminLegacyTrialCleanup = () => {
                 <p className="text-emerald-800">לא נמצאו שינויים בפועל.</p>
               )}
             </div>
+            <Button
+              variant="outline"
+              className="gap-2 border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-50"
+              onClick={exportCleanupResult}
+            >
+              <Download className="h-4 w-4" />
+              ייצוא תוצאת הניקוי
+            </Button>
           </CardContent>
         </Card>
       ) : null}

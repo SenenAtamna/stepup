@@ -806,6 +806,7 @@ router.post("/admin/legacy-trial-migration", async (req, res) => {
       adminClient,
       scopedProfileIds,
     );
+    const executedAt = new Date().toISOString();
 
     const { error: auditError } = await adminClient.from("audit_log").insert({
       admin_id: caller.id,
@@ -817,6 +818,7 @@ router.post("/admin/legacy-trial-migration", async (req, res) => {
         profile_ids: scopedProfileIds,
         changed_profile_ids: changedProfileIds,
         changed_count: changedProfileIds.length,
+        executed_at: executedAt,
       },
     });
     if (auditError) {
@@ -836,6 +838,7 @@ router.post("/admin/legacy-trial-migration", async (req, res) => {
       profile_ids: scopedProfileIds,
       changed_profile_ids: changedProfileIds,
       changed_count: changedProfileIds.length,
+      executed_at: executedAt,
     });
   } catch (err: any) {
     console.error("[admin-subscription] legacy-trial-migration error:", err);

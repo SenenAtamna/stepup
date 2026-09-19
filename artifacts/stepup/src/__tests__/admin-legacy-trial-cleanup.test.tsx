@@ -13,7 +13,10 @@ const { invokeApi, showError, showSuccess } = vi.hoisted(() => ({
 vi.mock("@/lib/apiClient", () => ({ invokeApi }));
 vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
 
-import AdminLegacyTrialCleanup from "@/pages/admin/AdminLegacyTrialCleanup";
+import AdminLegacyTrialCleanup, {
+  buildLegacyTrialCleanupResultCsv,
+  buildLegacyTrialReviewCsv,
+} from "@/pages/admin/AdminLegacyTrialCleanup";
 
 const previewProfiles = [
   {
@@ -59,6 +62,35 @@ beforeEach(() => {
 });
 
 describe("AdminLegacyTrialCleanup", () => {
+  it("exports review entitlement fields with CSV-safe values", () => {
+    const csv = buildLegacyTrialReviewCsv([
+      {
+        ...previewProfiles[0],
+        id: "=profile-a",
+        payment_notes: 'note, "quoted"',
+      },
+    ]);
+
+    expect(csv).toContain('"\'=profile-a"');
+    expect(csv).toContain('"note, ""quoted"""');
+    expect(csv).toContain("סטטוס מנוי");
+    expect(csv).not.toContain("access_token");
+  });
+
+  it("builds a cleanup result export with submitted IDs, changed IDs, count, and execution time", () => {
+    const csv = buildLegacyTrialCleanupResultCsv({
+      profileIds: ["profile-a", "profile-b"],
+      changedProfileIds: ["profile-a"],
+      changedCount: 1,
+      executedAt: "2026-09-19T10:20:30.000Z",
+    });
+
+    expect(csv).toContain('"מזהים שנשלחו לביצוע","profile-a, profile-b"');
+    expect(csv).toContain('"מזהים ששונו","profile-a"');
+    expect(csv).toContain('"מספר שינויים","1"');
+    expect(csv).toContain('"זמן ביצוע","2026-09-19T10:20:30.000Z"');
+  });
+
   it("confirms and executes only the selected profile IDs, then shows the API result", async () => {
     render(
       <MemoryRouter initialEntries={["/admin/legacy-trial-cleanup"]}>

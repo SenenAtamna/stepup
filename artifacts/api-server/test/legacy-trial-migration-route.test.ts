@@ -253,28 +253,31 @@ describe("POST /admin/legacy-trial-migration", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
+    const responseBody = await response.json();
+    expect(responseBody).toMatchObject({
       action: "execute",
       scope_source: "request",
       profile_ids: ["trial-user", "already-free"],
       changed_profile_ids: ["trial-user"],
       changed_count: 1,
     });
+    expect(typeof responseBody.executed_at).toBe("string");
+    expect(Number.isNaN(Date.parse(responseBody.executed_at))).toBe(false);
     expect(state.updateCalls).toBe(1);
-    expect(state.auditEntries).toEqual([
-      {
-        admin_id: "admin-user",
-        action: "legacy_trial_migration",
-        target_type: "subscription",
-        target_id: null,
-        details: {
-          scope_source: "request",
-          profile_ids: ["trial-user", "already-free"],
-          changed_profile_ids: ["trial-user"],
-          changed_count: 1,
-        },
+    expect(state.auditEntries).toHaveLength(1);
+    expect(state.auditEntries[0]).toMatchObject({
+      admin_id: "admin-user",
+      action: "legacy_trial_migration",
+      target_type: "subscription",
+      target_id: null,
+      details: {
+        scope_source: "request",
+        profile_ids: ["trial-user", "already-free"],
+        changed_profile_ids: ["trial-user"],
+        changed_count: 1,
+        executed_at: responseBody.executed_at,
       },
-    ]);
+    });
     expect(profiles[0].subscription_status).toBe("free");
     expect(profiles[1].subscription_status).toBe("free");
   });
