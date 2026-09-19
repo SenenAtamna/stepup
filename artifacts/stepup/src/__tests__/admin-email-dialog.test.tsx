@@ -28,6 +28,14 @@ const recipients = [
     profession: "קלינאות תקשורת",
   },
 ];
+const templates = [
+  {
+    id: "template-a",
+    name: "עדכון שבועי",
+    subject: "נושא שמור",
+    content: "תוכן שמור",
+  },
+];
 
 describe("AdminEmailDialog", () => {
   beforeEach(() => {
@@ -45,6 +53,9 @@ describe("AdminEmailDialog", () => {
           },
           error: null,
         };
+      }
+      if (body.action === "list_templates") {
+        return { data: { templates }, error: null };
       }
       return {
         data: {
@@ -194,5 +205,57 @@ describe("AdminEmailDialog", () => {
     expect((screen.getByLabelText("סגנון כתיבה") as HTMLSelectElement).value).toBe(
       "professional",
     );
+  });
+
+  it("fills editable fields from a template without sending an email", async () => {
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    await waitFor(() => expect(screen.getByRole("option", { name: "עדכון שבועי" })).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("תבניות שמורות"), {
+      target: { value: "template-a" },
+    });
+
+    expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe("נושא שמור");
+    expect((screen.getByLabelText("תוכן האימייל") as HTMLTextAreaElement).value).toBe("תוכן שמור");
+    expect(invokeApi).not.toHaveBeenCalledWith("admin/email-messages", {
+      action: "send",
+      recipient_ids: expect.anything(),
+      subject: expect.anything(),
+      content: expect.anything(),
+    });
+  });
+
+  it("saves edits and deletes a selected template explicitly", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    await waitFor(() => expect(screen.getByRole("option", { name: "עדכון שבועי" })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("תבניות שמורות"), {
+      target: { value: "template-a" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "עריכת תבנית" }));
+    fireEvent.change(screen.getByLabelText("שם התבנית"), {
+      target: { value: "עדכון שבועי חדש" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמירת שינויים" }));
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+        action: "update_template",
+        id: "template-a",
+        name: "עדכון שבועי חדש",
+        subject: "נושא שמור",
+        content: "תוכן שמור",
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "מחיקה" }));
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+        action: "delete_template",
+        id: "template-a",
+      });
+    });
   });
 });

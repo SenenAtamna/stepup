@@ -51,6 +51,16 @@ type Profile = {
   is_admin: boolean;
 };
 
+type EmailTemplate = {
+  id: string;
+  admin_id: string;
+  name: string;
+  subject: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+};
+
 const profiles: Profile[] = [
   {
     id: PROFILE_IDS.therapistA,
@@ -81,6 +91,7 @@ const profiles: Profile[] = [
     is_admin: true,
   },
 ];
+const emailTemplates: EmailTemplate[] = [];
 
 function queryResult<T>(value: T) {
   const chain: Record<string, any> = {
@@ -137,6 +148,74 @@ function fakeSupabase() {
         return {
           insert: async () => ({ error: null }),
         };
+      }
+
+      if (table === "admin_email_templates") {
+        let operation: "select" | "insert" | "update" | "delete" = "select";
+        let inserted: Record<string, unknown> | null = null;
+        let patch: Record<string, unknown> | null = null;
+        const filters: Array<[string, unknown]> = [];
+        const chain: Record<string, any> = {
+          select: () => chain,
+          eq: (column: string, value: unknown) => {
+            filters.push([column, value]);
+            return chain;
+          },
+          order: () => chain,
+          insert: (row: Record<string, unknown>) => {
+            operation = "insert";
+            inserted = row;
+            return chain;
+          },
+          update: (nextPatch: Record<string, unknown>) => {
+            operation = "update";
+            patch = nextPatch;
+            return chain;
+          },
+          delete: () => {
+            operation = "delete";
+            return chain;
+          },
+          single: async () => {
+            const now = new Date().toISOString();
+            const template: EmailTemplate = {
+              id: `template-${emailTemplates.length + 1}`,
+              admin_id: String(inserted?.admin_id),
+              name: String(inserted?.name),
+              subject: String(inserted?.subject),
+              content: String(inserted?.content),
+              created_at: now,
+              updated_at: now,
+            };
+            emailTemplates.push(template);
+            return { data: template, error: null };
+          },
+          maybeSingle: async () => {
+            const index = emailTemplates.findIndex((template) =>
+              filters.every(([column, value]) => template[column as keyof EmailTemplate] === value),
+            );
+            if (operation === "delete") {
+              if (index < 0) return { data: null, error: null };
+              const [deleted] = emailTemplates.splice(index, 1);
+              return { data: { id: deleted.id }, error: null };
+            }
+            if (index < 0) return { data: null, error: null };
+            if (operation === "update" && patch) {
+              emailTemplates[index] = {
+                ...emailTemplates[index],
+                ...patch,
+              } as EmailTemplate;
+            }
+            return { data: emailTemplates[index], error: null };
+          },
+          then: (resolve: (result: { data: EmailTemplate[]; error: null }) => unknown) => {
+            const rows = emailTemplates.filter((template) =>
+              filters.every(([column, value]) => template[column as keyof EmailTemplate] === value),
+            );
+            return Promise.resolve({ data: rows, error: null }).then(resolve);
+          },
+        };
+        return chain;
       }
 
       throw new Error(`unexpected table ${table}`);
@@ -201,6 +280,7 @@ describe("POST /admin/email-messages", () => {
     vi.clearAllMocks();
     mocks.providerResponses.length = 0;
     mocks.providerRequests.length = 0;
+    emailTemplates.length = 0;
     mocks.callerId = PROFILE_IDS.admin;
     mocks.callOpenAIWithRetry.mockReset();
   });
@@ -239,6 +319,101 @@ describe("POST /admin/email-messages", () => {
 
     expect(response.status).toBe(403);
     expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-admin callers before reading or writing templates", async () => {
+    mocks.callerId = PROFILE_IDS.therapistA;
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer therapist-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create_template",
+        name: "עדכון",
+        subject: "נושא",
+        content: "תוכן",
+      }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(emailTemplates).toHaveLength(0);
+  });
+
+  it("lets an administrator create, list, update, and delete only their templates", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const createResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create_template",
+        name: "עדכון שבועי",
+        subject: "עדכון חשוב",
+        content: "שלום,\nזהו עדכון.",
+      }),
+    });
+    const created = await createResponse.json();
+    expect(createResponse.status).toBe(201);
+    expect(created.template).toMatchObject({
+      admin_id: PROFILE_IDS.admin,
+      name: "עדכון שבועי",
+      subject: "עדכון חשוב",
+      content: "שלום,\nזהו עדכון.",
+    });
+
+    emailTemplates.push({
+      id: "other-admin-template",
+      admin_id: PROFILE_IDS.therapistA,
+      name: "תבנית של מנהל אחר",
+      subject: "לא להציג",
+      content: "לא להציג",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+
+    const listResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "list_templates" }),
+    });
+    const listed = await listResponse.json();
+    expect(listResponse.status).toBe(200);
+    expect(listed.templates).toHaveLength(1);
+    expect(listed.templates[0]).toMatchObject({ name: "עדכון שבועי" });
+
+    const id = created.template.id as string;
+    const updateResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_template",
+        id,
+        name: "עדכון שבועי מעודכן",
+        subject: "נושא חדש",
+        content: "תוכן חדש",
+      }),
+    });
+    const updated = await updateResponse.json();
+    expect(updateResponse.status).toBe(200);
+    expect(updated.template).toMatchObject({
+      id,
+      name: "עדכון שבועי מעודכן",
+      subject: "נושא חדש",
+      content: "תוכן חדש",
+    });
+
+    const deleteResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete_template", id }),
+    });
+    expect(deleteResponse.status).toBe(200);
+    expect(emailTemplates).toEqual([
+      expect.objectContaining({ id: "other-admin-template" }),
+    ]);
   });
 
   it("generates a bounded editable draft without sending email", async () => {

@@ -17,6 +17,7 @@ const router: IRouter = Router();
 const MAX_RECIPIENTS = 100;
 const MAX_SUBJECT_LENGTH = 120;
 const MAX_CONTENT_LENGTH = 10_000;
+const MAX_TEMPLATE_NAME_LENGTH = 100;
 const MAX_DRAFT_PROMPT_LENGTH = 4_000;
 const DRAFT_MODEL = "gpt-5-nano";
 const DEFAULT_DRAFT_LANGUAGE = "hebrew";
@@ -87,6 +88,18 @@ async function requireAdmin(
 
 function parseText(value: unknown, maxLength: number): string {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+}
+
+function parseTemplateId(value: unknown): string {
+  return typeof value === "string" ? value.trim().slice(0, 80) : "";
+}
+
+function templateAction(action: string): "list" | "create" | "update" | "delete" | null {
+  if (action === "templates" || action === "list_templates") return "list";
+  if (action === "create_template") return "create";
+  if (action === "update_template") return "update";
+  if (action === "delete_template") return "delete";
+  return null;
 }
 
 function parseDraft(value: unknown): { subject: string; body: string } | null {
@@ -236,6 +249,104 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     }
 
     const action = parseOptionalString(req.body?.action) || "recipients";
+    const templateOperation = templateAction(action);
+    if (templateOperation) {
+      if (templateOperation === "list") {
+        const { data, error } = await admin
+          .from("admin_email_templates")
+          .select("id, name, subject, content, created_at, updated_at")
+          .eq("admin_id", gate.userId)
+          .order("updated_at", { ascending: false });
+        if (error) throw error;
+        res.status(200).set("Cache-Control", "no-store").json({
+          templates: data ?? [],
+        });
+        return;
+      }
+
+      const templateId = parseTemplateId(req.body?.id);
+      if (templateOperation === "delete") {
+        if (!templateId) {
+          res.status(400).json({ error: "תבנית לא תקינה" });
+          return;
+        }
+        const { data, error } = await admin
+          .from("admin_email_templates")
+          .delete()
+          .eq("id", templateId)
+          .eq("admin_id", gate.userId)
+          .select("id")
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) {
+          res.status(404).json({ error: "התבנית לא נמצאה" });
+          return;
+        }
+        res.status(200).json({ success: true });
+        return;
+      }
+
+      const name = parseText(req.body?.name, MAX_TEMPLATE_NAME_LENGTH);
+      const subject = parseText(req.body?.subject, MAX_SUBJECT_LENGTH);
+      const content = parseText(req.body?.content, MAX_CONTENT_LENGTH);
+      if (!name || !subject || !content) {
+        res.status(400).json({ error: "יש למלא שם, נושא ותוכן לתבנית" });
+        return;
+      }
+
+      if (templateOperation === "create") {
+        const { data, error } = await admin
+          .from("admin_email_templates")
+          .insert({
+            admin_id: gate.userId,
+            name,
+            subject,
+            content,
+          })
+          .select("id, name, subject, content, created_at, updated_at")
+          .single();
+        if (error) {
+          if (error.code === "23505") {
+            res.status(409).json({ error: "כבר קיימת תבנית בשם הזה" });
+            return;
+          }
+          throw error;
+        }
+        res.status(201).json({ template: data });
+        return;
+      }
+
+      if (!templateId) {
+        res.status(400).json({ error: "תבנית לא תקינה" });
+        return;
+      }
+      const { data, error } = await admin
+        .from("admin_email_templates")
+        .update({
+          name,
+          subject,
+          content,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", templateId)
+        .eq("admin_id", gate.userId)
+        .select("id, name, subject, content, created_at, updated_at")
+        .maybeSingle();
+      if (error) {
+        if (error.code === "23505") {
+          res.status(409).json({ error: "כבר קיימת תבנית בשם הזה" });
+          return;
+        }
+        throw error;
+      }
+      if (!data) {
+        res.status(404).json({ error: "התבנית לא נמצאה" });
+        return;
+      }
+      res.status(200).json({ template: data });
+      return;
+    }
+
     if (action === "recipients") {
       res.status(200).set("Cache-Control", "no-store").json({
         recipients: await loadRecipients(admin),

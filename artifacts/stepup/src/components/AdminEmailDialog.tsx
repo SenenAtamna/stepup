@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Loader2, Mail, Search, Sparkles, Users } from "lucide-react";
+import {
+  Check,
+  Loader2,
+  Mail,
+  Pencil,
+  Save,
+  Search,
+  Sparkles,
+  Trash2,
+  Users,
+} from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -37,6 +47,15 @@ type EmailDraft = {
   body: string;
 };
 
+type EmailTemplate = {
+  id: string;
+  name: string;
+  subject: string;
+  content: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
 const DEFAULT_AI_LANGUAGE = "hebrew";
 const DEFAULT_AI_TONE = "professional";
 
@@ -47,6 +66,13 @@ function recipientLabel(recipient: EmailRecipient): string {
 export function AdminEmailDialog() {
   const [open, setOpen] = useState(false);
   const [recipients, setRecipients] = useState<EmailRecipient[]>([]);
+  const [templates, setTemplates] = useState<EmailTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [templateName, setTemplateName] = useState("");
+  const [templateEditorOpen, setTemplateEditorOpen] = useState(false);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [subject, setSubject] = useState("");
@@ -67,6 +93,10 @@ export function AdminEmailDialog() {
     draftRequestRef.current += 1;
     setSelectedIds(new Set());
     setSearch("");
+    setSelectedTemplateId("");
+    setTemplateName("");
+    setTemplateEditorOpen(false);
+    setTemplateError(null);
     setSubject("");
     setContent("");
     setAiPrompt("");
@@ -77,6 +107,20 @@ export function AdminEmailDialog() {
     setAiError(null);
     setError(null);
     setSendResult(null);
+  };
+
+  const loadTemplates = async () => {
+    setLoadingTemplates(true);
+    setTemplateError(null);
+    const { data, error: apiError } = await invokeApi("admin/email-messages", {
+      action: "list_templates",
+    });
+    if (apiError) {
+      setTemplateError(apiError.message || "לא ניתן לטעון את התבניות השמורות.");
+    } else {
+      setTemplates(Array.isArray(data?.templates) ? (data.templates as EmailTemplate[]) : []);
+    }
+    setLoadingTemplates(false);
   };
 
   const loadRecipients = async () => {
@@ -96,8 +140,95 @@ export function AdminEmailDialog() {
   };
 
   useEffect(() => {
-    if (open) void loadRecipients();
+    if (open) {
+      void loadRecipients();
+      void loadTemplates();
+    }
   }, [open]);
+
+  const selectTemplate = (id: string) => {
+    setSelectedTemplateId(id);
+    setTemplateError(null);
+    if (!id) {
+      setTemplateName("");
+      setTemplateEditorOpen(false);
+      return;
+    }
+    const template = templates.find((item) => item.id === id);
+    if (!template) return;
+    setTemplateName(template.name);
+    setSubject(template.subject);
+    setContent(template.content);
+    setTemplateEditorOpen(false);
+    setSendResult(null);
+  };
+
+  const openNewTemplate = () => {
+    setSelectedTemplateId("");
+    setTemplateName("");
+    setTemplateEditorOpen(true);
+    setTemplateError(null);
+  };
+
+  const saveTemplate = async () => {
+    const name = templateName.trim();
+    const trimmedSubject = subject.trim();
+    const trimmedContent = content.trim();
+    if (!name || !trimmedSubject || !trimmedContent) {
+      setTemplateError("יש למלא שם, נושא ותוכן לפני שמירת התבנית.");
+      return;
+    }
+
+    setTemplateBusy(true);
+    setTemplateError(null);
+    const isEditing = Boolean(selectedTemplateId);
+    const { data, error: apiError } = await invokeApi("admin/email-messages", {
+      action: isEditing ? "update_template" : "create_template",
+      ...(isEditing ? { id: selectedTemplateId } : {}),
+      name,
+      subject: trimmedSubject,
+      content: trimmedContent,
+    });
+    setTemplateBusy(false);
+    if (apiError) {
+      setTemplateError(apiError.message || "שמירת התבנית נכשלה.");
+      return;
+    }
+    const saved = data?.template as EmailTemplate | undefined;
+    if (!saved?.id) {
+      setTemplateError("התבנית נשמרה אך לא ניתן היה לטעון אותה.");
+      return;
+    }
+    setTemplates((current) =>
+      isEditing
+        ? current.map((template) => (template.id === saved.id ? saved : template))
+        : [saved, ...current],
+    );
+    setSelectedTemplateId(saved.id);
+    setTemplateName(saved.name);
+    setTemplateEditorOpen(false);
+    showSuccess(isEditing ? "התבנית עודכנה." : "התבנית נשמרה.");
+  };
+
+  const deleteTemplate = async () => {
+    if (!selectedTemplateId || !window.confirm("למחוק את התבנית השמורה?")) return;
+    setTemplateBusy(true);
+    setTemplateError(null);
+    const { error: apiError } = await invokeApi("admin/email-messages", {
+      action: "delete_template",
+      id: selectedTemplateId,
+    });
+    setTemplateBusy(false);
+    if (apiError) {
+      setTemplateError(apiError.message || "מחיקת התבנית נכשלה.");
+      return;
+    }
+    setTemplates((current) => current.filter((template) => template.id !== selectedTemplateId));
+    setSelectedTemplateId("");
+    setTemplateName("");
+    setTemplateEditorOpen(false);
+    showSuccess("התבנית נמחקה.");
+  };
 
   const filteredRecipients = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -320,6 +451,117 @@ export function AdminEmailDialog() {
                 )}
               </div>
             </div>
+          </div>
+
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="admin-email-template">תבניות שמורות</Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={openNewTemplate}
+                disabled={sending || templateBusy}
+                className="gap-1.5"
+              >
+                <Save className="h-4 w-4" />
+                שמירת תבנית חדשה
+              </Button>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <select
+                id="admin-email-template"
+                aria-label="תבניות שמורות"
+                value={selectedTemplateId}
+                onChange={(event) => selectTemplate(event.target.value)}
+                disabled={loadingTemplates || sending || templateBusy}
+                className="h-10 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="">
+                  {loadingTemplates
+                    ? "טוען תבניות..."
+                    : templates.length
+                      ? "בחירת תבנית למילוי"
+                      : "אין עדיין תבניות שמורות"}
+                </option>
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </select>
+              {selectedTemplateId && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setTemplateEditorOpen(true)}
+                    disabled={sending || templateBusy}
+                    className="gap-1.5"
+                  >
+                    <Pencil className="h-4 w-4" />
+                    עריכת תבנית
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => void deleteTemplate()}
+                    disabled={sending || templateBusy}
+                    className="gap-1.5 text-red-700 hover:text-red-800"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    מחיקה
+                  </Button>
+                </>
+              )}
+            </div>
+            {templateEditorOpen && (
+              <div className="space-y-2 rounded-md border border-slate-200 bg-white p-3">
+                <Label htmlFor="admin-email-template-name">שם התבנית</Label>
+                <Input
+                  id="admin-email-template-name"
+                  value={templateName}
+                  onChange={(event) => {
+                    setTemplateName(event.target.value);
+                    setTemplateError(null);
+                  }}
+                  maxLength={100}
+                  disabled={sending || templateBusy}
+                  placeholder="לדוגמה: עדכון ישיבה שבועית"
+                />
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setTemplateEditorOpen(false)}
+                    disabled={templateBusy}
+                  >
+                    ביטול
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void saveTemplate()}
+                    disabled={sending || templateBusy}
+                    className="gap-1.5"
+                  >
+                    {templateBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4" />
+                    )}
+                    {selectedTemplateId ? "שמירת שינויים" : "שמירת תבנית"}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {templateError && (
+              <div role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+                {templateError}
+              </div>
+            )}
+            <p className="text-xs text-slate-500">
+              בחירת תבנית ממלאת את השדות לעריכה בלבד ואינה שולחת אימייל.
+            </p>
           </div>
 
           <div className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/60 p-3">
