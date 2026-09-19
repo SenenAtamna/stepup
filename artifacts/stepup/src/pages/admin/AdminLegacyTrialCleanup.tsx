@@ -172,6 +172,9 @@ const AdminLegacyTrialCleanup = () => {
   const [paymentMethodFilter, setPaymentMethodFilter] = useState("all");
   const [expirationFilter, setExpirationFilter] = useState<ExpirationFilter>("all");
   const [profileIdSearch, setProfileIdSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const PAGE_SIZE = 50;
 
   const loadPreview = useCallback(async () => {
     setLoading(true);
@@ -183,6 +186,7 @@ const AdminLegacyTrialCleanup = () => {
       if (requestError) throw requestError;
       setProfiles((data?.profiles ?? []) as LegacyTrialProfile[]);
       setSelectedIds(new Set());
+      setCurrentPage(1);
     } catch (requestError: any) {
       const message = requestError?.message || "לא ניתן לטעון את מועמדי ניקוי חשבונות הניסיון";
       setError(message);
@@ -256,12 +260,23 @@ const AdminLegacyTrialCleanup = () => {
     [expirationFilter, paymentMethodFilter, paymentStatusFilter, profileIdSearch, profiles],
   );
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [expirationFilter, paymentMethodFilter, paymentStatusFilter, profileIdSearch]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredProfiles.length / PAGE_SIZE));
+  const activePage = Math.min(currentPage, pageCount);
+  const visibleProfiles = useMemo(
+    () => filteredProfiles.slice((activePage - 1) * PAGE_SIZE, activePage * PAGE_SIZE),
+    [activePage, filteredProfiles],
+  );
+
   const orderedSelectedIds = useMemo(
     () => profiles.filter((profile) => selectedIds.has(profile.id)).map((profile) => profile.id),
     [profiles, selectedIds],
   );
   const allVisibleSelected =
-    filteredProfiles.length > 0 && filteredProfiles.every((profile) => selectedIds.has(profile.id));
+    visibleProfiles.length > 0 && visibleProfiles.every((profile) => selectedIds.has(profile.id));
 
   const toggleProfile = (profileId: string) => {
     setSelectedIds((current) => {
@@ -279,9 +294,9 @@ const AdminLegacyTrialCleanup = () => {
     setSelectedIds((current) => {
       const next = new Set(current);
       if (allVisibleSelected) {
-        filteredProfiles.forEach((profile) => next.delete(profile.id));
+        visibleProfiles.forEach((profile) => next.delete(profile.id));
       } else {
-        filteredProfiles.forEach((profile) => next.add(profile.id));
+        visibleProfiles.forEach((profile) => next.add(profile.id));
       }
       return next;
     });
@@ -509,7 +524,13 @@ const AdminLegacyTrialCleanup = () => {
           <div>
             <CardTitle className="text-base font-bold">מועמדים לבדיקה</CardTitle>
             <p className="mt-1 text-xs text-slate-500">
-              {filteredProfiles.length} מתוך {profiles.length} פרופילים מוצגים. בחרו רק פרופילים שאכן יש לנקות.
+              {filteredProfiles.length > PAGE_SIZE
+                ? `מציגים ${Math.min((activePage - 1) * PAGE_SIZE + 1, filteredProfiles.length)}–${Math.min(
+                    activePage * PAGE_SIZE,
+                    filteredProfiles.length,
+                  )} מתוך ${filteredProfiles.length} פרופילים מסוננים (${profiles.length} בסך הכול).`
+                : `${filteredProfiles.length} מתוך ${profiles.length} פרופילים מוצגים.`}{" "}
+              בחרו רק פרופילים שאכן יש לנקות.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -518,9 +539,9 @@ const AdminLegacyTrialCleanup = () => {
               variant="outline"
               size="sm"
               onClick={toggleAll}
-              disabled={loading || profiles.length === 0 || executing}
+              disabled={loading || visibleProfiles.length === 0 || executing}
             >
-                {allVisibleSelected ? "נקה בחירה" : "בחר הכול"}
+                {allVisibleSelected ? "נקה בחירת העמוד" : "בחר הכול בעמוד"}
             </Button>
             <Button
               size="sm"
@@ -625,10 +646,10 @@ const AdminLegacyTrialCleanup = () => {
                     <TableHead className="w-12 text-right">
                       <input
                         type="checkbox"
-                        aria-label="בחר את כל הפרופילים"
+                        aria-label="בחר את כל הפרופילים בעמוד הנוכחי"
                         checked={allVisibleSelected}
                         onChange={toggleAll}
-                        disabled={executing}
+                        disabled={executing || visibleProfiles.length === 0}
                         className="h-4 w-4 rounded border-slate-300 accent-primary"
                       />
                     </TableHead>
@@ -641,7 +662,7 @@ const AdminLegacyTrialCleanup = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredProfiles.map((profile) => (
+                  {visibleProfiles.map((profile) => (
                     <TableRow key={profile.id} data-state={selectedIds.has(profile.id) ? "selected" : undefined}>
                       <TableCell>
                         <input
@@ -665,6 +686,33 @@ const AdminLegacyTrialCleanup = () => {
                   ))}
                 </TableBody>
               </Table>
+              {pageCount > 1 ? (
+                <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+                  <span>
+                    עמוד {activePage} מתוך {pageCount}
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                      disabled={activePage === 1 || executing}
+                      aria-label="לעמוד הקודם"
+                    >
+                      הקודם
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+                      disabled={activePage === pageCount || executing}
+                      aria-label="לעמוד הבא"
+                    >
+                      הבא
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           )}
         </CardContent>

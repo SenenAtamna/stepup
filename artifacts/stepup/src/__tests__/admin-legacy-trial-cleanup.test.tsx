@@ -250,4 +250,65 @@ describe("AdminLegacyTrialCleanup", () => {
     expect(screen.getByText("profile-b", { selector: "code" })).toBeTruthy();
     expect(invokeApi).toHaveBeenCalledTimes(2);
   });
+
+  it("limits large previews to one page while preserving the complete selection scope", async () => {
+    const largeProfiles = Array.from({ length: 105 }, (_, index) => ({
+      ...previewProfiles[0],
+      id: `profile-${index + 1}`,
+    }));
+    invokeApi.mockImplementation(async (_route: string, body: { action: string }) => {
+      if (body.action === "preview") {
+        return {
+          data: {
+            action: "preview",
+            profiles: largeProfiles,
+            profile_ids: largeProfiles.map((profile) => profile.id),
+            count: 105,
+          },
+          error: null,
+        };
+      }
+      if (body.action === "history") {
+        return { data: { action: "history", runs: [] }, error: null };
+      }
+      return { data: null, error: null };
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin/legacy-trial-cleanup"]}>
+        <AdminLegacyTrialCleanup />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-1")).toBeTruthy());
+    const previewTable = screen.getByRole("table");
+    expect(within(previewTable).getByText("profile-50")).toBeTruthy();
+    expect(within(previewTable).queryByText("profile-51")).toBeNull();
+    expect(screen.getByText("עמוד 1 מתוך 3")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-1" }));
+    fireEvent.click(screen.getByRole("button", { name: "לעמוד הבא" }));
+    expect(within(screen.getByRole("table")).getByText("profile-51")).toBeTruthy();
+    expect(within(screen.getByRole("table")).queryByText("profile-1")).toBeNull();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "בחר את כל הפרופילים בעמוד הנוכחי" }));
+    expect(screen.getByRole("button", { name: "המשך לניקוי (51)" })).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "חיפוש לפי מזהה פרופיל" }), {
+      target: { value: "profile-105" },
+    });
+    expect(within(screen.getByRole("table")).getByText("profile-105")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "המשך לניקוי (51)" })).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "חיפוש לפי מזהה פרופיל" }), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "לעמוד הבא" }));
+    fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (51)" }));
+
+    expect(screen.getByText("profile-1", { selector: "code" })).toBeTruthy();
+    expect(screen.getByText("profile-51", { selector: "code" })).toBeTruthy();
+    expect(screen.getByText("profile-100", { selector: "code" })).toBeTruthy();
+    expect(screen.queryByText("profile-2", { selector: "code" })).toBeNull();
+  });
 });
