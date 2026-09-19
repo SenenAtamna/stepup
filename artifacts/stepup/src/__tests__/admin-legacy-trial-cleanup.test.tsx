@@ -79,6 +79,7 @@ beforeEach(() => {
   });
 });
 
+
 describe("AdminLegacyTrialCleanup", () => {
   it("exports review entitlement fields with CSV-safe values", () => {
     const csv = buildLegacyTrialReviewCsv([
@@ -210,6 +211,43 @@ describe("AdminLegacyTrialCleanup", () => {
     fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (1)" }));
     expect(screen.getByText("profile-a", { selector: "code" })).toBeTruthy();
     expect(screen.queryByText("profile-b", { selector: "code" })).toBeNull();
+    expect(invokeApi).toHaveBeenCalledTimes(2);
+  });
+
+  it("searches profile IDs locally, combines with filters, and preserves selections", async () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/legacy-trial-cleanup"]}>
+        <AdminLegacyTrialCleanup />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-a")).toBeTruthy());
+    const search = screen.getByRole("searchbox", { name: "חיפוש לפי מזהה פרופיל" });
+    const previewTable = screen.getByRole("table");
+
+    fireEvent.change(search, { target: { value: "PROFILE-A" } });
+    expect(within(previewTable).getByText("profile-a")).toBeTruthy();
+    expect(within(previewTable).queryByText("profile-b")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-a" }));
+
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
+      target: { value: "unpaid" },
+    });
+    expect(screen.getByText("אין פרופילים התואמים לחיפוש ולמסננים שנבחרו.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "המשך לניקוי (1)" })).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
+      target: { value: "all" },
+    });
+    fireEvent.change(search, { target: { value: "profile-b" } });
+    expect(within(screen.getByRole("table")).getByText("profile-b")).toBeTruthy();
+    expect(within(screen.getByRole("table")).queryByText("profile-a")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-b" }));
+
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (2)" }));
+    expect(screen.getByText("profile-a", { selector: "code" })).toBeTruthy();
+    expect(screen.getByText("profile-b", { selector: "code" })).toBeTruthy();
     expect(invokeApi).toHaveBeenCalledTimes(2);
   });
 });

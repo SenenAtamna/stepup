@@ -6,6 +6,7 @@ import {
   History,
   Loader2,
   RefreshCw,
+  Search,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -170,6 +171,7 @@ const AdminLegacyTrialCleanup = () => {
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const [paymentMethodFilter, setPaymentMethodFilter] = useState("all");
   const [expirationFilter, setExpirationFilter] = useState<ExpirationFilter>("all");
+  const [profileIdSearch, setProfileIdSearch] = useState("");
 
   const loadPreview = useCallback(async () => {
     setLoading(true);
@@ -240,6 +242,7 @@ const AdminLegacyTrialCleanup = () => {
     () =>
       profiles.filter(
         (profile) =>
+          profile.id.toLocaleLowerCase().includes(profileIdSearch.trim().toLocaleLowerCase()) &&
           (paymentStatusFilter === "all" ||
             (paymentStatusFilter === "__none__"
               ? !profile.payment_status
@@ -250,7 +253,7 @@ const AdminLegacyTrialCleanup = () => {
               : profile.payment_method === paymentMethodFilter)) &&
           matchesExpirationFilter(profile, expirationFilter),
       ),
-    [expirationFilter, paymentMethodFilter, paymentStatusFilter, profiles],
+    [expirationFilter, paymentMethodFilter, paymentStatusFilter, profileIdSearch, profiles],
   );
 
   const orderedSelectedIds = useMemo(
@@ -532,7 +535,22 @@ const AdminLegacyTrialCleanup = () => {
         </CardHeader>
         <CardContent className="p-0">
           {!loading && !error && profiles.length > 0 ? (
-            <div className="grid gap-3 border-b border-slate-100 bg-slate-50/70 p-4 sm:grid-cols-3">
+            <div className="grid gap-3 border-b border-slate-100 bg-slate-50/70 p-4 sm:grid-cols-4">
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                חיפוש לפי מזהה פרופיל
+                <div className="relative">
+                  <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    aria-label="חיפוש לפי מזהה פרופיל"
+                    placeholder="הקלידו מזהה פרופיל..."
+                    value={profileIdSearch}
+                    onChange={(event) => setProfileIdSearch(event.target.value)}
+                    disabled={executing}
+                    className="h-10 w-full rounded-md border border-slate-200 bg-white py-2 pr-9 pl-3 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+              </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
                 סינון לפי סטטוס תשלום
                 <select
@@ -597,7 +615,7 @@ const AdminLegacyTrialCleanup = () => {
             </div>
           ) : filteredProfiles.length === 0 ? (
             <div className="py-16 text-center text-sm text-slate-500">
-              אין פרופילים התואמים למסננים שנבחרו.
+              אין פרופילים התואמים לחיפוש ולמסננים שנבחרו.
             </div>
           ) : (
             <div className="overflow-x-auto">
