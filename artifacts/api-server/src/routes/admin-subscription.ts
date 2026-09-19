@@ -48,6 +48,47 @@ type UpgradeRequestDecision = {
   admin_notes: string | null;
 };
 
+type LegacyTrialCleanupAuditDetails = {
+  profile_ids?: unknown;
+  changed_profile_ids?: unknown;
+  changed_count?: unknown;
+  executed_at?: unknown;
+};
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function normalizeLegacyTrialCleanupHistory(rows: Array<{
+  id?: string | null;
+  details?: unknown;
+  created_at?: string | null;
+}>) {
+  return rows.map((row) => {
+    const details =
+      row.details && typeof row.details === "object"
+        ? row.details as LegacyTrialCleanupAuditDetails
+        : {};
+    const profileIds = stringArray(details.profile_ids);
+    const changedProfileIds = stringArray(details.changed_profile_ids);
+    const changedCount =
+      typeof details.changed_count === "number" && Number.isFinite(details.changed_count)
+        ? details.changed_count
+        : changedProfileIds.length;
+
+    return {
+      id: row.id ?? null,
+      profile_ids: profileIds,
+      changed_profile_ids: changedProfileIds,
+      changed_count: changedCount,
+      executed_at:
+        typeof details.executed_at === "string"
+          ? details.executed_at
+          : row.created_at ?? null,
+    };
+  });
+}
+
 function authClients(authHeader: string) {
   return {
     adminClient: makeAdminClient(),
@@ -733,6 +774,21 @@ router.post("/admin/legacy-trial-migration", async (req, res) => {
     }
 
     const action = req.body?.action || "preview";
+    if (action === "history") {
+      const { data: auditRows, error: auditError } = await adminClient
+        .from("audit_log")
+        .select("id, details, created_at")
+        .eq("action", "legacy_trial_migration")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (auditError) throw auditError;
+
+      return res.status(200).set("Cache-Control", "no-store").json({
+        action: "history",
+        runs: normalizeLegacyTrialCleanupHistory(auditRows ?? []),
+      });
+    }
+
     const hasRequestScope = Object.prototype.hasOwnProperty.call(req.body ?? {}, "profile_ids");
     let scopedProfileIds: string[];
     let scopeSource: "request" | "environment" | "trial_candidates";

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -46,6 +46,23 @@ beforeEach(() => {
     if (body.action === "preview") {
       return {
         data: { action: "preview", profiles: previewProfiles, profile_ids: ["profile-a", "profile-b"], count: 2 },
+        error: null,
+      };
+    }
+    if (body.action === "history") {
+      return {
+        data: {
+          action: "history",
+          runs: [
+            {
+              id: "audit-1",
+              profile_ids: ["profile-a", "profile-b"],
+              changed_profile_ids: ["profile-a"],
+              changed_count: 1,
+              executed_at: "2026-09-18T10:00:00.000Z",
+            },
+          ],
+        },
         error: null,
       };
     }
@@ -100,8 +117,9 @@ describe("AdminLegacyTrialCleanup", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("profile-a")).toBeTruthy();
-      expect(screen.getByText("profile-b")).toBeTruthy();
+      const previewTable = screen.getByRole("table");
+      expect(within(previewTable).getByText("profile-a")).toBeTruthy();
+      expect(within(previewTable).getByText("profile-b")).toBeTruthy();
     });
     expect(
       (screen.getByRole("button", { name: "המשך לניקוי (0)" }) as HTMLButtonElement).disabled,
@@ -114,6 +132,7 @@ describe("AdminLegacyTrialCleanup", () => {
     expect(screen.getByText("profile-a", { selector: "code" })).toBeTruthy();
     expect(screen.queryByText("profile-b", { selector: "code" })).toBeNull();
     expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", { action: "preview" });
+    expect(invokeApi).toHaveBeenCalledWith("admin/legacy-trial-migration", { action: "history" });
 
     fireEvent.click(screen.getByRole("button", { name: "אשר ובצע ניקוי" }));
 
@@ -128,8 +147,22 @@ describe("AdminLegacyTrialCleanup", () => {
     expect(document.body.textContent).toContain("1 פרופילים ששונו מתוך 1 מזהים שנשלחו לביצוע.");
     expect(document.body.textContent).toContain("זמן ביצוע");
     expect(document.body.textContent).toContain("19 בספט׳ 2026, 13:20");
-    expect(document.body.textContent).toContain("profile-a");
+    expect(screen.getAllByText("profile-a").length).toBeGreaterThan(0);
     expect(showError).not.toHaveBeenCalled();
+  });
+
+  it("shows prior cleanup runs with submitted and changed IDs", async () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/legacy-trial-cleanup"]}>
+        <AdminLegacyTrialCleanup />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText("היסטוריית ביצועי הניקוי")).toBeTruthy());
+    expect(screen.getByText("ריצה 1")).toBeTruthy();
+    expect(screen.getAllByText("profile-a").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("profile-b").length).toBeGreaterThan(0);
+    expect(document.body.textContent).toContain("1 שינויים מתוך 2 מזהים");
   });
 
   it("filters the local preview while preserving hidden selections in the confirmation scope", async () => {
@@ -139,13 +172,14 @@ describe("AdminLegacyTrialCleanup", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(screen.getByText("profile-a")).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("profile-a")).toBeTruthy());
+    const previewTable = screen.getByRole("table");
 
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
       target: { value: "unpaid" },
     });
-    expect(screen.queryByText("profile-a")).toBeNull();
-    expect(screen.getByText("profile-b")).toBeTruthy();
+    expect(within(previewTable).queryByText("profile-a")).toBeNull();
+    expect(within(previewTable).getByText("profile-b")).toBeTruthy();
 
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי סטטוס תשלום" }), {
       target: { value: "all" },
@@ -153,8 +187,8 @@ describe("AdminLegacyTrialCleanup", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי אמצעי תשלום" }), {
       target: { value: "bit" },
     });
-    expect(screen.getByText("profile-a")).toBeTruthy();
-    expect(screen.queryByText("profile-b")).toBeNull();
+    expect(within(previewTable).getByText("profile-a")).toBeTruthy();
+    expect(within(previewTable).queryByText("profile-b")).toBeNull();
 
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי אמצעי תשלום" }), {
       target: { value: "all" },
@@ -162,20 +196,20 @@ describe("AdminLegacyTrialCleanup", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי תוקף" }), {
       target: { value: "expired" },
     });
-    expect(screen.getByText("profile-a")).toBeTruthy();
-    expect(screen.queryByText("profile-b")).toBeNull();
+    expect(within(previewTable).getByText("profile-a")).toBeTruthy();
+    expect(within(previewTable).queryByText("profile-b")).toBeNull();
 
     fireEvent.click(screen.getByRole("checkbox", { name: "בחר פרופיל profile-a" }));
     fireEvent.change(screen.getByRole("combobox", { name: "סינון לפי תוקף" }), {
       target: { value: "none" },
     });
-    expect(screen.queryByText("profile-a")).toBeNull();
-    expect(screen.getByText("profile-b")).toBeTruthy();
+    expect(within(previewTable).queryByText("profile-a")).toBeNull();
+    expect(within(previewTable).getByText("profile-b")).toBeTruthy();
     expect(screen.getByRole("button", { name: "המשך לניקוי (1)" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "המשך לניקוי (1)" }));
     expect(screen.getByText("profile-a", { selector: "code" })).toBeTruthy();
     expect(screen.queryByText("profile-b", { selector: "code" })).toBeNull();
-    expect(invokeApi).toHaveBeenCalledTimes(1);
+    expect(invokeApi).toHaveBeenCalledTimes(2);
   });
 });

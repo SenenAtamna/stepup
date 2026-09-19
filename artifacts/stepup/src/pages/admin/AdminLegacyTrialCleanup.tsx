@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  History,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -47,6 +48,10 @@ type CleanupResult = {
   changedProfileIds: string[];
   changedCount: number;
   executedAt: string;
+};
+
+type CleanupHistoryRun = CleanupResult & {
+  id: string | null;
 };
 
 type ExpirationFilter = "all" | "expired" | "active" | "none";
@@ -159,6 +164,9 @@ const AdminLegacyTrialCleanup = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [result, setResult] = useState<CleanupResult | null>(null);
+  const [history, setHistory] = useState<CleanupHistoryRun[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const [paymentMethodFilter, setPaymentMethodFilter] = useState("all");
   const [expirationFilter, setExpirationFilter] = useState<ExpirationFilter>("all");
@@ -181,9 +189,35 @@ const AdminLegacyTrialCleanup = () => {
     }
   }, []);
 
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const { data, error: requestError } = await invokeApi("admin/legacy-trial-migration", {
+        action: "history",
+      });
+      if (requestError) throw requestError;
+      const runs = Array.isArray(data?.runs) ? data.runs : [];
+      setHistory(
+        runs.map((run: any) => ({
+          id: typeof run?.id === "string" ? run.id : null,
+          profileIds: Array.isArray(run?.profile_ids) ? run.profile_ids : [],
+          changedProfileIds: Array.isArray(run?.changed_profile_ids) ? run.changed_profile_ids : [],
+          changedCount: Number(run?.changed_count ?? 0),
+          executedAt: typeof run?.executed_at === "string" ? run.executed_at : "",
+        })),
+      );
+    } catch (requestError: any) {
+      setHistoryError(requestError?.message || "לא ניתן לטעון את היסטוריית הניקויים");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadPreview();
-  }, [loadPreview]);
+    void loadHistory();
+  }, [loadHistory, loadPreview]);
 
   const paymentStatusOptions = useMemo(
     () =>
@@ -272,6 +306,7 @@ const AdminLegacyTrialCleanup = () => {
       setConfirmOpen(false);
       showSuccess(`הניקוי הושלם עבור ${cleanupResult.changedCount} חשבונות`);
       await loadPreview();
+      await loadHistory();
     } catch (requestError: any) {
       showError(requestError?.message || "ניקוי חשבונות הניסיון נכשל");
     } finally {
@@ -328,6 +363,96 @@ const AdminLegacyTrialCleanup = () => {
           <p>
             התצוגה לקריאה בלבד עד לבחירה מפורשת. רק המזהים שתבחרו ושתאשרו בחלון הבא יישלחו לביצוע.
           </p>
+        </CardContent>
+      </Card>
+
+      <Card className="border-slate-200">
+        <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base font-bold">
+              <History className="h-5 w-5 text-primary" />
+              היסטוריית ביצועי הניקוי
+            </CardTitle>
+            <p className="mt-1 text-xs text-slate-500">
+              ריצות קודמות נשמרות בשרת וזמינות גם לאחר רענון או חזרה למסך.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0 gap-2"
+            onClick={() => void loadHistory()}
+            disabled={historyLoading || executing}
+          >
+            <RefreshCw className={`h-4 w-4 ${historyLoading ? "animate-spin" : ""}`} />
+            רענן היסטוריה
+          </Button>
+        </CardHeader>
+        <CardContent className="p-0">
+          {historyLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+            </div>
+          ) : historyError ? (
+            <div className="p-4">
+              <AdminDataError message={historyError} onRetry={() => void loadHistory()} />
+            </div>
+          ) : history.length === 0 ? (
+            <div className="py-12 text-center text-sm text-slate-500">
+              עדיין לא נשמרו ריצות ניקוי.
+            </div>
+          ) : (
+            <div className="space-y-4 p-4">
+              {history.map((run, index) => (
+                <div
+                  key={run.id ?? `${run.executedAt}-${index}`}
+                  className="rounded-lg border border-slate-200 bg-slate-50/60 p-4"
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <p className="font-semibold text-slate-900">ריצה {history.length - index}</p>
+                      <p dir="ltr" className="mt-0.5 text-xs text-slate-500">
+                        {formatDateTime(run.executedAt)}
+                      </p>
+                    </div>
+                    <Badge variant="secondary">
+                      {run.changedCount} שינויים מתוך {run.profileIds.length} מזהים
+                    </Badge>
+                  </div>
+                  <div className="mt-4 grid gap-4 text-sm lg:grid-cols-2">
+                    <div>
+                      <p className="mb-2 font-semibold text-slate-700">מזהים שנשלחו לביצוע</p>
+                      <div className="flex flex-wrap gap-2">
+                        {run.profileIds.length ? (
+                          run.profileIds.map((profileId) => (
+                            <Badge key={profileId} variant="outline" className="font-mono text-xs">
+                              {profileId}
+                            </Badge>
+                          ))
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <p className="mb-2 font-semibold text-slate-700">מזהים ששונו</p>
+                      <div className="flex flex-wrap gap-2">
+                        {run.changedProfileIds.length ? (
+                          run.changedProfileIds.map((profileId) => (
+                            <Badge key={profileId} variant="outline" className="border-emerald-300 font-mono text-xs text-emerald-900">
+                              {profileId}
+                            </Badge>
+                          ))
+                        ) : (
+                          <span className="text-slate-500">לא נמצאו שינויים בפועל.</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 

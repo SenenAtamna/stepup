@@ -46,14 +46,24 @@ function queryResult<T>(rows: T[]) {
   return chain;
 }
 
-function setupSupabase(profiles: Profile[]) {
+function setupSupabase(
+  profiles: Profile[],
+  options: {
+    isAdmin?: boolean;
+    auditRows?: Array<Record<string, unknown>>;
+  } = {},
+) {
   let updateCalls = 0;
   const auditEntries: Record<string, unknown>[] = [];
+  const auditRows = options.auditRows ?? [];
   let auditInsertError: { message: string } | null = null;
   const admin = {
     from(table: string) {
       if (table === "audit_log") {
         return {
+          select() {
+            return queryResult(auditRows);
+          },
           insert(entry: Record<string, unknown>) {
             auditEntries.push(entry);
             return Promise.resolve({ error: auditInsertError });
@@ -64,7 +74,7 @@ function setupSupabase(profiles: Profile[]) {
       return {
         select(selection: string) {
           if (selection === "is_admin") {
-            return queryResult([{ id: "admin-user", is_admin: true }]);
+            return queryResult([{ id: "admin-user", is_admin: options.isAdmin ?? true }]);
           }
           return queryResult(profiles);
         },
@@ -202,6 +212,61 @@ describe("POST /admin/legacy-trial-migration", () => {
     expect(state.updateCalls).toBe(0);
     expect(state.auditEntries).toHaveLength(0);
     expect(profiles[0].subscription_status).toBe("trial");
+  });
+
+  it("returns prior cleanup runs only to admins", async () => {
+    const route = await startRoute();
+    server = route.server;
+    setupSupabase([trialProfile()], {
+      auditRows: [
+        {
+          id: "audit-1",
+          action: "legacy_trial_migration",
+          created_at: "2026-09-18T10:00:00.000Z",
+          details: {
+            profile_ids: ["submitted-a", "submitted-b"],
+            changed_profile_ids: ["submitted-a"],
+            changed_count: 1,
+            executed_at: "2026-09-18T10:00:00.000Z",
+          },
+        },
+      ],
+    });
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "history" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      action: "history",
+      runs: [
+        {
+          id: "audit-1",
+          profile_ids: ["submitted-a", "submitted-b"],
+          changed_profile_ids: ["submitted-a"],
+          changed_count: 1,
+          executed_at: "2026-09-18T10:00:00.000Z",
+        },
+      ],
+    });
+  });
+
+  it("does not expose cleanup history to non-admin users", async () => {
+    setupSupabase([trialProfile()], { isAdmin: false, auditRows: [{ id: "secret-audit" }] });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer caller-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "history" }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: "הפעולה מותרת למנהלים בלבד" });
   });
 
   it("rejects execution without an explicit scope instead of updating all trials", async () => {
