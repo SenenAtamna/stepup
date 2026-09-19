@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  callOpenAIWithRetry: vi.fn(),
   providerResponses: [] as Array<{ ok: boolean; status: number }>,
   providerRequests: [] as Array<Record<string, unknown>>,
   callerId: "44444444-4444-4444-8444-444444444444",
@@ -18,6 +19,10 @@ const PROFILE_IDS = {
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
+}));
+
+vi.mock("../src/routes/smart-content/engine", () => ({
+  callOpenAIWithRetry: mocks.callOpenAIWithRetry,
 }));
 
 vi.mock("@replit/connectors-sdk", () => ({
@@ -197,6 +202,7 @@ describe("POST /admin/email-messages", () => {
     mocks.providerResponses.length = 0;
     mocks.providerRequests.length = 0;
     mocks.callerId = PROFILE_IDS.admin;
+    mocks.callOpenAIWithRetry.mockReset();
   });
 
   afterEach(async () => {
@@ -218,6 +224,100 @@ describe("POST /admin/email-messages", () => {
     });
 
     expect(response.status).toBe(403);
+  });
+
+  it("rejects non-admin callers before generating an AI draft", async () => {
+    mocks.callerId = PROFILE_IDS.therapistA;
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer therapist-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "draft", prompt: "כתבו עדכון קצר" }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+  });
+
+  it("generates a bounded editable draft without sending email", async () => {
+    mocks.callOpenAIWithRetry.mockResolvedValue({
+      subject: "עדכון חשוב למטפלים",
+      body: "שלום,\nזהו גוף ההודעה שה-AI הציע.",
+    });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "draft",
+        prompt: "נסחו הודעה קצרה בעברית על עדכון חשוב למטפלים",
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json).toEqual({
+      draft: {
+        subject: "עדכון חשוב למטפלים",
+        body: "שלום,\nזהו גוף ההודעה שה-AI הציע.",
+      },
+    });
+    expect(mocks.callOpenAIWithRetry).toHaveBeenCalledWith(
+      expect.stringContaining("plain-text email draft"),
+      expect.stringContaining("נסחו הודעה קצרה בעברית"),
+      { model: "gpt-5-nano", temperature: 0.4, maxTokens: 1200 },
+      "admin_email_draft",
+      {},
+      expect.objectContaining({
+        maxAttempts: 2,
+        overallTimeoutMs: 30_000,
+        usageContext: { taskType: "admin_email_draft" },
+      }),
+    );
+    expect(mocks.providerRequests).toHaveLength(0);
+  });
+
+  it("rejects empty or oversized AI writing requests before calling the provider", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const emptyResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "draft", prompt: "   " }),
+    });
+    expect(emptyResponse.status).toBe(400);
+
+    const oversizedResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "draft", prompt: "א".repeat(4_001) }),
+    });
+    expect(oversizedResponse.status).toBe(400);
+    expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+  });
+
+  it("returns a clear error for malformed AI drafts", async () => {
+    mocks.callOpenAIWithRetry.mockResolvedValue({
+      subject: "נושא בלבד",
+      body: "",
+    });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "draft", prompt: "נסחו הודעה" }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(502);
+    expect(json.error).toContain("טיוטה שאינה תקינה");
   });
 
   it("returns only non-admin recipients with valid email addresses", async () => {

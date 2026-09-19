@@ -35,6 +35,17 @@ describe("AdminEmailDialog", () => {
       if (body.action === "recipients") {
         return { data: { recipients }, error: null };
       }
+      if (body.action === "draft") {
+        return {
+          data: {
+            draft: {
+              subject: "עדכון שנוצר בעזרת AI",
+              body: "שלום,\nזהו תוכן שהוצע לבדיקה.",
+            },
+          },
+          error: null,
+        };
+      }
       return {
         data: {
           success: true,
@@ -113,5 +124,38 @@ describe("AdminEmailDialog", () => {
       expect(screen.getByRole("alert").textContent).toContain("מטפל ב");
     });
     expect(showSuccess).not.toHaveBeenCalled();
+  });
+
+  it("shows an editable AI draft and does not send until the admin applies it", async () => {
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("עזרה בניסוח עם AI"), {
+      target: { value: "כתבו הודעה קצרה על שינוי בלוח הזמנים" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "יצירת טיוטה" }));
+
+    await waitFor(() => expect(screen.getByText("טיוטה שנוצרה")).toBeTruthy());
+    expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+      action: "draft",
+      prompt: "כתבו הודעה קצרה על שינוי בלוח הזמנים",
+    });
+    expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("תוכן האימייל") as HTMLTextAreaElement).value).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "שימוש בטיוטה" }));
+    expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe(
+      "עדכון שנוצר בעזרת AI",
+    );
+    expect((screen.getByLabelText("תוכן האימייל") as HTMLTextAreaElement).value).toBe(
+      "שלום,\nזהו תוכן שהוצע לבדיקה.",
+    );
+    expect(invokeApi).not.toHaveBeenCalledWith("admin/email-messages", {
+      action: "send",
+      recipient_ids: expect.anything(),
+      subject: expect.anything(),
+      content: expect.anything(),
+    });
   });
 });

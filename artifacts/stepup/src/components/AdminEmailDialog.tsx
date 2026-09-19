@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Check, Loader2, Mail, Search, Users } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Loader2, Mail, Search, Sparkles, Users } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +32,11 @@ type SendResult = {
   }>;
 };
 
+type EmailDraft = {
+  subject: string;
+  body: string;
+};
+
 function recipientLabel(recipient: EmailRecipient): string {
   return recipient.full_name?.trim() || recipient.email;
 }
@@ -43,16 +48,26 @@ export function AdminEmailDialog() {
   const [search, setSearch] = useState("");
   const [subject, setSubject] = useState("");
   const [content, setContent] = useState("");
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiDraft, setAiDraft] = useState<EmailDraft | null>(null);
+  const [drafting, setDrafting] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [loadingRecipients, setLoadingRecipients] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
+  const draftRequestRef = useRef(0);
 
   const resetForm = () => {
+    draftRequestRef.current += 1;
     setSelectedIds(new Set());
     setSearch("");
     setSubject("");
     setContent("");
+    setAiPrompt("");
+    setAiDraft(null);
+    setDrafting(false);
+    setAiError(null);
     setError(null);
     setSendResult(null);
   };
@@ -110,6 +125,51 @@ export function AdminEmailDialog() {
       return next;
     });
     setSendResult(null);
+  };
+
+  const generateDraft = async () => {
+    const trimmedPrompt = aiPrompt.trim();
+    if (!trimmedPrompt) {
+      setAiError("יש לתאר איזו הודעה תרצו לנסח.");
+      return;
+    }
+
+    const requestId = ++draftRequestRef.current;
+    setDrafting(true);
+    setAiDraft(null);
+    setAiError(null);
+    const { data, error: apiError } = await invokeApi("admin/email-messages", {
+      action: "draft",
+      prompt: trimmedPrompt,
+    });
+
+    if (requestId !== draftRequestRef.current) return;
+    setDrafting(false);
+    if (apiError) {
+      setAiError(apiError.message || "יצירת הטיוטה נכשלה. נסו שוב.");
+      return;
+    }
+
+    const draft = data?.draft;
+    if (
+      !draft ||
+      typeof draft.subject !== "string" ||
+      typeof draft.body !== "string" ||
+      !draft.subject.trim() ||
+      !draft.body.trim()
+    ) {
+      setAiError("ה-AI החזיר טיוטה שאינה תקינה. נסו שוב.");
+      return;
+    }
+    setAiDraft({ subject: draft.subject, body: draft.body });
+  };
+
+  const applyDraft = () => {
+    if (!aiDraft) return;
+    setSubject(aiDraft.subject);
+    setContent(aiDraft.body);
+    setAiDraft(null);
+    setAiError(null);
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -251,6 +311,80 @@ export function AdminEmailDialog() {
                 )}
               </div>
             </div>
+          </div>
+
+          <div className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/60 p-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-violet-600" />
+              <Label htmlFor="admin-email-ai-prompt">עזרה בניסוח עם AI</Label>
+            </div>
+            <Textarea
+              id="admin-email-ai-prompt"
+              value={aiPrompt}
+              onChange={(event) => {
+                setAiPrompt(event.target.value);
+                setAiError(null);
+              }}
+              maxLength={4_000}
+              rows={3}
+              disabled={sending || drafting}
+              placeholder="לדוגמה: כתבו הודעה קצרה ומכבדת על שינוי בשעת הישיבה השבועית"
+            />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-violet-800">
+                ה-AI ייצור טיוטה בלבד. אפשר לערוך אותה לפני השליחה.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void generateDraft()}
+                disabled={sending || drafting || !aiPrompt.trim()}
+                className="shrink-0 gap-2 border-violet-300 bg-white text-violet-700 hover:bg-violet-100"
+              >
+                {drafting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    מנסח טיוטה...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    יצירת טיוטה
+                  </>
+                )}
+              </Button>
+            </div>
+            {aiError && (
+              <div role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+                {aiError}
+              </div>
+            )}
+            {aiDraft && (
+              <div className="rounded-md border border-violet-200 bg-white p-3">
+                <p className="text-xs font-semibold text-violet-700">טיוטה שנוצרה</p>
+                <p className="mt-2 text-sm font-medium text-slate-800">{aiDraft.subject}</p>
+                <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-slate-600">
+                  {aiDraft.body}
+                </p>
+                <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setAiDraft(null)}
+                    disabled={drafting || sending}
+                  >
+                    התעלמות
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={applyDraft}
+                    disabled={drafting || sending}
+                  >
+                    שימוש בטיוטה
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
