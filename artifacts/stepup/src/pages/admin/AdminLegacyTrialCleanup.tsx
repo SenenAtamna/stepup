@@ -44,9 +44,29 @@ type LegacyTrialProfile = {
   payment_notes: string | null;
 };
 
+type EntitlementFieldKey =
+  | "subscription_status"
+  | "subscription_expires_at"
+  | "payment_method"
+  | "payment_status"
+  | "payment_notes";
+
+type ChangedEntitlementField = {
+  key: EntitlementFieldKey;
+  label: string;
+  previousValue: string;
+  refreshedValue: string;
+};
+
+type ChangedProfileReview = {
+  id: string;
+  fields: ChangedEntitlementField[];
+};
+
 type SelectionDiscrepancies = {
   removedIds: string[];
   changedIds: string[];
+  changedProfiles: ChangedProfileReview[];
 };
 
 type CleanupResult = {
@@ -112,14 +132,33 @@ function labelFor(values: Record<string, string>, value: string | null) {
   return values[value] ?? value;
 }
 
-function profileEntitlementKey(profile: LegacyTrialProfile) {
-  return [
-    profile.subscription_status,
-    profile.subscription_expires_at,
-    profile.payment_method,
-    profile.payment_status,
-    profile.payment_notes,
-  ].join("\u001f");
+const entitlementFieldDefinitions: Array<{ key: EntitlementFieldKey; label: string }> = [
+  { key: "subscription_status", label: "סטטוס מנוי" },
+  { key: "subscription_expires_at", label: "תוקף עד" },
+  { key: "payment_method", label: "אמצעי תשלום" },
+  { key: "payment_status", label: "סטטוס תשלום" },
+  { key: "payment_notes", label: "הערות תשלום" },
+];
+
+function formatEntitlementValue(key: EntitlementFieldKey, value: string | null) {
+  if (key === "subscription_status") return labelFor(subscriptionStatusLabels, value);
+  if (key === "subscription_expires_at") return formatDate(value);
+  if (key === "payment_status") return labelFor(paymentStatusLabels, value);
+  return value || "—";
+}
+
+function changedEntitlementFields(previous: LegacyTrialProfile, refreshed: LegacyTrialProfile) {
+  return entitlementFieldDefinitions.reduce<ChangedEntitlementField[]>((changedFields, field) => {
+    if (previous[field.key] !== refreshed[field.key]) {
+      changedFields.push({
+        key: field.key,
+        label: field.label,
+        previousValue: formatEntitlementValue(field.key, previous[field.key]),
+        refreshedValue: formatEntitlementValue(field.key, refreshed[field.key]),
+      });
+    }
+    return changedFields;
+  }, []);
 }
 
 function escapeCsvValue(value: unknown) {
@@ -211,6 +250,7 @@ const AdminLegacyTrialCleanup = () => {
   const [selectionDiscrepancies, setSelectionDiscrepancies] = useState<SelectionDiscrepancies>({
     removedIds: [],
     changedIds: [],
+    changedProfiles: [],
   });
   const [discrepancyAcknowledged, setDiscrepancyAcknowledged] = useState(false);
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
@@ -266,22 +306,24 @@ const AdminLegacyTrialCleanup = () => {
         const refreshedById = new Map(refreshedSelectedProfiles.map((profile) => [profile.id, profile]));
         const removedIds: string[] = [];
         const changedIds: string[] = [];
+        const changedProfiles: ChangedProfileReview[] = [];
         selectedIdsAtRequest.forEach((profileId) => {
           const previousProfile = selectedSnapshotsAtRequest.get(profileId);
           const refreshedProfile = refreshedById.get(profileId);
           if (!refreshedProfile) {
             removedIds.push(profileId);
-          } else if (
-            previousProfile &&
-            profileEntitlementKey(previousProfile) !== profileEntitlementKey(refreshedProfile)
-          ) {
-            changedIds.push(profileId);
+          } else if (previousProfile) {
+            const fields = changedEntitlementFields(previousProfile, refreshedProfile);
+            if (fields.length) {
+              changedIds.push(profileId);
+              changedProfiles.push({ id: profileId, fields });
+            }
           }
         });
-        setSelectionDiscrepancies({ removedIds, changedIds });
+        setSelectionDiscrepancies({ removedIds, changedIds, changedProfiles });
         setDiscrepancyAcknowledged(false);
       } else {
-        setSelectionDiscrepancies({ removedIds: [], changedIds: [] });
+        setSelectionDiscrepancies({ removedIds: [], changedIds: [], changedProfiles: [] });
         setDiscrepancyAcknowledged(false);
       }
     } catch (requestError: any) {
@@ -346,6 +388,7 @@ const AdminLegacyTrialCleanup = () => {
         setSelectionDiscrepancies((discrepancies) => ({
           removedIds: discrepancies.removedIds.filter((id) => id !== profileId),
           changedIds: discrepancies.changedIds.filter((id) => id !== profileId),
+          changedProfiles: discrepancies.changedProfiles.filter(({ id }) => id !== profileId),
         }));
       } else {
         next.add(profileId);
@@ -376,6 +419,7 @@ const AdminLegacyTrialCleanup = () => {
       setSelectionDiscrepancies((discrepancies) => ({
         removedIds: discrepancies.removedIds.filter((id) => !visibleIds.has(id)),
         changedIds: discrepancies.changedIds.filter((id) => !visibleIds.has(id)),
+        changedProfiles: discrepancies.changedProfiles.filter(({ id }) => !visibleIds.has(id)),
       }));
     }
   };
@@ -406,7 +450,7 @@ const AdminLegacyTrialCleanup = () => {
       setResult(cleanupResult);
       setSelectedIds(new Set());
       selectedSnapshotsRef.current.clear();
-      setSelectionDiscrepancies({ removedIds: [], changedIds: [] });
+      setSelectionDiscrepancies({ removedIds: [], changedIds: [], changedProfiles: [] });
       setDiscrepancyAcknowledged(false);
       setConfirmOpen(false);
       setCurrentPage(1);
@@ -903,21 +947,47 @@ const AdminLegacyTrialCleanup = () => {
           {selectionDiscrepancies.removedIds.length || selectionDiscrepancies.changedIds.length ? (
             <div role="alert" className="space-y-3 rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-950">
               <p className="font-semibold">נדרשת בדיקה נוספת לפני הביצוע</p>
-              {selectionDiscrepancies.changedIds.length ? (
-                <p>
-                  פרופילים שהשתנו מאז הבחירה:{" "}
-                  <span dir="ltr" className="font-mono">
-                    {selectionDiscrepancies.changedIds.join(", ")}
-                  </span>
-                </p>
+              {selectionDiscrepancies.changedProfiles.length ? (
+                <div className="space-y-2">
+                  <p className="font-semibold">פרופילים שהשתנו מאז הבחירה:</p>
+                  {selectionDiscrepancies.changedProfiles.map((profile) => (
+                    <div key={profile.id} className="rounded-md border border-orange-200 bg-white/70 p-2">
+                      <p dir="ltr" className="font-mono text-xs font-semibold text-slate-800">
+                        {profile.id}
+                      </p>
+                      <div className="mt-2 overflow-x-auto rounded border border-slate-200 bg-white">
+                        <table className="w-full min-w-[30rem] text-right text-xs">
+                          <thead className="bg-slate-50 text-slate-600">
+                            <tr>
+                              <th className="px-2 py-1.5 font-semibold">שדה</th>
+                              <th className="px-2 py-1.5 font-semibold">לפני הבחירה</th>
+                              <th className="px-2 py-1.5 font-semibold">אחרי הרענון</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {profile.fields.map((field) => (
+                              <tr key={field.key} className="border-t border-slate-100">
+                                <td className="px-2 py-1.5 font-medium text-slate-700">{field.label}</td>
+                                <td className="px-2 py-1.5 text-slate-600">{field.previousValue}</td>
+                                <td className="px-2 py-1.5 font-medium text-slate-900">{field.refreshedValue}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               ) : null}
               {selectionDiscrepancies.removedIds.length ? (
-                <p>
-                  פרופילים שלא נמצאו לאחר הרענון:{" "}
-                  <span dir="ltr" className="font-mono">
-                    {selectionDiscrepancies.removedIds.join(", ")}
-                  </span>
-                </p>
+                <div className="border-t border-orange-200 pt-3">
+                  <p className="font-semibold">פרופילים שלא נמצאו לאחר הרענון:</p>
+                  <p className="mt-1">
+                    <span dir="ltr" className="font-mono">
+                      {selectionDiscrepancies.removedIds.join(", ")}
+                    </span>
+                  </p>
+                </div>
               ) : null}
               <label className="flex items-start gap-2">
                 <input

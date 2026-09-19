@@ -364,7 +364,11 @@ describe("AdminLegacyTrialCleanup", () => {
     currentPreviewProfiles = [
       {
         ...previewProfiles[0],
+        subscription_status: "active",
+        subscription_expires_at: "2026-10-01T00:00:00.000Z",
+        payment_method: "bank_transfer",
         payment_status: "paid",
+        payment_notes: "עודכן",
       },
     ];
     fireEvent.click(screen.getByRole("button", { name: "רענן תצוגה" }));
@@ -380,6 +384,22 @@ describe("AdminLegacyTrialCleanup", () => {
     const confirmationDialog = screen.getByRole("alertdialog");
     expect(within(confirmationDialog).getByText("פרופילים שהשתנו מאז הבחירה:")).toBeTruthy();
     expect(within(confirmationDialog).getByText("פרופילים שלא נמצאו לאחר הרענון:")).toBeTruthy();
+    const changedValuesTable = within(confirmationDialog).getByRole("table");
+    expect(within(changedValuesTable).getByText("סטטוס מנוי")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("תקופת ניסיון")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("פעיל")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("תוקף עד")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("1 בספט׳ 2026")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("1 באוק׳ 2026")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("אמצעי תשלום")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("bit")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("bank_transfer")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("סטטוס תשלום")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("ממתין")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("שולם")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("הערות תשלום")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("בדיקה")).toBeTruthy();
+    expect(within(changedValuesTable).getByText("עודכן")).toBeTruthy();
 
     const executeButton = screen.getByRole("button", { name: "אשר ובצע ניקוי" }) as HTMLButtonElement;
     expect(executeButton.disabled).toBe(true);
