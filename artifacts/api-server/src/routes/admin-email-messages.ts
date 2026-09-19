@@ -19,6 +19,10 @@ const MAX_SUBJECT_LENGTH = 120;
 const MAX_CONTENT_LENGTH = 10_000;
 const MAX_DRAFT_PROMPT_LENGTH = 4_000;
 const DRAFT_MODEL = "gpt-5-nano";
+const DEFAULT_DRAFT_LANGUAGE = "hebrew";
+const DEFAULT_DRAFT_TONE = "professional";
+const DRAFT_LANGUAGES = ["hebrew", "english"] as const;
+const DRAFT_TONES = ["professional", "friendly", "concise"] as const;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -116,8 +120,25 @@ Do not include HTML, markdown fences, emojis, fabricated facts, clinical advice,
 Do not send the email or describe sending it. Keep the subject concise and the body ready for the administrator to review and edit.
 If the request is incomplete, make a neutral, editable draft rather than inventing specifics.`;
 
-function buildEmailDraftPrompt(prompt: string): string {
+function parseDraftOption<T extends readonly string[]>(
+  value: unknown,
+  allowed: T,
+  defaultValue: T[number],
+): T[number] | null {
+  if (value === undefined || value === null || value === "") return defaultValue;
+  return typeof value === "string" && allowed.includes(value) ? value : null;
+}
+
+function buildEmailDraftPrompt(
+  prompt: string,
+  language: (typeof DRAFT_LANGUAGES)[number],
+  tone: (typeof DRAFT_TONES)[number],
+): string {
   return `Create an editable email draft from this administrator writing request.
+Requested language: ${language}
+Requested tone: ${tone}
+
+Follow the requested language and tone in both the subject and body. Do not mention these settings in the email.
 <writing_request>
 ${prompt}
 </writing_request>
@@ -236,10 +257,23 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         return;
       }
 
+      const language = parseDraftOption(
+        req.body?.language,
+        DRAFT_LANGUAGES,
+        DEFAULT_DRAFT_LANGUAGE,
+      );
+      const tone = parseDraftOption(req.body?.tone, DRAFT_TONES, DEFAULT_DRAFT_TONE);
+      if (!language || !tone) {
+        res.status(400).json({
+          error: "שפת או סגנון הטיוטה אינם נתמכים",
+        });
+        return;
+      }
+
       try {
         const result = await callOpenAIWithRetry(
           EMAIL_DRAFT_SYSTEM_PROMPT,
-          buildEmailDraftPrompt(rawPrompt),
+          buildEmailDraftPrompt(rawPrompt, language, tone),
           { model: DRAFT_MODEL, temperature: 0.4, maxTokens: 1200 },
           "admin_email_draft",
           {},

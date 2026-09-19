@@ -140,6 +140,8 @@ describe("AdminEmailDialog", () => {
     expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
       action: "draft",
       prompt: "כתבו הודעה קצרה על שינוי בלוח הזמנים",
+      language: "hebrew",
+      tone: "professional",
     });
     expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("תוכן האימייל") as HTMLTextAreaElement).value).toBe("");
@@ -157,5 +159,40 @@ describe("AdminEmailDialog", () => {
       subject: expect.anything(),
       content: expect.anything(),
     });
+  });
+
+  it("sends the selected language and tone when creating a draft", async () => {
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("שפה"), { target: { value: "english" } });
+    fireEvent.change(screen.getByLabelText("סגנון כתיבה"), {
+      target: { value: "friendly" },
+    });
+    fireEvent.change(screen.getByLabelText("עזרה בניסוח עם AI"), {
+      target: { value: "Write a short meeting update" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "יצירת טיוטה" }));
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+        action: "draft",
+        prompt: "Write a short meeting update",
+        language: "english",
+        tone: "friendly",
+      });
+    });
+  });
+
+  it("keeps Hebrew and professional as the default draft settings", async () => {
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
+
+    expect((screen.getByLabelText("שפה") as HTMLSelectElement).value).toBe("hebrew");
+    expect((screen.getByLabelText("סגנון כתיבה") as HTMLSelectElement).value).toBe(
+      "professional",
+    );
   });
 });

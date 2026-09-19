@@ -255,6 +255,8 @@ describe("POST /admin/email-messages", () => {
       body: JSON.stringify({
         action: "draft",
         prompt: "נסחו הודעה קצרה בעברית על עדכון חשוב למטפלים",
+        language: "hebrew",
+        tone: "professional",
       }),
     });
     const json = await response.json();
@@ -268,7 +270,7 @@ describe("POST /admin/email-messages", () => {
     });
     expect(mocks.callOpenAIWithRetry).toHaveBeenCalledWith(
       expect.stringContaining("plain-text email draft"),
-      expect.stringContaining("נסחו הודעה קצרה בעברית"),
+      expect.stringContaining("Requested language: hebrew"),
       { model: "gpt-5-nano", temperature: 0.4, maxTokens: 1200 },
       "admin_email_draft",
       {},
@@ -279,6 +281,77 @@ describe("POST /admin/email-messages", () => {
       }),
     );
     expect(mocks.providerRequests).toHaveLength(0);
+  });
+
+  it("passes the selected language and tone into the AI draft instructions", async () => {
+    mocks.callOpenAIWithRetry.mockResolvedValue({
+      subject: "Friendly update",
+      body: "Hi therapists,\nHere is a short update.",
+    });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "draft",
+        prompt: "Write an update about next week's meeting",
+        language: "english",
+        tone: "friendly",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.callOpenAIWithRetry).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining("Requested language: english"),
+      expect.any(Object),
+      "admin_email_draft",
+      {},
+      expect.any(Object),
+    );
+    expect(mocks.callOpenAIWithRetry.mock.calls[0][1]).toContain(
+      "Requested tone: friendly",
+    );
+  });
+
+  it("defaults omitted draft options to Hebrew and professional", async () => {
+    mocks.callOpenAIWithRetry.mockResolvedValue({
+      subject: "עדכון",
+      body: "שלום, זהו עדכון.",
+    });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "draft", prompt: "נסחו עדכון קצר" }),
+    });
+
+    expect(response.status).toBe(200);
+    const draftPrompt = mocks.callOpenAIWithRetry.mock.calls[0][1] as string;
+    expect(draftPrompt).toContain("Requested language: hebrew");
+    expect(draftPrompt).toContain("Requested tone: professional");
+  });
+
+  it("rejects unsupported draft options before calling the provider", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "draft",
+        prompt: "נסחו עדכון",
+        language: "french",
+      }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
   });
 
   it("rejects empty or oversized AI writing requests before calling the provider", async () => {

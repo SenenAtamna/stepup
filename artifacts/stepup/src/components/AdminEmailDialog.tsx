@@ -37,6 +37,9 @@ type EmailDraft = {
   body: string;
 };
 
+const DEFAULT_AI_LANGUAGE = "hebrew";
+const DEFAULT_AI_TONE = "professional";
+
 function recipientLabel(recipient: EmailRecipient): string {
   return recipient.full_name?.trim() || recipient.email;
 }
@@ -49,6 +52,8 @@ export function AdminEmailDialog() {
   const [subject, setSubject] = useState("");
   const [content, setContent] = useState("");
   const [aiPrompt, setAiPrompt] = useState("");
+  const [aiLanguage, setAiLanguage] = useState(DEFAULT_AI_LANGUAGE);
+  const [aiTone, setAiTone] = useState(DEFAULT_AI_TONE);
   const [aiDraft, setAiDraft] = useState<EmailDraft | null>(null);
   const [drafting, setDrafting] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -65,6 +70,8 @@ export function AdminEmailDialog() {
     setSubject("");
     setContent("");
     setAiPrompt("");
+    setAiLanguage(DEFAULT_AI_LANGUAGE);
+    setAiTone(DEFAULT_AI_TONE);
     setAiDraft(null);
     setDrafting(false);
     setAiError(null);
@@ -141,6 +148,8 @@ export function AdminEmailDialog() {
     const { data, error: apiError } = await invokeApi("admin/email-messages", {
       action: "draft",
       prompt: trimmedPrompt,
+      language: aiLanguage,
+      tone: aiTone,
     });
 
     if (requestId !== draftRequestRef.current) return;
@@ -330,6 +339,35 @@ export function AdminEmailDialog() {
               disabled={sending || drafting}
               placeholder="לדוגמה: כתבו הודעה קצרה ומכבדת על שינוי בשעת הישיבה השבועית"
             />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-email-ai-language">שפה</Label>
+                <select
+                  id="admin-email-ai-language"
+                  value={aiLanguage}
+                  onChange={(event) => setAiLanguage(event.target.value)}
+                  disabled={sending || drafting}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="hebrew">עברית</option>
+                  <option value="english">אנגלית</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-email-ai-tone">סגנון כתיבה</Label>
+                <select
+                  id="admin-email-ai-tone"
+                  value={aiTone}
+                  onChange={(event) => setAiTone(event.target.value)}
+                  disabled={sending || drafting}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="professional">מקצועי</option>
+                  <option value="friendly">ידידותי</option>
+                  <option value="concise">תמציתי</option>
+                </select>
+              </div>
+            </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-violet-800">
                 ה-AI ייצור טיוטה בלבד. אפשר לערוך אותה לפני השליחה.
