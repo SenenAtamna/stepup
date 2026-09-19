@@ -446,12 +446,12 @@ describe("POST /admin/email-messages", () => {
     expect(mocks.callOpenAIWithRetry).toHaveBeenCalledWith(
       expect.stringContaining("plain-text email draft"),
       expect.stringContaining("Requested language: hebrew"),
-      { model: "gpt-5-nano", temperature: 0.4, maxTokens: 1200 },
+      { model: "gpt-5-nano", temperature: 0.4, maxTokens: 4_000 },
       "admin_email_draft",
       {},
       expect.objectContaining({
         maxAttempts: 2,
-        overallTimeoutMs: 30_000,
+        overallTimeoutMs: 45_000,
         usageContext: { taskType: "admin_email_draft" },
       }),
     );

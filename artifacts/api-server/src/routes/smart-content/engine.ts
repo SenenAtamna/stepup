@@ -855,6 +855,18 @@ function validateJsonResponse(text: string, expectedType: string): any | null {
     if (expectedType === 'health_check') {
       if (!parsed.status) return null;
     }
+    if (expectedType === 'admin_email_draft') {
+      if (
+        typeof parsed.subject !== 'string' ||
+        !parsed.subject.trim() ||
+        typeof parsed.body !== 'string' ||
+        !parsed.body.trim()
+      ) {
+        return null;
+      }
+      parsed.subject = parsed.subject.trim();
+      parsed.body = parsed.body.trim();
+    }
     if (expectedType === 'goal_recommendations') {
       if (!Array.isArray(parsed.recommendations) && !Array.isArray(parsed.goals)) return null;
       parsed.recommendations = parsed.recommendations || parsed.goals;

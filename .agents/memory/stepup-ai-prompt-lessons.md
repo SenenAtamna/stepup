@@ -13,3 +13,6 @@ description: Recurring pitfalls when building StepUp AI prompts (17.08 rules com
 - Evidence-only transformations must explicitly outrank shared positive-framing rules: never require a strength-based opening, optimistic closing, parent content, or next step when the source lacks that evidence.
   **Why:** a mandatory “hamburger principle” silently conflicts with no-invention rules on sparse or negative-only session notes, even when both instructions look individually reasonable.
   **How to apply:** declare source faithfulness as highest priority and make every positive, future-facing, home, or recommendation rule conditional on explicit source data.
+- Short JSON tasks on `gpt-5-nano` can consume a low completion limit on reasoning and return no message content. Give these calls enough `max_completion_tokens` and verify both the parsed shape and non-empty fields.
+  **Why:** the admin email draft call reached the provider but exhausted a 1,200-token limit with no content; a larger budget returned valid JSON on the first attempt.
+  **How to apply:** treat “No content in response” as a completion-budget/configuration signal before changing only the prompt.
