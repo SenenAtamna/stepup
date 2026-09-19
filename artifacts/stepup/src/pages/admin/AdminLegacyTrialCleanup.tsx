@@ -83,6 +83,16 @@ function formatDate(value: string | null) {
   }).format(date);
 }
 
+function formatDateTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("he-IL", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Jerusalem",
+  }).format(date);
+}
+
 function labelFor(values: Record<string, string>, value: string | null) {
   if (!value) return "—";
   return values[value] ?? value;
@@ -334,6 +344,12 @@ const AdminLegacyTrialCleanup = () => {
               התקבלו <strong>{result.changedCount}</strong> פרופילים ששונו מתוך{" "}
               <strong>{result.profileIds.length}</strong> מזהים שנשלחו לביצוע.
             </p>
+            <div className="rounded-md border border-emerald-200 bg-white/70 px-3 py-2">
+              <p className="font-semibold">זמן ביצוע</p>
+              <p dir="ltr" className="mt-0.5 text-emerald-800">
+                {formatDateTime(result.executedAt)}
+              </p>
+            </div>
             <div>
               <p className="mb-2 font-semibold">מזהים ששונו</p>
               {result.changedProfileIds.length ? (

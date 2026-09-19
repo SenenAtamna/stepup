@@ -55,6 +55,7 @@ beforeEach(() => {
         profile_ids: ["profile-a"],
         changed_profile_ids: ["profile-a"],
         changed_count: 1,
+        executed_at: "2026-09-19T10:20:30.000Z",
       },
       error: null,
     };
@@ -125,6 +126,8 @@ describe("AdminLegacyTrialCleanup", () => {
     expect(showSuccess).toHaveBeenCalledWith("הניקוי הושלם עבור 1 חשבונות");
     expect(screen.getByRole("heading", { name: "תוצאת הניקוי" })).toBeTruthy();
     expect(document.body.textContent).toContain("1 פרופילים ששונו מתוך 1 מזהים שנשלחו לביצוע.");
+    expect(document.body.textContent).toContain("זמן ביצוע");
+    expect(document.body.textContent).toContain("19 בספט׳ 2026, 13:20");
     expect(document.body.textContent).toContain("profile-a");
     expect(showError).not.toHaveBeenCalled();
   });
