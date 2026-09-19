@@ -366,12 +366,15 @@ export function AdminEmailDialog() {
           שליחת אימייל
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl" dir="rtl">
-        <DialogHeader>
+      <DialogContent
+        className="w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain p-3 sm:w-full sm:max-w-2xl sm:max-h-[90vh] sm:p-6"
+        dir="rtl"
+      >
+        <DialogHeader className="pr-8 sm:pr-0">
           <DialogTitle className="text-right">שליחת אימייל למטפלים</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 mt-2">
+        <form onSubmit={handleSubmit} className="mt-1 space-y-4 sm:mt-2">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="admin-email-recipients">נמענים</Label>
@@ -388,7 +391,7 @@ export function AdminEmailDialog() {
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="חיפוש לפי שם, אימייל או מקצוע"
-                    className="pr-9 bg-white"
+                    className="bg-white pr-9 text-base sm:text-sm"
                     disabled={loadingRecipients || sending}
                   />
                 </div>
@@ -405,7 +408,7 @@ export function AdminEmailDialog() {
                 </Button>
               </div>
 
-              <div className="max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white">
+              <div className="max-h-44 overflow-y-auto rounded-md border border-slate-200 bg-white sm:max-h-56">
                 {loadingRecipients ? (
                   <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -454,7 +457,7 @@ export function AdminEmailDialog() {
           </div>
 
           <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Label htmlFor="admin-email-template">תבניות שמורות</Label>
               <Button
                 type="button"
@@ -462,7 +465,7 @@ export function AdminEmailDialog() {
                 size="sm"
                 onClick={openNewTemplate}
                 disabled={sending || templateBusy}
-                className="gap-1.5"
+                className="w-full gap-1.5 sm:w-auto"
               >
                 <Save className="h-4 w-4" />
                 שמירת תבנית חדשה
@@ -497,7 +500,7 @@ export function AdminEmailDialog() {
                     variant="outline"
                     onClick={() => setTemplateEditorOpen(true)}
                     disabled={sending || templateBusy}
-                    className="gap-1.5"
+                    className="w-full gap-1.5 sm:w-auto"
                   >
                     <Pencil className="h-4 w-4" />
                     עריכת תבנית
@@ -507,7 +510,7 @@ export function AdminEmailDialog() {
                     variant="ghost"
                     onClick={() => void deleteTemplate()}
                     disabled={sending || templateBusy}
-                    className="gap-1.5 text-red-700 hover:text-red-800"
+                    className="w-full gap-1.5 text-red-700 hover:text-red-800 sm:w-auto"
                   >
                     <Trash2 className="h-4 w-4" />
                     מחיקה
@@ -527,6 +530,7 @@ export function AdminEmailDialog() {
                   }}
                   maxLength={100}
                   disabled={sending || templateBusy}
+                  className="text-base sm:text-sm"
                   placeholder="לדוגמה: עדכון ישיבה שבועית"
                 />
                 <div className="flex justify-end gap-2">
@@ -535,6 +539,7 @@ export function AdminEmailDialog() {
                     variant="ghost"
                     onClick={() => setTemplateEditorOpen(false)}
                     disabled={templateBusy}
+                    className="w-full sm:w-auto"
                   >
                     ביטול
                   </Button>
@@ -542,7 +547,7 @@ export function AdminEmailDialog() {
                     type="button"
                     onClick={() => void saveTemplate()}
                     disabled={sending || templateBusy}
-                    className="gap-1.5"
+                    className="w-full gap-1.5 sm:w-auto"
                   >
                     {templateBusy ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -589,7 +594,7 @@ export function AdminEmailDialog() {
                   value={aiLanguage}
                   onChange={(event) => setAiLanguage(event.target.value)}
                   disabled={sending || drafting}
-                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-base text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm"
                 >
                   <option value="hebrew">עברית</option>
                   <option value="english">אנגלית</option>
@@ -602,7 +607,7 @@ export function AdminEmailDialog() {
                   value={aiTone}
                   onChange={(event) => setAiTone(event.target.value)}
                   disabled={sending || drafting}
-                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-base text-slate-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm"
                 >
                   <option value="professional">מקצועי</option>
                   <option value="friendly">ידידותי</option>
@@ -619,7 +624,7 @@ export function AdminEmailDialog() {
                 variant="outline"
                 onClick={() => void generateDraft()}
                 disabled={sending || drafting || !aiPrompt.trim()}
-                className="shrink-0 gap-2 border-violet-300 bg-white text-violet-700 hover:bg-violet-100"
+                className="w-full shrink-0 gap-2 border-violet-300 bg-white text-violet-700 hover:bg-violet-100 sm:w-auto"
               >
                 {drafting ? (
                   <>
@@ -676,6 +681,7 @@ export function AdminEmailDialog() {
               maxLength={120}
               required
               disabled={sending}
+              className="text-base sm:text-sm"
               placeholder="נושא האימייל"
             />
           </div>
@@ -690,6 +696,7 @@ export function AdminEmailDialog() {
               rows={7}
               required
               disabled={sending}
+              className="text-base sm:text-sm"
               placeholder="כתבו כאן את תוכן האימייל"
             />
             <p className="text-xs text-slate-500">
@@ -727,12 +734,14 @@ export function AdminEmailDialog() {
               variant="ghost"
               onClick={() => setOpen(false)}
               disabled={sending}
+              className="w-full sm:w-auto"
             >
               ביטול
             </Button>
             <Button
               type="submit"
               disabled={sending || loadingRecipients || selectedIds.size === 0}
+              className="w-full sm:w-auto"
             >
               {sending ? (
                 <>
