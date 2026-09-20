@@ -55,6 +55,114 @@ async function requestWorkspace(options: {
   }
 }
 
+async function requestWorkspaceWithOrganization(organization: {
+  id: string;
+  name: string;
+  type: string;
+  join_code?: string | null;
+}) {
+  const profile = {
+    id: "user-1",
+    full_name: "מנהלת הארגון",
+    email: "manager@example.com",
+    profession: "קלינאית תקשורת",
+    organization_id: organization.id,
+    organization_role: "manager",
+    is_admin: false,
+  };
+  const membership = {
+    user_id: "user-1",
+    organization_id: organization.id,
+    organization_role: "manager",
+    status: "approved",
+  };
+  let updatedJoinCode: string | undefined;
+
+  process.env.VITE_SUPABASE_URL = "https://supabase.test";
+  process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+  mocks.createClient.mockImplementation((_url: string, key: string) => {
+    if (key === "anon-key") {
+      return {
+        auth: {
+          getUser: async () => ({
+            data: { user: { id: "user-1", email: profile.email } },
+            error: null,
+          }),
+        },
+      };
+    }
+
+    return {
+      from: (table: string) => {
+        const filters = new Map<string, unknown>();
+        let updatePayload: Record<string, unknown> | null = null;
+        const resolveRows = () => {
+          if (table === "profiles") {
+            return filters.has("id") && filters.get("id") !== profile.id ? [] : [profile];
+          }
+          if (table === "organization_memberships") {
+            if (filters.has("user_id") && filters.get("user_id") !== membership.user_id) return [];
+            if (filters.has("organization_id") && filters.get("organization_id") !== organization.id) return [];
+            return [membership];
+          }
+          if (table === "organizations") {
+            if (filters.has("id") && filters.get("id") !== organization.id) return [];
+            return [{
+              ...organization,
+              ...(updatedJoinCode ? { join_code: updatedJoinCode } : {}),
+            }];
+          }
+          return [];
+        };
+        const builder: any = {
+          select: () => builder,
+          eq: (column: string, value: unknown) => {
+            filters.set(column, value);
+            return builder;
+          },
+          in: () => builder,
+          order: () => builder,
+          limit: () => builder,
+          update: (payload: Record<string, unknown>) => {
+            updatePayload = payload;
+            return builder;
+          },
+          upsert: () => builder,
+          maybeSingle: async () => {
+            const rows = resolveRows();
+            return { data: rows[0] ?? null, error: null };
+          },
+          then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) =>
+            Promise.resolve().then(() => {
+              if (table === "organizations" && updatePayload?.join_code) {
+                updatedJoinCode = String(updatePayload.join_code);
+              }
+              return { data: resolveRows(), error: null };
+            }).then(resolve, reject),
+        };
+        return builder;
+      },
+    };
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use(schoolClinicRouter);
+  const server = app.listen(0);
+  try {
+    const address = server.address() as { port: number };
+    return {
+      response: await fetch(`http://127.0.0.1:${address.port}/school-clinic/workspace`, {
+        headers: { Authorization: "Bearer test-token" },
+      }),
+      getUpdatedJoinCode: () => updatedJoinCode,
+    };
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
 describe("school/clinic workspace authorization", () => {
   it("rejects requests without a bearer token", async () => {
     const response = await requestWorkspace({ auth: false });
@@ -69,5 +177,43 @@ describe("school/clinic workspace authorization", () => {
   it("rejects a valid user without an organization", async () => {
     const response = await requestWorkspace({ profile: { id: "user-1", organization_id: null, is_admin: false } });
     expect(response.status).toBe(403);
+  });
+});
+
+describe("school/clinic workspace organization join codes", () => {
+  it("forwards an existing join code through the available-organizations list", async () => {
+    const { response } = await requestWorkspaceWithOrganization({
+      id: "org-with-code",
+      name: "ארגון קיים",
+      type: "school",
+      join_code: "STAFF123",
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.organizations).toEqual([
+      expect.objectContaining({ id: "org-with-code", join_code: "STAFF123" }),
+    ]);
+  });
+
+  it("generates and returns a join code for a legacy organization", async () => {
+    const { response, getUpdatedJoinCode } = await requestWorkspaceWithOrganization({
+      id: "legacy-org",
+      name: "ארגון ישן",
+      type: "clinic",
+      join_code: null,
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.organization.join_code).toEqual(expect.any(String));
+    expect(body.organization.join_code).not.toBe("");
+    expect(body.organizations).toEqual([
+      expect.objectContaining({
+        id: "legacy-org",
+        join_code: body.organization.join_code,
+      }),
+    ]);
+    expect(getUpdatedJoinCode()).toBe(body.organization.join_code);
   });
 });
