@@ -53,7 +53,7 @@ describe("organization selection after a forced deletion", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("הארגון הפעיל")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "כניסה לארגון" })).toBeTruthy();
     });
     expect(screen.getByText("הארגון שנותר")).toBeTruthy();
   });
@@ -87,15 +87,15 @@ describe("organization selection after a forced deletion", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "בחירה כארגון פעיל" })).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: "כניסה לארגון" })).toHaveLength(2);
     });
-    fireEvent.click(screen.getByRole("button", { name: "בחירה כארגון פעיל" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "כניסה לארגון" })[1]);
 
     await waitFor(() => {
       expect(invokeApi).toHaveBeenLastCalledWith("organization-context", {
         organization_id: "organization-two",
       });
     });
-    expect(screen.getByText("הארגון הפעיל")).toBeTruthy();
+    expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
   });
 });
