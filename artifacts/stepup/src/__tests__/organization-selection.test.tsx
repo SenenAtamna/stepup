@@ -119,4 +119,161 @@ describe("organization selection after a forced deletion", () => {
       });
     });
   });
+
+  it("keeps the selected organization and offers an in-place retry after a temporary leave failure", async () => {
+    invokeApi
+      .mockResolvedValueOnce({
+        data: {
+          organizations: [
+            { id: "organization-one", name: "ארגון ראשון", organization_role: "therapist" },
+          ],
+          active_organization_id: "organization-one",
+          organization_patients: [],
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          organization: { id: "organization-one", name: "ארגון ראשון" },
+          organization_patients: [],
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: {
+          status: 503,
+          code: "organization_leave_failed",
+          message: "השירות אינו זמין כרגע",
+        },
+      })
+      .mockResolvedValueOnce({
+        data: { success: true },
+        error: null,
+      });
+
+    render(
+      <MemoryRouter>
+        <Organizations />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "כניסה לארגון" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "כניסה לארגון" }));
+    await waitFor(() => expect(screen.getByText("תיקיית הארגון")).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId("button-leave-opened-organization-organization-one"));
+    fireEvent.click(screen.getByTestId("confirm-leave-organization"));
+
+    await waitFor(() => {
+      expect(screen.getByText("ההתנתקות לא הושלמה")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "נסה שוב" })).toBeTruthy();
+      expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "נסה שוב" }));
+    await waitFor(() => {
+      expect(screen.getByText("הארגונים שאליהם אני מחובר/ת")).toBeTruthy();
+      expect(screen.queryByText("תיקיית הארגון")).toBeNull();
+    });
+  });
+
+  it("explains a denied leave without offering a retry", async () => {
+    invokeApi
+      .mockResolvedValueOnce({
+        data: {
+          organizations: [
+            { id: "organization-one", name: "ארגון ראשון", organization_role: "therapist" },
+          ],
+          active_organization_id: "organization-one",
+          organization_patients: [],
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          organization: { id: "organization-one", name: "ארגון ראשון" },
+          organization_patients: [],
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: {
+          status: 403,
+          code: "organization_leave_denied",
+          message: "מנהל/ת ארגון לא יכול/ה להתנתק ללא העברת הניהול",
+        },
+      });
+
+    render(
+      <MemoryRouter>
+        <Organizations />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "כניסה לארגון" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "כניסה לארגון" }));
+    await waitFor(() => expect(screen.getByText("תיקיית הארגון")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("button-leave-opened-organization-organization-one"));
+    fireEvent.click(screen.getByTestId("confirm-leave-organization"));
+
+    await waitFor(() => {
+      expect(screen.getByText("לא ניתן להתנתק מהארגון")).toBeTruthy();
+      expect(screen.getByText("מנהל/ת ארגון לא יכול/ה להתנתק ללא העברת הניהול")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "נסה שוב" })).toBeNull();
+    });
+  });
+
+  it("treats a retry after an already-completed leave as successful", async () => {
+    invokeApi
+      .mockResolvedValueOnce({
+        data: {
+          organizations: [
+            { id: "organization-one", name: "ארגון ראשון", organization_role: "therapist" },
+          ],
+          active_organization_id: "organization-one",
+          organization_patients: [],
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          organization: { id: "organization-one", name: "ארגון ראשון" },
+          organization_patients: [],
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: {
+          status: 403,
+          code: "organization_membership_not_found",
+          message: "המשתמש אינו משויך לארגון הזה",
+        },
+      });
+
+    render(
+      <MemoryRouter>
+        <Organizations />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "כניסה לארגון" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "כניסה לארגון" }));
+    await waitFor(() => expect(screen.getByText("תיקיית הארגון")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("button-leave-opened-organization-organization-one"));
+    fireEvent.click(screen.getByTestId("confirm-leave-organization"));
+
+    await waitFor(() => {
+      expect(screen.getByText("הארגונים שאליהם אני מחובר/ת")).toBeTruthy();
+      expect(screen.queryByText("תיקיית הארגון")).toBeNull();
+    });
+  });
 });

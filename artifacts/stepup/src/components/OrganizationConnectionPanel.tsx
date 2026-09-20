@@ -15,6 +15,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { invokeApi } from "@/lib/apiClient";
+import {
+  classifyOrganizationLeaveResult,
+  type OrganizationLeaveOutcome,
+} from "@/lib/organizationLeave";
 import { showError, showSuccess } from "@/utils/toast";
 import type { Therapist } from "@/lib/models";
 
@@ -59,6 +63,7 @@ export default function OrganizationConnectionPanel({
   const [contextLoading, setContextLoading] = useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [leaveOutcome, setLeaveOutcome] = useState<OrganizationLeaveOutcome | null>(null);
   const [organizations, setOrganizations] = useState<Array<{ id: string; name: string }>>([]);
   const [activeOrganizationId, setActiveOrganizationId] = useState<string>("");
   const [organizationRole, setOrganizationRole] = useState<string | null>(therapist?.organizationRole || null);
@@ -136,11 +141,20 @@ export default function OrganizationConnectionPanel({
     setLeaving(true);
     try {
       const result = await invokeApi("organization-leave", { organization_id: organizationId });
-      if (result.error || result.data?.error) {
-        showError(result.data?.error || result.error?.message || "לא ניתן להתנתק מהארגון");
+      const outcome = classifyOrganizationLeaveResult(result);
+      if (outcome.kind !== "success") {
+        if (outcome.kind === "already-left") {
+          setLeaveDialogOpen(false);
+          setLeaveOutcome(null);
+          showSuccess("החברות בארגון כבר לא קיימת והגישה עודכנה");
+          await loadContext({ notify: false });
+          return;
+        }
+        setLeaveOutcome(outcome);
         return;
       }
       setLeaveDialogOpen(false);
+      setLeaveOutcome(null);
       showSuccess("התנתקת מהארגון");
       await loadContext({ notify: false });
     } finally {
@@ -347,7 +361,10 @@ export default function OrganizationConnectionPanel({
               type="button"
               variant="outline"
               className="text-destructive hover:text-destructive"
-              onClick={() => setLeaveDialogOpen(true)}
+               onClick={() => {
+                 setLeaveOutcome(null);
+                 setLeaveDialogOpen(true);
+               }}
               disabled={contextLoading || leaving}
               data-testid="button-leave-organization"
             >
@@ -363,26 +380,57 @@ export default function OrganizationConnectionPanel({
           onSubmit={submitJoinRequest}
           compact
         />
-        <AlertDialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
+        <AlertDialog
+          open={leaveDialogOpen}
+          onOpenChange={(open) => {
+            setLeaveDialogOpen(open);
+            if (!open && !leaving) setLeaveOutcome(null);
+          }}
+        >
           <AlertDialogContent dir="rtl">
             <AlertDialogHeader>
               <AlertDialogTitle>להתנתק מהארגון?</AlertDialogTitle>
               <AlertDialogDescription>
-                השיוכים הפעילים שלך לארגון יוסרו. החשבון, המטופלים הפרטיים וההיסטוריה שלך לא יימחקו.
+                {leaveOutcome ? (
+                  <span
+                    className={`block rounded-xl border p-3 ${
+                      leaveOutcome.kind === "denied"
+                        ? "border-rose-200 bg-rose-50 text-rose-900"
+                        : "border-amber-200 bg-amber-50 text-amber-900"
+                    }`}
+                    role="alert"
+                  >
+                    <span className="font-semibold">
+                      {leaveOutcome.kind === "denied"
+                        ? "לא ניתן להתנתק מהארגון"
+                        : "ההתנתקות לא הושלמה"}
+                    </span>
+                    <span className="mt-1 block">
+                      {leaveOutcome.kind === "denied"
+                        ? leaveOutcome.message
+                        : "אירעה תקלה זמנית. אפשר לנסות שוב בלי לרענן את העמוד."}
+                    </span>
+                  </span>
+                ) : (
+                  "השיוכים הפעילים שלך לארגון יוסרו. החשבון, המטופלים הפרטיים וההיסטוריה שלך לא יימחקו."
+                )}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter className="flex-row-reverse gap-2">
-              <AlertDialogAction
-                onClick={(event) => {
-                  event.preventDefault();
-                  void leaveOrganization();
-                }}
-                disabled={leaving}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              >
-                {leaving ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
-                התנתק/י מהארגון
-              </AlertDialogAction>
+              {leaveOutcome?.kind !== "denied" ? (
+                <AlertDialogAction
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void leaveOrganization();
+                  }}
+                  disabled={leaving}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  data-testid="confirm-leave-organization"
+                >
+                  {leaving ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
+                  {leaveOutcome?.kind === "temporary" ? "נסה שוב" : "התנתק/י מהארגון"}
+                </AlertDialogAction>
+              ) : null}
               <AlertDialogCancel disabled={leaving}>ביטול</AlertDialogCancel>
             </AlertDialogFooter>
           </AlertDialogContent>

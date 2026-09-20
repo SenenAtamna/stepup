@@ -5,6 +5,20 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as
   | string
   | undefined;
 
+export type ApiClientError = Error & {
+  status?: number;
+  code?: string;
+};
+
+function createApiClientError(
+  message: string,
+  metadata: { status?: number; code?: string } = {},
+): ApiClientError {
+  const error = new Error(message) as ApiClientError;
+  Object.assign(error, metadata);
+  return error;
+}
+
 /**
  * Generic helper for calling the StepUp API Server, which hosts logic that used
  * to live in Supabase Edge Functions. Mirrors the shape of
@@ -60,12 +74,18 @@ export async function invokeApi(
       if (response.status === 503) {
         return {
           data: null,
-          error: new Error(json?.error || DB_WAKING_UP_MSG),
+          error: createApiClientError(json?.error || DB_WAKING_UP_MSG, {
+            status: response.status,
+            code: json?.code,
+          }),
         };
       }
       return {
         data: null,
-        error: new Error(json?.error || `HTTP ${response.status}`),
+        error: createApiClientError(json?.error || `HTTP ${response.status}`, {
+          status: response.status,
+          code: json?.code,
+        }),
       };
     }
 
@@ -73,7 +93,7 @@ export async function invokeApi(
   } catch (err: any) {
     // Network-level failures (fetch throws) — treat as service unavailable.
     if (isConnectionError(err)) {
-      return { data: null, error: new Error(DB_WAKING_UP_MSG) };
+      return { data: null, error: createApiClientError(DB_WAKING_UP_MSG) };
     }
     return { data: null, error: err };
   }

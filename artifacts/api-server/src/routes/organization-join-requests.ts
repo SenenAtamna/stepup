@@ -261,7 +261,10 @@ router.post("/organization-leave", async (req, res) => {
       });
     }
     if (membership.organization_role === "manager") {
-      return res.status(403).json({ error: "מנהל/ת ארגון לא יכול/ה להתנתק ללא העברת הניהול" });
+      return res.status(403).json({
+        error: "מנהל/ת ארגון לא יכול/ה להתנתק ללא העברת הניהול",
+        code: "organization_leave_denied",
+      });
     }
 
     const { data: activeOrganizationId, error: leaveError } = await admin.rpc(

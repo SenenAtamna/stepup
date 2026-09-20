@@ -15,6 +15,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { invokeApi } from "@/lib/apiClient";
+import {
+  classifyOrganizationLeaveResult,
+  type OrganizationLeaveOutcome,
+} from "@/lib/organizationLeave";
 import { showError, showSuccess } from "@/utils/toast";
 import { useTherapist } from "@/hooks/use-therapist";
 
@@ -44,6 +48,7 @@ export default function Organizations() {
   const [organizationToLeave, setOrganizationToLeave] = useState<Organization | null>(null);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [leaveOutcome, setLeaveOutcome] = useState<OrganizationLeaveOutcome | null>(null);
   const openedOrganization = organizations.find((item) => item.id === openedOrganizationId) || null;
 
   const loadOrganizations = useCallback(async () => {
@@ -102,6 +107,7 @@ export default function Organizations() {
     ) {
       return;
     }
+    setLeaveOutcome(null);
     setOrganizationToLeave(organization);
   };
 
@@ -111,12 +117,13 @@ export default function Organizations() {
       return;
     }
     setOrganizationToLeave(null);
+    setLeaveOutcome(null);
 
     setSwitchingId(organization.id);
     const result = await invokeApi("organization-leave", { organization_id: organization.id });
-    if (result.error || result.data?.error) {
-      const leaveError = result.data?.error || result.error?.message || "לא ניתן להתנתק מהארגון";
-      if (leaveError === "המשתמש אינו משויך לארגון הזה") {
+    const outcome = classifyOrganizationLeaveResult(result);
+    if (outcome.kind !== "success") {
+      if (outcome.kind === "already-left") {
         setOrganizations((current) => current.filter((item) => item.id !== organization.id));
         if (openedOrganizationId === organization.id) {
           setOpenedOrganizationId(null);
@@ -127,7 +134,8 @@ export default function Organizations() {
         showSuccess("החברות בארגון כבר לא קיימת והגישה עודכנה");
         return;
       }
-      showError(leaveError);
+      setLeaveOutcome(outcome);
+      setOrganizationToLeave(organization);
       setSwitchingId(null);
       return;
     }
@@ -141,6 +149,8 @@ export default function Organizations() {
     setSwitchingId(null);
     showSuccess(`התנתקת מ${organization.name}`);
   };
+
+  const currentLeaveOutcome = leaveOutcome;
 
   const submitJoinRequest = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -369,7 +379,10 @@ export default function Organizations() {
       <AlertDialog
         open={organizationToLeave !== null}
         onOpenChange={(open) => {
-          if (!open && !switchingId) setOrganizationToLeave(null);
+          if (!open && !switchingId) {
+            setOrganizationToLeave(null);
+            setLeaveOutcome(null);
+          }
         }}
       >
         <AlertDialogContent dir="rtl" className="text-right">
@@ -387,21 +400,45 @@ export default function Organizations() {
                   </span>
                   ?
                 </p>
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
-                  השיוכים הפעילים שלך לארגון יוסרו. החשבון והמטופלים הפרטיים שלך יישארו ללא שינוי.
-                </div>
+                {currentLeaveOutcome ? (
+                  <div
+                    className={`rounded-xl border p-3 text-sm leading-6 ${
+                      currentLeaveOutcome.kind === "denied"
+                        ? "border-rose-200 bg-rose-50 text-rose-900"
+                        : "border-amber-200 bg-amber-50 text-amber-900"
+                    }`}
+                    role="alert"
+                  >
+                    <p className="font-semibold">
+                      {currentLeaveOutcome.kind === "denied"
+                        ? "לא ניתן להתנתק מהארגון"
+                        : "ההתנתקות לא הושלמה"}
+                    </p>
+                    <p className="mt-1">
+                      {currentLeaveOutcome.kind === "denied"
+                        ? currentLeaveOutcome.message
+                        : "אירעה תקלה זמנית. אפשר לנסות שוב בלי לרענן את העמוד."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+                    השיוכים הפעילים שלך לארגון יוסרו. החשבון והמטופלים הפרטיים שלך יישארו ללא שינוי.
+                  </div>
+                )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row-reverse gap-2">
             <AlertDialogCancel>ביטול</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => void leaveOrganization()}
-              data-testid="confirm-leave-organization"
-            >
-              התנתקות מהארגון
-            </AlertDialogAction>
+            {currentLeaveOutcome?.kind !== "denied" ? (
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={() => void leaveOrganization()}
+                data-testid="confirm-leave-organization"
+              >
+                {currentLeaveOutcome?.kind === "temporary" ? "נסה שוב" : "התנתקות מהארגון"}
+              </AlertDialogAction>
+            ) : null}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
