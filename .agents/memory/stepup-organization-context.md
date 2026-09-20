@@ -21,6 +21,12 @@ Regular therapists manage organization context and review assigned patients insi
 
 **How to apply:** Keep organization names and active-state controls out of the global Sidebar; the `/organization` page is the folder-like entry point where therapists explicitly open an organization and view assigned patients. Reserve `/stepup-school-clinic/` navigation for organization managers or administrators who need the organization workspace.
 
+Organization-assigned children use the School/Clinic child-detail route rather than the private `/child/:id` profile route; links must carry the selected `organization_id`.
+
+**Why:** Organization children live in `school_clinic_children`, while the private therapist flow reads `children` and intentionally excludes organization rows.
+
+**How to apply:** From the main organization folder, link assigned children to `/stepup-school-clinic/children/:id?organization_id=...` so therapists can record sessions in the organization workspace.
+
 Organization managers must have an approved `organization_memberships` row in addition to the legacy profile pointer; legacy manager profiles may need a one-time repair when opening the workspace.
 
 **Why:** The school/clinic workspace authorizes non-admin users from approved memberships, while older manager provisioning populated only `profiles.organization_id` and `organization_role`.

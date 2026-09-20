@@ -77,7 +77,9 @@ describe("organization selection after a forced deletion", () => {
         data: {
           active_organization_id: "organization-two",
           organization: { id: "organization-two", name: "ארגון שני" },
-          organization_patients: [],
+          organization_patients: [
+            { id: "organization-child", name: "ילד בארגון", age: 8, class_name: "ב׳", status: "פעיל" },
+          ],
         },
         error: null,
       })
@@ -103,6 +105,9 @@ describe("organization selection after a forced deletion", () => {
       });
     });
     expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
+    expect(screen.getByTestId("link-open-organization-patient-organization-child").getAttribute("href")).toBe(
+      "/stepup-school-clinic/children/organization-child?organization_id=organization-two",
+    );
     const leaveButton = screen.getByRole("button", { name: "התנתקות מהארגון" });
     expect(leaveButton).toBeTruthy();
     fireEvent.click(leaveButton);

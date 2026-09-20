@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Building2, Loader2, LogOut, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Building2, FolderOpen, Loader2, LogOut, ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -313,7 +313,19 @@ export default function Organizations() {
             <div className="grid gap-3 md:grid-cols-2">
               {patients.map((patient) => (
                 <div key={patient.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                  <p className="font-semibold text-slate-900">{patient.name}</p>
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="font-semibold text-slate-900">{patient.name}</p>
+                    {openedOrganization ? (
+                      <a
+                        href={`/stepup-school-clinic/children/${patient.id}?organization_id=${encodeURIComponent(openedOrganization.id)}`}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                        data-testid={`link-open-organization-patient-${patient.id}`}
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                        פתיחת תיק
+                      </a>
+                    ) : null}
+                  </div>
                   <p className="mt-1 text-sm text-slate-500">
                     {patient.age ? `${patient.age} שנים` : ""}
                     {patient.age && patient.class_name ? " · " : ""}

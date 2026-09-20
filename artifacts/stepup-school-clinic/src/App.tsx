@@ -693,7 +693,8 @@ function AppContent() {
     }
   };
   useEffect(() => {
-    void refresh();
+    const organizationId = new URLSearchParams(window.location.search).get("organization_id") || undefined;
+    void refresh(organizationId);
     if (!supabase) return;
     const { data: authState } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
