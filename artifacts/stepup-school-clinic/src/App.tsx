@@ -481,6 +481,43 @@ function EmptyState({ title, text, action, onAction }: { title: string; text: st
   return <div style={{ textAlign:'center', padding:'25px 10px' }}><CircleHelp size={28} style={{ color:'hsl(var(--primary))', marginBottom:8 }} /><h3 style={{ margin:'0 0 5px', fontSize:'1rem' }}>{title}</h3><p className="page-subtitle" style={{ fontSize:'.85rem', marginBottom:14 }}>{text}</p><button type="button" className="btn btn-secondary btn-sm" onClick={onAction} data-testid="button-empty-state-action"><Plus size={14} />{action}</button></div>;
 }
 
+type OrganizationChoice = { id: string; name: string; type?: string | null };
+
+function OrganizationSelectionPage({
+  organizations,
+  onSelect,
+}: {
+  organizations: OrganizationChoice[];
+  onSelect: (organizationId: string) => void;
+}) {
+  return <div className="join-page" dir="rtl">
+    <section className="card join-success" role="status">
+      <Building2 size={32} style={{ color:'hsl(var(--primary))' }} />
+      <h1>בחירת ארגון</h1>
+      <p>מנהל/ת מערכת לא מחובר/ת אוטומטית לארגון. בחרו ארגון כדי לפתוח את מרחב הניהול שלו.</p>
+      {organizations.length ? (
+        <div style={{ display:'grid', gap:10, marginTop:18, textAlign:'right' }}>
+          {organizations.map((organization) => (
+            <button
+              key={organization.id}
+              type="button"
+              className="btn btn-secondary"
+              style={{ justifyContent:'space-between', width:'100%' }}
+              onClick={() => onSelect(organization.id)}
+              data-testid={`button-select-organization-${organization.id}`}
+            >
+              <span>{organization.type === "school" || organization.type === "בית ספר" ? "בית ספר" : "ארגון"} — {organization.name}</span>
+              <ArrowLeft size={16} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="page-subtitle" style={{ marginTop:18 }}>אין כרגע ארגונים זמינים לניהול.</p>
+      )}
+    </section>
+  </div>;
+}
+
 function WorkspaceEntryPage({ error, status, code, onRetry }: { error: string | null; status?: number; code?: string; onRetry: () => void }) {
   const loginHref = `/auth?returnTo=${encodeURIComponent('/stepup-school-clinic/')}`;
   const isUnauthenticated = status === 401 || code === "not_authenticated" || error === "יש להתחבר כדי לפתוח את מרחב הארגון";
@@ -632,6 +669,7 @@ function AppContent() {
   const [error, setError] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | undefined>();
   const [errorCode, setErrorCode] = useState<string | undefined>();
+  const [organizationChoices, setOrganizationChoices] = useState<OrganizationChoice[]>([]);
   const [addOpen, setAddOpen] = useState(false);
   const refresh = async (organizationId?: string) => {
     setLoading(true);
@@ -640,10 +678,16 @@ function AppContent() {
       setError(null);
       setErrorStatus(undefined);
       setErrorCode(undefined);
+      setOrganizationChoices([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "שגיאה בטעינת נתוני הארגון");
       setErrorStatus(err instanceof SchoolClinicApiError ? err.status : undefined);
       setErrorCode(err instanceof SchoolClinicApiError ? err.code : undefined);
+      setOrganizationChoices(
+        err instanceof SchoolClinicApiError && err.code === "organization_selection_required" && Array.isArray(err.details?.organizations)
+          ? err.details.organizations
+          : [],
+      );
     } finally {
       setLoading(false);
     }
@@ -651,7 +695,10 @@ function AppContent() {
   useEffect(() => {
     void refresh();
     if (!supabase) return;
-    const { data: authState } = supabase.auth.onAuthStateChange(() => {
+    const { data: authState } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        setSchoolClinicOrganizationId(undefined);
+      }
       setStore(null);
       void refresh();
     });
@@ -698,6 +745,9 @@ function AppContent() {
     return <div className="join-page" dir="rtl"><section className="card join-success" role="status"><Activity size={28} /><h2>טוענים את מרחב הארגון</h2><p>הנתונים מגיעים מהשרת המאובטח.</p></section></div>;
   }
   if (!store) {
+    if (errorCode === "organization_selection_required") {
+      return <OrganizationSelectionPage organizations={organizationChoices} onSelect={(organizationId) => void refresh(organizationId)} />;
+    }
     return <WorkspaceEntryPage error={error} status={errorStatus} code={errorCode} onRetry={() => void refresh()} />;
   }
   const canCreateOrganizationChild = store.currentUserRole === "manager";

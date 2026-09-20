@@ -6,12 +6,14 @@ let activeOrganizationId: string | undefined;
 export class SchoolClinicApiError extends Error {
   readonly status?: number;
   readonly code?: string;
+  readonly details?: any;
 
-  constructor(message: string, status?: number, code?: string) {
+  constructor(message: string, status?: number, code?: string, details?: any) {
     super(message);
     this.name = "SchoolClinicApiError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -56,6 +58,7 @@ async function request(path: string, init: RequestInit = {}): Promise<ApiResult>
       body?.error || `HTTP ${response.status}`,
       response.status,
       body?.code,
+      body,
     );
   }
   return { response, body };

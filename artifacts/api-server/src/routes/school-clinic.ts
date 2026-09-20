@@ -113,7 +113,9 @@ async function authenticate(req: Request, res: Response) {
         : "";
 
   let availableOrganizations: OrganizationOption[] = [];
-  let organizationId = profile.is_admin ? profile.organization_id as string | null : null;
+  // System administrators can access every organization, but their legacy
+  // profile pointer must not silently select one for the workspace.
+  let organizationId: string | null = null;
 
   if (profile.is_admin) {
     const { data: organizations, error: organizationsError } = await admin
@@ -134,7 +136,7 @@ async function authenticate(req: Request, res: Response) {
       res.status(403).json({ error: "אין לך הרשאה לארגון שנבחר" });
       return null;
     }
-    if (!organizationId) {
+    if (!organizationId && !profile.is_admin) {
       res.status(404).json({
         error: "לא נמצאו ארגונים זמינים לפתיחת מרחב הארגון",
         code: "no_organizations",
@@ -257,6 +259,12 @@ function canCreateOrganizationChild(auth: NonNullable<Awaited<ReturnType<typeof 
 
 async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
   const { admin, organizationId } = auth;
+  if (!organizationId) {
+    return {
+      selectionRequired: true as const,
+      organizations: auth.availableOrganizations,
+    };
+  }
   const selectedMembership = membershipForOrganization(auth);
   const canReviewJoinRequests = Boolean(auth.profile.is_admin || selectedMembership?.organization_role === "manager");
   const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult] =
@@ -432,7 +440,15 @@ router.get("/school-clinic/workspace", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;
-    return res.json(await workspace(auth));
+    const result = await workspace(auth);
+    if ("selectionRequired" in result) {
+      return res.status(409).json({
+        error: "יש לבחור ארגון כדי לפתוח את מרחב הארגון",
+        code: "organization_selection_required",
+        organizations: result.organizations,
+      });
+    }
+    return res.json(result);
   } catch (error: any) {
     console.error("[school-clinic] workspace read failed", error);
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });

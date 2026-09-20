@@ -25,3 +25,9 @@ The workspace response must include `join_code` in both the active organization 
 **Why:** A response can contain the correct code on the active organization while the UI still renders a blank value if its organization switcher list omitted that column.
 
 **How to apply:** Select and forward `join_code` for every organization option, generate one when a legacy organization has none, and merge the active organization into the client model defensively.
+
+System administrators must choose an organization explicitly before opening the School/Clinic workspace; a legacy `profiles.organization_id` is not an automatic connection.
+
+**Why:** An administrator can manage multiple organizations without working in any of them, so silently opening a trial or stale organization is misleading and can expose the wrong workspace context.
+
+**How to apply:** Return an organization-selection response when an admin has not chosen an organization, render a chooser, and clear the in-memory selection after sign-out.
