@@ -19,3 +19,9 @@ The school/clinic artifact must call the shared API at `/api`, not append its ow
 **Why:** The artifact has a non-root preview path, while the API is a separate artifact mounted at `/api`; using the web base path produces a proxy 502. Browser storage cannot provide cross-device or cross-user persistence or authorization.
 
 **How to apply:** Keep mutations server-mediated, validate the caller's organization before every child-scoped operation, and refresh the workspace after successful writes and auth changes. Never reintroduce localStorage as the source of truth.
+
+The workspace response must include `join_code` in both the active organization and the available-organization list; the UI may select the active organization from the latter.
+
+**Why:** A response can contain the correct code on the active organization while the UI still renders a blank value if its organization switcher list omitted that column.
+
+**How to apply:** Select and forward `join_code` for every organization option, generate one when a legacy organization has none, and merge the active organization into the client model defensively.

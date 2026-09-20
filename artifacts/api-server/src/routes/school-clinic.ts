@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
@@ -5,7 +6,12 @@ import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 const router: IRouter = Router();
 
 type ClientPair = { caller: SupabaseClient; admin: SupabaseClient };
-type OrganizationOption = { id: string; name: string; type?: string | null };
+type OrganizationOption = {
+  id: string;
+  name: string;
+  type?: string | null;
+  join_code?: string | null;
+};
 type OrganizationMembership = {
   organization_id: string;
   organization_role?: string | null;
@@ -112,7 +118,7 @@ async function authenticate(req: Request, res: Response) {
   if (profile.is_admin) {
     const { data: organizations, error: organizationsError } = await admin
       .from("organizations")
-      .select("id, name, type")
+      .select("id, name, type, join_code")
       .order("name", { ascending: true });
     if (organizationsError) throw organizationsError;
 
@@ -146,7 +152,7 @@ async function authenticate(req: Request, res: Response) {
     const { data: organizations, error: organizationsError } = membershipOrganizationIds.length
       ? await admin
           .from("organizations")
-          .select("id, name, type")
+          .select("id, name, type, join_code")
           .in("id", membershipOrganizationIds)
           .order("name", { ascending: true })
       : { data: [] as Array<{ id: string; name: string; type: string | null }>, error: null };
@@ -271,6 +277,25 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
     .find((item) => item.error);
   if (result?.error) throw result.error;
 
+  let organization = organizationResult.data;
+  if (!organization) {
+    throw new Error("הארגון הפעיל לא נמצא");
+  }
+  if (!organization.join_code) {
+    const joinCode = randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+    const { error: joinCodeError } = await admin
+      .from("organizations")
+      .update({ join_code: joinCode })
+      .eq("id", organization.id);
+    if (joinCodeError) throw joinCodeError;
+    organization = { ...organization, join_code: joinCode };
+  }
+  const availableOrganizations = auth.availableOrganizations.map((item) =>
+    item.id === organization.id
+      ? { ...item, join_code: organization.join_code }
+      : item,
+  );
+
   const allChildren = asArray(childrenResult.data);
   const allAssignments = asArray(assignmentsResult.data);
   const canViewAllChildren = canManageOrganization(auth);
@@ -302,8 +327,8 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
     currentUserId: auth.user.id,
     currentUserName: auth.profile.full_name ?? auth.profile.email ?? auth.user.email ?? "",
     currentUserRole: selectedMembership?.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
-    organization: organizationResult.data,
-      organizations: auth.availableOrganizations,
+    organization,
+    organizations: availableOrganizations,
     team: profiles.map((member: any) => ({
       id: member.id,
       name: member.full_name ?? member.email ?? "חבר/ת צוות",

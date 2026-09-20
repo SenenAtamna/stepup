@@ -570,16 +570,30 @@ function NotFound() { return <div dir="rtl" className="card" style={{ margin:40,
 function serverStore(value: any): Store {
   const organization = value.organization;
   if (!organization?.id) throw new Error("לא נמצא ארגון פעיל למשתמש");
-  const normalizedOrganizations: Organization[] = (Array.isArray(value.organizations) && value.organizations.length
-    ? value.organizations
-    : [organization]
-  ).map((item: any) => ({
+  const normalizeOrganization = (item: any): Organization => ({
     id: item.id,
     name: item.name ?? "הארגון שלך",
     type: item.type === "school" || item.type === "בית ספר" ? "בית ספר" : "ארגון",
     connectionCode: item.connection_code ?? item.join_code ?? "",
     createdAt: item.created_at,
-  }));
+  });
+  const normalizedOrganizations: Organization[] = (Array.isArray(value.organizations) && value.organizations.length
+    ? value.organizations
+    : [organization]
+  ).map(normalizeOrganization);
+  const normalizedActiveOrganization = normalizeOrganization(organization);
+  const activeOrganizationIndex = normalizedOrganizations.findIndex((item) => item.id === organization.id);
+  if (activeOrganizationIndex >= 0) {
+    normalizedOrganizations[activeOrganizationIndex] = {
+      ...normalizedOrganizations[activeOrganizationIndex],
+      ...normalizedActiveOrganization,
+      connectionCode:
+        normalizedActiveOrganization.connectionCode ||
+        normalizedOrganizations[activeOrganizationIndex].connectionCode,
+    };
+  } else {
+    normalizedOrganizations.unshift(normalizedActiveOrganization);
+  }
   const normalizedOrganization = normalizedOrganizations.find((item) => item.id === organization.id) || normalizedOrganizations[0];
   return {
     children: Array.isArray(value.children) ? value.children.map(migrateLegacyChildAssignments) : [],
