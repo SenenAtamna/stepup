@@ -49,4 +49,10 @@ When a regular therapist leaves an organization, remove their membership and act
 
 **Why:** Leaving is an access change, not a data-deletion request; retaining private and historical records avoids accidental loss while revoking current organization access.
 
-**How to apply:** Require an explicit confirmation, reject the action for managers and platform admins, clear the active profile pointer only when it targets the left organization, and fall back to another approved membership when available.
+**How to apply:** Require an explicit confirmation, reject the action for manager memberships, clear the active profile pointer only when it targets the left organization, and fall back to another approved membership when available.
+
+Platform administrators who also have an approved therapist membership may leave that therapist membership; the administrator privilege alone must not hide the leave action.
+
+**Why:** Some StepUp accounts combine platform administration with hands-on therapy work, and those users still need to disconnect their own therapist access without deleting the account.
+
+**How to apply:** Authorize organization leave from the membership row, not only from `profiles.is_admin`; keep manager memberships protected until management transfer exists.

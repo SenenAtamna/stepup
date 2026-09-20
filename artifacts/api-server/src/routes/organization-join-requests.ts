@@ -82,7 +82,7 @@ router.post("/organization-context", async (req, res) => {
     if (pendingError) throw pendingError;
 
     const membershipOrganizationIds = context.memberships.map((membership) => membership.organization_id);
-    const { data: organizations, error: organizationsError } = context.profile.is_admin
+    const { data: organizationRows, error: organizationsError } = context.profile.is_admin
       ? await admin
           .from("organizations")
           .select("id, name, type, join_code")
@@ -94,6 +94,12 @@ router.post("/organization-context", async (req, res) => {
             .in("id", membershipOrganizationIds)
         : { data: [] as Array<{ id: string; name: string; type: string | null; join_code: string | null }>, error: null };
     if (organizationsError) throw organizationsError;
+    const organizations = (organizationRows || []).map((organization) => ({
+      ...organization,
+      organization_role:
+        context.memberships.find((membership) => membership.organization_id === organization.id)
+          ?.organization_role || null,
+    }));
 
     const requestedOrganizationId =
       typeof req.body?.organization_id === "string" ? req.body.organization_id.trim() : "";
@@ -231,10 +237,6 @@ router.post("/organization-leave", async (req, res) => {
     if (context.error) {
       return res.status(context.error.status).json({ error: context.error.message });
     }
-    if (context.profile.is_admin) {
-      return res.status(403).json({ error: "מנהל/ת מערכת אינו/ה מתנתק/ת מארגון דרך מסך המטפל" });
-    }
-
     const requestedOrganizationId =
       typeof req.body?.organization_id === "string"
         ? req.body.organization_id.trim()

@@ -514,7 +514,7 @@ describeIf("therapist organization leave end-to-end", () => {
     ]);
   }, 120_000);
 
-  it("rejects organization managers and platform administrators", async () => {
+  it("rejects organization managers and administrators without organization membership", async () => {
     if (!manager || !admin || !organizationId) {
       throw new Error("Leave authorization fixtures were not initialized");
     }
@@ -529,7 +529,7 @@ describeIf("therapist organization leave end-to-end", () => {
       leaveOrganization(endpoint, admin, organizationId),
     ).resolves.toMatchObject({
       status: 403,
-      body: { error: "מנהל/ת מערכת אינו/ה מתנתק/ת מארגון דרך מסך המטפל" },
+      body: { error: "המשתמש אינו משויך לארגון הזה" },
     });
 
     const managerMemberships = await readRows(

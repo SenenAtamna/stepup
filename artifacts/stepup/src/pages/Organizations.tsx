@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { useTherapist } from "@/hooks/use-therapist";
-import { getActiveOrganizationId } from "@/hooks/use-organizations";
 
 type Organization = {
   id: string;
@@ -28,7 +27,6 @@ export default function Organizations() {
   const { therapist, refetch } = useTherapist();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [patients, setPatients] = useState<OrganizationPatient[]>([]);
-  const [activeOrganizationId, setActiveOrganizationId] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(true);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
@@ -51,13 +49,6 @@ export default function Organizations() {
       : [];
     setOrganizations(availableOrganizations);
     setPatients(Array.isArray(result.data?.organization_patients) ? result.data.organization_patients : []);
-    setActiveOrganizationId(
-      getActiveOrganizationId(
-        availableOrganizations,
-        result.data?.active_organization_id || result.data?.organization?.id,
-        therapist?.organizationId,
-      ),
-    );
     setError(null);
     setLoading(false);
   }, [therapist?.organizationId]);
@@ -76,7 +67,6 @@ export default function Organizations() {
       return;
     }
 
-    setActiveOrganizationId(result.data?.active_organization_id || organizationId);
     setPatients(
       Array.isArray(result.data?.organization_patients)
         ? result.data.organization_patients
@@ -112,8 +102,7 @@ export default function Organizations() {
     if (openedOrganizationId === organization.id) {
       setOpenedOrganizationId(null);
     }
-    if (activeOrganizationId === organization.id) {
-      setActiveOrganizationId("");
+    if (openedOrganizationId === organization.id) {
       setPatients([]);
     }
     await refetch();
@@ -175,7 +164,7 @@ export default function Organizations() {
               תיקיית הארגון
             </CardTitle>
             <div className="flex items-center gap-2">
-              {openedOrganization.organization_role !== "manager" && !therapist?.isAdmin ? (
+              {openedOrganization.organization_role === "therapist" ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -231,7 +220,7 @@ export default function Organizations() {
           ) : (
             <div className="grid gap-2 md:grid-cols-2">
               {organizations.map((organization) => {
-                const canLeave = !therapist?.isAdmin && organization.organization_role !== "manager";
+                const canLeave = organization.organization_role === "therapist";
                 return (
                   <div
                     key={organization.id}
@@ -244,7 +233,11 @@ export default function Organizations() {
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-slate-900">{organization.name}</p>
                         <p className="text-xs text-slate-500">
-                          {organization.organization_role === "manager" ? "מנהל/ת ארגון" : "מטפל/ת"}
+                          {organization.organization_role === "manager"
+                            ? "מנהל/ת ארגון"
+                            : organization.organization_role === "therapist"
+                              ? "מטפל/ת"
+                              : "גישה מערכתית"}
                         </p>
                       </div>
                     </div>
