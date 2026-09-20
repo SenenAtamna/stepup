@@ -26,3 +26,9 @@ Organization-scoped school/clinic writes are service-role mediated, so trigger v
 **Why:** The API uses a service-role client after performing its own caller authorization, and service-role trigger execution does not carry the caller's JWT identity.
 
 **How to apply:** Keep actor membership checks in database triggers for assignments, goals, sessions, and notes, but validate the row's referenced user against approved memberships; reserve `auth.uid()` checks for client-facing RLS policies.
+
+Organization deletion must clear legacy `profiles.organization_id` references before deleting the organization row; the deletion flow must never call Supabase Auth user deletion.
+
+**Why:** The live database enforces `profiles_organization_id_fkey`, so deleting first fails, while organization cleanup must not remove reusable user accounts.
+
+**How to apply:** For administrator force deletion, reset affected profile organization pointers first, then delete the organization and its organization-owned rows/memberships; keep auth users intact.
