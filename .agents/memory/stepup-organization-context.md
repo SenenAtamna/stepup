@@ -15,6 +15,12 @@ Platform administrators may inspect any organization without being members of on
 
 **How to apply:** Keep explicit selection scoped to the workspace request/header and persist it only after the user selects it; never turn a list/load request into a membership or patient assignment. Non-admin users must continue to use only their approved organization.
 
+Organization managers must have an approved `organization_memberships` row in addition to the legacy profile pointer; legacy manager profiles may need a one-time repair when opening the workspace.
+
+**Why:** The school/clinic workspace authorizes non-admin users from approved memberships, while older manager provisioning populated only `profiles.organization_id` and `organization_role`.
+
+**How to apply:** Provision managers with an approved manager membership, and safely backfill that membership only when the legacy manager pointer references an existing organization.
+
 The separate school/clinic artifact delegates authentication to the main StepUp `/auth` route and must distinguish an unauthenticated session from an authenticated account with zero organizations.
 
 **Why:** Direct artifact visits are common, and exposing raw API errors makes a normal sign-in or first-organization setup look like a system failure.

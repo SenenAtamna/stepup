@@ -55,9 +55,45 @@ async function authenticate(req: Request, res: Response) {
     .select("organization_id, organization_role, status")
     .eq("user_id", user.id);
   if (membershipsError) throw membershipsError;
-  const approvedMemberships = (memberships || []).filter(
+  let approvedMemberships = (memberships || []).filter(
     (membership: OrganizationMembership) => membership.status === "approved",
   ) as OrganizationMembership[];
+
+  // Managers created before organization_memberships became the source of
+  // truth may still have only the legacy profile pointer. Repair that link
+  // once the organization still exists so those managers can enter the
+  // workspace without changing the meaning of a deleted organization.
+  if (
+    !profile.is_admin
+    && !approvedMemberships.length
+    && profile.organization_id
+    && profile.organization_role === "manager"
+  ) {
+    const { data: legacyOrganization, error: legacyOrganizationError } = await admin
+      .from("organizations")
+      .select("id")
+      .eq("id", profile.organization_id)
+      .maybeSingle();
+    if (legacyOrganizationError) throw legacyOrganizationError;
+    if (legacyOrganization) {
+      const { error: membershipRepairError } = await admin
+        .from("organization_memberships")
+        .upsert({
+          user_id: user.id,
+          organization_id: profile.organization_id,
+          organization_role: "manager",
+          status: "approved",
+          approved_at: new Date().toISOString(),
+        }, { onConflict: "user_id,organization_id" });
+      if (membershipRepairError) throw membershipRepairError;
+      approvedMemberships = [{
+        organization_id: profile.organization_id,
+        organization_role: "manager",
+        status: "approved",
+      }];
+    }
+  }
+
   if (!profile.is_admin && !approvedMemberships.length) {
     res.status(403).json({ error: "המשתמש אינו משויך לארגון" });
     return null;

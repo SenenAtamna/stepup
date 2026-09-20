@@ -115,6 +115,24 @@ router.post("/admin/create-organization-manager", async (req, res) => {
       return res.status(500).json({ error: "שגיאה בהגדרת הרשאות מנהל/ת הארגון" });
     }
 
+    const { error: membershipError } = await adminClient
+      .from("organization_memberships")
+      .upsert({
+        user_id: provisioned.userId,
+        organization_id: organization.id,
+        organization_role: "manager",
+        status: "approved",
+        approved_at: new Date().toISOString(),
+      }, { onConflict: "user_id,organization_id" });
+    if (membershipError) {
+      try {
+        await adminClient.auth.admin.deleteUser(provisioned.userId);
+      } catch {
+        // Best-effort cleanup if the membership could not be stored.
+      }
+      return res.status(500).json({ error: "שגיאה בשיוך מנהל/ת הארגון לארגון" });
+    }
+
     return res.status(200).json({
       success: true,
       user_id: provisioned.userId,
