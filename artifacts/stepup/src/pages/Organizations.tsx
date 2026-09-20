@@ -174,16 +174,32 @@ export default function Organizations() {
               <Building2 className="h-5 w-5 text-primary" />
               תיקיית הארגון
             </CardTitle>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setOpenedOrganizationId(null)}
-              data-testid="button-back-to-organizations"
-            >
-              <ArrowLeft className="ml-2 h-4 w-4" />
-              חזרה לארגונים
-            </Button>
+            <div className="flex items-center gap-2">
+              {openedOrganization.organization_role !== "manager" && !therapist?.isAdmin ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive hover:text-destructive"
+                  disabled={switchingId !== null}
+                  onClick={() => void leaveOrganization(openedOrganization)}
+                  data-testid={`button-leave-opened-organization-${openedOrganization.id}`}
+                >
+                  {switchingId === openedOrganization.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <LogOut className="ml-2 h-4 w-4" />}
+                  התנתקות מהארגון
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setOpenedOrganizationId(null)}
+                data-testid="button-back-to-organizations"
+              >
+                <ArrowLeft className="ml-2 h-4 w-4" />
+                חזרה לארגונים
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-slate-500">
