@@ -1,9 +1,19 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Building2, Check, Copy, Loader2, UserCheck, X } from "lucide-react";
+import { Building2, Check, Copy, Loader2, LogOut, UserCheck, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import type { Therapist } from "@/lib/models";
@@ -47,6 +57,8 @@ export default function OrganizationConnectionPanel({
   const [copied, setCopied] = useState(false);
   const [contextError, setContextError] = useState<string | null>(null);
   const [contextLoading, setContextLoading] = useState(false);
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [organizations, setOrganizations] = useState<Array<{ id: string; name: string }>>([]);
   const [activeOrganizationId, setActiveOrganizationId] = useState<string>("");
   const [organizationRole, setOrganizationRole] = useState<string | null>(therapist?.organizationRole || null);
@@ -115,6 +127,24 @@ export default function OrganizationConnectionPanel({
       showSuccess("הארגון הפעיל עודכן");
     } finally {
       setContextLoading(false);
+    }
+  };
+
+  const leaveOrganization = async () => {
+    const organizationId = activeOrganizationId || organization?.id;
+    if (!organizationId) return;
+    setLeaving(true);
+    try {
+      const result = await invokeApi("organization-leave", { organization_id: organizationId });
+      if (result.error || result.data?.error) {
+        showError(result.data?.error || result.error?.message || "לא ניתן להתנתק מהארגון");
+        return;
+      }
+      setLeaveDialogOpen(false);
+      showSuccess("התנתקת מהארגון");
+      await loadContext({ notify: false });
+    } finally {
+      setLeaving(false);
     }
   };
 
@@ -307,6 +337,25 @@ export default function OrganizationConnectionPanel({
             </div>
           </CardContent>
         </Card>
+        <Card className="border-none shadow-sm bg-white" dir="rtl">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold text-slate-800">רוצה להפסיק לעבוד בארגון?</p>
+              <p className="text-sm text-slate-500">החשבון והמטופלים הפרטיים שלך יישארו. השיוכים הפעילים לארגון יוסרו.</p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="text-destructive hover:text-destructive"
+              onClick={() => setLeaveDialogOpen(true)}
+              disabled={contextLoading || leaving}
+              data-testid="button-leave-organization"
+            >
+              <LogOut className="ml-2 h-4 w-4" />
+              התנתקות מהארגון
+            </Button>
+          </CardContent>
+        </Card>
         <JoinRequestForm
           joinCode={joinCode}
           setJoinCode={setJoinCode}
@@ -314,6 +363,30 @@ export default function OrganizationConnectionPanel({
           onSubmit={submitJoinRequest}
           compact
         />
+        <AlertDialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
+          <AlertDialogContent dir="rtl">
+            <AlertDialogHeader>
+              <AlertDialogTitle>להתנתק מהארגון?</AlertDialogTitle>
+              <AlertDialogDescription>
+                השיוכים הפעילים שלך לארגון יוסרו. החשבון, המטופלים הפרטיים וההיסטוריה שלך לא יימחקו.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-row-reverse gap-2">
+              <AlertDialogAction
+                onClick={(event) => {
+                  event.preventDefault();
+                  void leaveOrganization();
+                }}
+                disabled={leaving}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                {leaving ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
+                התנתק/י מהארגון
+              </AlertDialogAction>
+              <AlertDialogCancel disabled={leaving}>ביטול</AlertDialogCancel>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     );
   }

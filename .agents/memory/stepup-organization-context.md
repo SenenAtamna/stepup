@@ -38,3 +38,9 @@ Organization deletion must clear legacy `profiles.organization_id` references be
 **Why:** The live database enforces `profiles_organization_id_fkey`, so deleting first fails, while organization cleanup must not remove reusable user accounts.
 
 **How to apply:** For administrator force deletion, reset affected profile organization pointers first, then delete the organization and its organization-owned rows/memberships; keep auth users intact.
+
+When a regular therapist leaves an organization, remove their membership and active child assignments, but preserve the user account, private patients, and historical organization records.
+
+**Why:** Leaving is an access change, not a data-deletion request; retaining private and historical records avoids accidental loss while revoking current organization access.
+
+**How to apply:** Require an explicit confirmation, reject the action for managers and platform admins, clear the active profile pointer only when it targets the left organization, and fall back to another approved membership when available.

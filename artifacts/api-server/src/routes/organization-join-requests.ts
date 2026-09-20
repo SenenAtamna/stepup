@@ -221,6 +221,85 @@ router.post("/organization-context", async (req, res) => {
   }
 });
 
+router.post("/organization-leave", async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store, max-age=0");
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
+    const { admin, caller } = envClients(authHeader);
+    const context = await getCallerContext(admin, caller);
+    if (context.error) {
+      return res.status(context.error.status).json({ error: context.error.message });
+    }
+    if (context.profile.is_admin) {
+      return res.status(403).json({ error: "מנהל/ת מערכת אינו/ה מתנתק/ת מארגון דרך מסך המטפל" });
+    }
+
+    const requestedOrganizationId =
+      typeof req.body?.organization_id === "string"
+        ? req.body.organization_id.trim()
+        : "";
+    const organizationId = requestedOrganizationId || context.profile.organization_id || "";
+    if (!organizationId) {
+      return res.status(400).json({ error: "אין ארגון פעיל לניתוק" });
+    }
+
+    const membership = context.memberships.find(
+      (item) => item.organization_id === organizationId,
+    );
+    if (!membership) {
+      return res.status(403).json({ error: "המשתמש אינו משויך לארגון הזה" });
+    }
+    if (membership.organization_role === "manager") {
+      return res.status(403).json({ error: "מנהל/ת ארגון לא יכול/ה להתנתק ללא העברת הניהול" });
+    }
+
+    const { error: assignmentsError } = await admin
+      .from("school_clinic_child_assignments")
+      .delete()
+      .eq("organization_id", organizationId)
+      .eq("therapist_id", context.user.id);
+    if (assignmentsError) throw assignmentsError;
+
+    const { error: membershipError } = await admin
+      .from("organization_memberships")
+      .delete()
+      .eq("user_id", context.user.id)
+      .eq("organization_id", organizationId);
+    if (membershipError) throw membershipError;
+
+    const remainingMembership = context.memberships.find(
+      (item) =>
+        item.organization_id !== organizationId
+        && item.organization_role !== "manager",
+    );
+    if (context.profile.organization_id === organizationId) {
+      const { error: profileError } = await admin
+        .from("profiles")
+        .update({
+          organization_id: remainingMembership?.organization_id || null,
+          organization_role: remainingMembership?.organization_role || null,
+        })
+        .eq("id", context.user.id);
+      if (profileError) throw profileError;
+    }
+
+    return res.status(200).json({
+      success: true,
+      active_organization_id:
+        context.profile.organization_id === organizationId
+          ? remainingMembership?.organization_id || null
+          : context.profile.organization_id,
+    });
+  } catch (error: any) {
+    console.error("[organization-leave] unexpected error", error);
+    if (isDbConnectionError(error)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(500).json({ error: "שגיאה בהתנתקות מהארגון" });
+  }
+});
+
 router.post("/organization-join-requests", async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
