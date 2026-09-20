@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   profileUpdate: vi.fn(),
   organizationDelete: vi.fn(),
   auditInsert: vi.fn(),
+  userDelete: vi.fn(),
   operationOrder: [] as string[],
 }));
 
@@ -45,6 +46,11 @@ function createAdminClient(options: {
   };
 
   return {
+    auth: {
+      admin: {
+        deleteUser: mocks.userDelete,
+      },
+    },
     from: vi.fn((table: string) => {
       if (table === "profiles") {
         return {
@@ -128,6 +134,7 @@ beforeEach(() => {
   mocks.profileUpdate.mockReset();
   mocks.organizationDelete.mockReset();
   mocks.auditInsert.mockReset();
+  mocks.userDelete.mockReset();
   mocks.operationOrder.length = 0;
 });
 
@@ -160,6 +167,7 @@ describe("admin force-delete-organization", () => {
     expect(mocks.operationOrder).toEqual(["profile-reset", "organization-delete"]);
     expect(mocks.organizationDelete).toHaveBeenCalledWith("id", "org-1");
     expect(mocks.profileUpdate).toHaveBeenCalledWith("organization_id", "org-1");
+    expect(mocks.userDelete).not.toHaveBeenCalled();
     expect(mocks.auditInsert).toHaveBeenCalled();
   });
 });
