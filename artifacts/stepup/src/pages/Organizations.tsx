@@ -32,8 +32,10 @@ export default function Organizations() {
   const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(true);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
+  const [openedOrganizationId, setOpenedOrganizationId] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const openedOrganization = organizations.find((item) => item.id === openedOrganizationId) || null;
 
   const loadOrganizations = useCallback(async () => {
     setLoading(true);
@@ -80,12 +82,10 @@ export default function Organizations() {
         ? result.data.organization_patients
         : [],
     );
+    setOpenedOrganizationId(organizationId);
     await refetch();
     setSwitchingId(null);
     showSuccess(`נכנסת ל${organizations.find((item) => item.id === organizationId)?.name || "ארגון"}`);
-    window.setTimeout(() => {
-      document.getElementById("organization-patients")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 0);
   };
 
   const leaveOrganization = async (organization: Organization) => {
@@ -109,6 +109,9 @@ export default function Organizations() {
     }
 
     setOrganizations((current) => current.filter((item) => item.id !== organization.id));
+    if (openedOrganizationId === organization.id) {
+      setOpenedOrganizationId(null);
+    }
     if (activeOrganizationId === organization.id) {
       setActiveOrganizationId("");
       setPatients([]);
@@ -140,9 +143,11 @@ export default function Organizations() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-semibold text-primary">מרחב המטפל</p>
-          <h1 className="text-2xl font-bold text-slate-900">הארגונים שלי</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{openedOrganization?.name || "הארגונים שלי"}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            כאן מופיעים הארגונים שאליהם את/ה מחובר/ת. אפשר להיכנס לכל ארגון ולבדוק את המטופלים שהוקצו לך, בנפרד מהמסלול הפרטי שלך.
+            {openedOrganization
+              ? "זהו מרחב הארגון שלך. כאן אפשר לראות את המטופלים שהוקצו לך."
+              : "כאן מופיעים הארגונים שאליהם את/ה מחובר/ת. אפשר להיכנס לכל ארגון ולבדוק את המטופלים שהוקצו לך, בנפרד מהמסלול הפרטי שלך."}
           </p>
         </div>
         <Button type="button" variant="outline" onClick={() => window.history.back()}>
@@ -152,7 +157,7 @@ export default function Organizations() {
       </header>
 
       {error ? (
-        <Card id="organization-patients" className="border-none bg-white shadow-sm">
+        <Card className="border-none bg-white shadow-sm">
           <CardContent className="flex items-center justify-between gap-3 p-5">
             <p className="text-sm text-slate-600">{error}</p>
             <Button type="button" variant="outline" onClick={() => void loadOrganizations()}>
@@ -162,6 +167,34 @@ export default function Organizations() {
         </Card>
       ) : null}
 
+      {openedOrganization ? (
+        <Card className="border-none bg-white shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Building2 className="h-5 w-5 text-primary" />
+              תיקיית הארגון
+            </CardTitle>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setOpenedOrganizationId(null)}
+              data-testid="button-back-to-organizations"
+            >
+              <ArrowLeft className="ml-2 h-4 w-4" />
+              חזרה לארגונים
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-slate-500">
+              {openedOrganization.organization_role === "manager"
+                ? "מנהל/ת ארגון"
+                : "מטפל/ת"}{" "}
+              · המטופלים שמוצגים למטה הם המטופלים שהוקצו אליך בארגון הזה.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
       <Card className="border-none bg-white shadow-sm">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
@@ -234,8 +267,9 @@ export default function Organizations() {
           )}
         </CardContent>
       </Card>
+      )}
 
-      <Card className="border-none bg-white shadow-sm">
+      <Card id="organization-patients" className="border-none bg-white shadow-sm">
         <CardHeader>
           <CardTitle className="text-lg">מטופלים שהוקצו לי בארגון</CardTitle>
         </CardHeader>
@@ -267,7 +301,7 @@ export default function Organizations() {
         </CardContent>
       </Card>
 
-      <Card className="border-none bg-white shadow-sm">
+      {!openedOrganization ? <Card className="border-none bg-white shadow-sm">
         <CardHeader>
           <CardTitle className="text-lg">התחברות לארגון נוסף</CardTitle>
         </CardHeader>
@@ -292,7 +326,7 @@ export default function Organizations() {
             </Button>
           </form>
         </CardContent>
-      </Card>
+      </Card> : null}
     </div>
   );
 }
