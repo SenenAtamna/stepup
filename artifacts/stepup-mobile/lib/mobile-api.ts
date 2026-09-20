@@ -5,6 +5,16 @@ export interface OrganizationSummary {
   name: string;
   type?: string | null;
   join_code?: string | null;
+  organization_role?: "therapist" | "manager" | string | null;
+}
+
+export interface OrganizationPatient {
+  id: string;
+  name: string;
+  age?: number | null;
+  class_name?: string | null;
+  status?: string | null;
+  updated_at?: string | null;
 }
 
 export interface PendingOrganizationRequest {
@@ -21,6 +31,7 @@ export interface OrganizationContext {
   organization_role: string | null;
   pending_request: PendingOrganizationRequest | null;
   pending_requests: PendingOrganizationRequest[];
+  organization_patients: OrganizationPatient[];
 }
 
 export interface OrganizationJoinRequest {
@@ -53,6 +64,17 @@ export async function fetchOrganizationContext(organizationId?: string): Promise
     body: JSON.stringify(organizationId ? { organization_id: organizationId } : {}),
     responseType: "json",
   });
+}
+
+export async function leaveOrganization(organizationId: string) {
+  return customFetch<{ success: boolean; active_organization_id: string | null }>(
+    "/api/organization-leave",
+    {
+      method: "POST",
+      body: JSON.stringify({ organization_id: organizationId }),
+      responseType: "json",
+    },
+  );
 }
 
 export async function submitOrganizationJoinRequest(joinCode: string) {

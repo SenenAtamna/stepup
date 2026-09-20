@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   StyleSheet,
@@ -20,6 +21,7 @@ import {
   fetchManagerJoinRequests,
   fetchOrganizationContext,
   getMobileApiError,
+  leaveOrganization,
   submitOrganizationJoinRequest,
 } from "@/lib/mobile-api";
 
@@ -90,7 +92,8 @@ export default function OrganizationScreen() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["organization-context", user?.id] }),
         queryClient.invalidateQueries({ queryKey: ["children"] }),
-        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions-today"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions-week"] }),
       ]);
     },
     onError: (mutationError) => {
@@ -99,8 +102,47 @@ export default function OrganizationScreen() {
     },
   });
 
+  const organizationLeaveMutation = useMutation({
+    mutationFn: (organizationId: string) => leaveOrganization(organizationId),
+    onSuccess: async () => {
+      setError("");
+      setNotice("התנתקת מהארגון. הארגון הנותר נשאר פעיל.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["organization-context", user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ["children"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions-today"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions-week"] }),
+      ]);
+    },
+    onError: (mutationError) => {
+      setNotice("");
+      setError(getMobileApiError(mutationError));
+    },
+  });
+
+  const requestLeave = () => {
+    const organizationId = context?.active_organization_id;
+    if (!organizationId || organizationLeaveMutation.isPending) return;
+    Alert.alert(
+      "התנתקות מהארגון",
+      "השיוכים הפעילים שלך לארגון יוסרו. החשבון והמטופלים הפרטיים שלך יישארו ללא שינוי.",
+      [
+        { text: "ביטול", style: "cancel" },
+        {
+          text: "התנתקות",
+          style: "destructive",
+          onPress: () => organizationLeaveMutation.mutate(organizationId),
+        },
+      ],
+    );
+  };
+
   const loading = contextQuery.isLoading;
-  const submitting = joinMutation.isPending || decisionMutation.isPending || organizationSwitchMutation.isPending;
+  const submitting =
+    joinMutation.isPending ||
+    decisionMutation.isPending ||
+    organizationSwitchMutation.isPending ||
+    organizationLeaveMutation.isPending;
   const s = makeStyles(colors, insets);
 
   return (
@@ -172,6 +214,13 @@ export default function OrganizationScreen() {
                 </View>
               </View>
             ) : null}
+            {organization ? (
+              <OrganizationPatientsCard
+                organizationName={organization.name}
+                patients={context?.organization_patients ?? []}
+                colors={colors}
+              />
+            ) : null}
             {isManager ? (
           <>
             <ManagerPanel
@@ -206,6 +255,22 @@ export default function OrganizationScreen() {
               onSubmit={() => joinMutation.mutate()}
               colors={colors}
             />
+            <Pressable
+              testID="leave-organization"
+              style={[s.secondaryDangerButton, submitting && s.disabled]}
+              onPress={requestLeave}
+              disabled={submitting}
+              accessibilityRole="button"
+            >
+              {organizationLeaveMutation.isPending ? (
+                <ActivityIndicator color={colors.destructive} />
+              ) : (
+                <>
+                  <Ionicons name="log-out-outline" size={18} color={colors.destructive} />
+                  <Text style={s.secondaryDangerButtonText}>התנתקות מהארגון</Text>
+                </>
+              )}
+            </Pressable>
           </>
             ) : context?.pending_request ? (
           <StatusCard
@@ -261,6 +326,49 @@ export default function OrganizationScreen() {
         {notice ? <Text style={s.notice}>{notice}</Text> : null}
         {error ? <Text style={s.error}>{error}</Text> : null}
       </KeyboardAwareScrollViewCompat>
+    </View>
+  );
+}
+
+function OrganizationPatientsCard({
+  organizationName,
+  patients,
+  colors,
+}: {
+  organizationName: string;
+  patients: Array<{
+    id: string;
+    name: string;
+    age?: number | null;
+    class_name?: string | null;
+    status?: string | null;
+  }>;
+  colors: ReturnType<typeof useColors>;
+}) {
+  const s = makeStyles(colors, 0);
+  return (
+    <View style={s.card} testID="organization-patients">
+      <View style={s.cardHeading}>
+        <Ionicons name="people-outline" size={23} color={colors.primary} />
+        <Text style={s.cardTitle}>המטופלים שלך ב{organizationName}</Text>
+      </View>
+      {patients.length === 0 ? (
+        <Text style={s.cardText}>אין כרגע מטופלים שהוקצו לך בארגון הזה.</Text>
+      ) : (
+        patients.map((patient) => (
+          <View key={patient.id} style={s.organizationPatientRow} testID={`organization-patient-${patient.id}`}>
+            <View style={s.organizationPatientCopy}>
+              <Text style={s.organizationPatientName}>{patient.name}</Text>
+              <Text style={s.organizationPatientMeta}>
+                {[patient.class_name, patient.age ? `${patient.age} גיל` : null, patient.status]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            </View>
+            <Ionicons name="person-circle-outline" size={24} color={colors.primary} />
+          </View>
+        ))
+      )}
     </View>
   );
 }
@@ -567,6 +675,22 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
       fontFamily: "Cairo_700Bold",
     },
     disabled: { opacity: 0.65 },
+    secondaryDangerButton: {
+      minHeight: 46,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.destructive + "55",
+      alignItems: "center",
+      justifyContent: "center",
+      flexDirection: "row-reverse",
+      gap: 8,
+      paddingHorizontal: 16,
+    },
+    secondaryDangerButtonText: {
+      color: colors.destructive,
+      fontSize: 14,
+      fontFamily: "Cairo_700Bold",
+    },
     notice: {
       color: "#34c78a",
       fontFamily: "Cairo_600SemiBold",
@@ -615,6 +739,28 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
       marginTop: 2,
     },
     requestActions: { flexDirection: "row", gap: 6 },
+    organizationPatientRow: {
+      flexDirection: "row-reverse",
+      alignItems: "center",
+      gap: 10,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    organizationPatientCopy: { flex: 1, alignItems: "flex-end" },
+    organizationPatientName: {
+      color: colors.foreground,
+      fontSize: 15,
+      fontFamily: "Cairo_700Bold",
+      textAlign: "right",
+    },
+    organizationPatientMeta: {
+      color: colors.mutedForeground,
+      fontSize: 12,
+      fontFamily: "Cairo_400Regular",
+      textAlign: "right",
+      marginTop: 2,
+    },
     approveButton: {
       width: 40,
       height: 40,
