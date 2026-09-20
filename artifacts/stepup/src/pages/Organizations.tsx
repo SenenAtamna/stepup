@@ -47,7 +47,13 @@ export default function Organizations() {
     const availableOrganizations = Array.isArray(result.data?.organizations)
       ? result.data.organizations
       : [];
-    setOrganizations(availableOrganizations);
+    setOrganizations(
+      availableOrganizations.filter(
+        (organization) =>
+          organization.organization_role === "therapist"
+          || organization.organization_role === "manager",
+      ),
+    );
     setPatients(Array.isArray(result.data?.organization_patients) ? result.data.organization_patients : []);
     setError(null);
     setLoading(false);
@@ -80,8 +86,7 @@ export default function Organizations() {
 
   const leaveOrganization = async (organization: Organization) => {
     if (
-      therapist?.isAdmin
-      || organization.organization_role === "manager"
+      organization.organization_role === "manager"
       || switchingId
     ) {
       return;
@@ -101,8 +106,6 @@ export default function Organizations() {
     setOrganizations((current) => current.filter((item) => item.id !== organization.id));
     if (openedOrganizationId === organization.id) {
       setOpenedOrganizationId(null);
-    }
-    if (openedOrganizationId === organization.id) {
       setPatients([]);
     }
     await refetch();
