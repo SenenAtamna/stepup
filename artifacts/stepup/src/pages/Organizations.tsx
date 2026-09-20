@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Building2, Check, Loader2 } from "lucide-react";
+import { ArrowLeft, Building2, Loader2, LogOut } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,12 +64,12 @@ export default function Organizations() {
     void loadOrganizations();
   }, [loadOrganizations]);
 
-  const selectOrganization = async (organizationId: string) => {
-    if (!organizationId || organizationId === activeOrganizationId || switchingId) return;
+  const enterOrganization = async (organizationId: string) => {
+    if (!organizationId || switchingId) return;
     setSwitchingId(organizationId);
     const result = await invokeApi("organization-context", { organization_id: organizationId });
     if (result.error || result.data?.error) {
-      showError(result.data?.error || result.error?.message || "לא ניתן לבחור את הארגון");
+      showError(result.data?.error || result.error?.message || "לא ניתן להיכנס לארגון");
       setSwitchingId(null);
       return;
     }
@@ -81,8 +81,37 @@ export default function Organizations() {
         : [],
     );
     await refetch();
+    window.location.href = "/stepup-school-clinic/";
+  };
+
+  const leaveOrganization = async (organization: Organization) => {
+    if (
+      therapist?.isAdmin
+      || organization.organization_role === "manager"
+      || switchingId
+    ) {
+      return;
+    }
+    if (!window.confirm(`להתנתק מ${organization.name}? השיוכים הפעילים שלך לארגון יוסרו, אך החשבון והמטופלים הפרטיים יישארו.`)) {
+      return;
+    }
+
+    setSwitchingId(organization.id);
+    const result = await invokeApi("organization-leave", { organization_id: organization.id });
+    if (result.error || result.data?.error) {
+      showError(result.data?.error || result.error?.message || "לא ניתן להתנתק מהארגון");
+      setSwitchingId(null);
+      return;
+    }
+
+    setOrganizations((current) => current.filter((item) => item.id !== organization.id));
+    if (activeOrganizationId === organization.id) {
+      setActiveOrganizationId("");
+      setPatients([]);
+    }
+    await refetch();
     setSwitchingId(null);
-    showSuccess("הארגון הפעיל עודכן");
+    showSuccess(`התנתקת מ${organization.name}`);
   };
 
   const submitJoinRequest = async (event: React.FormEvent) => {
@@ -109,7 +138,7 @@ export default function Organizations() {
           <p className="text-sm font-semibold text-primary">מרחב המטפל</p>
           <h1 className="text-2xl font-bold text-slate-900">הארגונים שלי</h1>
           <p className="mt-1 text-sm text-slate-500">
-            כאן נכנסים למרחב הארגון ובוחרים את הארגון הפעיל. המטופלים שמופיעים כאן הם מטופלי הארגון בלבד, בנפרד מהמסלול הפרטי שלך.
+            כאן מופיעים הארגונים שאליהם את/ה מחובר/ת. אפשר להיכנס לכל ארגון ולבדוק את המטופלים שהוקצו לך, בנפרד מהמסלול הפרטי שלך.
           </p>
         </div>
         <Button type="button" variant="outline" onClick={() => window.history.back()}>
@@ -144,43 +173,56 @@ export default function Organizations() {
             </div>
           ) : organizations.length === 0 ? (
             <p className="py-3 text-sm text-slate-500">
-              עדיין אין לארגון הזה חברות מאושרת. אפשר לשלוח בקשת הצטרפות באמצעות קוד החיבור למטה.
+              עדיין אין לך חברות מאושרת בארגון. אפשר לשלוח בקשת הצטרפות באמצעות קוד החיבור למטה.
             </p>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-2 md:grid-cols-2">
               {organizations.map((organization) => {
-                const isActive = organization.id === activeOrganizationId;
+                const canLeave = !therapist?.isAdmin && organization.organization_role !== "manager";
                 return (
                   <div
                     key={organization.id}
-                    className={`rounded-xl border p-4 transition-colors ${
-                      isActive ? "border-primary/30 bg-primary/5" : "border-slate-100 bg-white"
-                    }`}
+                    className="rounded-lg border border-slate-100 bg-white p-3 transition-colors"
                   >
-                    <div className="flex items-start gap-3">
-                      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                        isActive ? "bg-primary/10 text-primary" : "bg-slate-100 text-slate-500"
-                      }`}>
-                        <Building2 className="h-5 w-5" />
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <Building2 className="h-4 w-4" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-slate-900">{organization.name}</p>
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="text-xs text-slate-500">
                           {organization.organization_role === "manager" ? "מנהל/ת ארגון" : "מטפל/ת"}
                         </p>
                       </div>
-                      {isActive ? <Check className="h-5 w-5 shrink-0 text-emerald-600" aria-label="הארגון הפעיל" /> : null}
                     </div>
-                    <Button
-                      type="button"
-                      variant={isActive ? "secondary" : "outline"}
-                      className="mt-4 w-full"
-                      disabled={isActive || switchingId !== null}
-                      onClick={() => void selectOrganization(organization.id)}
-                    >
-                      {switchingId === organization.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
-                      {isActive ? "הארגון הפעיל" : "בחירה כארגון פעיל"}
-                    </Button>
+                    <div className="mt-2 flex gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="min-w-0 flex-1"
+                        disabled={switchingId !== null}
+                        onClick={() => void enterOrganization(organization.id)}
+                        data-testid={`button-enter-organization-${organization.id}`}
+                      >
+                        {switchingId === organization.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
+                        כניסה לארגון
+                      </Button>
+                      {canLeave ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          disabled={switchingId !== null}
+                          onClick={() => void leaveOrganization(organization)}
+                          data-testid={`button-leave-organization-${organization.id}`}
+                        >
+                          {switchingId === organization.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <LogOut className="ml-2 h-4 w-4" />}
+                          התנתקות
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 );
               })}
@@ -191,7 +233,7 @@ export default function Organizations() {
 
       <Card className="border-none bg-white shadow-sm">
         <CardHeader>
-          <CardTitle className="text-lg">מטופלי הארגון שהוקצו אליי</CardTitle>
+          <CardTitle className="text-lg">מטופלים שהוקצו לי בארגון</CardTitle>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -201,7 +243,7 @@ export default function Organizations() {
             </div>
           ) : patients.length === 0 ? (
             <p className="py-3 text-sm text-slate-500">
-              אין כרגע מטופלים ששויכו אליך בארגון הפעיל. מטופל/ת יופיעו כאן רק לאחר שמנהל/ת הארגון יוסיפו אותם וישייכו אותם אליך.
+              אין כרגע מטופלים ששויכו אליך בארגון. כדי לבדוק ארגון אחר, לחצו על „כניסה לארגון” בכרטיס שלו.
             </p>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
@@ -223,7 +265,7 @@ export default function Organizations() {
 
       <Card className="border-none bg-white shadow-sm">
         <CardHeader>
-          <CardTitle className="text-lg">התחברות לארגון</CardTitle>
+          <CardTitle className="text-lg">התחברות לארגון נוסף</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={submitJoinRequest} className="flex flex-col gap-3 sm:flex-row sm:items-end">
