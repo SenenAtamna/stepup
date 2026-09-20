@@ -105,8 +105,9 @@ describe("organization selection after a forced deletion", () => {
     expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
     const leaveButton = screen.getByRole("button", { name: "התנתקות מהארגון" });
     expect(leaveButton).toBeTruthy();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.click(leaveButton);
+    expect(screen.getByText("השיוכים הפעילים שלך לארגון יוסרו. החשבון והמטופלים הפרטיים שלך יישארו ללא שינוי.")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("confirm-leave-organization"));
     await waitFor(() => {
       expect(invokeApi).toHaveBeenLastCalledWith("organization-leave", {
         organization_id: "organization-two",

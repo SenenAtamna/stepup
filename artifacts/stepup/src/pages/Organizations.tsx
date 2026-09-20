@@ -1,9 +1,19 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Building2, Loader2, LogOut } from "lucide-react";
+import { ArrowLeft, Building2, Loader2, LogOut, ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { useTherapist } from "@/hooks/use-therapist";
@@ -31,6 +41,7 @@ export default function Organizations() {
   const [loading, setLoading] = useState(true);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const [openedOrganizationId, setOpenedOrganizationId] = useState<string | null>(null);
+  const [organizationToLeave, setOrganizationToLeave] = useState<Organization | null>(null);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const openedOrganization = organizations.find((item) => item.id === openedOrganizationId) || null;
@@ -84,16 +95,22 @@ export default function Organizations() {
     showSuccess(`נכנסת ל${organizations.find((item) => item.id === organizationId)?.name || "ארגון"}`);
   };
 
-  const leaveOrganization = async (organization: Organization) => {
+  const requestLeaveOrganization = (organization: Organization) => {
     if (
       organization.organization_role === "manager"
       || switchingId
     ) {
       return;
     }
-    if (!window.confirm(`להתנתק מ${organization.name}? השיוכים הפעילים שלך לארגון יוסרו, אך החשבון והמטופלים הפרטיים יישארו.`)) {
+    setOrganizationToLeave(organization);
+  };
+
+  const leaveOrganization = async () => {
+    const organization = organizationToLeave;
+    if (!organization) {
       return;
     }
+    setOrganizationToLeave(null);
 
     setSwitchingId(organization.id);
     const result = await invokeApi("organization-leave", { organization_id: organization.id });
@@ -174,7 +191,7 @@ export default function Organizations() {
                   size="sm"
                   className="text-destructive hover:text-destructive"
                   disabled={switchingId !== null}
-                  onClick={() => void leaveOrganization(openedOrganization)}
+                  onClick={() => requestLeaveOrganization(openedOrganization)}
                   data-testid={`button-leave-opened-organization-${openedOrganization.id}`}
                 >
                   {switchingId === openedOrganization.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <LogOut className="ml-2 h-4 w-4" />}
@@ -324,6 +341,46 @@ export default function Organizations() {
           </form>
         </CardContent>
       </Card> : null}
+
+      <AlertDialog
+        open={organizationToLeave !== null}
+        onOpenChange={(open) => {
+          if (!open && !switchingId) setOrganizationToLeave(null);
+        }}
+      >
+        <AlertDialogContent dir="rtl" className="text-right">
+          <AlertDialogHeader className="text-right">
+            <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+              <ShieldAlert className="h-5 w-5" />
+            </div>
+            <AlertDialogTitle className="text-right text-xl">התנתקות מהארגון</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 text-right">
+                <p>
+                  האם להתנתק מ־{" "}
+                  <span className="font-semibold text-slate-900">
+                    {organizationToLeave?.name || "הארגון"}
+                  </span>
+                  ?
+                </p>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+                  השיוכים הפעילים שלך לארגון יוסרו. החשבון והמטופלים הפרטיים שלך יישארו ללא שינוי.
+                </div>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-row-reverse gap-2">
+            <AlertDialogCancel>ביטול</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => void leaveOrganization()}
+              data-testid="confirm-leave-organization"
+            >
+              התנתקות מהארגון
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
