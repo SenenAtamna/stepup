@@ -220,7 +220,6 @@ export default function Organizations() {
           ) : (
             <div className="grid gap-2 md:grid-cols-2">
               {organizations.map((organization) => {
-                const canLeave = organization.organization_role === "therapist";
                 return (
                   <div
                     key={organization.id}
@@ -254,20 +253,6 @@ export default function Organizations() {
                         {switchingId === organization.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
                         כניסה לארגון
                       </Button>
-                      {canLeave ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          disabled={switchingId !== null}
-                          onClick={() => void leaveOrganization(organization)}
-                          data-testid={`button-leave-organization-${organization.id}`}
-                        >
-                          {switchingId === organization.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <LogOut className="ml-2 h-4 w-4" />}
-                          התנתקות
-                        </Button>
-                      ) : null}
                     </div>
                   </div>
                 );

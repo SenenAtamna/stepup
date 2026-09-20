@@ -56,6 +56,7 @@ describe("organization selection after a forced deletion", () => {
       expect(screen.getByRole("button", { name: "כניסה לארגון" })).toBeTruthy();
     });
     expect(screen.getByText("הארגון שנותר")).toBeTruthy();
+    expect(screen.queryByTestId("button-leave-organization-remaining-organization")).toBeNull();
   });
 
   it("switches between multiple approved organizations through the API", async () => {
@@ -64,7 +65,7 @@ describe("organization selection after a forced deletion", () => {
         data: {
           organizations: [
             { id: "organization-one", name: "ארגון ראשון", organization_role: "therapist" },
-            { id: "organization-two", name: "ארגון שני", organization_role: "manager" },
+            { id: "organization-two", name: "ארגון שני", organization_role: "therapist" },
           ],
           active_organization_id: "organization-one",
           organization_patients: [],
@@ -97,5 +98,6 @@ describe("organization selection after a forced deletion", () => {
       });
     });
     expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "התנתקות מהארגון" })).toBeTruthy();
   });
 });
