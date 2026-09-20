@@ -59,7 +59,12 @@ async function getCallerContext(
         }]
       : [];
 
-  return { user, profile, memberships: [...(memberships || []), ...legacyMembership] } as const;
+  return {
+    user,
+    profile,
+    memberships: [...(memberships || []), ...legacyMembership],
+    approvedMemberships: memberships || [],
+  } as const;
 }
 
 router.post("/organization-context", async (req, res) => {
@@ -97,7 +102,7 @@ router.post("/organization-context", async (req, res) => {
     const organizations = (organizationRows || []).map((organization) => ({
       ...organization,
       organization_role:
-        context.memberships.find((membership) => membership.organization_id === organization.id)
+        context.approvedMemberships.find((membership) => membership.organization_id === organization.id)
           ?.organization_role || null,
     }));
 
@@ -246,11 +251,14 @@ router.post("/organization-leave", async (req, res) => {
       return res.status(400).json({ error: "אין ארגון פעיל לניתוק" });
     }
 
-    const membership = context.memberships.find(
+    const membership = context.approvedMemberships.find(
       (item) => item.organization_id === organizationId,
     );
     if (!membership) {
-      return res.status(403).json({ error: "המשתמש אינו משויך לארגון הזה" });
+      return res.status(403).json({
+        error: "המשתמש אינו משויך לארגון הזה",
+        code: "organization_membership_not_found",
+      });
     }
     if (membership.organization_role === "manager") {
       return res.status(403).json({ error: "מנהל/ת ארגון לא יכול/ה להתנתק ללא העברת הניהול" });

@@ -115,7 +115,19 @@ export default function Organizations() {
     setSwitchingId(organization.id);
     const result = await invokeApi("organization-leave", { organization_id: organization.id });
     if (result.error || result.data?.error) {
-      showError(result.data?.error || result.error?.message || "לא ניתן להתנתק מהארגון");
+      const leaveError = result.data?.error || result.error?.message || "לא ניתן להתנתק מהארגון";
+      if (leaveError === "המשתמש אינו משויך לארגון הזה") {
+        setOrganizations((current) => current.filter((item) => item.id !== organization.id));
+        if (openedOrganizationId === organization.id) {
+          setOpenedOrganizationId(null);
+          setPatients([]);
+        }
+        await refetch();
+        setSwitchingId(null);
+        showSuccess("החברות בארגון כבר לא קיימת והגישה עודכנה");
+        return;
+      }
+      showError(leaveError);
       setSwitchingId(null);
       return;
     }

@@ -56,3 +56,9 @@ Platform administrators who also have an approved therapist membership may leave
 **Why:** Some StepUp accounts combine platform administration with hands-on therapy work, and those users still need to disconnect their own therapist access without deleting the account.
 
 **How to apply:** Authorize organization leave from the membership row, not only from `profiles.is_admin`; keep manager memberships protected until management transfer exists.
+
+Legacy `profiles.organization_id` pointers are not equivalent to approved organization membership for the therapist organization list or leave action.
+
+**Why:** Platform administrators can have stale legacy pointers while the atomic leave RPC correctly requires a real approved membership, which otherwise produces a confusing failed leave.
+
+**How to apply:** Build “my organizations” from approved membership rows; treat stale-pointer leave attempts as an already-removed access state and refresh the list instead of presenting a generic server error.
