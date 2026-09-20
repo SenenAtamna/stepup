@@ -225,6 +225,25 @@ async function leaveOrganization(
   };
 }
 
+async function simulateLeaveFailure(
+  userId: string,
+  organizationId: string,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/leave_organization`, {
+    method: "POST",
+    headers: serviceHeaders,
+    body: JSON.stringify({
+      p_user_id: userId,
+      p_organization_id: organizationId,
+      p_simulate_failure: true,
+    }),
+  });
+  return {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  };
+}
+
 const describeIf = hasEnv ? describe : describe.skip;
 
 describeIf("therapist organization leave end-to-end", () => {
@@ -412,6 +431,49 @@ describeIf("therapist organization leave end-to-end", () => {
       );
     }
     if (cleanupError) throw cleanupError;
+  }, 120_000);
+
+  it("rolls back assignments, membership, and active context when the leave transaction fails", async () => {
+    if (!therapist || !organizationId) {
+      throw new Error("Leave fixtures were not initialized");
+    }
+
+    const result = await simulateLeaveFailure(therapist.id, organizationId);
+
+    expect(result.status).toBe(400);
+    expect(result.body).toMatchObject({
+      message: "simulated_organization_leave_failure",
+    });
+
+    const profiles = await readRows(
+      "profiles",
+      `id=eq.${therapist.id}&select=id,organization_id,organization_role`,
+    );
+    expect(profiles).toEqual([
+      expect.objectContaining({
+        id: therapist.id,
+        organization_id: organizationId,
+        organization_role: "therapist",
+      }),
+    ]);
+
+    const memberships = await readRows(
+      "organization_memberships",
+      `user_id=eq.${therapist.id}&organization_id=eq.${organizationId}&select=user_id,organization_id,status`,
+    );
+    expect(memberships).toEqual([
+      {
+        user_id: therapist.id,
+        organization_id: organizationId,
+        status: "approved",
+      },
+    ]);
+
+    const activeAssignments = await readRows(
+      "school_clinic_child_assignments",
+      `organization_id=eq.${organizationId}&therapist_id=eq.${therapist.id}&status=eq.%D7%A4%D7%A2%D7%99%D7%9C%D7%94`,
+    );
+    expect(activeAssignments).toHaveLength(1);
   }, 120_000);
 
   it("removes the selected organization while keeping another organization active", async () => {

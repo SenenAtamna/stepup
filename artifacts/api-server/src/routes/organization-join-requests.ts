@@ -256,42 +256,18 @@ router.post("/organization-leave", async (req, res) => {
       return res.status(403).json({ error: "מנהל/ת ארגון לא יכול/ה להתנתק ללא העברת הניהול" });
     }
 
-    const { error: assignmentsError } = await admin
-      .from("school_clinic_child_assignments")
-      .delete()
-      .eq("organization_id", organizationId)
-      .eq("therapist_id", context.user.id)
-      .eq("status", "פעילה");
-    if (assignmentsError) throw assignmentsError;
-
-    const { error: membershipError } = await admin
-      .from("organization_memberships")
-      .delete()
-      .eq("user_id", context.user.id)
-      .eq("organization_id", organizationId);
-    if (membershipError) throw membershipError;
-
-    const remainingMembership = context.memberships.find(
-      (item) =>
-        item.organization_id !== organizationId,
+    const { data: activeOrganizationId, error: leaveError } = await admin.rpc(
+      "leave_organization",
+      {
+        p_user_id: context.user.id,
+        p_organization_id: organizationId,
+      },
     );
-    if (context.profile.organization_id === organizationId) {
-      const { error: profileError } = await admin
-        .from("profiles")
-        .update({
-          organization_id: remainingMembership?.organization_id || null,
-          organization_role: remainingMembership?.organization_role || null,
-        })
-        .eq("id", context.user.id);
-      if (profileError) throw profileError;
-    }
+    if (leaveError) throw leaveError;
 
     return res.status(200).json({
       success: true,
-      active_organization_id:
-        context.profile.organization_id === organizationId
-          ? remainingMembership?.organization_id || null
-          : context.profile.organization_id,
+      active_organization_id: activeOrganizationId,
     });
   } catch (error: any) {
     console.error("[organization-leave] unexpected error", error);
