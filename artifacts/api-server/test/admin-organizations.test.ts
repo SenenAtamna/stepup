@@ -21,11 +21,24 @@ function createAdminClient(options: {
   isAdmin?: boolean;
   passwordError?: Error | null;
   organization?: { id: string; name: string } | null;
+  affectedProfileIds?: string[];
+  fallbackMemberships?: Array<{
+    user_id: string;
+    organization_id: string;
+    organization_role?: string | null;
+    created_at?: string;
+  }>;
 } = {}) {
   const profileQuery = {
     eq: vi.fn(() => profileQuery),
     maybeSingle: vi.fn(async () => ({
       data: options.isAdmin === false ? { is_admin: false } : { is_admin: true },
+      error: null,
+    })),
+  };
+  const affectedProfilesQuery = {
+    eq: vi.fn(async () => ({
+      data: (options.affectedProfileIds || []).map((id) => ({ id })),
       error: null,
     })),
   };
@@ -44,6 +57,15 @@ function createAdminClient(options: {
   const organizationDelete = {
     eq: mocks.organizationDelete,
   };
+  const fallbackMembershipsQuery = {
+    in: vi.fn(() => fallbackMembershipsQuery),
+    eq: vi.fn(() => fallbackMembershipsQuery),
+    neq: vi.fn(() => fallbackMembershipsQuery),
+    order: vi.fn(async () => ({
+      data: options.fallbackMemberships || [],
+      error: null,
+    })),
+  };
 
   return {
     auth: {
@@ -54,8 +76,15 @@ function createAdminClient(options: {
     from: vi.fn((table: string) => {
       if (table === "profiles") {
         return {
-          select: vi.fn(() => profileQuery),
+          select: vi.fn((columns: string) =>
+            columns === "id" ? affectedProfilesQuery : profileQuery,
+          ),
           update: vi.fn(() => profileUpdate),
+        };
+      }
+      if (table === "organization_memberships") {
+        return {
+          select: vi.fn(() => fallbackMembershipsQuery),
         };
       }
       if (table === "organizations") {
@@ -77,6 +106,13 @@ async function request(options: {
   isAdmin?: boolean;
   passwordError?: Error | null;
   organization?: { id: string; name: string } | null;
+  affectedProfileIds?: string[];
+  fallbackMemberships?: Array<{
+    user_id: string;
+    organization_id: string;
+    organization_role?: string | null;
+    created_at?: string;
+  }>;
 } = {}) {
   process.env.VITE_SUPABASE_URL = "https://supabase.test";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
@@ -169,5 +205,35 @@ describe("admin force-delete-organization", () => {
     expect(mocks.profileUpdate).toHaveBeenCalledWith("organization_id", "org-1");
     expect(mocks.userDelete).not.toHaveBeenCalled();
     expect(mocks.auditInsert).toHaveBeenCalled();
+  });
+
+  it("keeps another approved organization active for users with multiple memberships", async () => {
+    const response = await request({
+      affectedProfileIds: ["therapist-1"],
+      fallbackMemberships: [
+        {
+          user_id: "therapist-1",
+          organization_id: "org-2",
+          organization_role: "manager",
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.profileUpdate).toHaveBeenCalledWith("organization_id", "org-1");
+    expect(mocks.profileUpdate).toHaveBeenCalledWith("id", "therapist-1");
+    expect(mocks.profileUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a user without another membership unassigned", async () => {
+    const response = await request({
+      affectedProfileIds: ["therapist-without-another-org"],
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.profileUpdate).toHaveBeenCalledWith("organization_id", "org-1");
+    expect(mocks.profileUpdate).not.toHaveBeenCalledWith("id", "therapist-without-another-org");
+    expect(mocks.profileUpdate).toHaveBeenCalledTimes(1);
   });
 });

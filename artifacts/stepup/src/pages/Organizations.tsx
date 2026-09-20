@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Building2, Check, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { useTherapist } from "@/hooks/use-therapist";
+import { getActiveOrganizationId } from "@/hooks/use-organizations";
 
 type Organization = {
   id: string;
@@ -43,13 +44,17 @@ export default function Organizations() {
       return;
     }
 
-    setOrganizations(Array.isArray(result.data?.organizations) ? result.data.organizations : []);
+    const availableOrganizations = Array.isArray(result.data?.organizations)
+      ? result.data.organizations
+      : [];
+    setOrganizations(availableOrganizations);
     setPatients(Array.isArray(result.data?.organization_patients) ? result.data.organization_patients : []);
     setActiveOrganizationId(
-      result.data?.active_organization_id ||
-      result.data?.organization?.id ||
-      therapist?.organizationId ||
-      "",
+      getActiveOrganizationId(
+        availableOrganizations,
+        result.data?.active_organization_id || result.data?.organization?.id,
+        therapist?.organizationId,
+      ),
     );
     setError(null);
     setLoading(false);

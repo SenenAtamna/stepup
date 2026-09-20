@@ -44,6 +44,7 @@ import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
 import SubscriptionStatusCard from '@/components/SubscriptionStatusCard';
 import SystemAlerts from '@/components/SystemAlerts';
 import { useSupportMessages } from '@/hooks/use-support-messages';
+import { getActiveOrganizationId } from '@/hooks/use-organizations';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -108,7 +109,13 @@ const DashboardLayout = ({
             (organization: { id?: string; name?: string }) => organization.id && organization.name,
           ),
         );
-        setActiveOrganizationId(data.active_organization_id || data.organization?.id || therapist.organizationId || "");
+        setActiveOrganizationId(
+          getActiveOrganizationId(
+            data.organizations,
+            data.active_organization_id || data.organization?.id,
+            therapist.organizationId,
+          ),
+        );
       } else if (error) {
         setSidebarOrganizations([]);
       }

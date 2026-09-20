@@ -82,19 +82,71 @@ router.post("/admin/force-delete-organization", async (req, res): Promise<void> 
       .select("id, name")
       .eq("id", organizationId)
       .maybeSingle();
+
     if (organizationError) throw organizationError;
     if (!organization) {
       res.status(404).json({ error: "הארגון לא נמצא" });
       return;
     }
 
-    // Keep user accounts, but clear the legacy active-organization pointer
-    // before deleting the organization so the profiles foreign key is valid.
+    // Capture profiles that currently point at this organization and their
+    // other approved memberships before the organization cascade removes rows
+    // from organization_memberships.
+    const { data: affectedProfiles, error: affectedProfilesError } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("organization_id", organizationId);
+    if (affectedProfilesError) throw affectedProfilesError;
+
+    const affectedUserIds = (affectedProfiles || [])
+      .map((profile) => profile.id)
+      .filter((userId): userId is string => typeof userId === "string" && userId.length > 0);
+    const fallbackMembershipsByUser = new Map<
+      string,
+      { organization_id: string; organization_role?: string | null }
+    >();
+
+    if (affectedUserIds.length > 0) {
+      const { data: fallbackMemberships, error: fallbackMembershipsError } = await admin
+        .from("organization_memberships")
+        .select("user_id, organization_id, organization_role, created_at")
+        .in("user_id", affectedUserIds)
+        .eq("status", "approved")
+        .neq("organization_id", organizationId)
+        .order("created_at", { ascending: true });
+      if (fallbackMembershipsError) throw fallbackMembershipsError;
+
+      for (const membership of fallbackMemberships || []) {
+        if (
+          typeof membership.user_id === "string" &&
+          !fallbackMembershipsByUser.has(membership.user_id)
+        ) {
+          fallbackMembershipsByUser.set(membership.user_id, membership);
+        }
+      }
+    }
+
+    // Clear or move the legacy active-organization pointer before deleting the
+    // organization. The profiles foreign key must no longer reference it.
     const { error: profileResetError } = await admin
       .from("profiles")
       .update({ organization_id: null, organization_role: null })
       .eq("organization_id", organizationId);
     if (profileResetError) throw profileResetError;
+
+    for (const userId of affectedUserIds) {
+      const fallbackMembership = fallbackMembershipsByUser.get(userId);
+      if (!fallbackMembership) continue;
+
+      const { error: fallbackProfileError } = await admin
+        .from("profiles")
+        .update({
+          organization_id: fallbackMembership.organization_id,
+          organization_role: fallbackMembership.organization_role || "therapist",
+        })
+        .eq("id", userId);
+      if (fallbackProfileError) throw fallbackProfileError;
+    }
 
     const { error: deleteError } = await admin
       .from("organizations")

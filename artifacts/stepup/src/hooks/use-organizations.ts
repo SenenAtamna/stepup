@@ -2,6 +2,26 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { Organization } from "@/lib/models";
 
+export function getActiveOrganizationId(
+  organizations: Array<{ id?: string | null }>,
+  activeOrganizationId?: string | null,
+  fallbackOrganizationId?: string | null,
+): string {
+  const availableIds = new Set(
+    organizations
+      .map((organization) => organization.id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0),
+  );
+
+  if (activeOrganizationId && availableIds.has(activeOrganizationId)) {
+    return activeOrganizationId;
+  }
+  if (fallbackOrganizationId && availableIds.has(fallbackOrganizationId)) {
+    return fallbackOrganizationId;
+  }
+  return organizations.find((organization) => organization.id)?.id || "";
+}
+
 export function useOrganizations() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
