@@ -15,17 +15,16 @@ import { Search, Trash2, Loader2, Users, Building2 } from "lucide-react";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { AddOrganizationDialog } from "@/components/AddOrganizationDialog";
 import { EditOrganizationDialog } from "@/components/EditOrganizationDialog";
-import { supabase } from "@/lib/supabase";
 import { showSuccess, showError } from "@/utils/toast";
-import { logAuditAction } from "@/lib/audit";
-import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { AdminDataError } from "@/components/AdminDataError";
+import { invokeApi } from "@/lib/apiClient";
+import ForceDeleteOrganizationDialog from "@/components/ForceDeleteOrganizationDialog";
 
 const AdminOrganizations = () => {
   const { organizations, loading, error, refetch } = useOrganizations();
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  const [pendingForceDelete, setPendingForceDelete] = useState<{ id: string; name: string } | null>(null);
 
   const filtered = organizations.filter(
     (o) =>
@@ -34,38 +33,24 @@ const AdminOrganizations = () => {
       o.address?.includes(search)
   );
 
-  const handleDelete = async (id: string, name: string) => {
+  const handleForceDelete = async (id: string, password: string) => {
     setDeleting(id);
     try {
-      const { data: memberships, error: membersError } = await supabase
-        .from("organization_memberships")
-        .select("user_id")
-        .eq("organization_id", id)
-        .eq("status", "approved");
-      if (membersError) {
-        showError("לא ניתן לבדוק אם יש משתמשים בארגון. נסו שוב.");
-        return;
-      }
-      const userIds = new Set(
-        (memberships || [])
-          .map((membership) => membership.user_id)
-          .filter((userId): userId is string => Boolean(userId)),
-      );
-      if (userIds.size > 0) {
-        showError("לא ניתן למחוק ארגון עם משתמשים משויכים. יש להעביר או להסיר את המשתמשים לפני המחיקה.");
-        return;
-      }
-
-      const { error } = await supabase.from("organizations").delete().eq("id", id);
+      const { error } = await invokeApi("admin/force-delete-organization", {
+        organization_id: id,
+        password,
+      });
       if (error) {
-        showError("לא ניתן למחוק את הארגון. ייתכן שיש אליו נתונים או משתמשים משויכים.");
+        showError(error.message);
+        return false;
       } else {
-        await logAuditAction("delete_organization", "organization", id, { name });
         showSuccess("הארגון נמחק בהצלחה");
-        refetch();
+        await refetch();
+        return true;
       }
     } catch (e: any) {
-      showError(e.message);
+      showError(e.message || "מחיקת הארגון נכשלה");
+      return false;
     } finally {
       setDeleting(null);
     }
@@ -163,10 +148,10 @@ const AdminOrganizations = () => {
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0"
-                            onClick={() => setPendingDelete({ id: o.id, name: o.name })}
+                             onClick={() => setPendingForceDelete({ id: o.id, name: o.name })}
                             disabled={deleting === o.id}
-                            title="מחיקת ארגון"
-                            aria-label="מחיקת ארגון"
+                             title="מחיקה כפויה של ארגון"
+                             aria-label="מחיקה כפויה של ארגון"
                           >
                             {deleting === o.id ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -185,14 +170,13 @@ const AdminOrganizations = () => {
         </CardContent>
       </Card>
 
-      <ConfirmDeleteDialog
-        open={!!pendingDelete}
-        onOpenChange={(open) => { if (!open) setPendingDelete(null); }}
-        title="מחיקת ארגון"
-        description={`האם אתה בטוח שברצונך למחוק את הארגון "${pendingDelete?.name || ""}"? פעולה זו אינה הפיכה.`}
-        onConfirm={async () => {
-          if (!pendingDelete) return;
-          await handleDelete(pendingDelete.id, pendingDelete.name);
+      <ForceDeleteOrganizationDialog
+        open={!!pendingForceDelete}
+        organizationName={pendingForceDelete?.name || ""}
+        onOpenChange={(open) => { if (!open) setPendingForceDelete(null); }}
+        onConfirm={async (password) => {
+          if (!pendingForceDelete) return false;
+          return handleForceDelete(pendingForceDelete.id, password);
         }}
       />
     </div>

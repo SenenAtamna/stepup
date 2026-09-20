@@ -4,49 +4,21 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { supabase, organizations, refetch, showSuccess, showError, logAuditAction } = vi.hoisted(() => {
-  const state = {
-    memberships: [] as Array<{ user_id: string | null }>,
-    deleteError: null as Error | null,
-  };
-
-  const query = {
-    select: vi.fn(() => query),
-    eq: vi.fn(() => query),
-    order: vi.fn(() => query),
-    then: (resolve: (value: unknown) => unknown) =>
-      Promise.resolve({ data: state.memberships, error: null }).then(resolve),
-  };
-
-  const supabase = {
-    from: vi.fn((table: string) => {
-      if (table === "organization_memberships") return query;
-      return {
-        delete: vi.fn(() => ({
-          eq: vi.fn(() => Promise.resolve({ error: state.deleteError })),
-        })),
-      };
-    }),
-  };
-
-  return {
-    supabase,
-    organizations: [{
-      id: "org-empty",
-      name: "ארגון ריק",
-      type: "clinic",
-      max_therapists: 10,
-      max_children: 20,
-      created_at: "2026-01-01T00:00:00.000Z",
-      therapist_count: 0,
-    }],
-    refetch: vi.fn(),
-    showSuccess: vi.fn(),
-    showError: vi.fn(),
-    logAuditAction: vi.fn(),
-    state,
-  };
-});
+const { organizations, refetch, showSuccess, showError, invokeApi } = vi.hoisted(() => ({
+  organizations: [{
+    id: "org-with-users",
+    name: "ארגון עם משתמשים",
+    type: "clinic",
+    max_therapists: 10,
+    max_children: 20,
+    created_at: "2026-01-01T00:00:00.000Z",
+    therapist_count: 2,
+  }],
+  refetch: vi.fn(),
+  showSuccess: vi.fn(),
+  showError: vi.fn(),
+  invokeApi: vi.fn(),
+}));
 
 vi.mock("@/hooks/use-organizations", () => ({
   useOrganizations: () => ({
@@ -56,9 +28,8 @@ vi.mock("@/hooks/use-organizations", () => ({
     refetch,
   }),
 }));
-vi.mock("@/lib/supabase", () => ({ supabase }));
+vi.mock("@/lib/apiClient", () => ({ invokeApi }));
 vi.mock("@/utils/toast", () => ({ showSuccess, showError }));
-vi.mock("@/lib/audit", () => ({ logAuditAction }));
 vi.mock("@/components/AddOrganizationDialog", () => ({
   AddOrganizationDialog: () => null,
 }));
@@ -70,30 +41,61 @@ import AdminOrganizations from "@/pages/admin/AdminOrganizations";
 
 beforeEach(() => {
   cleanup();
-  supabase.from.mockClear();
+  invokeApi.mockReset();
+  refetch.mockReset();
   showSuccess.mockReset();
   showError.mockReset();
-  refetch.mockReset();
-  logAuditAction.mockReset();
 });
 
 describe("AdminOrganizations deletion", () => {
-  it("allows deleting an organization when only stale profile links exist", async () => {
+  it("requires the admin password and force deletes an organization with users", async () => {
+    invokeApi.mockResolvedValue({ data: { success: true }, error: null });
+
     render(
       <MemoryRouter initialEntries={["/admin/organizations"]}>
         <AdminOrganizations />
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "מחיקת ארגון" }));
-    fireEvent.click(screen.getByRole("button", { name: "מחק" }));
+    fireEvent.click(screen.getByRole("button", { name: "מחיקה כפויה של ארגון" }));
+    fireEvent.change(screen.getByLabelText("הזינו את סיסמת המנהל/ת כדי לאשר"), {
+      target: { value: "correct-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "מחק לצמיתות" }));
 
     await waitFor(() => {
-      expect(supabase.from).toHaveBeenCalledWith("organization_memberships");
-      expect(supabase.from).toHaveBeenCalledWith("organizations");
+      expect(invokeApi).toHaveBeenCalledWith("admin/force-delete-organization", {
+        organization_id: "org-with-users",
+        password: "correct-password",
+      });
     });
     expect(showError).not.toHaveBeenCalled();
     expect(showSuccess).toHaveBeenCalledWith("הארגון נמחק בהצלחה");
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the dialog open when the password is rejected", async () => {
+    invokeApi.mockResolvedValue({
+      data: null,
+      error: new Error("סיסמת המנהל/ת שגויה"),
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin/organizations"]}>
+        <AdminOrganizations />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "מחיקה כפויה של ארגון" }));
+    fireEvent.change(screen.getByLabelText("הזינו את סיסמת המנהל/ת כדי לאשר"), {
+      target: { value: "wrong-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "מחק לצמיתות" }));
+
+    await waitFor(() => {
+      expect(showError).toHaveBeenCalledWith("סיסמת המנהל/ת שגויה");
+    });
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(refetch).not.toHaveBeenCalled();
   });
 });

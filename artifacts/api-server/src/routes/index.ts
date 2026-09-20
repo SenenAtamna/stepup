@@ -18,6 +18,7 @@ import adminEmailMessagesRouter from "./admin-email-messages";
 import adminAIUsageRouter from "./admin-ai-usage";
 import adminTherapistFolderRouter from "./admin-therapist-folder";
 import adminOrganizationManagerRouter from "./admin-organization-manager";
+import adminOrganizationsRouter from "./admin-organizations";
 import organizationJoinRequestsRouter from "./organization-join-requests";
 import schoolClinicRouter from "./school-clinic";
 
@@ -42,6 +43,7 @@ router.use(adminEmailMessagesRouter);
 router.use(adminAIUsageRouter);
 router.use(adminTherapistFolderRouter);
 router.use(adminOrganizationManagerRouter);
+router.use(adminOrganizationsRouter);
 router.use(organizationJoinRequestsRouter);
 router.use(schoolClinicRouter);
 export default router;
