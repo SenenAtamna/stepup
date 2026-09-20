@@ -15,6 +15,7 @@ vi.mock("@/hooks/use-therapist", () => ({
   useTherapist: () => ({
     therapist: {
       organizationId: "deleted-organization",
+      isAdmin: true,
     },
     refetch,
   }),
@@ -79,6 +80,10 @@ describe("organization selection after a forced deletion", () => {
           organization_patients: [],
         },
         error: null,
+      })
+      .mockResolvedValueOnce({
+        data: { success: true },
+        error: null,
       });
 
     render(
@@ -98,6 +103,14 @@ describe("organization selection after a forced deletion", () => {
       });
     });
     expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "התנתקות מהארגון" })).toBeTruthy();
+    const leaveButton = screen.getByRole("button", { name: "התנתקות מהארגון" });
+    expect(leaveButton).toBeTruthy();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(leaveButton);
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenLastCalledWith("organization-leave", {
+        organization_id: "organization-two",
+      });
+    });
   });
 });

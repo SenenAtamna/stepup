@@ -49,7 +49,7 @@ export default function Organizations() {
       : [];
     setOrganizations(
       availableOrganizations.filter(
-        (organization) =>
+        (organization: Organization) =>
           organization.organization_role === "therapist"
           || organization.organization_role === "manager",
       ),
