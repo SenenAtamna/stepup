@@ -282,7 +282,10 @@ router.post("/organization-leave", async (req, res) => {
     if (isDbConnectionError(error)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: "שגיאה בהתנתקות מהארגון" });
+    return res.status(500).json({
+      error: "שגיאה בהתנתקות מהארגון",
+      code: "organization_leave_failed",
+    });
   }
 });
 
