@@ -244,6 +244,32 @@ async function simulateLeaveFailure(
   };
 }
 
+async function replaceChildAssignments(
+  organizationId: string,
+  childId: string,
+  userId: string,
+  assignments: Array<Record<string, string>>,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await fetch(
+    `${SUPABASE_URL}/rest/v1/rpc/replace_school_clinic_child_assignments`,
+    {
+      method: "POST",
+      headers: serviceHeaders,
+      body: JSON.stringify({
+        p_organization_id: organizationId,
+        p_child_id: childId,
+        p_user_id: userId,
+        p_assignments: assignments,
+      }),
+    },
+  );
+  const responseText = await response.text();
+  return {
+    status: response.status,
+    body: responseText ? (JSON.parse(responseText) as Record<string, unknown>) : {},
+  };
+}
+
 const describeIf = hasEnv ? describe : describe.skip;
 
 describeIf("therapist organization leave end-to-end", () => {
@@ -257,6 +283,8 @@ describeIf("therapist organization leave end-to-end", () => {
   let privateChildId = "";
   let organizationChildId = "";
   let remainingOrganizationChildId = "";
+  let concurrentOrganizationId = "";
+  let concurrentOrganizationChildId = "";
 
   beforeAll(async () => {
     const { default: app } = await import("../src/app");
@@ -394,7 +422,11 @@ describeIf("therapist organization leave end-to-end", () => {
       );
     }
 
-    for (const currentOrganizationId of [organizationId, remainingOrganizationId]) {
+    for (const currentOrganizationId of [
+      organizationId,
+      remainingOrganizationId,
+      concurrentOrganizationId,
+    ]) {
       if (!currentOrganizationId) continue;
       await attemptCleanup(() =>
         deleteRows(
@@ -431,6 +463,85 @@ describeIf("therapist organization leave end-to-end", () => {
       );
     }
     if (cleanupError) throw cleanupError;
+  }, 120_000);
+
+  it("keeps a concurrent assignment replacement from restoring the departing therapist", async () => {
+    if (!therapist || !manager || !endpoint) {
+      throw new Error("Leave concurrency fixtures were not initialized");
+    }
+
+    const concurrentOrganization = await insertRow("organizations", {
+      name: `ארגון בדיקת מירוץ ${RUN_TAG}`,
+      type: "clinic",
+      join_code: `RACE${RUN_TAG.slice(-8).toUpperCase()}`,
+    });
+    concurrentOrganizationId = String(concurrentOrganization.id);
+
+    await insertRow("organization_memberships", {
+      user_id: therapist.id,
+      organization_id: concurrentOrganizationId,
+      organization_role: "therapist",
+      status: "approved",
+    });
+    await insertRow("organization_memberships", {
+      user_id: manager.id,
+      organization_id: concurrentOrganizationId,
+      organization_role: "manager",
+      status: "approved",
+    });
+
+    const concurrentOrganizationChild = await insertRow("school_clinic_children", {
+      organization_id: concurrentOrganizationId,
+      name: `ילד בדיקת מירוץ ${RUN_TAG}`,
+      age: 8,
+      class_name: "כיתה א",
+      status: "פעיל",
+      created_by: manager.id,
+    });
+    concurrentOrganizationChildId = String(concurrentOrganizationChild.id);
+
+    await insertRow("school_clinic_child_assignments", {
+      organization_id: concurrentOrganizationId,
+      child_id: concurrentOrganizationChildId,
+      therapist_id: manager.id,
+      role: "מובילה",
+      status: "פעילה",
+      start_date: "2026-09-01",
+      created_by: manager.id,
+    });
+
+    // Both requests start together. Leave locks the therapist profile first;
+    // replacement uses the same lock and rechecks membership after waiting.
+    // Therefore either replacement commits before leave and is deleted, or it
+    // runs after leave and is rejected; neither ordering can restore access.
+    const [leaveResult, replacementResult] = await Promise.all([
+      leaveOrganization(endpoint, therapist, concurrentOrganizationId),
+      replaceChildAssignments(
+        concurrentOrganizationId,
+        concurrentOrganizationChildId,
+        manager.id,
+        [{
+          therapistId: therapist.id,
+          role: "מטפלת נוספת",
+          startDate: "2026-09-20",
+        }],
+      ),
+    ]);
+
+    expect(leaveResult.status).toBe(200);
+    expect([200, 204, 400]).toContain(replacementResult.status);
+
+    const memberships = await readRows(
+      "organization_memberships",
+      `user_id=eq.${therapist.id}&organization_id=eq.${concurrentOrganizationId}&status=eq.approved`,
+    );
+    expect(memberships).toEqual([]);
+
+    const activeAssignments = await readRows(
+      "school_clinic_child_assignments",
+      `organization_id=eq.${concurrentOrganizationId}&therapist_id=eq.${therapist.id}&status=eq.%D7%A4%D7%A2%D7%99%D7%9C%D7%94`,
+    );
+    expect(activeAssignments).toEqual([]);
   }, 120_000);
 
   it("rolls back assignments, membership, and active context when the leave transaction fails", async () => {
