@@ -258,7 +258,8 @@ router.post("/organization-leave", async (req, res) => {
       .from("school_clinic_child_assignments")
       .delete()
       .eq("organization_id", organizationId)
-      .eq("therapist_id", context.user.id);
+      .eq("therapist_id", context.user.id)
+      .eq("status", "פעילה");
     if (assignmentsError) throw assignmentsError;
 
     const { error: membershipError } = await admin
