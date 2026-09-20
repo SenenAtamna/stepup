@@ -422,7 +422,6 @@ function OrganizationPage({ store }: { store: Store }) {
   const pending = store.joinRequests.filter((request) => request.status === 'ממתין לאישור');
   return <main>
     <div className="page-header animate-in"><div><div className="eyebrow">חיבור הצוות</div><h1 className="page-title">ארגון</h1><p className="page-subtitle">הצוות נרשם בעצמו באמצעות קוד או קישור, ואתם מאשרים את ההצטרפות.</p></div><Link href="/team" className="btn btn-secondary" data-testid="link-organization-team"><Users size={17} />לניהול הצוות</Link></div>
-    <OrganizationJoinForm />
     <ConnectionDetails organization={store.organization} />
     <div className="organization-help-grid">
       <section className="card" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">איך זה עובד?</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>תהליך הצטרפות מאובטח וברור</p></div><KeyRound size={21} style={{ color:'hsl(var(--primary))' }} /></div><ol className="steps-list"><li><span>1</span><div><strong>משתפים</strong><small>מעבירים את הקישור או הקוד לצוות.</small></div></li><li><span>2</span><div><strong>נרשמים</strong><small>המטפל/ת ממלא/ת את הפרטים ומבקש/ת להצטרף.</small></div></li><li><span>3</span><div><strong>מאשרים</strong><small>מנהל/ת הארגון מאשר/ת את הבקשה במסך הצוות.</small></div></li></ol></section>
