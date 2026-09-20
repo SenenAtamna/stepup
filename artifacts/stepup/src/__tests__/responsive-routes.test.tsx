@@ -570,7 +570,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       join_code: "A1B2C3D4",
     };
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
-    expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "הארגונים שלי" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
     await waitFor(() => {
       expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
@@ -617,7 +617,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
     fireEvent(window, new Event("focus"));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "הארגונים שלי" })).toBeTruthy();
       expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
     });
     expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
@@ -701,7 +701,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
     fireEvent(window, new Event("focus"));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "הארגונים שלי" })).toBeTruthy();
       expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
     });
     expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();

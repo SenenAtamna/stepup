@@ -15,6 +15,12 @@ Platform administrators may inspect any organization without being members of on
 
 **How to apply:** Keep explicit selection scoped to the workspace request/header and persist it only after the user selects it; never turn a list/load request into a membership or patient assignment. Non-admin users must continue to use only their approved organization.
 
+Regular therapists manage organization context and review assigned patients inside the main StepUp dashboard; the separate School/Clinic artifact is reserved for organization-management workspace flows.
+
+**Why:** Sending therapists into the management artifact exposes the wrong experience and makes the main patient workflow harder to find.
+
+**How to apply:** Therapist organization cards should select the organization and reveal its patients in `/organization`; reserve `/stepup-school-clinic/` navigation for organization managers or administrators who need the organization workspace.
+
 Organization managers must have an approved `organization_memberships` row in addition to the legacy profile pointer; legacy manager profiles may need a one-time repair when opening the workspace.
 
 **Why:** The school/clinic workspace authorizes non-admin users from approved memberships, while older manager provisioning populated only `profiles.organization_id` and `organization_role`.

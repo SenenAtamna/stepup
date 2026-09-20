@@ -212,10 +212,8 @@ const Dashboard = () => {
                   disabled: true,
                 }
               : {
-                  label: "פתיחת מרחב הארגון",
-                  onClick: () => {
-                    window.location.href = "/stepup-school-clinic/";
-                  },
+                  label: "הארגונים שלי",
+                  onClick: () => navigate("/organization"),
                   variant: "outline" as const,
                 };
   const lockSession = async (sessionId: string) => {

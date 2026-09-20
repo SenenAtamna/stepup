@@ -81,7 +81,11 @@ export default function Organizations() {
         : [],
     );
     await refetch();
-    window.location.href = "/stepup-school-clinic/";
+    setSwitchingId(null);
+    showSuccess(`נכנסת ל${organizations.find((item) => item.id === organizationId)?.name || "ארגון"}`);
+    window.setTimeout(() => {
+      document.getElementById("organization-patients")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
   };
 
   const leaveOrganization = async (organization: Organization) => {
@@ -148,7 +152,7 @@ export default function Organizations() {
       </header>
 
       {error ? (
-        <Card className="border-none bg-white shadow-sm">
+        <Card id="organization-patients" className="border-none bg-white shadow-sm">
           <CardContent className="flex items-center justify-between gap-3 p-5">
             <p className="text-sm text-slate-600">{error}</p>
             <Button type="button" variant="outline" onClick={() => void loadOrganizations()}>
