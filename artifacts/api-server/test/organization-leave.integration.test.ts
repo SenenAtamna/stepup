@@ -234,8 +234,10 @@ describeIf("therapist organization leave end-to-end", () => {
   let manager: TestUser | undefined;
   let admin: TestUser | undefined;
   let organizationId = "";
+  let remainingOrganizationId = "";
   let privateChildId = "";
   let organizationChildId = "";
+  let remainingOrganizationChildId = "";
 
   beforeAll(async () => {
     const { default: app } = await import("../src/app");
@@ -255,6 +257,13 @@ describeIf("therapist organization leave end-to-end", () => {
     });
     organizationId = String(organization.id);
 
+    const remainingOrganization = await insertRow("organizations", {
+      name: `ארגון נשאר ${RUN_TAG}`,
+      type: "school",
+      join_code: `KEEP${RUN_TAG.slice(-8).toUpperCase()}`,
+    });
+    remainingOrganizationId = String(remainingOrganization.id);
+
     await patchProfile(therapist.id, {
       organization_id: organizationId,
       organization_role: "therapist",
@@ -269,6 +278,12 @@ describeIf("therapist organization leave end-to-end", () => {
     await insertRow("organization_memberships", {
       user_id: therapist.id,
       organization_id: organizationId,
+      organization_role: "therapist",
+      status: "approved",
+    });
+    await insertRow("organization_memberships", {
+      user_id: therapist.id,
+      organization_id: remainingOrganizationId,
       organization_role: "therapist",
       status: "approved",
     });
@@ -318,6 +333,26 @@ describeIf("therapist organization leave end-to-end", () => {
       end_date: "2026-08-31",
       created_by: manager.id,
     });
+
+    const remainingOrganizationChild = await insertRow("school_clinic_children", {
+      organization_id: remainingOrganizationId,
+      name: `ילד ארגוני נשאר ${RUN_TAG}`,
+      age: 9,
+      class_name: "כיתה ב",
+      status: "פעיל",
+      created_by: therapist.id,
+    });
+    remainingOrganizationChildId = String(remainingOrganizationChild.id);
+
+    await insertRow("school_clinic_child_assignments", {
+      organization_id: remainingOrganizationId,
+      child_id: remainingOrganizationChildId,
+      therapist_id: therapist.id,
+      role: "מטפלת נוספת",
+      status: "פעילה",
+      start_date: "2026-09-01",
+      created_by: therapist.id,
+    });
   }, 120_000);
 
   afterAll(async () => {
@@ -330,30 +365,32 @@ describeIf("therapist organization leave end-to-end", () => {
       }
     };
 
-    if (organizationId) {
+    for (const user of [therapist, manager]) {
+      if (!user) continue;
+      await attemptCleanup(() =>
+        patchProfile(user.id, {
+          organization_id: null,
+          organization_role: null,
+        }),
+      );
+    }
+
+    for (const currentOrganizationId of [organizationId, remainingOrganizationId]) {
+      if (!currentOrganizationId) continue;
       await attemptCleanup(() =>
         deleteRows(
           "school_clinic_child_assignments",
-          `organization_id=eq.${organizationId}`,
+          `organization_id=eq.${currentOrganizationId}`,
         ),
       );
       await attemptCleanup(() =>
-        deleteRows("school_clinic_children", `organization_id=eq.${organizationId}`),
+        deleteRows("school_clinic_children", `organization_id=eq.${currentOrganizationId}`),
       );
       await attemptCleanup(() =>
-        deleteRows("organization_memberships", `organization_id=eq.${organizationId}`),
+        deleteRows("organization_memberships", `organization_id=eq.${currentOrganizationId}`),
       );
-      for (const user of [therapist, manager]) {
-        if (!user) continue;
-        await attemptCleanup(() =>
-          patchProfile(user.id, {
-            organization_id: null,
-            organization_role: null,
-          }),
-        );
-      }
       await attemptCleanup(() =>
-        deleteRows("organizations", `id=eq.${organizationId}`),
+        deleteRows("organizations", `id=eq.${currentOrganizationId}`),
       );
     }
     if (privateChildId) {
@@ -377,7 +414,7 @@ describeIf("therapist organization leave end-to-end", () => {
     if (cleanupError) throw cleanupError;
   }, 120_000);
 
-  it("removes current access while preserving private work and organization history", async () => {
+  it("removes the selected organization while keeping another organization active", async () => {
     if (!therapist || !organizationId) {
       throw new Error("Leave fixtures were not initialized");
     }
@@ -387,7 +424,7 @@ describeIf("therapist organization leave end-to-end", () => {
     expect(result.status).toBe(200);
     expect(result.body).toEqual({
       success: true,
-      active_organization_id: null,
+      active_organization_id: remainingOrganizationId,
     });
 
     const profiles = await readRows(
@@ -397,7 +434,7 @@ describeIf("therapist organization leave end-to-end", () => {
     expect(profiles).toEqual([
       expect.objectContaining({
         id: therapist.id,
-        organization_id: null,
+        organization_id: remainingOrganizationId,
         is_admin: false,
       }),
     ]);
@@ -413,6 +450,33 @@ describeIf("therapist organization leave end-to-end", () => {
       `organization_id=eq.${organizationId}&therapist_id=eq.${therapist.id}&status=eq.%D7%A4%D7%A2%D7%99%D7%9C%D7%94`,
     );
     expect(activeAssignments).toEqual([]);
+
+    const remainingMemberships = await readRows(
+      "organization_memberships",
+      `user_id=eq.${therapist.id}&organization_id=eq.${remainingOrganizationId}&select=user_id,organization_id,organization_role,status`,
+    );
+    expect(remainingMemberships).toEqual([
+      {
+        user_id: therapist.id,
+        organization_id: remainingOrganizationId,
+        organization_role: "therapist",
+        status: "approved",
+      },
+    ]);
+
+    const remainingAssignments = await readRows(
+      "school_clinic_child_assignments",
+      `organization_id=eq.${remainingOrganizationId}&therapist_id=eq.${therapist.id}&status=eq.%D7%A4%D7%A2%D7%99%D7%9C%D7%94`,
+    );
+    expect(remainingAssignments).toHaveLength(1);
+    expect(remainingAssignments[0]).toEqual(
+      expect.objectContaining({
+        child_id: remainingOrganizationChildId,
+        organization_id: remainingOrganizationId,
+        therapist_id: therapist.id,
+        status: "פעילה",
+      }),
+    );
 
     const historicalAssignments = await readRows(
       "school_clinic_child_assignments",

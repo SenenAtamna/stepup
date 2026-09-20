@@ -271,8 +271,7 @@ router.post("/organization-leave", async (req, res) => {
 
     const remainingMembership = context.memberships.find(
       (item) =>
-        item.organization_id !== organizationId
-        && item.organization_role !== "manager",
+        item.organization_id !== organizationId,
     );
     if (context.profile.organization_id === organizationId) {
       const { error: profileError } = await admin
