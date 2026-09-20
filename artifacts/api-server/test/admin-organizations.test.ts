@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   profileUpdate: vi.fn(),
   organizationDelete: vi.fn(),
   auditInsert: vi.fn(),
+  operationOrder: [] as string[],
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -89,8 +90,14 @@ async function request(options: {
     key === "anon-key" ? caller : admin,
   );
   mocks.signInWithPassword.mockResolvedValue({ error: options.passwordError ?? null });
-  mocks.profileUpdate.mockResolvedValue({ error: null });
-  mocks.organizationDelete.mockResolvedValue({ error: null });
+  mocks.profileUpdate.mockImplementation(async () => {
+    mocks.operationOrder.push("profile-reset");
+    return { error: null };
+  });
+  mocks.organizationDelete.mockImplementation(async () => {
+    mocks.operationOrder.push("organization-delete");
+    return { error: null };
+  });
   mocks.auditInsert.mockResolvedValue({ error: null });
 
   const app = express();
@@ -121,6 +128,7 @@ beforeEach(() => {
   mocks.profileUpdate.mockReset();
   mocks.organizationDelete.mockReset();
   mocks.auditInsert.mockReset();
+  mocks.operationOrder.length = 0;
 });
 
 afterEach(() => {
@@ -149,6 +157,7 @@ describe("admin force-delete-organization", () => {
       email: "admin@example.com",
       password: "correct-password",
     });
+    expect(mocks.operationOrder).toEqual(["profile-reset", "organization-delete"]);
     expect(mocks.organizationDelete).toHaveBeenCalledWith("id", "org-1");
     expect(mocks.profileUpdate).toHaveBeenCalledWith("organization_id", "org-1");
     expect(mocks.auditInsert).toHaveBeenCalled();

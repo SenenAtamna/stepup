@@ -88,19 +88,19 @@ router.post("/admin/force-delete-organization", async (req, res): Promise<void> 
       return;
     }
 
-    const { error: deleteError } = await admin
-      .from("organizations")
-      .delete()
-      .eq("id", organizationId);
-    if (deleteError) throw deleteError;
-
     // Keep user accounts, but clear the legacy active-organization pointer
-    // after the organization and its memberships are gone.
+    // before deleting the organization so the profiles foreign key is valid.
     const { error: profileResetError } = await admin
       .from("profiles")
       .update({ organization_id: null, organization_role: null })
       .eq("organization_id", organizationId);
     if (profileResetError) throw profileResetError;
+
+    const { error: deleteError } = await admin
+      .from("organizations")
+      .delete()
+      .eq("id", organizationId);
+    if (deleteError) throw deleteError;
 
     const { error: auditError } = await admin.from("audit_log").insert({
       admin_id: callerUser.id,
