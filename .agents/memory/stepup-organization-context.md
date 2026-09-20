@@ -19,7 +19,7 @@ Regular therapists manage organization context and review assigned patients insi
 
 **Why:** Sending therapists into the management artifact exposes the wrong experience and makes the main patient workflow harder to find.
 
-**How to apply:** Therapist organization cards should select the organization and reveal its patients in `/organization`; reserve `/stepup-school-clinic/` navigation for organization managers or administrators who need the organization workspace.
+**How to apply:** Keep organization names and active-state controls out of the global Sidebar; the `/organization` page is the folder-like entry point where therapists explicitly open an organization and view assigned patients. Reserve `/stepup-school-clinic/` navigation for organization managers or administrators who need the organization workspace.
 
 Organization managers must have an approved `organization_memberships` row in addition to the legacy profile pointer; legacy manager profiles may need a one-time repair when opening the workspace.
 
