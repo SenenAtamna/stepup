@@ -13,6 +13,10 @@ type Assignment = {
   therapistId: string;
   role: string;
   status: string;
+  isPrimary?: boolean;
+  therapistName?: string;
+  organizationRole?: string;
+  profession?: string;
 };
 
 type OrganizationChild = {
@@ -48,6 +52,7 @@ export default function OrganizationChildProfile() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [authorizationDenied, setAuthorizationDenied] = useState(false);
   const [type, setType] = useState("ריפוי בעיסוק");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState("");
@@ -58,15 +63,17 @@ export default function OrganizationChildProfile() {
     const result = await invokeApi(
       "school-clinic/workspace",
       {},
-      { method: "GET", query: { organization_id: organizationId } },
+      { method: "GET", query: { organization_id: organizationId, child_id: id } },
     );
     if (result.error || result.data?.error) {
       setError(result.data?.error || result.error?.message || "לא ניתן לטעון את תיק הילד/ה");
+      setAuthorizationDenied(result.error?.status === 401 || result.error?.status === 403);
       setLoading(false);
       return;
     }
     setWorkspace(result.data);
     setError(null);
+    setAuthorizationDenied(false);
     setLoading(false);
   }, [id, organizationId]);
 
@@ -81,6 +88,10 @@ export default function OrganizationChildProfile() {
   const sessions = useMemo(
     () => (workspace?.sessions || []).filter((session) => session.childId === id),
     [workspace, id],
+  );
+  const careTeam = useMemo(
+    () => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"),
+    [child],
   );
 
   const saveSession = async (event: React.FormEvent) => {
@@ -121,7 +132,9 @@ export default function OrganizationChildProfile() {
         </Button>
         <Card className="border-none bg-white shadow-sm">
           <CardContent className="p-6 text-sm text-slate-600">
-            {error || "הילד/ה לא נמצא/ה או שאינך משויך/ת אליו/אליה."}
+            {authorizationDenied
+              ? "אין לך הרשאה לצפות בתיק הילד/ה בארגון שנבחר."
+              : error || "הילד/ה לא נמצא/ה או שאינך משויך/ת אליו/אליה."}
           </CardContent>
         </Card>
       </div>
@@ -150,6 +163,56 @@ export default function OrganizationChildProfile() {
           {child.className ? <p className="mt-1 text-xs">{child.className}</p> : null}
         </div>
       </header>
+
+      <Card className="border-none bg-white shadow-sm" data-testid="organization-care-team">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Users className="h-5 w-5 text-primary" />
+            הצוות המטפל המשויך
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {careTeam.length === 0 ? (
+            <p className="text-sm text-slate-500">אין כרגע שיבוצי צוות פעילים בתיק הזה.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {careTeam.map((assignment) => (
+                <div
+                  key={assignment.id}
+                  className="rounded-xl border border-slate-100 bg-slate-50 p-4"
+                  data-testid={`organization-care-team-member-${assignment.therapistId}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-slate-900">
+                        {assignment.therapistName || "חבר/ת צוות"}
+                      </p>
+                      {assignment.profession ? (
+                        <p className="mt-1 text-xs text-slate-500">{assignment.profession}</p>
+                      ) : null}
+                    </div>
+                    {assignment.isPrimary || assignment.role === "מובילה" ? (
+                      <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+                        מטפל/ת מוביל/ה
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                    <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">
+                      {assignment.organizationRole || "מטפל/ת"}
+                    </span>
+                    {!assignment.isPrimary && assignment.role !== "מובילה" ? (
+                      <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">
+                        {assignment.role}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,.85fr)]">
         <Card className="border-none bg-white shadow-sm">

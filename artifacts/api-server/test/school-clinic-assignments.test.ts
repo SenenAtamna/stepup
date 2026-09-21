@@ -365,6 +365,43 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
+  it("returns the selected child's assigned care team with names and organization roles", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = children[0].id;
+
+      const response = await request(
+        baseUrl,
+        `/school-clinic/workspace?organization_id=${organizationId}&child_id=${childId}`,
+        { method: "GET" },
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.children).toHaveLength(1);
+      expect(body.children[0].id).toBe(childId);
+      expect(body.children[0].assignments).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          therapistId: "tm-1",
+          therapistName: "מטפלת אחת",
+          role: "מובילה",
+          isPrimary: true,
+          organizationRole: "מנהל/ת ארגון",
+        }),
+        expect.objectContaining({
+          therapistId: "tm-2",
+          therapistName: "מטפלת שתיים",
+          role: "מטפלת נוספת",
+          isPrimary: false,
+          organizationRole: "מטפל/ת",
+        }),
+      ]));
+    });
+  });
+
   it("preserves personal and team-shared goal ownership", async () => {
     await withServer(async (baseUrl) => {
       await request(baseUrl, "/school-clinic/children", {

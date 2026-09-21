@@ -64,6 +64,10 @@ const childWorkspace = {
       therapistId: "therapist-1",
       role: "מובילה",
       status: "פעילה",
+      isPrimary: true,
+      therapistName: "מטפלת מובילה",
+      organizationRole: "מטפל/ת",
+      profession: "ריפוי בעיסוק",
     }],
   }],
   sessions: [existingSession],
@@ -96,7 +100,7 @@ beforeEach(() => {
     if (name === "school-clinic/workspace") {
       expect(options).toEqual({
         method: "GET",
-        query: { organization_id: organization.id },
+        query: { organization_id: organization.id, child_id: patient.id },
       });
       return {
         data: {
@@ -160,6 +164,10 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByRole("heading", { name: patient.name })).toBeTruthy();
       expect(screen.getByText(new RegExp(organization.name))).toBeTruthy();
       expect(screen.getByText(existingSession.note)).toBeTruthy();
+      expect(screen.getByTestId("organization-care-team")).toBeTruthy();
+      expect(screen.getByText("מטפלת מובילה")).toBeTruthy();
+      expect(screen.getByText("מטפל/ת")).toBeTruthy();
+      expect(screen.getByText("מטפל/ת מוביל/ה")).toBeTruthy();
     });
 
     fireEvent.change(screen.getByTestId("textarea-organization-session-note"), {

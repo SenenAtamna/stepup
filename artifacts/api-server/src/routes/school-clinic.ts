@@ -213,7 +213,19 @@ function asArray<T>(value: T[] | null | undefined): T[] {
   return Array.isArray(value) ? value : [];
 }
 
-function toChild(row: any, assignments: any[], goals: any[]) {
+function organizationRoleLabel(role: string | null | undefined, isAdmin = false) {
+  if (role === "manager") return "מנהל/ת ארגון";
+  if (isAdmin) return "מנהל/ת מערכת";
+  return "מטפל/ת";
+}
+
+function toChild(
+  row: any,
+  assignments: any[],
+  goals: any[],
+  memberProfiles = new Map<string, any>(),
+  memberRoles = new Map<string, string | null | undefined>(),
+) {
   const childGoals = goals.filter((goal) => goal.child_id === row.id);
   const childAssignments = assignments.filter((assignment) => assignment.child_id === row.id);
   return {
@@ -234,6 +246,15 @@ function toChild(row: any, assignments: any[], goals: any[]) {
       status: assignment.status,
       startDate: assignment.start_date,
       endDate: assignment.end_date ?? undefined,
+      isPrimary: assignment.role === "מובילה",
+      therapistName: memberProfiles.get(assignment.therapist_id)?.full_name
+        ?? memberProfiles.get(assignment.therapist_id)?.email
+        ?? "חבר/ת צוות",
+      organizationRole: organizationRoleLabel(
+        memberRoles.get(assignment.therapist_id),
+        memberProfiles.get(assignment.therapist_id)?.is_admin,
+      ),
+      profession: memberProfiles.get(assignment.therapist_id)?.profession ?? undefined,
     })),
   };
 }
@@ -257,7 +278,10 @@ function canCreateOrganizationChild(auth: NonNullable<Awaited<ReturnType<typeof 
   );
 }
 
-async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
+async function workspace(
+  auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
+  childId?: string,
+) {
   const { admin, organizationId } = auth;
   if (!organizationId) {
     return {
@@ -316,17 +340,21 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
           )
           .map((assignment: any) => assignment.child_id),
       );
-  const children = allChildren.filter((child: any) => visibleChildIds.has(child.id));
-  const assignments = allAssignments.filter((assignment: any) => visibleChildIds.has(assignment.child_id));
-  const goals = asArray(goalsResult.data).filter((goal: any) => visibleChildIds.has(goal.child_id));
-  const sessions = asArray(sessionsResult.data).filter((session: any) => visibleChildIds.has(session.child_id));
-  const notes = asArray(notesResult.data).filter((note: any) => visibleChildIds.has(note.child_id));
+  const children = allChildren.filter((child: any) =>
+    visibleChildIds.has(child.id) && (!childId || child.id === childId),
+  );
+  const selectedChildIds = new Set(children.map((child: any) => child.id));
+  const assignments = allAssignments.filter((assignment: any) => selectedChildIds.has(assignment.child_id));
+  const goals = asArray(goalsResult.data).filter((goal: any) => selectedChildIds.has(goal.child_id));
+  const sessions = asArray(sessionsResult.data).filter((session: any) => selectedChildIds.has(session.child_id));
+  const notes = asArray(notesResult.data).filter((note: any) => selectedChildIds.has(note.child_id));
   const memberIds = asArray(teamResult.data).map((member: any) => member.user_id);
   const { data: profileRows, error: profileError } = memberIds.length
     ? await admin.from("profiles").select("id, full_name, email, profession, is_admin").in("id", memberIds)
     : { data: [] as Array<{ id: string; full_name: string | null; email: string | null; profession: string | null; is_admin: boolean }>, error: null };
   if (profileError) throw profileError;
   const roleByMemberId = new Map(asArray(teamResult.data).map((member: any) => [member.user_id, member.organization_role]));
+  const profileByMemberId = new Map(asArray(profileRows).map((member: any) => [member.id, member]));
   const profiles = asArray(profileRows).map((member: any) => ({
     ...member,
     organization_role: roleByMemberId.get(member.id),
@@ -350,7 +378,7 @@ async function workspace(auth: NonNullable<Awaited<ReturnType<typeof authenticat
       email: member.email ?? "",
       initials: (member.full_name ?? member.email ?? "צוות").split(/\s+/).slice(0, 2).map((part: string) => part[0]).join(""),
     })),
-    children: children.map((child) => toChild(child, assignments, goals)),
+    children: children.map((child) => toChild(child, assignments, goals, profileByMemberId, roleByMemberId)),
     goals: goals.map((goal: any) => ({
       id: goal.id,
       childId: goal.child_id,
@@ -440,7 +468,8 @@ router.get("/school-clinic/workspace", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;
-    const result = await workspace(auth);
+    const childId = typeof req.query.child_id === "string" ? req.query.child_id.trim() : undefined;
+    const result = await workspace(auth, childId || undefined);
     if ("selectionRequired" in result) {
       return res.status(409).json({
         error: "יש לבחור ארגון כדי לפתוח את מרחב הארגון",
