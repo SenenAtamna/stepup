@@ -102,6 +102,7 @@ function queryFor(table: string) {
         { id: "tm-1", full_name: "מטפלת אחת", email: "one@test", profession: "ריפוי בעיסוק", organization_id: organizationId, organization_role: "manager", is_admin: false },
         { id: "tm-2", full_name: "מטפלת שתיים", email: "two@test", profession: "קלינאות תקשורת", organization_id: organizationId, organization_role: "therapist", is_admin: false },
         { id: "tm-3", full_name: "מטפלת שלוש", email: "three@test", profession: "פיזיותרפיה", organization_id: organizationId, organization_role: "therapist", is_admin: false },
+        { id: "tm-admin", full_name: "מנהל מערכת", email: "admin@test", profession: null, organization_id: null, organization_role: null, is_admin: true },
       ];
     }
     if (table === "school_clinic_audit_log") return [];
@@ -365,7 +366,7 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
-  it("denies an assigned therapist's direct request for another organization's child", async () => {
+  it("keeps the therapist boundary while allowing managers and admins to review every organization child", async () => {
     await withServer(async (baseUrl) => {
       await request(baseUrl, "/school-clinic/children", {
         method: "POST",
@@ -396,6 +397,28 @@ describe("school/clinic care-team regression coverage", () => {
         error: "אין לך הרשאה לצפות בתיק הילד/ה בארגון שנבחר.",
         code: "organization_child_access_denied",
       });
+
+      mocks.userId = "tm-1";
+      const managerResponse = await request(
+        baseUrl,
+        `/school-clinic/workspace?organization_id=${organizationId}&child_id=${otherChildId}`,
+        { method: "GET" },
+      );
+      const managerBody = await managerResponse.json();
+      expect(managerResponse.status).toBe(200);
+      expect(managerBody.children).toHaveLength(1);
+      expect(managerBody.children[0].id).toBe(otherChildId);
+
+      mocks.userId = "tm-admin";
+      const adminResponse = await request(
+        baseUrl,
+        `/school-clinic/workspace?organization_id=${organizationId}&child_id=${otherChildId}`,
+        { method: "GET" },
+      );
+      const adminBody = await adminResponse.json();
+      expect(adminResponse.status).toBe(200);
+      expect(adminBody.children).toHaveLength(1);
+      expect(adminBody.children[0].id).toBe(otherChildId);
     });
   });
 

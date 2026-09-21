@@ -213,6 +213,8 @@ async function deleteAuthUser(userId) {
 
 async function seedFixture() {
   const user = await createConfirmedUser();
+  let managerUser;
+  let adminUser;
   let otherUser;
   let organization;
   let child;
@@ -237,6 +239,39 @@ async function seedFixture() {
       organization_id: organization.id,
       organization_role: "therapist",
       status: "approved",
+    });
+    managerUser = await createConfirmedUser("manager");
+    await patchProfile(managerUser.id, {
+      full_name: `מנהלת בדיקת דפדפן ${RUN_TAG}`,
+      profession: "ריפוי בעיסוק",
+      organization_id: organization.id,
+      organization_role: "manager",
+      is_admin: false,
+      subscription_status: "active",
+      payment_exempt: false,
+    });
+    await insertRow("organization_memberships", {
+      user_id: managerUser.id,
+      organization_id: organization.id,
+      organization_role: "manager",
+      status: "approved",
+    });
+    adminUser = await createConfirmedUser("admin");
+    // The live database intentionally blocks non-admin profile updates that
+    // grant is_admin. Reinsert this disposable profile through the service
+    // role so the smoke can exercise the real administrator branch without
+    // changing any existing account.
+    await deleteRows("profiles", `id=eq.${adminUser.id}`);
+    await insertRow("profiles", {
+      id: adminUser.id,
+      email: adminUser.email,
+      full_name: `מנהל מערכת בדיקת דפדפן ${RUN_TAG}`,
+      profession: null,
+      organization_id: null,
+      organization_role: null,
+      is_admin: true,
+      subscription_status: "active",
+      payment_exempt: false,
     });
     child = await insertRow("school_clinic_children", {
       organization_id: organization.id,
@@ -304,9 +339,9 @@ async function seedFixture() {
       session_type: "קלינאות תקשורת",
       note: `מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`,
     });
-    return { user, otherUser, organization, child, otherChild };
+    return { user, managerUser, adminUser, otherUser, organization, child, otherChild };
   } catch (error) {
-    await cleanFixture({ user, otherUser, organization, child, otherChild });
+    await cleanFixture({ user, managerUser, adminUser, otherUser, organization, child, otherChild });
     throw error;
   }
 }
@@ -315,7 +350,7 @@ async function cleanFixture(fixture) {
   if (!fixture) return;
   const organizationId = fixture.organization?.id;
   const childIds = [fixture.child?.id, fixture.otherChild?.id].filter(Boolean);
-  const userIds = [fixture.user?.id, fixture.otherUser?.id].filter(Boolean);
+  const userIds = [fixture.user?.id, fixture.managerUser?.id, fixture.adminUser?.id, fixture.otherUser?.id].filter(Boolean);
   const cleanups = [
     ...childIds.map((childId) => () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`)),
     ...childIds.map((childId) => () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`)),
@@ -472,6 +507,34 @@ function setInputExpression(selector, value) {
   })()`;
 }
 
+async function login(browser, baseUrl, account, label) {
+  await browser.evaluate("localStorage.clear(); sessionStorage.clear();");
+  await browser.send("Page.navigate", {
+    url: `${baseUrl}/auth?returnTo=%2Forganization`,
+  });
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector("#login-id") && document.querySelector("#login-password"))',
+    `the normal StepUp login form for the ${label}`,
+  );
+  await browser.evaluate(setInputExpression("#login-id", account.email));
+  await browser.evaluate(setInputExpression("#login-password", account.password));
+  await browser.evaluate('document.querySelector("form button[type=\\"submit\\"]")?.click()');
+  await waitForExpression(
+    browser,
+    'window.location.pathname === "/organization"',
+    `redirect to the organization page for the ${label}`,
+  );
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[data-testid="button-enter-organization-${account.organizationId}"]'))`,
+    `the seeded organization for the ${label}`,
+  );
+  await browser.evaluate(
+    `document.querySelector('[data-testid="button-enter-organization-${account.organizationId}"]')?.click()`,
+  );
+}
+
 async function runBrowser(baseUrl, fixture) {
   const browser = await launchChromium();
   const requests = new Set();
@@ -499,22 +562,8 @@ async function runBrowser(baseUrl, fixture) {
   });
   await browser.client.send("Log.enable");
   try {
-    await browser.client.send("Page.navigate", {
-      url: `${baseUrl}/auth?returnTo=%2Forganization`,
-    });
-    await waitForExpression(
-      browser.client,
-      'Boolean(document.querySelector("#login-id") && document.querySelector("#login-password"))',
-      "the normal StepUp login form",
-    );
-    await browser.client.evaluate(setInputExpression("#login-id", fixture.user.email));
-    await browser.client.evaluate(setInputExpression("#login-password", fixture.user.password));
-    await browser.client.evaluate('document.querySelector("form button[type=\\"submit\\"]")?.click()');
-    await waitForExpression(
-      browser.client,
-      'window.location.pathname === "/organization"',
-      "redirect to the organization page after sign-in",
-    );
+    const browserUser = { ...fixture.user, organizationId: fixture.organization.id };
+    await login(browser.client, baseUrl, browserUser, "therapist");
     await waitForExpression(
       browser.client,
       `Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]'))`,
@@ -582,6 +631,65 @@ async function runBrowser(baseUrl, fixture) {
     if (deniedChildVisible) {
       throw new Error("The unassigned organization child profile, sessions, or care team was exposed");
     }
+
+    await login(
+      browser.client,
+      baseUrl,
+      { ...fixture.managerUser, organizationId: fixture.organization.id },
+      "organization manager",
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]'))`,
+      "the manager's unassigned organization child",
+    );
+    const managerChildrenVisible = await browser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')) && Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]'))`,
+    );
+    if (!managerChildrenVisible) {
+      throw new Error("The organization manager could not see every organization child");
+    }
+    await browser.client.evaluate(
+      `document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
+      "the organization manager's unassigned child profile",
+    );
+
+    await login(
+      browser.client,
+      baseUrl,
+      { ...fixture.adminUser, organizationId: fixture.organization.id },
+      "platform administrator",
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]'))`,
+      "the administrator's selected organization child",
+    );
+    const adminChildrenVisible = await browser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')) && Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]'))`,
+    );
+    if (!adminChildrenVisible) {
+      throw new Error("The platform administrator could not see every organization child");
+    }
+    await browser.client.evaluate(
+      `document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
+      "the platform administrator's unassigned child profile",
+    );
+
+    await login(browser.client, baseUrl, browserUser, "therapist after role checks");
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
+      "the therapist's assigned child after role checks",
+    );
     await browser.client.send("Page.navigate", {
       url: `${baseUrl}/organization/child/${fixture.child.id}?organization_id=${fixture.organization.id}`,
     });
@@ -641,6 +749,8 @@ async function runBrowser(baseUrl, fixture) {
     console.log("[organization-browser-smoke] PASS organization page hid children assigned to another therapist");
     console.log("[organization-browser-smoke] PASS direct unassigned child access returned 403 and showed the authorization message");
     console.log("[organization-browser-smoke] PASS unassigned child profile, sessions, and care team stayed hidden");
+    console.log("[organization-browser-smoke] PASS organization manager opened a child assigned to another therapist");
+    console.log("[organization-browser-smoke] PASS platform administrator opened the same child after selecting the organization");
     console.log("[organization-browser-smoke] PASS private child path was not used");
     console.log("[organization-browser-smoke] PASS failed organization session stayed available for retry");
     console.log("[organization-browser-smoke] PASS organization session retry created exactly one row");

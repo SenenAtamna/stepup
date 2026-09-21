@@ -15,8 +15,10 @@ self-provision a usable login with only the anon key.
 - `POST {VITE_SUPABASE_URL}/auth/v1/admin/users` with `{ email, password, email_confirm: true }`.
 - Then `POST /auth/v1/token?grant_type=password` (anon key) to mint a real user access token.
 - Seed `children`/`sessions` rows via PostgREST with the service-role headers.
-- **`profiles.is_admin` is protected by a DB trigger** ("רק מנהלים יכולים לשנות סטטוס מנהל") and
-  cannot be set even with the service role — don't try to make admin test users that way.
+- **`profiles.is_admin` is protected by a DB trigger** ("רק מנהלים יכולים לשנות סטטוס מנהל"):
+  service-role PATCH requests cannot grant admin. For disposable browser fixtures, use an isolated
+  profile replacement path only when the live schema permits it; never weaken the trigger or alter
+  an existing account.
 - Always delete seeded `ai_reports`/`ai_insights`/`intake_chat_messages`/`sessions`/`children`/
   `profiles` rows and the auth user afterward; leave no `verify_*`/`uitest_*` users behind.
 

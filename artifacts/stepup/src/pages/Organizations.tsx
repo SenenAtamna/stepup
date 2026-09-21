@@ -68,7 +68,8 @@ export default function Organizations() {
       availableOrganizations.filter(
         (organization: Organization) =>
           organization.organization_role === "therapist"
-          || organization.organization_role === "manager",
+          || organization.organization_role === "manager"
+          || therapist?.isAdmin === true,
       ),
     );
     setPatients(Array.isArray(result.data?.organization_patients) ? result.data.organization_patients : []);
