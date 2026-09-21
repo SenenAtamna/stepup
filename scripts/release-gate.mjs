@@ -25,6 +25,7 @@ const requiredFiles = [
   "artifacts/api-server/test/session-preparation-contract.test.ts",
   "artifacts/api-server/test/redaction.test.ts",
   "scripts/sync-test-supabase-schema.mjs",
+  "scripts/organization-browser-smoke.mjs",
   "artifacts/stepup/vite.config.ts",
 ];
 
@@ -284,6 +285,12 @@ if (blockers.length === 0) {
         "test/admin-email-messages.integration.test.ts",
         "test/admin-ai-usage.integration.test.ts",
       ],
+    );
+    runCommand(
+      "Authenticated organization patient browser smoke",
+      "pnpm",
+      ["run", "organization:browser-smoke"],
+      { timeout: 5 * 60 * 1000 },
     );
   } else {
     console.error(

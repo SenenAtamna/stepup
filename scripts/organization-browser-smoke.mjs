@@ -1,0 +1,563 @@
+import { createServer } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import { spawn } from "node:child_process";
+import process from "node:process";
+
+const root = process.cwd();
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
+const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+const RUN_TAG = `organization_browser_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+const timeoutMs = 45_000;
+
+const serviceHeaders = {
+  apikey: SERVICE_KEY,
+  Authorization: `Bearer ${SERVICE_KEY}`,
+  "Content-Type": "application/json",
+};
+
+function requiredEnv() {
+  if (!hasEnv) {
+    throw new Error(
+      "Organization browser smoke requires VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY",
+    );
+  }
+}
+
+function createPort() {
+  return new Promise((resolve, reject) => {
+    const server = createNetServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close((error) => {
+        if (error) reject(error);
+        else resolve(address.port);
+      });
+    });
+  });
+}
+
+async function waitForHttp(url, child, label, timeout = timeoutMs) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeout) {
+    if (child?.exitCode !== null && child?.exitCode !== undefined) {
+      throw new Error(`${label} exited before becoming ready:\n${child.logs()}`);
+    }
+    try {
+      const response = await fetch(url);
+      if (response.ok) return response;
+    } catch {
+      // The service is still starting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error(`Timed out waiting for ${label} at ${url}\n${child?.logs() ?? ""}`);
+}
+
+function startService(label, command, args, env) {
+  const child = spawn(command, args, {
+    cwd: root,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+  const output = [];
+  const collect = (chunk) => {
+    output.push(String(chunk));
+    if (output.length > 80) output.shift();
+  };
+  child.stdout.on("data", collect);
+  child.stderr.on("data", collect);
+  child.logs = () => `[${label}]\n${output.join("").slice(-8_000)}`;
+  return child;
+}
+
+function stopService(child) {
+  if (!child || child.exitCode !== null) return Promise.resolve();
+  const stopProcessGroup = (signal) => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      child.kill(signal);
+    }
+  };
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      stopProcessGroup("SIGKILL");
+      resolve();
+    }, 5_000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    stopProcessGroup("SIGTERM");
+  });
+}
+
+function startProxy(vitePort, apiPort) {
+  const server = createServer((request, response) => {
+    const targetPort = request.url?.startsWith("/api") ? apiPort : vitePort;
+    const upstream = fetch(`http://127.0.0.1:${targetPort}${request.url ?? "/"}`, {
+      method: request.method,
+      headers: request.headers,
+      body: request.method === "GET" || request.method === "HEAD"
+        ? undefined
+        : request,
+      duplex: "half",
+    });
+
+    upstream.then(async (upstreamResponse) => {
+      response.writeHead(upstreamResponse.status, Object.fromEntries(upstreamResponse.headers));
+      if (upstreamResponse.body) {
+        for await (const chunk of upstreamResponse.body) response.write(chunk);
+      }
+      response.end();
+    }).catch((error) => {
+      response.statusCode = 502;
+      response.end(`Smoke proxy error: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      resolve({
+        server,
+        port: address.port,
+        close: () => new Promise((done) => {
+          server.closeAllConnections();
+          server.close(() => done());
+        }),
+      });
+    });
+  });
+}
+
+async function createConfirmedUser() {
+  const email = `${RUN_TAG}_therapist@stepupapp.co`;
+  const password = `Pw_${RUN_TAG}_therapist!`;
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: serviceHeaders,
+    body: JSON.stringify({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: `בדיקת גישה ארגונית ${RUN_TAG}` },
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create disposable therapist: ${response.status} ${await response.text()}`);
+  }
+  const user = await response.json();
+  if (!user.id) throw new Error("Disposable therapist was created without an id");
+  return { id: user.id, email, password };
+}
+
+async function insertRow(table, row) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+    method: "POST",
+    headers: { ...serviceHeaders, Prefer: "return=representation" },
+    body: JSON.stringify(row),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to seed ${table}: ${response.status} ${await response.text()}`);
+  }
+  const rows = await response.json();
+  if (!Array.isArray(rows) || !rows[0]) throw new Error(`Seeded ${table} without a returned row`);
+  return rows[0];
+}
+
+async function patchProfile(userId, values) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}`, {
+    method: "PATCH",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+    body: JSON.stringify(values),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to configure disposable profile: ${response.status} ${await response.text()}`);
+  }
+}
+
+async function deleteRows(table, filter) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
+    method: "DELETE",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to clean ${table}: ${response.status} ${await response.text()}`);
+  }
+}
+
+async function deleteAuthUser(userId) {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
+    method: "DELETE",
+    headers: serviceHeaders,
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`Failed to clean disposable therapist: ${response.status} ${await response.text()}`);
+  }
+}
+
+async function seedFixture() {
+  const user = await createConfirmedUser();
+  let organization;
+  let child;
+  try {
+    organization = await insertRow("organizations", {
+      name: `ארגון בדיקת דפדפן ${RUN_TAG}`,
+      type: "clinic",
+      join_code: `BROWSER${RUN_TAG.slice(-8).toUpperCase()}`,
+    });
+    await patchProfile(user.id, {
+      full_name: `מטפלת בדיקת דפדפן ${RUN_TAG}`,
+      profession: "ריפוי בעיסוק",
+      organization_id: organization.id,
+      organization_role: "therapist",
+      is_admin: false,
+      subscription_status: "active",
+      payment_exempt: false,
+    });
+    await insertRow("organization_memberships", {
+      user_id: user.id,
+      organization_id: organization.id,
+      organization_role: "therapist",
+      status: "approved",
+    });
+    child = await insertRow("school_clinic_children", {
+      organization_id: organization.id,
+      name: `ילד ארגוני בדיקת דפדפן ${RUN_TAG}`,
+      age: 8,
+      class_name: "ג׳2",
+      status: "פעיל",
+      created_by: user.id,
+    });
+    await insertRow("school_clinic_child_assignments", {
+      organization_id: organization.id,
+      child_id: child.id,
+      therapist_id: user.id,
+      role: "מובילה",
+      status: "פעילה",
+      start_date: "2026-09-01",
+      created_by: user.id,
+    });
+    await insertRow("school_clinic_sessions", {
+      organization_id: organization.id,
+      child_id: child.id,
+      therapist_id: user.id,
+      session_date: "2026-09-19",
+      session_type: "ריפוי בעיסוק",
+      note: `מפגש קיים בבדיקת דפדפן ${RUN_TAG}`,
+    });
+    return { user, organization, child };
+  } catch (error) {
+    await cleanFixture({ user, organization, child });
+    throw error;
+  }
+}
+
+async function cleanFixture(fixture) {
+  if (!fixture) return;
+  const organizationId = fixture.organization?.id;
+  const childId = fixture.child?.id;
+  const userId = fixture.user?.id;
+  const cleanups = [
+    childId ? () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`) : null,
+    childId ? () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`) : null,
+    childId ? () => deleteRows("school_clinic_children", `id=eq.${childId}`) : null,
+    userId ? () => deleteRows("profiles", `id=eq.${userId}`) : null,
+    organizationId ? () => deleteRows("organization_memberships", `organization_id=eq.${organizationId}`) : null,
+    organizationId ? () => deleteRows("organizations", `id=eq.${organizationId}`) : null,
+    userId ? () => deleteAuthUser(userId) : null,
+  ].filter(Boolean);
+  for (const cleanup of cleanups) await cleanup().catch(() => undefined);
+}
+
+class CdpClient {
+  #socket;
+  #nextId = 1;
+  #pending = new Map();
+  #listeners = new Map();
+
+  constructor(url) {
+    this.#socket = new WebSocket(url);
+    this.#socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (!message.id) {
+        for (const listener of this.#listeners.get(message.method) ?? []) listener(message.params);
+        return;
+      }
+      const pending = this.#pending.get(message.id);
+      if (!pending) return;
+      this.#pending.delete(message.id);
+      if (message.error) pending.reject(new Error(message.error.message));
+      else pending.resolve(message.result);
+    });
+  }
+
+  async connect() {
+    if (this.#socket.readyState === WebSocket.OPEN) return;
+    await new Promise((resolve, reject) => {
+      const onOpen = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = () => {
+        cleanup();
+        reject(new Error("Could not connect to Chromium"));
+      };
+      const cleanup = () => {
+        this.#socket.removeEventListener("open", onOpen);
+        this.#socket.removeEventListener("error", onError);
+      };
+      this.#socket.addEventListener("open", onOpen);
+      this.#socket.addEventListener("error", onError);
+    });
+  }
+
+  on(method, listener) {
+    const listeners = this.#listeners.get(method) ?? [];
+    listeners.push(listener);
+    this.#listeners.set(method, listeners);
+  }
+
+  send(method, params = {}) {
+    const id = this.#nextId++;
+    return new Promise((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject });
+      this.#socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate(expression) {
+    const result = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+      userGesture: true,
+    });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.text || "Browser evaluation failed");
+    return result.result?.value;
+  }
+
+  close() {
+    this.#socket.close();
+  }
+}
+
+async function launchChromium() {
+  const port = await createPort();
+  const userDataDir = `/tmp/stepup-organization-browser-${process.pid}`;
+  const browser = spawn("/repl/tools/bin/chromium", [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--no-first-run",
+    "--no-default-browser-check",
+    `--user-data-dir=${userDataDir}`,
+    `--remote-debugging-port=${port}`,
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  browser.stderr.on("data", () => {});
+  const startedAt = Date.now();
+  let targets = [];
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+      targets = await response.json();
+      break;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  const pageTarget = targets.find((target) => target.type === "page");
+  if (!pageTarget?.webSocketDebuggerUrl) {
+    browser.kill("SIGTERM");
+    throw new Error("Chromium did not expose a page target");
+  }
+  const client = new CdpClient(pageTarget.webSocketDebuggerUrl);
+  await client.connect();
+  return {
+    browser,
+    client,
+    close: () => {
+      client.close();
+      browser.kill("SIGTERM");
+    },
+  };
+}
+
+async function waitForExpression(client, expression, label) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      if (await client.evaluate(expression)) return;
+    } catch {
+      // React may be between route transitions.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const diagnostics = await client.evaluate(
+    "JSON.stringify({ url: window.location.href, text: document.body?.innerText?.slice(0, 1000) || '' })",
+  ).catch(() => "{}");
+  throw new Error(`Timed out waiting for ${label}; browser=${diagnostics}`);
+}
+
+function setInputExpression(selector, value) {
+  return `(() => {
+    const input = document.querySelector(${JSON.stringify(selector)});
+    if (!input) throw new Error("Input not found: " + ${JSON.stringify(selector)});
+    const prototype = input instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+    setter?.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`;
+}
+
+async function runBrowser(baseUrl, fixture) {
+  const browser = await launchChromium();
+  const requests = new Set();
+  browser.client.on("Network.requestWillBeSent", ({ request }) => {
+    if (request?.url) requests.add(request.url);
+  });
+  await browser.client.send("Page.enable");
+  await browser.client.send("Runtime.enable");
+  await browser.client.send("Network.enable");
+  const browserErrors = [];
+  browser.client.on("Runtime.exceptionThrown", ({ exceptionDetails }) => {
+    browserErrors.push(exceptionDetails?.text || "browser exception");
+  });
+  browser.client.on("Log.entryAdded", ({ entry }) => {
+    if (
+      entry?.level === "error"
+      && !/WebSocket connection.*502/.test(entry.text || "")
+    ) {
+      browserErrors.push(entry.text || "browser error");
+    }
+  });
+  await browser.client.send("Log.enable");
+  try {
+    await browser.client.send("Page.navigate", {
+      url: `${baseUrl}/auth?returnTo=%2Forganization`,
+    });
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector("#login-id") && document.querySelector("#login-password"))',
+      "the normal StepUp login form",
+    );
+    await browser.client.evaluate(setInputExpression("#login-id", fixture.user.email));
+    await browser.client.evaluate(setInputExpression("#login-password", fixture.user.password));
+    await browser.client.evaluate('document.querySelector("form button[type=\\"submit\\"]")?.click()');
+    await waitForExpression(
+      browser.client,
+      'window.location.pathname === "/organization"',
+      "redirect to the organization page after sign-in",
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]'))`,
+      "the seeded organization",
+    );
+    await browser.client.evaluate(
+      `document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
+      "the assigned organization child",
+    );
+    await browser.client.evaluate(
+      `document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}"`,
+      "the organization child profile",
+    );
+    await waitForExpression(
+      browser.client,
+      `document.body.innerText.includes(${JSON.stringify(`מפגש קיים בבדיקת דפדפן ${RUN_TAG}`)})`,
+      "the existing organization session",
+    );
+
+    const privatePath = `/child/${fixture.child.id}`;
+    if (requests.has(`${baseUrl}${privatePath}`) || [...requests].some((url) => url.includes(privatePath))) {
+      throw new Error(`The organization child opened the private route ${privatePath}`);
+    }
+    if ([...requests].some((url) => /\/rest\/v1\/children(?:[/?]|$)/.test(url))) {
+      throw new Error("The organization child flow queried the private children table");
+    }
+
+    const newNote = `מפגש חדש בבדיקת דפדפן ${RUN_TAG}`;
+    await browser.client.evaluate(setInputExpression("#organization-session-note", newNote));
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-save-organization-session"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `document.body.innerText.includes(${JSON.stringify(newNote)})`,
+      "the newly saved organization session",
+    );
+    await browser.client.send("Page.reload");
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(newNote)})`,
+      "the saved organization session after reload",
+    );
+    console.log("[organization-browser-smoke] PASS authenticated organization patient flow");
+    console.log("[organization-browser-smoke] PASS private child path was not used");
+    console.log("[organization-browser-smoke] PASS saved organization session survived reload");
+  } catch (error) {
+    if (browserErrors.length) {
+      throw new Error(`${error instanceof Error ? error.message : String(error)}; browser-errors=${[...new Set(browserErrors)].join(" | ")}`);
+    }
+    throw error;
+  } finally {
+    browser.close();
+  }
+}
+
+async function main() {
+  requiredEnv();
+  const fixture = await seedFixture();
+  let api;
+  let vite;
+  let proxy;
+  try {
+    const apiPort = await createPort();
+    const vitePort = await createPort();
+    api = startService(
+      "api-server",
+      "pnpm",
+      ["--filter", "@workspace/api-server", "run", "dev"],
+      { ...process.env, PORT: String(apiPort), NODE_ENV: "development" },
+    );
+    vite = startService(
+      "stepup",
+      "pnpm",
+      ["--filter", "@workspace/stepup", "run", "dev"],
+      { ...process.env, PORT: String(vitePort), BASE_PATH: "/" },
+    );
+    await waitForHttp(`http://127.0.0.1:${apiPort}/api/healthz`, api, "the API server");
+    await waitForHttp(`http://127.0.0.1:${vitePort}/`, vite, "the StepUp dev server");
+    proxy = await startProxy(vitePort, apiPort);
+    await waitForHttp(`http://127.0.0.1:${proxy.port}/`, null, "the smoke proxy");
+    await runBrowser(`http://127.0.0.1:${proxy.port}`, fixture);
+  } finally {
+    if (proxy) await proxy.close();
+    await Promise.all([stopService(vite), stopService(api)]);
+    await cleanFixture(fixture);
+  }
+}
+
+if (process.argv[1] === new URL(import.meta.url).pathname) {
+  main().catch((error) => {
+    console.error(`[organization-browser-smoke] ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  });
+}

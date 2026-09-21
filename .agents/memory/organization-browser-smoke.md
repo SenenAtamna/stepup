@@ -1,0 +1,10 @@
+---
+name: Authenticated organization browser smoke
+description: Environment-specific constraints for real StepUp browser checks.
+---
+
+Headless Chromium CDP checks must coerce DOM selector expressions to booleans because returning a DOM node with `returnByValue` evaluates as undefined. A local front proxy also needs explicit persistent-connection and process-group teardown; Vite HMR WebSocket failures are expected when that proxy only forwards HTTP.
+
+**Why:** The first live runs rendered the correct page and passed the intended flow, but false selector waits, HMR noise, and lingering child processes made the check look broken or time out.
+
+**How to apply:** Keep browser smoke assertions boolean-valued, preserve real runtime errors while filtering only known local HMR noise, and always terminate the proxy plus spawned service groups in `finally`.
