@@ -51,6 +51,7 @@ export default function OrganizationChildProfile() {
   const [workspace, setWorkspace] = useState<OrganizationWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [authorizationDenied, setAuthorizationDenied] = useState(false);
   const [type, setType] = useState("ריפוי בעיסוק");
@@ -98,17 +99,21 @@ export default function OrganizationChildProfile() {
     event.preventDefault();
     if (!id || !note.trim() || saving) return;
     setSaving(true);
+    setSaveError(null);
     const result = await invokeApi(
       `school-clinic/children/${id}/sessions`,
       { type, date, note: note.trim() },
       { organizationId },
     );
     if (result.error || result.data?.error) {
-      showError(result.data?.error || result.error?.message || "לא ניתן לשמור את המפגש");
+      const message = result.data?.error || result.error?.message || "לא ניתן לשמור את המפגש";
+      setSaveError(`שמירת המפגש נכשלה: ${message}. הפרטים נשמרו, ואפשר לתקן ולנסות שוב.`);
+      showError(message);
       setSaving(false);
       return;
     }
     setNote("");
+    setSaveError(null);
     setSaving(false);
     await loadWorkspace();
     showSuccess("המפגש נשמר בתיק הילד/ה");
@@ -250,6 +255,15 @@ export default function OrganizationChildProfile() {
           </CardHeader>
           <CardContent>
             <form onSubmit={saveSession} className="space-y-4">
+              {saveError ? (
+                <div
+                  role="alert"
+                  data-testid="organization-session-save-error"
+                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                >
+                  {saveError}
+                </div>
+              ) : null}
               <div className="space-y-2">
                 <Label htmlFor="organization-session-type">סוג מפגש</Label>
                 <select id="organization-session-type" className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={type} onChange={(event) => setType(event.target.value)} data-testid="select-organization-session-type">

@@ -191,6 +191,16 @@ async function deleteRows(table, filter) {
   }
 }
 
+async function selectRows(table, query) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
+    headers: serviceHeaders,
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to query ${table}: ${response.status} ${await response.text()}`);
+  }
+  return response.json();
+}
+
 async function deleteAuthUser(userId) {
   const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
     method: "DELETE",
@@ -495,13 +505,33 @@ async function runBrowser(baseUrl, fixture) {
 
     const newNote = `מפגש חדש בבדיקת דפדפן ${RUN_TAG}`;
     await browser.client.evaluate(setInputExpression("#organization-session-note", newNote));
+    const sessionPath = `/api/school-clinic/children/${fixture.child.id}/sessions`;
+    await browser.client.send("Network.setBlockedURLs", { urls: [`*${sessionPath}*`] });
     await browser.client.evaluate(
       'document.querySelector(\'[data-testid="button-save-organization-session"]\')?.click()',
     );
     await waitForExpression(
       browser.client,
-      `document.body.innerText.includes(${JSON.stringify(newNote)})`,
-      "the newly saved organization session",
+      `Boolean(document.querySelector('[data-testid="organization-session-save-error"]'))`,
+      "the visible organization session save error",
+    );
+    const retainedNote = await browser.client.evaluate(
+      'document.querySelector("#organization-session-note")?.value === ' + JSON.stringify(newNote),
+    );
+    if (!retainedNote) throw new Error("The failed organization session note was cleared instead of being retained");
+    const failedRows = await selectRows(
+      "school_clinic_sessions",
+      `child_id=eq.${fixture.child.id}&note=eq.${encodeURIComponent(newNote)}&select=id`,
+    );
+    if (failedRows.length !== 0) throw new Error("The failed organization session unexpectedly created a row");
+    await browser.client.send("Network.setBlockedURLs", { urls: [] });
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-save-organization-session"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `document.body.innerText.includes(${JSON.stringify(newNote)}) && !document.querySelector('[data-testid="organization-session-save-error"]')`,
+      "the retried organization session",
     );
     await browser.client.send("Page.reload");
     await waitForExpression(
@@ -509,8 +539,20 @@ async function runBrowser(baseUrl, fixture) {
       `window.location.pathname === "/organization/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(newNote)})`,
       "the saved organization session after reload",
     );
+    const savedRows = await selectRows(
+      "school_clinic_sessions",
+      `child_id=eq.${fixture.child.id}&note=eq.${encodeURIComponent(newNote)}&select=id`,
+    );
+    if (savedRows.length !== 1) {
+      throw new Error(`The retried organization session was saved ${savedRows.length} times instead of exactly once`);
+    }
+    if ([...requests].some((url) => url.includes(`/child/${fixture.child.id}`) && !url.includes("/organization/"))) {
+      throw new Error("The organization session recovery used a private child endpoint");
+    }
     console.log("[organization-browser-smoke] PASS authenticated organization patient flow");
     console.log("[organization-browser-smoke] PASS private child path was not used");
+    console.log("[organization-browser-smoke] PASS failed organization session stayed available for retry");
+    console.log("[organization-browser-smoke] PASS organization session retry created exactly one row");
     console.log("[organization-browser-smoke] PASS saved organization session survived reload");
   } catch (error) {
     if (browserErrors.length) {
