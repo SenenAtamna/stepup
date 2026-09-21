@@ -106,7 +106,7 @@ describe("organization selection after a forced deletion", () => {
     });
     expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
     expect(screen.getByTestId("link-open-organization-patient-organization-child").getAttribute("href")).toBe(
-      "/stepup-school-clinic/children/organization-child?organization_id=organization-two",
+      "/organization/child/organization-child?organization_id=organization-two",
     );
     const leaveButton = screen.getByRole("button", { name: "התנתקות מהארגון" });
     expect(leaveButton).toBeTruthy();

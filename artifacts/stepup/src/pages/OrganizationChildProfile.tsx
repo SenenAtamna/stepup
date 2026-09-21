@@ -1,0 +1,217 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowRight, CalendarDays, Check, ClipboardList, Loader2, Users } from "lucide-react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { invokeApi } from "@/lib/apiClient";
+import { showError, showSuccess } from "@/utils/toast";
+
+type Assignment = {
+  id: string;
+  therapistId: string;
+  role: string;
+  status: string;
+};
+
+type OrganizationChild = {
+  id: string;
+  name: string;
+  age?: number;
+  className?: string;
+  status?: string;
+  assignments?: Assignment[];
+};
+
+type OrganizationSession = {
+  id: string;
+  childId: string;
+  therapistId: string;
+  date: string;
+  type: string;
+  note: string;
+};
+
+type OrganizationWorkspace = {
+  organization?: { id: string; name: string; type?: string | null };
+  children?: OrganizationChild[];
+  sessions?: OrganizationSession[];
+};
+
+export default function OrganizationChildProfile() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const organizationId = searchParams.get("organization_id") || undefined;
+  const [workspace, setWorkspace] = useState<OrganizationWorkspace | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [type, setType] = useState("ריפוי בעיסוק");
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [note, setNote] = useState("");
+
+  const loadWorkspace = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    const result = await invokeApi(
+      "school-clinic/workspace",
+      {},
+      { method: "GET", query: { organization_id: organizationId } },
+    );
+    if (result.error || result.data?.error) {
+      setError(result.data?.error || result.error?.message || "לא ניתן לטעון את תיק הילד/ה");
+      setLoading(false);
+      return;
+    }
+    setWorkspace(result.data);
+    setError(null);
+    setLoading(false);
+  }, [id, organizationId]);
+
+  useEffect(() => {
+    void loadWorkspace();
+  }, [loadWorkspace]);
+
+  const child = useMemo(
+    () => workspace?.children?.find((item) => item.id === id) || null,
+    [workspace, id],
+  );
+  const sessions = useMemo(
+    () => (workspace?.sessions || []).filter((session) => session.childId === id),
+    [workspace, id],
+  );
+
+  const saveSession = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!id || !note.trim() || saving) return;
+    setSaving(true);
+    const result = await invokeApi(
+      `school-clinic/children/${id}/sessions`,
+      { type, date, note: note.trim() },
+      { organizationId },
+    );
+    if (result.error || result.data?.error) {
+      showError(result.data?.error || result.error?.message || "לא ניתן לשמור את המפגש");
+      setSaving(false);
+      return;
+    }
+    setNote("");
+    setSaving(false);
+    await loadWorkspace();
+    showSuccess("המפגש נשמר בתיק הילד/ה");
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center gap-2 text-sm text-slate-500" dir="rtl">
+        <Loader2 className="h-5 w-5 animate-spin" />
+        טוען את תיק הילד/ה...
+      </div>
+    );
+  }
+
+  if (error || !child) {
+    return (
+      <div className="space-y-4" dir="rtl">
+        <Button type="button" variant="outline" onClick={() => navigate("/organization")}>
+          <ArrowRight className="ml-2 h-4 w-4" />
+          חזרה לארגונים
+        </Button>
+        <Card className="border-none bg-white shadow-sm">
+          <CardContent className="p-6 text-sm text-slate-600">
+            {error || "הילד/ה לא נמצא/ה או שאינך משויך/ת אליו/אליה."}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-w-0 space-y-6" dir="rtl">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <Button type="button" variant="ghost" className="mb-2 -mr-3" onClick={() => navigate("/organization")}>
+            <ArrowRight className="ml-2 h-4 w-4" />
+            חזרה לתיקיית הארגון
+          </Button>
+          <p className="text-sm font-semibold text-primary">מטופל/ת דרך ארגון</p>
+          <h1 className="text-2xl font-bold text-slate-900">{child.name}</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {workspace?.organization?.name || "הארגון"} · תיק טיפולי ארגוני
+          </p>
+        </div>
+        <div className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">
+          <div className="flex items-center gap-2 font-semibold">
+            <Users className="h-4 w-4" />
+            {child.age ? `${child.age} שנים` : "גיל לא צוין"}
+          </div>
+          {child.className ? <p className="mt-1 text-xs">{child.className}</p> : null}
+        </div>
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,.85fr)]">
+        <Card className="border-none bg-white shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <ClipboardList className="h-5 w-5 text-primary" />
+              תיעוד מפגשים
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {sessions.length === 0 ? (
+              <p className="text-sm text-slate-500">עדיין לא תועדו מפגשים בתיק הזה.</p>
+            ) : (
+              <div className="space-y-3">
+                {sessions.map((session) => (
+                  <div key={session.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="font-semibold text-slate-900">{session.type}</p>
+                      <span className="flex items-center gap-1 text-xs text-slate-500">
+                        <CalendarDays className="h-3.5 w-3.5" />
+                        {session.date}
+                      </span>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">{session.note}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-none bg-white shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-lg">תיעוד מפגש חדש</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={saveSession} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="organization-session-type">סוג מפגש</Label>
+                <select id="organization-session-type" className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={type} onChange={(event) => setType(event.target.value)} data-testid="select-organization-session-type">
+                  <option>ריפוי בעיסוק</option>
+                  <option>קלינאות תקשורת</option>
+                  <option>פיזיותרפיה</option>
+                  <option>פגישה עם הורה</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="organization-session-date">תאריך</Label>
+                <Input id="organization-session-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="organization-session-note">סיכום המפגש</Label>
+                <textarea id="organization-session-note" className="min-h-32 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required data-testid="textarea-organization-session-note" />
+              </div>
+              <Button type="submit" className="w-full" disabled={saving || !note.trim()} data-testid="button-save-organization-session">
+                {saving ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Check className="ml-2 h-4 w-4" />}
+                שמירת מפגש
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

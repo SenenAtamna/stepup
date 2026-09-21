@@ -36,7 +36,12 @@ function createApiClientError(
 export async function invokeApi(
   route: string,
   body: Record<string, unknown>,
-  options: { allowAnon?: boolean } = {},
+  options: {
+    allowAnon?: boolean;
+    method?: "GET" | "POST";
+    query?: Record<string, string | undefined>;
+    organizationId?: string;
+  } = {},
 ): Promise<{ data: any; error: any }> {
   try {
     const { data: sessionData } = await supabase.auth.getSession();
@@ -53,14 +58,22 @@ export async function invokeApi(
       }
     }
 
-    const response = await fetch(`${import.meta.env.BASE_URL}api/${route}`, {
-      method: "POST",
+    const method = options.method ?? "POST";
+    const query = new URLSearchParams(
+      Object.entries(options.query ?? {}).filter((entry): entry is [string, string] => Boolean(entry[1])),
+    ).toString();
+    const response = await fetch(
+      `${import.meta.env.BASE_URL}api/${route}${query ? `?${query}` : ""}`,
+      {
+      method,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
+        ...(options.organizationId ? { "x-organization-id": options.organizationId } : {}),
       },
-      body: JSON.stringify(body),
-    });
+      ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
+      },
+    );
 
     let json: any = null;
     try {
