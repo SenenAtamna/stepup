@@ -68,3 +68,9 @@ Legacy `profiles.organization_id` pointers are not equivalent to approved organi
 **Why:** Platform administrators can have stale legacy pointers while the atomic leave RPC correctly requires a real approved membership, which otherwise produces a confusing failed leave.
 
 **How to apply:** Build “my organizations” from approved membership rows; treat stale-pointer leave attempts as an already-removed access state and refresh the list instead of presenting a generic server error.
+
+Organization child detail requests must return an explicit authorization denial when a therapist requests a child outside their active assignments, rather than a successful empty workspace.
+
+**Why:** A successful empty response makes a direct deep link indistinguishable from a missing record and weakens the browser-level proof that profile, session, and care-team data are protected.
+
+**How to apply:** Keep list responses filtered to active assignments, and make a requested inaccessible child fail closed with a non-disclosing 403 that the UI renders as an authorization message.

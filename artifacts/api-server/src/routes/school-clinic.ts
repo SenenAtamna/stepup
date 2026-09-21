@@ -340,6 +340,9 @@ async function workspace(
           )
           .map((assignment: any) => assignment.child_id),
       );
+  if (childId && !visibleChildIds.has(childId)) {
+    return { accessDenied: true as const };
+  }
   const children = allChildren.filter((child: any) =>
     visibleChildIds.has(child.id) && (!childId || child.id === childId),
   );
@@ -475,6 +478,12 @@ router.get("/school-clinic/workspace", async (req, res) => {
         error: "יש לבחור ארגון כדי לפתוח את מרחב הארגון",
         code: "organization_selection_required",
         organizations: result.organizations,
+      });
+    }
+    if ("accessDenied" in result) {
+      return res.status(403).json({
+        error: "אין לך הרשאה לצפות בתיק הילד/ה בארגון שנבחר.",
+        code: "organization_child_access_denied",
       });
     }
     return res.json(result);

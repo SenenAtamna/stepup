@@ -365,6 +365,40 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
+  it("denies an assigned therapist's direct request for another organization's child", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({
+          ...childBody("ילד של מטפלת שתיים"),
+          assignments: [{ therapistId: "tm-2", role: "מובילה", startDate: "2026-09-01" }],
+        }),
+      });
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({
+          ...childBody("ילד של מטפלת שלוש"),
+          assignments: [{ therapistId: "tm-3", role: "מובילה", startDate: "2026-09-01" }],
+        }),
+      });
+      const otherChildId = children[1].id;
+
+      mocks.userId = "tm-2";
+      const response = await request(
+        baseUrl,
+        `/school-clinic/workspace?organization_id=${organizationId}&child_id=${otherChildId}`,
+        { method: "GET" },
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(403);
+      expect(body).toEqual({
+        error: "אין לך הרשאה לצפות בתיק הילד/ה בארגון שנבחר.",
+        code: "organization_child_access_denied",
+      });
+    });
+  });
+
   it("returns the selected child's assigned care team with names and organization roles", async () => {
     await withServer(async (baseUrl) => {
       await request(baseUrl, "/school-clinic/children", {

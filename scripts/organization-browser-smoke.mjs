@@ -135,9 +135,9 @@ function startProxy(vitePort, apiPort) {
   });
 }
 
-async function createConfirmedUser() {
-  const email = `${RUN_TAG}_therapist@stepupapp.co`;
-  const password = `Pw_${RUN_TAG}_therapist!`;
+async function createConfirmedUser(label = "therapist") {
+  const email = `${RUN_TAG}_${label}@stepupapp.co`;
+  const password = `Pw_${RUN_TAG}_${label}!`;
   const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
     method: "POST",
     headers: serviceHeaders,
@@ -213,8 +213,10 @@ async function deleteAuthUser(userId) {
 
 async function seedFixture() {
   const user = await createConfirmedUser();
+  let otherUser;
   let organization;
   let child;
+  let otherChild;
   try {
     organization = await insertRow("organizations", {
       name: `ארגון בדיקת דפדפן ${RUN_TAG}`,
@@ -261,9 +263,50 @@ async function seedFixture() {
       session_type: "ריפוי בעיסוק",
       note: `מפגש קיים בבדיקת דפדפן ${RUN_TAG}`,
     });
-    return { user, organization, child };
+    otherUser = await createConfirmedUser("other_therapist");
+    await patchProfile(otherUser.id, {
+      full_name: `מטפלת אחרת בבדיקת דפדפן ${RUN_TAG}`,
+      profession: "קלינאות תקשורת",
+      organization_id: organization.id,
+      organization_role: "therapist",
+      is_admin: false,
+      subscription_status: "active",
+      payment_exempt: false,
+    });
+    await insertRow("organization_memberships", {
+      user_id: otherUser.id,
+      organization_id: organization.id,
+      organization_role: "therapist",
+      status: "approved",
+    });
+    otherChild = await insertRow("school_clinic_children", {
+      organization_id: organization.id,
+      name: `ילד אחר בבדיקת דפדפן ${RUN_TAG}`,
+      age: 9,
+      class_name: "ג׳3",
+      status: "פעיל",
+      created_by: otherUser.id,
+    });
+    await insertRow("school_clinic_child_assignments", {
+      organization_id: organization.id,
+      child_id: otherChild.id,
+      therapist_id: otherUser.id,
+      role: "מובילה",
+      status: "פעילה",
+      start_date: "2026-09-01",
+      created_by: otherUser.id,
+    });
+    await insertRow("school_clinic_sessions", {
+      organization_id: organization.id,
+      child_id: otherChild.id,
+      therapist_id: otherUser.id,
+      session_date: "2026-09-20",
+      session_type: "קלינאות תקשורת",
+      note: `מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`,
+    });
+    return { user, otherUser, organization, child, otherChild };
   } catch (error) {
-    await cleanFixture({ user, organization, child });
+    await cleanFixture({ user, otherUser, organization, child, otherChild });
     throw error;
   }
 }
@@ -271,16 +314,16 @@ async function seedFixture() {
 async function cleanFixture(fixture) {
   if (!fixture) return;
   const organizationId = fixture.organization?.id;
-  const childId = fixture.child?.id;
-  const userId = fixture.user?.id;
+  const childIds = [fixture.child?.id, fixture.otherChild?.id].filter(Boolean);
+  const userIds = [fixture.user?.id, fixture.otherUser?.id].filter(Boolean);
   const cleanups = [
-    childId ? () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`) : null,
-    childId ? () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`) : null,
-    childId ? () => deleteRows("school_clinic_children", `id=eq.${childId}`) : null,
-    userId ? () => deleteRows("profiles", `id=eq.${userId}`) : null,
+    ...childIds.map((childId) => () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`)),
+    ...childIds.map((childId) => () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`)),
+    ...childIds.map((childId) => () => deleteRows("school_clinic_children", `id=eq.${childId}`)),
+    ...userIds.map((userId) => () => deleteRows("profiles", `id=eq.${userId}`)),
     organizationId ? () => deleteRows("organization_memberships", `organization_id=eq.${organizationId}`) : null,
     organizationId ? () => deleteRows("organizations", `id=eq.${organizationId}`) : null,
-    userId ? () => deleteAuthUser(userId) : null,
+    ...userIds.map((userId) => () => deleteAuthUser(userId)),
   ].filter(Boolean);
   for (const cleanup of cleanups) await cleanup().catch(() => undefined);
 }
@@ -432,8 +475,12 @@ function setInputExpression(selector, value) {
 async function runBrowser(baseUrl, fixture) {
   const browser = await launchChromium();
   const requests = new Set();
+  const responses = [];
   browser.client.on("Network.requestWillBeSent", ({ request }) => {
     if (request?.url) requests.add(request.url);
+  });
+  browser.client.on("Network.responseReceived", ({ response }) => {
+    if (response?.url) responses.push({ url: response.url, status: response.status });
   });
   await browser.client.send("Page.enable");
   await browser.client.send("Runtime.enable");
@@ -481,6 +528,12 @@ async function runBrowser(baseUrl, fixture) {
       `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
       "the assigned organization child",
     );
+    const onlyAssignedChild = await browser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')) && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')`,
+    );
+    if (!onlyAssignedChild) {
+      throw new Error("The organization page exposed a child assigned to another therapist");
+    }
     await browser.client.evaluate(
       `document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')?.click()`,
     );
@@ -502,6 +555,41 @@ async function runBrowser(baseUrl, fixture) {
     if ([...requests].some((url) => /\/rest\/v1\/children(?:[/?]|$)/.test(url))) {
       throw new Error("The organization child flow queried the private children table");
     }
+
+    await browser.client.send("Page.navigate", {
+      url: `${baseUrl}/organization/child/${fixture.otherChild.id}?organization_id=${fixture.organization.id}`,
+    });
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.otherChild.id}"`,
+      "the direct unassigned organization child profile",
+    );
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'[data-testid="organization-child-authorization-error"]\'))',
+      "the organization child authorization message",
+    );
+    const deniedApiResponse = [...responses].reverse().find(({ url }) =>
+      url.includes("/api/school-clinic/workspace")
+      && url.includes(`child_id=${fixture.otherChild.id}`),
+    );
+    if (deniedApiResponse?.status !== 403) {
+      throw new Error(`The unassigned organization child API request returned ${deniedApiResponse?.status ?? "no response"} instead of 403`);
+    }
+    const deniedChildVisible = await browser.client.evaluate(
+      `document.body.innerText.includes(${JSON.stringify(fixture.otherChild.name)}) || document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)}) || Boolean(document.querySelector('[data-testid="organization-care-team"]'))`,
+    );
+    if (deniedChildVisible) {
+      throw new Error("The unassigned organization child profile, sessions, or care team was exposed");
+    }
+    await browser.client.send("Page.navigate", {
+      url: `${baseUrl}/organization/child/${fixture.child.id}?organization_id=${fixture.organization.id}`,
+    });
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש קיים בבדיקת דפדפן ${RUN_TAG}`)})`,
+      "the assigned organization child after the denied direct navigation",
+    );
 
     const newNote = `מפגש חדש בבדיקת דפדפן ${RUN_TAG}`;
     await browser.client.evaluate(setInputExpression("#organization-session-note", newNote));
@@ -550,6 +638,9 @@ async function runBrowser(baseUrl, fixture) {
       throw new Error("The organization session recovery used a private child endpoint");
     }
     console.log("[organization-browser-smoke] PASS authenticated organization patient flow");
+    console.log("[organization-browser-smoke] PASS organization page hid children assigned to another therapist");
+    console.log("[organization-browser-smoke] PASS direct unassigned child access returned 403 and showed the authorization message");
+    console.log("[organization-browser-smoke] PASS unassigned child profile, sessions, and care team stayed hidden");
     console.log("[organization-browser-smoke] PASS private child path was not used");
     console.log("[organization-browser-smoke] PASS failed organization session stayed available for retry");
     console.log("[organization-browser-smoke] PASS organization session retry created exactly one row");

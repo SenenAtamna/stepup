@@ -135,7 +135,10 @@ export default function OrganizationChildProfile() {
           <ArrowRight className="ml-2 h-4 w-4" />
           חזרה לארגונים
         </Button>
-        <Card className="border-none bg-white shadow-sm">
+        <Card
+          className="border-none bg-white shadow-sm"
+          data-testid={authorizationDenied ? "organization-child-authorization-error" : "organization-child-error"}
+        >
           <CardContent className="p-6 text-sm text-slate-600">
             {authorizationDenied
               ? "אין לך הרשאה לצפות בתיק הילד/ה בארגון שנבחר."
