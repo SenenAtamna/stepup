@@ -1,5 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
-import { publicAppOrigin } from "./public-app-url";
+import { documentDeliveryAppOrigin } from "./public-app-url";
 import { buildEmailBrandHeader } from "./email-brand";
 
 export const DOCUMENT_DELIVERY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -20,7 +20,7 @@ export function deriveDeliveryToken(
 }
 
 export function buildDocumentDeliveryEmail(token: string) {
-  const url = `${publicAppOrigin()}/document-download?token=${encodeURIComponent(token)}`;
+  const url = `${documentDeliveryAppOrigin()}/document-download?token=${encodeURIComponent(token)}`;
   const subject = "מסמך חדש מוכן להורדה";
   const text = [
     "שלום,",

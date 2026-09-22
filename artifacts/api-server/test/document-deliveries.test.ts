@@ -4,7 +4,7 @@ import {
   hashDeliveryToken,
   deriveDeliveryToken,
 } from "../src/lib/document-delivery-security";
-import { publicAppOrigin } from "../src/lib/public-app-url";
+import { documentDeliveryAppOrigin, publicAppOrigin } from "../src/lib/public-app-url";
 
 describe("document delivery security helpers", () => {
   it("creates an opaque 32-byte token and only deterministic hashes", () => {
@@ -47,6 +47,27 @@ describe("document delivery security helpers", () => {
     process.env.REPLIT_DEV_DOMAIN = "preview.example.replit.dev";
 
     expect(publicAppOrigin()).toBe("https://preview.example.replit.dev");
+
+    if (previousPublicUrl === undefined) delete process.env.APP_PUBLIC_URL;
+    else process.env.APP_PUBLIC_URL = previousPublicUrl;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousDevDomain === undefined) delete process.env.REPLIT_DEV_DOMAIN;
+    else process.env.REPLIT_DEV_DOMAIN = previousDevDomain;
+  });
+
+  it("uses the configured StepUp origin for document delivery links", () => {
+    const previousPublicUrl = process.env.APP_PUBLIC_URL;
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousDevDomain = process.env.REPLIT_DEV_DOMAIN;
+    process.env.APP_PUBLIC_URL = "https://stepupapp.co";
+    process.env.NODE_ENV = "development";
+    process.env.REPLIT_DEV_DOMAIN = "preview.example.replit.dev";
+
+    expect(documentDeliveryAppOrigin()).toBe("https://stepupapp.co");
+    expect(buildDocumentDeliveryEmail("test-token").text).toContain(
+      "https://stepupapp.co/document-download?token=test-token",
+    );
 
     if (previousPublicUrl === undefined) delete process.env.APP_PUBLIC_URL;
     else process.env.APP_PUBLIC_URL = previousPublicUrl;

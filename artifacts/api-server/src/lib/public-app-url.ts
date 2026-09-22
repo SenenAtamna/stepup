@@ -31,3 +31,20 @@ export function publicAppOrigin(): string {
   }
   return base.replace(/\/$/, "");
 }
+
+/**
+ * Email links must point at the real StepUp site, not at the Replit preview
+ * that happened to be running when a therapist generated the document.
+ */
+export function documentDeliveryAppOrigin(): string {
+  const configured = (process.env.APP_PUBLIC_URL || process.env.APP_URL || "").trim();
+  if (!configured) return publicAppOrigin();
+
+  try {
+    const url = new URL(configured.includes("://") ? configured : `https://${configured}`);
+    const pathname = url.pathname.replace(/\/+$/, "");
+    return `${url.protocol}//${url.host}${pathname === "/" ? "" : pathname}`;
+  } catch {
+    return publicAppOrigin();
+  }
+}
