@@ -44,6 +44,10 @@ type EmailDraft = {
   body: string;
 };
 
+type PreviewContentBlock =
+  | { type: "paragraph"; lines: string[] }
+  | { type: "list"; items: string[] };
+
 const DEFAULT_AI_LANGUAGE = "hebrew";
 const DEFAULT_AI_TONE = "professional";
 const DEFAULT_EMAIL_SUBJECT = "ברוכים הבאים ל-StepUp";
@@ -63,6 +67,29 @@ const DEFAULT_EMAIL_CONTENT = `שלום,
 
 function recipientLabel(recipient: EmailRecipient): string {
   return recipient.full_name?.trim() || recipient.email;
+}
+
+function previewContentBlocks(content: string): PreviewContentBlock[] {
+  return content
+    .replaceAll("\r\n", "\n")
+    .split(/\n{2,}/)
+    .map((block): PreviewContentBlock | null => {
+      const lines = block
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (lines.length === 0) return null;
+
+      if (lines.every((line) => /^[•*-]\s+/.test(line))) {
+        return {
+          type: "list",
+          items: lines.map((line) => line.replace(/^[•*-]\s+/, "")),
+        };
+      }
+
+      return { type: "paragraph", lines };
+    })
+    .filter((block): block is PreviewContentBlock => block !== null);
 }
 
 export function AdminEmailDialog() {
@@ -131,6 +158,8 @@ export function AdminEmailDialog() {
         .some((value) => value!.toLocaleLowerCase().includes(query)),
     );
   }, [recipients, search]);
+
+  const previewBlocks = useMemo(() => previewContentBlocks(content), [content]);
 
   const toggleRecipient = (id: string) => {
     setSelectedIds((current) => {
@@ -494,6 +523,93 @@ export function AdminEmailDialog() {
               שורות ריקות ונקודות יישמרו בגוף האימייל.
             </p>
           </div>
+
+          <section className="space-y-2" aria-labelledby="admin-email-preview-title">
+            <div className="flex items-center justify-between gap-2">
+              <Label id="admin-email-preview-title">תצוגה מקדימה</Label>
+              <span className="text-xs text-slate-500">כך האימייל ייראה לנמענים</span>
+            </div>
+            <div
+              data-testid="admin-email-preview"
+              className="border border-slate-200 bg-[#eef4f7] p-3 shadow-sm sm:p-4"
+              dir="rtl"
+            >
+              <div className="mx-auto max-w-[620px] overflow-hidden rounded-2xl">
+                <div
+                  className="px-5 py-6 text-right sm:px-8"
+                  style={{ backgroundColor: "#102a43", borderRadius: "16px 16px 0 0" }}
+                >
+                  <div
+                    className="text-sm font-bold"
+                    style={{ color: "#55d6c2", letterSpacing: "1px" }}
+                  >
+                    STEPUP
+                  </div>
+                  <div className="mt-2 text-xl font-bold text-white sm:text-2xl">
+                    כלים שעוזרים להתקדם
+                  </div>
+                </div>
+                <div className="bg-white px-5 pb-6 pt-8 text-right sm:px-8 sm:pb-7">
+                  <h2
+                    className="mb-6 text-2xl font-bold leading-tight"
+                    style={{ color: "#102a43" }}
+                  >
+                    {subject}
+                  </h2>
+                  <div className="text-base" style={{ color: "#334e68" }}>
+                    {previewBlocks.map((block, blockIndex) =>
+                      block.type === "list" ? (
+                        <ul
+                          key={`list-${blockIndex}`}
+                          className="mb-[18px] list-disc space-y-2 pr-[22px]"
+                        >
+                          {block.items.map((item, itemIndex) => (
+                            <li key={`item-${blockIndex}-${itemIndex}`}>{item}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p
+                          key={`paragraph-${blockIndex}`}
+                          className="mb-[18px] leading-relaxed"
+                        >
+                          {block.lines.map((line, lineIndex) => (
+                            <React.Fragment key={`line-${blockIndex}-${lineIndex}`}>
+                              {line}
+                              {lineIndex < block.lines.length - 1 && <br />}
+                            </React.Fragment>
+                          ))}
+                        </p>
+                      ),
+                    )}
+                  </div>
+                  <div className="my-7 mb-[26px]">
+                    <a
+                      href="https://stepupapp.co"
+                      onClick={(event) => event.preventDefault()}
+                      className="inline-block rounded-[10px] px-7 py-3.5 text-base font-bold text-white no-underline"
+                      style={{ backgroundColor: "#13b8a6" }}
+                      >
+                      כניסה ל-StepUp
+                    </a>
+                  </div>
+                  <p className="text-[13px] leading-relaxed" style={{ color: "#627d98" }}>
+                    הכפתור יוביל אתכם לאפליקציית StepUp. אם לא ביקשתם לקבל את ההודעה, אפשר
+                    להתעלם ממנה.
+                  </p>
+                </div>
+                <div
+                  className="px-5 py-[18px] text-center text-xs"
+                  style={{
+                    backgroundColor: "#f7fafc",
+                    borderRadius: "0 0 16px 16px",
+                    color: "#829ab1",
+                  }}
+                >
+                  StepUp · מערכת עבודה מקצועית למטפלים
+                </div>
+              </div>
+            </div>
+          </section>
 
           {error && (
             <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

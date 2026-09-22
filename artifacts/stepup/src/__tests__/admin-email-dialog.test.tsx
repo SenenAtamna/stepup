@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invokeApi, showSuccess } = vi.hoisted(() => ({
@@ -142,8 +142,12 @@ describe("AdminEmailDialog", () => {
       language: "hebrew",
       tone: "professional",
     });
-    expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe("");
-    expect((screen.getByLabelText("תוכן האימייל") as HTMLTextAreaElement).value).toBe("");
+    expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe(
+      "ברוכים הבאים ל-StepUp",
+    );
+    expect((screen.getByLabelText("תוכן האימייל") as HTMLTextAreaElement).value).toContain(
+      "שמחים להזמין אתכם להשתמש ב-StepUp",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "שימוש בטיוטה" }));
     expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe(
@@ -193,6 +197,29 @@ describe("AdminEmailDialog", () => {
     expect((screen.getByLabelText("סגנון כתיבה") as HTMLSelectElement).value).toBe(
       "professional",
     );
+  });
+
+  it("previews the current subject and content without rendering message HTML", async () => {
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
+
+    const preview = screen.getByTestId("admin-email-preview");
+    expect(within(preview).getByText("ברוכים הבאים ל-StepUp")).toBeTruthy();
+    expect(preview.textContent).toContain("לנהל את העבודה המקצועית בצורה מסודרת");
+
+    const unsafeContent = '<img src="x" onerror="alert(1)">טקסט בטוח';
+    fireEvent.change(screen.getByLabelText("נושא"), {
+      target: { value: "נושא מעודכן" },
+    });
+    fireEvent.change(screen.getByLabelText("תוכן האימייל"), {
+      target: { value: unsafeContent },
+    });
+
+    expect(within(preview).getByText("נושא מעודכן")).toBeTruthy();
+    expect(preview.textContent).toContain(unsafeContent);
+    expect(preview.querySelector("img")).toBeNull();
+    expect(preview.querySelector("script")).toBeNull();
   });
 
   it("does not load or show saved email templates", async () => {
