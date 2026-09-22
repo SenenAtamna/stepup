@@ -819,8 +819,21 @@ async function runBrowser(baseUrl, fixture) {
     await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
     await waitForExpression(
       browser.client,
+      `Boolean(document.querySelector('[data-testid="button-back-to-organizations"]')) || Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.otherOrganization.id}"]'))`,
+      "the organization page after returning from the first organization",
+    );
+    const firstOrganizationStillOpened = await browser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="button-back-to-organizations"]'))`,
+    );
+    if (firstOrganizationStillOpened) {
+      await browser.client.evaluate(
+        'document.querySelector(\'[data-testid="button-back-to-organizations"]\')?.click()',
+      );
+    }
+    await waitForExpression(
+      browser.client,
       `Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.otherOrganization.id}"]'))`,
-      "the second organization after returning from the first organization",
+      "the second organization after returning to the organization list",
     );
     const organizationSwitcherReady = await browser.client.evaluate(
       `Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]')) && Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.otherOrganization.id}"]'))`,
@@ -856,6 +869,22 @@ async function runBrowser(baseUrl, fixture) {
     });
     if (!secondAdminOrganizationRequest) {
       throw new Error("The platform administrator did not select the second organization through the organization-context API");
+    }
+    await browser.client.send("Page.reload");
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization" && document.querySelector("h1")?.textContent === ${JSON.stringify(fixture.otherOrganization.name)} && Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]'))`,
+      "the second organization and its child after a browser reload",
+    );
+    const reloadedAdminChildren = await browser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]'))`
+      + ` && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')`
+      + ` && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')`
+      + ` && !document.body.innerText.includes(${JSON.stringify(fixture.child.name)})`
+      + ` && !document.body.innerText.includes(${JSON.stringify(fixture.otherChild.name)})`,
+    );
+    if (!reloadedAdminChildren) {
+      throw new Error("The platform administrator saw a child from the first organization after reloading");
     }
     await browser.client.evaluate(
       `document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]')?.click()`,
@@ -949,6 +978,7 @@ async function runBrowser(baseUrl, fixture) {
     console.log("[organization-browser-smoke] PASS platform administrator opened the same child after selecting the organization");
     console.log("[organization-browser-smoke] PASS platform administrator switched organizations without stale children");
     console.log("[organization-browser-smoke] PASS organization selection and child workspace requests matched the selected organization");
+    console.log("[organization-browser-smoke] PASS selected organization and scoped child list survived browser reload");
     console.log("[organization-browser-smoke] PASS private child path was not used");
     console.log("[organization-browser-smoke] PASS failed organization session stayed available for retry");
     console.log("[organization-browser-smoke] PASS organization session retry created exactly one row");

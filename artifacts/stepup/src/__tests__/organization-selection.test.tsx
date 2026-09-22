@@ -14,6 +14,7 @@ const { invokeApi, refetch, showSuccess, showError } = vi.hoisted(() => ({
 vi.mock("@/hooks/use-therapist", () => ({
   useTherapist: () => ({
     therapist: {
+      id: "administrator-1",
       organizationId: "deleted-organization",
       isAdmin: true,
     },
@@ -27,6 +28,7 @@ import Organizations from "@/pages/Organizations";
 
 beforeEach(() => {
   cleanup();
+  sessionStorage.clear();
   invokeApi.mockReset();
   refetch.mockReset();
   showSuccess.mockReset();
@@ -118,6 +120,39 @@ describe("organization selection after a forced deletion", () => {
         organization_id: "organization-two",
       });
     });
+  });
+
+  it("restores the selected organization and its children after a page reload", async () => {
+    sessionStorage.setItem("stepup:selected-organization:administrator-1", "organization-two");
+    invokeApi.mockResolvedValue({
+      data: {
+        organizations: [
+          { id: "organization-one", name: "ארגון ראשון", organization_role: null },
+          { id: "organization-two", name: "ארגון שני", organization_role: null },
+        ],
+        active_organization_id: "organization-two",
+        organization_patients: [
+          { id: "organization-two-child", name: "ילד בארגון שני", age: 8, class_name: "ב׳", status: "פעיל" },
+        ],
+      },
+      error: null,
+    });
+
+    render(
+      <MemoryRouter>
+        <Organizations />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
+      expect(screen.getByTestId("link-open-organization-patient-organization-two-child")).toBeTruthy();
+    });
+    expect(screen.getByRole("heading", { name: "ארגון שני" })).toBeTruthy();
+    expect(screen.queryByText("ארגון ראשון")).toBeNull();
+    expect(
+      screen.getByTestId("link-open-organization-patient-organization-two-child").getAttribute("href"),
+    ).toBe("/organization/child/organization-two-child?organization_id=organization-two");
   });
 
   it("keeps the selected organization and offers an in-place retry after a temporary leave failure", async () => {

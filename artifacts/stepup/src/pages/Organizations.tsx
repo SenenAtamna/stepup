@@ -38,6 +38,24 @@ type OrganizationPatient = {
   status?: string;
 };
 
+function getRememberedOrganizationId(userId?: string | null) {
+  if (!userId || typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(`stepup:selected-organization:${userId}`);
+  } catch {
+    return null;
+  }
+}
+
+function rememberOrganizationId(userId: string | undefined, organizationId: string) {
+  if (!userId || typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(`stepup:selected-organization:${userId}`, organizationId);
+  } catch {
+    // Storage can be unavailable in privacy-restricted browser contexts.
+  }
+}
+
 export default function Organizations() {
   const { therapist, refetch } = useTherapist();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -73,9 +91,22 @@ export default function Organizations() {
       ),
     );
     setPatients(Array.isArray(result.data?.organization_patients) ? result.data.organization_patients : []);
+    const activeOrganizationId = typeof result.data?.active_organization_id === "string"
+      ? result.data.active_organization_id
+      : null;
+    const availableOrganizationIds = new Set(
+      availableOrganizations.map((organization: Organization) => organization.id),
+    );
+    setOpenedOrganizationId(
+      activeOrganizationId
+      && activeOrganizationId === getRememberedOrganizationId(therapist?.id)
+      && availableOrganizationIds.has(activeOrganizationId)
+        ? activeOrganizationId
+        : null,
+    );
     setError(null);
     setLoading(false);
-  }, [therapist?.organizationId]);
+  }, [therapist?.id, therapist?.organizationId, therapist?.isAdmin]);
 
   useEffect(() => {
     void loadOrganizations();
@@ -96,7 +127,11 @@ export default function Organizations() {
         ? result.data.organization_patients
         : [],
     );
-    setOpenedOrganizationId(organizationId);
+    const activeOrganizationId = typeof result.data?.active_organization_id === "string"
+      ? result.data.active_organization_id
+      : organizationId;
+    rememberOrganizationId(therapist?.id, activeOrganizationId);
+    setOpenedOrganizationId(activeOrganizationId);
     await refetch();
     setSwitchingId(null);
     showSuccess(`נכנסת ל${organizations.find((item) => item.id === organizationId)?.name || "ארגון"}`);
