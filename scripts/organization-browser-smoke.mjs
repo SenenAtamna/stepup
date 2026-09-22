@@ -765,6 +765,27 @@ async function runBrowser(baseUrl, fixture) {
       `window.location.pathname === "/organization/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
       "the organization manager's unassigned child profile",
     );
+    const managerReadOnlyState = await browser.client.evaluate(
+      `document.body.innerText.includes("צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת.")`
+      + ` && Boolean(document.querySelector("#organization-session-type")?.disabled)`
+      + ` && Boolean(document.querySelector("#organization-session-date")?.disabled)`
+      + ` && Boolean(document.querySelector("#organization-session-note")?.disabled)`
+      + ` && Boolean(document.querySelector('[data-testid="button-save-organization-session"]')?.disabled)`,
+    );
+    if (!managerReadOnlyState) {
+      throw new Error("The organization manager's other therapist child profile did not render read-only session controls");
+    }
+    const managerSessionPath = `/api/school-clinic/children/${fixture.otherChild.id}/sessions`;
+    const managerSessionRequestsBefore = apiRequests.filter(({ url }) => url.includes(managerSessionPath)).length;
+    await browser.client.evaluate(setInputExpression("#organization-session-note", "ניסיון תיעוד חסום למנהל/ת"));
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-save-organization-session"]\')?.click()',
+    );
+    await browser.client.evaluate("new Promise((resolve) => setTimeout(resolve, 250))");
+    const managerSessionRequestsAfter = apiRequests.filter(({ url }) => url.includes(managerSessionPath)).length;
+    if (managerSessionRequestsAfter !== managerSessionRequestsBefore) {
+      throw new Error("The organization manager's read-only child profile sent a restricted session request");
+    }
 
     await login(
       browser.client,
@@ -975,6 +996,7 @@ async function runBrowser(baseUrl, fixture) {
     console.log("[organization-browser-smoke] PASS unassigned child profile, sessions, and care team stayed hidden");
     console.log("[organization-browser-smoke] PASS cross-organization child access returned 403 and kept profile, sessions, and care team hidden");
     console.log("[organization-browser-smoke] PASS organization manager opened a child assigned to another therapist");
+    console.log("[organization-browser-smoke] PASS organization manager saw read-only session controls and sent no restricted session request");
     console.log("[organization-browser-smoke] PASS platform administrator opened the same child after selecting the organization");
     console.log("[organization-browser-smoke] PASS platform administrator switched organizations without stale children");
     console.log("[organization-browser-smoke] PASS organization selection and child workspace requests matched the selected organization");
