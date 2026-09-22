@@ -8,3 +8,9 @@ Headless Chromium CDP checks must coerce DOM selector expressions to booleans be
 **Why:** The first live runs rendered the correct page and passed the intended flow, but false selector waits, HMR noise, and lingering child processes made the check look broken or time out.
 
 **How to apply:** Keep browser smoke assertions boolean-valued, preserve real runtime errors while filtering only known local HMR noise, and always terminate the proxy plus spawned service groups in `finally`.
+
+Supabase disposable-user passwords must stay below the provider's 72-character maximum; bound generated run-tag and role-label portions rather than using them untrimmed.
+
+**Why:** Longer role labels in a unique browser-smoke run tag can make fixture creation fail before the actual browser regression starts.
+
+**How to apply:** When adding disposable accounts to an authenticated smoke, keep the email unique but cap the password components before calling the Supabase admin user API.

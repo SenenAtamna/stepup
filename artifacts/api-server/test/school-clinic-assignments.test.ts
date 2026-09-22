@@ -19,6 +19,7 @@ import {
 type Row = Record<string, any>;
 
 const organizationId = "org-test";
+const otherOrganizationId = "org-other";
 const children: Row[] = [];
 const assignments: Row[] = [];
 const goals: Row[] = [];
@@ -89,7 +90,12 @@ function queryFor(table: string) {
     if (table === "school_clinic_goals") return goals;
     if (table === "school_clinic_sessions") return sessions;
     if (table === "school_clinic_notes") return notes;
-    if (table === "organizations") return [{ id: organizationId, name: "ארגון בדיקה" }];
+    if (table === "organizations") {
+      return [
+        { id: organizationId, name: "ארגון בדיקה" },
+        { id: otherOrganizationId, name: "ארגון בדיקה אחר" },
+      ];
+    }
     if (table === "organization_memberships") {
       return [
         { organization_id: organizationId, user_id: "tm-1", organization_role: "manager", status: "approved" },
@@ -419,6 +425,52 @@ describe("school/clinic care-team regression coverage", () => {
       expect(adminResponse.status).toBe(200);
       expect(adminBody.children).toHaveLength(1);
       expect(adminBody.children[0].id).toBe(otherChildId);
+    });
+  });
+
+  it("denies a therapist a valid child id from another organization", async () => {
+    await withServer(async (baseUrl) => {
+      const otherOrganizationChild = {
+        id: "child-other-organization",
+        organization_id: otherOrganizationId,
+        name: "ילד מארגון אחר",
+        age: 10,
+        class_name: "ד׳1",
+        status: "פעיל",
+        updated_at: "2026-09-15T00:00:00.000Z",
+      };
+      children.push(otherOrganizationChild);
+      assignments.push({
+        id: "assignment-other-organization",
+        organization_id: otherOrganizationId,
+        child_id: otherOrganizationChild.id,
+        therapist_id: "tm-3",
+        role: "מובילה",
+        status: "פעילה",
+      });
+      sessions.push({
+        id: "session-other-organization",
+        organization_id: otherOrganizationId,
+        child_id: otherOrganizationChild.id,
+        therapist_id: "tm-3",
+        session_date: "2026-09-15",
+        session_type: "קלינאות תקשורת",
+        note: "מידע חסוי מארגון אחר",
+      });
+
+      mocks.userId = "tm-2";
+      const response = await request(
+        baseUrl,
+        `/school-clinic/workspace?organization_id=${organizationId}&child_id=${otherOrganizationChild.id}`,
+        { method: "GET" },
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(403);
+      expect(body).toEqual({
+        error: "אין לך הרשאה לצפות בתיק הילד/ה בארגון שנבחר.",
+        code: "organization_child_access_denied",
+      });
     });
   });
 

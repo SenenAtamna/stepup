@@ -137,7 +137,7 @@ function startProxy(vitePort, apiPort) {
 
 async function createConfirmedUser(label = "therapist") {
   const email = `${RUN_TAG}_${label}@stepupapp.co`;
-  const password = `Pw_${RUN_TAG}_${label}!`;
+  const password = `Pw_${RUN_TAG.slice(-24)}_${label.slice(0, 16)}!`;
   const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
     method: "POST",
     headers: serviceHeaders,
@@ -216,14 +216,22 @@ async function seedFixture() {
   let managerUser;
   let adminUser;
   let otherUser;
+  let otherOrganizationTherapist;
   let organization;
+  let otherOrganization;
   let child;
   let otherChild;
+  let crossOrganizationChild;
   try {
     organization = await insertRow("organizations", {
       name: `ארגון בדיקת דפדפן ${RUN_TAG}`,
       type: "clinic",
       join_code: `BROWSER${RUN_TAG.slice(-8).toUpperCase()}`,
+    });
+    otherOrganization = await insertRow("organizations", {
+      name: `ארגון אחר בדיקת דפדפן ${RUN_TAG}`,
+      type: "school",
+      join_code: `OTHER${RUN_TAG.slice(-8).toUpperCase()}`,
     });
     await patchProfile(user.id, {
       full_name: `מטפלת בדיקת דפדפן ${RUN_TAG}`,
@@ -339,25 +347,94 @@ async function seedFixture() {
       session_type: "קלינאות תקשורת",
       note: `מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`,
     });
-    return { user, managerUser, adminUser, otherUser, organization, child, otherChild };
+    otherOrganizationTherapist = await createConfirmedUser("other_organization_therapist");
+    await patchProfile(otherOrganizationTherapist.id, {
+      full_name: `מטפלת בארגון אחר בבדיקת דפדפן ${RUN_TAG}`,
+      profession: "פיזיותרפיה",
+      organization_id: otherOrganization.id,
+      organization_role: "therapist",
+      is_admin: false,
+      subscription_status: "active",
+      payment_exempt: false,
+    });
+    await insertRow("organization_memberships", {
+      user_id: otherOrganizationTherapist.id,
+      organization_id: otherOrganization.id,
+      organization_role: "therapist",
+      status: "approved",
+    });
+    crossOrganizationChild = await insertRow("school_clinic_children", {
+      organization_id: otherOrganization.id,
+      name: `ילד מארגון אחר בבדיקת דפדפן ${RUN_TAG}`,
+      age: 10,
+      class_name: "ד׳1",
+      status: "פעיל",
+      created_by: otherOrganizationTherapist.id,
+    });
+    await insertRow("school_clinic_child_assignments", {
+      organization_id: otherOrganization.id,
+      child_id: crossOrganizationChild.id,
+      therapist_id: otherOrganizationTherapist.id,
+      role: "מובילה",
+      status: "פעילה",
+      start_date: "2026-09-01",
+      created_by: otherOrganizationTherapist.id,
+    });
+    await insertRow("school_clinic_sessions", {
+      organization_id: otherOrganization.id,
+      child_id: crossOrganizationChild.id,
+      therapist_id: otherOrganizationTherapist.id,
+      session_date: "2026-09-20",
+      session_type: "פיזיותרפיה",
+      note: `מפגש חסוי מארגון אחר בבדיקת דפדפן ${RUN_TAG}`,
+    });
+    return {
+      user,
+      managerUser,
+      adminUser,
+      otherUser,
+      otherOrganizationTherapist,
+      organization,
+      otherOrganization,
+      child,
+      otherChild,
+      crossOrganizationChild,
+    };
   } catch (error) {
-    await cleanFixture({ user, managerUser, adminUser, otherUser, organization, child, otherChild });
+    await cleanFixture({
+      user,
+      managerUser,
+      adminUser,
+      otherUser,
+      otherOrganizationTherapist,
+      organization,
+      otherOrganization,
+      child,
+      otherChild,
+      crossOrganizationChild,
+    });
     throw error;
   }
 }
 
 async function cleanFixture(fixture) {
   if (!fixture) return;
-  const organizationId = fixture.organization?.id;
-  const childIds = [fixture.child?.id, fixture.otherChild?.id].filter(Boolean);
-  const userIds = [fixture.user?.id, fixture.managerUser?.id, fixture.adminUser?.id, fixture.otherUser?.id].filter(Boolean);
+  const organizationIds = [fixture.organization?.id, fixture.otherOrganization?.id].filter(Boolean);
+  const childIds = [fixture.child?.id, fixture.otherChild?.id, fixture.crossOrganizationChild?.id].filter(Boolean);
+  const userIds = [
+    fixture.user?.id,
+    fixture.managerUser?.id,
+    fixture.adminUser?.id,
+    fixture.otherUser?.id,
+    fixture.otherOrganizationTherapist?.id,
+  ].filter(Boolean);
   const cleanups = [
     ...childIds.map((childId) => () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`)),
     ...childIds.map((childId) => () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`)),
     ...childIds.map((childId) => () => deleteRows("school_clinic_children", `id=eq.${childId}`)),
     ...userIds.map((userId) => () => deleteRows("profiles", `id=eq.${userId}`)),
-    organizationId ? () => deleteRows("organization_memberships", `organization_id=eq.${organizationId}`) : null,
-    organizationId ? () => deleteRows("organizations", `id=eq.${organizationId}`) : null,
+    ...organizationIds.map((organizationId) => () => deleteRows("organization_memberships", `organization_id=eq.${organizationId}`)),
+    ...organizationIds.map((organizationId) => () => deleteRows("organizations", `id=eq.${organizationId}`)),
     ...userIds.map((userId) => () => deleteAuthUser(userId)),
   ].filter(Boolean);
   for (const cleanup of cleanups) await cleanup().catch(() => undefined);
@@ -632,6 +709,33 @@ async function runBrowser(baseUrl, fixture) {
       throw new Error("The unassigned organization child profile, sessions, or care team was exposed");
     }
 
+    await browser.client.send("Page.navigate", {
+      url: `${baseUrl}/organization/child/${fixture.crossOrganizationChild.id}?organization_id=${fixture.organization.id}`,
+    });
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.crossOrganizationChild.id}"`,
+      "the direct cross-organization child profile",
+    );
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'[data-testid="organization-child-authorization-error"]\'))',
+      "the cross-organization child authorization message",
+    );
+    const crossOrganizationDeniedApiResponse = [...responses].reverse().find(({ url }) =>
+      url.includes("/api/school-clinic/workspace")
+      && url.includes(`child_id=${fixture.crossOrganizationChild.id}`),
+    );
+    if (crossOrganizationDeniedApiResponse?.status !== 403) {
+      throw new Error(`The cross-organization child API request returned ${crossOrganizationDeniedApiResponse?.status ?? "no response"} instead of 403`);
+    }
+    const crossOrganizationChildVisible = await browser.client.evaluate(
+      `document.body.innerText.includes(${JSON.stringify(fixture.crossOrganizationChild.name)}) || document.body.innerText.includes(${JSON.stringify(`מפגש חסוי מארגון אחר בבדיקת דפדפן ${RUN_TAG}`)}) || Boolean(document.querySelector('[data-testid="organization-care-team"]'))`,
+    );
+    if (crossOrganizationChildVisible) {
+      throw new Error("The cross-organization child profile, sessions, or care team was exposed");
+    }
+
     await login(
       browser.client,
       baseUrl,
@@ -749,6 +853,7 @@ async function runBrowser(baseUrl, fixture) {
     console.log("[organization-browser-smoke] PASS organization page hid children assigned to another therapist");
     console.log("[organization-browser-smoke] PASS direct unassigned child access returned 403 and showed the authorization message");
     console.log("[organization-browser-smoke] PASS unassigned child profile, sessions, and care team stayed hidden");
+    console.log("[organization-browser-smoke] PASS cross-organization child access returned 403 and kept profile, sessions, and care team hidden");
     console.log("[organization-browser-smoke] PASS organization manager opened a child assigned to another therapist");
     console.log("[organization-browser-smoke] PASS platform administrator opened the same child after selecting the organization");
     console.log("[organization-browser-smoke] PASS private child path was not used");
