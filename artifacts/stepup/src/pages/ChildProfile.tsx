@@ -81,7 +81,7 @@ const ChildProfile = () => {
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
-  const { reports } = useAIReports(id);
+  const { reports, loading: reportsLoading } = useAIReports(id);
   const { data: deliveries = [] } = useQuery({
     queryKey: ["document-deliveries", id],
     queryFn: () => listDocumentDeliveries(id!),
@@ -101,6 +101,8 @@ const ChildProfile = () => {
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
   const [activeTab, setActiveTab] = useState(searchParams.get('report') ? 'iep_summaries' : 'sessions');
   const [creatingKind, setCreatingKind] = useState<'summary' | 'parent_snapshot' | null>(null);
+  const quickActionHandledRef = React.useRef(false);
+  const quickAction = searchParams.get('action');
 
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
@@ -295,6 +297,32 @@ const ChildProfile = () => {
     setWizardStartStep(startStep);
     setWizardOpen(true);
   };
+
+  useEffect(() => {
+    quickActionHandledRef.current = false;
+  }, [id, quickAction]);
+
+  useEffect(() => {
+    if (!child || reportsLoading || quickAction !== 'iep' || quickActionHandledRef.current) return;
+    const existingIep = reports.find((report) => report.type === 'iep');
+    const mostRecentIep = existingIep ?? reports.find((report) => report.type === 'iep_archive');
+    const priorGoals = Array.isArray((mostRecentIep?.content as any)?.goals)
+      ? (mostRecentIep?.content as any).goals
+          .map((goal: any) => (typeof goal === 'string' ? goal : goal?.description))
+          .filter((goal: unknown): goal is string => typeof goal === 'string' && goal.trim().length > 0)
+      : (child.yearlyGoals || [])
+          .map((goal: any) => (typeof goal === 'string' ? goal : goal?.description))
+          .filter((goal: unknown): goal is string => typeof goal === 'string' && goal.trim().length > 0);
+    quickActionHandledRef.current = true;
+    setActiveTab('iep_summaries');
+    launchWizard(
+      !child.isProfileComplete()
+        ? 'profile'
+        : priorGoals.length > 0
+          ? 'generate'
+          : 'goals',
+    );
+  }, [child, quickAction, reports, reportsLoading]);
 
   const handleCopySession = (session: Session) => {
     navigator.clipboard.writeText(session.observations);

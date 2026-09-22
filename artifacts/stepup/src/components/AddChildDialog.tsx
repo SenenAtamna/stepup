@@ -15,11 +15,13 @@ import { DEFAULT_FREE_CHILD_LIMIT } from '@/lib/admin-catalog';
 interface AddChildDialogProps {
   onSuccess: () => void;
   disabled?: boolean;
+  trigger?: React.ReactNode;
 }
 
 const AddChildDialog = ({
   onSuccess,
   disabled,
+  trigger,
 }: AddChildDialogProps) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -72,23 +74,25 @@ const AddChildDialog = ({
     }
   };
 
+  const dialogTrigger = trigger ?? (
+    <Button
+      className="w-full gap-2 h-10 rounded-xl px-4 text-sm shadow-lg shadow-primary/20 sm:w-auto md:h-12 md:px-6 md:text-base"
+      disabled={disabled}
+      onClick={(e) => {
+        if (disabled) {
+          e.preventDefault();
+          showError(`החשבון החינמי מוגבל לעד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.`);
+        }
+      }}
+    >
+      <UserPlus className="w-4 h-4 md:w-5 md:h-5" />
+      הוספת מטופל חדש
+    </Button>
+  );
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          className="w-full gap-2 h-10 rounded-xl px-4 text-sm shadow-lg shadow-primary/20 sm:w-auto md:h-12 md:px-6 md:text-base"
-          disabled={disabled}
-          onClick={(e) => {
-            if (disabled) {
-              e.preventDefault();
-               showError(`החשבון החינמי מוגבל לעד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.`);
-            }
-          }}
-        >
-          <UserPlus className="w-4 h-4 md:w-5 md:h-5" />
-          הוספת מטופל חדש
-        </Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
       <DialogContent className="sm:max-w-[425px] w-[95vw]" dir="rtl">
         <DialogHeader>
           <DialogTitle className="break-words pr-8 text-2xl font-bold text-right">הוספת מטופל חדש</DialogTitle>

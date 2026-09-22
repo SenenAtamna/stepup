@@ -27,6 +27,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
+import DashboardQuickActions from '@/components/DashboardQuickActions';
 import SessionDialog from '@/components/SessionDialog';
 import OrganizationConnectionPanel, {
   type OrganizationConnectionStatus,
@@ -501,6 +502,20 @@ const Dashboard = () => {
             />
           </div>
         ) : null}
+
+         <DashboardQuickActions
+           children={children}
+           childrenLoading={childrenLoading}
+           profession={therapist?.profession}
+           addChildDisabled={isLimitReached}
+           onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+           onParentSummary={(childId) => void startReport(childId, "parent_snapshot")}
+           onDocumentationSuccess={() => {
+             refreshAfterSession();
+             queryClient.invalidateQueries({ queryKey: ["children"] });
+           }}
+           onOpenChild={(childId, query = "") => navigate(`/child/${childId}${query}`)}
+         />
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="min-w-0 border-none shadow-sm bg-white">

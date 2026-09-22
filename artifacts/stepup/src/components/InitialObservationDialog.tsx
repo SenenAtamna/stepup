@@ -22,6 +22,9 @@ import { showError, showSuccess } from "@/utils/toast";
 interface InitialObservationDialogProps {
   child: Child;
   onSuccess: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  trigger?: React.ReactNode;
 }
 
 interface ObservationEntry {
@@ -74,14 +77,19 @@ const parseInitialObservations = (value: string): ObservationEntry[] => {
 const InitialObservationDialog = ({
   child,
   onSuccess,
+  open: controlledOpen,
+  onOpenChange,
+  trigger,
 }: InitialObservationDialogProps) => {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
   const [observations, setObservations] = useState<ObservationEntry[]>([
     emptyObservation(),
   ]);
   const [saving, setSaving] = useState(false);
   const [aiLoadingIndex, setAiLoadingIndex] = useState<number | null>(null);
   const [originalDescriptions, setOriginalDescriptions] = useState<Record<number, string>>({});
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
 
   useEffect(() => {
     if (open) {
@@ -211,16 +219,20 @@ const InitialObservationDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2 rounded-xl border-amber-200 text-amber-700 hover:bg-amber-50 text-xs md:text-sm"
-        >
-          <ClipboardPen className="w-4 h-4" />
-          תצפיות
-        </Button>
-      </DialogTrigger>
+      {controlledOpen === undefined ? (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2 rounded-xl border-amber-200 text-amber-700 hover:bg-amber-50 text-xs md:text-sm"
+            >
+              <ClipboardPen className="w-4 h-4" />
+              תצפיות
+            </Button>
+          )}
+        </DialogTrigger>
+      ) : null}
       <DialogContent className="w-[95vw] sm:max-w-[650px]" dir="rtl">
         <DialogHeader>
           <DialogTitle className="text-right flex items-center gap-2">

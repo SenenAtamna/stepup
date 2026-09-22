@@ -44,6 +44,8 @@ interface SessionDialogProps {
   session?: any;
   onSuccess: () => void;
   trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   defaultDate?: string;
   defaultTime?: string;
   profession?: string | null;
@@ -77,6 +79,8 @@ const SessionDialog = ({
   session,
   onSuccess,
   trigger,
+  open: controlledOpen,
+  onOpenChange,
   defaultDate,
   defaultTime,
   profession,
@@ -95,7 +99,9 @@ const SessionDialog = ({
   const isEmotionalTherapy = Boolean(emotionalTherapyForm);
   const isBehaviorAnalysis = Boolean(behaviorAnalysisForm);
   const isClassTeacher = Boolean(classTeacherForm);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
   const [loading, setLoading] = useState(false);
   const [locking, setLocking] = useState(false);
   const [selections, setSelections] = useState<Record<string, string>>({});
@@ -1190,13 +1196,15 @@ const SessionDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={closeDialog}>
-      <DialogTrigger asChild>
-        {trigger || (
-          isEdit
-            ? <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"><Pencil className="w-3 h-3" /></Button>
-            : <Button className="gap-2 text-xs md:text-sm"><Plus className="w-4 h-4" />מפגש חדש</Button>
-        )}
-      </DialogTrigger>
+      {controlledOpen === undefined ? (
+        <DialogTrigger asChild>
+          {trigger || (
+            isEdit
+              ? <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"><Pencil className="w-3 h-3" /></Button>
+              : <Button className="gap-2 text-xs md:text-sm"><Plus className="w-4 h-4" />מפגש חדש</Button>
+          )}
+        </DialogTrigger>
+      ) : null}
       <DialogContent className="w-[95vw] sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
         <div className="p-4 md:p-6 space-y-4 md:space-y-6">
           <DialogHeader>

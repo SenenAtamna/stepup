@@ -23,19 +23,27 @@ import { showError, showSuccess } from "@/utils/toast";
 interface ParentConversationDialogProps {
   child: Child;
   onSuccess: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  trigger?: React.ReactNode;
 }
 
 const ParentConversationDialog = ({
   child,
   onSuccess,
+  open: controlledOpen,
+  onOpenChange,
+  trigger,
 }: ParentConversationDialogProps) => {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
   const [date, setDate] = useState("");
   const [method, setMethod] = useState<ParentConversationMethod | "">("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [originalNotes, setOriginalNotes] = useState<string | null>(null);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
 
   useEffect(() => {
     if (!open) return;
@@ -138,16 +146,20 @@ const ParentConversationDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2 rounded-xl border-primary/30 text-primary hover:bg-primary/5 text-xs md:text-sm"
-        >
-          <MessageCircle className="w-4 h-4" />
-          שיחת הורים
-        </Button>
-      </DialogTrigger>
+      {controlledOpen === undefined ? (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2 rounded-xl border-primary/30 text-primary hover:bg-primary/5 text-xs md:text-sm"
+            >
+              <MessageCircle className="w-4 h-4" />
+              שיחת הורים
+            </Button>
+          )}
+        </DialogTrigger>
+      ) : null}
       <DialogContent className="w-[95vw] sm:max-w-[600px]" dir="rtl">
         <DialogHeader>
           <DialogTitle className="text-right flex items-center gap-2">
