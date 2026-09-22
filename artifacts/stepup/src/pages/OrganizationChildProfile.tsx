@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarDays, Check, ClipboardList, Eye, Loader2, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ClipboardList, Eye, Loader2, MessageSquareText, Users } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,8 +37,18 @@ type OrganizationSession = {
   note: string;
 };
 
+type OrganizationNote = {
+  id: string;
+  childId: string;
+  authorId: string;
+  authorName?: string;
+  body: string;
+  createdAt: string;
+};
+
 type OrganizationWorkspace = {
   currentUserId?: string;
+  currentUserName?: string;
   currentUserRole?: "admin" | "manager" | "therapist" | "member";
   childActions?: {
     canRecordSession?: boolean;
@@ -47,6 +57,7 @@ type OrganizationWorkspace = {
   organization?: { id: string; name: string; type?: string | null };
   children?: OrganizationChild[];
   sessions?: OrganizationSession[];
+  notes?: OrganizationNote[];
 };
 
 export default function OrganizationChildProfile() {
@@ -56,13 +67,16 @@ export default function OrganizationChildProfile() {
   const organizationId = searchParams.get("organization_id") || undefined;
   const [workspace, setWorkspace] = useState<OrganizationWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [savingSession, setSavingSession] = useState(false);
+  const [savingTeamNote, setSavingTeamNote] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [teamNoteError, setTeamNoteError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [authorizationDenied, setAuthorizationDenied] = useState(false);
   const [type, setType] = useState("ריפוי בעיסוק");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [note, setNote] = useState("");
+  const [sessionNote, setSessionNote] = useState("");
+  const [teamNote, setTeamNote] = useState("");
 
   const loadWorkspace = useCallback(async () => {
     if (!id) return;
@@ -96,35 +110,64 @@ export default function OrganizationChildProfile() {
     () => (workspace?.sessions || []).filter((session) => session.childId === id),
     [workspace, id],
   );
+  const teamNotes = useMemo(
+    () => (workspace?.notes || []).filter((teamNote) => teamNote.childId === id),
+    [workspace, id],
+  );
   const careTeam = useMemo(
     () => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"),
     [child],
   );
   const canRecordSession = Boolean(workspace?.childActions?.canRecordSession);
+  const canAddTeamNote = Boolean(workspace?.childActions?.canAddNote);
   const isManagerReview = workspace?.currentUserRole === "manager" && !canRecordSession;
 
   const saveSession = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!id || !note.trim() || saving || !canRecordSession) return;
-    setSaving(true);
+    if (!id || !sessionNote.trim() || savingSession || !canRecordSession) return;
+    setSavingSession(true);
     setSaveError(null);
     const result = await invokeApi(
       `school-clinic/children/${id}/sessions`,
-      { type, date, note: note.trim() },
+      { type, date, note: sessionNote.trim() },
       { organizationId },
     );
     if (result.error || result.data?.error) {
       const message = result.data?.error || result.error?.message || "לא ניתן לשמור את המפגש";
       setSaveError(`שמירת המפגש נכשלה: ${message}. הפרטים נשמרו, ואפשר לתקן ולנסות שוב.`);
       showError(message);
-      setSaving(false);
+      setSavingSession(false);
       return;
     }
-    setNote("");
+    setSessionNote("");
     setSaveError(null);
-    setSaving(false);
+    setSavingSession(false);
     await loadWorkspace();
     showSuccess("המפגש נשמר בתיק הילד/ה");
+  };
+
+  const saveTeamNote = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!id || !teamNote.trim() || savingTeamNote || !canAddTeamNote) return;
+    setSavingTeamNote(true);
+    setTeamNoteError(null);
+    const result = await invokeApi(
+      `school-clinic/children/${id}/notes`,
+      { body: teamNote.trim() },
+      { organizationId },
+    );
+    if (result.error || result.data?.error) {
+      const message = result.data?.error || result.error?.message || "לא ניתן לשמור את הערת הצוות";
+      setTeamNoteError(`שמירת הערת הצוות נכשלה: ${message}. הפרטים נשמרו, ואפשר לתקן ולנסות שוב.`);
+      showError(message);
+      setSavingTeamNote(false);
+      return;
+    }
+    setTeamNote("");
+    setTeamNoteError(null);
+    setSavingTeamNote(false);
+    await loadWorkspace();
+    showSuccess("הערת הצוות נשמרה בתיק הילד/ה");
   };
 
   if (loading) {
@@ -262,6 +305,90 @@ export default function OrganizationChildProfile() {
         <Card className="border-none bg-white shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
+              <MessageSquareText className="h-5 w-5 text-primary" />
+              הערות צוות
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {teamNotes.length === 0 ? (
+              <p className="text-sm text-slate-500">עדיין לא נוספו הערות צוות לתיק הזה.</p>
+            ) : (
+              <div className="space-y-3">
+                {teamNotes.map((teamNote) => (
+                  <div
+                    key={teamNote.id}
+                    className="rounded-xl border border-sky-100 bg-sky-50/60 p-4"
+                    data-testid={`organization-team-note-${teamNote.id}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-semibold text-slate-900">הערת צוות</p>
+                      <span className="text-xs text-slate-500">{teamNote.createdAt}</span>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{teamNote.body}</p>
+                    <p className="mt-3 text-xs font-medium text-slate-500">
+                      נכתב/ה על ידי: {teamNote.authorName || (teamNote.authorId === workspace?.currentUserId ? workspace.currentUserName : "חבר/ת צוות")}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={saveTeamNote} className="space-y-4 border-t border-slate-100 pt-5">
+              <div>
+                <h3 className="font-semibold text-slate-900">
+                  {canAddTeamNote ? "הוספת הערת צוות" : "הוספת הערת צוות — אינה זמינה"}
+                </h3>
+                <p className="mt-1 text-sm leading-6 text-slate-500">
+                  הערה זו מיועדת לעדכון הצוות ואינה נרשמת כתיעוד של מפגש טיפולי.
+                </p>
+              </div>
+              {!canAddTeamNote ? (
+                <div
+                  role="status"
+                  data-testid="organization-team-note-read-only"
+                  className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
+                >
+                  רק מטפל/ת עם שיוך פעיל או מנהל/ת הארגון יכולים להוסיף הערת צוות.
+                </div>
+              ) : null}
+              {teamNoteError ? (
+                <div
+                  role="alert"
+                  data-testid="organization-team-note-save-error"
+                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                >
+                  {teamNoteError}
+                </div>
+              ) : null}
+              <div className="space-y-2">
+                <Label htmlFor="organization-team-note">תוכן הערת הצוות</Label>
+                <textarea
+                  id="organization-team-note"
+                  className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={teamNote}
+                  onChange={(event) => setTeamNote(event.target.value)}
+                  placeholder="מה חשוב שכל הצוות יידע?"
+                  required
+                  disabled={!canAddTeamNote}
+                  data-testid="textarea-organization-team-note"
+                />
+              </div>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={!canAddTeamNote || savingTeamNote || !teamNote.trim()}
+                data-testid="button-save-organization-team-note"
+              >
+                {savingTeamNote ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Check className="ml-2 h-4 w-4" />}
+                שמירת הערת צוות
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card className="border-none bg-white shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
               <ClipboardList className="h-5 w-5 text-primary" />
               תיעוד מפגשים
             </CardTitle>
@@ -329,10 +456,10 @@ export default function OrganizationChildProfile() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="organization-session-note">סיכום המפגש</Label>
-                <textarea id="organization-session-note" className="min-h-32 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required disabled={!canRecordSession} data-testid="textarea-organization-session-note" />
+                <textarea id="organization-session-note" className="min-h-32 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={sessionNote} onChange={(event) => setSessionNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required disabled={!canRecordSession} data-testid="textarea-organization-session-note" />
               </div>
-              <Button type="submit" className="w-full" disabled={!canRecordSession || saving || !note.trim()} data-testid="button-save-organization-session">
-                {saving ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Check className="ml-2 h-4 w-4" />}
+              <Button type="submit" className="w-full" disabled={!canRecordSession || savingSession || !sessionNote.trim()} data-testid="button-save-organization-session">
+                {savingSession ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Check className="ml-2 h-4 w-4" />}
                 שמירת מפגש
               </Button>
             </form>

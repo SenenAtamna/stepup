@@ -425,6 +425,21 @@ describe("school/clinic care-team regression coverage", () => {
           body: "הערת צוות של מנהלת הארגון",
         }),
       ]);
+
+      const workspaceResponse = await request(
+        baseUrl,
+        `/school-clinic/workspace?organization_id=${organizationId}&child_id=${childId}`,
+        { method: "GET" },
+      );
+      const workspaceBody = await workspaceResponse.json();
+      expect(workspaceBody.notes).toEqual([
+        expect.objectContaining({
+          childId,
+          authorId: "tm-1",
+          authorName: "מטפלת אחת",
+          body: "הערת צוות של מנהלת הארגון",
+        }),
+      ]);
     });
   });
 

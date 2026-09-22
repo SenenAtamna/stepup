@@ -359,8 +359,10 @@ async function workspace(
       )
     : false;
   const memberIds = asArray(teamResult.data).map((member: any) => member.user_id);
-  const { data: profileRows, error: profileError } = memberIds.length
-    ? await admin.from("profiles").select("id, full_name, email, profession, is_admin").in("id", memberIds)
+  const noteAuthorIds = notes.map((note: any) => note.author_id).filter(Boolean);
+  const profileIds = Array.from(new Set([...memberIds, ...noteAuthorIds]));
+  const { data: profileRows, error: profileError } = profileIds.length
+    ? await admin.from("profiles").select("id, full_name, email, profession, is_admin").in("id", profileIds)
     : { data: [] as Array<{ id: string; full_name: string | null; email: string | null; profession: string | null; is_admin: boolean }>, error: null };
   if (profileError) throw profileError;
   const roleByMemberId = new Map(asArray(teamResult.data).map((member: any) => [member.user_id, member.organization_role]));
@@ -416,6 +418,9 @@ async function workspace(
       id: note.id,
       childId: note.child_id,
       authorId: note.author_id,
+      authorName: profileByMemberId.get(note.author_id)?.full_name
+        ?? profileByMemberId.get(note.author_id)?.email
+        ?? "חבר/ת צוות",
       body: note.body,
       createdAt: note.created_at,
     })),

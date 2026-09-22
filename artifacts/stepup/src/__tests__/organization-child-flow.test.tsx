@@ -197,6 +197,7 @@ describe("assigned organization patient browser flow", () => {
     const managerWorkspace = {
       ...childWorkspace,
       currentUserId: "manager-1",
+      currentUserName: "מנהלת הארגון",
       currentUserRole: "manager" as const,
       childActions: {
         canRecordSession: false,
@@ -210,13 +211,35 @@ describe("assigned organization patient browser flow", () => {
         }],
       }],
     };
+    let managerNotes = [{
+      id: "organization-note-1",
+      childId: patient.id,
+      authorId: "therapist-2",
+      authorName: "מטפלת משויכת",
+      body: "עדכון צוות קיים",
+      createdAt: "2026-09-18T10:00:00.000Z",
+    }];
     invokeApi.mockImplementation(async (name: string, _body: Record<string, unknown>, options?: Record<string, unknown>) => {
       if (name === "school-clinic/workspace") {
         expect(options).toEqual({
           method: "GET",
           query: { organization_id: organization.id, child_id: patient.id },
         });
-        return { data: managerWorkspace, error: null };
+        return { data: { ...managerWorkspace, notes: managerNotes }, error: null };
+      }
+      if (name === `school-clinic/children/${patient.id}/notes`) {
+        expect(_body).toEqual({ body: "עדכון חדש של מנהלת הארגון" });
+        expect(options).toEqual({ organizationId: organization.id });
+        const note = {
+          id: "organization-note-2",
+          childId: patient.id,
+          authorId: "manager-1",
+          authorName: "מנהלת הארגון",
+          body: "עדכון חדש של מנהלת הארגון",
+          createdAt: "2026-09-19T10:00:00.000Z",
+        };
+        managerNotes = [...managerNotes, note];
+        return { data: { note }, error: null };
       }
       throw new Error(`Unexpected API call: ${name}`);
     });
@@ -236,6 +259,20 @@ describe("assigned organization patient browser flow", () => {
     expect(screen.getByText("צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת.")).toBeTruthy();
     expect(screen.getByTestId("textarea-organization-session-note")).toHaveProperty("disabled", true);
     expect(screen.getByTestId("button-save-organization-session")).toHaveProperty("disabled", true);
+    expect(screen.getByText("עדכון צוות קיים")).toBeTruthy();
+    expect(screen.getByText("נכתב/ה על ידי: מטפלת משויכת")).toBeTruthy();
+    expect(screen.getByTestId("textarea-organization-team-note")).toHaveProperty("disabled", false);
+
+    fireEvent.change(screen.getByTestId("textarea-organization-team-note"), {
+      target: { value: "עדכון חדש של מנהלת הארגון" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-team-note"));
+
+    await waitFor(() => {
+      expect(screen.getByText("עדכון חדש של מנהלת הארגון")).toBeTruthy();
+      expect(screen.getByText("נכתב/ה על ידי: מנהלת הארגון")).toBeTruthy();
+    });
+    expect(showSuccess).toHaveBeenCalledWith("הערת הצוות נשמרה בתיק הילד/ה");
     expect(invokeApi).not.toHaveBeenCalledWith(
       `school-clinic/children/${patient.id}/sessions`,
       expect.anything(),
