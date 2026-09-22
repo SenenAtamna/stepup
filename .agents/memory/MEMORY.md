@@ -42,3 +42,4 @@
 - [Live email test quota](email-test-quota.md) — integration tests use `aitest_` recipients and can consume the shared daily Resend quota.
 - [Live AI test cost](live-ai-test-cost.md) — live smart-content tests call the managed AI provider and consume billable model tokens.
 - [Authenticated organization browser smoke](organization-browser-smoke.md) — CDP selectors need boolean evaluation, and local proxy/service teardown must be explicit.
+- [StepUp email template design](email-template-design.md) — default user emails use RTL HTML, navy/teal StepUp branding, one CTA, and a plain-text fallback.
