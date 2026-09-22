@@ -20,3 +20,9 @@ Organization-switching smoke tests must verify both the selection request payloa
 **Why:** A stale client state can show the correct-looking route or cards while the server request still targets the previous organization.
 
 **How to apply:** After each administrator selection, assert the organization-context body, child list, opened-child route, and workspace query all identify the same organization; assert prior children are absent.
+
+Dashboard private-patient smoke fixtures should create the patient through the real authenticated quick action, then delete the returned `children` row during cleanup.
+
+**Why:** Service-role-seeded private rows did not reliably exercise the authenticated list path, while the real create flow covers the shortcut and confirms the persisted patient is visible to the therapist.
+
+**How to apply:** Complete profile fields before opening the dashboard, wait for the patient option after each picker loads, and keep the dynamically returned child id in fixture cleanup.

@@ -236,6 +236,10 @@ async function seedFixture() {
     await patchProfile(user.id, {
       full_name: `מטפלת בדיקת דפדפן ${RUN_TAG}`,
       profession: "ריפוי בעיסוק",
+      id_number: `9${RUN_TAG.slice(-8)}`,
+      birth_date: "1990-01-01",
+      license_number: `LIC-${RUN_TAG.slice(-8)}`,
+      institution: "קליניקה לבדיקת דפדפן",
       organization_id: organization.id,
       organization_role: "therapist",
       is_admin: false,
@@ -420,7 +424,12 @@ async function seedFixture() {
 async function cleanFixture(fixture) {
   if (!fixture) return;
   const organizationIds = [fixture.organization?.id, fixture.otherOrganization?.id].filter(Boolean);
-  const childIds = [fixture.child?.id, fixture.otherChild?.id, fixture.crossOrganizationChild?.id].filter(Boolean);
+  const privateChildIds = [fixture.privateChild?.id].filter(Boolean);
+  const organizationChildIds = [
+    fixture.child?.id,
+    fixture.otherChild?.id,
+    fixture.crossOrganizationChild?.id,
+  ].filter(Boolean);
   const userIds = [
     fixture.user?.id,
     fixture.managerUser?.id,
@@ -429,9 +438,10 @@ async function cleanFixture(fixture) {
     fixture.otherOrganizationTherapist?.id,
   ].filter(Boolean);
   const cleanups = [
-    ...childIds.map((childId) => () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`)),
-    ...childIds.map((childId) => () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`)),
-    ...childIds.map((childId) => () => deleteRows("school_clinic_children", `id=eq.${childId}`)),
+    ...privateChildIds.map((childId) => () => deleteRows("children", `id=eq.${childId}`)),
+    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`)),
+    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`)),
+    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_children", `id=eq.${childId}`)),
     ...userIds.map((userId) => () => deleteRows("profiles", `id=eq.${userId}`)),
     ...organizationIds.map((organizationId) => () => deleteRows("organization_memberships", `organization_id=eq.${organizationId}`)),
     ...organizationIds.map((organizationId) => () => deleteRows("organizations", `id=eq.${organizationId}`)),
@@ -612,6 +622,205 @@ async function login(browser, baseUrl, account, label) {
   );
 }
 
+async function closeDialog(client, label) {
+  await client.evaluate(
+    'document.querySelector(\'[role="dialog"] > button\')?.click()',
+  );
+  await waitForExpression(
+    client,
+    'document.querySelector(\'[role="dialog"]\') === null',
+    `${label} dialog to close`,
+  );
+}
+
+async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiRequests) {
+  const dashboardUrl = `${baseUrl}/dashboard`;
+  const privateChildName = `מטופל חדש בדיקת דפדפן ${RUN_TAG}`;
+  await browser.send("Page.navigate", { url: dashboardUrl });
+  await waitForExpression(
+    browser,
+    'window.location.pathname === "/dashboard" && Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+    "the dashboard quick actions",
+  );
+
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="button-quick-action-add-patient"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector(\'[role="dialog"]\')) && document.body.innerText.includes("הוספת מטופל חדש")',
+    "the new-patient quick action dialog",
+  );
+  await browser.evaluate(setInputExpression("#name", privateChildName));
+  await browser.evaluate(setInputExpression("#age", "7"));
+  await browser.evaluate(
+    'document.querySelector(\'[role="dialog"] form button[type="submit"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    `window.location.pathname.startsWith("/child/") && document.body.innerText.includes(${JSON.stringify(privateChildName)})`,
+    "the newly created private patient profile",
+  );
+  const privateChildId = await browser.evaluate(
+    "window.location.pathname.split('/').filter(Boolean).pop()",
+  );
+  if (!privateChildId) throw new Error("The new-patient quick action did not return a child id");
+  fixture.privateChild = { id: privateChildId, name: privateChildName };
+  await browser.send("Page.navigate", { url: `${dashboardUrl}?browser_smoke_reload=${encodeURIComponent(RUN_TAG)}` });
+  await waitForExpression(
+    browser,
+    'window.location.pathname === "/dashboard" && Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+    "the dashboard after creating the private patient",
+  );
+
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="button-quick-action-iep"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector(\'[data-testid="input-quick-action-child-search"]\'))',
+    "the תל״א patient picker",
+  );
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]'))`,
+    "the תל״א patient option",
+  );
+  await browser.evaluate(
+    `document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]')?.click()`,
+  );
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[data-testid="quick-action-iep-followup"]')) && document.querySelector('[data-testid="quick-action-iep-followup"]')?.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`,
+    "the selected patient in the תל״א quick action",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="button-quick-action-new-iep"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("action") === "iep" && Boolean(document.querySelector('[data-testid="wizard-profile-step"]'))`,
+    "the new תל״א wizard for the selected patient",
+  );
+  await closeDialog(browser, "new תל״א");
+
+  await browser.send("Page.navigate", { url: dashboardUrl });
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+    "the dashboard after the new תל״א flow",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="button-quick-action-iep"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]'))`,
+    "the existing תל״א patient option",
+  );
+  await browser.evaluate(
+    `document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]')?.click()`,
+  );
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector(\'[data-testid="button-quick-action-existing-iep"]\'))',
+    "the existing תל״א quick action",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="button-quick-action-existing-iep"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("report") === "1" && Boolean([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.getAttribute("data-state") === "active" && tab.textContent?.includes("תל")))`,
+    "the existing תל״א report view for the selected patient",
+  );
+
+  await browser.send("Page.navigate", { url: dashboardUrl });
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+    "the dashboard before the parent summary flow",
+  );
+  const parentSummaryRequestCount = apiRequests.length;
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="button-quick-action-parent-summary"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector(\'[data-testid="input-quick-action-child-search"]\'))',
+    "the parent-summary patient picker",
+  );
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]'))`,
+    "the parent-summary patient option",
+  );
+  await browser.evaluate(
+    `document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]')?.click()`,
+  );
+  await waitForExpression(
+    browser,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("report") === "1"`,
+    "the parent summary for the selected patient",
+  );
+  const parentSummaryRequest = apiRequests.slice(parentSummaryRequestCount).find(({ url, postData }) => {
+    if (!url.includes("/api/generate-smart-content") || !postData) return false;
+    try {
+      const body = JSON.parse(postData);
+      return body.type === "parent_snapshot" && body.childId === fixture.privateChild.id;
+    } catch {
+      return false;
+    }
+  });
+  if (!parentSummaryRequest) {
+    throw new Error("The parent-summary quick action did not preserve the selected patient");
+  }
+
+  const documentationTypes = [
+    ["session", "תיעוד מפגש יומי"],
+    ["observation", "תצפיות —"],
+    ["parent-conversation", "שיחת הורים —"],
+  ];
+  for (const [type, title] of documentationTypes) {
+    await browser.send("Page.navigate", { url: dashboardUrl });
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+      `the dashboard before ${type} documentation`,
+    );
+    await browser.evaluate(
+      'document.querySelector(\'[data-testid="button-quick-action-documentation"]\')?.click()',
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[data-testid="button-quick-document-type-${type}"]'))`,
+      `${type} documentation type picker`,
+    );
+    await browser.evaluate(
+      `document.querySelector('[data-testid="button-quick-document-type-${type}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[data-testid="input-quick-action-child-search"]\'))',
+      `${type} documentation patient picker`,
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]'))`,
+      `${type} documentation patient option`,
+    );
+    await browser.evaluate(
+      `document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[role="dialog"]')) && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(title)}) && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`,
+      `${type} documentation dialog for the selected patient`,
+    );
+    await closeDialog(browser, `${type} documentation`);
+  }
+}
+
 async function runBrowser(baseUrl, fixture) {
   const browser = await launchChromium();
   const requests = new Set();
@@ -623,8 +832,8 @@ async function runBrowser(baseUrl, fixture) {
       apiRequests.push({ url: request.url, postData: request.postData });
     }
   });
-  browser.client.on("Network.responseReceived", ({ response }) => {
-    if (response?.url) responses.push({ url: response.url, status: response.status });
+  browser.client.on("Network.responseReceived", ({ response, requestId }) => {
+    if (response?.url) responses.push({ url: response.url, status: response.status, requestId });
   });
   await browser.client.send("Page.enable");
   await browser.client.send("Runtime.enable");
@@ -645,6 +854,9 @@ async function runBrowser(baseUrl, fixture) {
   try {
     const browserUser = { ...fixture.user, organizationId: fixture.organization.id };
     await login(browser.client, baseUrl, browserUser, "therapist");
+    await runDashboardQuickActionsSmoke(baseUrl, browser.client, fixture, apiRequests);
+    requests.clear();
+    await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
     await waitForExpression(
       browser.client,
       `Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]'))`,
@@ -1005,6 +1217,8 @@ async function runBrowser(baseUrl, fixture) {
     console.log("[organization-browser-smoke] PASS failed organization session stayed available for retry");
     console.log("[organization-browser-smoke] PASS organization session retry created exactly one row");
     console.log("[organization-browser-smoke] PASS saved organization session survived reload");
+    console.log("[organization-browser-smoke] PASS dashboard quick actions preserved the selected patient across navigation and dialogs");
+    console.log("[organization-browser-smoke] PASS dashboard quick actions opened new/existing תל״א and all documentation types");
   } catch (error) {
     if (browserErrors.length) {
       throw new Error(`${error instanceof Error ? error.message : String(error)}; browser-errors=${[...new Set(browserErrors)].join(" | ")}`);
