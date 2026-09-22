@@ -14,3 +14,9 @@ Supabase disposable-user passwords must stay below the provider's 72-character m
 **Why:** Longer role labels in a unique browser-smoke run tag can make fixture creation fail before the actual browser regression starts.
 
 **How to apply:** When adding disposable accounts to an authenticated smoke, keep the email unique but cap the password components before calling the Supabase admin user API.
+
+Organization-switching smoke tests must verify both the selection request payload and the organization-scoped child workspace query, not only the rendered child cards.
+
+**Why:** A stale client state can show the correct-looking route or cards while the server request still targets the previous organization.
+
+**How to apply:** After each administrator selection, assert the organization-context body, child list, opened-child route, and workspace query all identify the same organization; assert prior children are absent.

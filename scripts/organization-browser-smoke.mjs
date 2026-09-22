@@ -615,9 +615,13 @@ async function login(browser, baseUrl, account, label) {
 async function runBrowser(baseUrl, fixture) {
   const browser = await launchChromium();
   const requests = new Set();
+  const apiRequests = [];
   const responses = [];
   browser.client.on("Network.requestWillBeSent", ({ request }) => {
-    if (request?.url) requests.add(request.url);
+    if (request?.url) {
+      requests.add(request.url);
+      apiRequests.push({ url: request.url, postData: request.postData });
+    }
   });
   browser.client.on("Network.responseReceived", ({ response }) => {
     if (response?.url) responses.push({ url: response.url, status: response.status });
@@ -787,6 +791,93 @@ async function runBrowser(baseUrl, fixture) {
       `window.location.pathname === "/organization/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
       "the platform administrator's unassigned child profile",
     );
+    const firstAdminOrganizationRequest = [...apiRequests].reverse().find(({ url, postData }) => {
+      if (!url.endsWith("/api/organization-context") || !postData) return false;
+      try {
+        return JSON.parse(postData).organization_id === fixture.organization.id;
+      } catch {
+        return false;
+      }
+    });
+    if (!firstAdminOrganizationRequest) {
+      throw new Error("The platform administrator did not select the first organization through the organization-context API");
+    }
+    const firstAdminWorkspaceRequest = [...apiRequests].reverse().find(({ url }) => {
+      try {
+        const parsedUrl = new URL(url);
+        return parsedUrl.pathname.endsWith("/api/school-clinic/workspace")
+          && parsedUrl.searchParams.get("organization_id") === fixture.organization.id
+          && parsedUrl.searchParams.get("child_id") === fixture.otherChild.id;
+      } catch {
+        return false;
+      }
+    });
+    if (!firstAdminWorkspaceRequest) {
+      throw new Error("The platform administrator's first child request used the wrong organization");
+    }
+
+    await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.otherOrganization.id}"]'))`,
+      "the second organization after returning from the first organization",
+    );
+    const organizationSwitcherReady = await browser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]')) && Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.otherOrganization.id}"]'))`,
+    );
+    if (!organizationSwitcherReady) {
+      throw new Error("The platform administrator could not see both organizations when switching");
+    }
+    await browser.client.evaluate(
+      `document.querySelector('[data-testid="button-enter-organization-${fixture.otherOrganization.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]'))`,
+      "the second organization's child after switching",
+    );
+    const switchedAdminChildren = await browser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]'))`
+      + ` && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')`
+      + ` && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')`
+      + ` && !document.body.innerText.includes(${JSON.stringify(fixture.child.name)})`
+      + ` && !document.body.innerText.includes(${JSON.stringify(fixture.otherChild.name)})`,
+    );
+    if (!switchedAdminChildren) {
+      throw new Error("The platform administrator saw a child from the first organization after switching");
+    }
+    const secondAdminOrganizationRequest = [...apiRequests].reverse().find(({ url, postData }) => {
+      if (!url.endsWith("/api/organization-context") || !postData) return false;
+      try {
+        return JSON.parse(postData).organization_id === fixture.otherOrganization.id;
+      } catch {
+        return false;
+      }
+    });
+    if (!secondAdminOrganizationRequest) {
+      throw new Error("The platform administrator did not select the second organization through the organization-context API");
+    }
+    await browser.client.evaluate(
+      `document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.crossOrganizationChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי מארגון אחר בבדיקת דפדפן ${RUN_TAG}`)})`,
+      "the platform administrator's second organization child profile",
+    );
+    const secondAdminWorkspaceRequest = [...apiRequests].reverse().find(({ url }) => {
+      try {
+        const parsedUrl = new URL(url);
+        return parsedUrl.pathname.endsWith("/api/school-clinic/workspace")
+          && parsedUrl.searchParams.get("organization_id") === fixture.otherOrganization.id
+          && parsedUrl.searchParams.get("child_id") === fixture.crossOrganizationChild.id;
+      } catch {
+        return false;
+      }
+    });
+    if (!secondAdminWorkspaceRequest) {
+      throw new Error("The platform administrator's second child request used the wrong organization");
+    }
 
     await login(browser.client, baseUrl, browserUser, "therapist after role checks");
     await waitForExpression(
@@ -856,6 +947,8 @@ async function runBrowser(baseUrl, fixture) {
     console.log("[organization-browser-smoke] PASS cross-organization child access returned 403 and kept profile, sessions, and care team hidden");
     console.log("[organization-browser-smoke] PASS organization manager opened a child assigned to another therapist");
     console.log("[organization-browser-smoke] PASS platform administrator opened the same child after selecting the organization");
+    console.log("[organization-browser-smoke] PASS platform administrator switched organizations without stale children");
+    console.log("[organization-browser-smoke] PASS organization selection and child workspace requests matched the selected organization");
     console.log("[organization-browser-smoke] PASS private child path was not used");
     console.log("[organization-browser-smoke] PASS failed organization session stayed available for retry");
     console.log("[organization-browser-smoke] PASS organization session retry created exactly one row");
