@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarDays, Check, ClipboardList, Loader2, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ClipboardList, Eye, Loader2, Users } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,6 +38,12 @@ type OrganizationSession = {
 };
 
 type OrganizationWorkspace = {
+  currentUserId?: string;
+  currentUserRole?: "admin" | "manager" | "therapist" | "member";
+  childActions?: {
+    canRecordSession?: boolean;
+    canAddNote?: boolean;
+  };
   organization?: { id: string; name: string; type?: string | null };
   children?: OrganizationChild[];
   sessions?: OrganizationSession[];
@@ -94,10 +100,12 @@ export default function OrganizationChildProfile() {
     () => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"),
     [child],
   );
+  const canRecordSession = Boolean(workspace?.childActions?.canRecordSession);
+  const isManagerReview = workspace?.currentUserRole === "manager" && !canRecordSession;
 
   const saveSession = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!id || !note.trim() || saving) return;
+    if (!id || !note.trim() || saving || !canRecordSession) return;
     setSaving(true);
     setSaveError(null);
     const result = await invokeApi(
@@ -171,6 +179,34 @@ export default function OrganizationChildProfile() {
           {child.className ? <p className="mt-1 text-xs">{child.className}</p> : null}
         </div>
       </header>
+
+      <Card
+        className={canRecordSession
+          ? "border-emerald-200 bg-emerald-50 shadow-sm"
+          : "border-amber-200 bg-amber-50 shadow-sm"}
+        data-testid="organization-child-actions"
+      >
+        <CardContent className="flex items-start gap-3 p-4">
+          <Eye className={`mt-0.5 h-5 w-5 shrink-0 ${canRecordSession ? "text-emerald-700" : "text-amber-700"}`} />
+          <div className="text-sm leading-6">
+            {canRecordSession ? (
+              <>
+                <p className="font-semibold text-emerald-900">יש לך הרשאה לתעד מפגשים בתיק הזה.</p>
+                <p className="text-emerald-800">השיוך הפעיל שלך יירשם כמטפל/ת של המפגש.</p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold text-amber-900">
+                  {isManagerReview ? "צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת." : "התיק זמין לצפייה בלבד."}
+                </p>
+                <p className="text-amber-800">
+                  תיעוד מפגש אפשרי רק למטפל/ת עם שיוך פעיל לילד/ה הזה/הזו. יש לבקש ממנהל/ת הארגון לעדכן את השיוך לפני התיעוד.
+                </p>
+              </>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       <Card className="border-none bg-white shadow-sm" data-testid="organization-care-team">
         <CardHeader>
@@ -254,10 +290,21 @@ export default function OrganizationChildProfile() {
 
         <Card className="border-none bg-white shadow-sm">
           <CardHeader>
-            <CardTitle className="text-lg">תיעוד מפגש חדש</CardTitle>
+            <CardTitle className="text-lg">
+              {canRecordSession ? "תיעוד מפגש חדש" : "תיעוד מפגש — זמין למטפל/ת משויך/ת בלבד"}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={saveSession} className="space-y-4">
+              {!canRecordSession ? (
+                <div
+                  role="status"
+                  data-testid="organization-session-read-only"
+                  className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
+                >
+                  לא ניתן לשמור מפגש מהתיק הזה. לאחר שיוך פעיל של מטפל/ת, אפשר יהיה לתעד כאן.
+                </div>
+              ) : null}
               {saveError ? (
                 <div
                   role="alert"
@@ -269,7 +316,7 @@ export default function OrganizationChildProfile() {
               ) : null}
               <div className="space-y-2">
                 <Label htmlFor="organization-session-type">סוג מפגש</Label>
-                <select id="organization-session-type" className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={type} onChange={(event) => setType(event.target.value)} data-testid="select-organization-session-type">
+                <select id="organization-session-type" className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={type} onChange={(event) => setType(event.target.value)} disabled={!canRecordSession} data-testid="select-organization-session-type">
                   <option>ריפוי בעיסוק</option>
                   <option>קלינאות תקשורת</option>
                   <option>פיזיותרפיה</option>
@@ -278,13 +325,13 @@ export default function OrganizationChildProfile() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="organization-session-date">תאריך</Label>
-                <Input id="organization-session-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+                <Input id="organization-session-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required disabled={!canRecordSession} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="organization-session-note">סיכום המפגש</Label>
-                <textarea id="organization-session-note" className="min-h-32 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required data-testid="textarea-organization-session-note" />
+                <textarea id="organization-session-note" className="min-h-32 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required disabled={!canRecordSession} data-testid="textarea-organization-session-note" />
               </div>
-              <Button type="submit" className="w-full" disabled={saving || !note.trim()} data-testid="button-save-organization-session">
+              <Button type="submit" className="w-full" disabled={!canRecordSession || saving || !note.trim()} data-testid="button-save-organization-session">
                 {saving ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Check className="ml-2 h-4 w-4" />}
                 שמירת מפגש
               </Button>

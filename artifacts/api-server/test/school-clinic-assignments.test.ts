@@ -362,13 +362,69 @@ describe("school/clinic care-team regression coverage", () => {
       expect(assignedResponse.status).toBe(201);
       expect(sessions[0]).toMatchObject({ child_id: childId, therapist_id: "tm-2" });
 
+      mocks.userId = "tm-1";
+      const managerAssignedResponse = await request(baseUrl, `/school-clinic/children/${childId}/sessions`, {
+        method: "POST",
+        body: JSON.stringify({ note: "סיכום של מנהלת הארגון המשויכת", type: "ריפוי בעיסוק" }),
+      });
+      expect(managerAssignedResponse.status).toBe(201);
+      expect(sessions[1]).toMatchObject({ child_id: childId, therapist_id: "tm-1" });
+
       mocks.userId = "tm-3";
       const unassignedResponse = await request(baseUrl, `/school-clinic/children/${childId}/sessions`, {
         method: "POST",
         body: JSON.stringify({ note: "ניסיון של מטפלת שאינה משויכת" }),
       });
       expect(unassignedResponse.status).toBe(403);
-      expect(sessions).toHaveLength(1);
+      expect(sessions).toHaveLength(2);
+    });
+  });
+
+  it("returns read-only child actions when a manager reviews another therapist's child", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({
+          ...childBody("ילד של מטפלת שלוש"),
+          assignments: [{ therapistId: "tm-3", role: "מובילה", startDate: "2026-09-01" }],
+        }),
+      });
+      const childId = children[0].id;
+
+      const response = await request(
+        baseUrl,
+        `/school-clinic/workspace?organization_id=${organizationId}&child_id=${childId}`,
+        { method: "GET" },
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.currentUserId).toBe("tm-1");
+      expect(body.currentUserRole).toBe("manager");
+      expect(body.childActions).toEqual({
+        canRecordSession: false,
+        canAddNote: true,
+      });
+
+      const restrictedSessionResponse = await request(baseUrl, `/school-clinic/children/${childId}/sessions`, {
+        method: "POST",
+        body: JSON.stringify({ note: "ניסיון תיעוד של מנהלת ללא שיוך" }),
+      });
+      expect(restrictedSessionResponse.status).toBe(403);
+      expect(sessions).toHaveLength(0);
+
+      const managerNoteResponse = await request(baseUrl, `/school-clinic/children/${childId}/notes`, {
+        method: "POST",
+        body: JSON.stringify({ body: "הערת צוות של מנהלת הארגון" }),
+      });
+      expect(managerNoteResponse.status).toBe(201);
+      expect(notes).toEqual([
+        expect.objectContaining({
+          child_id: childId,
+          author_id: "tm-1",
+          body: "הערת צוות של מנהלת הארגון",
+        }),
+      ]);
     });
   });
 

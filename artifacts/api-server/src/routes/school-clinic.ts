@@ -351,6 +351,13 @@ async function workspace(
   const goals = asArray(goalsResult.data).filter((goal: any) => selectedChildIds.has(goal.child_id));
   const sessions = asArray(sessionsResult.data).filter((session: any) => selectedChildIds.has(session.child_id));
   const notes = asArray(notesResult.data).filter((note: any) => selectedChildIds.has(note.child_id));
+  const selectedChildHasActiveAssignment = childId
+    ? assignments.some((assignment: any) =>
+        assignment.child_id === childId
+        && assignment.therapist_id === auth.user.id
+        && assignment.status === "פעילה",
+      )
+    : false;
   const memberIds = asArray(teamResult.data).map((member: any) => member.user_id);
   const { data: profileRows, error: profileError } = memberIds.length
     ? await admin.from("profiles").select("id, full_name, email, profession, is_admin").in("id", memberIds)
@@ -366,6 +373,12 @@ async function workspace(
     currentUserId: auth.user.id,
     currentUserName: auth.profile.full_name ?? auth.profile.email ?? auth.user.email ?? "",
     currentUserRole: selectedMembership?.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
+    childActions: childId
+      ? {
+          canRecordSession: selectedChildHasActiveAssignment,
+          canAddNote: Boolean(canManageOrganization(auth) || selectedChildHasActiveAssignment),
+        }
+      : undefined,
     organization,
     organizations: availableOrganizations,
     team: profiles.map((member: any) => ({

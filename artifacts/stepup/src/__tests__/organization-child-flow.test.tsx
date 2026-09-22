@@ -52,6 +52,12 @@ const existingSession = {
 };
 
 const childWorkspace = {
+  currentUserId: "therapist-1",
+  currentUserRole: "therapist",
+  childActions: {
+    canRecordSession: true,
+    canAddNote: false,
+  },
   organization,
   children: [{
     id: patient.id,
@@ -185,5 +191,55 @@ describe("assigned organization patient browser flow", () => {
     expect(
       invokeApi.mock.calls.some(([name]) => name === `school-clinic/children/${patient.id}/sessions`),
     ).toBe(true);
+  });
+
+  it("shows an unassigned manager a read-only session form", async () => {
+    const managerWorkspace = {
+      ...childWorkspace,
+      currentUserId: "manager-1",
+      currentUserRole: "manager" as const,
+      childActions: {
+        canRecordSession: false,
+        canAddNote: true,
+      },
+      children: [{
+        ...childWorkspace.children[0],
+        assignments: [{
+          ...childWorkspace.children[0].assignments[0],
+          therapistId: "therapist-2",
+        }],
+      }],
+    };
+    invokeApi.mockImplementation(async (name: string, _body: Record<string, unknown>, options?: Record<string, unknown>) => {
+      if (name === "school-clinic/workspace") {
+        expect(options).toEqual({
+          method: "GET",
+          query: { organization_id: organization.id, child_id: patient.id },
+        });
+        return { data: managerWorkspace, error: null };
+      }
+      throw new Error(`Unexpected API call: ${name}`);
+    });
+
+    render(
+      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+        <Routes>
+          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("organization-child-actions")).toBeTruthy();
+      expect(screen.getByTestId("organization-session-read-only")).toBeTruthy();
+    });
+    expect(screen.getByText("צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת.")).toBeTruthy();
+    expect(screen.getByTestId("textarea-organization-session-note")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("button-save-organization-session")).toHaveProperty("disabled", true);
+    expect(invokeApi).not.toHaveBeenCalledWith(
+      `school-clinic/children/${patient.id}/sessions`,
+      expect.anything(),
+      expect.anything(),
+    );
   });
 });
