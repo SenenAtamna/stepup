@@ -626,14 +626,41 @@ describe("POST /admin/email-messages", () => {
           to: ["a@example.com"],
           subject: "עדכון חשוב",
           text: "תוכן הודעת בדיקה",
+          html: expect.stringContaining('dir="rtl"'),
         }),
         expect.objectContaining({
           to: ["b@example.com"],
           subject: "עדכון חשוב",
           text: "תוכן הודעת בדיקה",
+          html: expect.stringContaining("https://stepupapp.co"),
         }),
       ]),
     );
+  });
+
+  it("escapes editable subject and content inside the fixed RTL template", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send",
+        recipient_ids: [PROFILE_IDS.therapistA],
+        subject: '<script>alert("x")</script>',
+        content: "שלום & תודה\n\n• <קישור> בטוח",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const request = mocks.providerRequests[0];
+    expect(request.html).toEqual(
+      expect.stringContaining("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"),
+    );
+    expect(request.html).toEqual(expect.stringContaining("שלום &amp; תודה"));
+    expect(request.html).not.toContain("<script>alert");
+    expect(request.text).toBe("שלום & תודה\n\n• <קישור> בטוח");
   });
 
   it("rejects a selected administrator or profile without email before sending", async () => {

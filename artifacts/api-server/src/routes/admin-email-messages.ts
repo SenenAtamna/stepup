@@ -11,6 +11,7 @@ import {
   isEmailDeliveryDisabled,
   sendEmailViaProvider,
 } from "../lib/email-delivery";
+import { buildAdminEmailHtml } from "../lib/admin-email-template";
 import { callOpenAIWithRetry } from "./smart-content/engine";
 
 const router: IRouter = Router();
@@ -473,6 +474,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
               to: [recipient.email],
               subject,
               text: content,
+              html: buildAdminEmailHtml(subject, content),
             },
           });
           if (!response.ok) {

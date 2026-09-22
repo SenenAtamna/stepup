@@ -46,6 +46,20 @@ type EmailDraft = {
 
 const DEFAULT_AI_LANGUAGE = "hebrew";
 const DEFAULT_AI_TONE = "professional";
+const DEFAULT_EMAIL_SUBJECT = "ברוכים הבאים ל-StepUp";
+const DEFAULT_EMAIL_CONTENT = `שלום,
+
+שמחים להזמין אתכם להשתמש ב-StepUp — מערכת שמרכזת במקום אחד את העבודה המקצועית, התיעוד והתוכניות שלכם.
+
+באפליקציה תוכלו:
+• לנהל את העבודה המקצועית בצורה מסודרת
+• ליצור ולערוך תוכניות ותיעוד
+• לעבוד באופן פרטי או במסגרת ארגונית
+
+נשמח לראותכם איתנו.
+
+בברכה,
+צוות StepUp`;
 
 function recipientLabel(recipient: EmailRecipient): string {
   return recipient.full_name?.trim() || recipient.email;
@@ -56,8 +70,8 @@ export function AdminEmailDialog() {
   const [recipients, setRecipients] = useState<EmailRecipient[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
-  const [subject, setSubject] = useState("");
-  const [content, setContent] = useState("");
+  const [subject, setSubject] = useState(DEFAULT_EMAIL_SUBJECT);
+  const [content, setContent] = useState(DEFAULT_EMAIL_CONTENT);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiLanguage, setAiLanguage] = useState(DEFAULT_AI_LANGUAGE);
   const [aiTone, setAiTone] = useState(DEFAULT_AI_TONE);
@@ -74,8 +88,8 @@ export function AdminEmailDialog() {
     draftRequestRef.current += 1;
     setSelectedIds(new Set());
     setSearch("");
-    setSubject("");
-    setContent("");
+    setSubject(DEFAULT_EMAIL_SUBJECT);
+    setContent(DEFAULT_EMAIL_CONTENT);
     setAiPrompt("");
     setAiLanguage(DEFAULT_AI_LANGUAGE);
     setAiTone(DEFAULT_AI_TONE);
@@ -476,7 +490,8 @@ export function AdminEmailDialog() {
               placeholder="כתבו כאן הודעה מסודרת: פתיחה, גוף ההודעה, פרטים חשובים וסיום"
             />
             <p className="text-xs text-slate-500">
-              אפשר לערוך את הנוסח לפני השליחה. שורות ריקות ונקודות יישמרו בגוף האימייל.
+              העיצוב הקבוע כולל RTL, מיתוג StepUp וכפתור כניסה. אפשר לערוך כאן רק את הנושא והתוכן;
+              שורות ריקות ונקודות יישמרו בגוף האימייל.
             </p>
           </div>
 
