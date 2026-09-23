@@ -27,7 +27,7 @@ interface DashboardQuickActionsProps {
   childrenLoading?: boolean;
   profession?: string | null;
   addChildDisabled?: boolean;
-  onChildAdded: () => void;
+  onChildAdded: () => void | Promise<void>;
   onParentSummary: (childId: string) => void;
   onDocumentationSuccess: () => void;
   onOpenChild: (childId: string, query?: string) => void;
@@ -92,6 +92,26 @@ const DashboardQuickActions = ({
   const closeDocumentationFlow = () => {
     setDocumentationChildId(null);
     setDocumentationType(null);
+  };
+
+  const continueAfterAddingChild = async (childId: string) => {
+    const mode = pickerMode;
+    await onChildAdded();
+
+    if (mode === "iep") {
+      setIepChildId(childId);
+      closePicker();
+      return;
+    }
+    if (mode === "documentation") {
+      setDocumentationChildId(childId);
+      closePicker();
+      return;
+    }
+    if (mode === "parent-summary") {
+      closePicker();
+      onParentSummary(childId);
+    }
   };
 
   return (
@@ -372,7 +392,27 @@ const DashboardQuickActions = ({
                 ))
               ) : (
                 <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500" data-testid="empty-quick-action-children">
-                  {children.length === 0 ? "עדיין אין מטופלים בכרטיסים שלך." : "לא נמצאו מטופלים תואמים."}
+                   {children.length === 0 ? (
+                     <>
+                       <p>כדי להמשיך, צריך להוסיף מטופל/ת לכרטיסים שלך.</p>
+                       {!addChildDisabled ? (
+                         <AddChildDialog
+                           onSuccess={continueAfterAddingChild}
+                           navigateOnSuccess={false}
+                           trigger={
+                             <Button
+                               type="button"
+                               className="mt-4 h-10 gap-2 rounded-xl bg-[#176b68] px-4 text-sm shadow-sm hover:bg-[#125b59]"
+                               data-testid="button-quick-action-add-patient-empty"
+                             >
+                               <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
+                               הוספת מטופל/ת
+                             </Button>
+                           }
+                         />
+                       ) : null}
+                     </>
+                   ) : "לא נמצאו מטופלים תואמים."}
                 </div>
               )}
             </div>

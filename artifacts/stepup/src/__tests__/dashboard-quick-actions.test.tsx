@@ -1,12 +1,29 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import DashboardQuickActions from "@/components/DashboardQuickActions";
 import { Child } from "@/lib/models";
 
 vi.mock("@/components/AddChildDialog", () => ({
-  default: ({ trigger }: { trigger: React.ReactNode }) => <>{trigger}</>,
+  default: ({
+    trigger,
+    onSuccess,
+    navigateOnSuccess,
+  }: {
+    trigger: React.ReactNode;
+    onSuccess?: (childId: string) => void | Promise<void>;
+    navigateOnSuccess?: boolean;
+  }) => (
+    <>
+      {trigger}
+      {onSuccess && navigateOnSuccess === false ? (
+        <button type="button" data-testid="mock-add-child-success" onClick={() => void onSuccess("new-quick-actions-child")}>
+          mock add child
+        </button>
+      ) : null}
+    </>
+  ),
 }));
 
 vi.mock("@/components/SessionDialog", () => ({
@@ -30,6 +47,14 @@ const child = new Child({
   age: 7,
   therapist_id: "quick-actions-therapist",
   created_at: "2026-01-01T00:00:00.000Z",
+});
+
+const addedChild = new Child({
+  id: "new-quick-actions-child",
+  name: "מטופל חדש",
+  age: 6,
+  therapist_id: "quick-actions-therapist",
+  created_at: "2026-01-02T00:00:00.000Z",
 });
 
 const renderActions = (overrides: Partial<React.ComponentProps<typeof DashboardQuickActions>> = {}) => {
@@ -113,5 +138,46 @@ describe("dashboard quick actions", () => {
 
     fireEvent.click(screen.getByTestId("button-quick-action-iep"));
     expect(screen.getByRole("status").textContent).toContain("טוען את רשימת המטופלים");
+  });
+
+  it("offers inline patient creation from an empty picker and resumes the תל״א shortcut", async () => {
+    const onChildAdded = vi.fn();
+    const { rerender, onOpenChild } = renderActions({
+      children: [],
+      onChildAdded,
+    });
+
+    fireEvent.click(screen.getByTestId("button-quick-action-iep"));
+    expect(screen.getByTestId("empty-quick-action-children").textContent).toContain(
+      "צריך להוסיף מטופל/ת",
+    );
+    fireEvent.click(screen.getByTestId("button-quick-action-add-patient-empty"));
+    fireEvent.click(screen.getByTestId("mock-add-child-success"));
+    await waitFor(() => expect(onChildAdded).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <DashboardQuickActions
+        children={[addedChild]}
+        onChildAdded={onChildAdded}
+        onParentSummary={vi.fn()}
+        onDocumentationSuccess={vi.fn()}
+        onOpenChild={onOpenChild}
+      />,
+    );
+
+    expect(onChildAdded).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("button-quick-action-new-iep")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("button-quick-action-new-iep"));
+    expect(onOpenChild).toHaveBeenCalledWith(addedChild.id, "?action=iep");
+  });
+
+  it("does not offer inline creation when the account limit is reached", () => {
+    renderActions({ children: [], addChildDisabled: true });
+
+    fireEvent.click(screen.getByTestId("button-quick-action-parent-summary"));
+    expect(screen.getByTestId("empty-quick-action-children").textContent).toContain(
+      "צריך להוסיף מטופל/ת",
+    );
+    expect(screen.queryByTestId("button-quick-action-add-patient-empty")).toBeNull();
   });
 });

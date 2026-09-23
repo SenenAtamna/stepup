@@ -111,4 +111,18 @@ describe("free-account patient limit flow", () => {
     const addButton = screen.getByRole("button", { name: "הוספת מטופל חדש" });
     expect((addButton as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("can keep the therapist in the shortcut flow after creation", async () => {
+    const onSuccess = vi.fn();
+    render(
+      <MemoryRouter>
+        <AddChildDialog onSuccess={onSuccess} navigateOnSuccess={false} />
+      </MemoryRouter>,
+    );
+
+    await createPatient("מטופל מתוך קיצור דרך");
+
+    expect(onSuccess).toHaveBeenCalledWith("child-מטופל מתוך קיצור דרך");
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
 });

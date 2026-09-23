@@ -13,15 +13,17 @@ import { showSuccess, showError } from '@/utils/toast';
 import { DEFAULT_FREE_CHILD_LIMIT } from '@/lib/admin-catalog';
 
 interface AddChildDialogProps {
-  onSuccess: () => void;
+  onSuccess: (childId: string) => void | Promise<void>;
   disabled?: boolean;
   trigger?: React.ReactNode;
+  navigateOnSuccess?: boolean;
 }
 
 const AddChildDialog = ({
   onSuccess,
   disabled,
   trigger,
+  navigateOnSuccess = true,
 }: AddChildDialogProps) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -65,8 +67,10 @@ const AddChildDialog = ({
       showSuccess("המטופל נוסף בהצלחה");
       setOpen(false);
       setFormData({ name: '', age: '', gender: 'זכר' });
-      onSuccess();
-      navigate(`/child/${childId}`);
+      await onSuccess(childId);
+      if (navigateOnSuccess) {
+        navigate(`/child/${childId}`);
+      }
     } catch (err) {
       showError("חלה שגיאה בלתי צפויה");
     } finally {
