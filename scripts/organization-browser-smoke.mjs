@@ -438,6 +438,7 @@ async function cleanFixture(fixture) {
     fixture.otherOrganizationTherapist?.id,
   ].filter(Boolean);
   const cleanups = [
+    ...privateChildIds.map((childId) => () => deleteRows("sessions", `child_id=eq.${childId}`)),
     ...privateChildIds.map((childId) => () => deleteRows("children", `id=eq.${childId}`)),
     ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`)),
     ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`)),
@@ -592,6 +593,75 @@ function setInputExpression(selector, value) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
   })()`;
+}
+
+function clickDialogButtonExpression(label) {
+  return `(() => {
+    const button = [...document.querySelectorAll('[role="dialog"] button')]
+      .find((candidate) => candidate.textContent?.includes(${JSON.stringify(label)}));
+    if (!button) throw new Error("Dialog button not found: " + ${JSON.stringify(label)});
+    button.click();
+  })()`;
+}
+
+function setDialogFieldExpression(label, selector, value) {
+  return `(() => {
+    const fieldLabel = [...document.querySelectorAll('[role="dialog"] label')]
+      .find((candidate) => candidate.textContent?.includes(${JSON.stringify(label)}));
+    const field = fieldLabel?.parentElement?.querySelector(${JSON.stringify(selector)});
+    if (!field) throw new Error("Dialog field not found: " + ${JSON.stringify(label)});
+    const prototype = field instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+    setter?.call(field, ${JSON.stringify(value)});
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`;
+}
+
+async function chooseDialogSelectOption(client, label) {
+  await client.evaluate(`(() => {
+    const fieldLabel = [...document.querySelectorAll('[role="dialog"] label')]
+      .find((candidate) => candidate.textContent?.includes(${JSON.stringify(label)}));
+    const field = fieldLabel?.parentElement?.querySelector('button[role="combobox"]');
+    if (!field) throw new Error("Dialog select not found: " + ${JSON.stringify(label)});
+    field.click();
+  })()`);
+  await waitForExpression(
+    client,
+    'Boolean(document.querySelector(\'[role="listbox"][data-state="open"] [role="option"]\'))',
+    `the ${label} options`,
+  );
+  await client.evaluate(
+    'document.querySelector(\'[role="listbox"][data-state="open"] [role="option"]\')?.click()',
+  );
+}
+
+async function chooseDialogCheckbox(client, label) {
+  await client.evaluate(`(() => {
+    const fieldLabel = [...document.querySelectorAll('[role="dialog"] label')]
+      .find((candidate) => candidate.textContent?.includes(${JSON.stringify(label)}));
+    const field = fieldLabel?.parentElement?.querySelector('input[type="checkbox"]');
+    if (!field) throw new Error("Dialog checkbox not found: " + ${JSON.stringify(label)});
+    field.click();
+  })()`);
+}
+
+async function fillSessionDocumentation(client, marker) {
+  await chooseDialogSelectOption(client, "משך המפגש");
+  await chooseDialogSelectOption(client, "סביבת הפעילות");
+  await chooseDialogSelectOption(client, "פורמט ושותפי השתתפות");
+  await chooseDialogCheckbox(client, "מוקד העיסוק והתפקוד במפגש");
+  await chooseDialogSelectOption(client, "רמת תיווך נדרשת להשלמת המשימה");
+  await chooseDialogCheckbox(client, "ההנחיה להמשך מיועדת בעיקר ל:");
+  await client.evaluate(
+    setDialogFieldExpression(
+      "הנחיה יישומית להכללה בכיתה ובבית",
+      "input",
+      marker,
+    ),
+  );
 }
 
 async function login(browser, baseUrl, account, label) {
@@ -784,6 +854,11 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     ["observation", "תצפיות —"],
     ["parent-conversation", "שיחת הורים —"],
   ];
+  const documentationMarkers = {
+    session: `browser-smoke-session-${RUN_TAG}`,
+    observation: `browser-smoke-observation-${RUN_TAG}`,
+    "parent-conversation": `browser-smoke-parent-conversation-${RUN_TAG}`,
+  };
   for (const [type, title] of documentationTypes) {
     await browser.send("Page.navigate", { url: dashboardUrl });
     await waitForExpression(
@@ -820,7 +895,129 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
       `Boolean(document.querySelector('[role="dialog"]')) && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(title)}) && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`,
       `${type} documentation dialog for the selected patient`,
     );
-    await closeDialog(browser, `${type} documentation`);
+
+    const marker = documentationMarkers[type];
+    if (type === "session") {
+      await fillSessionDocumentation(browser, marker);
+      await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
+      await waitForExpression(
+        browser,
+        'document.querySelector(\'[role="dialog"]\')?.innerText.includes("התיעוד נשמר")',
+        "the saved session documentation state",
+      );
+      await closeDialog(browser, "saved session documentation");
+      const sessionRows = await selectRows(
+        "sessions",
+        `child_id=eq.${fixture.privateChild.id}&select=id,child_id,observations&order=created_at.desc&limit=20`,
+      );
+      const matchingSessions = sessionRows.filter((row) =>
+        row.child_id === fixture.privateChild.id
+        && typeof row.observations === "string"
+        && row.observations.includes(marker),
+      );
+      if (matchingSessions.length !== 1) {
+        throw new Error(`The dashboard session documentation saved ${matchingSessions.length} matching rows for the selected patient`);
+      }
+      fixture.documentationSessionId = matchingSessions[0].id;
+    } else if (type === "observation") {
+      await browser.evaluate(setInputExpression("#initial-observation-0", marker));
+      await browser.evaluate(clickDialogButtonExpression("שמירת תצפית"));
+      await waitForExpression(
+        browser,
+        'document.querySelector(\'[role="dialog"]\') === null',
+        "the saved observation documentation dialog to close",
+      );
+      const childRows = await selectRows(
+        "children",
+        `id=eq.${fixture.privateChild.id}&select=id,initial_observation`,
+      );
+      if (
+        childRows.length !== 1
+        || childRows[0].id !== fixture.privateChild.id
+        || !childRows[0].initial_observation?.includes(marker)
+      ) {
+        throw new Error("The dashboard observation documentation was not saved to the selected patient");
+      }
+    } else {
+      await browser.evaluate(setInputExpression("#parent-conversation-date", "2026-09-23"));
+      await browser.evaluate('document.querySelector("#parent-conversation-phone")?.click()');
+      await browser.evaluate(setInputExpression("#parent-conversation-notes", marker));
+      await browser.evaluate(clickDialogButtonExpression("שמירת שיחה"));
+      await waitForExpression(
+        browser,
+        'document.querySelector(\'[role="dialog"]\') === null',
+        "the saved parent conversation documentation dialog to close",
+      );
+      const childRows = await selectRows(
+        "children",
+        `id=eq.${fixture.privateChild.id}&select=id,parent_conversation_date,parent_conversation_method,parent_conversation_notes`,
+      );
+      if (
+        childRows.length !== 1
+        || childRows[0].id !== fixture.privateChild.id
+        || childRows[0].parent_conversation_date !== "2026-09-23"
+        || childRows[0].parent_conversation_method !== "phone"
+        || childRows[0].parent_conversation_notes !== marker
+      ) {
+        throw new Error("The dashboard parent conversation documentation was not saved to the selected patient");
+      }
+    }
+  }
+
+  await browser.send("Page.reload");
+  await waitForExpression(
+    browser,
+    'window.location.pathname === "/dashboard" && Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+    "the dashboard after documentation reload",
+  );
+  await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
+  await waitForExpression(
+    browser,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && document.body.innerText.includes(${JSON.stringify(documentationMarkers.session)})`,
+    "the saved session documentation after a browser reload",
+  );
+
+  for (const [type, title] of documentationTypes.filter(([kind]) => kind !== "session")) {
+    await browser.send("Page.navigate", { url: dashboardUrl });
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+      `the dashboard before reloading ${type} documentation`,
+    );
+    await browser.evaluate(
+      'document.querySelector(\'[data-testid="button-quick-action-documentation"]\')?.click()',
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[data-testid="button-quick-document-type-${type}"]'))`,
+      `${type} documentation type picker after reload`,
+    );
+    await browser.evaluate(
+      `document.querySelector('[data-testid="button-quick-document-type-${type}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]'))`,
+      `${type} documentation patient option after reload`,
+    );
+    await browser.evaluate(
+      `document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[role="dialog"]')) && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(title)})`,
+      `${type} documentation dialog after reload`,
+    );
+    const marker = documentationMarkers[type];
+    const visibleAfterReload = type === "observation"
+      ? `document.querySelector("#initial-observation-0")?.value.includes(${JSON.stringify(marker)})`
+      : `document.querySelector("#parent-conversation-notes")?.value === ${JSON.stringify(marker)}`;
+    await waitForExpression(
+      browser,
+      visibleAfterReload,
+      `${type} saved documentation content after reload`,
+    );
+    await closeDialog(browser, `${type} documentation after reload`);
   }
 }
 

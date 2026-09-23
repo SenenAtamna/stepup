@@ -26,3 +26,9 @@ Dashboard private-patient smoke fixtures should create the patient through the r
 **Why:** Service-role-seeded private rows did not reliably exercise the authenticated list path, while the real create flow covers the shortcut and confirms the persisted patient is visible to the therapist.
 
 **How to apply:** Complete profile fields before opening the dashboard, wait for the patient option after each picker loads, and keep the dynamically returned child id in fixture cleanup.
+
+Radix Select browser checks must choose options from the currently open `role=listbox`, not the first `role=option` in the document.
+
+**Why:** Select content can remain mounted after closing, so a generic option selector can click a stale list and leave the visible field unset.
+
+**How to apply:** Scope option waits and clicks to `[role="listbox"][data-state="open"] [role="option"]` in CDP smoke fixtures.
