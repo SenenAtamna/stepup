@@ -25,6 +25,9 @@ type DocumentationType = "session" | "observation" | "parent-conversation";
 interface DashboardQuickActionsProps {
   children: Child[];
   childrenLoading?: boolean;
+  childrenRefreshing?: boolean;
+  childrenError?: unknown;
+  onRetryChildren?: () => void | Promise<unknown>;
   profession?: string | null;
   addChildDisabled?: boolean;
   onChildAdded: () => void | Promise<void>;
@@ -39,6 +42,9 @@ const actionCardClass =
 const DashboardQuickActions = ({
   children,
   childrenLoading = false,
+  childrenRefreshing = false,
+  childrenError,
+  onRetryChildren,
   profession,
   addChildDisabled = false,
   onChildAdded,
@@ -375,6 +381,27 @@ const DashboardQuickActions = ({
               {childrenLoading ? (
                 <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500" role="status">
                   טוען את רשימת המטופלים...
+                </div>
+              ) : childrenError ? (
+                <div
+                  className="rounded-xl border border-red-200 bg-red-50 px-4 py-6 text-center text-sm text-red-800"
+                  role="alert"
+                  data-testid="error-quick-action-children"
+                >
+                  <p>לא הצלחנו לטעון את רשימת המטופלים.</p>
+                  <p className="mt-1 text-xs text-red-700">אפשר לנסות שוב בלי לסגור את החלון.</p>
+                  {onRetryChildren ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="mt-4 h-10 rounded-xl border-red-300 bg-white px-4 text-sm text-red-800 hover:bg-red-100"
+                      onClick={() => void onRetryChildren()}
+                      disabled={childrenRefreshing}
+                      data-testid="button-quick-action-retry-children"
+                    >
+                      {childrenRefreshing ? "טוען מחדש..." : "ניסיון חוזר"}
+                    </Button>
+                  ) : null}
                 </div>
               ) : filteredChildren.length > 0 ? (
                 filteredChildren.map((child) => (

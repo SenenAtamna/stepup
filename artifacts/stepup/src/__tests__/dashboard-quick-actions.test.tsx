@@ -216,6 +216,41 @@ describe("dashboard quick actions", () => {
     expect(screen.getByRole("status").textContent).toContain("טוען את רשימת המטופלים");
   });
 
+  it("keeps the picker open with a Hebrew recovery state and retries the patient list", async () => {
+    const onRetryChildren = vi.fn();
+    const { rerender } = renderActions({
+      children: [],
+      childrenError: new Error("temporary request failure"),
+      onRetryChildren,
+    });
+
+    fireEvent.click(screen.getByTestId("button-quick-action-parent-summary"));
+
+    expect(screen.getByTestId("error-quick-action-children").textContent).toContain(
+      "לא הצלחנו לטעון את רשימת המטופלים",
+    );
+    fireEvent.click(screen.getByTestId("button-quick-action-retry-children"));
+    expect(onRetryChildren).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("input-quick-action-child-search")).toBeTruthy();
+
+    rerender(
+      <DashboardQuickActions
+        children={[child]}
+        childrenError={undefined}
+        onRetryChildren={onRetryChildren}
+        onChildAdded={vi.fn()}
+        onParentSummary={vi.fn()}
+        onDocumentationSuccess={vi.fn()}
+        onOpenChild={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`button-quick-action-child-${child.id}`)).toBeTruthy();
+    });
+    expect(screen.queryByTestId("error-quick-action-children")).toBeNull();
+  });
+
   it("offers inline patient creation from an empty picker and resumes the תל״א shortcut", async () => {
     const onChildAdded = vi.fn();
     const { rerender, onOpenChild } = renderActions({

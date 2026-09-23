@@ -88,7 +88,13 @@ const Dashboard = () => {
   const [organizationStatus, setOrganizationStatus] = useState<OrganizationConnectionStatus>(
     therapist?.organizationId ? "connected" : "loading",
   );
-  const { data: children = [], isLoading: childrenLoading, error: childrenError } = useChildren();
+  const {
+    data: children = [],
+    isLoading: childrenLoading,
+    isFetching: childrenRefreshing,
+    error: childrenError,
+    refetch: refetchChildren,
+  } = useChildren();
   const { data: recentSessions = [] } = useRecentSessions(5);
   const { data: allSessions = [] } = useTherapistSessions();
   const { data: iepReports = [] } = useTherapistIeps();
@@ -506,6 +512,9 @@ const Dashboard = () => {
          <DashboardQuickActions
            children={children}
            childrenLoading={childrenLoading}
+           childrenRefreshing={childrenRefreshing}
+           childrenError={childrenError}
+           onRetryChildren={refetchChildren}
            profession={therapist?.profession}
            addChildDisabled={isLimitReached}
            onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
