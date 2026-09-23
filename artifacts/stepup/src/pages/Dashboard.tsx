@@ -22,7 +22,6 @@ import {
   FileDown,
   Sparkles,
   Building2,
-  ShieldCheck,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
@@ -181,24 +180,16 @@ const Dashboard = () => {
     document.getElementById("patient-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const roleLabel = therapist?.isAdmin
-    ? "מנהל/ת מערכת · מטפל/ת"
-    : therapist?.organizationRole === "manager"
-      ? "מנהל/ת ארגון"
-      : "מטפל/ת";
+  const roleLabel = therapist?.organizationRole === "manager"
+    ? "מנהל/ת ארגון"
+    : "מטפל/ת";
   const focusOrganizationConnection = () => {
     const panel = document.getElementById("organization-connection");
     panel?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     document.getElementById("organization-join-code")?.focus();
   };
   const organizationAction =
-    therapist?.isAdmin
-      ? {
-          label: "ניהול ארגונים",
-          onClick: () => navigate("/admin/organizations"),
-          variant: "outline" as const,
-        }
-      : organizationStatus === "unconnected"
+    organizationStatus === "unconnected"
         ? {
             label: "הצטרפות לארגון",
             onClick: focusOrganizationConnection,
@@ -482,31 +473,27 @@ const Dashboard = () => {
           <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                {therapist?.isAdmin ? <ShieldCheck className="h-5 w-5" /> : <Building2 className="h-5 w-5" />}
+                <Building2 className="h-5 w-5" />
               </div>
               <div>
                 <p className="text-xs font-semibold text-slate-500">החשבון שלך</p>
                 <p className="text-base font-bold text-slate-900">{roleLabel}</p>
                 <p className="text-sm text-slate-500">
-                  {therapist?.isAdmin
-                    ? "ניהול מערכת + המסלול האישי · מטופלים פרטיים בלבד"
-                    : therapist?.organizationRole === "manager"
-                      ? `ניהול הארגון${therapist?.institution ? ` · ${therapist.institution}` : ""}`
-                      : "המסלול האישי · מטופלים פרטיים בלבד"}
+                  {therapist?.organizationRole === "manager"
+                    ? `ניהול הארגון${therapist?.institution ? ` · ${therapist.institution}` : ""}`
+                    : "המסלול האישי · מטופלים פרטיים בלבד"}
                 </p>
               </div>
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              {!therapist?.isAdmin ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="gap-2"
-                  onClick={focusOrganizationConnection}
-                >
-                  חיבור לארגון
-                </Button>
-              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                className="gap-2"
+                onClick={focusOrganizationConnection}
+              >
+                חיבור לארגון
+              </Button>
               <Button
                 type="button"
                 variant={organizationAction.variant}
@@ -523,7 +510,7 @@ const Dashboard = () => {
           </CardContent>
         </Card>
 
-        {therapist && !therapist.isAdmin ? (
+        {therapist ? (
           <div id="organization-connection" className="scroll-mt-4">
             <OrganizationConnectionPanel
               therapist={therapist}
