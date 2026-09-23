@@ -1203,7 +1203,7 @@ const SessionDialog = ({
         <DialogTrigger asChild>
           {trigger || (
             isEdit
-              ? <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"><Pencil className="w-3 h-3" /></Button>
+              ? <Button data-testid={`button-edit-session-${session?.id}`} variant="ghost" size="icon" className="h-6 w-6 text-slate-300 hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"><Pencil className="w-3 h-3" /></Button>
               : <Button className="gap-2 text-xs md:text-sm"><Plus className="w-4 h-4" />מפגש חדש</Button>
           )}
         </DialogTrigger>
@@ -1235,11 +1235,11 @@ const SessionDialog = ({
             <div className="grid grid-cols-2 gap-3 md:gap-4 bg-slate-50 p-3 md:p-4 rounded-2xl border border-slate-100">
               <div className="space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-[10px] md:text-xs"><Calendar className="w-3 h-3 text-primary" />תאריך המפגש</Label>
-                <Input type="date" value={sessionDate} onChange={(e) => setSessionDate(e.target.value)} className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
+                <Input id="session-date" type="date" value={sessionDate} onChange={(e) => setSessionDate(e.target.value)} className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
               </div>
               <div className="space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-[10px] md:text-xs"><Clock className="w-3 h-3 text-primary" />שעת המפגש</Label>
-                <Input type="time" value={sessionTime} onChange={(e) => setSessionTime(e.target.value)} className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
+                <Input id="session-time" type="time" value={sessionTime} onChange={(e) => setSessionTime(e.target.value)} className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
               </div>
             </div>
 

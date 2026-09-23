@@ -670,6 +670,23 @@ async function fillProfessionSessionDocumentation(client, marker) {
   })()`);
 }
 
+async function snapshotProfessionSessionForm(client) {
+  return client.evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog) throw new Error("Session dialog not found while snapshotting structured fields");
+    return {
+      date: dialog.querySelector("#session-date")?.value || "",
+      time: dialog.querySelector("#session-time")?.value || "",
+      selects: [...dialog.querySelectorAll('button[role="combobox"]')]
+        .map((field) => field.textContent?.trim() || ""),
+      checkboxes: [...dialog.querySelectorAll('input[type="checkbox"]')]
+        .map((field) => field.checked),
+      text: [...dialog.querySelectorAll('input:not([type="date"]):not([type="time"]):not([type="checkbox"]), textarea')]
+        .map((field) => field.value || ""),
+    };
+  })()`);
+}
+
 async function login(browser, baseUrl, account, label) {
   await browser.evaluate("localStorage.clear(); sessionStorage.clear();");
   await browser.send("Page.navigate", {
@@ -902,6 +919,9 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
 
     const marker = `browser-smoke-session-${professionKey}-${RUN_TAG}`;
     await fillProfessionSessionDocumentation(browser, marker);
+    await browser.evaluate(setInputExpression("#session-date", "2026-09-23"));
+    await browser.evaluate(setInputExpression("#session-time", "09:17"));
+    const structuredSessionBeforeSave = await snapshotProfessionSessionForm(browser);
     const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
     await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
     await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
@@ -947,7 +967,47 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     if (matchingSessions.length !== 1) {
       throw new Error(`The ${profession} dashboard session documentation saved ${matchingSessions.length} matching rows for the selected patient`);
     }
-    dashboardSessionMarkers.push({ profession, marker, id: matchingSessions[0].id });
+    const savedSessionId = matchingSessions[0].id;
+
+    await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
+    await waitForExpression(
+      browser,
+      `window.location.pathname === "/child/${fixture.privateChild.id}" && document.body.innerText.includes(${JSON.stringify(marker)}) && Boolean(document.querySelector('[data-testid="button-edit-session-${savedSessionId}"]'))`,
+      `the saved ${profession} session on the selected patient's profile`,
+    );
+    await browser.evaluate(
+      `document.querySelector('[data-testid="button-edit-session-${savedSessionId}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[role="dialog"]')) && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(profession)})`,
+      `the reopened ${profession} session editor`,
+    );
+    const structuredSessionAfterReopen = await snapshotProfessionSessionForm(browser);
+    if (JSON.stringify(structuredSessionAfterReopen) !== JSON.stringify(structuredSessionBeforeSave)) {
+      throw new Error(`The ${profession} session editor did not restore all structured values after reopening`);
+    }
+    await browser.evaluate(clickDialogButtonExpression("עדכן תיעוד"));
+    await waitForExpression(
+      browser,
+      'document.querySelector(\'[role="dialog"]\')?.innerText.includes("התיעוד נשמר") || document.querySelector(\'[role="dialog"]\')?.innerText.includes("המפגש עודכן בהצלחה")',
+      `the unchanged ${profession} session update`,
+    );
+    await closeDialog(browser, `reopened ${profession} session documentation`);
+    const updatedSessionRows = await selectRows(
+      "sessions",
+      `child_id=eq.${fixture.privateChild.id}&select=id,child_id,observations&order=created_at.desc&limit=50`,
+    );
+    const matchingUpdatedSessions = updatedSessionRows.filter((row) =>
+      row.id === savedSessionId
+      && row.child_id === fixture.privateChild.id
+      && typeof row.observations === "string"
+      && row.observations.includes(marker),
+    );
+    if (matchingUpdatedSessions.length !== 1) {
+      throw new Error(`Saving the reopened ${profession} session did not keep exactly one row for the selected patient`);
+    }
+    dashboardSessionMarkers.push({ profession, marker, id: savedSessionId });
   }
 
   const documentationTypes = [
