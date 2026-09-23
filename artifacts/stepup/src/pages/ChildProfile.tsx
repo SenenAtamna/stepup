@@ -46,7 +46,10 @@ import { openReportDocx } from '@/utils/iepDocx';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
 import { isArchivedIepReport } from '@/lib/status-labels';
-import { userFacingGenerationMessage } from '@/lib/generation-alerts';
+import {
+  userFacingGenerationMessage,
+  BACKGROUND_GENERATION_MESSAGE,
+} from '@/lib/generation-alerts';
 import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
@@ -264,8 +267,8 @@ const ChildProfile = () => {
         return;
       }
       showSuccess(type === 'parent_snapshot'
-        ? 'העדכון להורים רץ ברקע — אפשר להמשיך לעבוד.'
-        : 'סיכום הטיפול רץ ברקע ויישמר כקובץ Word להורדה.');
+        ? BACKGROUND_GENERATION_MESSAGE
+        : `${BACKGROUND_GENERATION_MESSAGE} קובץ Word יישמר גם באזור המסמכים.`);
       resumePendingJob(child.id, type)
         .then(() => {
           queryClient.invalidateQueries({ queryKey: ["reports", id] });

@@ -129,6 +129,23 @@ describe("generation job helpers", () => {
     expect(forced.type).toBe("parent_snapshot");
   });
 
+  it("keeps the background request snapshot independent of the browser session", () => {
+    const snapshot = snapshotFromBody({
+      type: "progress_check",
+      childId: "child-1",
+      therapistNotes: "סיכום קצר",
+      force: true,
+    });
+
+    expect(snapshot.childId).toBe("child-1");
+    expect(requestToBody(snapshot)).toMatchObject({
+      type: "progress_check",
+      childId: "child-1",
+      therapistNotes: "סיכום קצר",
+      force: true,
+    });
+  });
+
   it("dedupes automatic preparation jobs by the session date and instruction", () => {
     const automatic = snapshotFromBody({
       type: "session_preparation",

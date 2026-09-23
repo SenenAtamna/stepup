@@ -2290,7 +2290,45 @@ router.post("/generate-smart-content", async (req, res) => {
         `[generate-smart-content] Started job ${job.id} for user=${user.id} child=${jobChildId} type=${jobType}`,
       );
 
-      runGenerationJob(job.id, supabaseClient, user, body, { resume: false });
+      // Deliberately detach the long-running job from the HTTP request. The
+      // therapist may close the app immediately after receiving 202; the
+      // durable job row, document delivery row, and mail worker are server-side.
+      // Catch unexpected setup failures so an app close can never turn into an
+      // unhandled rejection that kills the background work.
+      void runGenerationJob(job.id, supabaseClient, user, body, { resume: false }).catch(
+        async (error: any) => {
+          const message = error?.message || "generation_failed";
+          console.error(`[generate-smart-content] Background job crashed: ${message}`);
+          failJob(job.id, message);
+          try {
+            await updateDurableJob(job.id, {
+              status: "error",
+              stage: "error",
+              error_code: "background_job_failed",
+              error_message: message,
+              finished_at: new Date().toISOString(),
+            });
+          } catch (persistError: any) {
+            console.error(
+              `[generate-smart-content] Could not persist background failure: ${persistError?.message}`,
+            );
+          }
+          try {
+            await insertGenerationNotification({
+              therapistId: user.id,
+              jobId: job.id,
+              childId: jobChildId,
+              type: jobType,
+              success: false,
+              error: message,
+            });
+          } catch (notificationError: any) {
+            console.error(
+              `[generate-smart-content] Could not notify background failure: ${notificationError?.message}`,
+            );
+          }
+        },
+      );
 
       return res.status(202).json({
         jobId: job.id,

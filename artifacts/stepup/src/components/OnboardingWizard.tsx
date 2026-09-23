@@ -40,7 +40,12 @@ import GenerationProgress from '@/components/GenerationProgress';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child } from '@/lib/models';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
-import { userFacingGenerationMessage, isReplaceIepCode, REPLACE_IEP_MESSAGE } from '@/lib/generation-alerts';
+import {
+  userFacingGenerationMessage,
+  isReplaceIepCode,
+  REPLACE_IEP_MESSAGE,
+  BACKGROUND_GENERATION_MESSAGE,
+} from '@/lib/generation-alerts';
 import {
   NOTES_FORM_KEY_BY_STORAGE,
   STATUS_FORM_KEY_BY_STORAGE,
@@ -665,7 +670,7 @@ const OnboardingWizard = ({
         showSuccess('התל"א כבר מוכן — מוצג הדוח הקיים');
         return;
       }
-      showSuccess('הבקשה נשמרה. היצירה רצה ברקע — אפשר להמשיך לעבוד.');
+      showSuccess(BACKGROUND_GENERATION_MESSAGE);
       draftDiscardedRef.current = true;
       if (draftScope) clearIepWizardDraft(draftScope);
       onOpenChange(false);

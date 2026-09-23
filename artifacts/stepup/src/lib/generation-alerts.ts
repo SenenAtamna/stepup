@@ -11,6 +11,9 @@ export const REPLACE_IEP_CODES = new Set(["already_exists", "period_exists"]);
 export const REPLACE_IEP_MESSAGE =
   'כבר קיימת תל"א פעילה למטופל. אם ברצונך להחליף אותה — אשרי את ההחלפה ושלחי.';
 
+export const BACKGROUND_GENERATION_MESSAGE =
+  "הבקשה נשמרה. השרת ימשיך ליצור את המסמך גם אם תסגרו את האפליקציה. כשהמסמך יהיה מוכן, יישלח אליכם מייל עם קישור מאובטח.";
+
 export function isReplaceIepCode(code?: string | null): boolean {
   return Boolean(code && REPLACE_IEP_CODES.has(code));
 }

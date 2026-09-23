@@ -20,7 +20,12 @@ import {
 } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { isEmptyReturningError } from '@/utils/db-error';
-import { userFacingGenerationMessage, isReplaceIepCode, REPLACE_IEP_MESSAGE } from '@/lib/generation-alerts';
+import {
+  userFacingGenerationMessage,
+  isReplaceIepCode,
+  REPLACE_IEP_MESSAGE,
+  BACKGROUND_GENERATION_MESSAGE,
+} from '@/lib/generation-alerts';
 import { generatePDF } from '@/utils/pdf';
 import { supabase } from '@/lib/supabase';
 import { startBackgroundGeneration, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
@@ -458,7 +463,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
         handleGenerationResult(data);
         return;
       }
-      showSuccess("הבקשה נשמרה. היצירה רצה ברקע — אפשר להמשיך לעבוד.");
+      showSuccess(BACKGROUND_GENERATION_MESSAGE);
       onOpenChange(false);
     } catch (error: any) {
       console.error("Smart generation error:", error);

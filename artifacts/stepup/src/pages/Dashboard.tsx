@@ -46,7 +46,10 @@ import { useSystemSettings } from '@/hooks/use-system-settings';
 import { DEFAULT_FREE_CHILD_LIMIT, SETTING_KEYS } from '@/lib/admin-catalog';
 import { supabase } from '@/lib/supabase';
 import { startOneClickReport } from '@/lib/smartContent';
-import { userFacingGenerationMessage } from '@/lib/generation-alerts';
+import {
+  userFacingGenerationMessage,
+  BACKGROUND_GENERATION_MESSAGE,
+} from '@/lib/generation-alerts';
 import {
   buildTodayQueue,
   filterChildrenForDashboard,
@@ -249,8 +252,8 @@ const Dashboard = () => {
       if (error) throw error;
       showSuccess(
         type === "parent_snapshot"
-          ? "העדכון להורים רץ ברקע — אפשר להמשיך לעבוד."
-          : "סיכום הטיפול רץ ברקע ויישמר כקובץ Word להורדה.",
+          ? BACKGROUND_GENERATION_MESSAGE
+          : `${BACKGROUND_GENERATION_MESSAGE} קובץ Word יישמר גם באזור המסמכים.`,
       );
       navigate(`/child/${childId}?report=1`);
     } catch (err: any) {
