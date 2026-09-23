@@ -40,7 +40,6 @@ import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subs
 import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
 import { GenerationNotifier } from '@/components/GenerationNotifier';
 import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
-import SubscriptionStatusCard from '@/components/SubscriptionStatusCard';
 import SystemAlerts from '@/components/SystemAlerts';
 import { useSupportMessages } from '@/hooks/use-support-messages';
 
@@ -311,7 +310,6 @@ const DashboardLayout = ({
           <SystemAlerts compact supportUnreadReplyCount={support.unreadReplyCount} />
         </div>
         <div className="max-w-full overflow-x-hidden space-y-4 md:space-y-5">
-          {therapist && !isOrganizationManager && <SubscriptionStatusCard therapist={therapist} />}
           {children}
         </div>
       </main>
