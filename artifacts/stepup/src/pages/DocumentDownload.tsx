@@ -14,6 +14,7 @@ const DocumentDownload = () => {
   const { session, loading } = useAuth();
   const navigate = useNavigate();
   const [token, setToken] = useState<string | null>(null);
+  const [tokenReady, setTokenReady] = useState(false);
   const [error, setError] = useState("");
   const [redeeming, setRedeeming] = useState(false);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -40,6 +41,7 @@ const DocumentDownload = () => {
       }
     }
     setToken(capturedToken);
+    setTokenReady(true);
   }, []);
 
   // Keep the token in the URL while unauthenticated so the auth redirect can
@@ -103,6 +105,7 @@ const DocumentDownload = () => {
   }, [session, token]);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
+  if (!tokenReady) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
   if (!session) {
     const returnPath = token
       ? `${documentDownloadReturnPath()}?token=${encodeURIComponent(token)}`

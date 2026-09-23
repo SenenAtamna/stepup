@@ -14,3 +14,9 @@ Public email links require `APP_PUBLIC_URL` to be set to the real site URL in ev
 **Why:** A therapist can trigger a real email while using the development preview, and a `.dev` link is not the website URL recipients should receive.
 
 **How to apply:** Keep production and development `APP_PUBLIC_URL` aligned with the public site when preview-triggered emails are intentional; never construct recipient links from `REPLIT_DEV_DOMAIN`.
+
+The document route must capture the URL token before redirecting an unauthenticated visitor to login.
+
+**Why:** React's first render can otherwise redirect with an empty `returnTo`, losing the single-use token before authentication completes.
+
+**How to apply:** Gate the auth redirect on a one-time URL/session-storage capture state, then verify the preserved token in a real browser smoke.

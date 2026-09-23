@@ -292,6 +292,12 @@ if (blockers.length === 0) {
       ["run", "organization:browser-smoke"],
       { timeout: 5 * 60 * 1000 },
     );
+    runCommand(
+      "Secure document delivery browser smoke",
+      "pnpm",
+      ["run", "document:browser-smoke"],
+      { timeout: 5 * 60 * 1000 },
+    );
   } else {
     console.error(
       "[release-gate] SKIP API integration tests because the test schema did not synchronize",
