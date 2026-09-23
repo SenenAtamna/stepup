@@ -633,7 +633,7 @@ async function closeDialog(client, label) {
   );
 }
 
-async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiRequests) {
+async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiRequests, account) {
   const dashboardUrl = `${baseUrl}/dashboard`;
   const privateChildName = `מטופל חדש בדיקת דפדפן ${RUN_TAG}`;
   await browser.send("Page.navigate", { url: dashboardUrl });
@@ -666,6 +666,9 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   if (!privateChildId) throw new Error("The new-patient quick action did not return a child id");
   fixture.privateChild = { id: privateChildId, name: privateChildName };
+
+  await login(browser, baseUrl, account, "therapist after creating the private patient");
+
   await browser.send("Page.navigate", { url: `${dashboardUrl}?browser_smoke_reload=${encodeURIComponent(RUN_TAG)}` });
   await waitForExpression(
     browser,
@@ -854,7 +857,7 @@ async function runBrowser(baseUrl, fixture) {
   try {
     const browserUser = { ...fixture.user, organizationId: fixture.organization.id };
     await login(browser.client, baseUrl, browserUser, "therapist");
-    await runDashboardQuickActionsSmoke(baseUrl, browser.client, fixture, apiRequests);
+    await runDashboardQuickActionsSmoke(baseUrl, browser.client, fixture, apiRequests, browserUser);
     requests.clear();
     await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
     await waitForExpression(
