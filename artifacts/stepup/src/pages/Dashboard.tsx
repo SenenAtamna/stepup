@@ -28,9 +28,6 @@ import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import DashboardQuickActions from '@/components/DashboardQuickActions';
 import SessionDialog from '@/components/SessionDialog';
-import OrganizationConnectionPanel, {
-  type OrganizationConnectionStatus,
-} from '@/components/OrganizationConnectionPanel';
 import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useChildren } from '@/hooks/use-children';
@@ -90,9 +87,6 @@ const Dashboard = () => {
   } | null>(null);
   const [managerSummaryLoading, setManagerSummaryLoading] = useState(false);
   const [managerCodeCopied, setManagerCodeCopied] = useState(false);
-  const [organizationStatus, setOrganizationStatus] = useState<OrganizationConnectionStatus>(
-    therapist?.organizationId ? "connected" : "loading",
-  );
   const {
     data: children = [],
     isLoading: childrenLoading,
@@ -180,46 +174,6 @@ const Dashboard = () => {
     document.getElementById("patient-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const roleLabel = therapist?.organizationRole === "manager"
-    ? "מנהל/ת ארגון"
-    : "מטפל/ת";
-  const focusOrganizationConnection = () => {
-    const panel = document.getElementById("organization-connection");
-    panel?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    document.getElementById("organization-join-code")?.focus();
-  };
-  const organizationAction =
-    organizationStatus === "unconnected"
-        ? {
-            label: "הצטרפות לארגון",
-            onClick: focusOrganizationConnection,
-            variant: "default" as const,
-          }
-        : organizationStatus === "pending"
-          ? {
-              label: "בקשת ההצטרפות בבדיקה",
-              onClick: focusOrganizationConnection,
-              variant: "outline" as const,
-            }
-          : organizationStatus === "error"
-            ? {
-                label: "לא ניתן לאמת את מצב הארגון",
-                onClick: () => undefined,
-                variant: "outline" as const,
-                disabled: true,
-              }
-            : organizationStatus === "loading"
-              ? {
-                  label: "טוען מצב ארגון",
-                  onClick: () => undefined,
-                  variant: "outline" as const,
-                  disabled: true,
-                }
-              : {
-                  label: "הארגונים שלי",
-                  onClick: () => navigate("/organization"),
-                  variant: "outline" as const,
-                };
   const lockSession = async (sessionId: string) => {
     setLockingId(sessionId);
     const { error } = await supabase.from("sessions").update({ is_locked: true }).eq("id", sessionId).eq("is_locked", false);
@@ -468,56 +422,6 @@ const Dashboard = () => {
           }}
           onOpenChild={(childId, query = "") => navigate(`/child/${childId}${query}`)}
         />
-
-        <Card className="border-none shadow-sm bg-white overflow-hidden" dir="rtl" data-testid="card-role-summary">
-          <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                <Building2 className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-500">החשבון שלך</p>
-                <p className="text-base font-bold text-slate-900">{roleLabel}</p>
-                <p className="text-sm text-slate-500">
-                  {therapist?.organizationRole === "manager"
-                    ? `ניהול הארגון${therapist?.institution ? ` · ${therapist.institution}` : ""}`
-                    : "המסלול האישי · מטופלים פרטיים בלבד"}
-                </p>
-              </div>
-            </div>
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <Button
-                type="button"
-                variant="ghost"
-                className="gap-2"
-                onClick={focusOrganizationConnection}
-              >
-                חיבור לארגון
-              </Button>
-              <Button
-                type="button"
-                variant={organizationAction.variant}
-                className={`gap-2 ${organizationStatus === "unconnected" ? "h-11 w-full sm:w-auto px-6 text-base font-bold shadow-sm" : ""}`}
-                onClick={organizationAction.onClick}
-                disabled={organizationAction.disabled}
-                aria-controls={organizationStatus === "unconnected" ? "organization-connection" : undefined}
-                data-testid="button-organization-action"
-              >
-                {organizationAction.label}
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {therapist ? (
-          <div id="organization-connection" className="scroll-mt-4">
-            <OrganizationConnectionPanel
-              therapist={therapist}
-              onStatusChange={setOrganizationStatus}
-            />
-          </div>
-        ) : null}
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="min-w-0 border-none shadow-sm bg-white">

@@ -532,52 +532,19 @@ describe("authenticated therapist routes at responsive viewports", () => {
     },
   );
 
-  it("guides an unconnected therapist to the join form without regressing organization states", async () => {
+  it("keeps organization controls out of the regular therapist dashboard", () => {
     const { container } = renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
-    });
-    expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
-    const joinAction = screen.getByRole("button", { name: "הצטרפות לארגון" });
-    expect(joinAction.getAttribute("aria-controls")).toBe("organization-connection");
-    expect((joinAction as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByLabelText("קוד חיבור שקיבלת מהארגון")).toBeTruthy();
-
-    fireEvent.click(joinAction);
-    expect(document.activeElement).toBe(screen.getByLabelText("קוד חיבור שקיבלת מהארגון"));
-    expect(container.querySelector("#organization-connection")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "שלח בקשת הצטרפות עם קוד הארגון" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-
-    cleanup();
-    fixture.organizationState = "pending";
-    organizationContext.pending_request = { institution: "קליניקת בדיקה" };
-    renderRoute("/dashboard", "/dashboard", <Dashboard />);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeTruthy();
-    });
-    expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
+    expect(screen.queryByTestId("card-role-summary")).toBeNull();
+    expect(screen.queryByRole("button", { name: "חיבור לארגון" })).toBeNull();
     expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
-    expect(screen.queryByLabelText("קוד חיבור שקיבלת מהארגון")).toBeNull();
+    expect(screen.queryByRole("button", { name: "הארגונים שלי" })).toBeNull();
+    expect(screen.queryByText("חיבור לבית ספר או קליניקה")).toBeNull();
+    expect(container.querySelector("#organization-connection")).toBeNull();
+  });
 
-    cleanup();
-    fixture.organizationState = "connected";
-    organizationContext.organization = {
-      id: "responsive-fixture-organization",
-      name: "קליניקת בדיקה",
-      join_code: "A1B2C3D4",
-    };
-    renderRoute("/dashboard", "/dashboard", <Dashboard />);
-    expect(screen.getByRole("button", { name: "הארגונים שלי" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
-    await waitFor(() => {
-      expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
-    });
-    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
-
-    cleanup();
+  it("keeps the organization manager workspace separate from the regular dashboard", () => {
     fixture.organizationState = "manager";
     organizationContext.organization_role = "manager";
     organizationContext.organization = {
@@ -585,17 +552,11 @@ describe("authenticated therapist routes at responsive viewports", () => {
       name: "קליניקת בדיקה",
       join_code: "A1B2C3D4",
     };
+
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
+
     expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
-
-    cleanup();
-    fixture.role = "admin";
-    fixture.user = { id: adminTherapist.id, email: adminTherapist.email };
-    renderRoute("/dashboard", "/dashboard", <Dashboard />);
-    expect(screen.getByRole("button", { name: "ניהול ארגונים" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
   });
 
   it("refreshes a therapist's organization action when the tab becomes active again", async () => {
