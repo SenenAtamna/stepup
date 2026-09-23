@@ -291,4 +291,80 @@ describe("dashboard quick actions", () => {
     );
     expect(screen.queryByTestId("button-quick-action-add-patient-empty")).toBeNull();
   });
+
+  it("keeps the dashboard add action and empty pickers aligned after a configured-limit refresh", () => {
+    const configuredPatientLimit = 5;
+    const refreshedChildren = Array.from({ length: configuredPatientLimit - 1 }, (_, index) =>
+      new Child({
+        id: `configured-limit-child-${index + 1}`,
+        name: `מטופל מוגדר ${index + 1}`,
+        age: 7,
+        therapist_id: "quick-actions-therapist",
+        created_at: `2026-01-${String(index + 3).padStart(2, "0")}T00:00:00.000Z`,
+      }),
+    );
+    const { rerender } = renderActions({
+      children: [],
+      childrenLoading: true,
+      addChildDisabled: false,
+    });
+
+    expect(
+      (screen.getByTestId("button-quick-action-add-patient") as HTMLButtonElement).disabled,
+    ).toBe(false);
+
+    rerender(
+      <DashboardQuickActions
+        children={refreshedChildren}
+        childrenLoading={false}
+        addChildDisabled={refreshedChildren.length >= configuredPatientLimit}
+        onChildAdded={vi.fn()}
+        onParentSummary={vi.fn()}
+        onDocumentationSuccess={vi.fn()}
+        onOpenChild={vi.fn()}
+      />,
+    );
+
+    expect(
+      (screen.getByTestId("button-quick-action-add-patient") as HTMLButtonElement).disabled,
+    ).toBe(false);
+
+    const changedConfiguredPatientLimit = configuredPatientLimit - 1;
+    rerender(
+      <DashboardQuickActions
+        children={refreshedChildren}
+        childrenLoading={false}
+        addChildDisabled={refreshedChildren.length >= changedConfiguredPatientLimit}
+        onChildAdded={vi.fn()}
+        onParentSummary={vi.fn()}
+        onDocumentationSuccess={vi.fn()}
+        onOpenChild={vi.fn()}
+      />,
+    );
+
+    expect(
+      (screen.getByTestId("button-quick-action-add-patient") as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    const openEmptyPicker = (openPicker: () => void) => {
+      openPicker();
+      fireEvent.change(screen.getByTestId("input-quick-action-child-search"), {
+        target: { value: "מטופל שלא קיים" },
+      });
+      expect(screen.getByTestId("empty-quick-action-children")).toBeTruthy();
+      expect(screen.queryByTestId("button-quick-action-add-patient-empty")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    };
+
+    openEmptyPicker(() => {
+      fireEvent.click(screen.getByTestId("button-quick-action-iep"));
+    });
+    openEmptyPicker(() => {
+      fireEvent.click(screen.getByTestId("button-quick-action-parent-summary"));
+    });
+    openEmptyPicker(() => {
+      fireEvent.click(screen.getByTestId("button-quick-action-documentation"));
+      fireEvent.click(screen.getByTestId("button-quick-document-type-session"));
+    });
+  });
 });

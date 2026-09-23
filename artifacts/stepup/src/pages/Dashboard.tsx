@@ -77,7 +77,10 @@ const Dashboard = () => {
   const dashboardTracked = useRef(false);
   const { therapist, refetch: refetchTherapist } = useTherapist();
   const { getNumeric } = useSystemSettings();
-  const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
+  const freeChildLimit = getNumeric(
+    SETTING_KEYS.freeChildLimit,
+    DEFAULT_FREE_CHILD_LIMIT,
+  );
   const [managerSummary, setManagerSummary] = useState<{
     organization?: { name?: string; type?: string; join_code?: string } | null;
     therapist_count?: number;
