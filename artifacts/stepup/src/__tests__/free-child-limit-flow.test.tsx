@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import AddChildDialog from "@/components/AddChildDialog";
+import DashboardQuickActions from "@/components/DashboardQuickActions";
 
 const mocks = vi.hoisted(() => ({
   invokeApi: vi.fn(),
@@ -11,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   showError: vi.fn(),
   showSuccess: vi.fn(),
 }));
+
+const ACCOUNT_LIMIT_ERROR =
+  "החשבון החינמי מוגבל לעד 3 מטופלים פעילים. לשימוש ביותר מטופלים, פנו למנהל המערכת.";
 
 vi.mock("@/lib/apiClient", () => ({
   invokeApi: mocks.invokeApi,
@@ -79,7 +83,7 @@ describe("free-account patient limit flow", () => {
 
     mocks.invokeApi.mockResolvedValueOnce({
       data: null,
-      error: new Error("החשבון החינמי מוגבל לעד 3 מטופלים פעילים."),
+      error: new Error(ACCOUNT_LIMIT_ERROR),
     });
     fireEvent.click(screen.getByRole("button", { name: "הוספת מטופל חדש" }));
     fireEvent.change(screen.getByLabelText("שם המטופל"), {
@@ -91,9 +95,7 @@ describe("free-account patient limit flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "שמור מטופל" }));
 
     await waitFor(() => {
-      expect(mocks.showError).toHaveBeenCalledWith(
-        "החשבון החינמי מוגבל לעד 3 מטופלים פעילים.",
-      );
+      expect(mocks.showError).toHaveBeenCalledWith(ACCOUNT_LIMIT_ERROR);
     });
     expect(onSuccess).toHaveBeenCalledTimes(3);
     expect(mocks.navigate).toHaveBeenCalledTimes(3);
@@ -124,5 +126,59 @@ describe("free-account patient limit flow", () => {
 
     expect(onSuccess).toHaveBeenCalledWith("child-מטופל מתוך קיצור דרך");
     expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("keeps inline creation hidden in every empty shortcut after a limited-list refresh", () => {
+    const renderLimitedShortcuts = () => {
+      const onChildAdded = vi.fn();
+      const view = render(
+        <MemoryRouter>
+          <DashboardQuickActions
+            children={[]}
+            childrenLoading
+            addChildDisabled={false}
+            onChildAdded={onChildAdded}
+            onParentSummary={vi.fn()}
+            onDocumentationSuccess={vi.fn()}
+            onOpenChild={vi.fn()}
+          />
+        </MemoryRouter>,
+      );
+
+      view.rerender(
+        <MemoryRouter>
+          <DashboardQuickActions
+            children={[]}
+            childrenLoading={false}
+            addChildDisabled
+            onChildAdded={onChildAdded}
+            onParentSummary={vi.fn()}
+            onDocumentationSuccess={vi.fn()}
+            onOpenChild={vi.fn()}
+          />
+        </MemoryRouter>,
+      );
+    };
+
+    const assertPickerHasNoCreateAction = (openPicker: () => void) => {
+      renderLimitedShortcuts();
+      openPicker();
+      expect(screen.getByTestId("empty-quick-action-children")).toBeTruthy();
+      expect(screen.queryByTestId("button-quick-action-add-patient-empty")).toBeNull();
+      cleanup();
+    };
+
+    assertPickerHasNoCreateAction(() => {
+      fireEvent.click(screen.getByTestId("button-quick-action-iep"));
+    });
+    assertPickerHasNoCreateAction(() => {
+      fireEvent.click(screen.getByTestId("button-quick-action-parent-summary"));
+    });
+    assertPickerHasNoCreateAction(() => {
+      fireEvent.click(screen.getByTestId("button-quick-action-documentation"));
+      fireEvent.click(screen.getByTestId("button-quick-document-type-session"));
+    });
+
+    expect(mocks.invokeApi).not.toHaveBeenCalled();
   });
 });
