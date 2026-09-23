@@ -133,6 +133,82 @@ describe("dashboard quick actions", () => {
     expect(onParentSummary).toHaveBeenCalledWith(child.id);
   });
 
+  it("resumes the parent-summary flow with a patient added from an empty picker", async () => {
+    const onChildAdded = vi.fn();
+    const onParentSummary = vi.fn();
+    const { rerender } = renderActions({
+      children: [],
+      onChildAdded,
+      onParentSummary,
+    });
+
+    fireEvent.click(screen.getByTestId("button-quick-action-parent-summary"));
+    fireEvent.click(screen.getByTestId("button-quick-action-add-patient-empty"));
+    fireEvent.click(screen.getByTestId("mock-add-child-success"));
+    await waitFor(() => expect(onChildAdded).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <DashboardQuickActions
+        children={[addedChild]}
+        onChildAdded={onChildAdded}
+        onParentSummary={onParentSummary}
+        onDocumentationSuccess={vi.fn()}
+        onOpenChild={vi.fn()}
+      />,
+    );
+
+    expect(onParentSummary).toHaveBeenCalledWith(addedChild.id);
+  });
+
+  it.each([
+    {
+      type: "session",
+      typeButton: "button-quick-document-type-session",
+      dialog: "mock-session-dialog",
+      text: "מפגש עבור",
+    },
+    {
+      type: "observation",
+      typeButton: "button-quick-document-type-observation",
+      dialog: "mock-observation-dialog",
+      text: "תצפית עבור",
+    },
+    {
+      type: "parent-conversation",
+      typeButton: "button-quick-document-type-parent-conversation",
+      dialog: "mock-parent-conversation-dialog",
+      text: "שיחה עבור",
+    },
+  ])("resumes $type documentation with a patient added from an empty picker", async ({
+    typeButton,
+    dialog,
+    text,
+  }) => {
+    const onChildAdded = vi.fn();
+    const { rerender } = renderActions({
+      children: [],
+      onChildAdded,
+    });
+
+    fireEvent.click(screen.getByTestId("button-quick-action-documentation"));
+    fireEvent.click(screen.getByTestId(typeButton));
+    fireEvent.click(screen.getByTestId("button-quick-action-add-patient-empty"));
+    fireEvent.click(screen.getByTestId("mock-add-child-success"));
+    await waitFor(() => expect(onChildAdded).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <DashboardQuickActions
+        children={[addedChild]}
+        onChildAdded={onChildAdded}
+        onParentSummary={vi.fn()}
+        onDocumentationSuccess={vi.fn()}
+        onOpenChild={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId(dialog).textContent).toContain(`${text} ${addedChild.name}`);
+  });
+
   it("shows a loading state while the patient list is being fetched", () => {
     renderActions({ children: [], childrenLoading: true });
 
