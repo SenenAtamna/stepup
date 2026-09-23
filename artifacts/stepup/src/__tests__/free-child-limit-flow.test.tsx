@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import AddChildDialog from "@/components/AddChildDialog";
 import DashboardQuickActions from "@/components/DashboardQuickActions";
+import { getFreeChildLimitMessage } from "@workspace/stepup-catalog";
 
 const mocks = vi.hoisted(() => ({
   invokeApi: vi.fn(),
@@ -13,8 +14,7 @@ const mocks = vi.hoisted(() => ({
   showSuccess: vi.fn(),
 }));
 
-const ACCOUNT_LIMIT_ERROR =
-  "החשבון החינמי מוגבל לעד 3 מטופלים פעילים. לשימוש ביותר מטופלים, פנו למנהל המערכת.";
+const ACCOUNT_LIMIT_ERROR = getFreeChildLimitMessage();
 
 vi.mock("@/lib/apiClient", () => ({
   invokeApi: mocks.invokeApi,

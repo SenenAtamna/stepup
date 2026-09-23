@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { invokeApi } from '@/lib/apiClient';
 import { showSuccess, showError } from '@/utils/toast';
 import { DEFAULT_FREE_CHILD_LIMIT } from '@/lib/admin-catalog';
+import { getFreeChildLimitMessage } from '@workspace/stepup-catalog';
 
 interface AddChildDialogProps {
   onSuccess: (childId: string) => void | Promise<void>;
@@ -85,7 +86,7 @@ const AddChildDialog = ({
       onClick={(e) => {
         if (disabled) {
           e.preventDefault();
-          showError(`החשבון החינמי מוגבל לעד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.`);
+          showError(getFreeChildLimitMessage(DEFAULT_FREE_CHILD_LIMIT));
         }
       }}
     >
@@ -108,7 +109,7 @@ const AddChildDialog = ({
         {disabled && (
           <div className="bg-red-50 border border-red-100 p-3 rounded-lg flex items-center gap-2 text-red-700 text-sm mb-4">
             <AlertCircle className="w-4 h-4" />
-             החשבון החינמי מוגבל לעד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.
+             {getFreeChildLimitMessage(DEFAULT_FREE_CHILD_LIMIT)}
           </div>
         )}
 

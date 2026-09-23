@@ -1,5 +1,6 @@
 import express from "express";
 import { describe, expect, it, vi } from "vitest";
+import { getFreeChildLimitMessage } from "@workspace/stepup-catalog";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -156,7 +157,7 @@ describe("create-child API input", () => {
 
       expect(fourthResponse.status).toBe(409);
       expect(await fourthResponse.json()).toEqual({
-        error: "החשבון החינמי מוגבל לעד 3 מטופלים פעילים. לשימוש ביותר מטופלים, פנו למנהל המערכת.",
+        error: getFreeChildLimitMessage(),
         code: "child_limit_reached",
       });
       expect(createdCount).toBe(3);
