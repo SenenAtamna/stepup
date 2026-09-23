@@ -32,3 +32,9 @@ Radix Select browser checks must choose options from the currently open `role=li
 **Why:** Select content can remain mounted after closing, so a generic option selector can click a stale list and leave the visible field unset.
 
 **How to apply:** Scope option waits and clicks to `[role="listbox"][data-state="open"] [role="option"]` in CDP smoke fixtures.
+
+The combined organization smoke can fail later, after the dashboard checks pass, when the platform administrator's second-organization reload still renders a child from the first organization; an isolated dashboard-only run is useful for validating dashboard changes.
+
+**Why:** The failure is in the existing organization-switch/reload section and is reproducible independently of dashboard documentation behavior, so it should not obscure a passing dashboard smoke.
+
+**How to apply:** When validating dashboard quick actions, run the dashboard section in isolation if the full smoke reaches this unrelated stale-child assertion; do not attribute that failure to dashboard save handling without a dashboard-stage failure.

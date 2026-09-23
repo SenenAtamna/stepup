@@ -154,6 +154,7 @@ const SessionDialog = ({
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [engagement, setEngagement] = useState<number>(3);
   const [childGoals, setChildGoals] = useState<any[]>([]);
@@ -179,6 +180,7 @@ const SessionDialog = ({
       setAiLoading(false);
       setSavedSessionId(session?.id || null);
       setJustSaved(false);
+      setSaveError(null);
       setSuccess('');
       setInitiative('');
       setHelpfulSupport('');
@@ -973,6 +975,7 @@ const SessionDialog = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError(null);
 
     if (!sessionDate || !sessionTime) {
       showError("אנא הזן תאריך ושעה תקינים");
@@ -1160,11 +1163,11 @@ const SessionDialog = ({
     } catch (error: any) {
       console.error("[SessionDialog] save failed", error);
       const errorMessage = error?.message || error?.code || "";
-      showError(
-        isEmptyReturningError(errorMessage)
-          ? "לא ניתן לאשר שהמפגש נשמר. נסה שוב."
-          : "שגיאה בשמירת המפגש. בדוק את החיבור ונסה שוב.",
-      );
+      const message = isEmptyReturningError(errorMessage)
+        ? "לא ניתן לאשר שהמפגש נשמר. נסה שוב."
+        : "שגיאה בשמירת המפגש. בדוק את החיבור ונסה שוב.";
+      setSaveError(message);
+      showError(message);
     } finally {
       setLoading(false);
     }
@@ -2151,6 +2154,16 @@ const SessionDialog = ({
                 </Button>
               </div>
             )}
+
+             {saveError && (
+               <div
+                 role="alert"
+                 data-testid="dashboard-documentation-save-error"
+                 className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800"
+               >
+                 {saveError}
+               </div>
+             )}
 
             <div className="flex flex-col-reverse gap-3 pt-2 sticky bottom-0 bg-white pb-2 sm:flex-row">
               <Button type="submit" className="flex-1 h-11 md:h-12 text-base md:text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>

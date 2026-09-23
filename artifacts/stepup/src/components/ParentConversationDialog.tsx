@@ -40,6 +40,7 @@ const ParentConversationDialog = ({
   const [method, setMethod] = useState<ParentConversationMethod | "">("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [originalNotes, setOriginalNotes] = useState<string | null>(null);
   const open = controlledOpen ?? internalOpen;
@@ -52,6 +53,7 @@ const ParentConversationDialog = ({
     setNotes(child.parentConversationNotes || "");
     setAiLoading(false);
     setOriginalNotes(null);
+    setSaveError(null);
   }, [
     open,
     child.parentConversationDate,
@@ -106,6 +108,7 @@ const ParentConversationDialog = ({
     },
     successMessage: string,
   ) => {
+    setSaveError(null);
     setSaving(true);
     try {
       const { error } = await supabase
@@ -118,7 +121,9 @@ const ParentConversationDialog = ({
       onSuccess();
     } catch (error) {
       console.error("[ParentConversationDialog] save failed:", error);
-      showError("שגיאה בשמירת שיחת ההורים");
+      const message = "שגיאה בשמירת שיחת ההורים. בדוק את החיבור ונסה שוב.";
+      setSaveError(message);
+      showError(message);
     } finally {
       setSaving(false);
     }
@@ -243,6 +248,15 @@ const ParentConversationDialog = ({
         </div>
 
         <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+          {saveError && (
+            <div
+              role="alert"
+              data-testid="dashboard-documentation-save-error"
+              className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800"
+            >
+              {saveError}
+            </div>
+          )}
           <Button
             variant="outline"
             onClick={handleClear}

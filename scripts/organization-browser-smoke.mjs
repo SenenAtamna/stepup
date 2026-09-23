@@ -899,6 +899,32 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     const marker = documentationMarkers[type];
     if (type === "session") {
       await fillSessionDocumentation(browser, marker);
+      const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
+      await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
+      await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
+      await waitForExpression(
+        browser,
+        'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
+        "the failed dashboard session documentation save error",
+      );
+      const retainedSessionDocumentation = await browser.evaluate(
+        `Boolean(document.querySelector('[role="dialog"]'))`
+        + ` && document.querySelector('[role="dialog"]')?.innerText.includes("שגיאה בשמירת המפגש")`
+        + ` && [...document.querySelectorAll('[role="dialog"] input')].some((input) => input.value.includes(${JSON.stringify(marker)}))`,
+      );
+      if (!retainedSessionDocumentation) {
+        throw new Error("The failed dashboard session documentation did not retain the entered values");
+      }
+      const failedSessions = await selectRows(
+        "sessions",
+        `child_id=eq.${fixture.privateChild.id}&select=id,observations`,
+      );
+      if (failedSessions.some((row) =>
+        typeof row.observations === "string" && row.observations.includes(marker)
+      )) {
+        throw new Error("The failed dashboard session documentation unexpectedly created a row");
+      }
+      await browser.send("Network.setBlockedURLs", { urls: [] });
       await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
       await waitForExpression(
         browser,
@@ -1419,6 +1445,8 @@ async function runBrowser(baseUrl, fixture) {
     console.log("[organization-browser-smoke] PASS saved organization session survived reload");
     console.log("[organization-browser-smoke] PASS dashboard quick actions preserved the selected patient across navigation and dialogs");
     console.log("[organization-browser-smoke] PASS dashboard quick actions opened new/existing תל״א and all documentation types");
+    console.log("[organization-browser-smoke] PASS failed dashboard session documentation stayed open with entered values for retry");
+    console.log("[organization-browser-smoke] PASS dashboard session documentation retry created exactly one row");
   } catch (error) {
     if (browserErrors.length) {
       throw new Error(`${error instanceof Error ? error.message : String(error)}; browser-errors=${[...new Set(browserErrors)].join(" | ")}`);

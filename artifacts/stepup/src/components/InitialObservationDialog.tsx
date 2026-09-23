@@ -86,6 +86,7 @@ const InitialObservationDialog = ({
     emptyObservation(),
   ]);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [aiLoadingIndex, setAiLoadingIndex] = useState<number | null>(null);
   const [originalDescriptions, setOriginalDescriptions] = useState<Record<number, string>>({});
   const open = controlledOpen ?? internalOpen;
@@ -96,6 +97,7 @@ const InitialObservationDialog = ({
       setObservations(parseInitialObservations(child.initialObservation || ""));
       setAiLoadingIndex(null);
       setOriginalDescriptions({});
+      setSaveError(null);
     }
   }, [open, child.initialObservation]);
 
@@ -164,6 +166,7 @@ const InitialObservationDialog = ({
   };
 
   const handleSave = async () => {
+    setSaveError(null);
     setSaving(true);
     try {
       const filledObservations = observations
@@ -211,7 +214,9 @@ const InitialObservationDialog = ({
       onSuccess();
     } catch (error) {
       console.error("[InitialObservationDialog] save failed:", error);
-      showError("שגיאה בשמירת התצפיות");
+      const message = "שגיאה בשמירת התצפיות. בדוק את החיבור ונסה שוב.";
+      setSaveError(message);
+      showError(message);
     } finally {
       setSaving(false);
     }
@@ -387,6 +392,15 @@ const InitialObservationDialog = ({
         </div>
 
         <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+          {saveError && (
+            <div
+              role="alert"
+              data-testid="dashboard-documentation-save-error"
+              className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800 sm:flex-1"
+            >
+              {saveError}
+            </div>
+          )}
           <Button
             variant="outline"
             onClick={() => setOpen(false)}
