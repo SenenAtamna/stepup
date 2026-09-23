@@ -132,11 +132,11 @@ const DashboardQuickActions = ({
         <div>
           <p className="text-[11px] font-bold tracking-[0.12em] text-[#527477]">הקיצורים שעושים סדר</p>
           <h2 id="dashboard-quick-actions-title" className="mt-1 text-xl font-bold text-[#173f49]">
-            מה בא לך לעשות עכשיו?
+            מה תרצו לעשות עכשיו?
           </h2>
         </div>
         <p className="max-w-xs text-xs leading-5 text-[#527477]">
-          ארבעה קיצורים שימושיים — בלי לחפש ובלי להסתבך.
+          ארבע פעולות מרכזיות לגישה מהירה.
         </p>
       </div>
 
@@ -147,8 +147,8 @@ const DashboardQuickActions = ({
               <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="font-bold text-[#173f49]">מתחילים מכאן?</h3>
-              <p className="mt-1 text-xs leading-5 text-slate-500">פותחים כרטיס חדש ויוצאים לדרך.</p>
+              <h3 className="font-bold text-[#173f49]">פתיחת כרטיס מטופל/ת</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-500">הוסיפו מטופל/ת חדש/ה למערכת.</p>
             </div>
           </div>
             <AddChildDialog
@@ -162,7 +162,7 @@ const DashboardQuickActions = ({
                 data-testid="button-quick-action-add-patient"
               >
                  <UserRoundPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                יאללה, כרטיס חדש · פתיחת כרטיס חדש
+                פתיחת כרטיס חדש
               </Button>
             }
           />
@@ -182,8 +182,8 @@ const DashboardQuickActions = ({
             <ArrowLeft className="mt-1 h-4 w-4 text-[#8c88b4] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
           <span>
-            <span className="block font-bold text-[#173f49]">בונים תל״א</span>
-            <span className="mt-1 block text-xs leading-5 text-slate-500">תוכנית חדשה או ממשיכים מאיפה שעצרנו.</span>
+            <span className="block font-bold text-[#173f49]">בניית תל״א</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-500">יצירת תוכנית חדשה או המשך תוכנית קיימת.</span>
           </span>
         </button>
 
@@ -201,8 +201,8 @@ const DashboardQuickActions = ({
             <ArrowLeft className="mt-1 h-4 w-4 text-[#c49382] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
           <span>
-            <span className="block font-bold text-[#173f49]">מעדכנים את ההורים · סיכום להורים</span>
-            <span className="mt-1 block text-xs leading-5 text-slate-500">סיכום נעים וברור, בלי להתחיל מאפס.</span>
+            <span className="block font-bold text-[#173f49]">עדכון הורים · סיכום להורים</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-500">יצירת סיכום ברור ומותאם לשיתוף.</span>
           </span>
         </button>
 
@@ -220,7 +220,7 @@ const DashboardQuickActions = ({
             <ArrowLeft className="mt-1 h-4 w-4 text-[#7e9caf] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
           <span>
-            <span className="block font-bold text-[#173f49]">מתעדים בכיף · תיעוד</span>
+            <span className="block font-bold text-[#173f49]">תיעוד מקצועי</span>
             <span className="mt-1 block text-xs leading-5 text-slate-500">מפגש, תצפית או שיחת הורים — הכול במקום.</span>
           </span>
         </button>

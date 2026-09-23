@@ -116,7 +116,7 @@ export function ContactAdminDialog({
             ) : (
               <>
                 <Mail className="w-4 h-4 ml-2" />
-               שליחה — אני כאן
+                שליחת הודעה
               </>
             )}
           </Button>
