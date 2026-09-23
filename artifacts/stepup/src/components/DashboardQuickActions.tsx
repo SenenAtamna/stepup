@@ -201,7 +201,7 @@ const DashboardQuickActions = ({
             <ArrowLeft className="mt-1 h-4 w-4 text-[#c49382] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
           <span>
-            <span className="block font-bold text-[#173f49]">מעדכנים את ההורים</span>
+            <span className="block font-bold text-[#173f49]">מעדכנים את ההורים · סיכום להורים</span>
             <span className="mt-1 block text-xs leading-5 text-slate-500">סיכום נעים וברור, בלי להתחיל מאפס.</span>
           </span>
         </button>
@@ -220,7 +220,7 @@ const DashboardQuickActions = ({
             <ArrowLeft className="mt-1 h-4 w-4 text-[#7e9caf] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
           <span>
-            <span className="block font-bold text-[#173f49]">מתעדים בכיף</span>
+            <span className="block font-bold text-[#173f49]">מתעדים בכיף · תיעוד</span>
             <span className="mt-1 block text-xs leading-5 text-slate-500">מפגש, תצפית או שיחת הורים — הכול במקום.</span>
           </span>
         </button>
