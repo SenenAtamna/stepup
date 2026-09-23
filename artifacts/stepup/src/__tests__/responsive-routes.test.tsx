@@ -516,6 +516,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
     expect(screen.getByRole("banner").className).toMatch(/xl:hidden/);
     expect(screen.getByRole("complementary").className).toMatch(/xl:flex/);
+    expect(screen.getByRole("button", { name: "ארגונים" })).toBeTruthy();
   });
 
   it.each(VIEWPORTS)(
@@ -544,6 +545,19 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(container.querySelector("#organization-connection")).toBeNull();
   });
 
+  it("shows system admins the same organization-free personal dashboard", () => {
+    fixture.role = "admin";
+    fixture.user = { id: adminTherapist.id, email: adminTherapist.email };
+    const { container } = renderRoute("/dashboard", "/dashboard", <Dashboard />);
+
+    expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
+    expect(screen.queryByTestId("card-role-summary")).toBeNull();
+    expect(screen.queryByRole("button", { name: "חיבור לארגון" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
+    expect(screen.queryByText("חיבור לבית ספר או קליניקה")).toBeNull();
+    expect(container.querySelector("#organization-connection")).toBeNull();
+  });
+
   it("keeps the organization manager workspace separate from the regular dashboard", () => {
     fixture.organizationState = "manager";
     organizationContext.organization_role = "manager";
@@ -557,117 +571,6 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
     expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
-  });
-
-  it("refreshes a therapist's organization action when the tab becomes active again", async () => {
-    fixture.organizationState = "pending";
-    organizationContext.pending_request = { institution: "קליניקת בדיקה" };
-    renderRoute("/dashboard", "/dashboard", <Dashboard />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeTruthy();
-    });
-
-    fixture.organizationState = "connected";
-    organizationContext.pending_request = null;
-    organizationContext.organization = {
-      id: "responsive-fixture-organization",
-      name: "קליניקת בדיקה",
-      join_code: "A1B2C3D4",
-    };
-    fireEvent(window, new Event("focus"));
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "הארגונים שלי" })).toBeTruthy();
-      expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
-    });
-    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeNull();
-
-    fixture.organizationState = "pending";
-    organizationContext.organization = null;
-    organizationContext.pending_request = { institution: "קליניקת בדיקה" };
-    fireEvent(window, new Event("focus"));
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeTruthy();
-    });
-
-    fixture.organizationState = "unconnected";
-    organizationContext.pending_request = null;
-    fireEvent(window, new Event("focus"));
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
-      expect(screen.getByLabelText("קוד חיבור שקיבלת מהארגון")).toBeTruthy();
-    });
-  });
-
-  it("does not offer a join action when a status refresh fails", async () => {
-    renderRoute("/dashboard", "/dashboard", <Dashboard />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
-    });
-    expectUsableControl("ללוח המלא");
-    expectUsableControl("תיק מטופל");
-
-    organizationContext.error = "שירות הארגון אינו זמין";
-    fireEvent(window, new Event("focus"));
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "לא ניתן לאמת את מצב הארגון" })).toBeTruthy();
-    });
-    expect(
-      (screen.getByRole("button", { name: "לא ניתן לאמת את מצב הארגון" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
-    expect(screen.queryByLabelText("קוד חיבור שקיבלת מהארגון")).toBeNull();
-    expectUsableControl("ללוח המלא");
-    expectUsableControl("תיק מטופל");
-  });
-
-  it("restores the latest organization action after a transient refresh failure and retry", async () => {
-    renderRoute("/dashboard", "/dashboard", <Dashboard />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "הצטרפות לארגון" })).toBeTruthy();
-    });
-
-    organizationContext.error = "שירות הארגון אינו זמין";
-    fireEvent(window, new Event("focus"));
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "לא ניתן לאמת את מצב הארגון" })).toBeTruthy();
-    });
-
-    organizationContext.error = null;
-    fixture.organizationState = "pending";
-    organizationContext.pending_request = { institution: "קליניקת בדיקה" };
-    fireEvent.click(screen.getByRole("button", { name: "נסה שוב" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "בקשת ההצטרפות בבדיקה" })).toBeTruthy();
-      expect(screen.getByText("בקשת ההצטרפות ממתינה לאישור")).toBeTruthy();
-    });
-    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
-    expect(screen.queryByLabelText("קוד חיבור שקיבלת מהארגון")).toBeNull();
-    expectUsableControl("ללוח המלא");
-    expectUsableControl("תיק מטופל");
-
-    fixture.organizationState = "connected";
-    organizationContext.pending_request = null;
-    organizationContext.organization = {
-      id: "responsive-fixture-organization",
-      name: "קליניקת בדיקה",
-      join_code: "A1B2C3D4",
-    };
-    fireEvent(window, new Event("focus"));
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "הארגונים שלי" })).toBeTruthy();
-      expect(screen.getByText("מחובר/ת לבית ספר או קליניקה")).toBeTruthy();
-    });
-    expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
-    expectUsableControl("ללוח המלא");
-    expectUsableControl("תיק מטופל");
   });
 
   it.each(VIEWPORTS)(
