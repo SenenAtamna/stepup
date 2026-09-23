@@ -130,13 +130,13 @@ const DashboardQuickActions = ({
       <div className="pointer-events-none absolute -left-14 -top-16 h-36 w-36 rounded-full bg-[#d5ece9] opacity-70" />
       <div className="relative mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-bold tracking-[0.12em] text-[#527477]">קיצור דרך לעבודה הקלינית</p>
+          <p className="text-[11px] font-bold tracking-[0.12em] text-[#527477]">הקיצורים שעושים סדר</p>
           <h2 id="dashboard-quick-actions-title" className="mt-1 text-xl font-bold text-[#173f49]">
-            מה צריך לפתוח עכשיו?
+            מה בא לך לעשות עכשיו?
           </h2>
         </div>
         <p className="max-w-xs text-xs leading-5 text-[#527477]">
-          פעולות נפוצות, בלי לחפש בתפריטים.
+          ארבעה קיצורים שימושיים — בלי לחפש ובלי להסתבך.
         </p>
       </div>
 
@@ -147,8 +147,8 @@ const DashboardQuickActions = ({
               <UserRoundPlus className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="font-bold text-[#173f49]">מטופל/ת חדש/ה</h3>
-              <p className="mt-1 text-xs leading-5 text-slate-500">פתיחת כרטיס והמשך ישירות לפרופיל.</p>
+              <h3 className="font-bold text-[#173f49]">מתחילים מכאן?</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-500">פותחים כרטיס חדש ויוצאים לדרך.</p>
             </div>
           </div>
             <AddChildDialog
@@ -162,7 +162,7 @@ const DashboardQuickActions = ({
                 data-testid="button-quick-action-add-patient"
               >
                 <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
-                פתיחת כרטיס חדש
+                יאללה, כרטיס חדש
               </Button>
             }
           />
@@ -182,8 +182,8 @@ const DashboardQuickActions = ({
             <ArrowLeft className="mt-1 h-4 w-4 text-[#8c88b4] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
           <span>
-            <span className="block font-bold text-[#173f49]">תל״א</span>
-            <span className="mt-1 block text-xs leading-5 text-slate-500">תל״א חדשה או פתיחת תוכנית קיימת.</span>
+            <span className="block font-bold text-[#173f49]">בונים תל״א</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-500">תוכנית חדשה או ממשיכים מאיפה שעצרנו.</span>
           </span>
         </button>
 
@@ -201,8 +201,8 @@ const DashboardQuickActions = ({
             <ArrowLeft className="mt-1 h-4 w-4 text-[#c49382] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
           <span>
-            <span className="block font-bold text-[#173f49]">סיכום להורים</span>
-            <span className="mt-1 block text-xs leading-5 text-slate-500">יצירת עדכון ברור ונעים מנתוני הטיפול.</span>
+            <span className="block font-bold text-[#173f49]">מעדכנים את ההורים</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-500">סיכום נעים וברור, בלי להתחיל מאפס.</span>
           </span>
         </button>
 
@@ -220,8 +220,8 @@ const DashboardQuickActions = ({
             <ArrowLeft className="mt-1 h-4 w-4 text-[#7e9caf] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
           <span>
-            <span className="block font-bold text-[#173f49]">תיעוד</span>
-            <span className="mt-1 block text-xs leading-5 text-slate-500">מפגש, תצפית או שיחת הורים.</span>
+            <span className="block font-bold text-[#173f49]">מתעדים בכיף</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-500">מפגש, תצפית או שיחת הורים — הכול במקום.</span>
           </span>
         </button>
       </div>

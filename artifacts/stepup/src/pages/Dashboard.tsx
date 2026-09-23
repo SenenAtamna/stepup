@@ -461,6 +461,23 @@ const Dashboard = () => {
           </div>
         </header>
 
+        <DashboardQuickActions
+          children={children}
+          childrenLoading={childrenLoading}
+          childrenRefreshing={childrenRefreshing}
+          childrenError={childrenError}
+          onRetryChildren={refetchChildren}
+          profession={therapist?.profession}
+          addChildDisabled={isLimitReached}
+          onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+          onParentSummary={(childId) => void startReport(childId, "parent_snapshot")}
+          onDocumentationSuccess={() => {
+            refreshAfterSession();
+            queryClient.invalidateQueries({ queryKey: ["children"] });
+          }}
+          onOpenChild={(childId, query = "") => navigate(`/child/${childId}${query}`)}
+        />
+
         <Card className="border-none shadow-sm bg-white overflow-hidden" dir="rtl" data-testid="card-role-summary">
           <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
@@ -514,23 +531,6 @@ const Dashboard = () => {
             />
           </div>
         ) : null}
-
-         <DashboardQuickActions
-           children={children}
-           childrenLoading={childrenLoading}
-           childrenRefreshing={childrenRefreshing}
-           childrenError={childrenError}
-           onRetryChildren={refetchChildren}
-           profession={therapist?.profession}
-           addChildDisabled={isLimitReached}
-           onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
-           onParentSummary={(childId) => void startReport(childId, "parent_snapshot")}
-           onDocumentationSuccess={() => {
-             refreshAfterSession();
-             queryClient.invalidateQueries({ queryKey: ["children"] });
-           }}
-           onOpenChild={(childId, query = "") => navigate(`/child/${childId}${query}`)}
-         />
 
         <div className="grid grid-cols-2 gap-3 md:gap-4">
           <Card className="min-w-0 border-none shadow-sm bg-white">

@@ -47,14 +47,14 @@ export function SupportInboxDialog({ support }: SupportInboxDialogProps) {
           variant="ghost"
           className="w-full justify-start gap-2 text-sm text-sky-700 hover:bg-sky-50 h-10"
           data-testid="button-support-inbox"
-          aria-label={
+           aria-label={
             unreadReplyCount > 0
-              ? `פניות ותשובות מהמנהל, ${unreadReplyCount} תשובות חדשות`
-              : "פניות ותשובות מהמנהל"
+               ? `השאלות והתשובות שלי, ${unreadReplyCount} תשובות חדשות`
+               : "השאלות והתשובות שלי"
           }
         >
           <MessageSquare className="w-4 h-4 shrink-0" />
-          פניות ותשובות מהמנהל
+           השאלות והתשובות שלי
           {unreadReplyCount > 0 && (
             <span
               className="mr-auto min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-5 text-center"
@@ -67,11 +67,11 @@ export function SupportInboxDialog({ support }: SupportInboxDialogProps) {
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl" dir="rtl">
         <DialogHeader>
-          <DialogTitle className="text-right">פניות ותשובות מהמנהל</DialogTitle>
+           <DialogTitle className="text-right">השאלות והתשובות שלי</DialogTitle>
         </DialogHeader>
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-slate-500">
-            כאן נשמרת ההיסטוריה של הפניות ששלחתם למנהל המערכת.
+             כאן מחכות השאלות ששלחתם והתשובות שקיבלתם.
           </p>
           <Button
             type="button"
@@ -104,7 +104,7 @@ export function SupportInboxDialog({ support }: SupportInboxDialogProps) {
           </div>
         ) : messages.length === 0 ? (
           <div className="py-10 text-center text-sm text-slate-400">
-            עדיין לא שלחתם פנייה למנהל המערכת.
+             עדיין אין כאן שאלות — אפשר להתחיל מתי שרוצים.
           </div>
         ) : (
           <div className="max-h-[60vh] space-y-3 overflow-y-auto pl-1">

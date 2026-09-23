@@ -64,7 +64,7 @@ export function ContactAdminDialog({
             data-testid="button-contact-admin"
           >
             <Mail className="w-4 h-4 shrink-0" />
-            שליחת הודעה למנהל
+             יש לי תשובה — מה השאלה?
           </Button>
         ) : (
           <Button
@@ -73,14 +73,14 @@ export function ContactAdminDialog({
             data-testid="button-contact-admin"
           >
             <Mail className="w-4 h-4 ml-2" />
-            שליחת הודעה למנהל המערכת
+             יש לי תשובה — מה השאלה?
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md" dir="rtl">
         <DialogHeader>
           <DialogTitle className="text-right">
-            שליחת הודעה למנהל המערכת
+             יש לי תשובה — מה השאלה?
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
@@ -92,7 +92,7 @@ export function ContactAdminDialog({
               onChange={(event) => setSubject(event.target.value)}
               maxLength={120}
               required
-              placeholder="לדוגמה: שאלה לגבי החשבון"
+               placeholder="לדוגמה: איך אפשר לעבוד מהר יותר?"
             />
           </div>
           <div className="space-y-2">
@@ -104,7 +104,7 @@ export function ContactAdminDialog({
               maxLength={4000}
               rows={6}
               required
-              placeholder="כתבו כאן את ההודעה למנהל המערכת"
+               placeholder="כתבו כאן מה תרצו לשאול או לשתף"
             />
             <p className="text-xs text-slate-500">
               ניתן לשלוח גם דרך WhatsApp אם נדרשת תשובה מהירה.
@@ -116,7 +116,7 @@ export function ContactAdminDialog({
             ) : (
               <>
                 <Mail className="w-4 h-4 ml-2" />
-                שליחת הודעה
+               שליחה — אני כאן
               </>
             )}
           </Button>
