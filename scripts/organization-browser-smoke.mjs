@@ -10,6 +10,15 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
 const RUN_TAG = `organization_browser_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const timeoutMs = 45_000;
+const DASHBOARD_ONLY = process.env.ORGANIZATION_BROWSER_SMOKE_SCOPE === "dashboard";
+const DASHBOARD_SESSION_PROFESSIONS = [
+  ["occupational_therapist", "ריפוי בעיסוק"],
+  ["speech_language_pathologist", "קלינאות תקשורת"],
+  ["physical_therapist", "פיזיותרפיה"],
+  ["emotional_therapist", "טיפול רגשי"],
+  ["behavior_analyst", "ניתוח התנהגות"],
+  ["class_teacher", "חינוך מיוחד"],
+];
 
 const serviceHeaders = {
   apikey: SERVICE_KEY,
@@ -604,22 +613,6 @@ function clickDialogButtonExpression(label) {
   })()`;
 }
 
-function setDialogFieldExpression(label, selector, value) {
-  return `(() => {
-    const fieldLabel = [...document.querySelectorAll('[role="dialog"] label')]
-      .find((candidate) => candidate.textContent?.includes(${JSON.stringify(label)}));
-    const field = fieldLabel?.parentElement?.querySelector(${JSON.stringify(selector)});
-    if (!field) throw new Error("Dialog field not found: " + ${JSON.stringify(label)});
-    const prototype = field instanceof HTMLTextAreaElement
-      ? HTMLTextAreaElement.prototype
-      : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
-    setter?.call(field, ${JSON.stringify(value)});
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    field.dispatchEvent(new Event("change", { bubbles: true }));
-  })()`;
-}
-
 async function chooseDialogSelectOption(client, label) {
   await client.evaluate(`(() => {
     const fieldLabel = [...document.querySelectorAll('[role="dialog"] label')]
@@ -638,30 +631,43 @@ async function chooseDialogSelectOption(client, label) {
   );
 }
 
-async function chooseDialogCheckbox(client, label) {
-  await client.evaluate(`(() => {
-    const fieldLabel = [...document.querySelectorAll('[role="dialog"] label')]
-      .find((candidate) => candidate.textContent?.includes(${JSON.stringify(label)}));
-    const field = fieldLabel?.parentElement?.querySelector('input[type="checkbox"]');
-    if (!field) throw new Error("Dialog checkbox not found: " + ${JSON.stringify(label)});
-    field.click();
-  })()`);
-}
+async function fillProfessionSessionDocumentation(client, marker) {
+  const selectLabels = await client.evaluate(`(() => [...document.querySelectorAll('[role="dialog"] label')]
+    .filter((label) => label.parentElement?.querySelector('button[role="combobox"]'))
+    .map((label) => label.textContent?.trim())
+    .filter(Boolean))()`);
+  for (const label of selectLabels) {
+    await chooseDialogSelectOption(client, label);
+  }
 
-async function fillSessionDocumentation(client, marker) {
-  await chooseDialogSelectOption(client, "משך המפגש");
-  await chooseDialogSelectOption(client, "סביבת הפעילות");
-  await chooseDialogSelectOption(client, "פורמט ושותפי השתתפות");
-  await chooseDialogCheckbox(client, "מוקד העיסוק והתפקוד במפגש");
-  await chooseDialogSelectOption(client, "רמת תיווך נדרשת להשלמת המשימה");
-  await chooseDialogCheckbox(client, "ההנחיה להמשך מיועדת בעיקר ל:");
-  await client.evaluate(
-    setDialogFieldExpression(
-      "הנחיה יישומית להכללה בכיתה ובבית",
-      "input",
-      marker,
-    ),
-  );
+  await client.evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog) throw new Error("Session dialog not found while filling checkbox fields");
+    const groups = new Set(
+      [...dialog.querySelectorAll('input[type="checkbox"]')]
+        .map((input) => input.closest("div.grid") || input.parentElement),
+    );
+    for (const group of groups) {
+      const checkbox = group?.querySelector('input[type="checkbox"]:not(:checked)');
+      checkbox?.click();
+    }
+  })()`);
+
+  await client.evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog) throw new Error("Session dialog not found while filling text fields");
+    const value = ${JSON.stringify(marker)};
+    for (const field of dialog.querySelectorAll('input:not([type="date"]):not([type="time"]), textarea')) {
+      if (field.value) continue;
+      const prototype = field instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+      setter?.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  })()`);
 }
 
 async function login(browser, baseUrl, account, label) {
@@ -849,13 +855,108 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     throw new Error("The parent-summary quick action did not preserve the selected patient");
   }
 
+  const dashboardSessionMarkers = [];
+  for (const [professionKey, profession] of DASHBOARD_SESSION_PROFESSIONS) {
+    await patchProfile(fixture.user.id, { profession });
+    await login(
+      browser,
+      baseUrl,
+      account,
+      `therapist with the ${profession} profession`,
+    );
+    await browser.send("Page.navigate", { url: dashboardUrl });
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+      `the dashboard before the ${profession} session shortcut`,
+    );
+    await browser.evaluate(
+      'document.querySelector(\'[data-testid="button-quick-action-documentation"]\')?.click()',
+    );
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[data-testid="button-quick-document-type-session"]\'))',
+      `the ${profession} session documentation type picker`,
+    );
+    await browser.evaluate(
+      'document.querySelector(\'[data-testid="button-quick-document-type-session"]\')?.click()',
+    );
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[data-testid="input-quick-action-child-search"]\'))',
+      `the ${profession} session patient picker`,
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]'))`,
+      `the ${profession} session patient option`,
+    );
+    await browser.evaluate(
+      `document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[role="dialog"]')) && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(profession)})`,
+      `the ${profession} session dialog for the selected patient`,
+    );
+
+    const marker = `browser-smoke-session-${professionKey}-${RUN_TAG}`;
+    await fillProfessionSessionDocumentation(browser, marker);
+    if (professionKey === "occupational_therapist") {
+      const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
+      await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
+      await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
+      await waitForExpression(
+        browser,
+        'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
+        "the failed dashboard session documentation save error",
+      );
+      const retainedSessionDocumentation = await browser.evaluate(
+        `Boolean(document.querySelector('[role="dialog"]'))`
+        + ` && document.querySelector('[role="dialog"]')?.innerText.includes("שגיאה בשמירת המפגש")`
+        + ` && [...document.querySelectorAll('[role="dialog"] input, [role="dialog"] textarea')].some((field) => field.value.includes(${JSON.stringify(marker)}))`,
+      );
+      if (!retainedSessionDocumentation) {
+        throw new Error("The failed dashboard session documentation did not retain the entered values");
+      }
+      const failedSessions = await selectRows(
+        "sessions",
+        `child_id=eq.${fixture.privateChild.id}&select=id,observations`,
+      );
+      if (failedSessions.some((row) =>
+        typeof row.observations === "string" && row.observations.includes(marker)
+      )) {
+        throw new Error("The failed dashboard session documentation unexpectedly created a row");
+      }
+      await browser.send("Network.setBlockedURLs", { urls: [] });
+    }
+    await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
+    await waitForExpression(
+      browser,
+      'document.querySelector(\'[role="dialog"]\')?.innerText.includes("התיעוד נשמר")',
+      `the saved ${profession} session documentation state`,
+    );
+    await closeDialog(browser, `saved ${profession} session documentation`);
+    const sessionRows = await selectRows(
+      "sessions",
+      `child_id=eq.${fixture.privateChild.id}&select=id,child_id,observations&order=created_at.desc&limit=50`,
+    );
+    const matchingSessions = sessionRows.filter((row) =>
+      row.child_id === fixture.privateChild.id
+      && typeof row.observations === "string"
+      && row.observations.includes(marker),
+    );
+    if (matchingSessions.length !== 1) {
+      throw new Error(`The ${profession} dashboard session documentation saved ${matchingSessions.length} matching rows for the selected patient`);
+    }
+    dashboardSessionMarkers.push({ profession, marker, id: matchingSessions[0].id });
+  }
+
   const documentationTypes = [
-    ["session", "תיעוד מפגש יומי"],
     ["observation", "תצפיות —"],
     ["parent-conversation", "שיחת הורים —"],
   ];
   const documentationMarkers = {
-    session: `browser-smoke-session-${RUN_TAG}`,
     observation: `browser-smoke-observation-${RUN_TAG}`,
     "parent-conversation": `browser-smoke-parent-conversation-${RUN_TAG}`,
   };
@@ -897,55 +998,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     );
 
     const marker = documentationMarkers[type];
-    if (type === "session") {
-      await fillSessionDocumentation(browser, marker);
-      const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
-      await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
-      await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
-      await waitForExpression(
-        browser,
-        'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
-        "the failed dashboard session documentation save error",
-      );
-      const retainedSessionDocumentation = await browser.evaluate(
-        `Boolean(document.querySelector('[role="dialog"]'))`
-        + ` && document.querySelector('[role="dialog"]')?.innerText.includes("שגיאה בשמירת המפגש")`
-        + ` && [...document.querySelectorAll('[role="dialog"] input')].some((input) => input.value.includes(${JSON.stringify(marker)}))`,
-      );
-      if (!retainedSessionDocumentation) {
-        throw new Error("The failed dashboard session documentation did not retain the entered values");
-      }
-      const failedSessions = await selectRows(
-        "sessions",
-        `child_id=eq.${fixture.privateChild.id}&select=id,observations`,
-      );
-      if (failedSessions.some((row) =>
-        typeof row.observations === "string" && row.observations.includes(marker)
-      )) {
-        throw new Error("The failed dashboard session documentation unexpectedly created a row");
-      }
-      await browser.send("Network.setBlockedURLs", { urls: [] });
-      await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
-      await waitForExpression(
-        browser,
-        'document.querySelector(\'[role="dialog"]\')?.innerText.includes("התיעוד נשמר")',
-        "the saved session documentation state",
-      );
-      await closeDialog(browser, "saved session documentation");
-      const sessionRows = await selectRows(
-        "sessions",
-        `child_id=eq.${fixture.privateChild.id}&select=id,child_id,observations&order=created_at.desc&limit=20`,
-      );
-      const matchingSessions = sessionRows.filter((row) =>
-        row.child_id === fixture.privateChild.id
-        && typeof row.observations === "string"
-        && row.observations.includes(marker),
-      );
-      if (matchingSessions.length !== 1) {
-        throw new Error(`The dashboard session documentation saved ${matchingSessions.length} matching rows for the selected patient`);
-      }
-      fixture.documentationSessionId = matchingSessions[0].id;
-    } else if (type === "observation") {
+    if (type === "observation") {
       await browser.evaluate(setInputExpression("#initial-observation-0", marker));
       await browser.evaluate(clickDialogButtonExpression("שמירת תצפית"));
       await waitForExpression(
@@ -999,11 +1052,13 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
   await waitForExpression(
     browser,
-    `window.location.pathname === "/child/${fixture.privateChild.id}" && document.body.innerText.includes(${JSON.stringify(documentationMarkers.session)})`,
-    "the saved session documentation after a browser reload",
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && ${dashboardSessionMarkers
+      .map(({ marker }) => `document.body.innerText.includes(${JSON.stringify(marker)})`)
+      .join(" && ")}`,
+    "all profession-specific session documentation after a browser reload",
   );
 
-  for (const [type, title] of documentationTypes.filter(([kind]) => kind !== "session")) {
+  for (const [type, title] of documentationTypes) {
     await browser.send("Page.navigate", { url: dashboardUrl });
     await waitForExpression(
       browser,
@@ -1081,6 +1136,10 @@ async function runBrowser(baseUrl, fixture) {
     const browserUser = { ...fixture.user, organizationId: fixture.organization.id };
     await login(browser.client, baseUrl, browserUser, "therapist");
     await runDashboardQuickActionsSmoke(baseUrl, browser.client, fixture, apiRequests, browserUser);
+    if (DASHBOARD_ONLY) {
+      console.log("[organization-browser-smoke] PASS dashboard quick actions isolated run");
+      return;
+    }
     requests.clear();
     await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
     await waitForExpression(
