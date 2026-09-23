@@ -902,34 +902,32 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
 
     const marker = `browser-smoke-session-${professionKey}-${RUN_TAG}`;
     await fillProfessionSessionDocumentation(browser, marker);
-    if (professionKey === "occupational_therapist") {
-      const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
-      await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
-      await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
-      await waitForExpression(
-        browser,
-        'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
-        "the failed dashboard session documentation save error",
-      );
-      const retainedSessionDocumentation = await browser.evaluate(
-        `Boolean(document.querySelector('[role="dialog"]'))`
-        + ` && document.querySelector('[role="dialog"]')?.innerText.includes("שגיאה בשמירת המפגש")`
-        + ` && [...document.querySelectorAll('[role="dialog"] input, [role="dialog"] textarea')].some((field) => field.value.includes(${JSON.stringify(marker)}))`,
-      );
-      if (!retainedSessionDocumentation) {
-        throw new Error("The failed dashboard session documentation did not retain the entered values");
-      }
-      const failedSessions = await selectRows(
-        "sessions",
-        `child_id=eq.${fixture.privateChild.id}&select=id,observations`,
-      );
-      if (failedSessions.some((row) =>
-        typeof row.observations === "string" && row.observations.includes(marker)
-      )) {
-        throw new Error("The failed dashboard session documentation unexpectedly created a row");
-      }
-      await browser.send("Network.setBlockedURLs", { urls: [] });
+    const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
+    await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
+    await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
+      `the failed ${profession} dashboard session documentation save error`,
+    );
+    const retainedSessionDocumentation = await browser.evaluate(
+      `Boolean(document.querySelector('[role="dialog"]'))`
+      + ` && document.querySelector('[role="dialog"]')?.innerText.includes("שגיאה בשמירת המפגש")`
+      + ` && [...document.querySelectorAll('[role="dialog"] input, [role="dialog"] textarea')].some((field) => field.value.includes(${JSON.stringify(marker)}))`,
+    );
+    if (!retainedSessionDocumentation) {
+      throw new Error(`The failed ${profession} dashboard session documentation did not retain the entered values`);
     }
+    const failedSessions = await selectRows(
+      "sessions",
+      `child_id=eq.${fixture.privateChild.id}&select=id,observations`,
+    );
+    if (failedSessions.some((row) =>
+      typeof row.observations === "string" && row.observations.includes(marker)
+    )) {
+      throw new Error(`The failed ${profession} dashboard session documentation unexpectedly created a row`);
+    }
+    await browser.send("Network.setBlockedURLs", { urls: [] });
     await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
     await waitForExpression(
       browser,
