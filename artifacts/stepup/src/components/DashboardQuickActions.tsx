@@ -37,7 +37,7 @@ interface DashboardQuickActionsProps {
 }
 
 const actionCardClass =
-  "group relative flex min-h-[132px] flex-col items-start justify-between overflow-hidden rounded-2xl border bg-white p-4 text-right shadow-[0_8px_24px_-18px_rgba(25,63,75,0.38)] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-18px_rgba(25,63,75,0.42)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
+  "group relative flex min-h-[106px] flex-col items-start justify-between overflow-hidden rounded-2xl border bg-white p-3 text-right shadow-[0_8px_24px_-18px_rgba(25,63,75,0.38)] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-18px_rgba(25,63,75,0.42)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 
 const DashboardQuickActions = ({
   children,
@@ -125,10 +125,10 @@ const DashboardQuickActions = ({
       dir="rtl"
       aria-labelledby="dashboard-quick-actions-title"
       data-testid="dashboard-quick-actions"
-      className="relative overflow-hidden rounded-3xl border border-[#d7e6e8] bg-[#eef7f6] p-4 shadow-[0_18px_45px_-30px_rgba(25,63,75,0.5)] sm:p-5"
+      className="relative overflow-hidden rounded-3xl border border-[#d7e6e8] bg-[#eef7f6] p-3 shadow-[0_18px_45px_-30px_rgba(25,63,75,0.5)] sm:p-4"
     >
       <div className="pointer-events-none absolute -left-14 -top-16 h-36 w-36 rounded-full bg-[#d5ece9] opacity-70" />
-      <div className="relative mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+      <div className="relative mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[11px] font-bold tracking-[0.12em] text-[#527477]">הקיצורים שעושים סדר</p>
           <h2 id="dashboard-quick-actions-title" className="mt-1 text-xl font-bold text-[#173f49]">
@@ -143,8 +143,8 @@ const DashboardQuickActions = ({
       <div className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className={`${actionCardClass} border-[#b9dcd8]`} data-testid="quick-action-new-patient">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#d8efeb] text-[#176b68]">
-              <UserRoundPlus className="h-5 w-5" aria-hidden="true" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#d8efeb] text-[#176b68]">
+              <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
               <h3 className="font-bold text-[#173f49]">מתחילים מכאן?</h3>
@@ -158,11 +158,11 @@ const DashboardQuickActions = ({
               <Button
                 type="button"
                 disabled={addChildDisabled}
-                className="h-10 w-full gap-2 rounded-xl bg-[#176b68] px-4 text-sm shadow-sm hover:bg-[#125b59]"
+                 className="h-9 w-full gap-2 rounded-xl bg-[#176b68] px-3 text-xs shadow-sm hover:bg-[#125b59]"
                 data-testid="button-quick-action-add-patient"
               >
-                <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
-                יאללה, כרטיס חדש
+                 <UserRoundPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                יאללה, כרטיס חדש · פתיחת כרטיס חדש
               </Button>
             }
           />
@@ -176,8 +176,8 @@ const DashboardQuickActions = ({
           aria-haspopup="dialog"
         >
           <div className="flex w-full items-start justify-between gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eceafa] text-[#625c98]">
-              <Target className="h-5 w-5" aria-hidden="true" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#eceafa] text-[#625c98]">
+              <Target className="h-4 w-4" aria-hidden="true" />
             </span>
             <ArrowLeft className="mt-1 h-4 w-4 text-[#8c88b4] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
@@ -195,8 +195,8 @@ const DashboardQuickActions = ({
           aria-haspopup="dialog"
         >
           <div className="flex w-full items-start justify-between gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f9e9e1] text-[#a9654f]">
-              <Heart className="h-5 w-5" aria-hidden="true" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f9e9e1] text-[#a9654f]">
+              <Heart className="h-4 w-4" aria-hidden="true" />
             </span>
             <ArrowLeft className="mt-1 h-4 w-4 text-[#c49382] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
@@ -214,8 +214,8 @@ const DashboardQuickActions = ({
           aria-haspopup="dialog"
         >
           <div className="flex w-full items-start justify-between gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e6eff6] text-[#3f6f89]">
-              <FileText className="h-5 w-5" aria-hidden="true" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e6eff6] text-[#3f6f89]">
+              <FileText className="h-4 w-4" aria-hidden="true" />
             </span>
             <ArrowLeft className="mt-1 h-4 w-4 text-[#7e9caf] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </div>
