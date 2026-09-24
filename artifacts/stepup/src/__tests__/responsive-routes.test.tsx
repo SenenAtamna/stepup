@@ -293,6 +293,14 @@ vi.mock("@/components/CollaboratorsDialog", () => ({
   default: () => <button type="button">שיתוף מטופל</button>,
 }));
 
+vi.mock("@/components/InitialObservationDialog", () => ({
+  default: () => <button type="button">תצפיות</button>,
+}));
+
+vi.mock("@/components/ParentConversationDialog", () => ({
+  default: () => <button type="button">שיחת הורים</button>,
+}));
+
 vi.mock("@/components/EditUserSubscriptionDialog", () => ({
   EditUserSubscriptionDialog: ({
     children,
@@ -587,6 +595,9 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectUsableControl("חזרה לרשימת המטופלים");
       expectUsableControl("עריכת פרטי מטופל");
       expectUsableControl("שיתוף מטופל");
+      expectUsableControl("תצפיות");
+      expectUsableControl("שיחת הורים");
+      expect(screen.getByTestId("child-profile-actions")).toBeTruthy();
       expectNoDocumentOverflow(width);
     },
   );
