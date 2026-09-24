@@ -593,11 +593,16 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
       expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
       expectUsableControl("חזרה לרשימת המטופלים");
-      expectUsableControl("עריכת פרטי מטופל");
-      expectUsableControl("שיתוף מטופל");
-      expectUsableControl("תצפיות");
-      expectUsableControl("שיחת הורים");
-      expect(screen.getByTestId("child-profile-actions")).toBeTruthy();
+      const quickActions = screen.getByTestId("child-profile-actions");
+      expectUsableControlWithin(quickActions, "מפגש חדש");
+      expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
+      expectUsableControlWithin(quickActions, "שיתוף מטופל");
+      expectUsableControlWithin(quickActions, "תצפיות");
+      expectUsableControlWithin(quickActions, "שיחת הורים");
+      expect(
+        quickActions.compareDocumentPosition(screen.getByRole("heading", { name: child.name })) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expectNoDocumentOverflow(width);
     },
   );

@@ -410,6 +410,72 @@ const ChildProfile = () => {
 
 
 
+        <Card className="border-none shadow-sm" data-testid="child-profile-actions">
+          <CardContent className="space-y-3 p-4 md:p-5">
+            <h2 className="text-sm font-bold text-slate-700">פעולות מהירות בתיק</h2>
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 xl:grid-cols-5">
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <SessionDialog
+                  childId={child.id}
+                  childName={child.name}
+                  profession={therapist?.profession}
+                  onSuccess={invalidateSessions}
+                  trigger={
+                    <Button className="h-auto min-h-11 w-full whitespace-normal px-2 text-center">
+                      <ClipboardList className="h-4 w-4 shrink-0" />
+                      מפגש חדש
+                    </Button>
+                  }
+                />
+              </div>
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <InitialObservationDialog
+                  child={child}
+                  onSuccess={invalidateChild}
+                  trigger={
+                    <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-2 text-center">
+                      תצפיות
+                    </Button>
+                  }
+                />
+              </div>
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <EditChildDialog
+                  child={child}
+                  onSuccess={invalidateChild}
+                  therapistProfession={therapist?.profession}
+                  trigger={
+                    <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-2 text-center">
+                      עריכת פרטי מטופל
+                    </Button>
+                  }
+                />
+              </div>
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <ParentConversationDialog
+                  child={child}
+                  onSuccess={invalidateChild}
+                  trigger={
+                    <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-2 text-center">
+                      שיחת הורים
+                    </Button>
+                  }
+                />
+              </div>
+              {user?.id === child.therapistId && (
+                <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                  <CollaboratorsDialog
+                    childId={id}
+                    childName={child.name}
+                    reportId={existingIep?.id}
+                    reportTitle={existingIep?.title}
+                  />
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2 border-none shadow-sm overflow-hidden">
             <div className="h-2 bg-primary" />
@@ -461,37 +527,6 @@ const ChildProfile = () => {
             <ClinicalInsights sessions={sessions} />
           </div>
         </div>
-
-        <Card className="border-none shadow-sm" data-testid="child-profile-actions">
-          <CardContent className="space-y-3 p-4 md:p-5">
-            <h2 className="text-sm font-bold text-slate-700">פעולות בתיק המטופל</h2>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              {user?.id === child.therapistId && (
-                <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-                  <CollaboratorsDialog
-                    childId={id}
-                    childName={child.name}
-                    reportId={existingIep?.id}
-                    reportTitle={existingIep?.title}
-                  />
-                </div>
-              )}
-              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-                <EditChildDialog
-                  child={child}
-                  onSuccess={invalidateChild}
-                  therapistProfession={therapist?.profession}
-                />
-              </div>
-              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-                <InitialObservationDialog child={child} onSuccess={invalidateChild} />
-              </div>
-              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-                <ParentConversationDialog child={child} onSuccess={invalidateChild} />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0 space-y-6" dir="rtl">
           <TabsList className="bg-slate-100 p-1 rounded-2xl w-full justify-start flex md:inline-flex overflow-x-auto whitespace-nowrap scrollbar-none h-12">
