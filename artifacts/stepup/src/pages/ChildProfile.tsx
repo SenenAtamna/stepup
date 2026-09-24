@@ -419,29 +419,12 @@ const ChildProfile = () => {
                   {child.getInitial()}
                 </div>
                 <div className="flex-1 space-y-3 md:space-y-4 w-full">
-                  <div className="flex flex-col sm:flex-row justify-between items-start gap-2">
+                  <div className="flex flex-col items-start gap-2">
                     <div>
                       <div className="flex items-center gap-2">
                         <h1 className="break-words text-xl md:text-2xl font-bold text-slate-900">{child.name}</h1>
                       </div>
                       <p className="text-slate-500 text-xs md:text-sm">{child.getAgeDisplay()} | {normalizeDiagnosisForDisplay(child.diagnosis) || "ללא אבחנה פורמלית"}</p>
-                    </div>
-                    <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-                      {user?.id === child.therapistId && (
-                        <CollaboratorsDialog
-                          childId={id}
-                          childName={child.name}
-                          reportId={existingIep?.id}
-                          reportTitle={existingIep?.title}
-                        />
-                      )}
-                      <EditChildDialog
-                        child={child}
-                        onSuccess={invalidateChild}
-                        therapistProfession={therapist?.profession}
-                      />
-                      <InitialObservationDialog child={child} onSuccess={invalidateChild} />
-                      <ParentConversationDialog child={child} onSuccess={invalidateChild} />
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 md:gap-2">
@@ -478,6 +461,37 @@ const ChildProfile = () => {
             <ClinicalInsights sessions={sessions} />
           </div>
         </div>
+
+        <Card className="border-none shadow-sm" data-testid="child-profile-actions">
+          <CardContent className="space-y-3 p-4 md:p-5">
+            <h2 className="text-sm font-bold text-slate-700">פעולות בתיק המטופל</h2>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              {user?.id === child.therapistId && (
+                <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                  <CollaboratorsDialog
+                    childId={id}
+                    childName={child.name}
+                    reportId={existingIep?.id}
+                    reportTitle={existingIep?.title}
+                  />
+                </div>
+              )}
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <EditChildDialog
+                  child={child}
+                  onSuccess={invalidateChild}
+                  therapistProfession={therapist?.profession}
+                />
+              </div>
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <InitialObservationDialog child={child} onSuccess={invalidateChild} />
+              </div>
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <ParentConversationDialog child={child} onSuccess={invalidateChild} />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0 space-y-6" dir="rtl">
           <TabsList className="bg-slate-100 p-1 rounded-2xl w-full justify-start flex md:inline-flex overflow-x-auto whitespace-nowrap scrollbar-none h-12">
