@@ -137,6 +137,11 @@ beforeEach(() => {
       };
     }
 
+    if (name === `school-clinic/children/${patient.id}/reports`) {
+      expect(options).toEqual({ method: "GET", organizationId: organization.id });
+      return { data: { reports: [] }, error: null };
+    }
+
     if (name === `school-clinic/children/${patient.id}/sessions`) {
       expect(body).toEqual({
         type: "ריפוי בעיסוק",
@@ -248,10 +253,10 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByText(new RegExp(organization.name))).toBeTruthy();
       expect(screen.getByTestId("organization-care-team")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team-trigger").getAttribute("aria-expanded")).toBe("false");
-      expect(screen.getByRole("tab", { name: "פרופיל מקצועי" }).getAttribute("aria-selected")).toBe("true");
-      expect(screen.getByRole("tab", { name: "תצפיות" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "פרופיל מקצועי" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "תצפיות" }).getAttribute("aria-selected")).toBe("true");
       expect(screen.getByRole("tab", { name: "מפגשים" }).getAttribute("aria-selected")).toBe("false");
-      expect(screen.getByRole("tab", { name: "תל״א" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "תל״א וסיכומים" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.getByRole("tab", { name: "צוות" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.queryByTestId("organization-care-team-member-therapist-1")).toBeNull();
     });
@@ -316,6 +321,10 @@ describe("assigned organization patient browser flow", () => {
           query: { organization_id: organization.id, child_id: patient.id },
         });
         return { data: { ...managerWorkspace, notes: managerNotes }, error: null };
+      }
+      if (name === `school-clinic/children/${patient.id}/reports`) {
+        expect(options).toEqual({ method: "GET", organizationId: organization.id });
+        return { data: { reports: [] }, error: null };
       }
       if (name === `school-clinic/children/${patient.id}/notes`) {
         expect(_body).toEqual({ body: "עדכון חדש של מנהלת הארגון" });
@@ -407,6 +416,7 @@ describe("assigned organization patient browser flow", () => {
         return {
           data: {
             ...childWorkspace,
+            currentUserProfession: "קלינאות תקשורת",
             childActions: {
               canRecordSession: true,
               canAddNote: false,
@@ -474,6 +484,10 @@ describe("assigned organization patient browser flow", () => {
           error: null,
         };
       }
+      if (name === `school-clinic/children/${patient.id}/reports`) {
+        expect(options).toEqual({ method: "GET", organizationId: organization.id });
+        return { data: { reports: [] }, error: null };
+      }
       if (name === `school-clinic/children/${patient.id}/ieps/draft`) {
         expect(body).toEqual({
           profileId: "00000000-0000-4000-8000-000000000099",
@@ -539,15 +553,13 @@ describe("assigned organization patient browser flow", () => {
     expect(screen.getByText(/תשובה שכבר נשמרה/)).toBeTruthy();
     expect(screen.getByText("יוזם בקשת עזרה")).toBeTruthy();
     expect(screen.getByText("בקשת עזרה במילים")).toBeTruthy();
-    fireEvent.change(screen.getByTestId("select-organization-session-type"), {
-      target: { value: "קלינאות תקשורת" },
-    });
     await waitFor(() => {
+      expect(screen.getByTestId("text-organization-session-type").textContent).toBe("קלינאות תקשורת");
       expect(screen.getAllByText("תיעוד מפגש יומי - קלינאות תקשורת").length).toBeGreaterThanOrEqual(2);
       expect(screen.getByText("מוקד שפתי-תקשורתי במפגש")).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "תל״א" }));
+    fireEvent.click(screen.getByRole("tab", { name: "תל״א וסיכומים" }));
     await waitFor(() => expect(screen.getByTestId("organization-iep-panel")).toBeTruthy());
     expect(screen.getByTestId("button-edit-organization-iep")).toBeTruthy();
     fireEvent.click(screen.getByTestId("button-toggle-organization-iep-history"));

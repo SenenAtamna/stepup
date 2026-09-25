@@ -27,20 +27,32 @@ Dashboard private-patient smoke fixtures should create the patient through the r
 
 **How to apply:** Complete profile fields before opening the dashboard, wait for the patient option after each picker loads, and keep the dynamically returned child id in fixture cleanup.
 
+The combined browser smoke's dashboard profession coverage changes the signed-in therapist's persisted profession; restore the intended fixture profession before testing profession-specific organization profiles.
+
+**Why:** Organization profile saves derive profession from the authenticated profile on the server, so the dashboard stage can otherwise make a later organization profile save appear to use the wrong specialty.
+
+**How to apply:** Reset the fixture's profession after dashboard scenarios and before loading the organization child workspace.
+
+When route names are nested, compare parsed URL pathnames exactly instead of matching route fragments with `includes`.
+
+**Why:** The valid `/organization/child/:id` route contains the same `/child/:id` fragment as the private route and can create false positives.
+
+**How to apply:** Use exact pathname comparisons for private-versus-organization route assertions.
+
 Radix Select browser checks must choose options from the currently open `role=listbox`, not the first `role=option` in the document.
 
 **Why:** Select content can remain mounted after closing, so a generic option selector can click a stale list and leave the visible field unset.
 
 **How to apply:** Scope option waits and clicks to `[role="listbox"][data-state="open"] [role="option"]` in CDP smoke fixtures.
 
-The combined organization smoke can fail later, after the dashboard checks pass, when the platform administrator's second-organization reload still renders a child from the first organization; an isolated dashboard-only run is useful for validating dashboard changes.
+After a platform administrator switches organizations and reloads, assert that the new organization's child list stays correctly scoped for a short stable interval before concluding that prior-organization children are absent.
 
-**Why:** The failure is in the existing organization-switch/reload section and is reproducible independently of dashboard documentation behavior, so it should not obscure a passing dashboard smoke.
+**Why:** In a combined run, the correct organization and child can appear briefly before a subsequent render changes the list; an immediate second read can observe a transient mixed state.
 
-**How to apply:** When validating dashboard quick actions, run the dashboard section in isolation if the full smoke reaches this unrelated stale-child assertion; do not attribute that failure to dashboard save handling without a dashboard-stage failure.
+**How to apply:** Keep the negative assertions for every prior organization's children, but wait for the target organization, its child, and the absence of old children to remain true before proceeding.
 
-The browser smoke can remain pending after Chromium exits because CDP commands have no timeout or socket-close rejection.
+Long combined browser smokes can exhaust Chromium resources after repeated dashboard navigation; start documentation checks in a fresh profile after the profession-specific session suite, then restart again before organization checks.
 
-**Why:** On 2026-09-25, Chromium disappeared while the smoke runner and local services remained alive; the release gate eventually reported only `spawnSync pnpm ETIMEDOUT`, not the underlying browser state.
+**Why:** A full release run timed out while loading the parent-conversation patient picker after the dashboard session suite, even though the standalone smoke had passed; a fresh profile between those phases avoids carrying renderer pressure into documentation and organization checks.
 
-**How to apply:** Give CDP requests finite timeouts and reject pending commands on WebSocket close/error before increasing the outer release-gate timeout; verify disposable fixtures are cleaned after aborts.
+**How to apply:** Give CDP requests finite timeouts, reject pending commands on socket close/error, use unique temporary user-data directories, relogin after each restart, and wait for the Chromium process group to stop before cleaning each profile.

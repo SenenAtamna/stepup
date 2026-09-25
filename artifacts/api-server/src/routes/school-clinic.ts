@@ -1219,7 +1219,7 @@ router.put("/school-clinic/children/:childId/professional-profile", async (req, 
       .select("*")
       .single();
     if (error) throw error;
-    res.json({
+    return res.json({
       profile: {
         id: data.id,
         childId: data.child_id,
@@ -1243,7 +1243,7 @@ router.put("/school-clinic/children/:childId/professional-profile", async (req, 
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
     }
-    res.status(400).json({ error: error.message || "שגיאה בשמירת הפרופיל המקצועי" });
+    return res.status(400).json({ error: error.message || "שגיאה בשמירת הפרופיל המקצועי" });
   }
 });
 
@@ -1854,7 +1854,10 @@ router.get("/school-clinic/children/:childId/reports", async (req, res) => {
     ]);
     if (profilesResult.error) throw profilesResult.error;
     if (deliveriesResult.error) throw deliveriesResult.error;
-    const nameByTherapistId = new Map(asArray<any>(profilesResult.data).map((profile: any) => [profile.id, profile.full_name]));
+    const profileRows = asArray<{ id: string; full_name: string | null }>(profilesResult.data);
+    const nameByTherapistId = new Map(
+      profileRows.map((profile) => [profile.id, profile.full_name] as const),
+    );
     const deliveryByReportId = new Map(asArray<any>(deliveriesResult.data).map((delivery: any) => [delivery.report_id, delivery]));
     return res.json(ListOrganizationReportsResponse.parse({
       reports: rows.map((row: any) => mapOrganizationReport(

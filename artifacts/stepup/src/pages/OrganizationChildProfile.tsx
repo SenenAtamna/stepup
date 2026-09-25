@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, Check, Eye, Loader2, MessageSquareText, Users } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -180,6 +180,7 @@ export default function OrganizationChildProfile() {
   const [teamNote, setTeamNote] = useState("");
   const [teamNoteError, setTeamNoteError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("profile");
+  const initializedTabContext = useRef<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     if (!id) return;
@@ -195,6 +196,15 @@ export default function OrganizationChildProfile() {
       setSchemaSetupRequired(errorCode === ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE);
       setLoading(false);
       return;
+    }
+    const tabContextKey = `${organizationId || ""}:${id}`;
+    if (initializedTabContext.current !== tabContextKey) {
+      initializedTabContext.current = tabContextKey;
+      const hasCompletedOwnProfile = (result.data?.clinicalProfiles || []).some(
+        (profile: OrganizationClinicalProfile) =>
+          profile.therapistId === result.data?.currentUserId && profile.isComplete,
+      );
+      setActiveTab(hasCompletedOwnProfile ? "observations" : "profile");
     }
     setWorkspace({
       ...result.data,
@@ -220,7 +230,8 @@ export default function OrganizationChildProfile() {
   const teamNotes = useMemo(() => (workspace?.notes || []).filter((note) => note.childId === id), [workspace, id]);
   const careTeam = useMemo(() => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"), [child]);
   const clinicalProfiles = workspace?.clinicalProfiles || [];
-  const currentProfession = workspace?.currentUserProfession;
+  const currentProfession = workspace?.currentUserProfession
+    || careTeam.find((assignment) => assignment.therapistId === workspace?.currentUserId)?.profession;
   const currentSessionProfession = getProfessionSessionForm(currentProfession)?.profession;
   const iepGoals = useMemo(() => {
     const active = (workspace?.ieps || []).find((iep) => iep.isActive) || workspace?.ieps?.[0];

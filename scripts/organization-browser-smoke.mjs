@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
+import { rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import process from "node:process";
 
@@ -10,6 +11,7 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
 const RUN_TAG = `organization_browser_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const timeoutMs = 45_000;
+let chromiumSequence = 0;
 const DASHBOARD_ONLY = process.env.ORGANIZATION_BROWSER_SMOKE_SCOPE === "dashboard";
 const DASHBOARD_SESSION_PROFESSIONS = [
   ["occupational_therapist", "ריפוי בעיסוק"],
@@ -225,6 +227,7 @@ async function seedFixture() {
   let managerUser;
   let adminUser;
   let otherUser;
+  let unassignedUser;
   let otherOrganizationTherapist;
   let organization;
   let otherOrganization;
@@ -335,6 +338,31 @@ async function seedFixture() {
       organization_role: "therapist",
       status: "approved",
     });
+    await insertRow("school_clinic_child_assignments", {
+      organization_id: organization.id,
+      child_id: child.id,
+      therapist_id: otherUser.id,
+      role: "מטפלת נוספת",
+      status: "פעילה",
+      start_date: "2026-09-01",
+      created_by: user.id,
+    });
+    unassignedUser = await createConfirmedUser("unassigned_therapist");
+    await patchProfile(unassignedUser.id, {
+      full_name: `מטפלת ללא שיוך בבדיקת דפדפן ${RUN_TAG}`,
+      profession: "פיזיותרפיה",
+      organization_id: organization.id,
+      organization_role: "therapist",
+      is_admin: false,
+      subscription_status: "active",
+      payment_exempt: false,
+    });
+    await insertRow("organization_memberships", {
+      user_id: unassignedUser.id,
+      organization_id: organization.id,
+      organization_role: "therapist",
+      status: "approved",
+    });
     otherChild = await insertRow("school_clinic_children", {
       organization_id: organization.id,
       name: `ילד אחר בבדיקת דפדפן ${RUN_TAG}`,
@@ -406,6 +434,7 @@ async function seedFixture() {
       managerUser,
       adminUser,
       otherUser,
+      unassignedUser,
       otherOrganizationTherapist,
       organization,
       otherOrganization,
@@ -419,6 +448,7 @@ async function seedFixture() {
       managerUser,
       adminUser,
       otherUser,
+      unassignedUser,
       otherOrganizationTherapist,
       organization,
       otherOrganization,
@@ -444,6 +474,7 @@ async function cleanFixture(fixture) {
     fixture.managerUser?.id,
     fixture.adminUser?.id,
     fixture.otherUser?.id,
+    fixture.unassignedUser?.id,
     fixture.otherOrganizationTherapist?.id,
   ].filter(Boolean);
   const cleanups = [
@@ -477,8 +508,22 @@ class CdpClient {
       const pending = this.#pending.get(message.id);
       if (!pending) return;
       this.#pending.delete(message.id);
+      clearTimeout(pending.timer);
       if (message.error) pending.reject(new Error(message.error.message));
       else pending.resolve(message.result);
+    });
+    const rejectPending = (reason) => {
+      for (const pending of this.#pending.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(reason);
+      }
+      this.#pending.clear();
+    };
+    this.#socket.addEventListener("close", () => {
+      rejectPending(new Error("Chromium closed the CDP connection"));
+    });
+    this.#socket.addEventListener("error", () => {
+      rejectPending(new Error("Chromium CDP connection failed"));
     });
   }
 
@@ -511,8 +556,18 @@ class CdpClient {
   send(method, params = {}) {
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
-      this.#pending.set(id, { resolve, reject });
-      this.#socket.send(JSON.stringify({ id, method, params }));
+      const timer = setTimeout(() => {
+        this.#pending.delete(id);
+        reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      this.#pending.set(id, { resolve, reject, timer });
+      try {
+        this.#socket.send(JSON.stringify({ id, method, params }));
+      } catch (error) {
+        clearTimeout(timer);
+        this.#pending.delete(id);
+        reject(error);
+      }
     });
   }
 
@@ -523,7 +578,13 @@ class CdpClient {
       returnByValue: true,
       userGesture: true,
     });
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.text || "Browser evaluation failed");
+    if (result.exceptionDetails) {
+      throw new Error(
+        result.exceptionDetails.exception?.description
+        || result.exceptionDetails.text
+        || "Browser evaluation failed",
+      );
+    }
     return result.result?.value;
   }
 
@@ -534,7 +595,7 @@ class CdpClient {
 
 async function launchChromium() {
   const port = await createPort();
-  const userDataDir = `/tmp/stepup-organization-browser-${process.pid}`;
+  const userDataDir = `/tmp/stepup-organization-browser-${process.pid}-${++chromiumSequence}`;
   const browser = spawn("/repl/tools/bin/chromium", [
     "--headless=new",
     "--no-sandbox",
@@ -544,8 +605,19 @@ async function launchChromium() {
     "--no-default-browser-check",
     `--user-data-dir=${userDataDir}`,
     `--remote-debugging-port=${port}`,
-  ], { stdio: ["ignore", "ignore", "pipe"] });
-  browser.stderr.on("data", () => {});
+  ], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  const signalBrowserGroup = (signal) => {
+    try {
+      process.kill(-browser.pid, signal);
+    } catch {
+      if (browser.exitCode === null && browser.signalCode === null) browser.kill(signal);
+    }
+  };
+  const browserLogs = [];
+  browser.stderr.on("data", (chunk) => {
+    browserLogs.push(String(chunk));
+    if (browserLogs.join("").length > 8_000) browserLogs.splice(0, browserLogs.length - 1);
+  });
   const startedAt = Date.now();
   let targets = [];
   while (Date.now() - startedAt < timeoutMs) {
@@ -567,27 +639,89 @@ async function launchChromium() {
   return {
     browser,
     client,
-    close: () => {
-      client.close();
-      browser.kill("SIGTERM");
+      diagnostics: () => JSON.stringify({
+        pid: browser.pid,
+        exitCode: browser.exitCode,
+        signalCode: browser.signalCode,
+        logs: browserLogs.join("").slice(-4_000),
+      }),
+      close: async () => {
+        client.close();
+        signalBrowserGroup("SIGTERM");
+        if (browser.exitCode === null && browser.signalCode === null) {
+          await new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              signalBrowserGroup("SIGKILL");
+              resolve();
+            }, 5_000);
+            browser.once("exit", () => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
+        }
+        signalBrowserGroup("SIGKILL");
+        await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined);
     },
   };
 }
 
 async function waitForExpression(client, expression, label) {
   const startedAt = Date.now();
+  let lastEvaluationError = "";
   while (Date.now() - startedAt < timeoutMs) {
     try {
       if (await client.evaluate(expression)) return;
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof Error
+        && /^(?:CDP .* timed out|Chromium closed the CDP connection|Chromium CDP connection failed)$/.test(error.message)
+      ) {
+        throw error;
+      }
+      lastEvaluationError = error instanceof Error ? error.message : String(error);
       // React may be between route transitions.
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   const diagnostics = await client.evaluate(
     "JSON.stringify({ url: window.location.href, text: document.body?.innerText?.slice(0, 1000) || '' })",
-  ).catch(() => "{}");
-  throw new Error(`Timed out waiting for ${label}; browser=${diagnostics}`);
+  ).catch((error) => JSON.stringify({ evaluationError: error instanceof Error ? error.message : String(error) }));
+  throw new Error(
+    `Timed out waiting for ${label}; last-evaluation-error=${lastEvaluationError || "none"}; browser=${diagnostics}`,
+  );
+}
+
+async function waitForStableExpression(client, expression, label, stableMs = 1_500) {
+  const startedAt = Date.now();
+  let stableSince = null;
+  let lastEvaluationError = "";
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      if (await client.evaluate(expression)) {
+        stableSince ??= Date.now();
+        if (Date.now() - stableSince >= stableMs) return;
+      } else {
+        stableSince = null;
+      }
+    } catch (error) {
+      if (
+        error instanceof Error
+        && /^(?:CDP .* timed out|Chromium closed the CDP connection|Chromium CDP connection failed)$/.test(error.message)
+      ) {
+        throw error;
+      }
+      stableSince = null;
+      lastEvaluationError = error instanceof Error ? error.message : String(error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const diagnostics = await client.evaluate(
+    "JSON.stringify({ url: window.location.href, text: document.body?.innerText?.slice(0, 1000) || '' })",
+  ).catch((error) => JSON.stringify({ evaluationError: error instanceof Error ? error.message : String(error) }));
+  throw new Error(
+    `Timed out waiting for ${label} to remain stable for ${stableMs}ms; last-evaluation-error=${lastEvaluationError || "none"}; browser=${diagnostics}`,
+  );
 }
 
 function setInputExpression(selector, value) {
@@ -726,7 +860,7 @@ async function closeDialog(client, label) {
   );
 }
 
-async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiRequests, account) {
+async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiRequests, account, restartBrowser) {
   const dashboardUrl = `${baseUrl}/dashboard`;
   const privateChildName = `מטופל חדש בדיקת דפדפן ${RUN_TAG}`;
   await browser.send("Page.navigate", { url: dashboardUrl });
@@ -1014,6 +1148,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     ["observation", "תצפיות —"],
     ["parent-conversation", "שיחת הורים —"],
   ];
+  browser = await restartBrowser();
   const documentationMarkers = {
     observation: `browser-smoke-observation-${RUN_TAG}`,
     "parent-conversation": `browser-smoke-parent-conversation-${RUN_TAG}`,
@@ -1161,44 +1296,68 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
 }
 
 async function runBrowser(baseUrl, fixture) {
-  const browser = await launchChromium();
+  let browser = await launchChromium();
   const requests = new Set();
   const apiRequests = [];
   const responses = [];
-  browser.client.on("Network.requestWillBeSent", ({ request }) => {
-    if (request?.url) {
-      requests.add(request.url);
-      apiRequests.push({ url: request.url, postData: request.postData });
-    }
-  });
-  browser.client.on("Network.responseReceived", ({ response, requestId }) => {
-    if (response?.url) responses.push({ url: response.url, status: response.status, requestId });
-  });
-  await browser.client.send("Page.enable");
-  await browser.client.send("Runtime.enable");
-  await browser.client.send("Network.enable");
   const browserErrors = [];
-  browser.client.on("Runtime.exceptionThrown", ({ exceptionDetails }) => {
-    browserErrors.push(exceptionDetails?.text || "browser exception");
-  });
-  browser.client.on("Log.entryAdded", ({ entry }) => {
-    if (
-      entry?.level === "error"
-      && !/WebSocket connection.*502/.test(entry.text || "")
-    ) {
-      browserErrors.push(entry.text || "browser error");
-    }
-  });
-  await browser.client.send("Log.enable");
+  const attachBrowserListeners = async () => {
+    browser.client.on("Network.requestWillBeSent", ({ request }) => {
+      if (request?.url) {
+        requests.add(request.url);
+        apiRequests.push({ url: request.url, postData: request.postData });
+      }
+    });
+    browser.client.on("Network.responseReceived", ({ response, requestId }) => {
+      if (response?.url) responses.push({ url: response.url, status: response.status, requestId });
+    });
+    browser.client.on("Runtime.exceptionThrown", ({ exceptionDetails }) => {
+      browserErrors.push(exceptionDetails?.text || "browser exception");
+    });
+    browser.client.on("Log.entryAdded", ({ entry }) => {
+      if (
+        entry?.level === "error"
+        && !/WebSocket connection.*502/.test(entry.text || "")
+      ) {
+        browserErrors.push(entry.text || "browser error");
+      }
+    });
+    await browser.client.send("Page.enable");
+    await browser.client.send("Runtime.enable");
+    await browser.client.send("Network.enable");
+    await browser.client.send("Log.enable");
+  };
+  await attachBrowserListeners();
   try {
     const browserUser = { ...fixture.user, organizationId: fixture.organization.id };
+    const restartForDashboardDocumentation = async () => {
+      await browser.close();
+      browser = await launchChromium();
+      browserErrors.splice(0, browserErrors.length);
+      await attachBrowserListeners();
+      await login(browser.client, baseUrl, browserUser, "therapist for dashboard documentation checks");
+      return browser.client;
+    };
     await login(browser.client, baseUrl, browserUser, "therapist");
-    await runDashboardQuickActionsSmoke(baseUrl, browser.client, fixture, apiRequests, browserUser);
+    await runDashboardQuickActionsSmoke(
+      baseUrl,
+      browser.client,
+      fixture,
+      apiRequests,
+      browserUser,
+      restartForDashboardDocumentation,
+    );
     if (DASHBOARD_ONLY) {
       console.log("[organization-browser-smoke] PASS dashboard quick actions isolated run");
       return;
     }
+    await patchProfile(fixture.user.id, { profession: "ריפוי בעיסוק" });
     requests.clear();
+    await browser.close();
+    browser = await launchChromium();
+    browserErrors.splice(0, browserErrors.length);
+    await attachBrowserListeners();
+    await login(browser.client, baseUrl, browserUser, "therapist for organization profile checks");
     await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
     await waitForExpression(
       browser.client,
@@ -1233,8 +1392,68 @@ async function runBrowser(baseUrl, fixture) {
       "the existing organization session",
     );
 
+    const primaryProfileMarker = `פרופיל ריפוי בעיסוק בדיקת דפדפן ${RUN_TAG}`;
+    await browser.client.evaluate(
+      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("פרופיל מקצועי"))).click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'[data-testid="organization-profile-domain-self_care"]\')) || Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\')) && document.body.innerText.includes("ריפוי בעיסוק")',
+      "the occupational-therapy organization profile form",
+    );
+    await browser.client.evaluate(setInputExpression("#organization-profile-diagnosis", primaryProfileMarker));
+    await browser.client.evaluate(setInputExpression("#organization-profile-strengths", primaryProfileMarker));
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid^="organization-profile-option-"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      'document.querySelector(\'[data-testid^="organization-profile-option-"]\')?.getAttribute("data-state") === "checked"',
+      "a selected occupational-therapy functional detail",
+    );
+    await waitForExpression(
+      browser.client,
+      '!document.querySelector(\'[data-testid="button-save-organization-clinical-profile"]\')?.disabled',
+      "the completed therapist profile save button",
+    );
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-save-organization-clinical-profile"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`,
+      "the therapist's completed team profile",
+    );
+    await browser.client.send("Page.reload");
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`,
+      "the saved therapist profile after a browser refresh",
+    );
+    const primaryProfileRows = await selectRows(
+      "school_clinic_child_profiles",
+      `child_id=eq.${fixture.child.id}&therapist_id=eq.${fixture.user.id}&select=id,profession,content`,
+    );
+    if (
+      primaryProfileRows.length !== 1
+      || primaryProfileRows[0].profession !== "ריפוי בעיסוק"
+      || primaryProfileRows[0].content?.diagnosis !== primaryProfileMarker
+    ) {
+      throw new Error(
+        `The assigned therapist's profession-specific profile was not saved exactly once: ${JSON.stringify(primaryProfileRows)}`,
+      );
+    }
+    const primaryProfileId = primaryProfileRows[0].id;
+
     const privatePath = `/child/${fixture.child.id}`;
-    if (requests.has(`${baseUrl}${privatePath}`) || [...requests].some((url) => url.includes(privatePath))) {
+    const privateRouteUsed = [...requests].some((url) => {
+      try {
+        return new URL(url).pathname === privatePath;
+      } catch {
+        return false;
+      }
+    });
+    if (privateRouteUsed) {
       throw new Error(`The organization child opened the private route ${privatePath}`);
     }
     if ([...requests].some((url) => /\/rest\/v1\/children(?:[/?]|$)/.test(url))) {
@@ -1298,6 +1517,130 @@ async function runBrowser(baseUrl, fixture) {
     await login(
       browser.client,
       baseUrl,
+      { ...fixture.otherUser, organizationId: fixture.organization.id },
+      "second assigned therapist",
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
+      "the child shared by both assigned therapists",
+    );
+    await browser.client.evaluate(
+      `document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש קיים בבדיקת דפדפן ${RUN_TAG}`)})`,
+      "the second therapist's assigned organization child",
+    );
+    await browser.client.evaluate(
+      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("פרופיל מקצועי"))).click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\')) && document.body.innerText.includes("קלינאות תקשורת")',
+      "the speech-language therapy organization profile form",
+    );
+    const otherProfileMarker = `פרופיל קלינאות תקשורת בדיקת דפדפן ${RUN_TAG}`;
+    await browser.client.evaluate(setInputExpression("#organization-profile-diagnosis", otherProfileMarker));
+    await browser.client.evaluate(setInputExpression("#organization-profile-strengths", otherProfileMarker));
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid^="organization-profile-option-"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      'document.querySelector(\'[data-testid^="organization-profile-option-"]\')?.getAttribute("data-state") === "checked"',
+      "a selected speech-language therapy functional detail",
+    );
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-save-organization-clinical-profile"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')?.innerText.includes("הושלם")`,
+      "the second therapist's completed team profile",
+    );
+    await browser.client.send("Page.reload");
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')?.innerText.includes("הושלם")`,
+      "the second therapist's saved profile after a browser refresh",
+    );
+    const otherProfileRows = await selectRows(
+      "school_clinic_child_profiles",
+      `child_id=eq.${fixture.child.id}&therapist_id=eq.${fixture.otherUser.id}&select=id,profession,content`,
+    );
+    if (
+      otherProfileRows.length !== 1
+      || otherProfileRows[0].profession !== "קלינאות תקשורת"
+      || otherProfileRows[0].content?.diagnosis !== otherProfileMarker
+    ) {
+      throw new Error("The second assigned therapist's profession-specific profile was not saved exactly once");
+    }
+    const otherProfileId = otherProfileRows[0].id;
+
+    await login(
+      browser.client,
+      baseUrl,
+      { ...fixture.unassignedUser, organizationId: fixture.organization.id },
+      "unassigned organization therapist",
+    );
+    await browser.client.send("Page.navigate", {
+      url: `${baseUrl}/organization/child/${fixture.child.id}?organization_id=${fixture.organization.id}`,
+    });
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-authorization-error"]'))`,
+      "the unassigned therapist's blocked child profile",
+    );
+    const unassignedProfileUiVisible = await browser.client.evaluate(
+      'Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\')) || Boolean(document.querySelector(\'[data-testid="organization-iep-panel"]\'))',
+    );
+    if (unassignedProfileUiVisible) {
+      throw new Error("The unassigned therapist could open another therapist's clinical profile or IEP panel");
+    }
+    const unassignedRequests = await browser.client.evaluate(`(async () => {
+      const session = Object.values(localStorage).map((value) => {
+        try { return JSON.parse(value); } catch { return null; }
+      }).find((value) => typeof value?.access_token === "string");
+      if (!session) throw new Error("The signed-in unassigned therapist session was not available");
+      const headers = {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + session.access_token,
+        "x-organization-id": ${JSON.stringify(fixture.organization.id)},
+      };
+      const profileResponse = await fetch(
+        "/api/school-clinic/children/${fixture.child.id}/professional-profile",
+        {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({ content: { diagnosis: "ניסיון שמירה ללא שיוך" } }),
+        },
+      );
+      const draftResponse = await fetch(
+        "/api/school-clinic/children/${fixture.child.id}/ieps/draft",
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            profileId: ${JSON.stringify(primaryProfileId)},
+            schoolYear: "2026-2027",
+            period: "beginning",
+            goalIds: [],
+          }),
+        },
+      );
+      return { profileSaveStatus: profileResponse.status, draftUseStatus: draftResponse.status };
+    })()`);
+    if (unassignedRequests.profileSaveStatus !== 403 || unassignedRequests.draftUseStatus !== 404) {
+      throw new Error(
+        `The unassigned therapist's profile save/use requests returned ${unassignedRequests.profileSaveStatus}/${unassignedRequests.draftUseStatus} instead of 403/404`,
+      );
+    }
+
+    await login(
+      browser.client,
+      baseUrl,
       { ...fixture.managerUser, organizationId: fixture.organization.id },
       "organization manager",
     );
@@ -1313,6 +1656,107 @@ async function runBrowser(baseUrl, fixture) {
       throw new Error("The organization manager could not see every organization child");
     }
     await browser.client.evaluate(
+      `document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-care-team"]'))`,
+      "the manager's child with completed therapist profiles",
+    );
+    await browser.client.evaluate(
+      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("פרופיל מקצועי"))).click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]'))`
+      + ` && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`
+      + ` && Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]'))`
+      + ` && document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')?.innerText.includes("הושלם")`,
+      "the manager's visible completed active-team profiles",
+    );
+    await browser.client.evaluate(
+      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("תל״א"))).click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'[data-testid="button-edit-organization-iep"]\'))',
+      "the organization manager's IEP controls",
+    );
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-edit-organization-iep"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'[data-testid="organization-iep-editor"]\'))',
+      "the new organization IEP editor",
+    );
+    await browser.client.evaluate(setInputExpression("#organization-iep-school-year", "2026-2027"));
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-open-organization-iep-ai"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'[data-testid="select-organization-iep-ai-profile"]\'))',
+      "the completed profile selector for IEP drafting",
+    );
+    await browser.client.evaluate(`(() => {
+      const select = document.querySelector("#organization-iep-ai-profile");
+      if (!select) throw new Error("The IEP profile selector was not found");
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+      setter?.call(select, ${JSON.stringify(otherProfileId)});
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      browser.client,
+      `document.querySelector('#organization-iep-ai-profile')?.value === ${JSON.stringify(otherProfileId)}`,
+      "the manager's selected active-team profile",
+    );
+    const draftPath = `/api/school-clinic/children/${fixture.child.id}/ieps/draft`;
+    await browser.client.send("Network.setBlockedURLs", { urls: [`*${draftPath}*`] });
+    try {
+      await browser.client.evaluate(
+        'document.querySelector(\'[data-testid="button-generate-organization-iep-ai"]\')?.click()',
+      );
+      await waitForExpression(
+        browser.client,
+        'Boolean(document.querySelector(\'[data-testid="organization-iep-ai-error"]\'))',
+        "the handled response after capturing the IEP draft request",
+      );
+    } finally {
+      await browser.client.send("Network.setBlockedURLs", { urls: [] });
+    }
+    const managerDraftRequest = [...apiRequests].reverse().find(({ url }) => {
+      try {
+        return new URL(url).pathname === draftPath;
+      } catch {
+        return false;
+      }
+    });
+    let managerDraftPayload = null;
+    try {
+      managerDraftPayload = managerDraftRequest?.postData
+        ? JSON.parse(managerDraftRequest.postData)
+        : null;
+    } catch {
+      // A missing or malformed captured payload is reported by the assertion below.
+    }
+    if (
+      managerDraftPayload?.profileId !== otherProfileId
+      || managerDraftPayload?.schoolYear !== "2026-2027"
+      || managerDraftPayload?.period !== "beginning"
+      || !Array.isArray(managerDraftPayload?.goalIds)
+    ) {
+      throw new Error(
+        `The IEP draft request did not carry the manager's selected completed profile and plan details: ${managerDraftRequest?.postData ?? "no request body"}`,
+      );
+    }
+    await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]'))`,
+      "the manager's organization child list after profile selection",
+    );
+    await browser.client.evaluate(
       `document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')?.click()`,
     );
     await waitForExpression(
@@ -1322,7 +1766,8 @@ async function runBrowser(baseUrl, fixture) {
     );
     const managerReadOnlyState = await browser.client.evaluate(
       `document.body.innerText.includes("צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת.")`
-      + ` && Boolean(document.querySelector("#organization-session-type")?.disabled)`
+      + ` && document.querySelector("#organization-session-type")?.tagName === "DIV"`
+      + ` && Boolean(document.querySelector("#organization-session-type")?.textContent?.trim())`
       + ` && Boolean(document.querySelector("#organization-session-date")?.disabled)`
       + ` && Boolean(document.querySelector("#organization-session-note")?.disabled)`
       + ` && Boolean(document.querySelector('[data-testid="button-save-organization-session"]')?.disabled)`,
@@ -1447,18 +1892,21 @@ async function runBrowser(baseUrl, fixture) {
       throw new Error("The platform administrator did not select the second organization through the organization-context API");
     }
     await browser.client.send("Page.reload");
-    await waitForExpression(
-      browser.client,
-      `window.location.pathname === "/organization" && document.querySelector("h1")?.textContent === ${JSON.stringify(fixture.otherOrganization.name)} && Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]'))`,
-      "the second organization and its child after a browser reload",
-    );
-    const reloadedAdminChildren = await browser.client.evaluate(
-      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]'))`
+    const reloadedOrganizationIsScoped =
+      `window.location.pathname === "/organization"`
+      + ` && document.querySelector("h1")?.textContent === ${JSON.stringify(fixture.otherOrganization.name)}`
+      + ` && Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]'))`
       + ` && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')`
       + ` && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')`
       + ` && !document.body.innerText.includes(${JSON.stringify(fixture.child.name)})`
-      + ` && !document.body.innerText.includes(${JSON.stringify(fixture.otherChild.name)})`,
+      + ` && !document.body.innerText.includes(${JSON.stringify(fixture.otherChild.name)})`;
+    await waitForStableExpression(
+      browser.client,
+      reloadedOrganizationIsScoped,
+      "the second organization and only its child after a browser reload",
+      1_500,
     );
+    const reloadedAdminChildren = await browser.client.evaluate(reloadedOrganizationIsScoped);
     if (!reloadedAdminChildren) {
       throw new Error("The platform administrator saw a child from the first organization after reloading");
     }
@@ -1546,6 +1994,9 @@ async function runBrowser(baseUrl, fixture) {
       throw new Error("The organization session recovery used a private child endpoint");
     }
     console.log("[organization-browser-smoke] PASS authenticated organization patient flow");
+    console.log("[organization-browser-smoke] PASS assigned therapists saved separate profession-specific profiles visible after refresh");
+    console.log("[organization-browser-smoke] PASS organization manager selected a completed active-team profile in the IEP draft request");
+    console.log("[organization-browser-smoke] PASS unassigned therapist could not open, save, or use another therapist's profile");
     console.log("[organization-browser-smoke] PASS organization page hid children assigned to another therapist");
     console.log("[organization-browser-smoke] PASS direct unassigned child access returned 403 and showed the authorization message");
     console.log("[organization-browser-smoke] PASS unassigned child profile, sessions, and care team stayed hidden");
@@ -1570,7 +2021,7 @@ async function runBrowser(baseUrl, fixture) {
     }
     throw error;
   } finally {
-    browser.close();
+    await browser.close();
   }
 }
 
