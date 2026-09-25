@@ -546,10 +546,9 @@ describe("assigned organization patient browser flow", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("organization-observations")).toBeTruthy();
-      expect(screen.getByTestId("organization-observation-observation-1")).toBeTruthy();
+      expect(screen.getAllByRole("tabpanel").length).toBe(1);
+      expect(screen.getByRole("tabpanel").getAttribute("data-state")).toBe("active");
     });
-    expect(screen.getByTestId("button-open-organization-observations")).toHaveProperty("disabled", false);
 
     fireEvent.click(screen.getByRole("tab", { name: "מפגשים" }));
     await waitFor(() => expect(screen.getByTestId("organization-session-questionnaire-organization-session-questionnaire")).toBeTruthy());
@@ -590,6 +589,12 @@ describe("assigned organization patient browser flow", () => {
     });
 
     fireEvent.click(screen.getByRole("tab", { name: "תצפיות" }));
+    await waitFor(() => {
+      expect(screen.getAllByRole("tabpanel").length).toBe(1);
+      expect(screen.getByTestId("organization-observations")).toBeTruthy();
+      expect(screen.getByTestId("organization-observation-observation-1")).toBeTruthy();
+    });
+    expect(screen.getByTestId("button-open-organization-observations")).toHaveProperty("disabled", false);
     fireEvent.click(screen.getByTestId("button-open-organization-observations"));
     expect(screen.getByTestId("input-organization-observation-location-0")).toBeTruthy();
     expect(screen.getByTestId("input-organization-observation-date-0")).toBeTruthy();

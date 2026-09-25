@@ -541,7 +541,7 @@ export default function OrganizationChildProfile() {
           <TabsTrigger value="team" className="flex min-w-max items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm md:text-sm">צוות</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="profile" className="space-y-6 outline-none" forceMount>
+        <TabsContent value="profile" hidden={activeTab !== "profile"} className="space-y-6 outline-none" forceMount>
           <OrganizationClinicalProfileEditor
             childId={id!}
             organizationId={organizationId}
@@ -554,11 +554,11 @@ export default function OrganizationChildProfile() {
           />
         </TabsContent>
 
-        <TabsContent value="observations" className="space-y-6 outline-none" forceMount>
+        <TabsContent value="observations" hidden={activeTab !== "observations"} className="space-y-6 outline-none" forceMount>
           <OrganizationObservationDialog childId={id!} organizationId={organizationId} currentUserId={workspace?.currentUserId} observations={workspace?.observations || []} canAdd={canAddObservation} onSaved={loadWorkspace} />
         </TabsContent>
 
-        <TabsContent value="sessions" className="space-y-8 outline-none" forceMount>
+        <TabsContent value="sessions" hidden={activeTab !== "sessions"} className="space-y-8 outline-none" forceMount>
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,.85fr)]">
             <Card className="border-none bg-white shadow-sm">
               <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><CalendarDays className="h-5 w-5 text-primary" />מפגשים שתועדו</CardTitle></CardHeader>
@@ -609,7 +609,7 @@ export default function OrganizationChildProfile() {
           </div>
         </TabsContent>
 
-        <TabsContent value="iep" className="space-y-6 outline-none" forceMount>
+        <TabsContent value="iep" hidden={activeTab !== "iep"} className="space-y-6 outline-none" forceMount>
           <OrganizationReportsPanel
             childId={id!}
             childName={child.name}
@@ -629,7 +629,7 @@ export default function OrganizationChildProfile() {
           />
         </TabsContent>
 
-        <TabsContent value="team" className="space-y-6 outline-none" forceMount>
+        <TabsContent value="team" hidden={activeTab !== "team"} className="space-y-6 outline-none" forceMount>
           <Card className="border-none bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><MessageSquareText className="h-5 w-5 text-primary" />הערות צוות</CardTitle></CardHeader><CardContent className="space-y-5">{teamNotes.length === 0 ? <p className="text-sm text-slate-500">עדיין לא נוספו הערות צוות לתיק הזה.</p> : <div className="space-y-3">{teamNotes.map((note) => <div key={note.id} className="rounded-xl border border-sky-100 bg-sky-50/60 p-4" data-testid={`organization-team-note-${note.id}`}><div className="flex items-start justify-between gap-3"><p className="font-semibold text-slate-900">הערת צוות</p><span className="text-xs text-slate-500">{note.createdAt}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{note.body}</p><p className="mt-3 text-xs font-medium text-slate-500">נכתב/ה על ידי: {note.authorName || (note.authorId === workspace?.currentUserId ? workspace.currentUserName : "חבר/ת צוות")}</p></div>)}</div>}<form onSubmit={saveTeamNote} className="space-y-4 border-t border-slate-100 pt-5"><div><h3 className="font-semibold text-slate-900">{canAddNote ? "הוספת הערת צוות" : "הוספת הערת צוות — אינה זמינה"}</h3><p className="mt-1 text-sm leading-6 text-slate-500">הערה זו מיועדת לעדכון הצוות ואינה תיעוד של מפגש טיפולי.</p></div>{!canAddNote && <div role="status" data-testid="organization-team-note-read-only" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">רק משתמש/ת עם הרשאת הערות ארגונית יכולים להוסיף כאן מידע.</div>}{teamNoteError && <div role="alert" data-testid="organization-team-note-save-error" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{teamNoteError}</div>}<div className="space-y-2"><Label htmlFor="organization-team-note">תוכן הערת הצוות</Label><textarea id="organization-team-note" className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={teamNote} onChange={(event) => setTeamNote(event.target.value)} placeholder="מה חשוב שכל הצוות יידע?" required disabled={!canAddNote} data-testid="textarea-organization-team-note" /></div><Button type="submit" className="w-full" disabled={!canAddNote || savingTeamNote || !teamNote.trim()} data-testid="button-save-organization-team-note">{savingTeamNote ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Check className="ml-2 h-4 w-4" />}שמירת הערת צוות</Button></form></CardContent></Card>
         </TabsContent>
       </Tabs>
