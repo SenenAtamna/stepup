@@ -60,7 +60,7 @@ async function requestWorkspaceWithOrganization(organization: {
   name: string;
   type: string;
   join_code?: string | null;
-}) {
+}, schemaError?: { table: string; error: { code: string; message: string } }) {
   const profile = {
     id: "user-1",
     full_name: "מנהלת הארגון",
@@ -137,6 +137,9 @@ async function requestWorkspaceWithOrganization(organization: {
             Promise.resolve().then(() => {
               if (table === "organizations" && updatePayload?.join_code) {
                 updatedJoinCode = String(updatePayload.join_code);
+              }
+              if (schemaError?.table === table) {
+                return { data: null, error: schemaError.error };
               }
               return { data: resolveRows(), error: null };
             }).then(resolve, reject),
@@ -215,5 +218,36 @@ describe("school/clinic workspace organization join codes", () => {
       }),
     ]);
     expect(getUpdatedJoinCode()).toBe(body.organization.join_code);
+  });
+});
+
+describe("school/clinic workspace schema setup errors", () => {
+  it.each([
+    {
+      table: "school_clinic_ieps",
+      error: {
+        code: "PGRST205",
+        message: "Could not find the table 'public.school_clinic_ieps' in the schema cache",
+      },
+    },
+    {
+      table: "school_clinic_observations",
+      error: {
+        code: "42703",
+        message: "column school_clinic_observations.observation_time does not exist",
+      },
+    },
+  ])("returns a stable setup-required response for missing schema in $table", async ({ table, error }) => {
+    const { response } = await requestWorkspaceWithOrganization(
+      { id: "org-missing-schema", name: "ארגון בדיקה", type: "clinic" },
+      { table, error },
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(body).toEqual({
+      error: "נדרשת השלמת הגדרת הנתונים עבור תיקי הארגון. יש לפנות למנהל/ת המערכת.",
+      code: "organization_schema_setup_required",
+    });
   });
 });

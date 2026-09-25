@@ -141,6 +141,52 @@ beforeEach(() => {
 });
 
 describe("assigned organization patient browser flow", () => {
+  it("explains missing organization database setup and lets the user retry after it is applied", async () => {
+    invokeApi.mockImplementation(async () => ({
+      data: null,
+      error: Object.assign(new Error("נדרשת השלמת הגדרת הנתונים עבור תיקי הארגון"), {
+        status: 503,
+        code: "organization_schema_setup_required",
+      }),
+    }));
+
+    render(
+      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+        <Routes>
+          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const setupNotice = await screen.findByTestId("organization-child-setup-required");
+    expect(setupNotice.textContent).toContain("נדרשת השלמת הגדרת נתוני הארגון");
+    expect(setupNotice.textContent).toContain("יש לפנות למנהל/ת המערכת כדי להשלים את עדכון מסד הנתונים");
+    expect(screen.getByTestId("button-retry-organization-child-setup")).toBeTruthy();
+    expect(setupNotice.textContent).not.toContain("השירות אינו זמין כרגע");
+  });
+
+  it("keeps temporary database errors distinct from missing setup", async () => {
+    invokeApi.mockImplementation(async () => ({
+      data: null,
+      error: Object.assign(new Error("השירות אינו זמין כרגע. אנא נסה שוב בעוד מספר דקות."), {
+        status: 503,
+        code: "db_unavailable",
+      }),
+    }));
+
+    render(
+      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+        <Routes>
+          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const temporaryError = await screen.findByTestId("organization-child-error");
+    expect(temporaryError.textContent).toContain("השירות אינו זמין כרגע");
+    expect(screen.queryByTestId("organization-child-setup-required")).toBeNull();
+  });
+
   it("opens the assigned organization file and shows a saved session without using private patient routes", async () => {
     render(
       <MemoryRouter initialEntries={["/organization"]}>

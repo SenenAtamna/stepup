@@ -74,6 +74,8 @@ type OrganizationWorkspace = {
   ieps?: OrganizationIep[];
 };
 
+const ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE = "organization_schema_setup_required";
+
 function normalizeIep(iep: any): OrganizationIep {
   const content = (iep.content || {}) as Partial<OrganizationIepContent>;
   const rawPeriod = iep.period || "";
@@ -156,6 +158,7 @@ export default function OrganizationChildProfile() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [authorizationDenied, setAuthorizationDenied] = useState(false);
+  const [schemaSetupRequired, setSchemaSetupRequired] = useState(false);
   const [savingTeamNote, setSavingTeamNote] = useState(false);
   const [teamNote, setTeamNote] = useState("");
   const [teamNoteError, setTeamNoteError] = useState<string | null>(null);
@@ -168,8 +171,10 @@ export default function OrganizationChildProfile() {
       query: { organization_id: organizationId, child_id: id },
     });
     if (result.error || result.data?.error) {
+      const errorCode = result.error?.code || result.data?.code;
       setError(result.data?.error || result.error?.message || "לא ניתן לטעון את תיק הילד/ה");
       setAuthorizationDenied(result.error?.status === 401 || result.error?.status === 403);
+      setSchemaSetupRequired(errorCode === ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE);
       setLoading(false);
       return;
     }
@@ -185,6 +190,7 @@ export default function OrganizationChildProfile() {
     });
     setError(null);
     setAuthorizationDenied(false);
+    setSchemaSetupRequired(false);
     setLoading(false);
   }, [id, organizationId]);
 
@@ -232,7 +238,33 @@ export default function OrganizationChildProfile() {
     return <div className="flex min-h-[50vh] items-center justify-center gap-2 text-sm text-slate-500" dir="rtl" data-testid="organization-child-loading"><Loader2 className="h-5 w-5 animate-spin" />טוען את תיק הילד/ה...</div>;
   }
   if (error || !child) {
-    return <div className="space-y-4" dir="rtl"><Button type="button" variant="outline" onClick={() => navigate("/organization")} data-testid="button-back-to-organization"><ArrowRight className="ml-2 h-4 w-4" />חזרה לארגונים</Button><Card className="border-none bg-white shadow-sm" data-testid={authorizationDenied ? "organization-child-authorization-error" : "organization-child-error"}><CardContent className="p-6 text-sm text-slate-600">{authorizationDenied ? "אין לך הרשאה לצפות בתיק הילד/ה בארגון שנבחר." : error || "הילד/ה לא נמצא/ה או שאינך משויך/ת אליו/אליה."}</CardContent></Card></div>;
+    return (
+      <div className="space-y-4" dir="rtl">
+        <Button type="button" variant="outline" onClick={() => navigate("/organization")} data-testid="button-back-to-organization"><ArrowRight className="ml-2 h-4 w-4" />חזרה לארגונים</Button>
+        <Card
+          className="border-none bg-white shadow-sm"
+          data-testid={schemaSetupRequired ? "organization-child-setup-required" : authorizationDenied ? "organization-child-authorization-error" : "organization-child-error"}
+        >
+          <CardContent className="space-y-3 p-6 text-sm text-slate-600">
+            {schemaSetupRequired ? (
+              <>
+                <div>
+                  <p className="font-semibold text-slate-900">נדרשת השלמת הגדרת נתוני הארגון</p>
+                  <p className="mt-1 leading-6">
+                    מבנה מסד הנתונים עדיין לא עודכן עבור תיקי הארגון. יש לפנות למנהל/ת המערכת כדי להשלים את עדכון מסד הנתונים. לאחר השלמתו, אפשר לטעון מחדש את התיק.
+                  </p>
+                </div>
+                <Button type="button" variant="outline" onClick={() => void loadWorkspace()} data-testid="button-retry-organization-child-setup">
+                  טעינה מחדש
+                </Button>
+              </>
+            ) : authorizationDenied
+              ? "אין לך הרשאה לצפות בתיק הילד/ה בארגון שנבחר."
+              : error || "הילד/ה לא נמצא/ה או שאינך משויך/ת אליו/אליה."}
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   return (

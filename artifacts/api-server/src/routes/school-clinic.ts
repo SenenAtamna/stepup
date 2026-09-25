@@ -14,6 +14,10 @@ import {
 } from "./organization-iep-jobs";
 
 const router: IRouter = Router();
+const ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE = "organization_schema_setup_required";
+const ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW =
+  "נדרשת השלמת הגדרת הנתונים עבור תיקי הארגון. יש לפנות למנהל/ת המערכת.";
+const ORGANIZATION_SCHEMA_SETUP_ERROR_CODES = new Set(["PGRST204", "PGRST205", "42P01", "42703"]);
 const organizationIepProfessions = new Set([
   "ריפוי בעיסוק",
   "קלינאות תקשורת",
@@ -805,6 +809,10 @@ function isAssignmentConflict(error: any) {
     || String(error?.message ?? "").includes("school_clinic_one_active_primary");
 }
 
+function isOrganizationSchemaSetupError(error: any) {
+  return ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error?.code ?? "").toUpperCase());
+}
+
 router.get("/school-clinic/workspace", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
@@ -827,6 +835,12 @@ router.get("/school-clinic/workspace", async (req, res) => {
     return res.json(result);
   } catch (error: any) {
     console.error("[school-clinic] workspace read failed", error);
+    if (isOrganizationSchemaSetupError(error)) {
+      return res.status(503).json({
+        error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+        code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+      });
+    }
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(500).json({ error: "שגיאה בטעינת נתוני הארגון" });
   }
