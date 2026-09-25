@@ -274,14 +274,14 @@ describe("assigned organization patient browser flow", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "מפגשים" }));
     await waitFor(() => expect(screen.getByText(existingSession.note)).toBeTruthy());
-    const sessionFormPanel = screen.getByTestId("organization-session-form-panel");
-    expect(sessionFormPanel.hasAttribute("hidden")).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));
-    await waitFor(() => expect(sessionFormPanel.hasAttribute("hidden")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "תיעוד מפגש חדש" })).toBeTruthy());
+    expect(screen.getByTestId("organization-session-form")).toBeTruthy();
     fireEvent.click(screen.getByTestId("button-close-organization-session-form"));
-    await waitFor(() => expect(sessionFormPanel.hasAttribute("hidden")).toBe(true));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));
-    await waitFor(() => expect(sessionFormPanel.hasAttribute("hidden")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "תיעוד מפגש חדש" })).toBeTruthy());
     fireEvent.change(screen.getByTestId("textarea-organization-session-note"), {
       target: { value: "סיכום מפגש חדש בתיק הארגוני" },
     });
@@ -289,7 +289,7 @@ describe("assigned organization patient browser flow", () => {
 
     await waitFor(() => {
       expect(screen.getByText("סיכום מפגש חדש בתיק הארגוני")).toBeTruthy();
-      expect(screen.getByTestId("organization-session-form-panel").hasAttribute("hidden")).toBe(true);
+      expect(screen.queryByRole("dialog")).toBeNull();
     });
     expect(showSuccess).toHaveBeenCalledWith("המפגש נשמר בתיק הילד/ה");
     expect(
@@ -368,15 +368,16 @@ describe("assigned organization patient browser flow", () => {
     });
     expect(screen.getByText("צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת.")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "מפגשים" }));
-    const sessionFormPanel = screen.getByTestId("organization-session-form-panel");
-    expect(sessionFormPanel.hasAttribute("hidden")).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));
     await waitFor(() => {
-      expect(sessionFormPanel.hasAttribute("hidden")).toBe(false);
+      expect(screen.getByRole("dialog", { name: "צפייה בטופס מפגש" })).toBeTruthy();
       expect(screen.getByTestId("organization-session-read-only")).toBeTruthy();
     });
     expect(screen.getByTestId("textarea-organization-session-note")).toHaveProperty("disabled", true);
     expect(screen.getByTestId("button-save-organization-session")).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByTestId("button-close-organization-session-form"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByRole("tab", { name: "צוות" }));
     await waitFor(() => expect(screen.getByText("עדכון צוות קיים")).toBeTruthy());
     expect(screen.getByText("עדכון צוות קיים")).toBeTruthy();
