@@ -9,7 +9,7 @@
 - [Clinical engine source workflow](clinical-engine-source.md) — the attached clinical architecture JSON is the source of truth; regenerate and check the TS module rather than editing generated knowledge.
 - [StepUp goal-bank localization](stepup-goal-bank-localization.md) — keep canonical goal-bank values for validation and translate only at therapist-facing render points.
 - [StepUp live-schema drift](stepup-live-schema-drift.md) — live sessions/child_files are missing columns sql-templates.ts documents; verify columns before writes, encode extras into text fields.
-- [StepUp live DDL access](stepup-live-ddl-access.md) — PostgREST service-role access cannot change grants/policies; live schema updates require a valid Supabase Management credential.
+- [StepUp live DDL access](stepup-live-ddl-access.md) — use the authorized Supabase migration tool for DDL; reload PostgREST's schema cache and verify grants.
 - [StepUp subscription gating](stepup-subscription-gating.md) — entitlement gates must fail closed on every tier; server tri-state 403/503, mobile Stack.Protected pattern; admins/payment_exempt exempt.
 - [StepUp intake provenance](stepup-intake-provenance.md) — shared legacy slots need profession-qualified markers; keep unqualified notes visible as neutral history, never current-role evidence.
 - [StepUp secure document delivery](stepup-secure-document-delivery.md) — email only generic authenticated links; tokens are hashed, single-use, access rechecked, and crash recovery fails safe to manual retry.

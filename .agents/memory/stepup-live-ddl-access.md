@@ -5,6 +5,6 @@ description: How to apply and verify live Supabase grants, policies, and other d
 
 PostgREST access with the project's service-role key can read and mutate application data, but it cannot execute arbitrary SQL or change PostgreSQL grants and RLS policies. Do not treat the setup SQL template as already applied to an existing live project.
 
-**Why:** The live schema needs an authenticated Supabase Management API credential (or an operator using the Supabase SQL editor) for DDL. An unavailable or rejected management credential must not be bypassed with an unsafe workaround.
+**Why:** PostgREST service-role access cannot change schema. The repo's schema-sync may return 401 even while the connected Supabase MCP migration tool remains authorized; that is not a reason to bypass the supported migration path.
 
-**How to apply:** Use a valid Supabase Management access token or the SQL editor to run the targeted schema statements. After DDL, reload PostgREST's schema cache before relying on REST probes; the PostgreSQL table can exist while PostgREST still returns a schema-cache 404. Then verify the effective grants/policies through the live API. Keep data-only updates, such as a system setting, separate from DDL so existing user records are not altered.
+**How to apply:** Confirm the target project and authorization, then prefer the connected Supabase MCP `applyMigration` tool when available; otherwise use a valid Management access token or the SQL editor. After DDL, issue `NOTIFY pgrst, 'reload schema'`, then verify the recorded migration, table/column presence, and effective grants/policies. Keep data-only updates separate from DDL so existing user records are not altered.
