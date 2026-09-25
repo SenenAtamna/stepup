@@ -180,6 +180,7 @@ export default function OrganizationChildProfile() {
   const [teamNote, setTeamNote] = useState("");
   const [teamNoteError, setTeamNoteError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("sessions");
+  const [sessionFormOpen, setSessionFormOpen] = useState(false);
   const initializedTabContext = useRef<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
@@ -312,14 +313,14 @@ export default function OrganizationChildProfile() {
               <Button
                 type="button"
                 className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
-                disabled={!canRecordSession}
                 onClick={() => {
                   setActiveTab("sessions");
-                  window.requestAnimationFrame(() => document.getElementById("organization-session-form")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+                  setSessionFormOpen(true);
+                  window.requestAnimationFrame(() => document.getElementById("organization-session-form-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }));
                 }}
                 data-testid="button-organization-quick-session"
               >
-                מפגש חדש
+                {canRecordSession ? "מפגש חדש" : "טופס מפגש לצפייה"}
               </Button>
             </div>
             <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
@@ -559,8 +560,8 @@ export default function OrganizationChildProfile() {
         </TabsContent>
 
         <TabsContent value="sessions" hidden={activeTab !== "sessions"} className="space-y-8 outline-none" forceMount>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,.85fr)]">
-            <Card className="border-none bg-white shadow-sm">
+          <div className={sessionFormOpen ? "grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,.85fr)]" : "grid gap-6"}>
+            <Card className={sessionFormOpen ? "border-none bg-white shadow-sm" : "border-none bg-white shadow-sm lg:col-span-full"}>
               <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><CalendarDays className="h-5 w-5 text-primary" />מפגשים שתועדו</CardTitle></CardHeader>
               <CardContent>
                 {sessions.length === 0 ? <p className="text-sm text-slate-500">עדיין לא תועדו מפגשים בתיק הזה.</p> : (
@@ -595,17 +596,38 @@ export default function OrganizationChildProfile() {
                 )}
               </CardContent>
             </Card>
-            <Card className="border-none bg-white shadow-sm"><CardContent className="p-5">
-              <OrganizationSessionForm
-                childId={id!}
-                organizationId={organizationId}
-                defaultProfession={currentProfession}
-                defaultType={currentSessionProfession}
-                iepGoals={iepGoals}
-                canRecord={canRecordSession}
-                onSaved={loadWorkspace}
-              />
-            </CardContent></Card>
+            <Card
+              id="organization-session-form-panel"
+              hidden={!sessionFormOpen}
+              className="border-none bg-white shadow-sm"
+              data-testid="organization-session-form-panel"
+            >
+              <CardContent className="p-5">
+                <div className="mb-3 flex justify-end">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSessionFormOpen(false)}
+                    data-testid="button-close-organization-session-form"
+                  >
+                    סגירת טופס
+                  </Button>
+                </div>
+                <OrganizationSessionForm
+                  childId={id!}
+                  organizationId={organizationId}
+                  defaultProfession={currentProfession}
+                  defaultType={currentSessionProfession}
+                  iepGoals={iepGoals}
+                  canRecord={canRecordSession}
+                  onSaved={async () => {
+                    await loadWorkspace();
+                    setSessionFormOpen(false);
+                  }}
+                />
+              </CardContent>
+            </Card>
           </div>
         </TabsContent>
 
