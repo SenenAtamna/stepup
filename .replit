@@ -97,7 +97,7 @@ expertMode = true
 
 [postMerge]
 path = "scripts/post-merge.sh"
-timeoutMs = 600000
+timeoutMs = 1800000
 
 [userenv]
 
