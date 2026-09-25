@@ -19,6 +19,7 @@ export const OrganizationIepDraftInputPeriod = {
 } as const;
 
 export interface OrganizationIepDraftInput {
+  profileId: string;
   /**
      * @minLength 1
      * @maxLength 30
@@ -26,6 +27,73 @@ export interface OrganizationIepDraftInput {
   schoolYear: string;
   period: OrganizationIepDraftInputPeriod;
 }
+
+export type OrganizationClinicalProfileContentAnswers = {[key: string]: string[]};
+
+export type OrganizationClinicalProfileContentNotes = {[key: string]: string};
+
+export interface OrganizationClinicalProfileContent {
+  /** @maxLength 4000 */
+  diagnosis: string;
+  /** @maxLength 4000 */
+  background: string;
+  answers: OrganizationClinicalProfileContentAnswers;
+  notes: OrganizationClinicalProfileContentNotes;
+  /** @maxLength 4000 */
+  strengths: string;
+  /** @maxLength 4000 */
+  adaptations: string;
+}
+
+export interface OrganizationClinicalProfileInput {
+  content: OrganizationClinicalProfileContent;
+}
+
+export interface OrganizationClinicalProfile {
+  id: string;
+  childId: string;
+  therapistId: string;
+  therapistName: string;
+  profession: string;
+  content: OrganizationClinicalProfileContent;
+  updatedAt: string;
+  isComplete: boolean;
+}
+
+export interface OrganizationClinicalProfileResponse {
+  profile: OrganizationClinicalProfile;
+}
+
+export type OrganizationIepDraftJobInputPeriod = typeof OrganizationIepDraftJobInputPeriod[keyof typeof OrganizationIepDraftJobInputPeriod];
+
+
+export const OrganizationIepDraftJobInputPeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export interface OrganizationIepDraftJobInput {
+  profileId: string;
+  /**
+     * @minLength 1
+     * @maxLength 30
+     */
+  schoolYear: string;
+  period: OrganizationIepDraftJobInputPeriod;
+  /** @maxItems 15 */
+  goalIds?: string[];
+}
+
+export type OrganizationIepDraftJobStatusStage = typeof OrganizationIepDraftJobStatusStage[keyof typeof OrganizationIepDraftJobStatusStage];
+
+
+export const OrganizationIepDraftJobStatusStage = {
+  collecting: 'collecting',
+  ai: 'ai',
+  done: 'done',
+  error: 'error',
+} as const;
 
 export interface OrganizationIepGoalDraft {
   description: string;
@@ -43,6 +111,13 @@ export interface OrganizationIepDraft {
   goals: OrganizationIepGoalDraft[];
   recommendations: string;
   parent_recommendations: string;
+}
+
+export interface OrganizationIepDraftJobStatus {
+  jobId: string;
+  stage: OrganizationIepDraftJobStatusStage;
+  draft?: OrganizationIepDraft;
+  error?: string;
 }
 
 export interface OrganizationIepDraftResponse {

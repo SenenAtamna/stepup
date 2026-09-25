@@ -35,6 +35,23 @@ const draft = {
   recommendations: "המלצה לצוות",
   parent_recommendations: "המלצה להורים",
 };
+const profile = {
+  id: "00000000-0000-4000-8000-000000000099",
+  childId: "organization-child-1",
+  therapistId: "therapist-1",
+  therapistName: "מטפלת מובילה",
+  profession: "ריפוי בעיסוק",
+  content: {
+    diagnosis: "",
+    background: "תפקוד במעברים",
+    answers: { ot_transitions: ["מתקשה במעבר בין פעילויות"] },
+    notes: {},
+    strengths: "",
+    adaptations: "",
+  },
+  updatedAt: "2026-09-20T10:00:00.000Z",
+  isComplete: true,
+};
 
 beforeEach(() => {
   cleanup();
@@ -62,7 +79,8 @@ describe("organization IEP AI draft editor", () => {
         organizationId="organization-1"
         ieps={[]}
         goalOptions={[]}
-        defaultProfession="ריפוי בעיסוק"
+        currentUserId="therapist-1"
+        clinicalProfiles={[profile]}
         canManage
         onSaved={onSaved}
       />,
@@ -84,7 +102,7 @@ describe("organization IEP AI draft editor", () => {
       1,
       "school-clinic/children/organization-child-1/ieps/draft",
       {
-        profession: "ריפוי בעיסוק",
+        profileId: profile.id,
         schoolYear: "2026–2027",
         period: "beginning",
         goalIds: [],

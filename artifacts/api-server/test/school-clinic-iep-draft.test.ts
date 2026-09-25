@@ -27,6 +27,7 @@ const organizationId = "org-school";
 const otherOrganizationId = "org-private";
 const childId = "child-school";
 const otherChildId = "child-private";
+const selectedProfileId = "00000000-0000-4000-8000-000000000099";
 const currentChild = {
   id: childId,
   organization_id: organizationId,
@@ -58,6 +59,23 @@ const rows: Record<string, Row[]> = {
       child_id: childId,
       therapist_id: "therapist-assigned",
       status: "פעילה",
+    },
+  ],
+  school_clinic_child_profiles: [
+    {
+      id: selectedProfileId,
+      organization_id: organizationId,
+      child_id: childId,
+      therapist_id: "therapist-assigned",
+      profession: "ריפוי בעיסוק",
+      content: {
+        diagnosis: "",
+        background: "תפקוד בתחום העצמאות במעברים",
+        answers: { ot_transitions: ["מתקשה במעבר בין פעילויות"] },
+        notes: {},
+        strengths: "מגיב/ה היטב לתמיכה חזותית",
+        adaptations: "לוח חזותי",
+      },
     },
   ],
   school_clinic_goals: [
@@ -295,7 +313,11 @@ async function requestDraft(baseUrl: string, organizationHeader = organizationId
       "Content-Type": "application/json",
       "x-organization-id": organizationHeader,
     },
-    body: JSON.stringify({ schoolYear: "2026–2027", period: "beginning" }),
+    body: JSON.stringify({
+      profileId: selectedProfileId,
+      schoolYear: "2026–2027",
+      period: "beginning",
+    }),
   });
 }
 
@@ -335,6 +357,8 @@ describe("organization IEP AI draft privacy and authorization", () => {
       });
       expect(prompt).toContain("מתרגל/ת רצף של שלוש פעולות");
       expect(prompt).toContain("נדרש תיווך חזותי במעבר בין פעילויות");
+      expect(prompt).toContain("מגיב/ה היטב לתמיכה חזותית");
+      expect(prompt).toContain("selectedProfessionalProfile");
       expect(prompt).not.toContain(currentChild.name);
       expect(prompt).not.toContain("PRIVATE_");
       expect(expectedType).toBe("initial_iep");
@@ -357,6 +381,21 @@ describe("organization IEP AI draft privacy and authorization", () => {
       }
       expect(queryLog.every((query) => query.operation === "select")).toBe(true);
     });
+  });
+
+  it("does not use a saved profile without functional detail as an IEP source", async () => {
+    const selectedProfile = rows.school_clinic_child_profiles[0];
+    const originalContent = selectedProfile.content;
+    selectedProfile.content = { ...originalContent, answers: {}, notes: {} };
+    try {
+      await withServer(async (baseUrl) => {
+        const response = await requestDraft(baseUrl);
+        expect(response.status).toBe(400);
+      });
+      expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+    } finally {
+      selectedProfile.content = originalContent;
+    }
   });
 
   it("allows an organization manager to draft without a child assignment", async () => {

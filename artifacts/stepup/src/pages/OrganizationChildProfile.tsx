@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { OrganizationIepPanel, type OrganizationIep, type OrganizationIepContent } from "@/components/OrganizationIepPanel";
+import { OrganizationClinicalProfileEditor } from "@/components/OrganizationClinicalProfileEditor";
+import type { OrganizationClinicalProfile } from "@/utils/organization-clinical-profile";
 import { OrganizationObservationDialog, type OrganizationObservation } from "@/components/OrganizationObservationDialog";
 import { OrganizationSessionForm } from "@/components/OrganizationSessionForm";
 
@@ -64,6 +66,7 @@ type OrganizationWorkspace = {
     canAddNote?: boolean;
     canAddObservation?: boolean;
     canManageIep?: boolean;
+    canEditOwnProfile?: boolean;
   };
   organization?: { id: string; name: string; type?: string | null };
   children?: OrganizationChild[];
@@ -72,6 +75,8 @@ type OrganizationWorkspace = {
   notes?: OrganizationNote[];
   observations?: OrganizationObservation[];
   ieps?: OrganizationIep[];
+  clinicalProfiles?: OrganizationClinicalProfile[];
+  clinicalProfileSetupRequired?: boolean;
 };
 
 const ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE = "organization_schema_setup_required";
@@ -201,6 +206,10 @@ export default function OrganizationChildProfile() {
   const childGoals = useMemo(() => (workspace?.goals || []).filter((goal) => goal.childId === id), [workspace, id]);
   const teamNotes = useMemo(() => (workspace?.notes || []).filter((note) => note.childId === id), [workspace, id]);
   const careTeam = useMemo(() => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"), [child]);
+  const clinicalProfiles = workspace?.clinicalProfiles || [];
+  const currentProfession = workspace?.currentUserProfession
+    || careTeam.find((assignment) => assignment.therapistId === workspace?.currentUserId)?.profession
+    || careTeam[0]?.profession;
   const iepGoals = useMemo(() => {
     const active = (workspace?.ieps || []).find((iep) => iep.isActive) || workspace?.ieps?.[0];
     return (active?.content?.goals || []).filter((goal) => goal.description).map((goal, index) => ({
@@ -285,13 +294,27 @@ export default function OrganizationChildProfile() {
 
       <Card className="border-none bg-white shadow-sm" data-testid="organization-care-team"><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Users className="h-5 w-5 text-primary" />הצוות המטפל המשויך</CardTitle></CardHeader><CardContent>{careTeam.length === 0 ? <p className="text-sm text-slate-500">אין כרגע שיבוצי צוות פעילים בתיק הזה.</p> : <div className="grid gap-3 sm:grid-cols-2">{careTeam.map((assignment) => <div key={assignment.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4" data-testid={`organization-care-team-member-${assignment.therapistId}`}><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-900">{assignment.therapistName || "חבר/ת צוות"}</p>{assignment.profession && <p className="mt-1 text-xs text-slate-500">{assignment.profession}</p>}</div>{(assignment.isPrimary || assignment.role === "מובילה") && <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">מטפל/ת מוביל/ה</span>}</div><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.organizationRole || "מטפל/ת"}</span>{!assignment.isPrimary && assignment.role !== "מובילה" && <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.role}</span>}</div></div>)}</div>}<p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-600" data-testid="organization-lead-therapist-explanation">המטפל/ת המוביל/ה מרכז/ת את הצוות, אך אינו/ה היחיד/ה שרשאי/ת לתעד. כל מטפל/ת עם שיוך פעיל יכול/ה לתעד מפגש מכל מקצוע.</p></CardContent></Card>
 
-      <Tabs defaultValue="observations" dir="rtl" className="space-y-4" data-testid="organization-child-record-tabs">
-        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
+      <Tabs defaultValue={clinicalProfiles.some((profile) => profile.therapistId === workspace?.currentUserId && profile.isComplete) ? "observations" : "profile"} dir="rtl" className="space-y-4" data-testid="organization-child-record-tabs">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-5">
+          <TabsTrigger value="profile" className="min-h-10 whitespace-normal">פרופיל מקצועי</TabsTrigger>
           <TabsTrigger value="observations" className="min-h-10 whitespace-normal">תצפיות</TabsTrigger>
           <TabsTrigger value="sessions" className="min-h-10 whitespace-normal">מפגשים</TabsTrigger>
           <TabsTrigger value="iep" className="min-h-10 whitespace-normal">תל״א</TabsTrigger>
           <TabsTrigger value="team" className="min-h-10 whitespace-normal">צוות</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="profile" forceMount>
+          <OrganizationClinicalProfileEditor
+            childId={id!}
+            organizationId={organizationId}
+            currentUserId={workspace?.currentUserId}
+            currentUserProfession={currentProfession}
+            canEdit={Boolean(actions.canEditOwnProfile)}
+            schemaSetupRequired={workspace?.clinicalProfileSetupRequired}
+            profiles={clinicalProfiles}
+            onSaved={loadWorkspace}
+          />
+        </TabsContent>
 
         <TabsContent value="observations" forceMount>
           <OrganizationObservationDialog childId={id!} organizationId={organizationId} currentUserId={workspace?.currentUserId} observations={workspace?.observations || []} canAdd={canAddObservation} onSaved={loadWorkspace} />
@@ -338,7 +361,7 @@ export default function OrganizationChildProfile() {
               <OrganizationSessionForm
                 childId={id!}
                 organizationId={organizationId}
-                defaultProfession={workspace?.currentUserProfession || careTeam.find((assignment) => assignment.therapistId === workspace?.currentUserId)?.profession || careTeam[0]?.profession}
+                defaultProfession={currentProfession}
                 iepGoals={iepGoals}
                 canRecord={canRecordSession}
                 onSaved={loadWorkspace}
@@ -353,7 +376,9 @@ export default function OrganizationChildProfile() {
             organizationId={organizationId}
             ieps={workspace?.ieps || []}
             goalOptions={childGoals}
-            defaultProfession={workspace?.currentUserProfession || careTeam.find((assignment) => assignment.therapistId === workspace?.currentUserId)?.profession || careTeam[0]?.profession}
+            currentUserId={workspace?.currentUserId}
+            clinicalProfiles={clinicalProfiles}
+            clinicalProfileSetupRequired={workspace?.clinicalProfileSetupRequired}
             canManage={canManageIep}
             onSaved={loadWorkspace}
           />

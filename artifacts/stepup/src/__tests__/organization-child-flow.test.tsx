@@ -53,10 +53,13 @@ const existingSession = {
 
 const childWorkspace = {
   currentUserId: "therapist-1",
+  currentUserName: "מטפלת מובילה",
+  currentUserProfession: "ריפוי בעיסוק",
   currentUserRole: "therapist",
   childActions: {
     canRecordSession: true,
     canAddNote: false,
+    canEditOwnProfile: true,
   },
   organization,
   children: [{
@@ -75,6 +78,23 @@ const childWorkspace = {
       organizationRole: "מטפל/ת",
       profession: "ריפוי בעיסוק",
     }],
+  }],
+  clinicalProfiles: [{
+    id: "00000000-0000-4000-8000-000000000099",
+    childId: patient.id,
+    therapistId: "therapist-1",
+    therapistName: "מטפלת מובילה",
+    profession: "ריפוי בעיסוק",
+    content: {
+      diagnosis: "",
+      background: "רקע מקצועי ראשוני",
+      answers: { ot_transitions: ["מתקשה במעבר בין פעילויות"] },
+      notes: {},
+      strengths: "יוזמה בפעילות מובנית",
+      adaptations: "",
+    },
+    updatedAt: "2026-09-20T10:00:00.000Z",
+    isComplete: true,
   }],
   sessions: [existingSession],
 };
@@ -134,6 +154,17 @@ beforeEach(() => {
       };
       sessions = [...sessions, session];
       return { data: { session }, error: null };
+    }
+
+    if (name === `school-clinic/children/${patient.id}/professional-profile`) {
+      expect(body).toMatchObject({
+        content: {
+          background: "רקע מקצועי מעודכן",
+          strengths: "יוזמה בפעילות מובנית",
+        },
+      });
+      expect(options).toEqual({ method: "PUT", organizationId: organization.id });
+      return { data: { profile: { isComplete: true } }, error: null };
     }
 
     throw new Error(`Unexpected API call: ${name}`);
@@ -331,6 +362,34 @@ describe("assigned organization patient browser flow", () => {
     );
   });
 
+  it("saves the current therapist's organization-scoped professional profile", async () => {
+    render(
+      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+        <Routes>
+          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("organization-child-actions")).toBeTruthy());
+    fireEvent.click(screen.getByRole("tab", { name: "פרופיל מקצועי" }));
+    fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
+      target: { value: "רקע מקצועי מעודכן" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
+
+    await waitFor(() => {
+      expect(showSuccess).toHaveBeenCalledWith("הפרופיל המקצועי נשמר בתיק הארגוני");
+    });
+    expect(invokeApi).toHaveBeenCalledWith(
+      `school-clinic/children/${patient.id}/professional-profile`,
+      expect.objectContaining({
+        content: expect.objectContaining({ background: "רקע מקצועי מעודכן" }),
+      }),
+      { method: "PUT", organizationId: organization.id },
+    );
+  });
+
   it("renders organization observations, profession questionnaires, and IEP history controls", async () => {
     invokeApi.mockImplementation(async (name: string, body: Record<string, unknown> = {}, options?: Record<string, unknown>) => {
       if (name === "school-clinic/workspace") {
@@ -406,7 +465,7 @@ describe("assigned organization patient browser flow", () => {
       }
       if (name === `school-clinic/children/${patient.id}/ieps/draft`) {
         expect(body).toEqual({
-          profession: "ריפוי בעיסוק",
+          profileId: "00000000-0000-4000-8000-000000000099",
           schoolYear: "2026–2027",
           period: "beginning",
           goalIds: ["organization-goal-1"],

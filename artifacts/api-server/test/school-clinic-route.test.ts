@@ -222,6 +222,24 @@ describe("school/clinic workspace organization join codes", () => {
 });
 
 describe("school/clinic workspace schema setup errors", () => {
+  it("keeps the organization workspace available while the new profile table is not installed", async () => {
+    const { response } = await requestWorkspaceWithOrganization(
+      { id: "org-profile-schema-missing", name: "ארגון בדיקה", type: "clinic" },
+      {
+        table: "school_clinic_child_profiles",
+        error: {
+          code: "PGRST205",
+          message: "Could not find the table 'public.school_clinic_child_profiles' in the schema cache",
+        },
+      },
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.clinicalProfileSetupRequired).toBe(true);
+    expect(body.clinicalProfiles).toEqual([]);
+  });
+
   it.each([
     {
       table: "school_clinic_ieps",

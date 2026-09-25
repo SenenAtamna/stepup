@@ -27,6 +27,7 @@ const sessions: Row[] = [];
 const notes: Row[] = [];
 const observations: Row[] = [];
 const ieps: Row[] = [];
+const childProfiles: Row[] = [];
 const tableReads: string[] = [];
 let idCounter = 0;
 let assignmentRpcCalls = 0;
@@ -45,7 +46,7 @@ function matches(row: Row, filters: Array<[string, unknown]>, inFilters: Array<[
 }
 
 function queryFor(table: string) {
-  let operation: "select" | "insert" | "update" = "select";
+  let operation: "select" | "insert" | "update" | "upsert" = "select";
   let payload: Row | Row[] | undefined;
   const filters: Array<[string, unknown]> = [];
   const inFilters: Array<[string, unknown[]]> = [];
@@ -80,6 +81,11 @@ function queryFor(table: string) {
       payload = value;
       return builder;
     },
+    upsert(value: Row) {
+      operation = "upsert";
+      payload = value;
+      return builder;
+    },
     maybeSingle: async () => resolve(true),
     single: async () => resolve(true),
     then(onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
@@ -95,6 +101,7 @@ function queryFor(table: string) {
     if (table === "school_clinic_notes") return notes;
     if (table === "school_clinic_observations") return observations;
     if (table === "school_clinic_ieps") return ieps;
+    if (table === "school_clinic_child_profiles") return childProfiles;
     if (table === "organizations") {
       return [
         { id: organizationId, name: "ארגון בדיקה" },
@@ -138,6 +145,24 @@ function queryFor(table: string) {
       matched.forEach((row) => Object.assign(row, payload));
       return { data: single ? matched[0] ?? null : matched, error: null };
     }
+    if (operation === "upsert") {
+      const item = Array.isArray(payload) ? payload[0] : payload;
+      const existing = rows.find((row) =>
+        row.child_id === item?.child_id && row.therapist_id === item?.therapist_id,
+      );
+      if (existing) {
+        Object.assign(existing, item);
+        return { data: single ? existing : [existing], error: null };
+      }
+      const created = {
+        ...item,
+        id: item?.id ?? nextId(table),
+        created_at: "2026-09-15T00:00:00.000Z",
+        updated_at: "2026-09-15T00:00:00.000Z",
+      };
+      rows.push(created);
+      return { data: single ? created : [created], error: null };
+    }
 
     const filtered = rows.filter((row) => matches(row, filters, inFilters));
     const data = selectedColumns && selectedColumns !== "*" ? filtered.map((row) => {
@@ -158,6 +183,7 @@ function resetDatabase() {
   notes.length = 0;
   observations.length = 0;
   ieps.length = 0;
+  childProfiles.length = 0;
   tableReads.length = 0;
   idCounter = 0;
   assignmentRpcCalls = 0;
@@ -271,6 +297,71 @@ const teamAssignments = [
 
 describe("school/clinic care-team regression coverage", () => {
   beforeEach(resetDatabase);
+
+  it("saves a therapist-owned organization profile using the server profile and active assignment", async () => {
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+
+      const response = await request(baseUrl, `/school-clinic/children/${childId}/professional-profile`, {
+        method: "PUT",
+        body: JSON.stringify({
+          profession: "חינוך מיוחד",
+          therapistId: "tm-2",
+          content: {
+            diagnosis: "",
+            background: "נדרש זמן להתארגנות",
+            answers: { ot_posture: ["בחירה שנבחרה"] },
+            notes: {},
+            strengths: "",
+            adaptations: "",
+          },
+        }),
+      });
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.profile).toMatchObject({
+        childId,
+        therapistId: "tm-1",
+        profession: "ריפוי בעיסוק",
+        isComplete: true,
+      });
+      expect(childProfiles).toHaveLength(1);
+      expect(childProfiles[0]).toMatchObject({
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-1",
+        profession: "ריפוי בעיסוק",
+      });
+      expect(childProfiles[0].content.answers).toEqual({ ot_posture: ["בחירה שנבחרה"] });
+    });
+  });
+
+  it("does not let a therapist without an active child assignment save a clinical profile", async () => {
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({
+          ...childBody(),
+          assignments: [{ therapistId: "tm-2", role: "מובילה", startDate: "2026-09-01" }],
+        }),
+      });
+      const childId = (await created.json()).child.id;
+      mocks.userId = "tm-3";
+
+      const response = await request(baseUrl, `/school-clinic/children/${childId}/professional-profile`, {
+        method: "PUT",
+        body: JSON.stringify({ content: { strengths: "לא אמור להישמר" } }),
+      });
+
+      expect(response.status).toBe(403);
+      expect(childProfiles).toHaveLength(0);
+    });
+  });
 
   it("allows only an organization manager to create an organization patient", async () => {
     await withServer(async (baseUrl) => {
@@ -415,6 +506,7 @@ describe("school/clinic care-team regression coverage", () => {
         canAddNote: true,
         canAddObservation: true,
         canManageIep: true,
+        canEditOwnProfile: false,
       });
 
       const restrictedSessionResponse = await request(baseUrl, `/school-clinic/children/${childId}/sessions`, {
@@ -500,6 +592,22 @@ describe("school/clinic care-team regression coverage", () => {
         body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
       });
       const childId = children[0].id;
+      const profileId = "00000000-0000-4000-8000-000000000099";
+      childProfiles.push({
+        id: profileId,
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-1",
+        profession: "ריפוי בעיסוק",
+        content: {
+          diagnosis: "",
+          background: "תפקוד במעברים",
+          answers: {},
+          notes: {},
+          strengths: "",
+          adaptations: "",
+        },
+      });
       const foreignGoalId = "00000000-0000-4000-8000-000000000001";
       goals.push({
         id: foreignGoalId,
@@ -516,7 +624,7 @@ describe("school/clinic care-team regression coverage", () => {
         {
           method: "POST",
           body: JSON.stringify({
-            profession: "ריפוי בעיסוק",
+            profileId,
             schoolYear: "2026–2027",
             period: "beginning",
             goalIds: [foreignGoalId],
@@ -570,7 +678,7 @@ describe("school/clinic care-team regression coverage", () => {
         {
           method: "POST",
           body: JSON.stringify({
-            profession: "ריפוי בעיסוק",
+            profileId: "00000000-0000-4000-8000-000000000099",
             schoolYear: "2026–2027",
             period: "beginning",
             goalIds: [],

@@ -21,7 +21,11 @@ import type {
 
 import type {
   HealthStatus,
+  OrganizationClinicalProfileInput,
+  OrganizationClinicalProfileResponse,
   OrganizationIepDraftInput,
+  OrganizationIepDraftJobInput,
+  OrganizationIepDraftJobStatus,
   OrganizationIepDraftResponse
 } from './api.schemas';
 
@@ -219,4 +223,261 @@ export const useCreateOrganizationIepDraft = <TError = ErrorType<void>,
       > => {
       return useMutation(getCreateOrganizationIepDraftMutationOptions(options));
     }
+
+export const getSaveOrganizationClinicalProfileUrl = (childId: string,) => {
+
+
+
+
+  return `/api/school-clinic/children/${childId}/professional-profile`
+}
+
+/**
+ * Saves a profile owned by the authenticated therapist, whose profession and identity are derived by the server.
+ * @summary Save the current therapist's organization-child profile
+ */
+export const saveOrganizationClinicalProfile = async (childId: string,
+    organizationClinicalProfileInput: OrganizationClinicalProfileInput, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationClinicalProfileResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OrganizationClinicalProfileResponse>(getSaveOrganizationClinicalProfileUrl(childId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(organizationClinicalProfileInput)
+  }
+);}
+
+
+
+
+
+export const getSaveOrganizationClinicalProfileMutationKey = () => ['saveOrganizationClinicalProfile'] as const;
+
+export const getSaveOrganizationClinicalProfileMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOrganizationClinicalProfile>>, TError,SaveOrganizationClinicalProfileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveOrganizationClinicalProfile>>, TError,SaveOrganizationClinicalProfileMutationVariables, TContext> => {
+
+const mutationKey = getSaveOrganizationClinicalProfileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveOrganizationClinicalProfile>>, SaveOrganizationClinicalProfileMutationVariables> = (props) => {
+          const {childId,data} = props ?? {};
+
+          return  saveOrganizationClinicalProfile(childId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveOrganizationClinicalProfileMutationResult = NonNullable<Awaited<ReturnType<typeof saveOrganizationClinicalProfile>>>
+    export type SaveOrganizationClinicalProfileMutationBody = BodyType<OrganizationClinicalProfileInput>
+    export type SaveOrganizationClinicalProfileMutationError = ErrorType<void>
+    export type SaveOrganizationClinicalProfileMutationVariables = {childId: string;data: BodyType<OrganizationClinicalProfileInput>}
+
+    /**
+ * @summary Save the current therapist's organization-child profile
+ */
+export const useSaveOrganizationClinicalProfile = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOrganizationClinicalProfile>>, TError,SaveOrganizationClinicalProfileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveOrganizationClinicalProfile>>,
+        TError,
+        SaveOrganizationClinicalProfileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveOrganizationClinicalProfileMutationOptions(options));
+    }
+
+export const getStartOrganizationIepDraftUrl = (childId: string,) => {
+
+
+
+
+  return `/api/school-clinic/children/${childId}/ieps/draft`
+}
+
+/**
+ * Starts a draft using an explicitly selected, complete professional profile and organization-scoped records.
+ * @summary Start an organization IEP draft job
+ */
+export const startOrganizationIepDraft = async (childId: string,
+    organizationIepDraftJobInput: OrganizationIepDraftJobInput, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationIepDraftJobStatus> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OrganizationIepDraftJobStatus>(getStartOrganizationIepDraftUrl(childId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(organizationIepDraftJobInput)
+  }
+);}
+
+
+
+
+
+export const getStartOrganizationIepDraftMutationKey = () => ['startOrganizationIepDraft'] as const;
+
+export const getStartOrganizationIepDraftMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startOrganizationIepDraft>>, TError,StartOrganizationIepDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startOrganizationIepDraft>>, TError,StartOrganizationIepDraftMutationVariables, TContext> => {
+
+const mutationKey = getStartOrganizationIepDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startOrganizationIepDraft>>, StartOrganizationIepDraftMutationVariables> = (props) => {
+          const {childId,data} = props ?? {};
+
+          return  startOrganizationIepDraft(childId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartOrganizationIepDraftMutationResult = NonNullable<Awaited<ReturnType<typeof startOrganizationIepDraft>>>
+    export type StartOrganizationIepDraftMutationBody = BodyType<OrganizationIepDraftJobInput>
+    export type StartOrganizationIepDraftMutationError = ErrorType<void>
+    export type StartOrganizationIepDraftMutationVariables = {childId: string;data: BodyType<OrganizationIepDraftJobInput>}
+
+    /**
+ * @summary Start an organization IEP draft job
+ */
+export const useStartOrganizationIepDraft = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startOrganizationIepDraft>>, TError,StartOrganizationIepDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startOrganizationIepDraft>>,
+        TError,
+        StartOrganizationIepDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartOrganizationIepDraftMutationOptions(options));
+    }
+
+export const getGetOrganizationIepDraftJobUrl = (jobId: string,) => {
+
+
+
+
+  return `/api/school-clinic/iep-draft-jobs/${jobId}`
+}
+
+/**
+ * @summary Check an organization IEP draft job
+ */
+export const getOrganizationIepDraftJob = async (jobId: string, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationIepDraftJobStatus> => {
+
+  return customFetch<OrganizationIepDraftJobStatus>(getGetOrganizationIepDraftJobUrl(jobId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOrganizationIepDraftJobQueryKey = (jobId: string,) => {
+    return [
+    `/api/school-clinic/iep-draft-jobs/${jobId}`
+    ] as const;
+    }
+
+
+export const getGetOrganizationIepDraftJobQueryOptions = <TData = Awaited<ReturnType<typeof getOrganizationIepDraftJob>>, TError = ErrorType<void>>(jobId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrganizationIepDraftJob>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOrganizationIepDraftJobQueryKey(jobId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrganizationIepDraftJob>>> = ({ signal }) => getOrganizationIepDraftJob(jobId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: jobId !== null && jobId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOrganizationIepDraftJob>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOrganizationIepDraftJobQueryResult = NonNullable<Awaited<ReturnType<typeof getOrganizationIepDraftJob>>>
+export type GetOrganizationIepDraftJobQueryError = ErrorType<void>
+
+
+/**
+ * @summary Check an organization IEP draft job
+ */
+
+export function useGetOrganizationIepDraftJob<TData = Awaited<ReturnType<typeof getOrganizationIepDraftJob>>, TError = ErrorType<void>>(
+ jobId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrganizationIepDraftJob>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOrganizationIepDraftJobQueryOptions(jobId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 

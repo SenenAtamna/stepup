@@ -59,6 +59,96 @@ paths:
           description: Child record is unavailable to this user
         "503":
           description: Database unavailable
+  /school-clinic/children/{childId}/professional-profile:
+    put:
+      operationId: saveOrganizationClinicalProfile
+      tags: [school-clinic]
+      summary: Save the current therapist's organization-child profile
+      description: Saves a profile owned by the authenticated therapist, whose profession and identity are derived by the server.
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationClinicalProfileInput"
+      responses:
+        "200":
+          description: Saved organization clinical profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationClinicalProfileResponse"
+        "400":
+          description: Invalid or incomplete profile
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: The user does not have an active child assignment
+        "404":
+          description: Child record is unavailable to this organization
+        "503":
+          description: Database or required schema unavailable
+  /school-clinic/children/{childId}/ieps/draft:
+    post:
+      operationId: startOrganizationIepDraft
+      tags: [school-clinic]
+      summary: Start an organization IEP draft job
+      description: Starts a draft using an explicitly selected, complete professional profile and organization-scoped records.
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationIepDraftJobInput"
+      responses:
+        "202":
+          description: Draft job accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationIepDraftJobStatus"
+        "400":
+          description: Invalid draft request
+        "401":
+          description: Missing or invalid session
+        "404":
+          description: Child record is unavailable to this user
+        "503":
+          description: Database unavailable
+  /school-clinic/iep-draft-jobs/{jobId}:
+    get:
+      operationId: getOrganizationIepDraftJob
+      tags: [school-clinic]
+      summary: Check an organization IEP draft job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Draft job status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationIepDraftJobStatus"
+        "401":
+          description: Missing or invalid session
+        "404":
+          description: Draft job is unavailable
 components:
   schemas:
     HealthStatus:
@@ -71,6 +161,8 @@ components:
     OrganizationIepDraftInput:
       type: object
       properties:
+        profileId:
+          type: string
         schoolYear:
           type: string
           minLength: 1
@@ -78,7 +170,69 @@ components:
         period:
           type: string
           enum: [beginning, mid, end]
-      required: [schoolYear, period]
+      required: [profileId, schoolYear, period]
+    OrganizationClinicalProfileInput:
+      type: object
+      properties:
+        content:
+          $ref: "#/components/schemas/OrganizationClinicalProfileContent"
+      required: [content]
+    OrganizationClinicalProfileContent:
+      type: object
+      properties:
+        diagnosis: { type: string, maxLength: 4000 }
+        background: { type: string, maxLength: 4000 }
+        answers:
+          type: object
+          additionalProperties:
+            type: array
+            maxItems: 30
+            items: { type: string, maxLength: 500 }
+        notes:
+          type: object
+          additionalProperties: { type: string, maxLength: 2000 }
+        strengths: { type: string, maxLength: 4000 }
+        adaptations: { type: string, maxLength: 4000 }
+      required: [diagnosis, background, answers, notes, strengths, adaptations]
+    OrganizationClinicalProfile:
+      type: object
+      properties:
+        id: { type: string }
+        childId: { type: string }
+        therapistId: { type: string }
+        therapistName: { type: string }
+        profession: { type: string }
+        content:
+          $ref: "#/components/schemas/OrganizationClinicalProfileContent"
+        updatedAt: { type: string, format: date-time }
+        isComplete: { type: boolean }
+      required: [id, childId, therapistId, therapistName, profession, content, updatedAt, isComplete]
+    OrganizationClinicalProfileResponse:
+      type: object
+      properties:
+        profile:
+          $ref: "#/components/schemas/OrganizationClinicalProfile"
+      required: [profile]
+    OrganizationIepDraftJobInput:
+      type: object
+      properties:
+        profileId: { type: string }
+        schoolYear: { type: string, minLength: 1, maxLength: 30 }
+        period: { type: string, enum: [beginning, mid, end] }
+        goalIds:
+          type: array
+          maxItems: 15
+          items: { type: string }
+      required: [profileId, schoolYear, period]
+    OrganizationIepDraftJobStatus:
+      type: object
+      properties:
+        jobId: { type: string }
+        stage: { type: string, enum: [collecting, ai, done, error] }
+        draft:
+          $ref: "#/components/schemas/OrganizationIepDraft"
+        error: { type: string }
+      required: [jobId, stage]
     OrganizationIepGoalDraft:
       type: object
       properties:

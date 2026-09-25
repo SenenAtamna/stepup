@@ -20,7 +20,7 @@
 - [Expo Worklets startup](expo-worklets-startup.md) — Reanimated 4 needs the Worklets Babel plugin; clear Metro caches after Babel changes or the old crashing bundle may persist.
 - [Expo build Metro port](expo-build-port.md) — static Expo builds need one configurable Metro port across health, bundle, and manifest requests.
 - [Metro image dimension safety](metro-image-size-safety.md) — npm image-size has no patched release; keep Metro on the bounded local parser until upstream ships a safe version.
-- [Release gate runtime](release-gate-runtime.md) — isolate Expo Metro from the component preview server and verify each artifact's actual build output path.
+- [Release gate runtime](release-gate-runtime.md) — isolate build ports/paths; the organization browser smoke can outlast its five-minute wrapper and orphan a child.
 - [Release gate Supabase token](release-gate-supabase-token.md) — test-schema sync needs a project-scoped Management token with database SQL access, not only the service-role key.
 - [Expo mobile preview health](expo-mobile-preview-health.md) — restart the configured mobile workflow when a stale static preview fails while Metro starts normally.
 - [Responsive route smoke tests](responsive-route-testing.md) — keep authenticated viewport checks fixture-backed and assert native DOM state when jest-dom matchers are not loaded.
@@ -36,7 +36,7 @@
 - [School/clinic child assignments](stepup-school-clinic-assignments.md) — children belong to the organization; assignments, primary clinician, session author, and goal ownership are distinct relationships.
 - [Therapist organization context](stepup-organization-context.md) — one approved organization membership coexists with private patients; patient context is enforced below the UI.
 - [Organization manager onboarding](stepup-organization-manager-onboarding.md) — organization managers skip therapist-only professional profile completion; they use the organization workspace instead.
-- [School/clinic server persistence](school-clinic-server-persistence.md) — child clinical records need server-side assignment checks; organization membership alone is too broad.
+- [School/clinic server persistence](school-clinic-server-persistence.md) — profiles are therapist-specific; IEP use requires functional detail plus context and a current assignment.
 - [School/clinic UI test isolation](school-clinic-ui-testing.md) — reset browser history between Wouter-mounted fixture tests so routes from a prior case cannot leak into the next case.
 - [StepUp auth recovery links](stepup-auth-recovery-links.md) — invalid Supabase recovery links can fall back to a root hash; test the published bundle, not only the dev preview.
 - [Supabase migration history](supabase-migration-history.md) — never edit an already-recorded migration; add a later forward-only migration when schema sync detects drift.

@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
+import type { OrganizationClinicalProfile } from "@/utils/organization-clinical-profile";
 
 export type OrganizationIepGoal = {
   description: string;
@@ -42,14 +43,6 @@ const emptyContent = (): OrganizationIepContent => ({
 });
 
 type GoalOption = { id: string; title: string; category?: string };
-const professionOptions = [
-  "ריפוי בעיסוק",
-  "קלינאות תקשורת",
-  "פיזיותרפיה",
-  "טיפול רגשי",
-  "ניתוח התנהגות",
-  "חינוך מיוחד",
-];
 const periodValues = {
   "תחילת שנה": "beginning",
   "אמצע שנה": "mid",
@@ -66,7 +59,9 @@ type Props = {
   organizationId?: string;
   ieps: OrganizationIep[];
   goalOptions: GoalOption[];
-  defaultProfession?: string;
+  currentUserId?: string;
+  clinicalProfiles?: OrganizationClinicalProfile[];
+  clinicalProfileSetupRequired?: boolean;
   canManage: boolean;
   onSaved: () => Promise<void> | void;
 };
@@ -76,7 +71,9 @@ export function OrganizationIepPanel({
   organizationId,
   ieps,
   goalOptions,
-  defaultProfession,
+  currentUserId,
+  clinicalProfiles = [],
+  clinicalProfileSetupRequired = false,
   canManage,
   onSaved,
 }: Props) {
@@ -86,13 +83,15 @@ export function OrganizationIepPanel({
   const [downloading, setDownloading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
-  const [aiProfession, setAiProfession] = useState(
-    professionOptions.includes(defaultProfession || "") ? defaultProfession! : "חינוך מיוחד",
-  );
+  const [selectedProfileId, setSelectedProfileId] = useState("");
   const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([]);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [aiStage, setAiStage] = useState("");
   const [aiError, setAiError] = useState<string | null>(null);
+  const completeProfiles = useMemo(
+    () => clinicalProfiles.filter((profile) => profile.isComplete),
+    [clinicalProfiles],
+  );
   const active = useMemo(() => ieps.find((iep) => iep.isActive) || ieps[0], [ieps]);
   const [schoolYear, setSchoolYear] = useState(active?.schoolYear || "");
   const [period, setPeriod] = useState(periodLabels[active?.period || ""] || active?.period || "תחילת שנה");
@@ -106,12 +105,17 @@ export function OrganizationIepPanel({
   }, [active, editing]);
 
   useEffect(() => {
-    if (professionOptions.includes(defaultProfession || "") && !generatingAi) {
-      setAiProfession(defaultProfession!);
+    if (!completeProfiles.some((profile) => profile.id === selectedProfileId)) {
+      const ownProfile = completeProfiles.find((profile) => profile.therapistId === currentUserId);
+      setSelectedProfileId(ownProfile?.id || completeProfiles[0]?.id || "");
     }
-  }, [defaultProfession, generatingAi]);
+  }, [completeProfiles, currentUserId, selectedProfileId]);
 
   const beginCreate = () => {
+    if (!completeProfiles.length) {
+      setError("יש להשלים פרופיל מקצועי לפני יצירת תוכנית תל״א חדשה.");
+      return;
+    }
     setSchoolYear("");
     setPeriod("תחילת שנה");
     setContent(emptyContent());
@@ -161,14 +165,14 @@ export function OrganizationIepPanel({
   };
 
   const generateDraft = async () => {
-    if (!canManage || !schoolYear.trim() || generatingAi) return;
+    if (!canManage || !schoolYear.trim() || !selectedProfileId || generatingAi) return;
     setGeneratingAi(true);
     setAiError(null);
     setAiStage("אוסף מידע מהתיק הארגוני");
     const started = await invokeApi(
       `school-clinic/children/${childId}/ieps/draft`,
       {
-        profession: aiProfession,
+        profileId: selectedProfileId,
         schoolYear: schoolYear.trim(),
         period: periodValues[period as keyof typeof periodValues] || "beginning",
         goalIds: selectedGoalIds,
@@ -246,13 +250,21 @@ export function OrganizationIepPanel({
       <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
         <CardTitle className="flex items-center gap-2 text-lg"><FileText className="h-5 w-5 text-primary" />תוכנית תל״א ארגונית</CardTitle>
         <div className="flex flex-wrap gap-2">
-          {canManage && <Button type="button" size="sm" onClick={active ? beginEdit : beginCreate} className="gap-2" data-testid="button-edit-organization-iep">{active ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{active ? "עריכת תוכנית" : "יצירת תוכנית"}</Button>}
+          {canManage && <Button type="button" size="sm" onClick={active ? beginEdit : beginCreate} disabled={!active && !completeProfiles.length} className="gap-2" data-testid="button-edit-organization-iep">{active ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{active ? "עריכת תוכנית" : "יצירת תוכנית"}</Button>}
           {ieps.length > 1 && <Button type="button" size="sm" variant="outline" onClick={() => setShowHistory((value) => !value)} className="gap-2" data-testid="button-toggle-organization-iep-history"><History className="h-4 w-4" />היסטוריה</Button>}
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="organization-iep-error">{error}</p>}
-        {!active && !editing && <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-500" data-testid="organization-iep-empty">אין עדיין תוכנית תל״א ארגונית.</div>}
+        {clinicalProfileSetupRequired && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-iep-profile-setup-required">נדרשת השלמת הגדרת הפרופילים המקצועיים במסד הנתונים. יש לפנות למנהל/ת המערכת לפני יצירת תוכנית חדשה.</p>}
+        {!active && !editing && (
+          <div className="space-y-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-500" data-testid="organization-iep-empty">
+            <p>אין עדיין תוכנית תל״א ארגונית.</p>
+            {!clinicalProfileSetupRequired && !completeProfiles.length && (
+              <p className="text-amber-800">יש להשלים ולשמור פרופיל מקצועי של מטפל/ת משויך/ת לפני יצירת תוכנית.</p>
+            )}
+          </div>
+        )}
         {active && !editing && (
           <div className="space-y-4" data-testid={`organization-iep-${active.id}`}>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/[0.04] p-4">
@@ -280,10 +292,11 @@ export function OrganizationIepPanel({
                 {aiOpen && (
                   <div className="mt-4 space-y-4 border-t border-violet-100 pt-4">
                     <div className="space-y-2">
-                      <Label htmlFor="organization-iep-ai-profession">תחום מקצועי</Label>
-                      <select id="organization-iep-ai-profession" value={aiProfession} onChange={(event) => setAiProfession(event.target.value)} disabled={generatingAi} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" data-testid="select-organization-iep-ai-profession">
-                        {professionOptions.map((profession) => <option key={profession}>{profession}</option>)}
+                       <Label htmlFor="organization-iep-ai-profile">פרופיל מקצועי לתל״א</Label>
+                       <select id="organization-iep-ai-profile" value={selectedProfileId} onChange={(event) => setSelectedProfileId(event.target.value)} disabled={generatingAi || !completeProfiles.length} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" data-testid="select-organization-iep-ai-profile">
+                         {completeProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.profession} · {profile.therapistName}</option>)}
                       </select>
+                       {!completeProfiles.length && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">יש להשלים ולשמור פרופיל מקצועי בלשונית „פרופיל מקצועי” לפני הכנת טיוטת התל״א.</p>}
                     </div>
                     <fieldset className="space-y-2">
                       <legend className="text-sm font-medium">מטרות מאושרות לתוכנית</legend>
@@ -314,7 +327,7 @@ export function OrganizationIepPanel({
                     {generatingAi && <p role="status" className="text-sm text-violet-800" data-testid="organization-iep-ai-progress"><Loader2 className="ml-2 inline h-4 w-4 animate-spin" />{aiStage}</p>}
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                       <Button type="button" variant="outline" onClick={() => setAiOpen(false)} disabled={generatingAi}>סגירה</Button>
-                      <Button type="button" onClick={() => void generateDraft()} disabled={generatingAi || !schoolYear.trim()} className="gap-2" data-testid="button-generate-organization-iep-ai">
+                       <Button type="button" onClick={() => void generateDraft()} disabled={generatingAi || !schoolYear.trim() || !selectedProfileId} className="gap-2" data-testid="button-generate-organization-iep-ai">
                         {generatingAi ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                         {generatingAi ? "מכין טיוטה..." : "יצירת טיוטה"}
                       </Button>

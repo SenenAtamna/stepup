@@ -38,7 +38,7 @@ export async function invokeApi(
   body: Record<string, unknown>,
   options: {
     allowAnon?: boolean;
-    method?: "GET" | "POST" | "PATCH";
+    method?: "GET" | "POST" | "PATCH" | "PUT";
     query?: Record<string, string | undefined>;
     organizationId?: string;
   } = {},

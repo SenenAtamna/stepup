@@ -7,8 +7,18 @@
  */
 
 export * from './healthStatus';
+export * from './organizationClinicalProfile';
+export * from './organizationClinicalProfileContent';
+export * from './organizationClinicalProfileContentAnswers';
+export * from './organizationClinicalProfileContentNotes';
+export * from './organizationClinicalProfileInput';
+export * from './organizationClinicalProfileResponse';
 export * from './organizationIepDraft';
 export * from './organizationIepDraftInput';
 export * from './organizationIepDraftInputPeriod';
+export * from './organizationIepDraftJobInput';
+export * from './organizationIepDraftJobInputPeriod';
+export * from './organizationIepDraftJobStatus';
+export * from './organizationIepDraftJobStatusStage';
 export * from './organizationIepDraftResponse';
 export * from './organizationIepGoalDraft';

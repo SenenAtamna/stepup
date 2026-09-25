@@ -30,6 +30,7 @@ export const createOrganizationIepDraftBodySchoolYearMax = 30;
 
 
 export const CreateOrganizationIepDraftBody = zod.object({
+  "profileId": zod.string(),
   "schoolYear": zod.string().min(1).max(createOrganizationIepDraftBodySchoolYearMax),
   "period": zod.enum(['beginning', 'mid', 'end'])
 })
@@ -53,6 +54,156 @@ export const CreateOrganizationIepDraftResponse = zod.object({
   "recommendations": zod.string(),
   "parent_recommendations": zod.string()
 })
+})
+
+
+/**
+ * Saves a profile owned by the authenticated therapist, whose profession and identity are derived by the server.
+ * @summary Save the current therapist's organization-child profile
+ */
+export const SaveOrganizationClinicalProfileParams = zod.object({
+  "childId": zod.coerce.string()
+})
+
+export const saveOrganizationClinicalProfileBodyContentDiagnosisMax = 4000;
+
+export const saveOrganizationClinicalProfileBodyContentBackgroundMax = 4000;
+
+export const saveOrganizationClinicalProfileBodyContentAnswersItemMax = 500;
+
+export const saveOrganizationClinicalProfileBodyContentAnswersMaxOne = 30;
+
+export const saveOrganizationClinicalProfileBodyContentNotesMaxOne = 2000;
+
+export const saveOrganizationClinicalProfileBodyContentStrengthsMax = 4000;
+
+export const saveOrganizationClinicalProfileBodyContentAdaptationsMax = 4000;
+
+
+
+export const SaveOrganizationClinicalProfileBody = zod.object({
+  "content": zod.object({
+  "diagnosis": zod.string().max(saveOrganizationClinicalProfileBodyContentDiagnosisMax),
+  "background": zod.string().max(saveOrganizationClinicalProfileBodyContentBackgroundMax),
+  "answers": zod.record(zod.string(), zod.array(zod.string().max(saveOrganizationClinicalProfileBodyContentAnswersItemMax)).max(saveOrganizationClinicalProfileBodyContentAnswersMaxOne)),
+  "notes": zod.record(zod.string(), zod.string().max(saveOrganizationClinicalProfileBodyContentNotesMaxOne)),
+  "strengths": zod.string().max(saveOrganizationClinicalProfileBodyContentStrengthsMax),
+  "adaptations": zod.string().max(saveOrganizationClinicalProfileBodyContentAdaptationsMax)
+})
+})
+
+export const saveOrganizationClinicalProfileResponseProfileContentDiagnosisMax = 4000;
+
+export const saveOrganizationClinicalProfileResponseProfileContentBackgroundMax = 4000;
+
+export const saveOrganizationClinicalProfileResponseProfileContentAnswersItemMax = 500;
+
+export const saveOrganizationClinicalProfileResponseProfileContentAnswersMaxOne = 30;
+
+export const saveOrganizationClinicalProfileResponseProfileContentNotesMaxOne = 2000;
+
+export const saveOrganizationClinicalProfileResponseProfileContentStrengthsMax = 4000;
+
+export const saveOrganizationClinicalProfileResponseProfileContentAdaptationsMax = 4000;
+
+
+
+export const SaveOrganizationClinicalProfileResponse = zod.object({
+  "profile": zod.object({
+  "id": zod.string(),
+  "childId": zod.string(),
+  "therapistId": zod.string(),
+  "therapistName": zod.string(),
+  "profession": zod.string(),
+  "content": zod.object({
+  "diagnosis": zod.string().max(saveOrganizationClinicalProfileResponseProfileContentDiagnosisMax),
+  "background": zod.string().max(saveOrganizationClinicalProfileResponseProfileContentBackgroundMax),
+  "answers": zod.record(zod.string(), zod.array(zod.string().max(saveOrganizationClinicalProfileResponseProfileContentAnswersItemMax)).max(saveOrganizationClinicalProfileResponseProfileContentAnswersMaxOne)),
+  "notes": zod.record(zod.string(), zod.string().max(saveOrganizationClinicalProfileResponseProfileContentNotesMaxOne)),
+  "strengths": zod.string().max(saveOrganizationClinicalProfileResponseProfileContentStrengthsMax),
+  "adaptations": zod.string().max(saveOrganizationClinicalProfileResponseProfileContentAdaptationsMax)
+}),
+  "updatedAt": zod.coerce.date(),
+  "isComplete": zod.boolean()
+})
+})
+
+
+/**
+ * Starts a draft using an explicitly selected, complete professional profile and organization-scoped records.
+ * @summary Start an organization IEP draft job
+ */
+export const StartOrganizationIepDraftParams = zod.object({
+  "childId": zod.coerce.string()
+})
+
+export const startOrganizationIepDraftBodySchoolYearMax = 30;
+
+export const startOrganizationIepDraftBodyGoalIdsMax = 15;
+
+
+
+export const StartOrganizationIepDraftBody = zod.object({
+  "profileId": zod.string(),
+  "schoolYear": zod.string().min(1).max(startOrganizationIepDraftBodySchoolYearMax),
+  "period": zod.enum(['beginning', 'mid', 'end']),
+  "goalIds": zod.array(zod.string()).max(startOrganizationIepDraftBodyGoalIdsMax).optional()
+})
+
+export const startOrganizationIepDraftResponseDraftGoalsMax = 6;
+
+
+
+export const StartOrganizationIepDraftResponse = zod.object({
+  "jobId": zod.string(),
+  "stage": zod.enum(['collecting', 'ai', 'done', 'error']),
+  "draft": zod.object({
+  "summary": zod.string(),
+  "strengths_and_successes": zod.string(),
+  "present_level": zod.string(),
+  "goals": zod.array(zod.object({
+  "description": zod.string(),
+  "category": zod.string(),
+  "indicators": zod.string(),
+  "strategies": zod.string(),
+  "timeline": zod.string()
+})).max(startOrganizationIepDraftResponseDraftGoalsMax),
+  "recommendations": zod.string(),
+  "parent_recommendations": zod.string()
+}).optional(),
+  "error": zod.string().optional()
+})
+
+
+/**
+ * @summary Check an organization IEP draft job
+ */
+export const GetOrganizationIepDraftJobParams = zod.object({
+  "jobId": zod.coerce.string()
+})
+
+export const getOrganizationIepDraftJobResponseDraftGoalsMax = 6;
+
+
+
+export const GetOrganizationIepDraftJobResponse = zod.object({
+  "jobId": zod.string(),
+  "stage": zod.enum(['collecting', 'ai', 'done', 'error']),
+  "draft": zod.object({
+  "summary": zod.string(),
+  "strengths_and_successes": zod.string(),
+  "present_level": zod.string(),
+  "goals": zod.array(zod.object({
+  "description": zod.string(),
+  "category": zod.string(),
+  "indicators": zod.string(),
+  "strategies": zod.string(),
+  "timeline": zod.string()
+})).max(getOrganizationIepDraftJobResponseDraftGoalsMax),
+  "recommendations": zod.string(),
+  "parent_recommendations": zod.string()
+}).optional(),
+  "error": zod.string().optional()
 })
 
 

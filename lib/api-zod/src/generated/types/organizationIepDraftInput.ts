@@ -8,6 +8,7 @@
 import type { OrganizationIepDraftInputPeriod } from './organizationIepDraftInputPeriod';
 
 export interface OrganizationIepDraftInput {
+  profileId: string;
   /**
      * @minLength 1
      * @maxLength 30
