@@ -127,6 +127,175 @@ paths:
           description: Child record is unavailable to this user
         "503":
           description: Database unavailable
+  /school-clinic/children/{childId}/parent-conversation:
+    get:
+      operationId: getOrganizationParentConversation
+      tags: [school-clinic]
+      summary: Read the organization's current parent conversation record
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Current organization parent conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationParentConversationResponse"
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: Child record is unavailable to this user
+        "503":
+          description: Required organization schema is unavailable
+    put:
+      operationId: saveOrganizationParentConversation
+      tags: [school-clinic]
+      summary: Save the current organization parent conversation
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationParentConversationInput"
+      responses:
+        "200":
+          description: Saved organization parent conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationParentConversationResponse"
+        "400":
+          description: Invalid conversation input
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: Active child assignment required
+        "404":
+          description: Child record is unavailable to this organization
+        "503":
+          description: Required organization schema is unavailable
+    delete:
+      operationId: deleteOrganizationParentConversation
+      tags: [school-clinic]
+      summary: Delete the current organization parent conversation
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Parent conversation deleted
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: Active child assignment required
+        "404":
+          description: Child record is unavailable to this organization
+        "503":
+          description: Required organization schema is unavailable
+  /school-clinic/children/{childId}/parent-conversation/draft:
+    post:
+      operationId: draftOrganizationParentConversation
+      tags: [school-clinic]
+      summary: Draft organization-scoped parent-conversation wording
+      description: Uses only the submitted organization conversation notes; the draft is not persisted until the therapist saves it.
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationParentConversationDraftInput"
+      responses:
+        "200":
+          description: Unsaved Hebrew wording draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationParentConversationDraftResponse"
+        "400":
+          description: Invalid draft input or AI generation failed
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: Active child assignment required
+        "404":
+          description: Child record is unavailable to this organization
+  /school-clinic/children/{childId}/reports:
+    get:
+      operationId: listOrganizationReports
+      tags: [school-clinic]
+      summary: List reports saved to the organization child record
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Organization reports
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationReportsResponse"
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: Child record is unavailable to this user
+        "503":
+          description: Required organization schema is unavailable
+    post:
+      operationId: generateOrganizationReport
+      tags: [school-clinic]
+      summary: Generate and save an organization-scoped child report
+      description: Generates a treatment summary or parent update using organization-owned records only.
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationReportGenerateInput"
+      responses:
+        "201":
+          description: Saved organization report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationReportResponse"
+        "400":
+          description: Invalid request or report generation failed
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: Active child assignment and a configured therapist profession are required
+        "404":
+          description: Child record is unavailable to this organization
+        "503":
+          description: Required organization schema is unavailable
   /school-clinic/iep-draft-jobs/{jobId}:
     get:
       operationId: getOrganizationIepDraftJob
@@ -213,6 +382,92 @@ components:
         profile:
           $ref: "#/components/schemas/OrganizationClinicalProfile"
       required: [profile]
+    OrganizationParentConversationMethod:
+      type: string
+      enum: [in_person, phone]
+    OrganizationParentConversationInput:
+      type: object
+      properties:
+        conversationDate:
+          type: ["string", "null"]
+          format: date
+        method:
+          anyOf:
+            - $ref: "#/components/schemas/OrganizationParentConversationMethod"
+            - type: "null"
+        notes:
+          type: ["string", "null"]
+          maxLength: 5000
+      required: [conversationDate, method, notes]
+    OrganizationParentConversationDraftInput:
+      type: object
+      properties:
+        notes: { type: string, minLength: 1, maxLength: 5000 }
+        method:
+          anyOf:
+            - $ref: "#/components/schemas/OrganizationParentConversationMethod"
+            - type: "null"
+      required: [notes]
+    OrganizationParentConversationDraftResponse:
+      type: object
+      properties:
+        draft: { type: string }
+      required: [draft]
+    OrganizationParentConversation:
+      type: object
+      properties:
+        id: { type: string }
+        childId: { type: string }
+        conversationDate: { type: ["string", "null"], format: date }
+        method:
+          anyOf:
+            - $ref: "#/components/schemas/OrganizationParentConversationMethod"
+            - type: "null"
+        notes: { type: ["string", "null"] }
+        authorId: { type: string }
+        authorName: { type: ["string", "null"] }
+        updatedAt: { type: string, format: date-time }
+      required: [id, childId, conversationDate, method, notes, authorId, updatedAt]
+    OrganizationParentConversationResponse:
+      type: object
+      properties:
+        conversation:
+          anyOf:
+            - $ref: "#/components/schemas/OrganizationParentConversation"
+            - type: "null"
+      required: [conversation]
+    OrganizationReportGenerateInput:
+      type: object
+      properties:
+        type: { type: string, enum: [summary, parent_snapshot] }
+      required: [type]
+    OrganizationReport:
+      type: object
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [summary, progress] }
+        title: { type: string }
+        content:
+          type: object
+          additionalProperties: true
+        therapistProfession: { type: string }
+        therapistName: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+      required: [id, type, title, content, therapistProfession, createdAt]
+    OrganizationReportResponse:
+      type: object
+      properties:
+        report:
+          $ref: "#/components/schemas/OrganizationReport"
+      required: [report]
+    OrganizationReportsResponse:
+      type: object
+      properties:
+        reports:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizationReport"
+      required: [reports]
     OrganizationIepDraftJobInput:
       type: object
       properties:

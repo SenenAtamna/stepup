@@ -7,6 +7,14 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { OrganizationIepPanel, type OrganizationIep, type OrganizationIepContent } from "@/components/OrganizationIepPanel";
@@ -14,6 +22,9 @@ import { OrganizationClinicalProfileEditor } from "@/components/OrganizationClin
 import type { OrganizationClinicalProfile } from "@/utils/organization-clinical-profile";
 import { OrganizationObservationDialog, type OrganizationObservation } from "@/components/OrganizationObservationDialog";
 import { OrganizationSessionForm } from "@/components/OrganizationSessionForm";
+import { OrganizationParentConversationDialog } from "@/components/OrganizationParentConversationDialog";
+import { OrganizationReportsPanel } from "@/components/OrganizationReportsPanel";
+import { getProfessionSessionForm } from "@/utils/profession-session-form-schema";
 
 type Assignment = {
   id: string;
@@ -168,6 +179,7 @@ export default function OrganizationChildProfile() {
   const [savingTeamNote, setSavingTeamNote] = useState(false);
   const [teamNote, setTeamNote] = useState("");
   const [teamNoteError, setTeamNoteError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState("profile");
 
   const loadWorkspace = useCallback(async () => {
     if (!id) return;
@@ -208,9 +220,8 @@ export default function OrganizationChildProfile() {
   const teamNotes = useMemo(() => (workspace?.notes || []).filter((note) => note.childId === id), [workspace, id]);
   const careTeam = useMemo(() => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"), [child]);
   const clinicalProfiles = workspace?.clinicalProfiles || [];
-  const currentProfession = workspace?.currentUserProfession
-    || careTeam.find((assignment) => assignment.therapistId === workspace?.currentUserId)?.profession
-    || careTeam[0]?.profession;
+  const currentProfession = workspace?.currentUserProfession;
+  const currentSessionProfession = getProfessionSessionForm(currentProfession)?.profession;
   const iepGoals = useMemo(() => {
     const active = (workspace?.ieps || []).find((iep) => iep.isActive) || workspace?.ieps?.[0];
     return (active?.content?.goals || []).filter((goal) => goal.description).map((goal, index) => ({
@@ -219,7 +230,7 @@ export default function OrganizationChildProfile() {
     }));
   }, [workspace]);
   const actions = workspace?.childActions || {};
-  const canRecordSession = Boolean(actions.canRecordSession);
+  const canRecordSession = Boolean(actions.canRecordSession && currentSessionProfession);
   const canAddNote = Boolean(actions.canAddNote);
   const canAddObservation = Boolean(actions.canAddObservation);
   const canManageIep = Boolean(actions.canManageIep);
@@ -290,7 +301,90 @@ export default function OrganizationChildProfile() {
       </header>
 
       <Card className={canRecordSession ? "border-emerald-200 bg-emerald-50 shadow-sm" : "border-amber-200 bg-amber-50 shadow-sm"} data-testid="organization-child-actions">
-        <CardContent className="flex items-start gap-3 p-4"><Eye className={`mt-0.5 h-5 w-5 shrink-0 ${canRecordSession ? "text-emerald-700" : "text-amber-700"}`} /><div className="text-sm leading-6">{canRecordSession ? <><p className="font-semibold text-emerald-900">יש לך הרשאה לתעד בתיק הזה.</p><p className="text-emerald-800">התיעוד יישמר תחת השיוך הארגוני הפעיל שלך.</p></> : <><p className="font-semibold text-amber-900">{isManagerReview ? "צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת." : "התיק זמין לצפייה בלבד עבור המשתמש/ת הנוכחי/ת."}</p><p className="text-amber-800">הרשאות התיעוד נקבעות לפי שיוך פעיל ופעולות התיק שהתקבלו מהשרת.</p></>}</div></CardContent>
+        <CardContent className="flex items-start gap-3 p-4"><Eye className={`mt-0.5 h-5 w-5 shrink-0 ${canRecordSession ? "text-emerald-700" : "text-amber-700"}`} /><div className="text-sm leading-6">{canRecordSession ? <><p className="font-semibold text-emerald-900">יש לך הרשאה לתעד בתיק הזה.</p><p className="text-emerald-800">התיעוד יישמר תחת השיוך הארגוני הפעיל שלך ובמקצוע שמוגדר בפרופיל.</p></> : <><p className="font-semibold text-amber-900">{actions.canRecordSession && !currentSessionProfession ? "השיוך פעיל אך המקצוע לא מוגדר בפרופיל." : isManagerReview ? "צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת." : "התיק זמין לצפייה בלבד עבור המשתמש/ת הנוכחי/ת."}</p><p className="text-amber-800">{actions.canRecordSession && !currentSessionProfession ? "יש לעדכן את המקצוע בפרופיל לפני תיעוד מפגש או יצירת דוח." : "הרשאות התיעוד נקבעות לפי שיוך פעיל ופעולות התיק שהתקבלו מהשרת."}</p></>}</div></CardContent>
+      </Card>
+
+      <Card className="border-none bg-white shadow-sm" data-testid="organization-child-quick-actions">
+        <CardHeader className="py-4"><CardTitle className="text-base">פעולות מהירות בתיק</CardTitle></CardHeader>
+        <CardContent className="grid grid-cols-2 gap-2 pb-5 sm:grid-cols-3 lg:grid-cols-5">
+          <Button
+            type="button"
+            className="h-auto min-h-11 whitespace-normal px-2 text-center"
+            disabled={!canRecordSession}
+            onClick={() => {
+              setActiveTab("sessions");
+              window.requestAnimationFrame(() => document.getElementById("organization-session-form")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+            }}
+            data-testid="button-organization-quick-session"
+          >
+            מפגש חדש
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-auto min-h-11 whitespace-normal px-2 text-center"
+            onClick={() => setActiveTab("observations")}
+            data-testid="button-organization-quick-observations"
+          >
+            תצפיות
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-auto min-h-11 whitespace-normal px-2 text-center"
+            disabled={!actions.canEditOwnProfile}
+            onClick={() => setActiveTab("profile")}
+            data-testid="button-organization-quick-profile"
+          >
+            עריכת פרופיל מקצועי
+          </Button>
+          <OrganizationParentConversationDialog
+            childId={id!}
+            childName={child.name}
+            organizationId={organizationId}
+            canEdit={canRecordSession}
+            onSaved={loadWorkspace}
+            trigger={
+              <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal px-2 text-center" data-testid="button-organization-quick-parent-conversation">
+                שיחת הורים
+              </Button>
+            }
+          />
+          <Button
+            type="button"
+            variant="outline"
+            className="h-auto min-h-11 whitespace-normal px-2 text-center"
+            onClick={() => setActiveTab("iep")}
+            data-testid="button-organization-quick-iep"
+          >
+            תל״א וסיכומים
+          </Button>
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal px-2 text-center" data-testid="button-organization-quick-share">
+                שיתוף תל״א בצוות
+              </Button>
+            </DialogTrigger>
+            <DialogContent dir="rtl">
+              <DialogHeader>
+                <DialogTitle>שיתוף במסגרות הארגון</DialogTitle>
+                <DialogDescription>
+                  תל״א ארגונית משותפת למטפלים עם שיוך פעיל ולמנהלי הארגון; היא אינה משותפת עם משתמשים בתיק הפרטי.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-2">
+                {careTeam.length === 0 ? (
+                  <p className="text-sm text-slate-500">אין כרגע מטפלים עם שיוך פעיל.</p>
+                ) : careTeam.map((assignment) => (
+                  <div key={assignment.id} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                    <span className="font-medium">{assignment.therapistName || "חבר/ת צוות"}</span>
+                    {assignment.profession && <span className="text-slate-500"> · {assignment.profession}</span>}
+                  </div>
+                ))}
+              </div>
+            </DialogContent>
+          </Dialog>
+        </CardContent>
       </Card>
 
       <Card className="border-none bg-white shadow-sm" data-testid="organization-care-team">
@@ -334,12 +428,12 @@ export default function OrganizationChildProfile() {
         </Accordion>
       </Card>
 
-      <Tabs defaultValue="profile" dir="rtl" className="space-y-4" data-testid="organization-child-record-tabs">
+      <Tabs value={activeTab} onValueChange={setActiveTab} dir="rtl" className="space-y-4" data-testid="organization-child-record-tabs">
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-5">
           <TabsTrigger value="profile" className="min-h-10 whitespace-normal">פרופיל מקצועי</TabsTrigger>
           <TabsTrigger value="observations" className="min-h-10 whitespace-normal">תצפיות</TabsTrigger>
           <TabsTrigger value="sessions" className="min-h-10 whitespace-normal">מפגשים</TabsTrigger>
-          <TabsTrigger value="iep" className="min-h-10 whitespace-normal">תל״א</TabsTrigger>
+          <TabsTrigger value="iep" className="min-h-10 whitespace-normal">תל״א וסיכומים</TabsTrigger>
           <TabsTrigger value="team" className="min-h-10 whitespace-normal">צוות</TabsTrigger>
         </TabsList>
 
@@ -402,6 +496,7 @@ export default function OrganizationChildProfile() {
                 childId={id!}
                 organizationId={organizationId}
                 defaultProfession={currentProfession}
+                defaultType={currentSessionProfession}
                 iepGoals={iepGoals}
                 canRecord={canRecordSession}
                 onSaved={loadWorkspace}
@@ -411,6 +506,12 @@ export default function OrganizationChildProfile() {
         </TabsContent>
 
         <TabsContent value="iep" forceMount>
+          <OrganizationReportsPanel
+            childId={id!}
+            childName={child.name}
+            organizationId={organizationId}
+            canGenerate={canRecordSession}
+          />
           <OrganizationIepPanel
             childId={id!}
             organizationId={organizationId}

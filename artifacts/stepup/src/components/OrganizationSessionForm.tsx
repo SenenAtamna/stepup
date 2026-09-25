@@ -43,14 +43,15 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function OrganizationSessionForm({
   childId,
   organizationId,
-  defaultType = "ריפוי בעיסוק",
+  defaultType,
   defaultProfession,
   iepGoals,
   canRecord,
   onSaved,
 }: Props) {
-  const preferredType = ORGANIZATION_SESSION_TYPES.find((item) => item.value === defaultProfession)?.value;
-  const [type, setType] = useState(preferredType || defaultType);
+  const type = getProfessionSessionForm(defaultProfession)?.profession
+    || getProfessionSessionForm(defaultType)?.profession
+    || "";
   const [date, setDate] = useState(today());
   const [note, setNote] = useState("");
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
@@ -59,11 +60,7 @@ export function OrganizationSessionForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedType = useMemo(
-    () => ORGANIZATION_SESSION_TYPES.find((item) => item.value === type),
-    [type],
-  );
-  const profession = selectedType?.profession || (type === defaultType ? defaultProfession : undefined);
+  const profession = type || undefined;
   const form = useMemo<ProfessionSessionFormDefinition | null>(
     () => getProfessionSessionForm(profession),
     [profession],
@@ -162,9 +159,9 @@ export function OrganizationSessionForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="organization-session-type">סוג מפגש</Label>
-          <select id="organization-session-type" value={type} onChange={(event) => setType(event.target.value)} disabled={!canRecord} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" data-testid="select-organization-session-type">
-            {ORGANIZATION_SESSION_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-          </select>
+          <div id="organization-session-type" className="flex h-10 items-center rounded-md border border-input bg-slate-50 px-3 text-sm font-medium text-slate-700" data-testid="text-organization-session-type">
+            {type || "המקצוע לא מוגדר בפרופיל"}
+          </div>
         </div>
         <div className="space-y-2">
           <Label htmlFor="organization-session-date">תאריך</Label>
@@ -199,7 +196,7 @@ export function OrganizationSessionForm({
         <Label htmlFor="organization-session-note">סיכום המפגש</Label>
         <textarea id="organization-session-note" className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm leading-6" value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required disabled={!canRecord} data-testid="textarea-organization-session-note" />
       </div>
-      <Button type="submit" className="w-full gap-2" disabled={!canRecord || saving || !note.trim()} data-testid="button-save-organization-session">
+      <Button type="submit" className="w-full gap-2" disabled={!canRecord || !type || saving || !note.trim()} data-testid="button-save-organization-session">
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
         {saving ? "שומר..." : "שמירת מפגש"}
       </Button>
