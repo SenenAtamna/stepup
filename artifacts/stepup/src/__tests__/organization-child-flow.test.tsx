@@ -247,6 +247,17 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByRole("heading", { name: patient.name })).toBeTruthy();
       expect(screen.getByText(new RegExp(organization.name))).toBeTruthy();
       expect(screen.getByTestId("organization-care-team")).toBeTruthy();
+      expect(screen.getByTestId("organization-care-team-trigger").getAttribute("aria-expanded")).toBe("false");
+      expect(screen.getByRole("tab", { name: "פרופיל מקצועי" }).getAttribute("aria-selected")).toBe("true");
+      expect(screen.getByRole("tab", { name: "תצפיות" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "מפגשים" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "תל״א" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "צוות" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.queryByTestId("organization-care-team-member-therapist-1")).toBeNull();
+    });
+    fireEvent.click(screen.getByTestId("organization-care-team-trigger"));
+    await waitFor(() => {
+      expect(screen.getByTestId("organization-care-team-member-therapist-1")).toBeTruthy();
       expect(screen.getByText("מטפלת מובילה")).toBeTruthy();
       expect(screen.getByText("מטפל/ת")).toBeTruthy();
       expect(screen.getByText("מטפל/ת מוביל/ה")).toBeTruthy();

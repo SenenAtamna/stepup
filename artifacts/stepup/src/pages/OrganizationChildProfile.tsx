@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, Check, Eye, Loader2, MessageSquareText, Users
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -292,9 +293,48 @@ export default function OrganizationChildProfile() {
         <CardContent className="flex items-start gap-3 p-4"><Eye className={`mt-0.5 h-5 w-5 shrink-0 ${canRecordSession ? "text-emerald-700" : "text-amber-700"}`} /><div className="text-sm leading-6">{canRecordSession ? <><p className="font-semibold text-emerald-900">יש לך הרשאה לתעד בתיק הזה.</p><p className="text-emerald-800">התיעוד יישמר תחת השיוך הארגוני הפעיל שלך.</p></> : <><p className="font-semibold text-amber-900">{isManagerReview ? "צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת." : "התיק זמין לצפייה בלבד עבור המשתמש/ת הנוכחי/ת."}</p><p className="text-amber-800">הרשאות התיעוד נקבעות לפי שיוך פעיל ופעולות התיק שהתקבלו מהשרת.</p></>}</div></CardContent>
       </Card>
 
-      <Card className="border-none bg-white shadow-sm" data-testid="organization-care-team"><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Users className="h-5 w-5 text-primary" />הצוות המטפל המשויך</CardTitle></CardHeader><CardContent>{careTeam.length === 0 ? <p className="text-sm text-slate-500">אין כרגע שיבוצי צוות פעילים בתיק הזה.</p> : <div className="grid gap-3 sm:grid-cols-2">{careTeam.map((assignment) => <div key={assignment.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4" data-testid={`organization-care-team-member-${assignment.therapistId}`}><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-900">{assignment.therapistName || "חבר/ת צוות"}</p>{assignment.profession && <p className="mt-1 text-xs text-slate-500">{assignment.profession}</p>}</div>{(assignment.isPrimary || assignment.role === "מובילה") && <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">מטפל/ת מוביל/ה</span>}</div><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.organizationRole || "מטפל/ת"}</span>{!assignment.isPrimary && assignment.role !== "מובילה" && <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.role}</span>}</div></div>)}</div>}<p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-600" data-testid="organization-lead-therapist-explanation">המטפל/ת המוביל/ה מרכז/ת את הצוות, אך אינו/ה היחיד/ה שרשאי/ת לתעד. כל מטפל/ת עם שיוך פעיל יכול/ה לתעד מפגש מכל מקצוע.</p></CardContent></Card>
+      <Card className="border-none bg-white shadow-sm" data-testid="organization-care-team">
+        <Accordion type="single" collapsible>
+          <AccordionItem value="care-team" className="border-none">
+            <CardHeader className="py-0">
+              <AccordionTrigger
+                className="text-right text-lg font-semibold hover:no-underline"
+                data-testid="organization-care-team-trigger"
+              >
+                <span className="flex items-center gap-2"><Users className="h-5 w-5 text-primary" />הצוות המטפל המשויך</span>
+              </AccordionTrigger>
+            </CardHeader>
+            <AccordionContent className="px-6 pb-6">
+              {careTeam.length === 0 ? (
+                <p className="text-sm text-slate-500">אין כרגע שיבוצי צוות פעילים בתיק הזה.</p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {careTeam.map((assignment) => (
+                    <div key={assignment.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4" data-testid={`organization-care-team-member-${assignment.therapistId}`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-semibold text-slate-900">{assignment.therapistName || "חבר/ת צוות"}</p>
+                          {assignment.profession && <p className="mt-1 text-xs text-slate-500">{assignment.profession}</p>}
+                        </div>
+                        {(assignment.isPrimary || assignment.role === "מובילה") && <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">מטפל/ת מוביל/ה</span>}
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                        <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.organizationRole || "מטפל/ת"}</span>
+                        {!assignment.isPrimary && assignment.role !== "מובילה" && <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.role}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-600" data-testid="organization-lead-therapist-explanation">
+                המטפל/ת המוביל/ה מרכז/ת את הצוות, אך אינו/ה היחיד/ה שרשאי/ת לתעד. כל מטפל/ת עם שיוך פעיל יכול/ה לתעד מפגש מכל מקצוע.
+              </p>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      </Card>
 
-      <Tabs defaultValue={clinicalProfiles.some((profile) => profile.therapistId === workspace?.currentUserId && profile.isComplete) ? "observations" : "profile"} dir="rtl" className="space-y-4" data-testid="organization-child-record-tabs">
+      <Tabs defaultValue="profile" dir="rtl" className="space-y-4" data-testid="organization-child-record-tabs">
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-5">
           <TabsTrigger value="profile" className="min-h-10 whitespace-normal">פרופיל מקצועי</TabsTrigger>
           <TabsTrigger value="observations" className="min-h-10 whitespace-normal">תצפיות</TabsTrigger>
