@@ -316,7 +316,7 @@ export default function OrganizationChildProfile() {
                 onClick={() => {
                   setActiveTab("sessions");
                   setSessionFormOpen(true);
-                  window.requestAnimationFrame(() => document.getElementById("organization-session-form-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+                  window.requestAnimationFrame(() => document.getElementById("organization-session-form-panel")?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
                 }}
                 data-testid="button-organization-quick-session"
               >
