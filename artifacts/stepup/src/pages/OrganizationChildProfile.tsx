@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, Check, Eye, Loader2, MessageSquareText, Users
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { invokeApi } from "@/lib/apiClient";
@@ -46,6 +47,13 @@ type OrganizationNote = {
   body: string;
   createdAt: string;
 };
+type OrganizationGoal = {
+  id: string;
+  childId: string;
+  title: string;
+  category?: string;
+  progress?: number;
+};
 type OrganizationWorkspace = {
   currentUserId?: string;
   currentUserName?: string;
@@ -60,6 +68,7 @@ type OrganizationWorkspace = {
   organization?: { id: string; name: string; type?: string | null };
   children?: OrganizationChild[];
   sessions?: OrganizationSession[];
+  goals?: OrganizationGoal[];
   notes?: OrganizationNote[];
   observations?: OrganizationObservation[];
   ieps?: OrganizationIep[];
@@ -67,11 +76,15 @@ type OrganizationWorkspace = {
 
 function normalizeIep(iep: any): OrganizationIep {
   const content = (iep.content || {}) as Partial<OrganizationIepContent>;
+  const rawPeriod = iep.period || "";
   return {
     ...iep,
     childId: iep.childId || iep.child_id,
     schoolYear: iep.schoolYear || iep.school_year || "",
-    period: iep.period || "",
+    period: rawPeriod === "beginning" ? "תחילת שנה"
+      : rawPeriod === "mid" ? "אמצע שנה"
+        : rawPeriod === "end" ? "סוף שנה"
+          : rawPeriod,
     isActive:
       iep.isActive === true ||
       iep.isActive === 1 ||
@@ -179,6 +192,7 @@ export default function OrganizationChildProfile() {
 
   const child = useMemo(() => workspace?.children?.find((item) => item.id === id) || null, [workspace, id]);
   const sessions = useMemo(() => (workspace?.sessions || []).filter((session) => session.childId === id), [workspace, id]);
+  const childGoals = useMemo(() => (workspace?.goals || []).filter((goal) => goal.childId === id), [workspace, id]);
   const teamNotes = useMemo(() => (workspace?.notes || []).filter((note) => note.childId === id), [workspace, id]);
   const careTeam = useMemo(() => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"), [child]);
   const iepGoals = useMemo(() => {
@@ -239,53 +253,56 @@ export default function OrganizationChildProfile() {
 
       <Card className="border-none bg-white shadow-sm" data-testid="organization-care-team"><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Users className="h-5 w-5 text-primary" />הצוות המטפל המשויך</CardTitle></CardHeader><CardContent>{careTeam.length === 0 ? <p className="text-sm text-slate-500">אין כרגע שיבוצי צוות פעילים בתיק הזה.</p> : <div className="grid gap-3 sm:grid-cols-2">{careTeam.map((assignment) => <div key={assignment.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4" data-testid={`organization-care-team-member-${assignment.therapistId}`}><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-900">{assignment.therapistName || "חבר/ת צוות"}</p>{assignment.profession && <p className="mt-1 text-xs text-slate-500">{assignment.profession}</p>}</div>{(assignment.isPrimary || assignment.role === "מובילה") && <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">מטפל/ת מוביל/ה</span>}</div><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.organizationRole || "מטפל/ת"}</span>{!assignment.isPrimary && assignment.role !== "מובילה" && <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.role}</span>}</div></div>)}</div>}<p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-600" data-testid="organization-lead-therapist-explanation">המטפל/ת המוביל/ה מרכז/ת את הצוות, אך אינו/ה היחיד/ה שרשאי/ת לתעד. כל מטפל/ת עם שיוך פעיל יכול/ה לתעד מפגש מכל מקצוע.</p></CardContent></Card>
 
-      <OrganizationObservationDialog childId={id!} organizationId={organizationId} currentUserId={workspace?.currentUserId} observations={workspace?.observations || []} canAdd={canAddObservation} onSaved={loadWorkspace} />
-      <OrganizationIepPanel childId={id!} organizationId={organizationId} ieps={workspace?.ieps || []} canManage={canManageIep} onSaved={loadWorkspace} />
+      <Tabs defaultValue="observations" dir="rtl" className="space-y-4" data-testid="organization-child-record-tabs">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
+          <TabsTrigger value="observations" className="min-h-10 whitespace-normal">תצפיות</TabsTrigger>
+          <TabsTrigger value="sessions" className="min-h-10 whitespace-normal">מפגשים</TabsTrigger>
+          <TabsTrigger value="iep" className="min-h-10 whitespace-normal">תל״א</TabsTrigger>
+          <TabsTrigger value="team" className="min-h-10 whitespace-normal">צוות</TabsTrigger>
+        </TabsList>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,.85fr)]">
-        <Card className="border-none bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><MessageSquareText className="h-5 w-5 text-primary" />הערות צוות</CardTitle></CardHeader><CardContent className="space-y-5">{teamNotes.length === 0 ? <p className="text-sm text-slate-500">עדיין לא נוספו הערות צוות לתיק הזה.</p> : <div className="space-y-3">{teamNotes.map((note) => <div key={note.id} className="rounded-xl border border-sky-100 bg-sky-50/60 p-4" data-testid={`organization-team-note-${note.id}`}><div className="flex items-start justify-between gap-3"><p className="font-semibold text-slate-900">הערת צוות</p><span className="text-xs text-slate-500">{note.createdAt}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{note.body}</p><p className="mt-3 text-xs font-medium text-slate-500">נכתב/ה על ידי: {note.authorName || (note.authorId === workspace?.currentUserId ? workspace.currentUserName : "חבר/ת צוות")}</p></div>)}</div>}<form onSubmit={saveTeamNote} className="space-y-4 border-t border-slate-100 pt-5"><div><h3 className="font-semibold text-slate-900">{canAddNote ? "הוספת הערת צוות" : "הוספת הערת צוות — אינה זמינה"}</h3><p className="mt-1 text-sm leading-6 text-slate-500">הערה זו מיועדת לעדכון הצוות ואינה תיעוד של מפגש טיפולי.</p></div>{!canAddNote && <div role="status" data-testid="organization-team-note-read-only" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">רק משתמש/ת עם הרשאת הערות ארגונית יכולים להוסיף כאן מידע.</div>}{teamNoteError && <div role="alert" data-testid="organization-team-note-save-error" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{teamNoteError}</div>}<div className="space-y-2"><Label htmlFor="organization-team-note">תוכן הערת הצוות</Label><textarea id="organization-team-note" className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={teamNote} onChange={(event) => setTeamNote(event.target.value)} placeholder="מה חשוב שכל הצוות יידע?" required disabled={!canAddNote} data-testid="textarea-organization-team-note" /></div><Button type="submit" className="w-full" disabled={!canAddNote || savingTeamNote || !teamNote.trim()} data-testid="button-save-organization-team-note">{savingTeamNote ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Check className="ml-2 h-4 w-4" />}שמירת הערת צוות</Button></form></CardContent></Card>
-        <div className="space-y-6">
-          <Card className="border-none bg-white shadow-sm">
-            <CardHeader><CardTitle className="text-lg">מפגשים שתועדו</CardTitle></CardHeader>
-            <CardContent>
-              {sessions.length === 0 ? <p className="text-sm text-slate-500">עדיין לא תועדו מפגשים בתיק הזה.</p> : (
-                <div className="space-y-3">
-                  {sessions.map((session) => {
-                    const questionnaire = sessionQuestionnaire(session.formData);
-                    return (
-                      <div key={session.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4" data-testid={`organization-session-${session.id}`}>
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="font-semibold text-slate-900">{session.type}</p>
-                          <span className="flex items-center gap-1 text-xs text-slate-500"><CalendarDays className="h-3.5 w-3.5" />{session.date}</span>
-                        </div>
-                        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">{session.note}</p>
-                        {questionnaire && (
-                          <div className="mt-3 space-y-2 rounded-lg border border-primary/10 bg-white p-3" data-testid={`organization-session-questionnaire-${session.id}`}>
-                            <p className="text-xs font-semibold text-primary">{questionnaire.title}</p>
-                            {questionnaire.answerRows.map((answer) => (
-                              <p key={answer.id} className="text-xs leading-5 text-slate-600">
-                                <span className="font-semibold text-slate-800">{answer.label}: </span>{answer.value}
-                              </p>
-                            ))}
-                            {questionnaire.goals.length > 0 && (
-                              <div className="text-xs leading-5 text-slate-600">
-                                <p className="font-semibold text-slate-800">מטרות שעבדו עליהן</p>
-                                <ul className="mr-4 list-disc">
-                                  {questionnaire.goals.map((goal) => <li key={goal.id}>{goal.description}</li>)}
-                                </ul>
-                              </div>
-                            )}
+        <TabsContent value="observations" forceMount>
+          <OrganizationObservationDialog childId={id!} organizationId={organizationId} currentUserId={workspace?.currentUserId} observations={workspace?.observations || []} canAdd={canAddObservation} onSaved={loadWorkspace} />
+        </TabsContent>
+
+        <TabsContent value="sessions" forceMount>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,.85fr)]">
+            <Card className="border-none bg-white shadow-sm">
+              <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><CalendarDays className="h-5 w-5 text-primary" />מפגשים שתועדו</CardTitle></CardHeader>
+              <CardContent>
+                {sessions.length === 0 ? <p className="text-sm text-slate-500">עדיין לא תועדו מפגשים בתיק הזה.</p> : (
+                  <div className="space-y-3">
+                    {sessions.map((session) => {
+                      const questionnaire = sessionQuestionnaire(session.formData);
+                      return (
+                        <div key={session.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4" data-testid={`organization-session-${session.id}`}>
+                          <div className="flex items-center justify-between gap-3">
+                            <p className="font-semibold text-slate-900">{session.type}</p>
+                            <span className="flex items-center gap-1 text-xs text-slate-500"><CalendarDays className="h-3.5 w-3.5" />{session.date}</span>
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-          <Card className="border-none bg-white shadow-sm">
-            <CardContent className="p-5">
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">{session.note}</p>
+                          {questionnaire && (
+                            <div className="mt-3 space-y-2 rounded-lg border border-primary/10 bg-white p-3" data-testid={`organization-session-questionnaire-${session.id}`}>
+                              <p className="text-xs font-semibold text-primary">{questionnaire.title}</p>
+                              {questionnaire.answerRows.map((answer) => (
+                                <p key={answer.id} className="text-xs leading-5 text-slate-600"><span className="font-semibold text-slate-800">{answer.label}: </span>{answer.value}</p>
+                              ))}
+                              {questionnaire.goals.length > 0 && (
+                                <div className="text-xs leading-5 text-slate-600">
+                                  <p className="font-semibold text-slate-800">מטרות שעבדו עליהן</p>
+                                  <ul className="mr-4 list-disc">{questionnaire.goals.map((goal) => <li key={goal.id}>{goal.description}</li>)}</ul>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+            <Card className="border-none bg-white shadow-sm"><CardContent className="p-5">
               <OrganizationSessionForm
                 childId={id!}
                 organizationId={organizationId}
@@ -294,10 +311,26 @@ export default function OrganizationChildProfile() {
                 canRecord={canRecordSession}
                 onSaved={loadWorkspace}
               />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+            </CardContent></Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="iep" forceMount>
+          <OrganizationIepPanel
+            childId={id!}
+            organizationId={organizationId}
+            ieps={workspace?.ieps || []}
+            goalOptions={childGoals}
+            defaultProfession={workspace?.currentUserProfession || careTeam.find((assignment) => assignment.therapistId === workspace?.currentUserId)?.profession || careTeam[0]?.profession}
+            canManage={canManageIep}
+            onSaved={loadWorkspace}
+          />
+        </TabsContent>
+
+        <TabsContent value="team" forceMount>
+          <Card className="border-none bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><MessageSquareText className="h-5 w-5 text-primary" />הערות צוות</CardTitle></CardHeader><CardContent className="space-y-5">{teamNotes.length === 0 ? <p className="text-sm text-slate-500">עדיין לא נוספו הערות צוות לתיק הזה.</p> : <div className="space-y-3">{teamNotes.map((note) => <div key={note.id} className="rounded-xl border border-sky-100 bg-sky-50/60 p-4" data-testid={`organization-team-note-${note.id}`}><div className="flex items-start justify-between gap-3"><p className="font-semibold text-slate-900">הערת צוות</p><span className="text-xs text-slate-500">{note.createdAt}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{note.body}</p><p className="mt-3 text-xs font-medium text-slate-500">נכתב/ה על ידי: {note.authorName || (note.authorId === workspace?.currentUserId ? workspace.currentUserName : "חבר/ת צוות")}</p></div>)}</div>}<form onSubmit={saveTeamNote} className="space-y-4 border-t border-slate-100 pt-5"><div><h3 className="font-semibold text-slate-900">{canAddNote ? "הוספת הערת צוות" : "הוספת הערת צוות — אינה זמינה"}</h3><p className="mt-1 text-sm leading-6 text-slate-500">הערה זו מיועדת לעדכון הצוות ואינה תיעוד של מפגש טיפולי.</p></div>{!canAddNote && <div role="status" data-testid="organization-team-note-read-only" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">רק משתמש/ת עם הרשאת הערות ארגונית יכולים להוסיף כאן מידע.</div>}{teamNoteError && <div role="alert" data-testid="organization-team-note-save-error" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{teamNoteError}</div>}<div className="space-y-2"><Label htmlFor="organization-team-note">תוכן הערת הצוות</Label><textarea id="organization-team-note" className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={teamNote} onChange={(event) => setTeamNote(event.target.value)} placeholder="מה חשוב שכל הצוות יידע?" required disabled={!canAddNote} data-testid="textarea-organization-team-note" /></div><Button type="submit" className="w-full" disabled={!canAddNote || savingTeamNote || !teamNote.trim()} data-testid="button-save-organization-team-note">{savingTeamNote ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Check className="ml-2 h-4 w-4" />}שמירת הערת צוות</Button></form></CardContent></Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

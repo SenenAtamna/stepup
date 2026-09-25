@@ -25,6 +25,9 @@ const assignments: Row[] = [];
 const goals: Row[] = [];
 const sessions: Row[] = [];
 const notes: Row[] = [];
+const observations: Row[] = [];
+const ieps: Row[] = [];
+const tableReads: string[] = [];
 let idCounter = 0;
 let assignmentRpcCalls = 0;
 let assignmentRpcTail: Promise<void> = Promise.resolve();
@@ -90,6 +93,8 @@ function queryFor(table: string) {
     if (table === "school_clinic_goals") return goals;
     if (table === "school_clinic_sessions") return sessions;
     if (table === "school_clinic_notes") return notes;
+    if (table === "school_clinic_observations") return observations;
+    if (table === "school_clinic_ieps") return ieps;
     if (table === "organizations") {
       return [
         { id: organizationId, name: "ארגון בדיקה" },
@@ -151,6 +156,9 @@ function resetDatabase() {
   goals.length = 0;
   sessions.length = 0;
   notes.length = 0;
+  observations.length = 0;
+  ieps.length = 0;
+  tableReads.length = 0;
   idCounter = 0;
   assignmentRpcCalls = 0;
   assignmentRpcTail = Promise.resolve();
@@ -215,7 +223,10 @@ async function withServer(callback: (baseUrl: string) => Promise<void>) {
       };
     }
     return {
-      from: (table: string) => queryFor(table),
+      from: (table: string) => {
+        tableReads.push(table);
+        return queryFor(table);
+      },
       rpc: (name: string, args: Record<string, any>) => {
         if (name === "replace_school_clinic_child_assignments") return replaceAssignmentsAtomically(args);
         return Promise.resolve({ data: null, error: new Error(`unexpected RPC ${name}`) });
@@ -404,6 +415,8 @@ describe("school/clinic care-team regression coverage", () => {
       expect(body.childActions).toEqual({
         canRecordSession: false,
         canAddNote: true,
+        canAddObservation: true,
+        canManageIep: true,
       });
 
       const restrictedSessionResponse = await request(baseUrl, `/school-clinic/children/${childId}/sessions`, {
@@ -440,6 +453,135 @@ describe("school/clinic care-team regression coverage", () => {
           body: "הערת צוות של מנהלת הארגון",
         }),
       ]);
+    });
+  });
+
+  it("saves the organization IEP school year and period on the active record", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = children[0].id;
+      ieps.push({
+        id: "organization-iep-1",
+        organization_id: organizationId,
+        child_id: childId,
+        school_year: "2026–2027",
+        period: "beginning",
+        is_active: true,
+        content: { summary: "תוכנית מקורית" },
+      });
+
+      const response = await request(
+        baseUrl,
+        `/school-clinic/children/${childId}/ieps/organization-iep-1?organization_id=${organizationId}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            schoolYear: "2027–2028",
+            period: "mid",
+            content: { summary: "תוכנית מעודכנת" },
+          }),
+        },
+      );
+
+      expect(response.status).toBe(200);
+      expect(ieps[0]).toMatchObject({
+        school_year: "2027–2028",
+        period: "mid",
+        content: { summary: "תוכנית מעודכנת" },
+      });
+    });
+  });
+
+  it("keeps organization IEP draft collection out of private patient tables and rejects a foreign goal", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = children[0].id;
+      const foreignGoalId = "00000000-0000-4000-8000-000000000001";
+      goals.push({
+        id: foreignGoalId,
+        organization_id: otherOrganizationId,
+        child_id: childId,
+        title: "מטרה מארגון אחר",
+        category: "עצמאות",
+      });
+      tableReads.length = 0;
+
+      const started = await request(
+        baseUrl,
+        `/school-clinic/children/${childId}/ieps/draft?organization_id=${organizationId}`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            profession: "ריפוי בעיסוק",
+            schoolYear: "2026–2027",
+            period: "beginning",
+            goalIds: [foreignGoalId],
+          }),
+        },
+      );
+      expect(started.status).toBe(202);
+      const { jobId } = await started.json() as { jobId: string };
+
+      let job: Record<string, any> = {};
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const response = await request(
+          baseUrl,
+          `/school-clinic/iep-draft-jobs/${jobId}?organization_id=${organizationId}`,
+          { method: "GET" },
+        );
+        job = await response.json();
+        if (job.stage === "error") break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+
+      expect(job.stage).toBe("error");
+      expect(job.error).toContain("אחת המטרות שנבחרו");
+      expect(tableReads).toContain("school_clinic_children");
+      expect(tableReads).toContain("school_clinic_goals");
+      expect(tableReads).toContain("school_clinic_observations");
+      expect(tableReads).toContain("school_clinic_sessions");
+      expect(tableReads).toContain("school_clinic_notes");
+      expect(tableReads).toContain("school_clinic_ieps");
+      expect(tableReads).not.toContain("children");
+      expect(tableReads).not.toContain("sessions");
+      expect(tableReads).not.toContain("ai_reports");
+    });
+  });
+
+  it("blocks IEP draft requests from therapists without an active assignment", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({
+          ...childBody(),
+          assignments: [{ therapistId: "tm-2", role: "מובילה", startDate: "2026-09-01" }],
+        }),
+      });
+      const childId = children[0].id;
+      mocks.userId = "tm-3";
+
+      const response = await request(
+        baseUrl,
+        `/school-clinic/children/${childId}/ieps/draft?organization_id=${organizationId}`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            profession: "ריפוי בעיסוק",
+            schoolYear: "2026–2027",
+            period: "beginning",
+            goalIds: [],
+          }),
+        },
+      );
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "הרשומה לא נמצאה" });
     });
   });
 

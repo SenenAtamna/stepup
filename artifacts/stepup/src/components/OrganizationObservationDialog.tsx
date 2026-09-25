@@ -101,7 +101,7 @@ export function OrganizationObservationDialog({
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle className="flex items-center gap-2 text-lg">
           <ClipboardPen className="h-5 w-5 text-amber-700" />
-          תצפיות ראשוניות
+          תצפיות
         </CardTitle>
         <Button type="button" size="sm" onClick={() => setOpen((value) => !value)} disabled={!canAdd} data-testid="button-open-organization-observations">
           {open ? "סגירה" : ownObservations.length ? "עריכת התצפיות שלי" : "הוספת תצפית"}

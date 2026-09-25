@@ -2757,6 +2757,7 @@ export async function callOpenAIWithRetry(
     maxAttempts?: number;
     overallTimeoutMs?: number;
     usageContext?: AIUsageContext;
+    suppressClinicalContentLogs?: boolean;
   } = {},
 ): Promise<any> {
   let lastError = '';
@@ -2846,11 +2847,17 @@ export async function callOpenAIWithRetry(
       }
 
       lastError = `JSON validation failed for type=${expectedType}`;
-      console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}. Raw (first 500): ${content.slice(0, 500)}`);
+      if (retry.suppressClinicalContentLogs) {
+        console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}`);
+      } else {
+        console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}. Raw response omitted.`);
+      }
     } catch (err: any) {
       lastError = err?.message || String(err);
       const status = err?.status;
-      console.warn(`[generate-smart-content] Attempt ${attempt} exception: ${lastError}`);
+      console.warn(retry.suppressClinicalContentLogs
+        ? `[generate-smart-content] Attempt ${attempt} failed. Provider error details omitted.`
+        : `[generate-smart-content] Attempt ${attempt} exception: ${lastError}`);
       // 429 rate limit: always retry; 5xx: retry; 4xx client errors: fail fast
       if (status && status >= 400 && status < 500 && status !== 429) break;
     }

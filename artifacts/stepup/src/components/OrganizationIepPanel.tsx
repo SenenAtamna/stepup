@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { Download, FileText, History, Loader2, Pencil, Plus, Save, X } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Download, FileText, History, Loader2, Pencil, Plus, Save, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -41,38 +41,95 @@ const emptyContent = (): OrganizationIepContent => ({
   recommendations: "", parent_recommendations: "",
 });
 
+type GoalOption = { id: string; title: string; category?: string };
+const professionOptions = [
+  "ריפוי בעיסוק",
+  "קלינאות תקשורת",
+  "פיזיותרפיה",
+  "טיפול רגשי",
+  "ניתוח התנהגות",
+  "חינוך מיוחד",
+];
+const periodValues = {
+  "תחילת שנה": "beginning",
+  "אמצע שנה": "mid",
+  "סוף שנה": "end",
+} as const;
+const periodLabels: Record<string, string> = {
+  beginning: "תחילת שנה",
+  mid: "אמצע שנה",
+  end: "סוף שנה",
+};
+
 type Props = {
   childId: string;
   organizationId?: string;
   ieps: OrganizationIep[];
+  goalOptions: GoalOption[];
+  defaultProfession?: string;
   canManage: boolean;
   onSaved: () => Promise<void> | void;
 };
 
-export function OrganizationIepPanel({ childId, organizationId, ieps, canManage, onSaved }: Props) {
+export function OrganizationIepPanel({
+  childId,
+  organizationId,
+  ieps,
+  goalOptions,
+  defaultProfession,
+  canManage,
+  onSaved,
+}: Props) {
   const [editing, setEditing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiProfession, setAiProfession] = useState(
+    professionOptions.includes(defaultProfession || "") ? defaultProfession! : "חינוך מיוחד",
+  );
+  const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([]);
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiStage, setAiStage] = useState("");
+  const [aiError, setAiError] = useState<string | null>(null);
   const active = useMemo(() => ieps.find((iep) => iep.isActive) || ieps[0], [ieps]);
   const [schoolYear, setSchoolYear] = useState(active?.schoolYear || "");
-  const [period, setPeriod] = useState(active?.period || "תחילת שנה");
+  const [period, setPeriod] = useState(periodLabels[active?.period || ""] || active?.period || "תחילת שנה");
   const [content, setContent] = useState<OrganizationIepContent>(active?.content || emptyContent());
+
+  useEffect(() => {
+    if (editing) return;
+    setSchoolYear(active?.schoolYear || "");
+    setPeriod(periodLabels[active?.period || ""] || active?.period || "תחילת שנה");
+    setContent(active?.content || emptyContent());
+  }, [active, editing]);
+
+  useEffect(() => {
+    if (professionOptions.includes(defaultProfession || "") && !generatingAi) {
+      setAiProfession(defaultProfession!);
+    }
+  }, [defaultProfession, generatingAi]);
 
   const beginCreate = () => {
     setSchoolYear("");
     setPeriod("תחילת שנה");
     setContent(emptyContent());
     setError(null);
+    setAiOpen(false);
+    setAiError(null);
+    setSelectedGoalIds([]);
     setEditing(true);
   };
   const beginEdit = () => {
     if (!active) return beginCreate();
     setSchoolYear(active.schoolYear);
-    setPeriod(active.period);
+    setPeriod(periodLabels[active.period] || active.period);
     setContent({ ...emptyContent(), ...active.content, goals: active.content?.goals?.length ? active.content.goals : [emptyGoal()] });
     setError(null);
+    setAiOpen(false);
+    setAiError(null);
+    setSelectedGoalIds([]);
     setEditing(true);
   };
   const updateContent = (field: keyof OrganizationIepContent, value: string) => setContent((current) => ({ ...current, [field]: value }));
@@ -82,9 +139,13 @@ export function OrganizationIepPanel({ childId, organizationId, ieps, canManage,
     if (!schoolYear.trim() || saving || !canManage) return;
     setSaving(true);
     setError(null);
-    const payload = { schoolYear: schoolYear.trim(), period, content: { ...content, goals: content.goals.filter((goal) => goal.description.trim()).map((goal) => ({ ...goal, description: goal.description.trim() })) } };
+    const payload = {
+      schoolYear: schoolYear.trim(),
+      period: periodValues[period as keyof typeof periodValues] || "beginning",
+      content: { ...content, goals: content.goals.filter((goal) => goal.description.trim()).map((goal) => ({ ...goal, description: goal.description.trim() })) },
+    };
     const result = active && active.isActive
-      ? await invokeApi(`school-clinic/children/${childId}/ieps/${active.id}`, { content: payload.content }, { method: "PATCH", organizationId })
+      ? await invokeApi(`school-clinic/children/${childId}/ieps/${active.id}`, payload, { method: "PATCH", organizationId })
       : await invokeApi(`school-clinic/children/${childId}/ieps`, payload, { organizationId });
     if (result.error || result.data?.error) {
       const message = result.data?.error || result.error?.message || "לא ניתן לשמור את התל״א הארגונית";
@@ -97,6 +158,65 @@ export function OrganizationIepPanel({ childId, organizationId, ieps, canManage,
     setSaving(false);
     await onSaved();
     showSuccess("התל״א הארגונית נשמרה");
+  };
+
+  const generateDraft = async () => {
+    if (!canManage || !schoolYear.trim() || generatingAi) return;
+    setGeneratingAi(true);
+    setAiError(null);
+    setAiStage("אוסף מידע מהתיק הארגוני");
+    const started = await invokeApi(
+      `school-clinic/children/${childId}/ieps/draft`,
+      {
+        profession: aiProfession,
+        schoolYear: schoolYear.trim(),
+        period: periodValues[period as keyof typeof periodValues] || "beginning",
+        goalIds: selectedGoalIds,
+      },
+      { organizationId },
+    );
+    if (started.error || started.data?.error || !started.data?.jobId) {
+      setAiError(started.data?.error || started.error?.message || "לא ניתן להתחיל הכנת טיוטה כרגע");
+      setGeneratingAi(false);
+      setAiStage("");
+      return;
+    }
+
+    const jobId = String(started.data.jobId);
+    const deadline = Date.now() + 180_000;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      const polled = await invokeApi(`school-clinic/iep-draft-jobs/${jobId}`, {}, { method: "GET", organizationId });
+      if (polled.error || polled.data?.error) {
+        setAiError(polled.data?.error || polled.error?.message || "לא ניתן לבדוק את מצב הטיוטה");
+        setGeneratingAi(false);
+        setAiStage("");
+        return;
+      }
+      if (polled.data?.stage === "error") {
+        setAiError(polled.data.error || "הפקת הטיוטה נכשלה. אפשר לנסות שוב.");
+        setGeneratingAi(false);
+        setAiStage("");
+        return;
+      }
+      if (polled.data?.stage === "done" && polled.data?.draft) {
+        const draft = polled.data.draft as OrganizationIepContent;
+        setContent({
+          ...emptyContent(),
+          ...draft,
+          goals: Array.isArray(draft.goals) && draft.goals.length ? draft.goals : [emptyGoal()],
+        });
+        setGeneratingAi(false);
+        setAiStage("");
+        setAiOpen(false);
+        showSuccess("טיוטת התל״א נוספה לעורך. יש לעבור עליה ולשמור");
+        return;
+      }
+      setAiStage(polled.data?.stage === "ai" ? "מנסח טיוטה על סמך התיק הארגוני" : "אוסף מידע מהתיק הארגוני");
+    }
+    setAiError("הכנת הטיוטה נמשכת זמן רב מהצפוי. אפשר לבדוק שוב או להתחיל ניסיון חדש.");
+    setGeneratingAi(false);
+    setAiStage("");
   };
 
   const download = async (iep: OrganizationIep) => {
@@ -148,6 +268,61 @@ export function OrganizationIepPanel({ childId, organizationId, ieps, canManage,
               <div className="space-y-2"><Label htmlFor="organization-iep-school-year">שנת לימודים</Label><Input id="organization-iep-school-year" value={schoolYear} onChange={(event) => setSchoolYear(event.target.value)} placeholder="2026–2027" required data-testid="input-organization-iep-school-year" /></div>
               <div className="space-y-2"><Label htmlFor="organization-iep-period">תקופה</Label><select id="organization-iep-period" value={period} onChange={(event) => setPeriod(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" data-testid="select-organization-iep-period"><option>תחילת שנה</option><option>אמצע שנה</option><option>סוף שנה</option></select></div>
             </div>
+            {canManage && (
+              <div className="rounded-xl border border-violet-100 bg-violet-50/50 p-4" data-testid="organization-iep-ai-draft">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-slate-900">הכנת טיוטה בעזרת AI</h3>
+                    <p className="mt-1 text-sm leading-6 text-slate-600">הטיוטה תתבסס רק על נתוני התיק הארגוני. היא תיכנס לעורך ולא תישמר עד שתאשר/י.</p>
+                  </div>
+                  {!aiOpen && <Button type="button" size="sm" variant="outline" onClick={() => { setAiOpen(true); setAiError(null); }} className="gap-2" data-testid="button-open-organization-iep-ai"><Sparkles className="h-4 w-4" />הכנת טיוטה</Button>}
+                </div>
+                {aiOpen && (
+                  <div className="mt-4 space-y-4 border-t border-violet-100 pt-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="organization-iep-ai-profession">תחום מקצועי</Label>
+                      <select id="organization-iep-ai-profession" value={aiProfession} onChange={(event) => setAiProfession(event.target.value)} disabled={generatingAi} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" data-testid="select-organization-iep-ai-profession">
+                        {professionOptions.map((profession) => <option key={profession}>{profession}</option>)}
+                      </select>
+                    </div>
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-medium">מטרות מאושרות לתוכנית</legend>
+                      {goalOptions.length ? (
+                        <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3">
+                          {goalOptions.slice(0, 15).map((goal) => (
+                            <label key={goal.id} className="flex cursor-pointer items-start gap-2 text-sm leading-5 text-slate-700">
+                              <input
+                                type="checkbox"
+                                className="mt-1"
+                                checked={selectedGoalIds.includes(goal.id)}
+                                disabled={generatingAi}
+                                onChange={(event) => setSelectedGoalIds((current) => event.target.checked
+                                  ? [...current, goal.id].slice(0, 15)
+                                  : current.filter((id) => id !== goal.id))}
+                                data-testid={`checkbox-organization-iep-approved-goal-${goal.id}`}
+                              />
+                              <span>{goal.title}{goal.category ? <span className="mr-2 text-xs text-slate-500">· {goal.category}</span> : null}</span>
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">אין מטרות ארגוניות שמורות לבחירה. אפשר ליצור טיוטת סעיפים ללא מטרות; ה-AI לא ימציא מטרות.</p>
+                      )}
+                      <p className="text-xs leading-5 text-slate-500">רק מטרות שתסמן/י ייכללו. התיאורים שלהן יישמרו בדיוק כפי שנכתבו בתיק.</p>
+                    </fieldset>
+                    {aiError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="organization-iep-ai-error">{aiError}</p>}
+                    {generatingAi && <p role="status" className="text-sm text-violet-800" data-testid="organization-iep-ai-progress"><Loader2 className="ml-2 inline h-4 w-4 animate-spin" />{aiStage}</p>}
+                    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                      <Button type="button" variant="outline" onClick={() => setAiOpen(false)} disabled={generatingAi}>סגירה</Button>
+                      <Button type="button" onClick={() => void generateDraft()} disabled={generatingAi || !schoolYear.trim()} className="gap-2" data-testid="button-generate-organization-iep-ai">
+                        {generatingAi ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                        {generatingAi ? "מכין טיוטה..." : "יצירת טיוטה"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {(["summary", "strengths_and_successes", "present_level", "recommendations", "parent_recommendations"] as const).map((field) => {
               const labels = { summary: "סיכום התוכנית", strengths_and_successes: "חוזקות והצלחות", present_level: "רמה נוכחית", recommendations: "המלצות לצוות", parent_recommendations: "המלצות להורים" };
               return <div className="space-y-2" key={field}><Label htmlFor={`organization-iep-${field}`}>{labels[field]}</Label><Textarea id={`organization-iep-${field}`} value={content[field]} onChange={(event) => updateContent(field, event.target.value)} className="min-h-24" data-testid={`textarea-organization-iep-${field}`} /></div>;
