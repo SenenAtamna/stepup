@@ -25,6 +25,20 @@ type Props = {
 };
 
 type ConversationMethod = "" | "in_person" | "phone";
+type ParentConversation = {
+  id: string;
+  conversationDate: string | null;
+  method: ConversationMethod | null;
+  notes: string | null;
+  authorName?: string | null;
+  createdAt: string;
+};
+
+function conversationDateLabel(value?: string | null) {
+  if (!value) return "תאריך לא צוין";
+  const date = new Date(`${value.slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat("he-IL", { dateStyle: "medium" }).format(date);
+}
 
 export function OrganizationParentConversationDialog({
   childId,
@@ -39,7 +53,7 @@ export function OrganizationParentConversationDialog({
   const [saving, setSaving] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<ParentConversation[]>([]);
   const [date, setDate] = useState("");
   const [method, setMethod] = useState<ConversationMethod>("");
   const [notes, setNotes] = useState("");
@@ -49,6 +63,10 @@ export function OrganizationParentConversationDialog({
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setConversations([]);
+    setDate("");
+    setMethod("");
+    setNotes("");
     void invokeApi(`school-clinic/children/${childId}/parent-conversation`, {}, {
       method: "GET",
       organizationId,
@@ -56,16 +74,8 @@ export function OrganizationParentConversationDialog({
       if (cancelled) return;
       if (result.error || result.data?.error) {
         setError(result.data?.error || result.error?.message || "לא ניתן לטעון את שיחת ההורים");
-        setConversationId(null);
-        setDate("");
-        setMethod("");
-        setNotes("");
       } else {
-        const item = result.data?.conversation;
-        setConversationId(item?.id || null);
-        setDate(item?.conversationDate || "");
-        setMethod(item?.method || "");
-        setNotes(item?.notes || "");
+        setConversations(Array.isArray(result.data?.conversations) ? result.data.conversations : []);
       }
       setLoading(false);
     });
@@ -93,7 +103,7 @@ export function OrganizationParentConversationDialog({
   };
 
   const save = async () => {
-    if (!canEdit || saving || loading) return;
+    if (!canEdit || saving || loading || (!date && !method && !notes.trim())) return;
     setSaving(true);
     setError(null);
     const result = await invokeApi(
@@ -103,7 +113,7 @@ export function OrganizationParentConversationDialog({
         method: method || null,
         notes: notes.trim() || null,
       },
-      { method: "PUT", organizationId },
+      { method: "POST", organizationId },
     );
     if (result.error || result.data?.error) {
       const message = result.data?.error || result.error?.message || "לא ניתן לשמור את שיחת ההורים";
@@ -112,37 +122,10 @@ export function OrganizationParentConversationDialog({
       setSaving(false);
       return;
     }
-    setConversationId(result.data?.conversation?.id || conversationId);
     setSaving(false);
     setOpen(false);
     await onSaved?.();
-    showSuccess("שיחת ההורים נשמרה בתיק הארגוני");
-  };
-
-  const clear = async () => {
-    if (!canEdit || saving || !conversationId) return;
-    setSaving(true);
-    setError(null);
-    const result = await invokeApi(
-      `school-clinic/children/${childId}/parent-conversation`,
-      {},
-      { method: "DELETE", organizationId },
-    );
-    if (result.error || result.data?.error) {
-      const message = result.data?.error || result.error?.message || "לא ניתן למחוק את שיחת ההורים";
-      setError(message);
-      showError(message);
-      setSaving(false);
-      return;
-    }
-    setConversationId(null);
-    setDate("");
-    setMethod("");
-    setNotes("");
-    setSaving(false);
-    setOpen(false);
-    await onSaved?.();
-    showSuccess("שיחת ההורים נמחקה מהתיק הארגוני");
+    showSuccess("השיחה נשמרה כהערך חדש בהיסטוריית התיק הארגוני");
   };
 
   return (
@@ -155,7 +138,7 @@ export function OrganizationParentConversationDialog({
             שיחת הורים · {childName}
           </DialogTitle>
           <DialogDescription>
-            נשמרת כרשומה ארגונית נפרדת, וזמינה רק לפי הרשאות התיק הארגוני.
+            כל שיחה נשמרת כרשומה נפרדת בהיסטוריה הארגונית, בלי לשנות תיעוד קודם.
           </DialogDescription>
         </DialogHeader>
         {loading ? (
@@ -170,9 +153,26 @@ export function OrganizationParentConversationDialog({
               </div>
             )}
             {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
-            {!conversationId && !notes && (
-              <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">עדיין לא תועדה שיחת הורים בתיק הזה.</p>
-            )}
+            <section className="space-y-2" aria-label="היסטוריית שיחות הורים">
+              <h3 className="text-sm font-semibold text-slate-800">היסטוריית שיחות</h3>
+              {conversations.length === 0 ? (
+                <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">עדיין לא תועדה שיחת הורים בתיק הזה.</p>
+              ) : (
+                <div className="max-h-60 space-y-2 overflow-y-auto">
+                  {conversations.map((conversation) => (
+                    <article key={conversation.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3" data-testid={`organization-parent-conversation-${conversation.id}`}>
+                      <p className="text-xs font-medium text-slate-600">
+                        {conversationDateLabel(conversation.conversationDate)}
+                        {conversation.method === "in_person" ? " · פגישה" : conversation.method === "phone" ? " · שיחת טלפון / וידאו" : ""}
+                        {conversation.authorName ? ` · ${conversation.authorName}` : ""}
+                      </p>
+                      {conversation.notes && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-800">{conversation.notes}</p>}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+            <h3 className="border-t border-slate-100 pt-4 text-sm font-semibold text-slate-800">תיעוד שיחה חדשה</h3>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="organization-parent-conversation-date">תאריך השיחה</Label>
@@ -218,11 +218,6 @@ export function OrganizationParentConversationDialog({
         )}
         <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
           <div className="flex flex-wrap gap-2">
-            {conversationId && canEdit && (
-              <Button type="button" variant="outline" onClick={() => void clear()} disabled={saving}>
-                מחיקת הרשומה
-              </Button>
-            )}
             {canEdit && (
               <Button type="button" variant="outline" onClick={() => void composeDraft()} disabled={loading || drafting || saving || !notes.trim()}>
                 {drafting ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Sparkles className="ml-2 h-4 w-4" />}
@@ -231,9 +226,9 @@ export function OrganizationParentConversationDialog({
             )}
           </div>
           {canEdit && (
-            <Button type="button" onClick={() => void save()} disabled={loading || saving}>
+            <Button type="button" onClick={() => void save()} disabled={loading || saving || (!date && !method && !notes.trim())}>
               {saving && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
-              שמירת שיחת הורים
+              שמירת שיחה חדשה
             </Button>
           )}
         </DialogFooter>

@@ -1,6 +1,7 @@
 import type { DocumentDeliveryStatus } from "@/lib/smartContent";
 
 export const DOCUMENT_DOWNLOAD_TOKEN_KEY = "stepup_document_download_token";
+export const ORGANIZATION_DOCUMENT_DOWNLOAD_TOKEN_KEY = "stepup_organization_document_download_token";
 
 export function deliveryStatusLabel(status: DocumentDeliveryStatus | string): string {
   switch (status) {
@@ -26,4 +27,8 @@ export function canRetryDocumentDelivery(status: DocumentDeliveryStatus | string
 
 export function documentDownloadReturnPath(): string {
   return "/document-download";
+}
+
+export function organizationDocumentDownloadReturnPath(): string {
+  return "/organization-document-download";
 }

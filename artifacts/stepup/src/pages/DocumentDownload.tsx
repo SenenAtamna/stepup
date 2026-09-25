@@ -7,17 +7,27 @@ import { useAuth } from "@/components/AuthProvider";
 import {
   DOCUMENT_DOWNLOAD_TOKEN_KEY,
   documentDownloadReturnPath,
+  ORGANIZATION_DOCUMENT_DOWNLOAD_TOKEN_KEY,
+  organizationDocumentDownloadReturnPath,
 } from "@/lib/document-delivery";
-import { redeemDocumentDownload } from "@/lib/smartContent";
+import { redeemDocumentDownload, redeemOrganizationDocumentDownload } from "@/lib/smartContent";
 
-const DocumentDownload = () => {
+type DocumentDownloadProps = { organization?: boolean };
+
+const DocumentDownload = ({ organization = false }: DocumentDownloadProps) => {
   const { session, loading } = useAuth();
   const navigate = useNavigate();
+  const tokenStorageKey = organization ? ORGANIZATION_DOCUMENT_DOWNLOAD_TOKEN_KEY : DOCUMENT_DOWNLOAD_TOKEN_KEY;
+  const returnPath = organization ? organizationDocumentDownloadReturnPath() : documentDownloadReturnPath();
+  const documentLabel = organization ? "הדוח הארגוני" : "המסמך";
+  const missingLinkTitle = organization ? "לא נמצא קישור לדוח הארגוני" : "לא נמצא קישור למסמך";
+  const preparingTarget = organization ? "לדוח הארגוני" : "למסמך";
   const [token, setToken] = useState<string | null>(null);
   const [tokenReady, setTokenReady] = useState(false);
   const [error, setError] = useState("");
   const [redeeming, setRedeeming] = useState(false);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [documentBlob, setDocumentBlob] = useState<Blob | null>(null);
   const [fileName, setFileName] = useState("מסמך.docx");
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewWarning, setPreviewWarning] = useState("");
@@ -27,7 +37,7 @@ const DocumentDownload = () => {
     const tokenFromUrl = new URLSearchParams(window.location.search).get("token");
     let storedToken: string | null = null;
     try {
-      storedToken = sessionStorage.getItem(DOCUMENT_DOWNLOAD_TOKEN_KEY);
+      storedToken = sessionStorage.getItem(tokenStorageKey);
     } catch {
       // Private browsing can disable storage; the URL token still works while
       // the user remains on this page.
@@ -35,22 +45,22 @@ const DocumentDownload = () => {
     const capturedToken = tokenFromUrl || storedToken;
     if (tokenFromUrl) {
       try {
-        sessionStorage.setItem(DOCUMENT_DOWNLOAD_TOKEN_KEY, tokenFromUrl);
+        sessionStorage.setItem(tokenStorageKey, tokenFromUrl);
       } catch {
         // Keep the token in component state if storage is unavailable.
       }
     }
     setToken(capturedToken);
     setTokenReady(true);
-  }, []);
+  }, [tokenStorageKey]);
 
   // Keep the token in the URL while unauthenticated so the auth redirect can
   // carry it even when sessionStorage is unavailable. Once authenticated, make
   // the address clean before redeeming the single-use token.
   useEffect(() => {
     if (!session || !token || !window.location.search) return;
-    navigate(documentDownloadReturnPath(), { replace: true });
-  }, [navigate, session, token]);
+    navigate(returnPath, { replace: true });
+  }, [navigate, returnPath, session, token]);
 
   const redeem = async () => {
     if (!token || redeeming || redeemingTokenRef.current === token) return;
@@ -61,12 +71,15 @@ const DocumentDownload = () => {
     setRedeeming(true);
     setError("");
     setPreviewWarning("");
+    setDocumentBlob(null);
     try {
-      const result = await redeemDocumentDownload(token);
+      const result = await (organization
+        ? redeemOrganizationDocumentDownload(token)
+        : redeemDocumentDownload(token));
       setSignedUrl(result.signedUrl);
       setFileName(result.fileName || "מסמך.docx");
       try {
-        sessionStorage.removeItem(DOCUMENT_DOWNLOAD_TOKEN_KEY);
+        sessionStorage.removeItem(tokenStorageKey);
       } catch {
         // Ignore storage cleanup failures after a successful redemption.
       }
@@ -74,9 +87,10 @@ const DocumentDownload = () => {
       try {
         const response = await fetch(result.signedUrl);
         if (!response.ok) throw new Error(`preview request failed: ${response.status}`);
-        const documentBuffer = await response.arrayBuffer();
+        const blob = await response.blob();
+        setDocumentBlob(blob);
         const converted = await mammoth.convertToHtml(
-          { arrayBuffer: documentBuffer },
+          { arrayBuffer: await blob.arrayBuffer() },
           { externalFileAccess: false },
         );
         setPreviewHtml(sanitizePreviewHtml(converted.value));
@@ -102,26 +116,28 @@ const DocumentDownload = () => {
     if (session && token) void redeem();
     // redeem is intentionally triggered when auth/token availability changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, token]);
+  }, [session, token, organization, tokenStorageKey]);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
   if (!tokenReady) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
   if (!session) {
-    const returnPath = token
-      ? `${documentDownloadReturnPath()}?token=${encodeURIComponent(token)}`
-      : documentDownloadReturnPath();
-    return <Navigate to={`/auth?returnTo=${encodeURIComponent(returnPath)}`} replace />;
+    const authReturnPath = token
+      ? `${organization ? organizationDocumentDownloadReturnPath() : documentDownloadReturnPath()}?token=${encodeURIComponent(token)}`
+      : organization ? organizationDocumentDownloadReturnPath() : documentDownloadReturnPath();
+    return <Navigate to={`/auth?returnTo=${encodeURIComponent(authReturnPath)}`} replace />;
   }
 
   const download = () => {
     if (!signedUrl) return;
+    const downloadUrl = documentBlob ? URL.createObjectURL(documentBlob) : signedUrl;
     const anchor = document.createElement("a");
-    anchor.href = signedUrl;
+    anchor.href = downloadUrl;
     anchor.download = fileName;
     anchor.rel = "noopener";
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
+    if (documentBlob) window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
   };
 
   return (
@@ -130,13 +146,13 @@ const DocumentDownload = () => {
         {!token ? (
           <div className="p-6 text-center space-y-4">
             <AlertCircle className="w-9 h-9 mx-auto text-amber-600" />
-            <h1 className="font-bold">לא נמצא קישור למסמך</h1>
+            <h1 className="font-bold">{missingLinkTitle}</h1>
             <p className="text-sm text-slate-600">אנא פתחו שוב את הקישור שנשלח אליכם.</p>
           </div>
         ) : error ? (
           <div className="max-w-sm mx-auto p-6 text-center space-y-4">
             <AlertCircle className="w-9 h-9 mx-auto text-amber-600" />
-            <h1 className="font-bold">לא ניתן לפתוח את המסמך</h1>
+            <h1 className="font-bold">לא ניתן לפתוח את {documentLabel}</h1>
             <p className="text-sm text-slate-600">{error}</p>
             <Button onClick={redeem} disabled={redeeming} className="gap-2">
               {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
@@ -151,7 +167,7 @@ const DocumentDownload = () => {
                   <FileText className="h-6 w-6" />
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">המסמך מוכן</p>
+                  <p className="text-sm text-slate-500">{documentLabel} מוכן</p>
                   <h1 className="text-lg font-bold text-slate-900 break-words">{fileName}</h1>
                 </div>
               </div>
@@ -182,7 +198,7 @@ const DocumentDownload = () => {
             <footer className="flex items-start gap-2 border-t px-5 py-4 text-sm text-slate-500 sm:px-8">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
               <div>
-                <p>המסמך נפתח באזור המאובטח של StepUp.</p>
+                <p>{documentLabel} נפתח באזור המאובטח של StepUp.</p>
                 {previewWarning && <p className="mt-1">{previewWarning}</p>}
               </div>
             </footer>
@@ -190,7 +206,7 @@ const DocumentDownload = () => {
         ) : (
           <div className="max-w-sm mx-auto p-6 text-center space-y-4">
             <Loader2 className="w-9 h-9 mx-auto text-primary animate-spin" />
-            <h1 className="font-bold">מכינים תצוגה מקדימה</h1>
+            <h1 className="font-bold">מכינים תצוגה מקדימה {preparingTarget}</h1>
             <p className="text-sm text-slate-600">המסמך יופיע כאן, ולאחר מכן תוכלו לבחור להוריד אותו.</p>
           </div>
         )}

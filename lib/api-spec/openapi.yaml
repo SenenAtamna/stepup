@@ -131,7 +131,7 @@ paths:
     get:
       operationId: getOrganizationParentConversation
       tags: [school-clinic]
-      summary: Read the organization's current parent conversation record
+      summary: Read organization parent conversation history
       parameters:
         - name: childId
           in: path
@@ -140,7 +140,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Current organization parent conversation
+          description: Organization parent conversation history
           content:
             application/json:
               schema:
@@ -151,10 +151,10 @@ paths:
           description: Child record is unavailable to this user
         "503":
           description: Required organization schema is unavailable
-    put:
-      operationId: saveOrganizationParentConversation
+    post:
+      operationId: addOrganizationParentConversation
       tags: [school-clinic]
-      summary: Save the current organization parent conversation
+      summary: Append a parent conversation to the organization record
       parameters:
         - name: childId
           in: path
@@ -168,35 +168,14 @@ paths:
             schema:
               $ref: "#/components/schemas/OrganizationParentConversationInput"
       responses:
-        "200":
-          description: Saved organization parent conversation
+        "201":
+          description: Added organization parent conversation
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrganizationParentConversationResponse"
+                $ref: "#/components/schemas/OrganizationParentConversationCreateResponse"
         "400":
           description: Invalid conversation input
-        "401":
-          description: Missing or invalid session
-        "403":
-          description: Active child assignment required
-        "404":
-          description: Child record is unavailable to this organization
-        "503":
-          description: Required organization schema is unavailable
-    delete:
-      operationId: deleteOrganizationParentConversation
-      tags: [school-clinic]
-      summary: Delete the current organization parent conversation
-      parameters:
-        - name: childId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "204":
-          description: Parent conversation deleted
         "401":
           description: Missing or invalid session
         "403":
@@ -296,6 +275,77 @@ paths:
           description: Child record is unavailable to this organization
         "503":
           description: Required organization schema is unavailable
+  /school-clinic/children/{childId}/reports/{reportId}/docx:
+    get:
+      operationId: getOrganizationReportDocx
+      tags: [school-clinic]
+      summary: Get a short-lived organization report download URL
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: reportId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Short-lived signed URL and file name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationReportDownloadResponse"
+        "401": { description: Missing or invalid session }
+        "404": { description: Report is unavailable to this user }
+        "503": { description: Required organization schema is unavailable }
+  /school-clinic/children/{childId}/reports/{reportId}/retry-email:
+    post:
+      operationId: retryOrganizationReportEmail
+      tags: [school-clinic]
+      summary: Retry the secure report link delivery
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: reportId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Current secure delivery status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationDocumentDeliveryResponse"
+        "401": { description: Missing or invalid session }
+        "403": { description: Active child assignment required }
+        "404": { description: Report is unavailable to this therapist }
+        "503": { description: Required organization schema is unavailable }
+  /school-clinic/organization-document-download/redeem:
+    post:
+      operationId: redeemOrganizationDocumentDownload
+      tags: [school-clinic]
+      summary: Redeem a single-use organization report link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationDocumentDownloadInput"
+      responses:
+        "200":
+          description: Short-lived download URL after identity and assignment checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationReportDownloadResponse"
+        "400": { description: Invalid token input }
+        "401": { description: Missing or invalid session }
+        "404": { description: "Link is invalid, expired, or no longer authorized" }
+        "503": { description: Required organization schema is unavailable }
   /school-clinic/iep-draft-jobs/{jobId}:
     get:
       operationId: getOrganizationIepDraftJob
@@ -426,15 +476,21 @@ components:
         notes: { type: ["string", "null"] }
         authorId: { type: string }
         authorName: { type: ["string", "null"] }
-        updatedAt: { type: string, format: date-time }
-      required: [id, childId, conversationDate, method, notes, authorId, updatedAt]
+        createdAt: { type: string, format: date-time }
+      required: [id, childId, conversationDate, method, notes, authorId, createdAt]
     OrganizationParentConversationResponse:
       type: object
       properties:
+        conversations:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizationParentConversation"
+      required: [conversations]
+    OrganizationParentConversationCreateResponse:
+      type: object
+      properties:
         conversation:
-          anyOf:
-            - $ref: "#/components/schemas/OrganizationParentConversation"
-            - type: "null"
+          $ref: "#/components/schemas/OrganizationParentConversation"
       required: [conversation]
     OrganizationReportGenerateInput:
       type: object
@@ -453,12 +509,19 @@ components:
         therapistProfession: { type: string }
         therapistName: { type: ["string", "null"] }
         createdAt: { type: string, format: date-time }
-      required: [id, type, title, content, therapistProfession, createdAt]
+        documentReady: { type: boolean }
+        canRetryDelivery: { type: boolean }
+        delivery:
+          anyOf:
+            - $ref: "#/components/schemas/OrganizationDocumentDelivery"
+            - type: "null"
+      required: [id, type, title, content, therapistProfession, createdAt, documentReady, canRetryDelivery, delivery]
     OrganizationReportResponse:
       type: object
       properties:
         report:
           $ref: "#/components/schemas/OrganizationReport"
+        deliveryWarning: { type: string }
       required: [report]
     OrganizationReportsResponse:
       type: object
@@ -468,6 +531,33 @@ components:
           items:
             $ref: "#/components/schemas/OrganizationReport"
       required: [reports]
+    OrganizationDocumentDelivery:
+      type: object
+      properties:
+        id: { type: string }
+        reportId: { type: string }
+        status: { type: string, enum: [pending, processing, sent, failed, expired, revoked, redeemed] }
+        sentAt: { type: ["string", "null"], format: date-time }
+        expiresAt: { type: ["string", "null"], format: date-time }
+        attemptCount: { type: number, minimum: 0 }
+      required: [id, reportId, status, sentAt, expiresAt, attemptCount]
+    OrganizationDocumentDeliveryResponse:
+      type: object
+      properties:
+        delivery:
+          $ref: "#/components/schemas/OrganizationDocumentDelivery"
+      required: [delivery]
+    OrganizationDocumentDownloadInput:
+      type: object
+      properties:
+        token: { type: string, minLength: 1, maxLength: 512 }
+      required: [token]
+    OrganizationReportDownloadResponse:
+      type: object
+      properties:
+        signedUrl: { type: string }
+        fileName: { type: string }
+      required: [signedUrl, fileName]
     OrganizationIepDraftJobInput:
       type: object
       properties:

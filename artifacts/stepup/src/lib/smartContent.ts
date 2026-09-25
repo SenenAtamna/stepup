@@ -259,6 +259,17 @@ export async function redeemDocumentDownload(token: string): Promise<RedeemedDoc
   );
 }
 
+export async function redeemOrganizationDocumentDownload(token: string): Promise<RedeemedDocumentDownload> {
+  return authenticatedDocumentRequest(
+    `${import.meta.env.BASE_URL}api/school-clinic/organization-document-download/redeem`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    },
+  );
+}
+
 async function fetchJson(
   url: string,
   init: RequestInit,

@@ -176,6 +176,209 @@ export const StartOrganizationIepDraftResponse = zod.object({
 
 
 /**
+ * @summary Read organization parent conversation history
+ */
+export const GetOrganizationParentConversationParams = zod.object({
+  "childId": zod.coerce.string()
+})
+
+export const GetOrganizationParentConversationResponse = zod.object({
+  "conversations": zod.array(zod.object({
+  "id": zod.string(),
+  "childId": zod.string(),
+  "conversationDate": zod.coerce.date().nullable(),
+  "method": zod.union([zod.enum(['in_person', 'phone']),zod.null()]),
+  "notes": zod.string().nullable(),
+  "authorId": zod.string(),
+  "authorName": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Append a parent conversation to the organization record
+ */
+export const AddOrganizationParentConversationParams = zod.object({
+  "childId": zod.coerce.string()
+})
+
+export const addOrganizationParentConversationBodyNotesMax = 5000;
+
+
+
+export const AddOrganizationParentConversationBody = zod.object({
+  "conversationDate": zod.coerce.date().nullable(),
+  "method": zod.union([zod.enum(['in_person', 'phone']),zod.null()]),
+  "notes": zod.string().max(addOrganizationParentConversationBodyNotesMax).nullable()
+})
+
+export const AddOrganizationParentConversationResponse = zod.object({
+  "conversation": zod.object({
+  "id": zod.string(),
+  "childId": zod.string(),
+  "conversationDate": zod.coerce.date().nullable(),
+  "method": zod.union([zod.enum(['in_person', 'phone']),zod.null()]),
+  "notes": zod.string().nullable(),
+  "authorId": zod.string(),
+  "authorName": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+})
+
+
+/**
+ * Uses only the submitted organization conversation notes; the draft is not persisted until the therapist saves it.
+ * @summary Draft organization-scoped parent-conversation wording
+ */
+export const DraftOrganizationParentConversationParams = zod.object({
+  "childId": zod.coerce.string()
+})
+
+export const draftOrganizationParentConversationBodyNotesMax = 5000;
+
+
+
+export const DraftOrganizationParentConversationBody = zod.object({
+  "notes": zod.string().min(1).max(draftOrganizationParentConversationBodyNotesMax),
+  "method": zod.union([zod.enum(['in_person', 'phone']),zod.null()]).optional()
+})
+
+export const DraftOrganizationParentConversationResponse = zod.object({
+  "draft": zod.string()
+})
+
+
+/**
+ * @summary List reports saved to the organization child record
+ */
+export const ListOrganizationReportsParams = zod.object({
+  "childId": zod.coerce.string()
+})
+
+export const listOrganizationReportsResponseReportsItemDeliveryOneAttemptCountMin = 0;
+
+
+
+export const ListOrganizationReportsResponse = zod.object({
+  "reports": zod.array(zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['summary', 'progress']),
+  "title": zod.string(),
+  "content": zod.record(zod.string(), zod.unknown()),
+  "therapistProfession": zod.string(),
+  "therapistName": zod.string().nullish(),
+  "createdAt": zod.coerce.date(),
+  "documentReady": zod.boolean(),
+  "canRetryDelivery": zod.boolean(),
+  "delivery": zod.union([zod.object({
+  "id": zod.string(),
+  "reportId": zod.string(),
+  "status": zod.enum(['pending', 'processing', 'sent', 'failed', 'expired', 'revoked', 'redeemed']),
+  "sentAt": zod.coerce.date().nullable(),
+  "expiresAt": zod.coerce.date().nullable(),
+  "attemptCount": zod.number().min(listOrganizationReportsResponseReportsItemDeliveryOneAttemptCountMin)
+}),zod.null()])
+}))
+})
+
+
+/**
+ * Generates a treatment summary or parent update using organization-owned records only.
+ * @summary Generate and save an organization-scoped child report
+ */
+export const GenerateOrganizationReportParams = zod.object({
+  "childId": zod.coerce.string()
+})
+
+export const GenerateOrganizationReportBody = zod.object({
+  "type": zod.enum(['summary', 'parent_snapshot'])
+})
+
+export const generateOrganizationReportResponseReportDeliveryOneAttemptCountMin = 0;
+
+
+
+export const GenerateOrganizationReportResponse = zod.object({
+  "report": zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['summary', 'progress']),
+  "title": zod.string(),
+  "content": zod.record(zod.string(), zod.unknown()),
+  "therapistProfession": zod.string(),
+  "therapistName": zod.string().nullish(),
+  "createdAt": zod.coerce.date(),
+  "documentReady": zod.boolean(),
+  "canRetryDelivery": zod.boolean(),
+  "delivery": zod.union([zod.object({
+  "id": zod.string(),
+  "reportId": zod.string(),
+  "status": zod.enum(['pending', 'processing', 'sent', 'failed', 'expired', 'revoked', 'redeemed']),
+  "sentAt": zod.coerce.date().nullable(),
+  "expiresAt": zod.coerce.date().nullable(),
+  "attemptCount": zod.number().min(generateOrganizationReportResponseReportDeliveryOneAttemptCountMin)
+}),zod.null()])
+}),
+  "deliveryWarning": zod.string().optional()
+})
+
+
+/**
+ * @summary Get a short-lived organization report download URL
+ */
+export const GetOrganizationReportDocxParams = zod.object({
+  "childId": zod.coerce.string(),
+  "reportId": zod.coerce.string()
+})
+
+export const GetOrganizationReportDocxResponse = zod.object({
+  "signedUrl": zod.string(),
+  "fileName": zod.string()
+})
+
+
+/**
+ * @summary Retry the secure report link delivery
+ */
+export const RetryOrganizationReportEmailParams = zod.object({
+  "childId": zod.coerce.string(),
+  "reportId": zod.coerce.string()
+})
+
+export const retryOrganizationReportEmailResponseDeliveryAttemptCountMin = 0;
+
+
+
+export const RetryOrganizationReportEmailResponse = zod.object({
+  "delivery": zod.object({
+  "id": zod.string(),
+  "reportId": zod.string(),
+  "status": zod.enum(['pending', 'processing', 'sent', 'failed', 'expired', 'revoked', 'redeemed']),
+  "sentAt": zod.coerce.date().nullable(),
+  "expiresAt": zod.coerce.date().nullable(),
+  "attemptCount": zod.number().min(retryOrganizationReportEmailResponseDeliveryAttemptCountMin)
+})
+})
+
+
+/**
+ * @summary Redeem a single-use organization report link
+ */
+export const redeemOrganizationDocumentDownloadBodyTokenMax = 512;
+
+
+
+export const RedeemOrganizationDocumentDownloadBody = zod.object({
+  "token": zod.string().min(1).max(redeemOrganizationDocumentDownloadBodyTokenMax)
+})
+
+export const RedeemOrganizationDocumentDownloadResponse = zod.object({
+  "signedUrl": zod.string(),
+  "fileName": zod.string()
+})
+
+
+/**
  * @summary Check an organization IEP draft job
  */
 export const GetOrganizationIepDraftJobParams = zod.object({

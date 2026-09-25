@@ -117,6 +117,7 @@ const App = () => (
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/privacy" element={<PrivacyCenter />} />
                 <Route path="/document-download" element={<DocumentDownload />} />
+                <Route path="/organization-document-download" element={<DocumentDownload organization />} />
                 <Route path="/child-share" element={<ChildShare />} />
                 <Route path="/report-share" element={<ReportShare />} />
                 <Route path="/pricing" element={<PricingPage />} />

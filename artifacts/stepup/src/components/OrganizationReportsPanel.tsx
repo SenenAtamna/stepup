@@ -1,11 +1,20 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Download, FileText, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { Download, FileText, Loader2, Mail, RefreshCw, RotateCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 
 type ReportType = "summary" | "progress";
+type DeliveryStatus = "pending" | "processing" | "sent" | "failed" | "expired" | "revoked" | "redeemed";
+type OrganizationDocumentDelivery = {
+  id: string;
+  reportId: string;
+  status: DeliveryStatus;
+  sentAt: string | null;
+  expiresAt: string | null;
+  attemptCount: number;
+};
 type OrganizationReport = {
   id: string;
   type: ReportType;
@@ -14,6 +23,9 @@ type OrganizationReport = {
   therapistProfession?: string;
   therapistName?: string;
   createdAt: string;
+  documentReady?: boolean;
+  canRetryDelivery?: boolean;
+  delivery?: OrganizationDocumentDelivery | null;
 };
 
 type Props = {
@@ -40,16 +52,6 @@ function asText(value: unknown): string {
   return "";
 }
 
-function safeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  })[character] || character);
-}
-
 function dateLabel(value: string): string {
   const parsed = new Date(value);
   return Number.isNaN(parsed.valueOf())
@@ -74,24 +76,31 @@ function reportText(report: OrganizationReport): string {
     .join("\n\n");
 }
 
-function downloadWordReport(report: OrganizationReport) {
-  const sections = reportText(report)
-    .split("\n\n")
-    .map((section) => {
-      const [heading, ...lines] = section.split("\n");
-      return `<h2>${safeHtml(heading)}</h2><p>${safeHtml(lines.join("\n")).replace(/\n/g, "<br/>")}</p>`;
-    })
-    .join("");
-  const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;line-height:1.7;color:#172033;margin:2cm}h1{color:#143b56}h2{font-size:15pt;margin-top:1.4em}p{white-space:pre-wrap}</style></head><body><h1>${safeHtml(report.title)}</h1><p>תיק ארגוני · ${safeHtml(report.therapistProfession || "")} · ${safeHtml(dateLabel(report.createdAt))}</p>${sections}</body></html>`;
-  const blob = new Blob([html], { type: "application/msword;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `StepUp-${report.type}-${report.createdAt.slice(0, 10) || "report"}.doc`;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+function deliveryLabel(status?: DeliveryStatus) {
+  switch (status) {
+    case "pending": return "שליחת הקישור המאובטח ממתינה";
+    case "processing": return "שליחת הקישור המאובטח מתבצעת";
+    case "sent": return "הקישור המאובטח נשלח לדוא״ל חשבון המטפל/ת";
+    case "redeemed": return "הקישור נפתח";
+    case "expired": return "תוקף הקישור פג";
+    case "revoked": return "הקישור בוטל";
+    case "failed": return "שליחת הקישור נכשלה";
+    default: return "שליחת הקישור לא נרשמה";
+  }
+}
+
+function canRetryDelivery(report: OrganizationReport) {
+  return Boolean(
+    report.canRetryDelivery
+    && (!report.delivery || ["failed", "expired", "revoked"].includes(report.delivery.status)),
+  );
+}
+
+function reportDeliveryLabel(report: OrganizationReport) {
+  if (!report.canRetryDelivery && !report.delivery) {
+    return "קישור הדוא״ל זמין רק ליוצר/ת הדוח";
+  }
+  return deliveryLabel(report.delivery?.status);
 }
 
 export function OrganizationReportsPanel({
@@ -103,6 +112,8 @@ export function OrganizationReportsPanel({
   const [reports, setReports] = useState<OrganizationReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState<ReportType | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadReports = useCallback(async () => {
@@ -138,9 +149,65 @@ export function OrganizationReportsPanel({
       showError(message);
     } else {
       await loadReports();
-      showSuccess(type === "progress" ? "העדכון להורים נשמר בתיק הארגוני" : "סיכום הטיפול נשמר בתיק הארגוני");
+      if (result.data?.deliveryWarning) {
+        setError(result.data.deliveryWarning);
+        showError(result.data.deliveryWarning);
+      } else {
+        showSuccess(type === "progress" ? "העדכון להורים נשמר ונשלח קישור מאובטח לדוא״ל המטפל/ת" : "סיכום הטיפול נשמר ונשלח קישור מאובטח לדוא״ל המטפל/ת");
+      }
     }
     setGenerating(null);
+  };
+
+  const downloadWordReport = async (report: OrganizationReport) => {
+    if (downloading) return;
+    setDownloading(report.id);
+    try {
+      const result = await invokeApi(
+        `school-clinic/children/${childId}/reports/${report.id}/docx`,
+        {},
+        { method: "GET", organizationId },
+      );
+      if (result.error || result.data?.error || typeof result.data?.signedUrl !== "string") {
+        throw new Error(result.data?.error || result.error?.message || "לא ניתן להוריד את הדוח");
+      }
+      const response = await fetch(result.data.signedUrl);
+      if (!response.ok) throw new Error("הורדת הדוח נכשלה");
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = result.data.fileName || "StepUp-report.docx";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (downloadError) {
+      const message = downloadError instanceof Error ? downloadError.message : "לא ניתן להוריד את הדוח";
+      setError(message);
+      showError(message);
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const retryEmail = async (report: OrganizationReport) => {
+    if (!canGenerate || retrying) return;
+    setRetrying(report.id);
+    const result = await invokeApi(
+      `school-clinic/children/${childId}/reports/${report.id}/retry-email`,
+      {},
+      { method: "POST", organizationId },
+    );
+    if (result.error || result.data?.error) {
+      const message = result.data?.error || result.error?.message || "לא ניתן לשלוח מחדש את הקישור";
+      setError(message);
+      showError(message);
+    } else {
+      await loadReports();
+      showSuccess("נשלח קישור מאובטח לדוא״ל חשבון המטפל/ת");
+    }
+    setRetrying(null);
   };
 
   return (
@@ -157,7 +224,7 @@ export function OrganizationReportsPanel({
       </CardHeader>
       <CardContent className="space-y-5">
         <p className="text-sm leading-6 text-slate-600">
-          הדוחות נוצרים רק ממידע שנשמר בתיק הארגוני. הם נשארים נפרדים מהדוחות בתיק הפרטי וזמינים לפי הרשאות הארגון.
+          הדוחות נוצרים רק ממידע שנשמר בתיק הארגוני. הם נשארים נפרדים מהדוחות בתיק הפרטי וזמינים לפי הרשאות הארגון. קישור Word מאובטח נשלח לדוא״ל של המטפל/ת שיצר/ה את הדוח.
         </p>
         {!canGenerate && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="organization-reports-read-only">
@@ -192,10 +259,22 @@ export function OrganizationReportsPanel({
                       {report.therapistName ? ` · ${report.therapistName}` : ""}
                     </p>
                   </div>
-                  <Button type="button" size="sm" variant="outline" onClick={() => downloadWordReport(report)} data-testid={`button-download-organization-report-${report.id}`}>
-                    <Download className="ml-2 h-4 w-4" />הורדת Word
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => void downloadWordReport(report)} disabled={downloading === report.id || !report.documentReady} data-testid={`button-download-organization-report-${report.id}`}>
+                      {downloading === report.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Download className="ml-2 h-4 w-4" />}
+                      הורדת Word
+                    </Button>
+                    {canGenerate && canRetryDelivery(report) && (
+                      <Button type="button" size="sm" variant="outline" onClick={() => void retryEmail(report)} disabled={retrying === report.id || !report.documentReady} data-testid={`button-retry-organization-report-email-${report.id}`}>
+                        {retrying === report.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <RotateCw className="ml-2 h-4 w-4" />}
+                        שליחת קישור מאובטח
+                      </Button>
+                    )}
+                  </div>
                 </div>
+                <p className="mt-2 flex items-center gap-1 text-xs text-slate-500" data-testid={`organization-report-delivery-status-${report.id}`}>
+                  <Mail className="h-3.5 w-3.5" />{reportDeliveryLabel(report)}
+                </p>
                 {reportText(report) ? (
                   <div className="mt-4 space-y-3">
                     {reportText(report).split("\n\n").map((section, index) => {

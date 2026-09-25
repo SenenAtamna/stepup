@@ -28,6 +28,9 @@ const notes: Row[] = [];
 const observations: Row[] = [];
 const ieps: Row[] = [];
 const childProfiles: Row[] = [];
+const parentConversations: Row[] = [];
+const organizationReports: Row[] = [];
+const organizationDocumentDeliveries: Row[] = [];
 const tableReads: string[] = [];
 let idCounter = 0;
 let assignmentRpcCalls = 0;
@@ -102,6 +105,9 @@ function queryFor(table: string) {
     if (table === "school_clinic_observations") return observations;
     if (table === "school_clinic_ieps") return ieps;
     if (table === "school_clinic_child_profiles") return childProfiles;
+    if (table === "school_clinic_parent_conversations") return parentConversations;
+    if (table === "school_clinic_reports") return organizationReports;
+    if (table === "school_clinic_document_deliveries") return organizationDocumentDeliveries;
     if (table === "organizations") {
       return [
         { id: organizationId, name: "ארגון בדיקה" },
@@ -184,6 +190,9 @@ function resetDatabase() {
   observations.length = 0;
   ieps.length = 0;
   childProfiles.length = 0;
+  parentConversations.length = 0;
+  organizationReports.length = 0;
+  organizationDocumentDeliveries.length = 0;
   tableReads.length = 0;
   idCounter = 0;
   assignmentRpcCalls = 0;
@@ -360,6 +369,120 @@ describe("school/clinic care-team regression coverage", () => {
 
       expect(response.status).toBe(403);
       expect(childProfiles).toHaveLength(0);
+    });
+  });
+
+  it("appends parent conversations to organization history without reading private-patient data", async () => {
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+
+      const first = await request(baseUrl, `/school-clinic/children/${childId}/parent-conversation`, {
+        method: "POST",
+        body: JSON.stringify({
+          conversationDate: "2026-09-20",
+          method: "phone",
+          notes: "המשפחה דיווחה על שיפור בהתארגנות הבוקר.",
+        }),
+      });
+      const second = await request(baseUrl, `/school-clinic/children/${childId}/parent-conversation`, {
+        method: "POST",
+        body: JSON.stringify({
+          conversationDate: "2026-09-24",
+          method: "in_person",
+          notes: "סוכם להמשיך בתרגול קצר בבית.",
+        }),
+      });
+      const historyResponse = await request(baseUrl, `/school-clinic/children/${childId}/parent-conversation`);
+      const history = await historyResponse.json();
+
+      expect(first.status).toBe(201);
+      expect(second.status).toBe(201);
+      expect(historyResponse.status).toBe(200);
+      expect(parentConversations).toHaveLength(2);
+      expect(history.conversations).toHaveLength(2);
+      expect(history.conversations.map((conversation: Row) => conversation.notes)).toEqual([
+        "המשפחה דיווחה על שיפור בהתארגנות הבוקר.",
+        "סוכם להמשיך בתרגול קצר בבית.",
+      ]);
+      expect(history.conversations.every((conversation: Row) => conversation.authorId === "tm-1")).toBe(true);
+      expect(tableReads).toContain("school_clinic_parent_conversations");
+      expect(tableReads).not.toContain("ai_reports");
+      expect(tableReads).not.toContain("children");
+      expect(tableReads).not.toContain("child_files");
+    });
+  });
+
+  it("exposes organization report retry only to its author", async () => {
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+      organizationReports.push(
+        {
+          id: "report-owner",
+          organization_id: organizationId,
+          child_id: childId,
+          therapist_id: "tm-1",
+          type: "summary",
+          title: "סיכום טיפול",
+          content: { summary: "סיכום תיק" },
+          therapist_profession: "ריפוי בעיסוק",
+          created_at: "2026-09-24T10:00:00.000Z",
+          document_storage_path: `${organizationId}/${childId}/reports/report-owner.docx`,
+          document_file_name: "סיכום טיפול.docx",
+        },
+        {
+          id: "report-other",
+          organization_id: organizationId,
+          child_id: childId,
+          therapist_id: "tm-2",
+          type: "progress",
+          title: "עדכון להורים",
+          content: { summary: "עדכון תיק" },
+          therapist_profession: "קלינאות תקשורת",
+          created_at: "2026-09-23T10:00:00.000Z",
+          document_storage_path: `${organizationId}/${childId}/reports/report-other.docx`,
+          document_file_name: "עדכון להורים.docx",
+        },
+      );
+      organizationDocumentDeliveries.push({
+        id: "delivery-owner",
+        organization_id: organizationId,
+        report_id: "report-owner",
+        child_id: childId,
+        therapist_id: "tm-1",
+        status: "failed",
+        sent_at: null,
+        token_expires_at: null,
+        attempts: 3,
+      });
+
+      const response = await request(baseUrl, `/school-clinic/children/${childId}/reports`);
+      const body = await response.json();
+      const authorReport = body.reports.find((report: Row) => report.id === "report-owner");
+      const otherReport = body.reports.find((report: Row) => report.id === "report-other");
+
+      expect(response.status).toBe(200);
+      expect(authorReport).toMatchObject({
+        documentReady: true,
+        canRetryDelivery: true,
+        delivery: { status: "failed", attemptCount: 3 },
+      });
+      expect(otherReport).toMatchObject({
+        documentReady: true,
+        canRetryDelivery: false,
+        delivery: null,
+      });
+      expect(tableReads).toContain("school_clinic_reports");
+      expect(tableReads).not.toContain("ai_reports");
+      expect(tableReads).not.toContain("children");
+      expect(tableReads).not.toContain("child_files");
     });
   });
 

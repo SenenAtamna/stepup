@@ -64,6 +64,147 @@ export interface OrganizationClinicalProfileResponse {
   profile: OrganizationClinicalProfile;
 }
 
+export type OrganizationParentConversationMethod = typeof OrganizationParentConversationMethod[keyof typeof OrganizationParentConversationMethod];
+
+
+export const OrganizationParentConversationMethod = {
+  in_person: 'in_person',
+  phone: 'phone',
+} as const;
+
+export interface OrganizationParentConversationInput {
+  /** @nullable */
+  conversationDate: string | null;
+  method: OrganizationParentConversationMethod | null;
+  /**
+     * @maxLength 5000
+     * @nullable
+     */
+  notes: string | null;
+}
+
+export interface OrganizationParentConversationDraftInput {
+  /**
+     * @minLength 1
+     * @maxLength 5000
+     */
+  notes: string;
+  method?: OrganizationParentConversationMethod | null;
+}
+
+export interface OrganizationParentConversationDraftResponse {
+  draft: string;
+}
+
+export interface OrganizationParentConversation {
+  id: string;
+  childId: string;
+  /** @nullable */
+  conversationDate: string | null;
+  method: OrganizationParentConversationMethod | null;
+  /** @nullable */
+  notes: string | null;
+  authorId: string;
+  /** @nullable */
+  authorName?: string | null;
+  createdAt: string;
+}
+
+export interface OrganizationParentConversationResponse {
+  conversations: OrganizationParentConversation[];
+}
+
+export interface OrganizationParentConversationCreateResponse {
+  conversation: OrganizationParentConversation;
+}
+
+export type OrganizationReportGenerateInputType = typeof OrganizationReportGenerateInputType[keyof typeof OrganizationReportGenerateInputType];
+
+
+export const OrganizationReportGenerateInputType = {
+  summary: 'summary',
+  parent_snapshot: 'parent_snapshot',
+} as const;
+
+export interface OrganizationReportGenerateInput {
+  type: OrganizationReportGenerateInputType;
+}
+
+export type OrganizationReportType = typeof OrganizationReportType[keyof typeof OrganizationReportType];
+
+
+export const OrganizationReportType = {
+  summary: 'summary',
+  progress: 'progress',
+} as const;
+
+export type OrganizationReportContent = { [key: string]: unknown };
+
+export type OrganizationDocumentDeliveryStatus = typeof OrganizationDocumentDeliveryStatus[keyof typeof OrganizationDocumentDeliveryStatus];
+
+
+export const OrganizationDocumentDeliveryStatus = {
+  pending: 'pending',
+  processing: 'processing',
+  sent: 'sent',
+  failed: 'failed',
+  expired: 'expired',
+  revoked: 'revoked',
+  redeemed: 'redeemed',
+} as const;
+
+export interface OrganizationDocumentDelivery {
+  id: string;
+  reportId: string;
+  status: OrganizationDocumentDeliveryStatus;
+  /** @nullable */
+  sentAt: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+  /** @minimum 0 */
+  attemptCount: number;
+}
+
+export interface OrganizationReport {
+  id: string;
+  type: OrganizationReportType;
+  title: string;
+  content: OrganizationReportContent;
+  therapistProfession: string;
+  /** @nullable */
+  therapistName?: string | null;
+  createdAt: string;
+  documentReady: boolean;
+  canRetryDelivery: boolean;
+  delivery: OrganizationDocumentDelivery | null;
+}
+
+export interface OrganizationReportResponse {
+  report: OrganizationReport;
+  deliveryWarning?: string;
+}
+
+export interface OrganizationReportsResponse {
+  reports: OrganizationReport[];
+}
+
+export interface OrganizationDocumentDeliveryResponse {
+  delivery: OrganizationDocumentDelivery;
+}
+
+export interface OrganizationDocumentDownloadInput {
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
+  token: string;
+}
+
+export interface OrganizationReportDownloadResponse {
+  signedUrl: string;
+  fileName: string;
+}
+
 export type OrganizationIepDraftJobInputPeriod = typeof OrganizationIepDraftJobInputPeriod[keyof typeof OrganizationIepDraftJobInputPeriod];
 
 
