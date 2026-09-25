@@ -251,6 +251,9 @@ describe("assigned organization patient browser flow", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: patient.name })).toBeTruthy();
       expect(screen.getByText(new RegExp(organization.name))).toBeTruthy();
+      expect(screen.getByTestId("organization-child-quick-actions")).toBeTruthy();
+      expect(screen.getByTestId("organization-child-summary")).toBeTruthy();
+      expect(screen.getByTestId("organization-child-team-summary")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team-trigger").getAttribute("aria-expanded")).toBe("false");
       expect(screen.getByRole("tab", { name: "פרופיל מקצועי" }).getAttribute("aria-selected")).toBe("false");

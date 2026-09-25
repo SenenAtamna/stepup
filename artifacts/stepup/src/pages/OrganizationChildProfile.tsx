@@ -296,103 +296,200 @@ export default function OrganizationChildProfile() {
   }
 
   return (
-    <div className="min-w-0 space-y-6 pb-8" dir="rtl">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <Button type="button" variant="ghost" className="mb-2 -mr-3" onClick={() => navigate("/organization")} data-testid="button-back-to-organization"><ArrowRight className="ml-2 h-4 w-4" />חזרה לתיקיית הארגון</Button>
-          <p className="text-sm font-semibold text-primary">תיק ארגוני · צוות רב-מקצועי</p>
-          <h1 className="text-2xl font-bold text-slate-900" data-testid="text-organization-child-name">{child.name}</h1>
-          <p className="mt-1 text-sm text-slate-500">{workspace?.organization?.name || "הארגון"} · תיעוד משותף ומבוקר</p>
-        </div>
-        <div className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary"><div className="flex items-center gap-2 font-semibold"><Users className="h-4 w-4" />{child.age ? `${child.age} שנים` : "גיל לא צוין"}</div>{child.className && <p className="mt-1 text-xs">{child.className}</p>}</div>
-      </header>
-
-      <Card className={canRecordSession ? "border-emerald-200 bg-emerald-50 shadow-sm" : "border-amber-200 bg-amber-50 shadow-sm"} data-testid="organization-child-actions">
-        <CardContent className="flex items-start gap-3 p-4"><Eye className={`mt-0.5 h-5 w-5 shrink-0 ${canRecordSession ? "text-emerald-700" : "text-amber-700"}`} /><div className="text-sm leading-6">{canRecordSession ? <><p className="font-semibold text-emerald-900">יש לך הרשאה לתעד בתיק הזה.</p><p className="text-emerald-800">התיעוד יישמר תחת השיוך הארגוני הפעיל שלך ובמקצוע שמוגדר בפרופיל.</p></> : <><p className="font-semibold text-amber-900">{actions.canRecordSession && !currentSessionProfession ? "השיוך פעיל אך המקצוע לא מוגדר בפרופיל." : isManagerReview ? "צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת." : "התיק זמין לצפייה בלבד עבור המשתמש/ת הנוכחי/ת."}</p><p className="text-amber-800">{actions.canRecordSession && !currentSessionProfession ? "יש לעדכן את המקצוע בפרופיל לפני תיעוד מפגש או יצירת דוח." : "הרשאות התיעוד נקבעות לפי שיוך פעיל ופעולות התיק שהתקבלו מהשרת."}</p></>}</div></CardContent>
-      </Card>
+    <div className="min-w-0 space-y-8 pb-20" dir="rtl">
+      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center md:gap-4">
+        <Button type="button" variant="ghost" className="gap-2 -mr-2 text-xs md:text-sm" onClick={() => navigate("/organization")} data-testid="button-back-to-organization">
+          <ArrowRight className="h-4 w-4" />
+          חזרה לתיקיית הארגון
+        </Button>
+      </div>
 
       <Card className="border-none bg-white shadow-sm" data-testid="organization-child-quick-actions">
-        <CardHeader className="py-4"><CardTitle className="text-base">פעולות מהירות בתיק</CardTitle></CardHeader>
-        <CardContent className="grid grid-cols-2 gap-2 pb-5 sm:grid-cols-3 lg:grid-cols-5">
-          <Button
-            type="button"
-            className="h-auto min-h-11 whitespace-normal px-2 text-center"
-            disabled={!canRecordSession}
-            onClick={() => {
-              setActiveTab("sessions");
-              window.requestAnimationFrame(() => document.getElementById("organization-session-form")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-            }}
-            data-testid="button-organization-quick-session"
-          >
-            מפגש חדש
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-auto min-h-11 whitespace-normal px-2 text-center"
-            onClick={() => setActiveTab("observations")}
-            data-testid="button-organization-quick-observations"
-          >
-            תצפיות
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-auto min-h-11 whitespace-normal px-2 text-center"
-            disabled={!actions.canEditOwnProfile}
-            onClick={() => setActiveTab("profile")}
-            data-testid="button-organization-quick-profile"
-          >
-            עריכת פרופיל מקצועי
-          </Button>
-          <OrganizationParentConversationDialog
-            childId={id!}
-            childName={child.name}
-            organizationId={organizationId}
-            canEdit={canRecordSession}
-            onSaved={loadWorkspace}
-            trigger={
-              <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal px-2 text-center" data-testid="button-organization-quick-parent-conversation">
-                שיחת הורים
+        <CardContent className="space-y-3 p-4 md:p-5">
+          <h2 className="text-sm font-bold text-slate-700">פעולות מהירות בתיק</h2>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+              <Button
+                type="button"
+                className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
+                disabled={!canRecordSession}
+                onClick={() => {
+                  setActiveTab("sessions");
+                  window.requestAnimationFrame(() => document.getElementById("organization-session-form")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+                }}
+                data-testid="button-organization-quick-session"
+              >
+                מפגש חדש
               </Button>
-            }
-          />
-          <Button
-            type="button"
-            variant="outline"
-            className="h-auto min-h-11 whitespace-normal px-2 text-center"
-            onClick={() => setActiveTab("iep")}
-            data-testid="button-organization-quick-iep"
-          >
-            תל״א וסיכומים
-          </Button>
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal px-2 text-center" data-testid="button-organization-quick-share">
-                שיתוף תל״א בצוות
+            </div>
+            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
+                onClick={() => setActiveTab("observations")}
+                data-testid="button-organization-quick-observations"
+              >
+                תצפיות
               </Button>
-            </DialogTrigger>
-            <DialogContent dir="rtl">
-              <DialogHeader>
-                <DialogTitle>שיתוף במסגרות הארגון</DialogTitle>
-                <DialogDescription>
-                  תל״א ארגונית משותפת למטפלים עם שיוך פעיל ולמנהלי הארגון; היא אינה משותפת עם משתמשים בתיק הפרטי.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-2">
-                {careTeam.length === 0 ? (
-                  <p className="text-sm text-slate-500">אין כרגע מטפלים עם שיוך פעיל.</p>
-                ) : careTeam.map((assignment) => (
-                  <div key={assignment.id} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
-                    <span className="font-medium">{assignment.therapistName || "חבר/ת צוות"}</span>
-                    {assignment.profession && <span className="text-slate-500"> · {assignment.profession}</span>}
+            </div>
+            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
+                disabled={!actions.canEditOwnProfile}
+                onClick={() => setActiveTab("profile")}
+                data-testid="button-organization-quick-profile"
+              >
+                עריכת פרופיל מקצועי
+              </Button>
+            </div>
+            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+              <OrganizationParentConversationDialog
+                childId={id!}
+                childName={child.name}
+                organizationId={organizationId}
+                canEdit={canRecordSession}
+                onSaved={loadWorkspace}
+                trigger={
+                  <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-2 text-center" data-testid="button-organization-quick-parent-conversation">
+                    שיחת הורים
+                  </Button>
+                }
+              />
+            </div>
+            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
+                onClick={() => setActiveTab("iep")}
+                data-testid="button-organization-quick-iep"
+              >
+                תל״א וסיכומים
+              </Button>
+            </div>
+            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-2 text-center" data-testid="button-organization-quick-share">
+                    שיתוף תל״א בצוות
+                  </Button>
+                </DialogTrigger>
+                <DialogContent dir="rtl">
+                  <DialogHeader>
+                    <DialogTitle>שיתוף במסגרות הארגון</DialogTitle>
+                    <DialogDescription>
+                      תל״א ארגונית משותפת למטפלים עם שיוך פעיל ולמנהלי הארגון; היא אינה משותפת עם משתמשים בתיק הפרטי.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-2">
+                    {careTeam.length === 0 ? (
+                      <p className="text-sm text-slate-500">אין כרגע מטפלים עם שיוך פעיל.</p>
+                    ) : careTeam.map((assignment) => (
+                      <div key={assignment.id} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                        <span className="font-medium">{assignment.therapistName || "חבר/ת צוות"}</span>
+                        {assignment.profession && <span className="text-slate-500"> · {assignment.profession}</span>}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </DialogContent>
-          </Dialog>
+                </DialogContent>
+              </Dialog>
+            </div>
+          </div>
         </CardContent>
       </Card>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-testid="organization-child-summary">
+        <Card className="overflow-hidden border-none shadow-sm lg:col-span-2">
+          <div className="h-2 bg-primary" />
+          <CardContent className="p-4 md:p-6 lg:p-8">
+            <div className="flex w-full flex-col items-start gap-4 md:flex-row md:gap-6">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-3xl bg-slate-100 text-xl font-bold text-primary md:h-20 md:w-20 md:text-2xl">
+                {child.name.trim().slice(0, 1) || "?"}
+              </div>
+              <div className="w-full flex-1 space-y-3 md:space-y-4">
+                <div>
+                  <h1 className="break-words text-xl font-bold text-slate-900 md:text-2xl" data-testid="text-organization-child-name">
+                    {child.name}
+                  </h1>
+                  <p className="text-xs text-slate-500 md:text-sm">
+                    {child.age ? `${child.age} שנים` : "גיל לא צוין"}
+                    {child.className ? ` · ${child.className}` : ""}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 md:text-sm">
+                    {workspace?.organization?.name || "הארגון"} · תיק ארגוני רב-מקצועי
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5 md:gap-2">
+                  <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-[9px] text-primary md:text-[10px]">
+                    <Users className="h-3 w-3 shrink-0" />
+                    צוות רב-מקצועי
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] text-slate-600 md:text-[10px]">
+                    תיעוד משותף ומבוקר
+                  </span>
+                  {child.className && (
+                    <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] text-slate-600 md:text-[10px]">
+                      {child.className}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="space-y-3 md:space-y-4">
+          <Card className="border-none bg-primary text-white shadow-sm" data-testid="organization-child-team-summary">
+            <CardHeader className="p-4 pb-2 md:p-6">
+              <CardTitle className="flex items-center gap-2 text-xs font-bold md:text-sm">
+                <Users className="h-4 w-4" />
+                הצוות המטפל בארגון
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 p-4 pt-0 md:space-y-4 md:p-6 md:pt-0">
+              <div className="flex items-end justify-between gap-4">
+                <p className="text-[10px] text-white/80 md:text-xs">מטפלים עם שיוך פעיל</p>
+                <span className="text-2xl font-bold md:text-3xl">{careTeam.length}</span>
+              </div>
+              <p className="text-[10px] leading-5 text-white/80 md:text-xs">
+                תיעוד הצוות נשמר בתיק הארגוני לפי השיוך הפעיל וההרשאות.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className={canRecordSession ? "border-emerald-200 bg-emerald-50 shadow-sm" : "border-amber-200 bg-amber-50 shadow-sm"} data-testid="organization-child-actions">
+            <CardContent className="flex items-start gap-3 p-4 md:p-5">
+              <Eye className={`mt-0.5 h-5 w-5 shrink-0 ${canRecordSession ? "text-emerald-700" : "text-amber-700"}`} />
+              <div className="text-sm leading-6">
+                {canRecordSession ? (
+                  <>
+                    <p className="font-semibold text-emerald-900">יש לך הרשאה לתעד בתיק הזה.</p>
+                    <p className="text-emerald-800">התיעוד יישמר תחת השיוך הארגוני הפעיל שלך ובמקצוע שמוגדר בפרופיל.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-semibold text-amber-900">
+                      {actions.canRecordSession && !currentSessionProfession
+                        ? "השיוך פעיל אך המקצוע לא מוגדר בפרופיל."
+                        : isManagerReview
+                          ? "צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת."
+                          : "התיק זמין לצפייה בלבד עבור המשתמש/ת הנוכחי/ת."}
+                    </p>
+                    <p className="text-amber-800">
+                      {actions.canRecordSession && !currentSessionProfession
+                        ? "יש לעדכן את המקצוע בפרופיל לפני תיעוד מפגש או יצירת דוח."
+                        : "הרשאות התיעוד נקבעות לפי שיוך פעיל ופעולות התיק שהתקבלו מהשרת."}
+                    </p>
+                  </>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
 
       <Card className="border-none bg-white shadow-sm" data-testid="organization-care-team">
         <Accordion type="single" collapsible>
@@ -435,16 +532,16 @@ export default function OrganizationChildProfile() {
         </Accordion>
       </Card>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} dir="rtl" className="space-y-4" data-testid="organization-child-record-tabs">
-        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-5">
-          <TabsTrigger value="profile" className="min-h-10 whitespace-normal">פרופיל מקצועי</TabsTrigger>
-          <TabsTrigger value="observations" className="min-h-10 whitespace-normal">תצפיות</TabsTrigger>
-          <TabsTrigger value="sessions" className="min-h-10 whitespace-normal">מפגשים</TabsTrigger>
-          <TabsTrigger value="iep" className="min-h-10 whitespace-normal">תל״א וסיכומים</TabsTrigger>
-          <TabsTrigger value="team" className="min-h-10 whitespace-normal">צוות</TabsTrigger>
+      <Tabs value={activeTab} onValueChange={setActiveTab} dir="rtl" className="w-full min-w-0 space-y-6" data-testid="organization-child-record-tabs">
+        <TabsList className="h-12 w-full justify-start overflow-x-auto whitespace-nowrap rounded-2xl bg-slate-100 p-1 scrollbar-none md:inline-flex">
+          <TabsTrigger value="sessions" className="flex min-w-max items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm md:text-sm">מפגשים</TabsTrigger>
+          <TabsTrigger value="iep" className="flex min-w-max items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm md:text-sm">תל״א וסיכומים</TabsTrigger>
+          <TabsTrigger value="observations" className="flex min-w-max items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm md:text-sm">תצפיות</TabsTrigger>
+          <TabsTrigger value="profile" className="flex min-w-max items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm md:text-sm">פרופיל מקצועי</TabsTrigger>
+          <TabsTrigger value="team" className="flex min-w-max items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm md:text-sm">צוות</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="profile" forceMount>
+        <TabsContent value="profile" className="space-y-6 outline-none" forceMount>
           <OrganizationClinicalProfileEditor
             childId={id!}
             organizationId={organizationId}
@@ -457,11 +554,11 @@ export default function OrganizationChildProfile() {
           />
         </TabsContent>
 
-        <TabsContent value="observations" forceMount>
+        <TabsContent value="observations" className="space-y-6 outline-none" forceMount>
           <OrganizationObservationDialog childId={id!} organizationId={organizationId} currentUserId={workspace?.currentUserId} observations={workspace?.observations || []} canAdd={canAddObservation} onSaved={loadWorkspace} />
         </TabsContent>
 
-        <TabsContent value="sessions" forceMount>
+        <TabsContent value="sessions" className="space-y-8 outline-none" forceMount>
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,.85fr)]">
             <Card className="border-none bg-white shadow-sm">
               <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><CalendarDays className="h-5 w-5 text-primary" />מפגשים שתועדו</CardTitle></CardHeader>
@@ -512,7 +609,7 @@ export default function OrganizationChildProfile() {
           </div>
         </TabsContent>
 
-        <TabsContent value="iep" forceMount>
+        <TabsContent value="iep" className="space-y-6 outline-none" forceMount>
           <OrganizationReportsPanel
             childId={id!}
             childName={child.name}
@@ -532,7 +629,7 @@ export default function OrganizationChildProfile() {
           />
         </TabsContent>
 
-        <TabsContent value="team" forceMount>
+        <TabsContent value="team" className="space-y-6 outline-none" forceMount>
           <Card className="border-none bg-white shadow-sm"><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><MessageSquareText className="h-5 w-5 text-primary" />הערות צוות</CardTitle></CardHeader><CardContent className="space-y-5">{teamNotes.length === 0 ? <p className="text-sm text-slate-500">עדיין לא נוספו הערות צוות לתיק הזה.</p> : <div className="space-y-3">{teamNotes.map((note) => <div key={note.id} className="rounded-xl border border-sky-100 bg-sky-50/60 p-4" data-testid={`organization-team-note-${note.id}`}><div className="flex items-start justify-between gap-3"><p className="font-semibold text-slate-900">הערת צוות</p><span className="text-xs text-slate-500">{note.createdAt}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{note.body}</p><p className="mt-3 text-xs font-medium text-slate-500">נכתב/ה על ידי: {note.authorName || (note.authorId === workspace?.currentUserId ? workspace.currentUserName : "חבר/ת צוות")}</p></div>)}</div>}<form onSubmit={saveTeamNote} className="space-y-4 border-t border-slate-100 pt-5"><div><h3 className="font-semibold text-slate-900">{canAddNote ? "הוספת הערת צוות" : "הוספת הערת צוות — אינה זמינה"}</h3><p className="mt-1 text-sm leading-6 text-slate-500">הערה זו מיועדת לעדכון הצוות ואינה תיעוד של מפגש טיפולי.</p></div>{!canAddNote && <div role="status" data-testid="organization-team-note-read-only" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">רק משתמש/ת עם הרשאת הערות ארגונית יכולים להוסיף כאן מידע.</div>}{teamNoteError && <div role="alert" data-testid="organization-team-note-save-error" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{teamNoteError}</div>}<div className="space-y-2"><Label htmlFor="organization-team-note">תוכן הערת הצוות</Label><textarea id="organization-team-note" className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={teamNote} onChange={(event) => setTeamNote(event.target.value)} placeholder="מה חשוב שכל הצוות יידע?" required disabled={!canAddNote} data-testid="textarea-organization-team-note" /></div><Button type="submit" className="w-full" disabled={!canAddNote || savingTeamNote || !teamNote.trim()} data-testid="button-save-organization-team-note">{savingTeamNote ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Check className="ml-2 h-4 w-4" />}שמירת הערת צוות</Button></form></CardContent></Card>
         </TabsContent>
       </Tabs>
