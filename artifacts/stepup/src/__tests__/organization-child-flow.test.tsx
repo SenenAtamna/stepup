@@ -174,6 +174,7 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByText("מטפלת מובילה")).toBeTruthy();
       expect(screen.getByText("מטפל/ת")).toBeTruthy();
       expect(screen.getByText("מטפל/ת מוביל/ה")).toBeTruthy();
+      expect(screen.getByTestId("organization-lead-therapist-explanation")).toBeTruthy();
     });
 
     fireEvent.change(screen.getByTestId("textarea-organization-session-note"), {
@@ -278,5 +279,111 @@ describe("assigned organization patient browser flow", () => {
       expect.anything(),
       expect.anything(),
     );
+  });
+
+  it("renders organization observations, profession questionnaires, and IEP history controls", async () => {
+    invokeApi.mockImplementation(async (name: string) => {
+      if (name === "school-clinic/workspace") {
+        return {
+          data: {
+            ...childWorkspace,
+            childActions: {
+              canRecordSession: true,
+              canAddNote: false,
+              canAddObservation: true,
+              canManageIep: true,
+            },
+            sessions: [{
+              ...existingSession,
+              id: "organization-session-questionnaire",
+              type: "קלינאות תקשורת",
+              note: "סיכום מפגש שפתי",
+              formData: {
+                formTitle: "תיעוד מפגש יומי - קלינאות תקשורת",
+                fieldLabels: { communication_focus: "תשובה שכבר נשמרה" },
+                answers: { communication_focus: "יוזם בקשת עזרה" },
+                worked_goals: [{
+                  id: "goal-communication",
+                  description: "בקשת עזרה במילים",
+                  status: "in_progress",
+                }],
+              },
+            }],
+            observations: [{
+              id: "observation-1",
+              childId: patient.id,
+              authorId: "therapist-1",
+              authorName: "מטפלת מובילה",
+              location: "כיתה",
+              date: "2026-09-18",
+              time: "09:30",
+              description: "בחר בפעילות מוכרת והגיב להדגמה.",
+              createdAt: "2026-09-18T10:00:00.000Z",
+            }],
+            ieps: [{
+              id: "iep-current",
+              childId: patient.id,
+              schoolYear: "2026–2027",
+              period: "תחילת שנה",
+              isActive: true,
+              content: {
+                summary: "תוכנית פתיחה",
+                strengths_and_successes: "יוזמה במשחק",
+                present_level: "נדרש תיווך במעברים",
+                goals: [{ description: "השתתפות במעבר בין פעילויות", category: "חברתי", indicators: "שלוש פעמים ביום", strategies: "לוח חזותי", timeline: "עד אמצע שנה" }],
+                recommendations: "תיווך חזותי",
+                parent_recommendations: "תרגול קצר בבית",
+              },
+              createdAt: "2026-09-01",
+            }, {
+              id: "iep-history",
+              childId: patient.id,
+              schoolYear: "2025–2026",
+              period: "סוף שנה",
+              isActive: false,
+              content: { summary: "תוכנית קודמת", goals: [] },
+              createdAt: "2026-06-20",
+            }],
+          },
+          error: null,
+        };
+      }
+      throw new Error(`Unexpected API call: ${name}`);
+    });
+
+    render(
+      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+        <Routes>
+          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("organization-observations")).toBeTruthy();
+      expect(screen.getByTestId("organization-iep-panel")).toBeTruthy();
+      expect(screen.getByTestId("organization-observation-observation-1")).toBeTruthy();
+      expect(screen.getByTestId("organization-session-questionnaire-organization-session-questionnaire")).toBeTruthy();
+    });
+    expect(screen.getByText(/תשובה שכבר נשמרה/)).toBeTruthy();
+    expect(screen.getByText("יוזם בקשת עזרה")).toBeTruthy();
+    expect(screen.getByText("בקשת עזרה במילים")).toBeTruthy();
+    expect(screen.getByTestId("button-open-organization-observations")).toHaveProperty("disabled", false);
+    expect(screen.getByTestId("button-edit-organization-iep")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("button-toggle-organization-iep-history"));
+    expect(screen.getByTestId("organization-iep-history")).toBeTruthy();
+
+    fireEvent.change(screen.getByTestId("select-organization-session-type"), {
+      target: { value: "קלינאות תקשורת" },
+    });
+    await waitFor(() => {
+      expect(screen.getAllByText("תיעוד מפגש יומי - קלינאות תקשורת").length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText("מוקד שפתי-תקשורתי במפגש")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("button-open-organization-observations"));
+    expect(screen.getByTestId("input-organization-observation-location-0")).toBeTruthy();
+    expect(screen.getByTestId("input-organization-observation-date-0")).toBeTruthy();
+    expect(screen.getByTestId("input-organization-observation-time-0")).toBeTruthy();
+    expect(screen.getByTestId("textarea-organization-observation-description-0")).toBeTruthy();
   });
 });

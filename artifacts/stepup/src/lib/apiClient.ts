@@ -38,7 +38,7 @@ export async function invokeApi(
   body: Record<string, unknown>,
   options: {
     allowAnon?: boolean;
-    method?: "GET" | "POST";
+    method?: "GET" | "POST" | "PATCH";
     query?: Record<string, string | undefined>;
     organizationId?: string;
   } = {},
@@ -109,5 +109,69 @@ export async function invokeApi(
       return { data: null, error: createApiClientError(DB_WAKING_UP_MSG) };
     }
     return { data: null, error: err };
+  }
+}
+
+/**
+ * Downloads an authenticated binary from the StepUp API. The URL is always
+ * resolved through the configured Vite base URL; no API host is embedded in
+ * the client bundle.
+ */
+export async function downloadApiBlob(
+  route: string,
+  options: {
+    method?: "GET";
+    query?: Record<string, string | undefined>;
+    organizationId?: string;
+  } = {},
+): Promise<{ blob: Blob | null; fileName?: string; error: ApiClientError | Error | null }> {
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) {
+      return { blob: null, error: new Error("חיבור פג תוקף, אנא התחבר מחדש") };
+    }
+
+    const query = new URLSearchParams(
+      Object.entries(options.query ?? {}).filter(
+        (entry): entry is [string, string] => Boolean(entry[1]),
+      ),
+    ).toString();
+    const response = await fetch(
+      `${import.meta.env.BASE_URL}api/${route}${query ? `?${query}` : ""}`,
+      {
+        method: options.method ?? "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(options.organizationId
+            ? { "x-organization-id": options.organizationId }
+            : {}),
+        },
+      },
+    );
+
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        const json = await response.json();
+        message = json?.error || message;
+      } catch {
+        // Keep the status message for a non-JSON proxy response.
+      }
+      return { blob: null, error: createApiClientError(message, { status: response.status }) };
+    }
+
+    const contentDisposition = response.headers.get("content-disposition") || "";
+    const fileName = contentDisposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i)?.[1];
+    return {
+      blob: await response.blob(),
+      fileName: fileName ? decodeURIComponent(fileName.replace(/"/g, "")) : undefined,
+      error: null,
+    };
+  } catch (err: any) {
+    return {
+      blob: null,
+      error: isConnectionError(err) ? createApiClientError(DB_WAKING_UP_MSG) : err,
+    };
   }
 }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import { buildIepDocxBuffer } from "./smart-content/iep-docx";
 
 const router: IRouter = Router();
 
@@ -291,7 +292,7 @@ async function workspace(
   }
   const selectedMembership = membershipForOrganization(auth);
   const canReviewJoinRequests = Boolean(auth.profile.is_admin || selectedMembership?.organization_role === "manager");
-  const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult] =
+  const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult, observationsResult, iepsResult] =
     await Promise.all([
       admin.from("organizations").select("id, name, type, join_code").eq("id", organizationId).maybeSingle(),
       admin.from("organization_memberships").select("user_id, organization_role").eq("organization_id", organizationId).eq("status", "approved"),
@@ -304,8 +305,10 @@ async function workspace(
       canReviewJoinRequests
         ? admin.from("join_requests").select("id, full_name, email, profession, status, created_at, organization_id").eq("organization_id", organizationId).eq("status", "pending").order("created_at", { ascending: false })
         : Promise.resolve({ data: [], error: null }),
+      admin.from("school_clinic_observations").select("*").eq("organization_id", organizationId).order("created_at"),
+      admin.from("school_clinic_ieps").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }),
     ]);
-  const result = [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult]
+  const result = [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult, observationsResult, iepsResult]
     .find((item) => item.error);
   if (result?.error) throw result.error;
 
@@ -351,6 +354,8 @@ async function workspace(
   const goals = asArray(goalsResult.data).filter((goal: any) => selectedChildIds.has(goal.child_id));
   const sessions = asArray(sessionsResult.data).filter((session: any) => selectedChildIds.has(session.child_id));
   const notes = asArray(notesResult.data).filter((note: any) => selectedChildIds.has(note.child_id));
+  const observations = asArray(observationsResult.data).filter((item: any) => selectedChildIds.has(item.child_id));
+  const ieps = asArray(iepsResult.data).filter((item: any) => selectedChildIds.has(item.child_id));
   const selectedChildHasActiveAssignment = childId
     ? assignments.some((assignment: any) =>
         assignment.child_id === childId
@@ -360,7 +365,8 @@ async function workspace(
     : false;
   const memberIds = asArray(teamResult.data).map((member: any) => member.user_id);
   const noteAuthorIds = notes.map((note: any) => note.author_id).filter(Boolean);
-  const profileIds = Array.from(new Set([...memberIds, ...noteAuthorIds]));
+  const observationAuthorIds = observations.map((item: any) => item.author_id).filter(Boolean);
+  const profileIds = Array.from(new Set([...memberIds, ...noteAuthorIds, ...observationAuthorIds]));
   const { data: profileRows, error: profileError } = profileIds.length
     ? await admin.from("profiles").select("id, full_name, email, profession, is_admin").in("id", profileIds)
     : { data: [] as Array<{ id: string; full_name: string | null; email: string | null; profession: string | null; is_admin: boolean }>, error: null };
@@ -374,11 +380,14 @@ async function workspace(
   return {
     currentUserId: auth.user.id,
     currentUserName: auth.profile.full_name ?? auth.profile.email ?? auth.user.email ?? "",
+    currentUserProfession: auth.profile.profession ?? undefined,
     currentUserRole: selectedMembership?.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
     childActions: childId
       ? {
           canRecordSession: selectedChildHasActiveAssignment,
           canAddNote: Boolean(canManageOrganization(auth) || selectedChildHasActiveAssignment),
+          canAddObservation: Boolean(canManageOrganization(auth) || selectedChildHasActiveAssignment),
+          canManageIep: Boolean(canManageOrganization(auth) || selectedChildHasActiveAssignment),
         }
       : undefined,
     organization,
@@ -413,6 +422,7 @@ async function workspace(
       date: session.session_date,
       type: session.session_type,
       note: session.note,
+      formData: session.form_data ?? {},
     })),
     notes: notes.map((note: any) => ({
       id: note.id,
@@ -423,6 +433,18 @@ async function workspace(
         ?? "חבר/ת צוות",
       body: note.body,
       createdAt: note.created_at,
+    })),
+    observations: observations.map((item: any) => ({
+      id: item.id, childId: item.child_id, authorId: item.author_id,
+      authorName: profileByMemberId.get(item.author_id)?.full_name
+        ?? profileByMemberId.get(item.author_id)?.email ?? "חבר/ת צוות",
+      location: item.location, date: item.observation_date, time: item.observation_time,
+      description: item.description, createdAt: item.created_at,
+    })),
+    ieps: ieps.map((item: any) => ({
+      id: item.id, childId: item.child_id, schoolYear: item.school_year,
+      period: item.period, isActive: item.is_active, content: item.content,
+      createdAt: item.created_at, createdBy: item.created_by,
     })),
     audit: asArray(auditResult.data),
     joinRequests: asArray<any>(joinRequestsResult.data as any[] | null | undefined).map((request: any) => ({
@@ -625,6 +647,134 @@ router.post("/school-clinic/children/:childId/goals", async (req, res) => {
   }
 });
 
+function mapObservation(item: any, profile?: any) {
+  return {
+    id: item.id, childId: item.child_id, authorId: item.author_id,
+    authorName: profile?.full_name ?? profile?.email ?? "חבר/ת צוות",
+    location: item.location, date: item.observation_date, time: item.observation_time,
+    description: item.description, createdAt: item.created_at,
+  };
+}
+
+router.post("/school-clinic/children/:childId/observations", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!await ensureChild(auth, req.params.childId)) {
+      res.status(404).json({ error: "הרשומה לא נמצאה" }); return;
+    }
+    if (!Array.isArray(req.body?.observations) || req.body.observations.length > 50) {
+      res.status(400).json({ error: "רשימת התצפיות אינה תקינה" }); return;
+    }
+    const observations = req.body.observations;
+    if (observations.some((item: any) =>
+      !item || typeof item !== "object" || Array.isArray(item)
+      || typeof item.description !== "string" || !item.description.trim()
+      || ["location", "date", "time"].some((key) => item[key] !== undefined && typeof item[key] !== "string")
+      || (typeof item.location === "string" && item.location.length > 200)
+      || (typeof item.date === "string" && item.date.length > 30)
+      || (typeof item.time === "string" && item.time.length > 30)
+      || item.description.length > 10000
+    )) {
+      res.status(400).json({ error: "כל תצפית חייבת לכלול תיאור" }); return;
+    }
+    const { data, error } = await auth.admin.rpc("replace_school_clinic_observations", {
+      p_organization_id: auth.organizationId, p_child_id: req.params.childId,
+      p_author_id: auth.user.id, p_observations: observations,
+    });
+    if (error) throw error;
+    const { data: profile } = await auth.admin.from("profiles")
+      .select("full_name, email").eq("id", auth.user.id).maybeSingle();
+    res.json({ observations: asArray(data).map((item: any) => mapObservation(item, profile)) });
+  } catch (error: any) {
+    if (isDbConnectionError(error)) { res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return; }
+    res.status(400).json({ error: error.message || "שגיאה בשמירת התצפיות" });
+  }
+});
+
+const iepPeriods = new Set(["beginning", "mid", "end"]);
+function mapIep(row: any) {
+  return {
+    id: row.id, childId: row.child_id, schoolYear: row.school_year,
+    period: row.period, isActive: row.is_active, content: row.content,
+    createdAt: row.created_at, createdBy: row.created_by,
+  };
+}
+
+router.post("/school-clinic/children/:childId/ieps", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!await ensureChild(auth, req.params.childId)) { res.status(404).json({ error: "הרשומה לא נמצאה" }); return; }
+    const schoolYear = typeof req.body?.schoolYear === "string" ? req.body.schoolYear.trim() : "";
+    const period = req.body?.period;
+    const content = req.body?.content;
+    if (!schoolYear || !iepPeriods.has(period) || !content || typeof content !== "object" || Array.isArray(content)) {
+      res.status(400).json({ error: "פרטי התל״א אינם תקינים" }); return;
+    }
+    const inserted = await auth.admin.rpc("create_school_clinic_iep", {
+      p_organization_id: auth.organizationId,
+      p_child_id: req.params.childId,
+      p_school_year: schoolYear,
+      p_period: period,
+      p_content: content,
+      p_created_by: auth.user.id,
+    });
+    if (inserted.error) {
+      if (inserted.error.code === "23505") { res.status(409).json({ error: "כבר קיימת תוכנית לתקופה זו", code: "iep_period_conflict" }); return; }
+      throw inserted.error;
+    }
+    const iep = Array.isArray(inserted.data) ? inserted.data[0] : inserted.data;
+    if (!iep) throw new Error("לא ניתן ליצור את התל״א");
+    res.status(201).json({ iep: mapIep(iep) });
+  } catch (error: any) {
+    if (isDbConnectionError(error)) { res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return; }
+    res.status(400).json({ error: error.message || "שגיאה בשמירת התל״א" });
+  }
+});
+
+router.patch("/school-clinic/children/:childId/ieps/:iepId", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!await ensureChild(auth, req.params.childId)) { res.status(404).json({ error: "הרשומה לא נמצאה" }); return; }
+    const content = req.body?.content;
+    if (!content || typeof content !== "object" || Array.isArray(content)) { res.status(400).json({ error: "תוכן התל״א אינו תקין" }); return; }
+    const result = await auth.admin.from("school_clinic_ieps").update({ content, updated_at: new Date().toISOString() })
+      .eq("id", req.params.iepId).eq("organization_id", auth.organizationId)
+      .eq("child_id", req.params.childId).eq("is_active", true).select("*").maybeSingle();
+    if (result.error) throw result.error;
+    if (!result.data) { res.status(404).json({ error: "התל״א לא נמצאה או שאינה פעילה" }); return; }
+    res.json({ iep: mapIep(result.data) });
+  } catch (error: any) {
+    if (isDbConnectionError(error)) { res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return; }
+    res.status(400).json({ error: error.message || "שגיאה בעדכון התל״א" });
+  }
+});
+
+router.get("/school-clinic/children/:childId/ieps/:iepId/docx", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!await ensureChild(auth, req.params.childId)) { res.status(404).json({ error: "הרשומה לא נמצאה" }); return; }
+    const report = await auth.admin.from("school_clinic_ieps").select("*").eq("id", req.params.iepId)
+      .eq("organization_id", auth.organizationId).eq("child_id", req.params.childId).maybeSingle();
+    if (report.error) throw report.error;
+    if (!report.data) { res.status(404).json({ error: "התל״א לא נמצאה" }); return; }
+    const child = await auth.admin.from("school_clinic_children").select("id, name, age").eq("id", req.params.childId).eq("organization_id", auth.organizationId).single();
+    if (child.error) throw child.error;
+    const buffer = await buildIepDocxBuffer({ ...report.data.content, school_year: report.data.school_year, period: report.data.period }, {
+      childName: child.data.name, age: child.data.age, createdAt: report.data.created_at,
+    });
+    res.type("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.attachment(`tla-${req.params.childId}-${report.data.school_year}.docx`);
+    res.send(buffer);
+  } catch (error: any) {
+    if (isDbConnectionError(error)) { res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return; }
+    res.status(400).json({ error: error.message || "שגיאה בהפקת מסמך התל״א" });
+  }
+});
+
 router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
@@ -647,7 +797,8 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     const { data, error } = await auth.admin.from("school_clinic_sessions").insert({
       organization_id: auth.organizationId, child_id: req.params.childId,
       therapist_id: auth.user.id, session_date: req.body.date || today(),
-      session_type: req.body.type || "מפגש טיפולי", note,
+      session_type: typeof req.body.type === "string" && req.body.type.trim() ? req.body.type.trim() : "מפגש טיפולי",
+      note, form_data: req.body?.formData && typeof req.body.formData === "object" && !Array.isArray(req.body.formData) ? req.body.formData : {},
     }).select("*").single();
     if (error) throw error;
     return res.status(201).json({ session: data });

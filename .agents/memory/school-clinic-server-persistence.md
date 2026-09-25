@@ -31,3 +31,9 @@ System administrators must choose an organization explicitly before opening the 
 **Why:** An administrator can manage multiple organizations without working in any of them, so silently opening a trial or stale organization is misleading and can expose the wrong workspace context.
 
 **How to apply:** Return an organization-selection response when an admin has not chosen an organization, render a chooser, and clear the in-memory selection after sign-out.
+
+Child-level clinical records must not rely on organization membership alone for direct authenticated database access. Use server-mediated reads and writes that also verify child assignment, or add equivalent child-aware RLS before granting direct table access. Any `SECURITY DEFINER` RPC that bypasses those checks must be executable only by the service role.
+
+**Why:** A member can belong to an organization without being assigned to every child in it. The membership-only helper is too broad for child clinical data, and an unrestricted privileged RPC can bypass the API's assignment checks.
+
+**How to apply:** Keep new child-record tables inaccessible to `anon` and `authenticated` unless child-aware RLS is present; derive actor and organization from the authenticated request, verify an active assignment or manager role in the API, and grant privileged RPC execution only to the service role.
