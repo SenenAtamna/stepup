@@ -571,12 +571,16 @@ describe("assigned organization patient browser flow", () => {
     expect(screen.getByText(/תשובה שכבר נשמרה/)).toBeTruthy();
     expect(screen.getByText("יוזם בקשת עזרה")).toBeTruthy();
     expect(screen.getByText("בקשת עזרה במילים")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("button-organization-quick-session"));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "תיעוד מפגש חדש" })).toBeTruthy());
     await waitFor(() => {
       expect(screen.getByTestId("text-organization-session-type").textContent).toBe("קלינאות תקשורת");
       expect(screen.getAllByText("תיעוד מפגש יומי - קלינאות תקשורת").length).toBeGreaterThanOrEqual(2);
       expect(screen.getByText("מוקד שפתי-תקשורתי במפגש")).toBeTruthy();
     });
 
+    fireEvent.click(screen.getByTestId("button-close-organization-session-form"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByRole("tab", { name: "תל״א וסיכומים" }));
     await waitFor(() => expect(screen.getByTestId("organization-iep-panel")).toBeTruthy());
     expect(screen.getByTestId("button-edit-organization-iep")).toBeTruthy();
