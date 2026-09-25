@@ -179,7 +179,7 @@ export default function OrganizationChildProfile() {
   const [savingTeamNote, setSavingTeamNote] = useState(false);
   const [teamNote, setTeamNote] = useState("");
   const [teamNoteError, setTeamNoteError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState("profile");
+  const [activeTab, setActiveTab] = useState("sessions");
   const initializedTabContext = useRef<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
@@ -200,11 +200,7 @@ export default function OrganizationChildProfile() {
     const tabContextKey = `${organizationId || ""}:${id}`;
     if (initializedTabContext.current !== tabContextKey) {
       initializedTabContext.current = tabContextKey;
-      const hasCompletedOwnProfile = (result.data?.clinicalProfiles || []).some(
-        (profile: OrganizationClinicalProfile) =>
-          profile.therapistId === result.data?.currentUserId && profile.isComplete,
-      );
-      setActiveTab(hasCompletedOwnProfile ? "observations" : "profile");
+      setActiveTab("sessions");
     }
     setWorkspace({
       ...result.data,

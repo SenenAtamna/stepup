@@ -254,8 +254,8 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByTestId("organization-care-team")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team-trigger").getAttribute("aria-expanded")).toBe("false");
       expect(screen.getByRole("tab", { name: "פרופיל מקצועי" }).getAttribute("aria-selected")).toBe("false");
-      expect(screen.getByRole("tab", { name: "תצפיות" }).getAttribute("aria-selected")).toBe("true");
-      expect(screen.getByRole("tab", { name: "מפגשים" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "תצפיות" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "מפגשים" }).getAttribute("aria-selected")).toBe("true");
       expect(screen.getByRole("tab", { name: "תל״א וסיכומים" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.getByRole("tab", { name: "צוות" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.queryByTestId("organization-care-team-member-therapist-1")).toBeNull();
