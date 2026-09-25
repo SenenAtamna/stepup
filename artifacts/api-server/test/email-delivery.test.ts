@@ -8,13 +8,13 @@ describe("email provider test guard", () => {
     }).__stepupEmailProviderMocked;
   });
 
-  it("fails before the connector when a test has not installed an explicit mock", () => {
-    expect(() =>
+  it("fails before the connector when a test has not installed an explicit mock", async () => {
+    await expect(
       sendEmailViaProvider({
         method: "POST",
         headers: {},
         body: {},
       }),
-    ).toThrow(/explicitly mock the email provider/i);
+    ).rejects.toThrow(/explicitly mock the email provider/i);
   });
 });

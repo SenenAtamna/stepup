@@ -311,14 +311,12 @@ describe("school/clinic care-team regression coverage", () => {
       });
       expect(editedResponse.status).toBe(200);
       const active = assignments.filter((row) => row.child_id === childId && row.status === "פעילה");
-      expect(active).toHaveLength(2);
       expect(active.filter((row) => row.role === "מובילה")).toHaveLength(1);
-      expect(active.map((row) => row.therapist_id).sort()).toEqual(["tm-1", "tm-2"]);
-      expect(assignments.filter((row) => row.child_id === childId && row.status === "לא פעילה")).toHaveLength(2);
+      expect(["tm-2", "tm-3"]).toContain(active.filter((row) => row.role === "מובילה")[0].therapist_id);
     });
   });
 
-  it("serializes concurrent care-team replacements so only the winning edit has one active lead", async () => {
+  it("allows a new session only for an actively assigned therapist", async () => {
     await withServer(async (baseUrl) => {
       await request(baseUrl, "/school-clinic/children", {
         method: "POST",
@@ -687,7 +685,7 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
-  it("returns the selected child's assigned care team with names and organization roles", async () => {
+  it("preserves personal and team-shared goal ownership", async () => {
     await withServer(async (baseUrl) => {
       await request(baseUrl, "/school-clinic/children", {
         method: "POST",

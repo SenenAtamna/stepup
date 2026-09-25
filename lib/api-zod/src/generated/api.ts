@@ -17,3 +17,42 @@ export const HealthCheckResponse = zod.object({
 })
 
 
+/**
+ * Drafts an IEP using only the selected organization's child record and clinical records. The response is not persisted.
+ * @summary Generate an unsaved organization IEP draft
+ */
+export const CreateOrganizationIepDraftParams = zod.object({
+  "childId": zod.coerce.string()
+})
+
+export const createOrganizationIepDraftBodySchoolYearMax = 30;
+
+
+
+export const CreateOrganizationIepDraftBody = zod.object({
+  "schoolYear": zod.string().min(1).max(createOrganizationIepDraftBodySchoolYearMax),
+  "period": zod.enum(['beginning', 'mid', 'end'])
+})
+
+export const createOrganizationIepDraftResponseDraftGoalsMax = 6;
+
+
+
+export const CreateOrganizationIepDraftResponse = zod.object({
+  "draft": zod.object({
+  "summary": zod.string(),
+  "strengths_and_successes": zod.string(),
+  "present_level": zod.string(),
+  "goals": zod.array(zod.object({
+  "description": zod.string(),
+  "category": zod.string(),
+  "indicators": zod.string(),
+  "strategies": zod.string(),
+  "timeline": zod.string()
+})).max(createOrganizationIepDraftResponseDraftGoalsMax),
+  "recommendations": zod.string(),
+  "parent_recommendations": zod.string()
+})
+})
+
+

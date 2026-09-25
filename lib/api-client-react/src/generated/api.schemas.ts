@@ -9,3 +9,43 @@ export interface HealthStatus {
   status: string;
 }
 
+export type OrganizationIepDraftInputPeriod = typeof OrganizationIepDraftInputPeriod[keyof typeof OrganizationIepDraftInputPeriod];
+
+
+export const OrganizationIepDraftInputPeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export interface OrganizationIepDraftInput {
+  /**
+     * @minLength 1
+     * @maxLength 30
+     */
+  schoolYear: string;
+  period: OrganizationIepDraftInputPeriod;
+}
+
+export interface OrganizationIepGoalDraft {
+  description: string;
+  category: string;
+  indicators: string;
+  strategies: string;
+  timeline: string;
+}
+
+export interface OrganizationIepDraft {
+  summary: string;
+  strengths_and_successes: string;
+  present_level: string;
+  /** @maxItems 6 */
+  goals: OrganizationIepGoalDraft[];
+  recommendations: string;
+  parent_recommendations: string;
+}
+
+export interface OrganizationIepDraftResponse {
+  draft: OrganizationIepDraft;
+}
+

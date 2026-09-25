@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: school-clinic
+    description: Organization-scoped school and clinic operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /school-clinic/children/{childId}/iep-draft:
+    post:
+      operationId: createOrganizationIepDraft
+      tags: [school-clinic]
+      summary: Generate an unsaved organization IEP draft
+      description: Drafts an IEP using only the selected organization's child record and clinical records. The response is not persisted.
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationIepDraftInput"
+      responses:
+        "200":
+          description: Editable, unsaved organization IEP draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationIepDraftResponse"
+        "400":
+          description: Invalid request or draft generation failed
+        "401":
+          description: Missing or invalid session
+        "404":
+          description: Child record is unavailable to this user
+        "503":
+          description: Database unavailable
 components:
   schemas:
     HealthStatus:
@@ -33,4 +68,50 @@ components:
           type: string
       required:
         - status
+    OrganizationIepDraftInput:
+      type: object
+      properties:
+        schoolYear:
+          type: string
+          minLength: 1
+          maxLength: 30
+        period:
+          type: string
+          enum: [beginning, mid, end]
+      required: [schoolYear, period]
+    OrganizationIepGoalDraft:
+      type: object
+      properties:
+        description: { type: string }
+        category: { type: string }
+        indicators: { type: string }
+        strategies: { type: string }
+        timeline: { type: string }
+      required: [description, category, indicators, strategies, timeline]
+    OrganizationIepDraft:
+      type: object
+      properties:
+        summary: { type: string }
+        strengths_and_successes: { type: string }
+        present_level: { type: string }
+        goals:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/OrganizationIepGoalDraft"
+        recommendations: { type: string }
+        parent_recommendations: { type: string }
+      required:
+        - summary
+        - strengths_and_successes
+        - present_level
+        - goals
+        - recommendations
+        - parent_recommendations
+    OrganizationIepDraftResponse:
+      type: object
+      properties:
+        draft:
+          $ref: "#/components/schemas/OrganizationIepDraft"
+      required: [draft]
 

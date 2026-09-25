@@ -38,3 +38,9 @@ The combined organization smoke can fail later, after the dashboard checks pass,
 **Why:** The failure is in the existing organization-switch/reload section and is reproducible independently of dashboard documentation behavior, so it should not obscure a passing dashboard smoke.
 
 **How to apply:** When validating dashboard quick actions, run the dashboard section in isolation if the full smoke reaches this unrelated stale-child assertion; do not attribute that failure to dashboard save handling without a dashboard-stage failure.
+
+The browser smoke can remain pending after Chromium exits because CDP commands have no timeout or socket-close rejection.
+
+**Why:** On 2026-09-25, Chromium disappeared while the smoke runner and local services remained alive; the release gate eventually reported only `spawnSync pnpm ETIMEDOUT`, not the underlying browser state.
+
+**How to apply:** Give CDP requests finite timeouts and reject pending commands on WebSocket close/error before increasing the outer release-gate timeout; verify disposable fixtures are cleaned after aborts.

@@ -7,3 +7,8 @@
  */
 
 export * from './healthStatus';
+export * from './organizationIepDraft';
+export * from './organizationIepDraftInput';
+export * from './organizationIepDraftInputPeriod';
+export * from './organizationIepDraftResponse';
+export * from './organizationIepGoalDraft';
