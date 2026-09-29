@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Check, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { BrandMark } from "@/components/BrandMark";
@@ -114,30 +114,6 @@ const Join = () => {
             </p>
         </div>
 
-         <Card className="border-none shadow-sm border border-emerald-100 bg-emerald-50/50">
-          <CardContent className="p-5 space-y-3">
-              <p className="font-bold text-slate-900">איך מצטרפים?</p>
-              <div className="space-y-2 text-sm text-slate-600">
-                {[
-                  "נרשמים עם שם, אימייל, טלפון, מקצוע וסיסמה אישית",
-                  "נכנסים מיד עם האימייל והסיסמה שבחרתם",
-                  `מתחילים עם חשבון חינמי קבוע לעד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים`,
-                ].map((text) => (
-                  <div key={text} className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>{text}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="text-sm text-slate-600">
-                 אין צורך להזין כרטיס או אמצעי תשלום. החשבון מאפשר לנהל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
-              </p>
-               <p className="text-sm text-slate-600">
-                 אפשר להשתמש עבור המטופל בשם בדוי או בראשי תיבות, בהתאם לנהלים שלך.
-               </p>
-          </CardContent>
-        </Card>
-
         {sent ? (
           <Card className="border-none">
             <CardContent className="p-6 space-y-3">
@@ -156,7 +132,7 @@ const Join = () => {
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="join-full-name">שם מלא</Label>
-                  <Input id="join-full-name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                  <Input id="join-full-name" value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="name" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="join-email">אימייל לכניסה</Label>
@@ -166,6 +142,7 @@ const Join = () => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
+                    autoComplete="email"
                     dir="ltr"
                     className="text-left"
                   />
@@ -229,13 +206,29 @@ const Join = () => {
                     autoComplete="new-password"
                   />
                 </div>
-                <Button type="submit" className="w-full h-11" disabled={loading}>
-                   {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "הרשמה ופתיחת חשבון"}
+                <Button type="submit" className="w-full h-11" disabled={loading} aria-busy={loading}>
+                  {loading ? (
+                    <span className="inline-flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      פותחים חשבון...
+                    </span>
+                  ) : "הרשמה ופתיחת חשבון"}
                 </Button>
               </form>
             </CardContent>
           </Card>
         )}
+
+        <Card className="border border-emerald-100 bg-emerald-50/50 shadow-sm">
+          <CardContent className="space-y-2 p-4">
+            <p className="text-sm font-semibold text-slate-800">
+              ללא כרטיס אשראי — חשבון חינמי קבוע לעד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.
+            </p>
+            <p className="text-sm leading-6 text-slate-600">
+              אפשר להשתמש עבור המטופל בשם בדוי או בראשי תיבות, בהתאם לנהלים שלך.
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
