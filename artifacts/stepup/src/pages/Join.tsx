@@ -17,6 +17,7 @@ import { Loader2 } from "lucide-react";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { BrandMark } from "@/components/BrandMark";
+import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import {
   isValidPhone,
@@ -89,7 +90,7 @@ const Join = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-8 font-sans" dir="rtl">
-      <div className="max-w-xl mx-auto space-y-6">
+      <div className="max-w-xl mx-auto space-y-4 md:space-y-6">
         <div className="flex items-center justify-between">
           <button className="flex items-center gap-2 text-primary font-bold" onClick={() => navigate("/")}>
             <BrandMark className="h-8 w-8" />
@@ -106,11 +107,10 @@ const Join = () => {
                פותחים חשבון חינמי קבוע לשימוש עם עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא תאריך תפוגה.
             </p>
             <p className="text-sm text-slate-600 mt-3">
-              לפני שמתחילים, אפשר לקרוא את{" "}
+              לפני שמתחילים:{" "}
               <button type="button" className="font-semibold text-primary hover:underline" onClick={() => navigate("/privacy")}>
                 מרכז הפרטיות
               </button>
-              {" "}ולהבין איך StepUp מטפלת במידע.
             </p>
         </div>
 
@@ -227,6 +227,7 @@ const Join = () => {
             <p className="text-sm leading-6 text-slate-600">
               אפשר להשתמש עבור המטופל בשם בדוי או בראשי תיבות, בהתאם לנהלים שלך.
             </p>
+            <AdminWhatsAppHelp variant="link" preset="support" />
           </CardContent>
         </Card>
       </div>

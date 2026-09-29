@@ -166,7 +166,7 @@ const App = () => (
 
                 <Route path="*" element={<NotFound />} />
               </Routes>
-              <AdminWhatsAppHelp variant="floating" preset="support" />
+              <FloatingSupportHelp />
             </Suspense>
           </BrowserRouter>
         </div>
@@ -174,5 +174,11 @@ const App = () => (
     </AuthProvider>
   </QueryClientProvider>
 );
+
+function FloatingSupportHelp() {
+  const { pathname } = useLocation();
+  if (pathname.replace(/\/+$/, "") === "/join") return null;
+  return <AdminWhatsAppHelp variant="floating" preset="support" />;
+}
 
 export default App;
