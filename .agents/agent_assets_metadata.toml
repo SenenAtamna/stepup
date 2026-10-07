@@ -166,3 +166,17 @@ mtime_ms = 1791365156157
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/9e0a898a-5a0e-4597-9dd4-b787f037f6ce/93df9bfa-2494-47f6-ba92-5339b1730946"
 storage_version_token = "1791365168211662"
 content_type = "text/html"
+
+[[outputs]]
+id = "_EJkHZDOxcC3zQc2k2OAG"
+uri = "file://.local/outputs/stepup-time-saving-email-preview.html"
+type = "html"
+title = "תצוגת מייל: איך StepUp חוסכת זמן"
+description = "טיוטת מייל בעברית למשתמשי StepUp. תצוגה בלבד — לא נשלחה."
+logical_id = "e3549a7b-234f-4eb8-bc68-dd545a6e899b"
+content_hash = "sha256:b51a5bda3c7acbf33c367477cfce9c83ac391ff238ca812be3cf12eb660cfd7f"
+size = 7835
+mtime_ms = 1791367353016
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/e3549a7b-234f-4eb8-bc68-dd545a6e899b/39be7e28-b76a-45a3-afa6-4f3bc477068d"
+storage_version_token = "1791367368751919"
+content_type = "text/html"
