@@ -152,3 +152,17 @@ mtime_ms = 1790667292331
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/a1fe558c-e29e-4a5f-b8fd-662228c56f24/a58154aa-290c-4de9-b42e-d6247ed55e85"
 storage_version_token = "1790667294112601"
 content_type = "image/svg+xml"
+
+[[outputs]]
+id = "vjXl6o5IqBllkx1zVXKGW"
+uri = "file://.local/outputs/stepup-reminder-email-preview.html"
+type = "html"
+title = "טיוטת תזכורת StepUp"
+description = "תצוגת אימייל RTL בעברית עבור senenatamnii@gmail.com. הטיוטה לא נשלחה."
+logical_id = "9e0a898a-5a0e-4597-9dd4-b787f037f6ce"
+content_hash = "sha256:f76956ef164997f7e43ee05d087102410fd8fcacffbedff0ae7b4cf0c19fc76b"
+size = 6486
+mtime_ms = 1791365156157
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/9e0a898a-5a0e-4597-9dd4-b787f037f6ce/93df9bfa-2494-47f6-ba92-5339b1730946"
+storage_version_token = "1791365168211662"
+content_type = "text/html"
