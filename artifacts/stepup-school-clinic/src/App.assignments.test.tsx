@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => {
@@ -41,8 +41,8 @@ const fixture = vi.hoisted(() => {
     removeMember: vi.fn(),
     requestOrganizationJoin: vi.fn(),
     reviewOrganizationJoinRequest: vi.fn(),
-    listReports: vi.fn(async () => ({ reports: [] })),
-    listConversations: vi.fn(async () => ({ conversations: [] })),
+    listReports: vi.fn(async (_childId: string) => ({ reports: [] as Array<{ id: string; title?: string }> })),
+    listConversations: vi.fn(async (_childId: string) => ({ conversations: [] as Array<{ id: string; notes?: string }> })),
   };
 });
 
@@ -99,6 +99,14 @@ function nextChildId() {
   return "child-fixture";
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
 function makeAssignment(
   therapistId: string,
   role: "מובילה" | "מטפלת נוספת",
@@ -150,6 +158,8 @@ beforeEach(() => {
     return session;
   });
   fixture.createNote.mockReset();
+  fixture.listReports.mockReset().mockResolvedValue({ reports: [] });
+  fixture.listConversations.mockReset().mockResolvedValue({ conversations: [] });
 });
 
 afterEach(() => {
@@ -157,6 +167,72 @@ afterEach(() => {
 });
 
 describe("school/clinic child assignment browser flow", () => {
+  it("does not show a previous child's clinical data after switching records during a pending load", async () => {
+    const firstReports = deferred<{ reports: Array<{ id: string; title: string }> }>();
+    const firstConversations = deferred<{ conversations: Array<{ id: string; notes: string }> }>();
+    fixture.children = [
+      {
+        id: "child-a",
+        name: "ילד א",
+        age: 8,
+        className: "ג׳1",
+        status: "פעיל",
+        assignments: [makeAssignment("tm-1", "מטפלת נוספת", 0)],
+        updated: "היום",
+        goals: 0,
+        progress: 0,
+      },
+      {
+        id: "child-b",
+        name: "ילד ב",
+        age: 9,
+        className: "ג׳2",
+        status: "פעיל",
+        assignments: [makeAssignment("tm-1", "מטפלת נוספת", 0)],
+        updated: "היום",
+        goals: 0,
+        progress: 0,
+      },
+    ];
+    fixture.listReports.mockImplementation((childId: string) =>
+      childId === "child-a"
+        ? firstReports.promise
+        : Promise.resolve({ reports: [{ id: "report-b", title: "דוח ילד ב" }] }),
+    );
+    fixture.listConversations.mockImplementation((childId: string) =>
+      childId === "child-a"
+        ? firstConversations.promise
+        : Promise.resolve({ conversations: [{ id: "conversation-b", notes: "שיחה של ילד ב" }] }),
+    );
+
+    render(<App />);
+    await screen.findByRole("button", { name: "ילד/ה חדש/ה" });
+    fireEvent.click(screen.getByTestId("card-progress-child-a"));
+    await screen.findByRole("heading", { name: "ילד א" });
+    await waitFor(() => {
+      expect(fixture.listReports).toHaveBeenCalledWith("child-a");
+      expect(fixture.listConversations).toHaveBeenCalledWith("child-a");
+    });
+
+    fireEvent.click(screen.getByTestId("link-back-to-children"));
+    fireEvent.click(screen.getByTestId("link-nav-סקירה כללית"));
+    fireEvent.click(await screen.findByTestId("card-progress-child-b"));
+    await screen.findByRole("heading", { name: "ילד ב" });
+    expect(await screen.findByText("דוח ילד ב")).toBeTruthy();
+    expect(await screen.findByText("שיחה של ילד ב")).toBeTruthy();
+
+    await act(async () => {
+      firstReports.resolve({ reports: [{ id: "report-a", title: "דוח ילד א" }] });
+      firstConversations.resolve({ conversations: [{ id: "conversation-a", notes: "שיחה של ילד א" }] });
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByText("דוח ילד א")).toBeNull();
+    expect(screen.queryByText("שיחה של ילד א")).toBeNull();
+    expect(screen.getByText("דוח ילד ב")).toBeTruthy();
+    expect(screen.getByText("שיחה של ילד ב")).toBeTruthy();
+  });
+
   it("assigns one child to two therapists and keeps a separate role for each", async () => {
     render(<App />);
 
