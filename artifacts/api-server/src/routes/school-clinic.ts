@@ -413,13 +413,12 @@ async function createOrganizationIepDraft(input: {
       .select("profession, category, base_goal, age_min, age_max")
       .eq("profession", goalBankProfession);
     if (goalBankError) throw goalBankError;
-    const age = typeof childResult.data.age === "number" ? childResult.data.age : null;
+    const age = typeof childResult.data.age === "number" && Number.isFinite(childResult.data.age)
+      ? childResult.data.age
+      : null;
     const allowedGoalBank = asArray(goalBankRows).filter((goal: any) => {
       if (typeof goal.base_goal !== "string" || !goal.base_goal.trim()) return false;
-      const ageMin = Number(goal.age_min);
-      const ageMax = Number(goal.age_max);
-      return (!Number.isFinite(ageMin) || age === null || age >= ageMin)
-        && (!Number.isFinite(ageMax) || age === null || age <= ageMax);
+      return isGoalBankEntryAgeEligible(goal, age);
     });
     const selectedSuggestedGoals = suggestedGoals.map((description) =>
       allowedGoalBank.find((goal: any) => goal.base_goal === description),
@@ -776,6 +775,16 @@ function today() {
 
 function asArray<T>(value: T[] | null | undefined): T[] {
   return Array.isArray(value) ? value : [];
+}
+
+function isGoalBankEntryAgeEligible(goal: any, age: number | null) {
+  const rawAgeMin = goal.age_min == null ? null : Number(goal.age_min);
+  const rawAgeMax = goal.age_max == null ? null : Number(goal.age_max);
+  const ageMin = rawAgeMin !== null && Number.isFinite(rawAgeMin) ? rawAgeMin : null;
+  const ageMax = rawAgeMax !== null && Number.isFinite(rawAgeMax) ? rawAgeMax : null;
+  if (age === null) return ageMin === null && ageMax === null;
+  return (ageMin === null || age >= ageMin)
+    && (ageMax === null || age <= ageMax);
 }
 
 function organizationRoleLabel(role: string | null | undefined, isAdmin = false) {
@@ -1600,13 +1609,12 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       .select("profession, category, base_goal, age_min, age_max")
       .eq("profession", goalBankProfession);
     if (bankError) throw bankError;
-    const age = typeof childResult.data.age === "number" ? childResult.data.age : null;
+    const age = typeof childResult.data.age === "number" && Number.isFinite(childResult.data.age)
+      ? childResult.data.age
+      : null;
     const goalBank = asArray(bankRows).filter((goal: any) => {
       if (typeof goal.base_goal !== "string" || !goal.base_goal.trim()) return false;
-      const ageMin = Number(goal.age_min);
-      const ageMax = Number(goal.age_max);
-      return (!Number.isFinite(ageMin) || age === null || age >= ageMin)
-        && (!Number.isFinite(ageMax) || age === null || age <= ageMax);
+      return isGoalBankEntryAgeEligible(goal, age);
     });
     if (!goalBank.length) {
       res.json(RecommendOrganizationIepGoalsResponse.parse({

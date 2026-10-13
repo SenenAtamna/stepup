@@ -867,6 +867,99 @@ describe("school/clinic care-team regression coverage", () => {
     },
   );
 
+  it("excludes age-limited goal-bank entries when an organization child's age is unknown", async () => {
+    await withServer(async (baseUrl) => {
+      const childId = "child-iep-unknown-age";
+      const profileId = "00000000-0000-4000-8000-000000000097";
+      children.push({
+        id: childId,
+        organization_id: organizationId,
+        name: "ילד ללא גיל",
+        age: null,
+        class_name: "ג׳2",
+        status: "פעיל",
+      });
+      assignments.push({
+        id: "assignment-iep-unknown-age",
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-1",
+        role: "מובילה",
+        status: "פעילה",
+      });
+      childProfiles.push({
+        id: profileId,
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-1",
+        profession: "ריפוי בעיסוק",
+        content: {
+          diagnosis: "",
+          background: "תפקוד במעברים",
+          answers: { selected_domain: ["תשובה תפקודית"] },
+          notes: {},
+          strengths: "",
+          adaptations: "",
+        },
+      });
+      goalBankRows.push(
+        {
+          profession: "ריפוי בעיסוק",
+          category: "מטרה ללא הגבלת גיל",
+          base_goal: "מטרה מתאימה ללא גיל ידוע",
+          age_min: null,
+          age_max: null,
+        },
+        {
+          profession: "ריפוי בעיסוק",
+          category: "תחום מוגבל",
+          base_goal: "מטרה עם גיל מינימלי",
+          age_min: 6,
+          age_max: null,
+        },
+        {
+          profession: "ריפוי בעיסוק",
+          category: "תחום מוגבל",
+          base_goal: "מטרה עם גיל מקסימלי",
+          age_min: null,
+          age_max: 10,
+        },
+        {
+          profession: "ריפוי בעיסוק",
+          category: "תחום מוגבל",
+          base_goal: "מטרה עם טווח גיל",
+          age_min: 6,
+          age_max: 10,
+        },
+      );
+      mocks.callOpenAIWithRetry.mockResolvedValue({
+        recommendations: [
+          { bank_index: 1, description: "מטרה מתאימה ללא גיל ידוע", profession: "ריפוי בעיסוק" },
+        ],
+      });
+
+      const response = await request(
+        baseUrl,
+        `/school-clinic/children/${childId}/ieps/recommend-goals`,
+        {
+          method: "POST",
+          body: JSON.stringify({ profileId }),
+        },
+      );
+      const body = await response.json();
+      const prompt = mocks.callOpenAIWithRetry.mock.calls[0]?.[1] as string;
+
+      expect(response.status).toBe(200);
+      expect(body.recommendations).toEqual([
+        { id: "bank-1", description: "מטרה מתאימה ללא גיל ידוע", category: "מטרה ללא הגבלת גיל" },
+      ]);
+      expect(prompt).toContain("מטרה מתאימה ללא גיל ידוע");
+      expect(prompt).not.toContain("מטרה עם גיל מינימלי");
+      expect(prompt).not.toContain("מטרה עם גיל מקסימלי");
+      expect(prompt).not.toContain("מטרה עם טווח גיל");
+    });
+  });
+
   it("keeps organization IEP draft collection out of private patient tables and rejects a foreign goal", async () => {
     await withServer(async (baseUrl) => {
       await request(baseUrl, "/school-clinic/children", {
