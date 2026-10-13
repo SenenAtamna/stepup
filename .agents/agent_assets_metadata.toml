@@ -180,3 +180,17 @@ mtime_ms = 1791367353016
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/e3549a7b-234f-4eb8-bc68-dd545a6e899b/39be7e28-b76a-45a3-afa6-4f3bc477068d"
 storage_version_token = "1791367368751919"
 content_type = "text/html"
+
+[[outputs]]
+id = "gpTxtIGr9STMekC4ZoW5r"
+uri = "file://.local/outputs/stepup-traffic-last-3-days.chart.html"
+type = "text"
+title = "StepUp received 33 pageviews on Oct 13"
+description = "Daily StepUp pageviews during the last 72 hours, grouped by Jerusalem date. The first and last date buckets are partial."
+logical_id = "9f22202c-9a19-4e12-9136-302fcd2573dc"
+content_hash = "sha256:dcfad502421e73f96145b36d519901aee5e9ea02821a9c87d6b6d42ee9627fef"
+size = 3242
+mtime_ms = 1791914029594
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/9f22202c-9a19-4e12-9136-302fcd2573dc/d0cb6939-50c7-48de-941b-dd6ec8461491"
+storage_version_token = "1791914031143549"
+content_type = "text/html;profile=replit-chart"
