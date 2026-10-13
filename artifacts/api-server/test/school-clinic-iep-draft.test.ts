@@ -224,10 +224,18 @@ function queryFor(table: string) {
   }
 
   function resolve(single: boolean) {
+    if (logEntry.operation === "update") {
+      const matched = (rows[table] ?? []).filter((row) =>
+        filters.every(([key, value]) => row[key] === value)
+        && inFilters.every(([key, values]) => values.includes(row[key])),
+      );
+      matched.forEach((row) => Object.assign(row, updatePayload));
+    }
     const found = matchingRows();
     return { data: single ? found[0] ?? null : found, error: null };
   }
 
+  let updatePayload: Record<string, unknown> = {};
   const builder: any = {
     select(columns = "*") {
       selectedColumns = columns;
@@ -247,7 +255,8 @@ function queryFor(table: string) {
     limit() {
       return builder;
     },
-    update() {
+    update(value: Record<string, unknown>) {
+      updatePayload = value;
       logEntry.operation = "update";
       return builder;
     },
@@ -285,7 +294,17 @@ async function withServer(
     if (key === "anon-key") {
       return {
         auth: {
-          getUser: async () => ({ data: { user: { id: currentUserId } }, error: null }),
+          getUser: async () => ({
+            data: {
+              user: {
+                id: currentUserId,
+                email: currentUserId === "therapist-assigned"
+                  ? "account-therapist@example.test"
+                  : `${currentUserId}@example.test`,
+              },
+            },
+            error: null,
+          }),
         },
       };
     }
@@ -415,6 +434,8 @@ describe("organization IEP AI draft privacy and authorization", () => {
         ...generatedIep,
         strengths_and_successes: "יוזמה בפעילות מובנית",
       });
+      expect(mocks.sendOrganizationIepSavedEmail).not.toHaveBeenCalled();
+      expect(rows.school_clinic_ieps).toHaveLength(initialIepRows.length);
       expect(prompt).toContain("מתרגל/ת רצף של שלוש פעולות");
       expect(prompt).toContain("נדרש תיווך חזותי במעבר בין פעילויות");
       expect(prompt).toContain("מגיב/ה היטב לתמיכה חזותית");
@@ -474,6 +495,81 @@ describe("organization IEP AI draft privacy and authorization", () => {
         childId,
         sourceProfile: saved.iep.sourceProfile,
       }));
+    });
+  });
+
+  it("emails only the authenticated account after saving or updating an organization IEP", async () => {
+    await withServer(async (baseUrl) => {
+      const draftResponse = await requestDraft(baseUrl);
+      expect(draftResponse.status).toBe(200);
+      expect(mocks.sendOrganizationIepSavedEmail).not.toHaveBeenCalled();
+      expect(rows.school_clinic_ieps).toHaveLength(initialIepRows.length);
+
+      const saveResponse = await requestCreateIep(baseUrl, selectedProfileId);
+      const saved = await saveResponse.json();
+      expect(saveResponse.status).toBe(201);
+      expect(saved.emailSent).toBe(true);
+      expect(saved).not.toHaveProperty("emailWarning");
+      expect(mocks.sendOrganizationIepSavedEmail).toHaveBeenCalledTimes(1);
+      expect(mocks.sendOrganizationIepSavedEmail).toHaveBeenNthCalledWith(1, {
+        iepId: "saved-organization-iep",
+        updatedAt: "2026-10-13T10:00:00.000Z",
+        recipientEmail: "account-therapist@example.test",
+      });
+      expect(mocks.sendOrganizationIepSavedEmail).not.toHaveBeenCalledWith(
+        expect.objectContaining({ recipientEmail: "therapist@example.test" }),
+      );
+      expect(mocks.sendOrganizationIepSavedEmail).not.toHaveBeenCalledWith(
+        expect.objectContaining({ recipientEmail: "two@test" }),
+      );
+
+      const updateResponse = await fetch(
+        `${baseUrl}/school-clinic/children/${childId}/ieps/saved-organization-iep`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: "Bearer test-token",
+            "Content-Type": "application/json",
+            "x-organization-id": organizationId,
+          },
+          body: JSON.stringify({ content: { summary: "גרסה מעודכנת" } }),
+        },
+      );
+      const updated = await updateResponse.json();
+      expect(updateResponse.status).toBe(200);
+      expect(updated.emailSent).toBe(true);
+      expect(updated.iep.content).toEqual({ summary: "גרסה מעודכנת" });
+      expect(mocks.sendOrganizationIepSavedEmail).toHaveBeenCalledTimes(2);
+      expect(mocks.sendOrganizationIepSavedEmail).toHaveBeenNthCalledWith(2, {
+        iepId: "saved-organization-iep",
+        updatedAt: expect.any(String),
+        recipientEmail: "account-therapist@example.test",
+      });
+    });
+  });
+
+  it("keeps a saved organization IEP and returns a warning when email delivery fails", async () => {
+    await withServer(async (baseUrl) => {
+      mocks.sendOrganizationIepSavedEmail.mockRejectedValueOnce(new Error("provider unavailable"));
+
+      const response = await requestCreateIep(baseUrl);
+      const body = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(body.emailSent).toBe(false);
+      expect(body.emailWarning).toBe("התל״א נשמרה, אך לא ניתן היה לשלוח את הודעת המייל.");
+      expect(rows.school_clinic_ieps).toContainEqual(
+        expect.objectContaining({
+          id: "saved-organization-iep",
+          content: { summary: "טיוטה שנערכה ואושרה" },
+          is_active: true,
+        }),
+      );
+      expect(mocks.sendOrganizationIepSavedEmail).toHaveBeenCalledWith({
+        iepId: "saved-organization-iep",
+        updatedAt: "2026-10-13T10:00:00.000Z",
+        recipientEmail: "account-therapist@example.test",
+      });
     });
   });
 
