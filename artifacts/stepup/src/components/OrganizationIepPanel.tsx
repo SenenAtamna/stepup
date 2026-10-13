@@ -27,6 +27,15 @@ export type OrganizationIepContent = {
   parent_recommendations: string;
   history?: string;
 };
+type OrganizationIepSourceSummary = {
+  observations: Array<{ id: string; date: string; location: string; excerpt: string }>;
+  sessions: Array<{ id: string; date: string; type: string; excerpt: string }>;
+  notes: Array<{ id: string; date: string; excerpt: string }>;
+  goals: Array<{ id: string; title: string; category: string }>;
+  suggestedGoals: Array<{ title: string; category: string }>;
+  priorPlan: { schoolYear: string; period: string } | null;
+  professionalProfile: { id: string; profession: string };
+};
 export type OrganizationIep = {
   id: string;
   childId: string;
@@ -95,6 +104,7 @@ export function OrganizationIepPanel({
   const [generatingAi, setGeneratingAi] = useState(false);
   const [aiStage, setAiStage] = useState("");
   const [aiError, setAiError] = useState<string | null>(null);
+  const [draftSources, setDraftSources] = useState<OrganizationIepSourceSummary | null>(null);
   const completeProfiles = useMemo(
     () => clinicalProfiles.filter((profile) => profile.isComplete),
     [clinicalProfiles],
@@ -166,6 +176,7 @@ export function OrganizationIepPanel({
     setError(null);
     setAiOpen(false);
     setAiError(null);
+    setDraftSources(null);
     setSelectedGoalIds([]);
     setGoalSuggestions([]);
     setSelectedSuggestedGoals([]);
@@ -180,6 +191,7 @@ export function OrganizationIepPanel({
     setError(null);
     setAiOpen(false);
     setAiError(null);
+    setDraftSources(null);
     setSelectedGoalIds([]);
     setGoalSuggestions([]);
     setSelectedSuggestedGoals([]);
@@ -224,6 +236,7 @@ export function OrganizationIepPanel({
     if (!canManage || !schoolYear.trim() || !selectedProfileId || generatingAi) return;
     setGeneratingAi(true);
     setAiError(null);
+    setDraftSources(null);
     setAiStage("אוסף מידע מהתיק הארגוני");
     const started = await invokeApi(
       `school-clinic/children/${childId}/ieps/draft`,
@@ -261,11 +274,13 @@ export function OrganizationIepPanel({
         return;
       }
       if (polled.data?.stage === "done" && polled.data?.draft) {
-        const draft = polled.data.draft as OrganizationIepContent;
+        const draft = polled.data.draft as OrganizationIepContent & { sourceSummary?: OrganizationIepSourceSummary };
+        const { sourceSummary, ...draftContent } = draft;
+        setDraftSources(sourceSummary || null);
         setContent({
           ...emptyContent(),
-          ...draft,
-          goals: Array.isArray(draft.goals) && draft.goals.length ? draft.goals : [emptyGoal()],
+          ...draftContent,
+          goals: Array.isArray(draftContent.goals) && draftContent.goals.length ? draftContent.goals : [emptyGoal()],
         });
         setGeneratingAi(false);
         setAiStage("");
@@ -416,6 +431,7 @@ export function OrganizationIepPanel({
                 )}
               </div>
             )}
+            {draftSources && <IepDraftSources sources={draftSources} />}
             {(["summary", "strengths_and_successes", "present_level", "recommendations", "parent_recommendations"] as const).map((field) => {
               const labels = { summary: "סיכום התוכנית", strengths_and_successes: "חוזקות והצלחות", present_level: "רמה נוכחית", recommendations: "המלצות לצוות", parent_recommendations: "המלצות להורים" };
               return <div className="space-y-2" key={field}><Label htmlFor={`organization-iep-${field}`}>{labels[field]}</Label><Textarea id={`organization-iep-${field}`} value={content[field]} onChange={(event) => updateContent(field, event.target.value)} className="min-h-24" data-testid={`textarea-organization-iep-${field}`} /></div>;
@@ -430,6 +446,48 @@ export function OrganizationIepPanel({
       </CardContent>
     </Card>
   );
+}
+
+function IepDraftSources({ sources }: { sources: OrganizationIepSourceSummary }) {
+  const hasSources = sources.observations.length
+    + sources.sessions.length
+    + sources.notes.length
+    + sources.goals.length
+    + sources.suggestedGoals.length
+    + Number(Boolean(sources.priorPlan));
+  return (
+    <section className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/70 p-4" aria-labelledby="organization-iep-draft-sources-title" data-testid="organization-iep-draft-sources">
+      <div>
+        <h3 id="organization-iep-draft-sources-title" className="font-semibold text-slate-900">מקורות ששימשו להכנת הטיוטה</h3>
+        <p className="mt-1 text-xs leading-5 text-slate-600">המקורות הם מתיק הארגון בלבד. הטיוטה עדיין ניתנת לעריכה ולא נשמרה.</p>
+      </div>
+      {!hasSources && <p className="text-sm text-slate-600">לא נמצאו הערות, תצפיות, מפגשים או מטרות ארגוניות נוספות ששימשו לטיוטה.</p>}
+      {sources.professionalProfile && <p className="text-sm text-slate-700" data-testid="organization-iep-source-profile">פרופיל מקצועי שנבחר: {sources.professionalProfile.profession}</p>}
+      {sources.observations.length > 0 && <SourceList title="תצפיות" testId="organization-iep-source-observations">
+        {sources.observations.map((item, index) => <li key={item.id || index} data-testid={`organization-iep-source-observation-${item.id || index}`}>{[item.date, item.location, item.excerpt].filter(Boolean).join(" · ")}</li>)}
+      </SourceList>}
+      {sources.sessions.length > 0 && <SourceList title="מפגשים" testId="organization-iep-source-sessions">
+        {sources.sessions.map((item, index) => <li key={item.id || index} data-testid={`organization-iep-source-session-${item.id || index}`}>{[item.date, item.type, item.excerpt].filter(Boolean).join(" · ")}</li>)}
+      </SourceList>}
+      {sources.notes.length > 0 && <SourceList title="הערות צוות" testId="organization-iep-source-notes">
+        {sources.notes.map((item, index) => <li key={item.id || index} data-testid={`organization-iep-source-note-${item.id || index}`}>{[item.date, item.excerpt].filter(Boolean).join(" · ")}</li>)}
+      </SourceList>}
+      {sources.goals.length > 0 && <SourceList title="מטרות שנבחרו מהתיק הארגוני" testId="organization-iep-source-goals">
+        {sources.goals.map((item, index) => <li key={item.id || index} data-testid={`organization-iep-source-goal-${item.id || index}`}>{[item.title, item.category].filter(Boolean).join(" · ")}</li>)}
+      </SourceList>}
+      {sources.suggestedGoals.length > 0 && <SourceList title="מטרות מאושרות ממאגר המטרות" testId="organization-iep-source-suggested-goals">
+        {sources.suggestedGoals.map((item, index) => <li key={`${item.title}-${index}`} data-testid={`organization-iep-source-suggested-goal-${index}`}>{[item.title, item.category].filter(Boolean).join(" · ")}</li>)}
+      </SourceList>}
+      {sources.priorPlan && <p className="text-sm text-slate-700" data-testid="organization-iep-source-prior-plan">תוכנית קודמת: {sources.priorPlan.schoolYear} · {periodLabels[sources.priorPlan.period] || sources.priorPlan.period}</p>}
+    </section>
+  );
+}
+
+function SourceList({ title, testId, children }: { title: string; testId: string; children: React.ReactNode }) {
+  return <div className="space-y-1 text-sm text-slate-700" data-testid={testId}>
+    <h4 className="font-medium text-slate-800">{title}</h4>
+    <ul className="list-disc space-y-1 pr-5">{children}</ul>
+  </div>;
 }
 
 function IepReadOnly({ content }: { content?: OrganizationIepContent }) {

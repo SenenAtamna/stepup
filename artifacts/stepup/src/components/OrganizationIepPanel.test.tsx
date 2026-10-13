@@ -34,6 +34,18 @@ const draft = {
   }],
   recommendations: "המלצה לצוות",
   parent_recommendations: "המלצה להורים",
+  sourceSummary: {
+    observations: [{ id: "org-observation-1", date: "2026-09-10", location: "כיתה", excerpt: "נדרש תיווך במעבר" }],
+    sessions: [{ id: "org-session-1", date: "2026-09-11", type: "ריפוי בעיסוק", excerpt: "תרגול מעבר" }],
+    notes: [{ id: "org-note-1", date: "2026-09-12", excerpt: "שיפור במעברים" }],
+    goals: [{ id: "org-goal-1", title: "יבקש עזרה במעבר", category: "עצמאות" }],
+    suggestedGoals: [],
+    priorPlan: { schoolYear: "2025–2026", period: "end" },
+    professionalProfile: {
+      id: "00000000-0000-4000-8000-000000000099",
+      profession: "ריפוי בעיסוק",
+    },
+  },
 };
 const profile = {
   id: "00000000-0000-4000-8000-000000000099",
@@ -109,6 +121,13 @@ describe("organization IEP AI draft editor", () => {
       expect((screen.getByTestId("textarea-organization-iep-summary") as HTMLTextAreaElement).value)
         .toBe("טיוטה לא שמורה");
     }, { timeout: 4000 });
+    expect(screen.getByTestId("organization-iep-draft-sources")).toBeTruthy();
+    expect(screen.getByTestId("organization-iep-source-observations").textContent).toContain("נדרש תיווך במעבר");
+    expect(screen.getByTestId("organization-iep-source-sessions").textContent).toContain("תרגול מעבר");
+    expect(screen.getByTestId("organization-iep-source-notes").textContent).toContain("שיפור במעברים");
+    expect(screen.getByTestId("organization-iep-source-goals").textContent).toContain("יבקש עזרה במעבר");
+    expect(screen.getByTestId("organization-iep-source-profile").textContent).toContain("ריפוי בעיסוק");
+    expect(screen.getByTestId("organization-iep-source-prior-plan").textContent).toContain("2025–2026");
     expect(mocks.invokeApi).toHaveBeenCalledTimes(3);
     expect(mocks.invokeApi).toHaveBeenNthCalledWith(
       1,
@@ -152,9 +171,13 @@ describe("organization IEP AI draft editor", () => {
       expect.objectContaining({
         schoolYear: expect.any(String),
         period: "beginning",
-        content: { ...draft, summary: "טיוטה לאחר עריכת המטפל/ת" },
+        content: expect.objectContaining({
+          summary: "טיוטה לאחר עריכת המטפל/ת",
+          goals: draft.goals,
+        }),
       }),
       { organizationId: "organization-1" },
     );
+    expect(mocks.invokeApi.mock.lastCall?.[1].content).not.toHaveProperty("sourceSummary");
   });
 });

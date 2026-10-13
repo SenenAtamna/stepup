@@ -355,17 +355,17 @@ async function createOrganizationIepDraft(input: {
       auth.admin.from("school_clinic_children").select("id, name, age, class_name")
         .eq("id", childId).eq("organization_id", auth.organizationId).maybeSingle(),
       auth.admin.from("school_clinic_observations")
-        .select("location, observation_date, observation_time, description, created_at")
+        .select("id, location, observation_date, observation_time, description, created_at")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .order("created_at", { ascending: false }).limit(20),
       auth.admin.from("school_clinic_sessions")
-        .select("session_date, session_type, note, form_data")
+        .select("id, session_date, session_type, note, form_data")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .order("created_at", { ascending: false }).limit(20),
-      auth.admin.from("school_clinic_notes").select("body, created_at")
+      auth.admin.from("school_clinic_notes").select("id, body, created_at")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .order("created_at", { ascending: false }).limit(20),
-      auth.admin.from("school_clinic_ieps").select("school_year, period, content")
+      auth.admin.from("school_clinic_ieps").select("id, school_year, period, content")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .eq("is_active", true).maybeSingle(),
       goalIds.length
@@ -500,6 +500,53 @@ async function createOrganizationIepDraft(input: {
       }),
       recommendations: stringList(restored?.recommendations).join("\n"),
       parent_recommendations: stringList(restored?.parent_recommendations).join("\n"),
+      sourceSummary: {
+        observations: (observationsResult.data || []).map((observation: any) => ({
+          id: stringValue(observation.id, 120),
+          date: stringValue(observation.observation_date, 30),
+          location: stringValue(observation.location, 120),
+          excerpt: stringValue(observation.description, 240),
+        })),
+        sessions: (sessionsResult.data || []).map((session: any) => {
+          const formData = safeSessionFormData(session.form_data || {});
+          const formDetails = [
+            ...Object.entries(formData.answers).flatMap(([key, value]) => {
+              const label = formData.fieldLabels[key] || key;
+              const answers = Array.isArray(value) ? value.join(", ") : String(value);
+              return answers ? [`${label}: ${answers}`] : [];
+            }),
+            ...formData.worked_goals.map((goal: any) => goal.description),
+          ].join(" · ");
+          return {
+            id: stringValue(session.id, 120),
+            date: stringValue(session.session_date, 30),
+            type: stringValue(session.session_type, 100),
+            excerpt: stringValue(session.note || formDetails || formData.formTitle, 240),
+          };
+        }),
+        notes: (notesResult.data || []).map((note: any) => ({
+          id: stringValue(note.id, 120),
+          date: stringValue(note.created_at, 30).slice(0, 10),
+          excerpt: stringValue(note.body, 240),
+        })),
+        goals: selectedChildGoals.map((goal: any) => ({
+          id: stringValue(goal.id, 120),
+          title: stringValue(goal.title, 300),
+          category: stringValue(goal.category, 120),
+        })),
+        suggestedGoals: selectedSuggestedGoals.map((goal: any) => ({
+          title: stringValue(goal.base_goal, 300),
+          category: stringValue(goal.category, 120),
+        })),
+        priorPlan: iepResult.data ? {
+          schoolYear: stringValue(iepResult.data.school_year, 30),
+          period: stringValue(iepResult.data.period, 30),
+        } : null,
+        professionalProfile: {
+          id: stringValue(selectedProfile.id, 120),
+          profession,
+        },
+      },
     };
     if (!draft.summary && !draft.present_level && !draft.recommendations && !draft.parent_recommendations) {
       throw new Error("empty_organization_iep_draft");

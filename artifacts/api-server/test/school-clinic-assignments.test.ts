@@ -942,6 +942,148 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
+  it("returns only organization-scoped source references with a completed IEP draft", async () => {
+    await withServer(async (baseUrl) => {
+      await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = children[0].id;
+      const profileId = "00000000-0000-4000-8000-000000000099";
+      const goalId = "00000000-0000-4000-8000-000000000001";
+      childProfiles.push({
+        id: profileId,
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-1",
+        profession: "ריפוי בעיסוק",
+        content: {
+          diagnosis: "",
+          background: "תפקוד במעברים",
+          answers: { ot_transitions: ["מתקשה במעבר בין פעילויות"] },
+          notes: {},
+          strengths: "",
+          adaptations: "",
+        },
+      });
+      goals.push({
+        id: goalId,
+        organization_id: organizationId,
+        child_id: childId,
+        title: "יבקש עזרה במעבר",
+        category: "עצמאות",
+      });
+      observations.push({
+        id: "org-observation-1",
+        organization_id: organizationId,
+        child_id: childId,
+        observation_date: "2026-09-10",
+        location: "כיתה",
+        description: "נדרש תיווך במעבר בין פעילויות",
+      });
+      sessions.push({
+        id: "org-session-1",
+        organization_id: organizationId,
+        child_id: childId,
+        session_date: "2026-09-11",
+        session_type: "ריפוי בעיסוק",
+        note: "תרגול מעבר בעזרת לוח חזותי",
+        form_data: {},
+      });
+      notes.push({
+        id: "org-note-1",
+        organization_id: organizationId,
+        child_id: childId,
+        created_at: "2026-09-12T10:00:00.000Z",
+        body: "הצוות מדווח על שיפור במעברים",
+      });
+      notes.push({
+        id: "foreign-note-1",
+        organization_id: otherOrganizationId,
+        child_id: childId,
+        created_at: "2026-09-13T10:00:00.000Z",
+        body: "הערה מארגון אחר שאסור להציג",
+      });
+      ieps.push({
+        id: "org-iep-prior",
+        organization_id: organizationId,
+        child_id: childId,
+        school_year: "2025–2026",
+        period: "end",
+        is_active: true,
+        content: { summary: "תוכנית קודמת" },
+      });
+      mocks.callOpenAIWithRetry.mockResolvedValue({
+        summary: "טיוטה מבוססת תיעוד ארגוני",
+        strengths_and_successes: ["שיפור במעברים"],
+        present_level: "נדרש תיווך במעברים",
+        goals: [{ indicators: "4 מתוך 5", strategies: "לוח חזותי", timeline: "עד אמצע שנה" }],
+        recommendations: ["המשך תמיכה"],
+        parent_recommendations: [],
+      });
+
+      const started = await request(
+        baseUrl,
+        `/school-clinic/children/${childId}/ieps/draft?organization_id=${organizationId}`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            profileId,
+            schoolYear: "2026–2027",
+            period: "beginning",
+            goalIds: [goalId],
+          }),
+        },
+      );
+      const { jobId } = await started.json() as { jobId: string };
+      let job: Record<string, any> = {};
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        const response = await request(
+          baseUrl,
+          `/school-clinic/iep-draft-jobs/${jobId}?organization_id=${organizationId}`,
+          { method: "GET" },
+        );
+        job = await response.json();
+        if (job.stage === "done" || job.stage === "error") break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+
+      expect(started.status).toBe(202);
+      expect(job.stage).toBe("done");
+      expect(job.draft.sourceSummary).toEqual({
+        observations: [{
+          id: "org-observation-1",
+          date: "2026-09-10",
+          location: "כיתה",
+          excerpt: "נדרש תיווך במעבר בין פעילויות",
+        }],
+        sessions: [{
+          id: "org-session-1",
+          date: "2026-09-11",
+          type: "ריפוי בעיסוק",
+          excerpt: "תרגול מעבר בעזרת לוח חזותי",
+        }],
+        notes: [{
+          id: "org-note-1",
+          date: "2026-09-12",
+          excerpt: "הצוות מדווח על שיפור במעברים",
+        }],
+        goals: [{ id: goalId, title: "יבקש עזרה במעבר", category: "עצמאות" }],
+        suggestedGoals: [],
+        priorPlan: { schoolYear: "2025–2026", period: "end" },
+        professionalProfile: { id: profileId, profession: "ריפוי בעיסוק" },
+      });
+      expect(JSON.stringify(job.draft.sourceSummary)).not.toContain("הערה מארגון אחר");
+      expect(tableReads).toContain("school_clinic_observations");
+      expect(tableReads).toContain("school_clinic_sessions");
+      expect(tableReads).toContain("school_clinic_notes");
+      expect(tableReads).toContain("school_clinic_ieps");
+      expect(tableReads).not.toContain("children");
+      expect(tableReads).not.toContain("sessions");
+      expect(tableReads).not.toContain("ai_reports");
+    });
+  });
+
   it("blocks IEP draft requests from therapists without an active assignment", async () => {
     await withServer(async (baseUrl) => {
       await request(baseUrl, "/school-clinic/children", {

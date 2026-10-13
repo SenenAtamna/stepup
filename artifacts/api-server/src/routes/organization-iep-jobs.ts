@@ -13,6 +13,15 @@ export type OrganizationIepDraft = {
   }>;
   recommendations: string;
   parent_recommendations: string;
+  sourceSummary: {
+    observations: Array<{ id: string; date: string; location: string; excerpt: string }>;
+    sessions: Array<{ id: string; date: string; type: string; excerpt: string }>;
+    notes: Array<{ id: string; date: string; excerpt: string }>;
+    goals: Array<{ id: string; title: string; category: string }>;
+    suggestedGoals: Array<{ title: string; category: string }>;
+    priorPlan: { schoolYear: string; period: string } | null;
+    professionalProfile: { id: string; profession: string };
+  };
 };
 
 export type OrganizationIepDraftJob = {
