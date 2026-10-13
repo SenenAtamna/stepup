@@ -58,6 +58,7 @@ const rows: Record<string, Row[]> = {
       organization_id: organizationId,
       child_id: childId,
       therapist_id: "therapist-assigned",
+      role: "מובילה",
       status: "פעילה",
     },
   ],

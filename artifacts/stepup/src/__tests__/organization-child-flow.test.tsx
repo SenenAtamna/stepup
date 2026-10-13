@@ -513,6 +513,7 @@ describe("assigned organization patient browser flow", () => {
           schoolYear: "2026–2027",
           period: "beginning",
           goalIds: ["organization-goal-1"],
+          suggestedGoals: [],
         });
         expect(options).toEqual({ organizationId: organization.id });
         return { data: { jobId: "organization-iep-job-1", stage: "collecting" }, error: null };

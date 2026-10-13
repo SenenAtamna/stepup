@@ -56,3 +56,9 @@ Long combined browser smokes can exhaust Chromium resources after repeated dashb
 **Why:** A full release run timed out while loading the parent-conversation patient picker after the dashboard session suite, even though the standalone smoke had passed; a fresh profile between those phases avoids carrying renderer pressure into documentation and organization checks.
 
 **How to apply:** Give CDP requests finite timeouts, reject pending commands on socket close/error, use unique temporary user-data directories, relogin after each restart, and wait for the Chromium process group to stop before cleaning each profile.
+
+Force-mounted tabs and dialogs can leave controls in the DOM while they are hidden or closed; use the page's visible quick action and assert the panel or dialog is visible before interacting. Enable AI response interception before opening any UI that triggers a request.
+
+**Why:** DOM-only selectors initially interacted with hidden organization IEP content and queried session fields before their dialog opened; opening the AI panel also starts recommendation requests immediately.
+
+**How to apply:** In authenticated browser smokes, assert a visible IEP panel after navigation, open session dialogs before checking controls, scope form selectors to the open dialog, and arm deterministic AI mocks before triggering recommendations.

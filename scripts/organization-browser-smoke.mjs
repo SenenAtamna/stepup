@@ -107,28 +107,59 @@ function stopService(child) {
   });
 }
 
-function startProxy(vitePort, apiPort) {
-  const server = createServer((request, response) => {
+function startProxy(vitePort, apiPort, iepAiMock) {
+  const server = createServer(async (request, response) => {
+    const requestUrl = new URL(request.url ?? "/", "http://localhost");
+    const isIepAiRoute = requestUrl.pathname.includes("/ieps/recommend-goals")
+      || requestUrl.pathname.includes("/ieps/draft")
+      || requestUrl.pathname.includes("/iep-draft-jobs/");
+    if (iepAiMock.enabled && isIepAiRoute) {
+      let body;
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        const rawBody = Buffer.concat(chunks).toString("utf8");
+        try {
+          body = rawBody ? JSON.parse(rawBody) : {};
+        } catch {
+          response.writeHead(400, { "Content-Type": "application/json" });
+          response.end(JSON.stringify({ error: "Invalid smoke request body" }));
+          return;
+        }
+      }
+      const mocked = iepAiMock.respond({
+        method: request.method ?? "GET",
+        pathname: requestUrl.pathname,
+        body: body ?? {},
+      });
+      if (mocked) {
+        response.writeHead(mocked.status ?? 200, {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        });
+        response.end(JSON.stringify(mocked.body));
+        return;
+      }
+    }
     const targetPort = request.url?.startsWith("/api") ? apiPort : vitePort;
-    const upstream = fetch(`http://127.0.0.1:${targetPort}${request.url ?? "/"}`, {
-      method: request.method,
-      headers: request.headers,
-      body: request.method === "GET" || request.method === "HEAD"
-        ? undefined
-        : request,
-      duplex: "half",
-    });
-
-    upstream.then(async (upstreamResponse) => {
+    try {
+      const upstreamResponse = await fetch(`http://127.0.0.1:${targetPort}${request.url ?? "/"}`, {
+        method: request.method,
+        headers: request.headers,
+        body: request.method === "GET" || request.method === "HEAD"
+          ? undefined
+          : request,
+        duplex: "half",
+      });
       response.writeHead(upstreamResponse.status, Object.fromEntries(upstreamResponse.headers));
       if (upstreamResponse.body) {
         for await (const chunk of upstreamResponse.body) response.write(chunk);
       }
       response.end();
-    }).catch((error) => {
+    } catch (error) {
       response.statusCode = 502;
       response.end(`Smoke proxy error: ${error instanceof Error ? error.message : String(error)}`);
-    });
+    }
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -480,6 +511,8 @@ async function cleanFixture(fixture) {
   const cleanups = [
     ...privateChildIds.map((childId) => () => deleteRows("sessions", `child_id=eq.${childId}`)),
     ...privateChildIds.map((childId) => () => deleteRows("children", `id=eq.${childId}`)),
+    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_ieps", `child_id=eq.${childId}`)),
+    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_child_profiles", `child_id=eq.${childId}`)),
     ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`)),
     ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`)),
     ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_children", `id=eq.${childId}`)),
@@ -1295,7 +1328,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   }
 }
 
-async function runBrowser(baseUrl, fixture) {
+async function runBrowser(baseUrl, fixture, iepAiMock) {
   let browser = await launchChromium();
   const requests = new Set();
   const apiRequests = [];
@@ -1675,7 +1708,13 @@ async function runBrowser(baseUrl, fixture) {
       "the manager's visible completed active-team profiles",
     );
     await browser.client.evaluate(
-      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("תל״א"))).click()`,
+      'document.querySelector(\'[data-testid="button-organization-quick-iep"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `document.querySelector('[data-testid="organization-iep-panel"]')?.getClientRects().length > 0`
+      + ` && [...document.querySelectorAll('[data-testid="organization-child-record-tabs"] [role="tab"]')].some((tab) => tab.getAttribute("aria-selected") === "true" && tab.textContent?.includes("תל"))`,
+      "the visible organization IEP tab",
     );
     await waitForExpression(
       browser.client,
@@ -1691,6 +1730,19 @@ async function runBrowser(baseUrl, fixture) {
       "the new organization IEP editor",
     );
     await browser.client.evaluate(setInputExpression("#organization-iep-school-year", "2026-2027"));
+    const occupationalGoal = `בדיקת דפדפן: התלמיד יתארגן לציוד הלימודי בעזרת רשימת תמונות`;
+    const speechGoal = `בדיקת דפדפן: התלמיד יביע בקשה במשפט בן שלוש מילים`;
+    const uncheckedSpeechGoal = `בדיקת דפדפן: התלמיד יזהה צליל פותח במילים מוכרות`;
+    iepAiMock.enabled = true;
+    iepAiMock.recommendationsByProfile = new Map([
+      [primaryProfileId, [
+        { id: "browser-ot-goal", description: occupationalGoal, category: "תפקוד יומיומי" },
+      ]],
+      [otherProfileId, [
+        { id: "browser-slp-goal-approved", description: speechGoal, category: "שפה ותקשורת" },
+        { id: "browser-slp-goal-unchecked", description: uncheckedSpeechGoal, category: "שפה ותקשורת" },
+      ]],
+    ]);
     await browser.client.evaluate(
       'document.querySelector(\'[data-testid="button-open-organization-iep-ai"]\')?.click()',
     );
@@ -1703,29 +1755,76 @@ async function runBrowser(baseUrl, fixture) {
       const select = document.querySelector("#organization-iep-ai-profile");
       if (!select) throw new Error("The IEP profile selector was not found");
       const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+      setter?.call(select, ${JSON.stringify(primaryProfileId)});
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    try {
+      await waitForExpression(
+        browser.client,
+        `document.querySelector('#organization-iep-ai-profile')?.value === ${JSON.stringify(primaryProfileId)}`
+        + ` && Boolean(document.querySelector('[data-testid="checkbox-organization-iep-suggested-goal-browser-ot-goal"]'))`
+        + ` && document.body.innerText.includes(${JSON.stringify(occupationalGoal)})`
+        + ` && document.querySelector('[data-testid="organization-iep-ai-draft"]')?.getClientRects().length > 0`,
+        "occupational-therapy goal suggestions for the selected completed profile",
+      );
+    } catch (error) {
+      const diagnostic = await browser.client.evaluate(`JSON.stringify({
+        activeTab: [...document.querySelectorAll('[role="tab"]')].find((tab) => tab.getAttribute("data-state") === "active")?.textContent?.trim(),
+        profileId: document.querySelector("#organization-iep-ai-profile")?.value,
+        suggestionText: document.querySelector('[data-testid="organization-iep-goal-suggestions"]')?.innerText,
+        suggestionVisible: document.querySelector('[data-testid="organization-iep-ai-draft"]')?.getClientRects().length > 0,
+      })`);
+      throw new Error(`${error instanceof Error ? error.message : String(error)}; iep=${diagnostic}; mockRequests=${JSON.stringify(iepAiMock.recommendationRequests)}; network=${JSON.stringify(apiRequests.filter(({ url }) => url.includes("ieps/recommend-goals")).map(({ url, postData }) => ({ url, postData })))}`);
+    }
+    const occupationalRecommendation = iepAiMock.recommendationRequests.find(
+      ({ profileId }) => profileId === primaryProfileId,
+    );
+    if (!occupationalRecommendation) {
+      throw new Error("The occupational-therapy recommendation request did not reach the browser smoke API");
+    }
+    await browser.client.evaluate(`(() => {
+      const select = document.querySelector("#organization-iep-ai-profile");
+      if (!select) throw new Error("The IEP profile selector was not found");
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
       setter?.call(select, ${JSON.stringify(otherProfileId)});
       select.dispatchEvent(new Event("change", { bubbles: true }));
     })()`);
     await waitForExpression(
       browser.client,
-      `document.querySelector('#organization-iep-ai-profile')?.value === ${JSON.stringify(otherProfileId)}`,
-      "the manager's selected active-team profile",
+      `document.querySelector('#organization-iep-ai-profile')?.value === ${JSON.stringify(otherProfileId)}`
+      + ` && Boolean(document.querySelector('[data-testid="checkbox-organization-iep-suggested-goal-browser-slp-goal-approved"]'))`
+      + ` && document.body.innerText.includes(${JSON.stringify(speechGoal)})`
+      + ` && !document.body.innerText.includes(${JSON.stringify(occupationalGoal)})`,
+      "speech-language suggestions replacing occupational-therapy suggestions",
+    );
+    const speechRecommendation = iepAiMock.recommendationRequests.find(
+      ({ profileId }) => profileId === otherProfileId,
+    );
+    if (!speechRecommendation) {
+      throw new Error("Changing the selected profile did not request speech-language goal suggestions");
+    }
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="checkbox-organization-iep-suggested-goal-browser-slp-goal-unchecked"]\')?.click()',
+    );
+    const approvedSelection = await browser.client.evaluate(`(() => ({
+      approved: document.querySelector('[data-testid="checkbox-organization-iep-suggested-goal-browser-slp-goal-approved"]')?.checked,
+      unchecked: document.querySelector('[data-testid="checkbox-organization-iep-suggested-goal-browser-slp-goal-unchecked"]')?.checked,
+    }))()`);
+    if (!approvedSelection.approved || approvedSelection.unchecked) {
+      throw new Error("The selected therapist's approved goal checkboxes did not match the choices in the browser");
+    }
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-generate-organization-iep-ai"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="organization-iep-editor"]'))`
+      + ` && document.querySelector('[data-testid="textarea-organization-iep-goal-description-0"]')?.value === ${JSON.stringify(speechGoal)}`
+      + ` && document.querySelector('[data-testid="textarea-organization-iep-summary"]')?.value.includes("טיוטת בדיקה")`,
+      "the generated draft with only the approved speech-language goal",
     );
     const draftPath = `/api/school-clinic/children/${fixture.child.id}/ieps/draft`;
-    await browser.client.send("Network.setBlockedURLs", { urls: [`*${draftPath}*`] });
-    try {
-      await browser.client.evaluate(
-        'document.querySelector(\'[data-testid="button-generate-organization-iep-ai"]\')?.click()',
-      );
-      await waitForExpression(
-        browser.client,
-        'Boolean(document.querySelector(\'[data-testid="organization-iep-ai-error"]\'))',
-        "the handled response after capturing the IEP draft request",
-      );
-    } finally {
-      await browser.client.send("Network.setBlockedURLs", { urls: [] });
-    }
-    const managerDraftRequest = [...apiRequests].reverse().find(({ url }) => {
+    const draftRequest = [...apiRequests].reverse().find(({ url }) => {
       try {
         return new URL(url).pathname === draftPath;
       } catch {
@@ -1734,22 +1833,46 @@ async function runBrowser(baseUrl, fixture) {
     });
     let managerDraftPayload = null;
     try {
-      managerDraftPayload = managerDraftRequest?.postData
-        ? JSON.parse(managerDraftRequest.postData)
+      managerDraftPayload = draftRequest?.postData
+        ? JSON.parse(draftRequest.postData)
         : null;
     } catch {
-      // A missing or malformed captured payload is reported by the assertion below.
+      // A missing or malformed payload is reported by the assertion below.
     }
     if (
       managerDraftPayload?.profileId !== otherProfileId
       || managerDraftPayload?.schoolYear !== "2026-2027"
       || managerDraftPayload?.period !== "beginning"
       || !Array.isArray(managerDraftPayload?.goalIds)
+      || JSON.stringify(managerDraftPayload?.suggestedGoals) !== JSON.stringify([speechGoal])
     ) {
       throw new Error(
-        `The IEP draft request did not carry the manager's selected completed profile and plan details: ${managerDraftRequest?.postData ?? "no request body"}`,
+        `The IEP draft request did not carry the selected profile and only the approved goals: ${draftRequest?.postData ?? "no request body"}`,
       );
     }
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-save-organization-iep"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid^="organization-iep-"]'))`
+      + ` && document.body.innerText.includes(${JSON.stringify(speechGoal)})`
+      + ` && !document.querySelector('[data-testid="organization-iep-editor"]')`,
+      "the saved organization IEP displaying the approved goal",
+    );
+    const savedIepRows = await selectRows(
+      "school_clinic_ieps",
+      `child_id=eq.${fixture.child.id}&organization_id=eq.${fixture.organization.id}&is_active=eq.true&select=id,school_year,period,content`,
+    );
+    if (
+      savedIepRows.length !== 1
+      || !Array.isArray(savedIepRows[0].content?.goals)
+      || !savedIepRows[0].content.goals.some((goal) => goal.description === speechGoal)
+      || savedIepRows[0].content.goals.some((goal) => goal.description === uncheckedSpeechGoal)
+    ) {
+      throw new Error(`The saved organization IEP did not preserve only the approved goal: ${JSON.stringify(savedIepRows)}`);
+    }
+    iepAiMock.enabled = false;
     await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
     await waitForExpression(
       browser.client,
@@ -1764,22 +1887,34 @@ async function runBrowser(baseUrl, fixture) {
       `window.location.pathname === "/organization/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
       "the organization manager's unassigned child profile",
     );
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-organization-quick-session"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[role="dialog"] #organization-session-type'))`
+      + ` && document.querySelector('[role="dialog"] #organization-session-type')?.tagName === "DIV"`
+      + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-date')?.disabled)`
+      + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-note')?.disabled)`
+      + ` && Boolean(document.querySelector('[role="dialog"] [data-testid="button-save-organization-session"]')?.disabled)`,
+      "the manager's read-only session dialog and controls",
+    );
     const managerReadOnlyState = await browser.client.evaluate(
       `document.body.innerText.includes("צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת.")`
-      + ` && document.querySelector("#organization-session-type")?.tagName === "DIV"`
-      + ` && Boolean(document.querySelector("#organization-session-type")?.textContent?.trim())`
-      + ` && Boolean(document.querySelector("#organization-session-date")?.disabled)`
-      + ` && Boolean(document.querySelector("#organization-session-note")?.disabled)`
-      + ` && Boolean(document.querySelector('[data-testid="button-save-organization-session"]')?.disabled)`,
+      + ` && document.querySelector('[role="dialog"] #organization-session-type')?.tagName === "DIV"`
+      + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-type')?.textContent?.trim())`
+      + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-date')?.disabled)`
+      + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-note')?.disabled)`
+      + ` && Boolean(document.querySelector('[role="dialog"] [data-testid="button-save-organization-session"]')?.disabled)`,
     );
     if (!managerReadOnlyState) {
       throw new Error("The organization manager's other therapist child profile did not render read-only session controls");
     }
     const managerSessionPath = `/api/school-clinic/children/${fixture.otherChild.id}/sessions`;
     const managerSessionRequestsBefore = apiRequests.filter(({ url }) => url.includes(managerSessionPath)).length;
-    await browser.client.evaluate(setInputExpression("#organization-session-note", "ניסיון תיעוד חסום למנהל/ת"));
+    await browser.client.evaluate(setInputExpression('[role="dialog"] #organization-session-note', "ניסיון תיעוד חסום למנהל/ת"));
     await browser.client.evaluate(
-      'document.querySelector(\'[data-testid="button-save-organization-session"]\')?.click()',
+      'document.querySelector(\'[role="dialog"] [data-testid="button-save-organization-session"]\')?.click()',
     );
     await browser.client.evaluate("new Promise((resolve) => setTimeout(resolve, 250))");
     const managerSessionRequestsAfter = apiRequests.filter(({ url }) => url.includes(managerSessionPath)).length;
@@ -1947,20 +2082,29 @@ async function runBrowser(baseUrl, fixture) {
       "the assigned organization child after the denied direct navigation",
     );
 
-    const newNote = `מפגש חדש בבדיקת דפדפן ${RUN_TAG}`;
-    await browser.client.evaluate(setInputExpression("#organization-session-note", newNote));
-    const sessionPath = `/api/school-clinic/children/${fixture.child.id}/sessions`;
-    await browser.client.send("Network.setBlockedURLs", { urls: [`*${sessionPath}*`] });
     await browser.client.evaluate(
-      'document.querySelector(\'[data-testid="button-save-organization-session"]\')?.click()',
+      'document.querySelector(\'[data-testid="button-organization-quick-session"]\')?.click()',
     );
     await waitForExpression(
       browser.client,
-      `Boolean(document.querySelector('[data-testid="organization-session-save-error"]'))`,
+      `Boolean(document.querySelector('[role="dialog"] #organization-session-note'))`
+      + ` && !document.querySelector('[role="dialog"] #organization-session-note')?.disabled`,
+      "the assigned therapist's editable session dialog",
+    );
+    const newNote = `מפגש חדש בבדיקת דפדפן ${RUN_TAG}`;
+    await browser.client.evaluate(setInputExpression('[role="dialog"] #organization-session-note', newNote));
+    const sessionPath = `/api/school-clinic/children/${fixture.child.id}/sessions`;
+    await browser.client.send("Network.setBlockedURLs", { urls: [`*${sessionPath}*`] });
+    await browser.client.evaluate(
+      'document.querySelector(\'[role="dialog"] [data-testid="button-save-organization-session"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[role="dialog"] [data-testid="organization-session-save-error"]'))`,
       "the visible organization session save error",
     );
     const retainedNote = await browser.client.evaluate(
-      'document.querySelector("#organization-session-note")?.value === ' + JSON.stringify(newNote),
+      'document.querySelector(\'[role="dialog"] #organization-session-note\')?.value === ' + JSON.stringify(newNote),
     );
     if (!retainedNote) throw new Error("The failed organization session note was cleared instead of being retained");
     const failedRows = await selectRows(
@@ -1970,7 +2114,7 @@ async function runBrowser(baseUrl, fixture) {
     if (failedRows.length !== 0) throw new Error("The failed organization session unexpectedly created a row");
     await browser.client.send("Network.setBlockedURLs", { urls: [] });
     await browser.client.evaluate(
-      'document.querySelector(\'[data-testid="button-save-organization-session"]\')?.click()',
+      'document.querySelector(\'[role="dialog"] [data-testid="button-save-organization-session"]\')?.click()',
     );
     await waitForExpression(
       browser.client,
@@ -1995,7 +2139,8 @@ async function runBrowser(baseUrl, fixture) {
     }
     console.log("[organization-browser-smoke] PASS authenticated organization patient flow");
     console.log("[organization-browser-smoke] PASS assigned therapists saved separate profession-specific profiles visible after refresh");
-    console.log("[organization-browser-smoke] PASS organization manager selected a completed active-team profile in the IEP draft request");
+    console.log("[organization-browser-smoke] PASS organization IEP suggestions refreshed for each selected therapist profession");
+    console.log("[organization-browser-smoke] PASS organization IEP draft retained approved goals through review and save");
     console.log("[organization-browser-smoke] PASS unassigned therapist could not open, save, or use another therapist's profile");
     console.log("[organization-browser-smoke] PASS organization page hid children assigned to another therapist");
     console.log("[organization-browser-smoke] PASS direct unassigned child access returned 403 and showed the authorization message");
@@ -2028,6 +2173,46 @@ async function runBrowser(baseUrl, fixture) {
 async function main() {
   requiredEnv();
   const fixture = await seedFixture();
+  const iepAiMock = {
+    enabled: false,
+    recommendationsByProfile: new Map(),
+    recommendationRequests: [],
+    draftRequests: [],
+    draftsByJob: new Map(),
+    respond({ method, pathname, body }) {
+      if (method === "POST" && pathname.endsWith("/ieps/recommend-goals")) {
+        const profileId = body?.profileId;
+        this.recommendationRequests.push({ profileId });
+        const recommendations = this.recommendationsByProfile.get(profileId);
+        return recommendations
+          ? { body: { recommendations } }
+          : { status: 400, body: { error: "Unexpected smoke profile for IEP recommendations" } };
+      }
+      if (method === "POST" && pathname.endsWith("/ieps/draft")) {
+        this.draftRequests.push(body);
+        const jobId = `organization-iep-browser-${this.draftRequests.length}`;
+        const approvedGoals = Array.isArray(body?.suggestedGoals) ? body.suggestedGoals : [];
+        this.draftsByJob.set(jobId, {
+          summary: "טיוטת בדיקה לדפדפן",
+          strengths_and_successes: "חוזקה שאומתה בבדיקת הדפדפן",
+          present_level: "רמת תפקוד לדוגמה",
+          goals: approvedGoals.map((description) => ({
+            description,
+            category: "מטרה מאושרת",
+            indicators: "מדד בדיקה",
+            strategies: "אסטרטגיית בדיקה",
+            timeline: "השנה",
+          })),
+          recommendations: "המלצה לצוות לבדיקה",
+          parent_recommendations: "המלצה להורים לבדיקה",
+        });
+        return { status: 202, body: { jobId, stage: "collecting", reused: false } };
+      }
+      const jobId = pathname.split("/").filter(Boolean).at(-1);
+      const draft = this.draftsByJob.get(jobId);
+      return draft ? { body: { stage: "done", draft } } : null;
+    },
+  };
   let api;
   let vite;
   let proxy;
@@ -2048,9 +2233,9 @@ async function main() {
     );
     await waitForHttp(`http://127.0.0.1:${apiPort}/api/healthz`, api, "the API server");
     await waitForHttp(`http://127.0.0.1:${vitePort}/`, vite, "the StepUp dev server");
-    proxy = await startProxy(vitePort, apiPort);
+    proxy = await startProxy(vitePort, apiPort, iepAiMock);
     await waitForHttp(`http://127.0.0.1:${proxy.port}/`, null, "the smoke proxy");
-    await runBrowser(`http://127.0.0.1:${proxy.port}`, fixture);
+    await runBrowser(`http://127.0.0.1:${proxy.port}`, fixture, iepAiMock);
   } finally {
     if (proxy) await proxy.close();
     await Promise.all([stopService(vite), stopService(api)]);
