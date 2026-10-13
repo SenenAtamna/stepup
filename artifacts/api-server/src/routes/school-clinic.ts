@@ -1031,6 +1031,7 @@ async function workspace(
       id: item.id, childId: item.child_id, schoolYear: item.school_year,
       period: item.period, isActive: item.is_active, content: item.content,
       createdAt: item.created_at, createdBy: item.created_by,
+      sourceProfile: mapIep(item).sourceProfile,
     })),
     clinicalProfiles: childProfiles.map((item: any) => ({
       id: item.id,
@@ -1719,6 +1720,49 @@ function mapIep(row: any) {
     id: row.id, childId: row.child_id, schoolYear: row.school_year,
     period: row.period, isActive: row.is_active, content: row.content,
     createdAt: row.created_at, createdBy: row.created_by,
+    sourceProfile: row.source_profile_id && row.source_therapist_id && row.source_profession
+      ? {
+          profileId: row.source_profile_id,
+          therapistId: row.source_therapist_id,
+          therapistName: row.source_therapist_name || "חבר/ת צוות",
+          profession: row.source_profession,
+        }
+      : null,
+  };
+}
+
+async function resolveOrganizationIepSourceProfile(
+  auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
+  childId: string,
+  profileId: unknown,
+) {
+  if (profileId === undefined) return undefined;
+  if (profileId === null || profileId === "") return null;
+  if (typeof profileId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(profileId)) {
+    throw new Error("הפרופיל שנבחר כמקור לתל״א אינו תקין");
+  }
+  const [profileResult, assignmentResult] = await Promise.all([
+    auth.admin.from("school_clinic_child_profiles").select("id, therapist_id, profession")
+      .eq("id", profileId).eq("organization_id", auth.organizationId).eq("child_id", childId).maybeSingle(),
+    auth.admin.from("school_clinic_child_assignments").select("therapist_id")
+      .eq("organization_id", auth.organizationId).eq("child_id", childId).eq("status", "פעילה"),
+  ]);
+  if (profileResult.error) throw profileResult.error;
+  if (assignmentResult.error) throw assignmentResult.error;
+  const profile = profileResult.data;
+  const assignedTherapists = new Set(asArray(assignmentResult.data).map((assignment: any) => assignment.therapist_id));
+  const profession = normalizeOrganizationIepProfession(profile?.profession);
+  if (!profile || !profession || !assignedTherapists.has(profile.therapist_id)) {
+    throw new Error("הפרופיל שנבחר כמקור לתל״א אינו משויך עוד לתיק");
+  }
+  const therapistResult = await auth.admin.from("profiles").select("full_name")
+    .eq("id", profile.therapist_id).maybeSingle();
+  if (therapistResult.error) throw therapistResult.error;
+  return {
+    profileId: profile.id,
+    therapistId: profile.therapist_id,
+    therapistName: stringValue(therapistResult.data?.full_name, 200) || "חבר/ת צוות",
+    profession,
   };
 }
 
@@ -1856,6 +1900,7 @@ router.post("/school-clinic/children/:childId/ieps", async (req, res) => {
     if (!schoolYear || !iepPeriods.has(period) || !content || typeof content !== "object" || Array.isArray(content)) {
       res.status(400).json({ error: "פרטי התל״א אינם תקינים" }); return;
     }
+    const sourceProfile = await resolveOrganizationIepSourceProfile(auth, req.params.childId, req.body?.sourceProfileId);
     const inserted = await auth.admin.rpc("create_school_clinic_iep", {
       p_organization_id: auth.organizationId,
       p_child_id: req.params.childId,
@@ -1863,6 +1908,10 @@ router.post("/school-clinic/children/:childId/ieps", async (req, res) => {
       p_period: period,
       p_content: content,
       p_created_by: auth.user.id,
+      p_source_profile_id: sourceProfile?.profileId ?? null,
+      p_source_therapist_id: sourceProfile?.therapistId ?? null,
+      p_source_therapist_name: sourceProfile?.therapistName ?? null,
+      p_source_profession: sourceProfile?.profession ?? null,
     });
     if (inserted.error) {
       if (inserted.error.code === "23505") { res.status(409).json({ error: "כבר קיימת תוכנית לתקופה זו", code: "iep_period_conflict" }); return; }
@@ -1911,6 +1960,13 @@ router.patch("/school-clinic/children/:childId/ieps/:iepId", async (req, res) =>
     if (req.body?.period !== undefined) {
       if (!iepPeriods.has(req.body.period)) { res.status(400).json({ error: "תקופת התל״א אינה תקינה" }); return; }
       updates.period = req.body.period;
+    }
+    if (req.body?.sourceProfileId !== undefined) {
+      const sourceProfile = await resolveOrganizationIepSourceProfile(auth, req.params.childId, req.body.sourceProfileId);
+      updates.source_profile_id = sourceProfile?.profileId ?? null;
+      updates.source_therapist_id = sourceProfile?.therapistId ?? null;
+      updates.source_therapist_name = sourceProfile?.therapistName ?? null;
+      updates.source_profession = sourceProfile?.profession ?? null;
     }
     const result = await auth.admin.from("school_clinic_ieps").update(updates)
       .eq("id", req.params.iepId).eq("organization_id", auth.organizationId)

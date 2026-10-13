@@ -74,3 +74,9 @@ Organization child detail requests must return an explicit authorization denial 
 **Why:** A successful empty response makes a direct deep link indistinguishable from a missing record and weakens the browser-level proof that profile, session, and care-team data are protected.
 
 **How to apply:** Keep list responses filtered to active assignments, and make a requested inaccessible child fail closed with a non-disclosing 403 that the UI renders as an authorization message.
+
+Saved organization IEP provenance should retain only a snapshot of the selected profile ID, therapist identity/name, and profession; never copy the profile's clinical content into the IEP attribution.
+
+**Why:** Teams need to identify the clinical perspective behind a plan later, while the profile's detailed content remains governed by child-level access checks.
+
+**How to apply:** Resolve provenance from the organization profile and its active child assignment on the server, and expose it only with authorized child IEPs.

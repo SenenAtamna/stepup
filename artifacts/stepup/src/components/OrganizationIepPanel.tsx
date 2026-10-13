@@ -36,6 +36,12 @@ type OrganizationIepSourceSummary = {
   priorPlan: { schoolYear: string; period: string } | null;
   professionalProfile: { id: string; profession: string };
 };
+export type OrganizationIepSourceProfile = {
+  profileId: string;
+  therapistId: string;
+  therapistName: string;
+  profession: string;
+};
 export type OrganizationIep = {
   id: string;
   childId: string;
@@ -45,6 +51,7 @@ export type OrganizationIep = {
   content: OrganizationIepContent;
   createdAt: string;
   createdBy?: string;
+  sourceProfile?: OrganizationIepSourceProfile | null;
 };
 
 const emptyGoal = (): OrganizationIepGoal => ({ description: "", category: "", indicators: "", strategies: "", timeline: "" });
@@ -96,6 +103,7 @@ export function OrganizationIepPanel({
   const [error, setError] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState("");
+  const [pendingSourceProfileId, setPendingSourceProfileId] = useState<string | null>(null);
   const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([]);
   const [goalSuggestions, setGoalSuggestions] = useState<GoalSuggestion[]>([]);
   const [selectedSuggestedGoals, setSelectedSuggestedGoals] = useState<string[]>([]);
@@ -177,6 +185,7 @@ export function OrganizationIepPanel({
     setAiOpen(false);
     setAiError(null);
     setDraftSources(null);
+    setPendingSourceProfileId(null);
     setSelectedGoalIds([]);
     setGoalSuggestions([]);
     setSelectedSuggestedGoals([]);
@@ -192,6 +201,7 @@ export function OrganizationIepPanel({
     setAiOpen(false);
     setAiError(null);
     setDraftSources(null);
+    setPendingSourceProfileId(null);
     setSelectedGoalIds([]);
     setGoalSuggestions([]);
     setSelectedSuggestedGoals([]);
@@ -209,6 +219,7 @@ export function OrganizationIepPanel({
       schoolYear: schoolYear.trim(),
       period: periodValues[period as keyof typeof periodValues] || "beginning",
       content: { ...content, goals: content.goals.filter((goal) => goal.description.trim()).map((goal) => ({ ...goal, description: goal.description.trim() })) },
+      ...(pendingSourceProfileId ? { sourceProfileId: pendingSourceProfileId } : {}),
     };
     const result = active && active.isActive
       ? await invokeApi(`school-clinic/children/${childId}/ieps/${active.id}`, payload, { method: "PATCH", organizationId })
@@ -277,6 +288,7 @@ export function OrganizationIepPanel({
         const draft = polled.data.draft as OrganizationIepContent & { sourceSummary?: OrganizationIepSourceSummary };
         const { sourceSummary, ...draftContent } = draft;
         setDraftSources(sourceSummary || null);
+        setPendingSourceProfileId(sourceSummary?.professionalProfile?.id || null);
         setContent({
           ...emptyContent(),
           ...draftContent,
@@ -340,7 +352,7 @@ export function OrganizationIepPanel({
         {active && !editing && (
           <div className="space-y-4" data-testid={`organization-iep-${active.id}`}>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/[0.04] p-4">
-              <div><p className="font-semibold text-slate-900">{active.schoolYear} · {active.period}</p><p className="mt-1 text-xs text-slate-500">נוצרה בתאריך {active.createdAt}</p></div>
+              <div><p className="font-semibold text-slate-900">{active.schoolYear} · {active.period}</p><p className="mt-1 text-xs text-slate-500">נוצרה בתאריך {active.createdAt}</p>{active.sourceProfile && <IepSavedSource source={active.sourceProfile} testId={`organization-iep-saved-source-${active.id}`} />}</div>
               <Button type="button" size="sm" variant="outline" onClick={() => void download(active)} disabled={downloading === active.id} className="gap-2" data-testid={`button-download-organization-iep-${active.id}`}>{downloading === active.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}הורדת Word</Button>
             </div>
             <IepReadOnly content={active.content} />
@@ -442,9 +454,17 @@ export function OrganizationIepPanel({
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setEditing(false)} disabled={saving}>ביטול</Button><Button type="button" onClick={() => void save()} disabled={saving || !schoolYear.trim()} className="gap-2" data-testid="button-save-organization-iep">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}שמירת תוכנית</Button></div>
           </div>
         )}
-        {showHistory && <div className="space-y-2 border-t border-slate-100 pt-4" data-testid="organization-iep-history"><h3 className="font-semibold text-slate-800">תוכניות קודמות</h3>{ieps.filter((iep) => iep.id !== active?.id).map((iep) => <div key={iep.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 text-sm"><span>{iep.schoolYear} · {iep.period}</span><Button type="button" variant="ghost" size="sm" onClick={() => void download(iep)} disabled={downloading === iep.id} data-testid={`button-download-organization-iep-${iep.id}`}>{downloading === iep.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} הורדה</Button></div>)}</div>}
+        {showHistory && <div className="space-y-2 border-t border-slate-100 pt-4" data-testid="organization-iep-history"><h3 className="font-semibold text-slate-800">תוכניות קודמות</h3>{ieps.filter((iep) => iep.id !== active?.id).map((iep) => <div key={iep.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 text-sm"><div><p>{iep.schoolYear} · {iep.period}</p>{iep.sourceProfile && <IepSavedSource source={iep.sourceProfile} testId={`organization-iep-saved-source-${iep.id}`} />}</div><Button type="button" variant="ghost" size="sm" onClick={() => void download(iep)} disabled={downloading === iep.id} data-testid={`button-download-organization-iep-${iep.id}`}>{downloading === iep.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} הורדה</Button></div>)}</div>}
       </CardContent>
     </Card>
+  );
+}
+
+function IepSavedSource({ source, testId }: { source: OrganizationIepSourceProfile; testId: string }) {
+  return (
+    <p className="mt-1 text-xs text-slate-600" data-testid={testId}>
+      פרופיל מקצועי שנבחר: {source.therapistName} · {source.profession}
+    </p>
   );
 }
 

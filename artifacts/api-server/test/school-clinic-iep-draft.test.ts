@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   callOpenAIWithRetry: vi.fn(),
+  sendOrganizationIepSavedEmail: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -17,6 +18,9 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
 vi.mock("../src/routes/smart-content/engine", () => ({
   buildSystemPrompt: () => "organization-safe system prompt",
   callOpenAIWithRetry: mocks.callOpenAIWithRetry,
+}));
+vi.mock("../src/lib/organization-iep-email", () => ({
+  sendOrganizationIepSavedEmail: mocks.sendOrganizationIepSavedEmail,
 }));
 
 import schoolClinicRouter from "../src/routes/school-clinic";
@@ -165,6 +169,7 @@ const rows: Record<string, Row[]> = {
   ai_reports: [{ child_id: "private-child-row", content: "PRIVATE_REPORT_DO_NOT_USE" }],
   child_files: [{ child_id: "private-child-row", path: "PRIVATE_FILE_DO_NOT_USE" }],
 };
+const initialIepRows = structuredClone(rows.school_clinic_ieps);
 
 const memberships = [
   { organization_id: organizationId, user_id: "therapist-assigned", organization_role: "therapist", status: "approved" },
@@ -175,13 +180,14 @@ const memberships = [
 let currentUserId = "therapist-assigned";
 let tableReads: string[] = [];
 let queryLog: Array<{ table: string; filters: Array<[string, unknown]>; operation: string }> = [];
+let rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
 
 function currentProfile() {
   const membership = memberships.find((item) => item.user_id === currentUserId);
   return membership
     ? {
         id: currentUserId,
-        full_name: "מטפל/ת",
+        full_name: currentUserId === "therapist-assigned" ? "מטפלת מובילה" : "מטפל/ת",
         email: "therapist@example.test",
         profession: "ריפוי בעיסוק",
         organization_id: organizationId,
@@ -266,8 +272,12 @@ async function withServer(
   userId = "therapist-assigned",
 ) {
   currentUserId = userId;
+  rows.school_clinic_ieps = structuredClone(initialIepRows);
   tableReads = [];
   queryLog = [];
+  rpcCalls = [];
+  mocks.sendOrganizationIepSavedEmail.mockReset();
+  mocks.sendOrganizationIepSavedEmail.mockResolvedValue(true);
   process.env.VITE_SUPABASE_URL = "https://supabase.test";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
@@ -281,7 +291,7 @@ async function withServer(
     }
     return {
       from: (table: string) => queryFor(table),
-      rpc: (name: string) => {
+      rpc: (name: string, args: Record<string, unknown>) => {
         const logEntry = {
           table: `rpc:${name}`,
           filters: [] as Array<[string, unknown]>,
@@ -289,6 +299,28 @@ async function withServer(
         };
         tableReads.push(logEntry.table);
         queryLog.push(logEntry);
+        rpcCalls.push({ name, args });
+        if (name === "create_school_clinic_iep") {
+          rows.school_clinic_ieps = rows.school_clinic_ieps.map((iep) => ({ ...iep, is_active: false }));
+          const inserted = {
+            id: "saved-organization-iep",
+            organization_id: args.p_organization_id,
+            child_id: args.p_child_id,
+            school_year: args.p_school_year,
+            period: args.p_period,
+            content: args.p_content,
+            is_active: true,
+            created_by: args.p_created_by,
+            created_at: "2026-10-13T10:00:00.000Z",
+            updated_at: "2026-10-13T10:00:00.000Z",
+            source_profile_id: args.p_source_profile_id,
+            source_therapist_id: args.p_source_therapist_id,
+            source_therapist_name: args.p_source_therapist_name,
+            source_profession: args.p_source_profession,
+          };
+          rows.school_clinic_ieps.push(inserted);
+          return Promise.resolve({ data: [inserted], error: null });
+        }
         return Promise.resolve({ data: null, error: null });
       },
     };
@@ -322,6 +354,32 @@ async function requestDraft(baseUrl: string, organizationHeader = organizationId
   });
 }
 
+async function requestCreateIep(baseUrl: string, sourceProfileId?: string) {
+  return fetch(`${baseUrl}/school-clinic/children/${childId}/ieps`, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer test-token",
+      "Content-Type": "application/json",
+      "x-organization-id": organizationId,
+    },
+    body: JSON.stringify({
+      schoolYear: "2026–2027",
+      period: "beginning",
+      content: { summary: "טיוטה שנערכה ואושרה" },
+      ...(sourceProfileId ? { sourceProfileId } : {}),
+    }),
+  });
+}
+
+async function requestWorkspace(baseUrl: string) {
+  return fetch(`${baseUrl}/school-clinic/workspace?child_id=${childId}`, {
+    headers: {
+      Authorization: "Bearer test-token",
+      "x-organization-id": organizationId,
+    },
+  });
+}
+
 const generatedIep = {
   summary: "טיוטת תוכנית ארגונית",
   strengths_and_successes: ["יוזמה בפעילות מובנית"],
@@ -342,6 +400,7 @@ beforeEach(() => {
   mocks.callOpenAIWithRetry.mockResolvedValue(generatedIep);
   mocks.createClient.mockReset();
 });
+
 
 describe("organization IEP AI draft privacy and authorization", () => {
   it("uses only the assigned child's organization records and returns an unsaved editable draft", async () => {
@@ -382,6 +441,78 @@ describe("organization IEP AI draft privacy and authorization", () => {
       }
       expect(queryLog.every((query) => query.operation === "select")).toBe(true);
     });
+  });
+
+  it("saves source-profile metadata and returns it again after an authorized workspace reload", async () => {
+    await withServer(async (baseUrl) => {
+      const saveResponse = await requestCreateIep(baseUrl, selectedProfileId);
+      const saved = await saveResponse.json();
+      expect(saveResponse.status).toBe(201);
+      expect(rpcCalls).toHaveLength(1);
+      expect(rpcCalls[0]).toMatchObject({
+        name: "create_school_clinic_iep",
+        args: {
+          p_source_profile_id: selectedProfileId,
+          p_source_therapist_id: "therapist-assigned",
+          p_source_therapist_name: "מטפלת מובילה",
+          p_source_profession: "ריפוי בעיסוק",
+        },
+      });
+      expect(saved.iep.sourceProfile).toEqual({
+        profileId: selectedProfileId,
+        therapistId: "therapist-assigned",
+        therapistName: "מטפלת מובילה",
+        profession: "ריפוי בעיסוק",
+      });
+      expect(saved.iep.sourceProfile).not.toHaveProperty("content");
+
+      const reloadResponse = await requestWorkspace(baseUrl);
+      const workspace = await reloadResponse.json();
+      expect(reloadResponse.status).toBe(200);
+      expect(workspace.ieps).toContainEqual(expect.objectContaining({
+        id: "saved-organization-iep",
+        childId,
+        sourceProfile: saved.iep.sourceProfile,
+      }));
+    });
+  });
+
+  it("rejects source profiles whose therapist is no longer assigned to the child", async () => {
+    const profile = rows.school_clinic_child_profiles[0];
+    const originalTherapistId = profile.therapist_id;
+    profile.therapist_id = "therapist-unassigned";
+    try {
+      await withServer(async (baseUrl) => {
+        const response = await requestCreateIep(baseUrl, selectedProfileId);
+        expect(response.status).toBe(400);
+        expect(rpcCalls).toHaveLength(0);
+      });
+    } finally {
+      profile.therapist_id = originalTherapistId;
+    }
+  });
+
+  it("does not return saved profile provenance to a therapist without child access", async () => {
+    await withServer(async (baseUrl) => {
+      rows.school_clinic_ieps = [{
+        id: "restricted-iep",
+        organization_id: organizationId,
+        child_id: childId,
+        is_active: true,
+        school_year: "2026–2027",
+        period: "beginning",
+        content: { summary: "תוכן חסוי" },
+        source_profile_id: selectedProfileId,
+        source_therapist_id: "therapist-assigned",
+        source_therapist_name: "מטפלת מובילה",
+        source_profession: "ריפוי בעיסוק",
+      }];
+      const response = await requestWorkspace(baseUrl);
+      const body = await response.json();
+      expect(response.status).toBe(403);
+      expect(JSON.stringify(body)).not.toContain("מטפלת מובילה");
+      expect(JSON.stringify(body)).not.toContain("תוכן חסוי");
+    }, "therapist-unassigned");
   });
 
   it("does not use a saved profile without functional detail as an IEP source", async () => {

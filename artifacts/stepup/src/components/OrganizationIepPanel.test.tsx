@@ -171,6 +171,7 @@ describe("organization IEP AI draft editor", () => {
       expect.objectContaining({
         schoolYear: expect.any(String),
         period: "beginning",
+        sourceProfileId: profile.id,
         content: expect.objectContaining({
           summary: "טיוטה לאחר עריכת המטפל/ת",
           goals: draft.goals,
@@ -179,5 +180,58 @@ describe("organization IEP AI draft editor", () => {
       { organizationId: "organization-1" },
     );
     expect(mocks.invokeApi.mock.lastCall?.[1].content).not.toHaveProperty("sourceSummary");
+  });
+
+  it("shows saved profile provenance on the active plan and in plan history after reload", () => {
+    const sourceProfile = {
+      profileId: profile.id,
+      therapistId: profile.therapistId,
+      therapistName: profile.therapistName,
+      profession: profile.profession,
+    };
+    const content = {
+      summary: "תוכנית",
+      strengths_and_successes: "",
+      present_level: "",
+      goals: [],
+      recommendations: "",
+      parent_recommendations: "",
+    };
+    render(
+      <OrganizationIepPanel
+        childId="organization-child-1"
+        ieps={[
+          {
+            id: "current-iep",
+            childId: "organization-child-1",
+            schoolYear: "2026–2027",
+            period: "תחילת שנה",
+            isActive: true,
+            content,
+            createdAt: "2026-10-01",
+            sourceProfile,
+          },
+          {
+            id: "past-iep",
+            childId: "organization-child-1",
+            schoolYear: "2025–2026",
+            period: "סוף שנה",
+            isActive: false,
+            content,
+            createdAt: "2026-06-01",
+            sourceProfile,
+          },
+        ]}
+        goalOptions={[]}
+        canManage={false}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("organization-iep-saved-source-current-iep").textContent)
+      .toContain("מטפלת מובילה · ריפוי בעיסוק");
+    fireEvent.click(screen.getByTestId("button-toggle-organization-iep-history"));
+    expect(screen.getByTestId("organization-iep-saved-source-past-iep").textContent)
+      .toContain("מטפלת מובילה · ריפוי בעיסוק");
   });
 });
