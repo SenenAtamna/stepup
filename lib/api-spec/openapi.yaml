@@ -127,6 +127,41 @@ paths:
           description: Child record is unavailable to this user
         "503":
           description: Database unavailable
+  /school-clinic/children/{childId}/ieps/recommend-goals:
+    post:
+      operationId: recommendOrganizationIepGoals
+      tags: [school-clinic]
+      summary: Recommend profession-specific IEP goals
+      description: Suggests up to three age-appropriate goals using only the selected organization child and assigned therapist's professional profile.
+      parameters:
+        - name: childId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationIepGoalRecommendationsInput"
+      responses:
+        "200":
+          description: Exact approved goal-bank entries for therapist review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationIepGoalRecommendationsResponse"
+        "400":
+          description: Invalid profile or no available recommendations
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: User cannot document this child
+        "404":
+          description: Child record is unavailable to this user
+        "503":
+          description: Database unavailable
   /school-clinic/children/{childId}/parent-conversation:
     get:
       operationId: getOrganizationParentConversation
@@ -568,7 +603,33 @@ components:
           type: array
           maxItems: 15
           items: { type: string }
+        suggestedGoals:
+          type: array
+          maxItems: 3
+          items: { type: string, minLength: 1, maxLength: 500 }
       required: [profileId, schoolYear, period]
+    OrganizationIepGoalRecommendationsInput:
+      type: object
+      properties:
+        profileId: { type: string, minLength: 1 }
+      required: [profileId]
+    OrganizationIepGoalRecommendation:
+      type: object
+      properties:
+        id: { type: string }
+        description: { type: string }
+        category: { type: string }
+      required: [id, description]
+    OrganizationIepGoalRecommendationsResponse:
+      type: object
+      properties:
+        recommendations:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/OrganizationIepGoalRecommendation"
+        message: { type: string }
+      required: [recommendations]
     OrganizationIepDraftJobStatus:
       type: object
       properties:

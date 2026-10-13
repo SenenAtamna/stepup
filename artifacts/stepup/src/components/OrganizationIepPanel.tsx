@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import type { OrganizationClinicalProfile } from "@/utils/organization-clinical-profile";
+import { getCurrentSchoolYear } from "@/lib/utils";
 
 export type OrganizationIepGoal = {
   description: string;
@@ -43,6 +44,7 @@ const emptyContent = (): OrganizationIepContent => ({
 });
 
 type GoalOption = { id: string; title: string; category?: string };
+type GoalSuggestion = { id: string; description: string; category?: string };
 const periodValues = {
   "תחילת שנה": "beginning",
   "אמצע שנה": "mid",
@@ -85,6 +87,10 @@ export function OrganizationIepPanel({
   const [aiOpen, setAiOpen] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState("");
   const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([]);
+  const [goalSuggestions, setGoalSuggestions] = useState<GoalSuggestion[]>([]);
+  const [selectedSuggestedGoals, setSelectedSuggestedGoals] = useState<string[]>([]);
+  const [loadingGoalSuggestions, setLoadingGoalSuggestions] = useState(false);
+  const [goalSuggestionError, setGoalSuggestionError] = useState<string | null>(null);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [aiStage, setAiStage] = useState("");
   const [aiError, setAiError] = useState<string | null>(null);
@@ -111,18 +117,58 @@ export function OrganizationIepPanel({
     }
   }, [completeProfiles, currentUserId, selectedProfileId]);
 
+  useEffect(() => {
+    if (!aiOpen || !selectedProfileId) return;
+    let current = true;
+    setLoadingGoalSuggestions(true);
+    setGoalSuggestionError(null);
+    setGoalSuggestions([]);
+    setSelectedSuggestedGoals([]);
+    void invokeApi(
+      `school-clinic/children/${childId}/ieps/recommend-goals`,
+      { profileId: selectedProfileId },
+      { organizationId },
+    ).then((result) => {
+      if (!current) return;
+      if (result.error || result.data?.error) {
+        setGoalSuggestionError(result.data?.error || result.error?.message || "לא ניתן להציע מטרות כרגע.");
+        return;
+      }
+      const suggestions = Array.isArray(result.data?.recommendations)
+        ? result.data.recommendations.filter((item: any) =>
+            typeof item?.description === "string" && item.description.trim(),
+          ) as GoalSuggestion[]
+        : [];
+      setGoalSuggestions(suggestions);
+      setSelectedSuggestedGoals(suggestions.map((item) => item.description));
+      if (!suggestions.length) {
+        setGoalSuggestionError(result.data?.message || "לא נמצאו מטרות מתאימות. אפשר לבחור מטרות שכבר שמורות בתיק.");
+      }
+    }).catch((error: any) => {
+      if (current) {
+        setGoalSuggestionError(error?.message || "לא ניתן להציע מטרות כרגע.");
+      }
+    }).finally(() => {
+      if (current) setLoadingGoalSuggestions(false);
+    });
+    return () => { current = false; };
+  }, [aiOpen, childId, organizationId, selectedProfileId]);
+
   const beginCreate = () => {
     if (!completeProfiles.length) {
       setError("יש להשלים פרופיל מקצועי לפני יצירת תוכנית תל״א חדשה.");
       return;
     }
-    setSchoolYear("");
+    setSchoolYear(getCurrentSchoolYear());
     setPeriod("תחילת שנה");
     setContent(emptyContent());
     setError(null);
     setAiOpen(false);
     setAiError(null);
     setSelectedGoalIds([]);
+    setGoalSuggestions([]);
+    setSelectedSuggestedGoals([]);
+    setGoalSuggestionError(null);
     setEditing(true);
   };
   const beginEdit = () => {
@@ -134,6 +180,9 @@ export function OrganizationIepPanel({
     setAiOpen(false);
     setAiError(null);
     setSelectedGoalIds([]);
+    setGoalSuggestions([]);
+    setSelectedSuggestedGoals([]);
+    setGoalSuggestionError(null);
     setEditing(true);
   };
   const updateContent = (field: keyof OrganizationIepContent, value: string) => setContent((current) => ({ ...current, [field]: value }));
@@ -176,6 +225,7 @@ export function OrganizationIepPanel({
         schoolYear: schoolYear.trim(),
         period: periodValues[period as keyof typeof periodValues] || "beginning",
         goalIds: selectedGoalIds,
+          suggestedGoals: selectedSuggestedGoals,
       },
       { organizationId },
     );
@@ -298,31 +348,54 @@ export function OrganizationIepPanel({
                       </select>
                        {!completeProfiles.length && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">יש להשלים ולשמור פרופיל מקצועי בלשונית „פרופיל מקצועי” לפני הכנת טיוטת התל״א.</p>}
                     </div>
-                    <fieldset className="space-y-2">
-                      <legend className="text-sm font-medium">מטרות מאושרות לתוכנית</legend>
-                      {goalOptions.length ? (
-                        <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3">
-                          {goalOptions.slice(0, 15).map((goal) => (
-                            <label key={goal.id} className="flex cursor-pointer items-start gap-2 text-sm leading-5 text-slate-700">
-                              <input
-                                type="checkbox"
-                                className="mt-1"
-                                checked={selectedGoalIds.includes(goal.id)}
-                                disabled={generatingAi}
-                                onChange={(event) => setSelectedGoalIds((current) => event.target.checked
-                                  ? [...current, goal.id].slice(0, 15)
-                                  : current.filter((id) => id !== goal.id))}
-                                data-testid={`checkbox-organization-iep-approved-goal-${goal.id}`}
-                              />
-                              <span>{goal.title}{goal.category ? <span className="mr-2 text-xs text-slate-500">· {goal.category}</span> : null}</span>
-                            </label>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">אין מטרות ארגוניות שמורות לבחירה. אפשר ליצור טיוטת סעיפים ללא מטרות; ה-AI לא ימציא מטרות.</p>
-                      )}
-                      <p className="text-xs leading-5 text-slate-500">רק מטרות שתסמן/י ייכללו. התיאורים שלהן יישמרו בדיוק כפי שנכתבו בתיק.</p>
-                    </fieldset>
+                     <fieldset className="space-y-2" data-testid="organization-iep-goal-suggestions">
+                       <legend className="text-sm font-medium">מטרות מוצעות לפי הפרופיל שנבחר</legend>
+                       {loadingGoalSuggestions ? (
+                         <p role="status" className="flex items-center gap-2 rounded-lg border border-violet-100 bg-white p-3 text-sm text-slate-600" data-testid="organization-iep-goal-suggestions-loading"><Loader2 className="h-4 w-4 animate-spin" />מחפש מטרות מתאימות לפרופיל...</p>
+                       ) : goalSuggestions.length ? (
+                         <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                           {goalSuggestions.map((goal) => (
+                             <label key={goal.id} className="flex cursor-pointer items-start gap-2 text-sm leading-5 text-slate-700">
+                               <input
+                                 type="checkbox"
+                                 className="mt-1"
+                                 checked={selectedSuggestedGoals.includes(goal.description)}
+                                 disabled={generatingAi}
+                                 onChange={(event) => setSelectedSuggestedGoals((current) => event.target.checked
+                                   ? [...current, goal.description]
+                                   : current.filter((description) => description !== goal.description))}
+                                 data-testid={`checkbox-organization-iep-suggested-goal-${goal.id}`}
+                               />
+                               <span>{goal.description}{goal.category ? <span className="mr-2 text-xs text-slate-500">· {goal.category}</span> : null}</span>
+                             </label>
+                           ))}
+                         </div>
+                       ) : null}
+                       {goalSuggestionError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-iep-goal-suggestion-message">{goalSuggestionError}</p>}
+                       <p className="text-xs leading-5 text-slate-500">אפשר להסיר מטרות שלא מתאימות. רק מטרות שתאשר/י ייכללו בטיוטה.</p>
+                       {goalOptions.length > 0 && (
+                         <details className="rounded-lg border border-slate-200 bg-white p-3">
+                           <summary className="cursor-pointer text-sm font-medium text-slate-700">בחירה ממטרות שכבר שמורות בתיק</summary>
+                           <div className="mt-3 max-h-40 space-y-2 overflow-y-auto">
+                             {goalOptions.slice(0, 15).map((goal) => (
+                               <label key={goal.id} className="flex cursor-pointer items-start gap-2 text-sm leading-5 text-slate-700">
+                                 <input
+                                   type="checkbox"
+                                   className="mt-1"
+                                   checked={selectedGoalIds.includes(goal.id)}
+                                   disabled={generatingAi}
+                                   onChange={(event) => setSelectedGoalIds((current) => event.target.checked
+                                     ? [...current, goal.id].slice(0, 15)
+                                     : current.filter((id) => id !== goal.id))}
+                                   data-testid={`checkbox-organization-iep-approved-goal-${goal.id}`}
+                                 />
+                                 <span>{goal.title}{goal.category ? <span className="mr-2 text-xs text-slate-500">· {goal.category}</span> : null}</span>
+                               </label>
+                             ))}
+                           </div>
+                         </details>
+                       )}
+                     </fieldset>
                     {aiError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="organization-iep-ai-error">{aiError}</p>}
                     {generatingAi && <p role="status" className="text-sm text-violet-800" data-testid="organization-iep-ai-progress"><Loader2 className="ml-2 inline h-4 w-4 animate-spin" />{aiStage}</p>}
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

@@ -127,6 +127,7 @@ export function buildGoalRecommendationsPrompt(
   child: ChildProfile,
   profession: string,
   goalBank: GoalBankItem[],
+  professionalProfile?: unknown,
 ): string {
   const prof = normalizeProfession(profession);
   const profile = {
@@ -148,6 +149,7 @@ export function buildGoalRecommendationsPrompt(
     adl_notes: child.adl_notes || null,
     strengths: child.strengths || null,
     adaptations: child.adaptations || null,
+    organization_professional_profile: professionalProfile ?? null,
   };
   const numberedBank = goalBank
     .map((goal, index) => `${index + 1}. [${goal.category}] ${goal.base_goal}`)

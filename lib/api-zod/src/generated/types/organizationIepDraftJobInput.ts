@@ -17,4 +17,10 @@ export interface OrganizationIepDraftJobInput {
   period: OrganizationIepDraftJobInputPeriod;
   /** @maxItems 15 */
   goalIds?: string[];
+  /**
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 500
+     */
+  suggestedGoals?: string[];
 }

@@ -60,6 +60,18 @@ beforeEach(() => {
   mocks.showError.mockReset();
   mocks.showSuccess.mockReset();
   mocks.invokeApi.mockImplementation(async (route: string) => {
+    if (route.endsWith("/ieps/recommend-goals")) {
+      return {
+        data: {
+          recommendations: [{
+            id: "bank-1",
+            description: "ישלים מעבר בין פעילויות בעזרת רמז חזותי",
+            category: "תפקודים ניהוליים",
+          }],
+        },
+        error: null,
+      };
+    }
     if (route.endsWith("/ieps/draft")) {
       return { data: { jobId: "draft-job-1" }, error: null };
     }
@@ -87,30 +99,36 @@ describe("organization IEP AI draft editor", () => {
     );
 
     fireEvent.click(screen.getByTestId("button-edit-organization-iep"));
-    fireEvent.change(screen.getByTestId("input-organization-iep-school-year"), {
-      target: { value: "2026–2027" },
-    });
     fireEvent.click(screen.getByTestId("button-open-organization-iep-ai"));
+    const recommendedGoal = await screen.findByTestId("checkbox-organization-iep-suggested-goal-bank-1") as HTMLInputElement;
+    expect(recommendedGoal.checked).toBe(true);
     fireEvent.click(screen.getByTestId("button-generate-organization-iep-ai"));
 
     await waitFor(() => {
       expect((screen.getByTestId("textarea-organization-iep-summary") as HTMLTextAreaElement).value)
         .toBe("טיוטה לא שמורה");
     }, { timeout: 4000 });
-    expect(mocks.invokeApi).toHaveBeenCalledTimes(2);
+    expect(mocks.invokeApi).toHaveBeenCalledTimes(3);
     expect(mocks.invokeApi).toHaveBeenNthCalledWith(
       1,
-      "school-clinic/children/organization-child-1/ieps/draft",
-      {
-        profileId: profile.id,
-        schoolYear: "2026–2027",
-        period: "beginning",
-        goalIds: [],
-      },
+      "school-clinic/children/organization-child-1/ieps/recommend-goals",
+      { profileId: profile.id },
       { organizationId: "organization-1" },
     );
     expect(mocks.invokeApi).toHaveBeenNthCalledWith(
       2,
+      "school-clinic/children/organization-child-1/ieps/draft",
+      {
+        profileId: profile.id,
+        schoolYear: expect.any(String),
+        period: "beginning",
+        goalIds: [],
+        suggestedGoals: ["ישלים מעבר בין פעילויות בעזרת רמז חזותי"],
+      },
+      { organizationId: "organization-1" },
+    );
+    expect(mocks.invokeApi).toHaveBeenNthCalledWith(
+      3,
       "school-clinic/iep-draft-jobs/draft-job-1",
       {},
       { method: "GET", organizationId: "organization-1" },
@@ -128,11 +146,11 @@ describe("organization IEP AI draft editor", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(mocks.invokeApi).toHaveBeenLastCalledWith(
       "school-clinic/children/organization-child-1/ieps",
-      {
-        schoolYear: "2026–2027",
+      expect.objectContaining({
+        schoolYear: expect.any(String),
         period: "beginning",
         content: { ...draft, summary: "טיוטה לאחר עריכת המטפל/ת" },
-      },
+      }),
       { organizationId: "organization-1" },
     );
   });

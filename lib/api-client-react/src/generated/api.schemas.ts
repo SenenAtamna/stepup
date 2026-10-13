@@ -224,6 +224,29 @@ export interface OrganizationIepDraftJobInput {
   period: OrganizationIepDraftJobInputPeriod;
   /** @maxItems 15 */
   goalIds?: string[];
+  /**
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 500
+     */
+  suggestedGoals?: string[];
+}
+
+export interface OrganizationIepGoalRecommendationsInput {
+  /** @minLength 1 */
+  profileId: string;
+}
+
+export interface OrganizationIepGoalRecommendation {
+  id: string;
+  description: string;
+  category?: string;
+}
+
+export interface OrganizationIepGoalRecommendationsResponse {
+  /** @maxItems 3 */
+  recommendations: OrganizationIepGoalRecommendation[];
+  message?: string;
 }
 
 export type OrganizationIepDraftJobStatusStage = typeof OrganizationIepDraftJobStatusStage[keyof typeof OrganizationIepDraftJobStatusStage];
