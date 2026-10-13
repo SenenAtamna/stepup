@@ -62,3 +62,9 @@ Force-mounted tabs and dialogs can leave controls in the DOM while they are hidd
 **Why:** DOM-only selectors initially interacted with hidden organization IEP content and queried session fields before their dialog opened; opening the AI panel also starts recommendation requests immediately.
 
 **How to apply:** In authenticated browser smokes, assert a visible IEP panel after navigation, open session dialogs before checking controls, scope form selectors to the open dialog, and arm deterministic AI mocks before triggering recommendations.
+
+New CDP sessions may begin on an opaque `about:blank` document, where reading `localStorage` throws; the debug endpoint can also respond before its page target is listed.
+
+**Why:** Browser setup can fail before login if it clears storage on the initial document or treats the first successful `/json/list` response as proof that a page is ready.
+
+**How to apply:** Launch with an explicit blank page, poll until a page target is available, and navigate to the app origin before touching browser storage.

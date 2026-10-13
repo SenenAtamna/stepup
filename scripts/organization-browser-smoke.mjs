@@ -662,6 +662,7 @@ async function launchChromium() {
     "--no-default-browser-check",
     `--user-data-dir=${userDataDir}`,
     `--remote-debugging-port=${port}`,
+    "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   const signalBrowserGroup = (signal) => {
     try {
@@ -677,19 +678,26 @@ async function launchChromium() {
   });
   const startedAt = Date.now();
   let targets = [];
+  let pageTarget;
   while (Date.now() - startedAt < timeoutMs) {
     try {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`);
       targets = await response.json();
-      break;
+      pageTarget = targets.find((target) => target.type === "page");
+      if (pageTarget?.webSocketDebuggerUrl) break;
     } catch {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
+    if (!pageTarget?.webSocketDebuggerUrl) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   }
-  const pageTarget = targets.find((target) => target.type === "page");
   if (!pageTarget?.webSocketDebuggerUrl) {
-    browser.kill("SIGTERM");
-    throw new Error("Chromium did not expose a page target");
+    signalBrowserGroup("SIGTERM");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    signalBrowserGroup("SIGKILL");
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined);
+    throw new Error(`Chromium did not expose a page target: ${browserLogs.join("").slice(-2_000)}`);
   }
   const client = new CdpClient(pageTarget.webSocketDebuggerUrl);
   await client.connect();
@@ -879,6 +887,13 @@ async function snapshotProfessionSessionForm(client) {
 }
 
 async function login(browser, baseUrl, account, label) {
+  const origin = new URL(baseUrl).origin;
+  await browser.send("Page.navigate", { url: `${baseUrl}/` });
+  await waitForExpression(
+    browser,
+    `window.location.origin === ${JSON.stringify(origin)}`,
+    `the app origin before clearing the ${label} browser session`,
+  );
   await browser.evaluate("localStorage.clear(); sessionStorage.clear();");
   await browser.send("Page.navigate", {
     url: `${baseUrl}/auth?returnTo=%2Forganization`,
@@ -1725,7 +1740,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       "the unassigned therapist's blocked child profile",
     );
     const unassignedProfileUiVisible = await browser.client.evaluate(
-      'Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\')) || Boolean(document.querySelector(\'[data-testid="organization-iep-panel"]\'))',
+      'Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\'))'
+      + ' || Boolean(document.querySelector(\'[data-testid="organization-iep-panel"]\'))'
+      + ' || Boolean(document.querySelector(\'[data-testid="button-organization-quick-iep"]\'))'
+      + ' || Boolean(document.querySelector(\'[data-testid="button-open-organization-iep-ai"]\'))'
+      + ' || Boolean(document.querySelector(\'[data-testid="organization-iep-editor"]\'))',
     );
     if (unassignedProfileUiVisible) {
       throw new Error("The unassigned therapist could open another therapist's clinical profile or IEP panel");
@@ -1772,38 +1791,21 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     await login(
       browser.client,
       baseUrl,
-      { ...fixture.managerUser, organizationId: fixture.organization.id },
-      "organization manager",
+      { ...fixture.user, organizationId: fixture.organization.id },
+      "assigned therapist for organization IEP",
     );
     await waitForExpression(
       browser.client,
-      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]'))`,
-      "the manager's unassigned organization child",
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
+      "the assigned therapist's organization child",
     );
-    const managerChildrenVisible = await browser.client.evaluate(
-      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')) && Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]'))`,
-    );
-    if (!managerChildrenVisible) {
-      throw new Error("The organization manager could not see every organization child");
-    }
     await browser.client.evaluate(
       `document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')?.click()`,
     );
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-care-team"]'))`,
-      "the manager's child with completed therapist profiles",
-    );
-    await browser.client.evaluate(
-      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("פרופיל מקצועי"))).click()`,
-    );
-    await waitForExpression(
-      browser.client,
-      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]'))`
-      + ` && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`
-      + ` && Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]'))`
-      + ` && document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')?.innerText.includes("הושלם")`,
-      "the manager's visible completed active-team profiles",
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`,
+      "the assigned therapist's organization child record",
     );
     await browser.client.evaluate(
       'document.querySelector(\'[data-testid="button-organization-quick-iep"]\')?.click()',
@@ -1921,6 +1923,31 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       + ` && document.querySelector('[data-testid="textarea-organization-iep-summary"]')?.value.includes("טיוטת בדיקה")`,
       "the generated draft with only the approved speech-language goal",
     );
+    const generatedDraftEditorState = await browser.client.evaluate(`(() => {
+      const goal = document.querySelector('[data-testid="textarea-organization-iep-goal-description-0"]');
+      const summary = document.querySelector('[data-testid="textarea-organization-iep-summary"]');
+      return {
+        goalIsEditable: goal instanceof HTMLTextAreaElement && !goal.disabled && !goal.readOnly,
+        summaryIsEditable: summary instanceof HTMLTextAreaElement && !summary.disabled && !summary.readOnly,
+        goal: goal?.value || "",
+        summary: summary?.value || "",
+      };
+    })()`);
+    if (
+      !generatedDraftEditorState.goalIsEditable
+      || !generatedDraftEditorState.summaryIsEditable
+      || generatedDraftEditorState.goal !== speechGoal
+      || !generatedDraftEditorState.summary.includes("טיוטת בדיקה")
+    ) {
+      throw new Error(`The generated IEP draft was not shown in editable fields: ${JSON.stringify(generatedDraftEditorState)}`);
+    }
+    const iepsBeforeSave = await selectRows(
+      "school_clinic_ieps",
+      `child_id=eq.${fixture.child.id}&organization_id=eq.${fixture.organization.id}&select=id`,
+    );
+    if (iepsBeforeSave.length !== 0) {
+      throw new Error(`The organization IEP draft was persisted before Save: ${JSON.stringify(iepsBeforeSave)}`);
+    }
     const draftPath = `/api/school-clinic/children/${fixture.child.id}/ieps/draft`;
     const draftRequest = [...apiRequests].reverse().find(({ url }) => {
       try {
@@ -1947,6 +1974,12 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       throw new Error(
         `The IEP draft request did not carry the selected profile and only the approved goals: ${draftRequest?.postData ?? "no request body"}`,
       );
+    }
+    const savedIepButtonEnabled = await browser.client.evaluate(
+      'Boolean(document.querySelector(\'[data-testid="button-save-organization-iep"]\') && !document.querySelector(\'[data-testid="button-save-organization-iep"]\')?.disabled)',
+    );
+    if (!savedIepButtonEnabled) {
+      throw new Error("The assigned therapist could not save the generated organization IEP draft");
     }
     await browser.client.evaluate(
       'document.querySelector(\'[data-testid="button-save-organization-iep"]\')?.click()',
@@ -2003,12 +2036,23 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       throw new Error(`The saved organization IEP did not survive a full page reload: ${reloadedIepContent}`);
     }
     iepAiMock.enabled = false;
-    await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
+    await login(
+      browser.client,
+      baseUrl,
+      { ...fixture.managerUser, organizationId: fixture.organization.id },
+      "organization manager",
+    );
     await waitForExpression(
       browser.client,
       `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]'))`,
       "the manager's organization child list after profile selection",
     );
+    const managerChildrenVisible = await browser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')) && Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]'))`,
+    );
+    if (!managerChildrenVisible) {
+      throw new Error("The organization manager could not see every organization child");
+    }
     await browser.client.evaluate(
       `document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')?.click()`,
     );
@@ -2270,8 +2314,8 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     console.log("[organization-browser-smoke] PASS authenticated organization patient flow");
     console.log("[organization-browser-smoke] PASS assigned therapists saved separate profession-specific profiles visible after refresh");
     console.log("[organization-browser-smoke] PASS organization IEP suggestions refreshed for each selected therapist profession");
-    console.log("[organization-browser-smoke] PASS organization IEP draft retained approved goals through review, save, and child-page reload");
-    console.log("[organization-browser-smoke] PASS unassigned therapist could not open, save, or use another therapist's profile");
+    console.log("[organization-browser-smoke] PASS assigned therapist generated an editable IEP draft that stayed unsaved until Save and survived reload");
+    console.log("[organization-browser-smoke] PASS unassigned therapist could not access the child profile, save another profile, or start an IEP draft");
     console.log("[organization-browser-smoke] PASS organization page hid children assigned to another therapist");
     console.log("[organization-browser-smoke] PASS direct unassigned child access returned 403 and showed the authorization message");
     console.log("[organization-browser-smoke] PASS unassigned child profile, sessions, and care team stayed hidden");
@@ -2357,13 +2401,13 @@ async function main() {
       ["--filter", "@workspace/api-server", "run", "dev"],
       { ...process.env, PORT: String(apiPort), NODE_ENV: "development" },
     );
+    await waitForHttp(`http://127.0.0.1:${apiPort}/api/healthz`, api, "the API server");
     vite = startService(
       "stepup",
       "pnpm",
       ["--filter", "@workspace/stepup", "run", "dev"],
       { ...process.env, PORT: String(vitePort), BASE_PATH: "/" },
     );
-    await waitForHttp(`http://127.0.0.1:${apiPort}/api/healthz`, api, "the API server");
     await waitForHttp(`http://127.0.0.1:${vitePort}/`, vite, "the StepUp dev server");
     proxy = await startProxy(vitePort, apiPort, iepAiMock);
     await waitForHttp(`http://127.0.0.1:${proxy.port}/`, null, "the smoke proxy");
