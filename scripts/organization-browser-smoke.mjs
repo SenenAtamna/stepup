@@ -1872,6 +1872,38 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     ) {
       throw new Error(`The saved organization IEP did not preserve only the approved goal: ${JSON.stringify(savedIepRows)}`);
     }
+    await browser.client.send("Page.reload");
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}"`
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="text-organization-child-name"]'))`,
+      "the assigned child's profile after reloading the saved organization IEP",
+    );
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-organization-quick-iep"]\')?.click()',
+    );
+    const savedIepTestId = `organization-iep-${savedIepRows[0].id}`;
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid=${JSON.stringify(savedIepTestId)}]'))`
+      + ` && document.querySelector('[data-testid=${JSON.stringify(savedIepTestId)}]')?.innerText.includes("2026-2027")`
+      + ` && document.querySelector('[data-testid=${JSON.stringify(savedIepTestId)}]')?.innerText.includes(${JSON.stringify("טיוטת בדיקה לדפדפן")})`
+      + ` && document.querySelector('[data-testid=${JSON.stringify(savedIepTestId)}]')?.innerText.includes(${JSON.stringify(speechGoal)})`
+      + ` && !document.querySelector('[data-testid=${JSON.stringify(savedIepTestId)}]')?.innerText.includes(${JSON.stringify(uncheckedSpeechGoal)})`,
+      "the reloaded organization IEP with its approved goal and without the unchecked recommendation",
+    );
+    const reloadedIepContent = await browser.client.evaluate(
+      `document.querySelector('[data-testid=${JSON.stringify(savedIepTestId)}]')?.innerText || ""`,
+    );
+    if (
+      !reloadedIepContent.includes("2026-2027")
+      || !reloadedIepContent.includes("טיוטת בדיקה לדפדפן")
+      || !reloadedIepContent.includes(speechGoal)
+      || reloadedIepContent.includes(uncheckedSpeechGoal)
+    ) {
+      throw new Error(`The saved organization IEP did not survive a full page reload: ${reloadedIepContent}`);
+    }
     iepAiMock.enabled = false;
     await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
     await waitForExpression(
@@ -2140,7 +2172,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     console.log("[organization-browser-smoke] PASS authenticated organization patient flow");
     console.log("[organization-browser-smoke] PASS assigned therapists saved separate profession-specific profiles visible after refresh");
     console.log("[organization-browser-smoke] PASS organization IEP suggestions refreshed for each selected therapist profession");
-    console.log("[organization-browser-smoke] PASS organization IEP draft retained approved goals through review and save");
+    console.log("[organization-browser-smoke] PASS organization IEP draft retained approved goals through review, save, and child-page reload");
     console.log("[organization-browser-smoke] PASS unassigned therapist could not open, save, or use another therapist's profile");
     console.log("[organization-browser-smoke] PASS organization page hid children assigned to another therapist");
     console.log("[organization-browser-smoke] PASS direct unassigned child access returned 403 and showed the authorization message");
