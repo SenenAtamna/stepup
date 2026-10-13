@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
 /**
  * Route-level regression test: a signed-in session whose profile lookup
@@ -13,7 +13,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 const { testState } = vi.hoisted(() => ({
   testState: {
     profileResult: { data: null as any, error: null as any },
-    session: { user: { id: "user-1", user_metadata: { is_admin: true } } },
+    session: null as any,
     authCallback: null as ((event: string, nextSession: unknown) => void) | null,
   },
 }));
@@ -70,7 +70,13 @@ function renderDashboard() {
   );
 }
 
+function AuthLocationProbe() {
+  const location = useLocation();
+  return <div data-testid="auth-location" data-search={location.search}>AUTH_PAGE</div>;
+}
+
 beforeEach(() => {
+  testState.session = { user: { id: "user-1", user_metadata: { is_admin: true } } };
   testState.authCallback = null;
   cleanup();
 });
@@ -133,6 +139,33 @@ describe('SubscriptionGate route-level fail-closed behavior', () => {
     await waitFor(() =>
       expect(screen.getByText('PROTECTED_DASHBOARD_CONTENT')).toBeTruthy(),
     );
+  });
+
+  it('preserves the requested organization child URL when sign-in is required', async () => {
+    testState.session = null;
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/organization/child/iep-child?organization_id=org-1#iep"]}>
+          <Routes>
+            <Route
+              path="/organization/child/:id"
+              element={
+                <SubscriptionGate>
+                  <div>PROTECTED_ORGANIZATION_CONTENT</div>
+                </SubscriptionGate>
+              }
+            />
+            <Route path="/auth" element={<AuthLocationProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+
+    const authPage = await screen.findByTestId("auth-location");
+    expect(authPage.getAttribute("data-search")).toBe(
+      "?returnTo=%2Forganization%2Fchild%2Fiep-child%3Forganization_id%3Dorg-1%23iep",
+    );
+    expect(screen.queryByText("PROTECTED_ORGANIZATION_CONTENT")).toBeNull();
   });
 
   it('does not unmount the app on a same-user token refresh (tab focus)', async () => {

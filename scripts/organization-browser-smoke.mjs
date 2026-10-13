@@ -906,14 +906,21 @@ async function login(browser, baseUrl, account, label) {
     `the app origin before clearing the ${label} browser session`,
   );
   await browser.evaluate("localStorage.clear(); sessionStorage.clear();");
-  await browser.send("Page.navigate", {
-    url: `${baseUrl}/auth?returnTo=%2Forganization`,
-  });
+  // Model the generic link sent in the saved-IEP email: no child id or
+  // clinical content is embedded, and unauthenticated visitors must return
+  // to the organization area after signing in.
+  await browser.send("Page.navigate", { url: `${baseUrl}/organization` });
   await waitForExpression(
     browser,
     'Boolean(document.querySelector("#login-id") && document.querySelector("#login-password"))',
-    `the normal StepUp login form for the ${label}`,
+    `the normal StepUp login form after opening the organization email link for the ${label}`,
   );
+  const preservedOrganizationReturnPath = await browser.evaluate(
+    'window.location.pathname === "/auth" && new URLSearchParams(window.location.search).get("returnTo") === "/organization"',
+  );
+  if (!preservedOrganizationReturnPath) {
+    throw new Error(`The generic organization email link did not survive authentication for the ${label}`);
+  }
   await browser.evaluate(setInputExpression("#login-id", account.email));
   await browser.evaluate(setInputExpression("#login-password", account.password));
   await browser.evaluate('document.querySelector("form button[type=\\"submit\\"]")?.click()');
@@ -2172,6 +2179,45 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     ) {
       throw new Error(`The saved organization IEP did not survive a full page reload: ${reloadedIepContent}`);
     }
+    await login(
+      browser.client,
+      baseUrl,
+      { ...fixture.otherOrganizationTherapist, organizationId: fixture.otherOrganization.id },
+      "therapist without membership in the IEP organization",
+    );
+    await browser.client.send("Page.navigate", {
+      url: `${baseUrl}/organization/child/${fixture.child.id}?organization_id=${fixture.organization.id}`,
+    });
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}"`
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-authorization-error"]'))`,
+      "the IEP organization's child profile for a therapist without organization membership",
+    );
+    const nonMemberDeniedApiResponse = [...responses].reverse().find(({ url }) => {
+      try {
+        const parsedUrl = new URL(url);
+        return parsedUrl.pathname.endsWith("/api/school-clinic/workspace")
+          && parsedUrl.searchParams.get("organization_id") === fixture.organization.id
+          && parsedUrl.searchParams.get("child_id") === fixture.child.id;
+      } catch {
+        return false;
+      }
+    });
+    if (nonMemberDeniedApiResponse?.status !== 403) {
+      throw new Error(
+        `A therapist without organization membership received ${nonMemberDeniedApiResponse?.status ?? "no response"} instead of 403 for the saved IEP`,
+      );
+    }
+    const nonMemberIepVisible = await browser.client.evaluate(
+      `document.body.innerText.includes(${JSON.stringify(fixture.child.name)})`
+      + ` || document.body.innerText.includes("טיוטת בדיקה לדפדפן")`
+      + ` || document.body.innerText.includes(${JSON.stringify(speechGoal)})`
+      + ` || Boolean(document.querySelector('[data-testid="organization-iep-panel"]'))`,
+    );
+    if (nonMemberIepVisible) {
+      throw new Error("A therapist without organization membership could see the saved organization IEP");
+    }
     const otherAssignmentRows = await selectRows(
       "school_clinic_child_assignments",
       `child_id=eq.${fixture.child.id}&therapist_id=eq.${fixture.otherUser.id}&select=id`,
@@ -2478,11 +2524,13 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       throw new Error("The organization session recovery used a private child endpoint");
     }
     console.log("[organization-browser-smoke] PASS authenticated organization patient flow");
+    console.log("[organization-browser-smoke] PASS generic IEP email link survived sign-in and opened the organization area");
     console.log("[organization-browser-smoke] PASS assigned therapists saved separate profession-specific profiles visible after refresh");
     console.log("[organization-browser-smoke] PASS organization IEP suggestions refreshed for each selected therapist profession");
     console.log("[organization-browser-smoke] PASS failed organization IEP draft preserved profile and approved goals for a successful retry");
     console.log("[organization-browser-smoke] PASS assigned therapist generated an editable IEP draft that stayed unsaved until Save and survived reload");
     console.log("[organization-browser-smoke] PASS unassigned therapist could not access the child profile, save another profile, or start an IEP draft");
+    console.log("[organization-browser-smoke] PASS therapist without current organization membership could not see the saved IEP");
     console.log("[organization-browser-smoke] PASS organization page hid children assigned to another therapist");
     console.log("[organization-browser-smoke] PASS direct unassigned child access returned 403 and showed the authorization message");
     console.log("[organization-browser-smoke] PASS unassigned child profile, sessions, and care team stayed hidden");

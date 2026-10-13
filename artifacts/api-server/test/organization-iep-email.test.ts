@@ -15,9 +15,11 @@ describe("organization IEP saved email", () => {
     const email = buildOrganizationIepSavedEmail();
 
     expect(email.text).toContain("https://stepup.example/organization");
-    expect(email.subject).not.toContain("child-id");
-    expect(email.text).not.toContain("child-id");
+    expect(email.text).toContain("https://stepup.example/organization\n");
+    expect(email.subject).not.toMatch(/child|patient|iep-child-id/i);
+    expect(email.text).not.toMatch(/child_id|organization_id|child\/|iep-child-id/i);
     expect(email.html).toContain('dir="rtl" lang="he"');
-    expect(email.html).not.toContain("child-id");
+    expect(email.html).toContain('href="https://stepup.example/organization"');
+    expect(email.html).not.toMatch(/child_id|organization_id|child\/|iep-child-id/i);
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { Lock, RefreshCw, LogOut, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/supabase';
@@ -25,6 +25,7 @@ import { withTimeout } from '@/lib/async-timeout';
  */
 const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
   const { session, loading, authError, subscriptionCheck, refreshSubscription, retryAuth } = useAuth();
+  const location = useLocation();
   const [busy, setBusy] = React.useState<'retry' | 'signout' | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const admittedUserIdRef = React.useRef<string | null>(null);
@@ -65,7 +66,10 @@ const SubscriptionGate = ({ children }: { children: React.ReactNode }) => {
       </div>
     );
   }
-  if (!session) return <Navigate to="/auth" replace />;
+  if (!session) {
+    const returnTo = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to={`/auth?returnTo=${encodeURIComponent(returnTo)}`} replace />;
+  }
   // Keep the already-admitted app mounted while a same-user re-check runs
   // (tab focus / token refresh). First visit and user switches stay pending.
   if (subscriptionCheck === 'pending') {
