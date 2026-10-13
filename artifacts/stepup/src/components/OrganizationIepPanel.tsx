@@ -9,6 +9,7 @@ import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import type { OrganizationClinicalProfile } from "@/utils/organization-clinical-profile";
 import { getCurrentSchoolYear } from "@/lib/utils";
+import { displayGoalCategory } from "@/utils/goal-bank";
 
 export type OrganizationIepGoal = {
   description: string;
@@ -366,7 +367,7 @@ export function OrganizationIepPanel({
                                    : current.filter((description) => description !== goal.description))}
                                  data-testid={`checkbox-organization-iep-suggested-goal-${goal.id}`}
                                />
-                               <span>{goal.description}{goal.category ? <span className="mr-2 text-xs text-slate-500">· {goal.category}</span> : null}</span>
+                                <span>{goal.description}{goal.category ? <span className="mr-2 text-xs text-slate-500">· {displayGoalCategory(goal.category)}</span> : null}</span>
                              </label>
                            ))}
                          </div>
@@ -389,7 +390,7 @@ export function OrganizationIepPanel({
                                      : current.filter((id) => id !== goal.id))}
                                    data-testid={`checkbox-organization-iep-approved-goal-${goal.id}`}
                                  />
-                                 <span>{goal.title}{goal.category ? <span className="mr-2 text-xs text-slate-500">· {goal.category}</span> : null}</span>
+                                  <span>{goal.title}{goal.category ? <span className="mr-2 text-xs text-slate-500">· {displayGoalCategory(goal.category)}</span> : null}</span>
                                </label>
                              ))}
                            </div>
@@ -414,7 +415,7 @@ export function OrganizationIepPanel({
               return <div className="space-y-2" key={field}><Label htmlFor={`organization-iep-${field}`}>{labels[field]}</Label><Textarea id={`organization-iep-${field}`} value={content[field]} onChange={(event) => updateContent(field, event.target.value)} className="min-h-24" data-testid={`textarea-organization-iep-${field}`} /></div>;
             })}
             <div className="space-y-3"><div className="flex items-center justify-between"><h3 className="font-semibold text-slate-800">מטרות</h3><Button type="button" size="sm" variant="outline" onClick={() => setContent((current) => ({ ...current, goals: [...current.goals, emptyGoal()] }))} className="gap-2" data-testid="button-add-organization-iep-goal"><Plus className="h-4 w-4" />הוספת מטרה</Button></div>
-              {content.goals.map((goal, index) => <div key={index} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4" data-testid={`organization-iep-goal-${index}`}><div className="flex items-center justify-between"><p className="text-sm font-semibold">מטרה {index + 1}</p>{content.goals.length > 1 && <Button type="button" variant="ghost" size="icon" onClick={() => setContent((current) => ({ ...current, goals: current.goals.filter((_, goalIndex) => goalIndex !== index) }))} aria-label={`מחיקת מטרה ${index + 1}`}><X className="h-4 w-4" /></Button>}</div><Textarea value={goal.description} onChange={(event) => updateGoal(index, "description", event.target.value)} placeholder="תיאור מטרה תפקודית ומדידה" required className="min-h-20" data-testid={`textarea-organization-iep-goal-description-${index}`} /><div className="grid gap-3 sm:grid-cols-2">{(["category", "indicators", "strategies", "timeline"] as const).map((field) => <Input key={field} value={goal[field]} onChange={(event) => updateGoal(index, field, event.target.value)} placeholder={{ category: "תחום", indicators: "אמות מידה להערכה", strategies: "דרכי פעולה", timeline: "לוח זמנים" }[field]} data-testid={`input-organization-iep-goal-${field}-${index}`} />)}</div></div>)}
+              {content.goals.map((goal, index) => <div key={index} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4" data-testid={`organization-iep-goal-${index}`}><div className="flex items-center justify-between"><p className="text-sm font-semibold">מטרה {index + 1}</p>{content.goals.length > 1 && <Button type="button" variant="ghost" size="icon" onClick={() => setContent((current) => ({ ...current, goals: current.goals.filter((_, goalIndex) => goalIndex !== index) }))} aria-label={`מחיקת מטרה ${index + 1}`}><X className="h-4 w-4" /></Button>}</div><Textarea value={goal.description} onChange={(event) => updateGoal(index, "description", event.target.value)} placeholder="תיאור מטרה תפקודית ומדידה" required className="min-h-20" data-testid={`textarea-organization-iep-goal-description-${index}`} /><div className="grid gap-3 sm:grid-cols-2">{(["category", "indicators", "strategies", "timeline"] as const).map((field) => <Input key={field} value={field === "category" ? displayGoalCategory(goal.category) : goal[field]} onChange={(event) => updateGoal(index, field, event.target.value)} placeholder={{ category: "תחום", indicators: "אמות מידה להערכה", strategies: "דרכי פעולה", timeline: "לוח זמנים" }[field]} data-testid={`input-organization-iep-goal-${field}-${index}`} />)}</div></div>)}
             </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setEditing(false)} disabled={saving}>ביטול</Button><Button type="button" onClick={() => void save()} disabled={saving || !schoolYear.trim()} className="gap-2" data-testid="button-save-organization-iep">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}שמירת תוכנית</Button></div>
           </div>
@@ -434,5 +435,5 @@ function IepReadOnly({ content }: { content?: OrganizationIepContent }) {
     ["המלצות לצוות", safe.recommendations],
     ["המלצות להורים", safe.parent_recommendations],
   ] as const;
-  return <div className="space-y-4">{blocks.filter(([, value]) => value).map(([label, value]) => <div key={label}><h3 className="text-sm font-semibold text-slate-800">{label}</h3><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">{value}</p></div>)}{safe.goals?.length ? <div><h3 className="text-sm font-semibold text-slate-800">מטרות</h3><div className="mt-2 space-y-2">{safe.goals.map((goal, index) => <div key={index} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm"><p className="font-medium text-slate-800">{goal.description}</p><p className="mt-1 text-xs text-slate-500">{[goal.category, goal.indicators, goal.strategies, goal.timeline].filter(Boolean).join(" · ")}</p></div>)}</div></div> : null}</div>;
+  return <div className="space-y-4">{blocks.filter(([, value]) => value).map(([label, value]) => <div key={label}><h3 className="text-sm font-semibold text-slate-800">{label}</h3><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">{value}</p></div>)}{safe.goals?.length ? <div><h3 className="text-sm font-semibold text-slate-800">מטרות</h3><div className="mt-2 space-y-2">{safe.goals.map((goal, index) => <div key={index} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm"><p className="font-medium text-slate-800">{goal.description}</p><p className="mt-1 text-xs text-slate-500">{[displayGoalCategory(goal.category), goal.indicators, goal.strategies, goal.timeline].filter(Boolean).join(" · ")}</p></div>)}</div></div> : null}</div>;
 }

@@ -30,6 +30,8 @@ describe("therapist-facing goal labels", () => {
       "עצמאות ומיומנויות חיים יומיומיות",
     );
     expect(displayGoalCategory("תקשורת פרגמטית")).toBe("תקשורת פרגמטית");
+    expect(displayGoalCategory("motor_fine")).toBe("מוטוריקה עדינה");
+    expect(displayGoalCategory("sensory")).toBe("עיבוד חושי");
   });
 
   it("translates questionnaire domain identifiers and English labels for display", () => {

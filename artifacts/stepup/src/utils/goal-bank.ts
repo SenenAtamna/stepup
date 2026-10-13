@@ -274,7 +274,7 @@ export function displayGoalCategory(value: string): string {
   if (value === "עצמאות (ADL)") {
     return "עצמאות ומיומנויות חיים יומיומיות";
   }
-  return displayClinicalText(value);
+  return DOMAIN_LABELS[value] || displayClinicalText(value);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

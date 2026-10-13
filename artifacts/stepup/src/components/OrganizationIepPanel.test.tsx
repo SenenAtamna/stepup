@@ -27,7 +27,7 @@ const draft = {
   present_level: "רמה נוכחית",
   goals: [{
     description: "יבקש/תבקש עזרה בארבע מתוך חמש הזדמנויות",
-    category: "תקשורת",
+  category: "motor_fine",
     indicators: "4 מתוך 5",
     strategies: "רמז חזותי",
     timeline: "עד אמצע שנה",
@@ -66,7 +66,7 @@ beforeEach(() => {
           recommendations: [{
             id: "bank-1",
             description: "ישלים מעבר בין פעילויות בעזרת רמז חזותי",
-            category: "תפקודים ניהוליים",
+            category: "sensory",
           }],
         },
         error: null,
@@ -102,6 +102,7 @@ describe("organization IEP AI draft editor", () => {
     fireEvent.click(screen.getByTestId("button-open-organization-iep-ai"));
     const recommendedGoal = await screen.findByTestId("checkbox-organization-iep-suggested-goal-bank-1") as HTMLInputElement;
     expect(recommendedGoal.checked).toBe(true);
+    expect(screen.getByText(/עיבוד חושי/)).toBeTruthy();
     fireEvent.click(screen.getByTestId("button-generate-organization-iep-ai"));
 
     await waitFor(() => {
@@ -140,6 +141,8 @@ describe("organization IEP AI draft editor", () => {
     });
     expect((screen.getByTestId("textarea-organization-iep-goal-description-0") as HTMLTextAreaElement).value)
       .toBe(draft.goals[0].description);
+    expect((screen.getByTestId("input-organization-iep-goal-category-0") as HTMLInputElement).value)
+      .toBe("מוטוריקה עדינה");
     expect(onSaved).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("button-save-organization-iep"));
