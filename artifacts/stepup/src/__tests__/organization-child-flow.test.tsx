@@ -256,13 +256,14 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByTestId("organization-child-team-summary")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team-trigger").getAttribute("aria-expanded")).toBe("false");
-      expect(screen.getByRole("tab", { name: "פרופיל מקצועי" }).getAttribute("aria-selected")).toBe("false");
-      expect(screen.getByRole("tab", { name: "תצפיות" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.queryByRole("tab", { name: "פרופיל מקצועי" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "תצפיות" })).toBeNull();
       expect(screen.getByRole("tab", { name: "מפגשים" }).getAttribute("aria-selected")).toBe("true");
       expect(screen.getByRole("tab", { name: "תל״א וסיכומים" }).getAttribute("aria-selected")).toBe("false");
-      expect(screen.getByRole("tab", { name: "צוות" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "מידע נוסף" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.queryByTestId("organization-care-team-member-therapist-1")).toBeNull();
     });
+    fireEvent.click(screen.getByRole("tab", { name: "מידע נוסף" }));
     fireEvent.click(screen.getByTestId("organization-care-team-trigger"));
     await waitFor(() => {
       expect(screen.getByTestId("organization-care-team-member-therapist-1")).toBeTruthy();
@@ -366,7 +367,7 @@ describe("assigned organization patient browser flow", () => {
     await waitFor(() => {
       expect(screen.getByTestId("organization-child-actions")).toBeTruthy();
     });
-    expect(screen.getByText("צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת.")).toBeTruthy();
+    expect(screen.getByText("צפייה של מנהל/ת בתיק של מטפל/ת אחר/ת.")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "מפגשים" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));
@@ -378,7 +379,8 @@ describe("assigned organization patient browser flow", () => {
     expect(screen.getByTestId("button-save-organization-session")).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByTestId("button-close-organization-session-form"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getByRole("tab", { name: "צוות" }));
+    fireEvent.click(screen.getByRole("tab", { name: "מידע נוסף" }));
+    fireEvent.click(screen.getByTestId("organization-care-team-trigger"));
     await waitFor(() => expect(screen.getByText("עדכון צוות קיים")).toBeTruthy());
     expect(screen.getByText("עדכון צוות קיים")).toBeTruthy();
     expect(screen.getByText("נכתב/ה על ידי: מטפלת משויכת")).toBeTruthy();
@@ -411,7 +413,8 @@ describe("assigned organization patient browser flow", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("organization-child-actions")).toBeTruthy());
-    fireEvent.click(screen.getByRole("tab", { name: "פרופיל מקצועי" }));
+    fireEvent.click(screen.getByRole("tab", { name: "מידע נוסף" }));
+    fireEvent.click(screen.getByTestId("organization-more-profile-trigger"));
     fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
       target: { value: "רקע מקצועי מעודכן" },
     });
@@ -609,7 +612,8 @@ describe("assigned organization patient browser flow", () => {
       );
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "תצפיות" }));
+    fireEvent.click(screen.getByRole("tab", { name: "מידע נוסף" }));
+    fireEvent.click(screen.getByTestId("organization-more-observations-trigger"));
     await waitFor(() => {
       expect(screen.getAllByRole("tabpanel").length).toBe(1);
       expect(screen.getByTestId("organization-observations")).toBeTruthy();
