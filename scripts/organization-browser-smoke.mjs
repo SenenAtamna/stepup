@@ -495,6 +495,7 @@ async function cleanFixture(fixture) {
   if (!fixture) return;
   const organizationIds = [fixture.organization?.id, fixture.otherOrganization?.id].filter(Boolean);
   const privateChildIds = [fixture.privateChild?.id].filter(Boolean);
+  const privateSessionMarkers = fixture.privateSessionMarkers ?? [];
   const organizationChildIds = [
     fixture.child?.id,
     fixture.otherChild?.id,
@@ -509,6 +510,10 @@ async function cleanFixture(fixture) {
     fixture.otherOrganizationTherapist?.id,
   ].filter(Boolean);
   const cleanups = [
+    ...privateSessionMarkers.map((marker) => () => deleteRows(
+      "sessions",
+      `observations=ilike.*${encodeURIComponent(marker)}*`,
+    )),
     ...privateChildIds.map((childId) => () => deleteRows("sessions", `child_id=eq.${childId}`)),
     ...privateChildIds.map((childId) => () => deleteRows("children", `id=eq.${childId}`)),
     ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_ieps", `child_id=eq.${childId}`)),
@@ -522,6 +527,25 @@ async function cleanFixture(fixture) {
     ...userIds.map((userId) => () => deleteAuthUser(userId)),
   ].filter(Boolean);
   for (const cleanup of cleanups) await cleanup().catch(() => undefined);
+
+  for (const marker of privateSessionMarkers) {
+    const remainingSessions = await selectRows(
+      "sessions",
+      `select=id&observations=ilike.*${encodeURIComponent(marker)}*`,
+    );
+    if (remainingSessions.length > 0) {
+      throw new Error(`Browser-smoke session cleanup left ${remainingSessions.length} row(s) for marker ${marker}`);
+    }
+  }
+  for (const childId of privateChildIds) {
+    const [remainingSessions, remainingChildren] = await Promise.all([
+      selectRows("sessions", `select=id&child_id=eq.${childId}`),
+      selectRows("children", `select=id&id=eq.${childId}`),
+    ]);
+    if (remainingSessions.length > 0 || remainingChildren.length > 0) {
+      throw new Error(`Browser-smoke cleanup left the disposable child ${childId} or its sessions`);
+    }
+  }
 }
 
 class CdpClient {
@@ -1175,6 +1199,80 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
       throw new Error(`Saving the reopened ${profession} session did not keep exactly one row for the selected patient`);
     }
     dashboardSessionMarkers.push({ profession, marker, id: savedSessionId });
+  }
+
+  const [childProfileProfessionKey, childProfileProfession] = DASHBOARD_SESSION_PROFESSIONS[0];
+  await patchProfile(fixture.user.id, { profession: childProfileProfession });
+  await login(browser, baseUrl, account, `therapist with the ${childProfileProfession} profession for child-profile session checks`);
+  await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
+  await waitForExpression(
+    browser,
+    `window.location.pathname === "/child/${fixture.privateChild.id}"`
+      + ` && document.body.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`
+      + ` && Boolean(document.querySelector('[data-testid="child-profile-actions"]'))`,
+    "the disposable child's profile quick actions",
+  );
+  await browser.evaluate(`(() => {
+    const actions = document.querySelector('[data-testid="child-profile-actions"]');
+    const button = [...(actions?.querySelectorAll('button') ?? [])]
+      .find((candidate) => candidate.innerText.includes("מפגש חדש"));
+    if (!button) throw new Error("New session action not found on the child profile");
+    button.click();
+  })()`);
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[role="dialog"]'))`
+      + ` && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(childProfileProfession)})`,
+    `the ${childProfileProfession} session dialog opened from the child profile`,
+  );
+
+  const childProfileMarker = `browser-smoke-child-profile-session-${childProfileProfessionKey}-${RUN_TAG}`;
+  fixture.privateSessionMarkers ??= [];
+  fixture.privateSessionMarkers.push(childProfileMarker);
+  await fillProfessionSessionDocumentation(browser, childProfileMarker);
+  await browser.evaluate(setInputExpression("#session-date", "2026-09-24"));
+  await browser.evaluate(setInputExpression("#session-time", "10:23"));
+  const childProfileSessionBeforeSave = await snapshotProfessionSessionForm(browser);
+  const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
+  await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
+  await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
+    `the failed ${childProfileProfession} child-profile session save error`,
+  );
+  const childProfileSessionAfterFailure = await snapshotProfessionSessionForm(browser);
+  if (JSON.stringify(childProfileSessionAfterFailure) !== JSON.stringify(childProfileSessionBeforeSave)) {
+    throw new Error(`The failed ${childProfileProfession} child-profile session save did not retain every entered value`);
+  }
+  const childProfileMarkerFilter = `observations=ilike.*${encodeURIComponent(childProfileMarker)}*`;
+  const failedChildProfileRows = await selectRows(
+    "sessions",
+    `select=id,child_id,observations&${childProfileMarkerFilter}`,
+  );
+  if (failedChildProfileRows.length !== 0) {
+    throw new Error("The failed child-profile session save unexpectedly created a session row");
+  }
+
+  await browser.send("Network.setBlockedURLs", { urls: [] });
+  await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
+  await waitForExpression(
+    browser,
+    'document.querySelector(\'[role="dialog"]\')?.innerText.includes("התיעוד נשמר")',
+    `the retried ${childProfileProfession} child-profile session`,
+  );
+  await closeDialog(browser, "saved child-profile session documentation");
+  const retriedChildProfileRows = await selectRows(
+    "sessions",
+    `select=id,child_id,observations&${childProfileMarkerFilter}`,
+  );
+  if (
+    retriedChildProfileRows.length !== 1
+    || retriedChildProfileRows[0].child_id !== fixture.privateChild.id
+  ) {
+    throw new Error(
+      `The child-profile session retry created ${retriedChildProfileRows.length} matching rows or attached the session to the wrong child`,
+    );
   }
 
   const documentationTypes = [
@@ -2192,6 +2290,8 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     console.log("[organization-browser-smoke] PASS dashboard quick actions opened new/existing תל״א and all documentation types");
     console.log("[organization-browser-smoke] PASS failed dashboard session documentation stayed open with entered values for retry");
     console.log("[organization-browser-smoke] PASS dashboard session documentation retry created exactly one row");
+    console.log("[organization-browser-smoke] PASS failed child-profile session documentation retained all profession-specific values");
+    console.log("[organization-browser-smoke] PASS child-profile session retry created exactly one row for the selected child");
   } catch (error) {
     if (browserErrors.length) {
       throw new Error(`${error instanceof Error ? error.message : String(error)}; browser-errors=${[...new Set(browserErrors)].join(" | ")}`);
