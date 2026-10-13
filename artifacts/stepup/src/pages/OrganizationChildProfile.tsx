@@ -184,19 +184,24 @@ export default function OrganizationChildProfile() {
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
   const initializedTabContext = useRef<string | null>(null);
 
-  const loadWorkspace = useCallback(async () => {
+  const loadWorkspace = useCallback(async (options: { background?: boolean } = {}) => {
     if (!id) return;
-    setLoading(true);
+    const background = options.background === true;
+    if (!background) setLoading(true);
     const result = await invokeApi("school-clinic/workspace", {}, {
       method: "GET",
       query: { organization_id: organizationId, child_id: id },
     });
     if (result.error || result.data?.error) {
       const errorCode = result.error?.code || result.data?.code;
-      setError(result.data?.error || result.error?.message || "לא ניתן לטעון את תיק הילד/ה");
-      setAuthorizationDenied(result.error?.status === 401 || result.error?.status === 403);
-      setSchemaSetupRequired(errorCode === ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE);
-      setLoading(false);
+      const status = result.error?.status;
+      const accessWasRevoked = status === 401 || status === 403;
+      if (!background || accessWasRevoked) {
+        setError(result.data?.error || result.error?.message || "לא ניתן לטעון את תיק הילד/ה");
+        setAuthorizationDenied(accessWasRevoked);
+        setSchemaSetupRequired(errorCode === ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE);
+      }
+      if (!background) setLoading(false);
       return;
     }
     const tabContextKey = `${organizationId || ""}:${id}`;
@@ -217,10 +222,20 @@ export default function OrganizationChildProfile() {
     setError(null);
     setAuthorizationDenied(false);
     setSchemaSetupRequired(false);
-    setLoading(false);
+    if (!background) setLoading(false);
   }, [id, organizationId]);
 
   useEffect(() => { void loadWorkspace(); }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (!id || workspace?.currentUserRole !== "manager") return;
+    const refreshTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadWorkspace({ background: true });
+      }
+    }, 5_000);
+    return () => window.clearInterval(refreshTimer);
+  }, [id, loadWorkspace, workspace?.currentUserRole]);
 
   const child = useMemo(() => workspace?.children?.find((item) => item.id === id) || null, [workspace, id]);
   const sessions = useMemo(() => (workspace?.sessions || []).filter((session) => session.childId === id), [workspace, id]);

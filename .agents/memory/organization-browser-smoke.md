@@ -63,6 +63,12 @@ Force-mounted tabs and dialogs can leave controls in the DOM while they are hidd
 
 **How to apply:** In authenticated browser smokes, assert a visible IEP panel after navigation, open session dialogs before checking controls, scope form selectors to the open dialog, and arm deterministic AI mocks before triggering recommendations.
 
+The proxy-level IEP AI mock must be disabled during authorization-negative checks.
+
+**Why:** The proxy can return a mocked success before an unauthorized request reaches the API route, making a permission test pass or fail for the wrong reason.
+
+**How to apply:** Enable the mock only around the IEP interactions that need deterministic AI responses, then disable it before testing denied access to those endpoints.
+
 New CDP sessions may begin on an opaque `about:blank` document, where reading `localStorage` throws; the debug endpoint can also respond before its page target is listed.
 
 **Why:** Browser setup can fail before login if it clears storage on the initial document or treats the first successful `/json/list` response as proof that a page is ready.

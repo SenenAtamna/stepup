@@ -223,6 +223,17 @@ async function patchProfile(userId, values) {
   }
 }
 
+async function patchRows(table, filter, values) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
+    method: "PATCH",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+    body: JSON.stringify(values),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update ${table}: ${response.status} ${await response.text()}`);
+  }
+}
+
 async function deleteRows(table, filter) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
     method: "DELETE",
@@ -1443,6 +1454,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
 
 async function runBrowser(baseUrl, fixture, iepAiMock) {
   let browser = await launchChromium();
+  let managerBrowser;
   const requests = new Set();
   const apiRequests = [];
   const responses = [];
@@ -1549,6 +1561,59 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await browser.client.evaluate(setInputExpression("#organization-profile-diagnosis", primaryProfileMarker));
     await browser.client.evaluate(setInputExpression("#organization-profile-strengths", primaryProfileMarker));
+
+    managerBrowser = await launchChromium();
+    await managerBrowser.client.send("Page.enable");
+    await managerBrowser.client.send("Runtime.enable");
+    await managerBrowser.client.send("Network.enable");
+    await login(
+      managerBrowser.client,
+      baseUrl,
+      { ...fixture.managerUser, organizationId: fixture.organization.id },
+      "manager in the separate profile-refresh session",
+    );
+    await waitForExpression(
+      managerBrowser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
+      "the shared child in the manager's separate browser session",
+    );
+    await managerBrowser.client.evaluate(
+      `document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      managerBrowser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-clinical-profile"]'))`,
+      "the manager's open child profile before the therapist saves",
+    );
+    await managerBrowser.client.evaluate(
+      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("פרופיל מקצועי"))).click()`,
+    );
+    await waitForExpression(
+      managerBrowser.client,
+      `Boolean(document.querySelector('[data-testid="organization-clinical-profile"]'))`,
+      "the manager's professional-profile tab",
+    );
+    const managerInitiallyHasTherapistProfile = await managerBrowser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]'))`,
+    );
+    if (managerInitiallyHasTherapistProfile) {
+      throw new Error("The manager saw a therapist profile before that therapist saved one");
+    }
+
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-save-organization-clinical-profile"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("טיוטה")`,
+      "the therapist's saved incomplete profile",
+    );
+    await waitForExpression(
+      managerBrowser.client,
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("טיוטה")`,
+      "the therapist's updated draft profile in the manager's already-open child workspace",
+    );
+
     await browser.client.evaluate(
       'document.querySelector(\'[data-testid^="organization-profile-option-"]\')?.click()',
     );
@@ -1570,11 +1635,10 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`,
       "the therapist's completed team profile",
     );
-    await browser.client.send("Page.reload");
     await waitForExpression(
-      browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`,
-      "the saved therapist profile after a browser refresh",
+      managerBrowser.client,
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`,
+      "the therapist's completed profile in the manager's already-open child workspace",
     );
     const primaryProfileRows = await selectRows(
       "school_clinic_child_profiles",
@@ -1590,7 +1654,47 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       );
     }
     const primaryProfileId = primaryProfileRows[0].id;
+    iepAiMock.enabled = true;
+    iepAiMock.recommendationsByProfile = new Map([
+      [primaryProfileId, [{ id: "browser-ot-goal", description: "מטרה לעדכון הפרופיל", category: "תפקוד יומיומי" }]],
+    ]);
+    await managerBrowser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-organization-quick-iep"]\')?.click()',
+    );
+    await waitForExpression(
+      managerBrowser.client,
+      `document.querySelector('[data-testid="organization-iep-panel"]')?.getClientRects().length > 0`,
+      "the manager's IEP panel after the therapist profile was updated",
+    );
+    await managerBrowser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-edit-organization-iep"]\')?.click()',
+    );
+    await waitForExpression(
+      managerBrowser.client,
+      'Boolean(document.querySelector(\'[data-testid="organization-iep-editor"]\'))',
+      "the manager's IEP editor before opening profile choices",
+    );
+    await managerBrowser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-open-organization-iep-ai"]\')?.click()',
+    );
+    await waitForExpression(
+      managerBrowser.client,
+      `Boolean(document.querySelector('#organization-iep-ai-profile option[value="${primaryProfileId}"]'))`,
+      "the newly completed therapist profile in the manager's IEP selector",
+    );
+    await waitForExpression(
+      managerBrowser.client,
+      `document.body.innerText.includes("מטרה לעדכון הפרופיל")`,
+      "the manager's profile suggestions after the completed profile refresh",
+    );
+    iepAiMock.enabled = false;
 
+    await browser.client.send("Page.reload");
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`,
+      "the saved therapist profile after a browser refresh",
+    );
     const privatePath = `/child/${fixture.child.id}`;
     const privateRouteUsed = [...requests].some((url) => {
       try {
@@ -1724,6 +1828,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       throw new Error("The second assigned therapist's profession-specific profile was not saved exactly once");
     }
     const otherProfileId = otherProfileRows[0].id;
+    await waitForExpression(
+      managerBrowser.client,
+      `Boolean(document.querySelector('#organization-iep-ai-profile option[value="${otherProfileId}"]'))`,
+      "the second therapist's profile in the manager's open IEP selector",
+    );
 
     await login(
       browser.client,
@@ -2035,6 +2144,35 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     ) {
       throw new Error(`The saved organization IEP did not survive a full page reload: ${reloadedIepContent}`);
     }
+    const otherAssignmentRows = await selectRows(
+      "school_clinic_child_assignments",
+      `child_id=eq.${fixture.child.id}&therapist_id=eq.${fixture.otherUser.id}&select=id`,
+    );
+    if (otherAssignmentRows.length !== 1) {
+      throw new Error(`Expected one active assignment for the second therapist, found ${otherAssignmentRows.length}`);
+    }
+    const otherAssignmentFilter = `id=eq.${otherAssignmentRows[0].id}`;
+    await patchRows("school_clinic_child_assignments", otherAssignmentFilter, {
+      status: "לא פעילה",
+      end_date: "2026-10-01",
+    });
+    await waitForExpression(
+      managerBrowser.client,
+      `!document.querySelector('#organization-iep-ai-profile option[value="${otherProfileId}"]')`
+      + ` && !document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')`,
+      "the inactive therapist profile disappearing from the open manager workspace and IEP choices",
+    );
+    await patchRows("school_clinic_child_assignments", otherAssignmentFilter, {
+      status: "פעילה",
+      end_date: null,
+    });
+    await waitForExpression(
+      managerBrowser.client,
+      `Boolean(document.querySelector('#organization-iep-ai-profile option[value="${otherProfileId}"]'))`,
+      "the therapist profile returning to the manager's IEP choices after assignment reactivation",
+    );
+    console.log("[organization-browser-smoke] PASS separate therapist and manager sessions refreshed saved profiles and removed profiles for inactive assignments");
+
     iepAiMock.enabled = false;
     await login(
       browser.client,
@@ -2342,7 +2480,10 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     }
     throw error;
   } finally {
-    await browser.close();
+    await Promise.all([
+      browser.close(),
+      managerBrowser?.close() ?? Promise.resolve(),
+    ]);
   }
 }
 
