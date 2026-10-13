@@ -249,62 +249,68 @@ export function OrganizationIepPanel({
     setAiError(null);
     setDraftSources(null);
     setAiStage("אוסף מידע מהתיק הארגוני");
-    const started = await invokeApi(
-      `school-clinic/children/${childId}/ieps/draft`,
-      {
-        profileId: selectedProfileId,
-        schoolYear: schoolYear.trim(),
-        period: periodValues[period as keyof typeof periodValues] || "beginning",
-        goalIds: selectedGoalIds,
+    try {
+      const started = await invokeApi(
+        `school-clinic/children/${childId}/ieps/draft`,
+        {
+          profileId: selectedProfileId,
+          schoolYear: schoolYear.trim(),
+          period: periodValues[period as keyof typeof periodValues] || "beginning",
+          goalIds: selectedGoalIds,
           suggestedGoals: selectedSuggestedGoals,
-      },
-      { organizationId },
-    );
-    if (started.error || started.data?.error || !started.data?.jobId) {
-      setAiError(started.data?.error || started.error?.message || "לא ניתן להתחיל הכנת טיוטה כרגע");
+        },
+        { organizationId },
+      );
+      if (started.error || started.data?.error || !started.data?.jobId) {
+        setAiError(started.data?.error || started.error?.message || "לא ניתן להתחיל הכנת טיוטה כרגע");
+        setGeneratingAi(false);
+        setAiStage("");
+        return;
+      }
+
+      const jobId = String(started.data.jobId);
+      const deadline = Date.now() + 180_000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        const polled = await invokeApi(`school-clinic/iep-draft-jobs/${jobId}`, {}, { method: "GET", organizationId });
+        if (polled.error || polled.data?.error) {
+          setAiError(polled.data?.error || polled.error?.message || "לא ניתן לבדוק את מצב הטיוטה");
+          setGeneratingAi(false);
+          setAiStage("");
+          return;
+        }
+        if (polled.data?.stage === "error") {
+          setAiError(polled.data.error || "הפקת הטיוטה נכשלה. אפשר לנסות שוב.");
+          setGeneratingAi(false);
+          setAiStage("");
+          return;
+        }
+        if (polled.data?.stage === "done" && polled.data?.draft) {
+          const draft = polled.data.draft as OrganizationIepContent & { sourceSummary?: OrganizationIepSourceSummary };
+          const { sourceSummary, ...draftContent } = draft;
+          setDraftSources(sourceSummary || null);
+          setPendingSourceProfileId(sourceSummary?.professionalProfile?.id || null);
+          setContent({
+            ...emptyContent(),
+            ...draftContent,
+            goals: Array.isArray(draftContent.goals) && draftContent.goals.length ? draftContent.goals : [emptyGoal()],
+          });
+          setGeneratingAi(false);
+          setAiStage("");
+          setAiOpen(false);
+          showSuccess("טיוטת התל״א נוספה לעורך. יש לעבור עליה ולשמור");
+          return;
+        }
+        setAiStage(polled.data?.stage === "ai" ? "מנסח טיוטה על סמך התיק הארגוני" : "אוסף מידע מהתיק הארגוני");
+      }
+      setAiError("הכנת הטיוטה נמשכת זמן רב מהצפוי. אפשר לבדוק שוב או להתחיל ניסיון חדש.");
       setGeneratingAi(false);
       setAiStage("");
-      return;
+    } catch {
+      setAiError("התרחשה תקלה בהכנת הטיוטה. הפרופיל והמטרות שנבחרו נשמרו; אפשר לנסות שוב.");
+      setGeneratingAi(false);
+      setAiStage("");
     }
-
-    const jobId = String(started.data.jobId);
-    const deadline = Date.now() + 180_000;
-    while (Date.now() < deadline) {
-      await new Promise((resolve) => window.setTimeout(resolve, 1500));
-      const polled = await invokeApi(`school-clinic/iep-draft-jobs/${jobId}`, {}, { method: "GET", organizationId });
-      if (polled.error || polled.data?.error) {
-        setAiError(polled.data?.error || polled.error?.message || "לא ניתן לבדוק את מצב הטיוטה");
-        setGeneratingAi(false);
-        setAiStage("");
-        return;
-      }
-      if (polled.data?.stage === "error") {
-        setAiError(polled.data.error || "הפקת הטיוטה נכשלה. אפשר לנסות שוב.");
-        setGeneratingAi(false);
-        setAiStage("");
-        return;
-      }
-      if (polled.data?.stage === "done" && polled.data?.draft) {
-        const draft = polled.data.draft as OrganizationIepContent & { sourceSummary?: OrganizationIepSourceSummary };
-        const { sourceSummary, ...draftContent } = draft;
-        setDraftSources(sourceSummary || null);
-        setPendingSourceProfileId(sourceSummary?.professionalProfile?.id || null);
-        setContent({
-          ...emptyContent(),
-          ...draftContent,
-          goals: Array.isArray(draftContent.goals) && draftContent.goals.length ? draftContent.goals : [emptyGoal()],
-        });
-        setGeneratingAi(false);
-        setAiStage("");
-        setAiOpen(false);
-        showSuccess("טיוטת התל״א נוספה לעורך. יש לעבור עליה ולשמור");
-        return;
-      }
-      setAiStage(polled.data?.stage === "ai" ? "מנסח טיוטה על סמך התיק הארגוני" : "אוסף מידע מהתיק הארגוני");
-    }
-    setAiError("הכנת הטיוטה נמשכת זמן רב מהצפוי. אפשר לבדוק שוב או להתחיל ניסיון חדש.");
-    setGeneratingAi(false);
-    setAiStage("");
   };
 
   const download = async (iep: OrganizationIep) => {

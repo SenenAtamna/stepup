@@ -2022,6 +2022,33 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     if (!approvedSelection.approved || approvedSelection.unchecked) {
       throw new Error("The selected therapist's approved goal checkboxes did not match the choices in the browser");
     }
+    iepAiMock.failNextDraftJob = true;
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-generate-organization-iep-ai"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="organization-iep-ai-error"]'))`
+      + ` && !document.querySelector('[data-testid="button-generate-organization-iep-ai"]')?.disabled`
+      + ` && document.querySelector('#organization-iep-ai-profile')?.value === ${JSON.stringify(otherProfileId)}`
+      + ` && document.querySelector('[data-testid="checkbox-organization-iep-suggested-goal-browser-slp-goal-approved"]')?.checked`
+      + ` && !document.querySelector('[data-testid="checkbox-organization-iep-suggested-goal-browser-slp-goal-unchecked"]')?.checked`,
+      "a visible failed-draft message with the selected profile and approved goals preserved for retry",
+    );
+    const failedDraftState = await browser.client.evaluate(`(() => ({
+      message: document.querySelector('[data-testid="organization-iep-ai-error"]')?.textContent?.trim() || "",
+      profileId: document.querySelector("#organization-iep-ai-profile")?.value || "",
+      approved: document.querySelector('[data-testid="checkbox-organization-iep-suggested-goal-browser-slp-goal-approved"]')?.checked,
+      unchecked: document.querySelector('[data-testid="checkbox-organization-iep-suggested-goal-browser-slp-goal-unchecked"]')?.checked,
+    }))()`);
+    if (
+      !failedDraftState.message.includes("נכשלה")
+      || failedDraftState.profileId !== otherProfileId
+      || !failedDraftState.approved
+      || failedDraftState.unchecked
+    ) {
+      throw new Error(`The failed IEP draft did not preserve its profile and approved goals: ${JSON.stringify(failedDraftState)}`);
+    }
     await browser.client.evaluate(
       'document.querySelector(\'[data-testid="button-generate-organization-iep-ai"]\')?.click()',
     );
@@ -2074,10 +2101,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       // A missing or malformed payload is reported by the assertion below.
     }
     if (
-      managerDraftPayload?.profileId !== otherProfileId
+      iepAiMock.draftRequests.length !== 2
+      || managerDraftPayload?.profileId !== otherProfileId
       || managerDraftPayload?.schoolYear !== "2026-2027"
       || managerDraftPayload?.period !== "beginning"
-      || !Array.isArray(managerDraftPayload?.goalIds)
+      || JSON.stringify(managerDraftPayload?.goalIds) !== JSON.stringify([])
       || JSON.stringify(managerDraftPayload?.suggestedGoals) !== JSON.stringify([speechGoal])
     ) {
       throw new Error(
@@ -2452,6 +2480,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     console.log("[organization-browser-smoke] PASS authenticated organization patient flow");
     console.log("[organization-browser-smoke] PASS assigned therapists saved separate profession-specific profiles visible after refresh");
     console.log("[organization-browser-smoke] PASS organization IEP suggestions refreshed for each selected therapist profession");
+    console.log("[organization-browser-smoke] PASS failed organization IEP draft preserved profile and approved goals for a successful retry");
     console.log("[organization-browser-smoke] PASS assigned therapist generated an editable IEP draft that stayed unsaved until Save and survived reload");
     console.log("[organization-browser-smoke] PASS unassigned therapist could not access the child profile, save another profile, or start an IEP draft");
     console.log("[organization-browser-smoke] PASS organization page hid children assigned to another therapist");
@@ -2496,6 +2525,8 @@ async function main() {
     recommendationRequests: [],
     draftRequests: [],
     draftsByJob: new Map(),
+    failedDraftJobs: new Map(),
+    failNextDraftJob: false,
     respond({ method, pathname, body }) {
       if (method === "POST" && pathname.endsWith("/ieps/recommend-goals")) {
         const profileId = body?.profileId;
@@ -2508,6 +2539,11 @@ async function main() {
       if (method === "POST" && pathname.endsWith("/ieps/draft")) {
         this.draftRequests.push(body);
         const jobId = `organization-iep-browser-${this.draftRequests.length}`;
+        if (this.failNextDraftJob) {
+          this.failNextDraftJob = false;
+          this.failedDraftJobs.set(jobId, "הפקת הטיוטה נכשלה בבדיקת הדפדפן. אפשר לנסות שוב.");
+          return { status: 202, body: { jobId, stage: "collecting", reused: false } };
+        }
         const approvedGoals = Array.isArray(body?.suggestedGoals) ? body.suggestedGoals : [];
         this.draftsByJob.set(jobId, {
           summary: "טיוטת בדיקה לדפדפן",
@@ -2526,6 +2562,8 @@ async function main() {
         return { status: 202, body: { jobId, stage: "collecting", reused: false } };
       }
       const jobId = pathname.split("/").filter(Boolean).at(-1);
+      const failure = this.failedDraftJobs.get(jobId);
+      if (failure) return { body: { stage: "error", error: failure } };
       const draft = this.draftsByJob.get(jobId);
       return draft ? { body: { stage: "done", draft } } : null;
     },
