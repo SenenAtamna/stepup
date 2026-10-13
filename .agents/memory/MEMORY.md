@@ -34,6 +34,7 @@
 - [OpenAI test stubbing](openai-test-stubbing.md) — stub the shared client methods directly; a late global fetch wrapper may miss its retained transport.
 - [StepUp production analytics smoke](stepup-production-analytics-smoke.md) — live 200/deployment-success responses can still serve fallback or stale bundles; exercise routes and tracker calls in a browser.
 - [School/clinic workspace isolation](stepup-school-clinic-isolation.md) — organization management starts as a separate artifact; do not couple it to the existing StepUp app without explicit approval.
+- [School/clinic profile UI](stepup-clinic-profile-ui.md) — use the simpler private child profile as the visual reference for clinic child screens, while retaining organization context and permissions.
 - [School/clinic child assignments](stepup-school-clinic-assignments.md) — children belong to the organization; assignments, primary clinician, session author, and goal ownership are distinct relationships.
 - [Therapist organization context](stepup-organization-context.md) — one approved organization membership coexists with private patients; patient context is enforced below the UI.
 - [Organization manager onboarding](stepup-organization-manager-onboarding.md) — organization managers skip therapist-only professional profile completion; they use the organization workspace instead.
