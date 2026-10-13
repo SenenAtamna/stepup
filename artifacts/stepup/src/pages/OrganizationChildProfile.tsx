@@ -515,18 +515,17 @@ export default function OrganizationChildProfile() {
                           <p className="font-semibold text-slate-900">{assignment.therapistName || "חבר/ת צוות"}</p>
                           {assignment.profession && <p className="mt-1 text-xs text-slate-500">{assignment.profession}</p>}
                         </div>
-                        {(assignment.isPrimary || assignment.role === "מובילה") && <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">מטפל/ת מוביל/ה</span>}
                       </div>
                       <div className="mt-3 flex flex-wrap gap-2 text-xs">
                         <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.organizationRole || "מטפל/ת"}</span>
-                        {!assignment.isPrimary && assignment.role !== "מובילה" && <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.role}</span>}
+                        {(assignment.role === "יועצת" || assignment.role === "צפייה בלבד") && <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{assignment.role}</span>}
                       </div>
                     </div>
                   ))}
                 </div>
               )}
               <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-600" data-testid="organization-lead-therapist-explanation">
-                המטפל/ת המוביל/ה מרכז/ת את הצוות, אך אינו/ה היחיד/ה שרשאי/ת לתעד. כל מטפל/ת עם שיוך פעיל יכול/ה לתעד מפגש מכל מקצוע.
+                לילד/ה יכולים להיות כמה מטפלים, ולכל מטפל/ת תפקיד משלו. מטפל/ת מתעד/ת לפי המקצוע שבפרופיל. יועצת וצפייה בלבד יכולים לפתוח את התיק.
               </p>
             </AccordionContent>
           </AccordionItem>

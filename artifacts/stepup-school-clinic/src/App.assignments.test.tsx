@@ -41,6 +41,8 @@ const fixture = vi.hoisted(() => {
     removeMember: vi.fn(),
     requestOrganizationJoin: vi.fn(),
     reviewOrganizationJoinRequest: vi.fn(),
+    listReports: vi.fn(async () => ({ reports: [] })),
+    listConversations: vi.fn(async () => ({ conversations: [] })),
   };
 });
 
@@ -65,6 +67,8 @@ vi.mock("@/lib/schoolClinicApi", () => ({
   removeSchoolClinicMember: fixture.removeMember,
   requestOrganizationJoin: fixture.requestOrganizationJoin,
   reviewOrganizationJoinRequest: fixture.reviewOrganizationJoinRequest,
+  listSchoolClinicReports: fixture.listReports,
+  listSchoolClinicParentConversations: fixture.listConversations,
   setSchoolClinicOrganizationId: vi.fn(),
   SchoolClinicApiError: class SchoolClinicApiError extends Error {},
 }));
@@ -153,7 +157,7 @@ afterEach(() => {
 });
 
 describe("school/clinic child assignment browser flow", () => {
-  it("creates a child with two therapists and one lead, then preserves both after a server refresh", async () => {
+  it("assigns one child to two therapists and keeps a separate role for each", async () => {
     render(<App />);
 
     await screen.findByRole("button", { name: "ילד/ה חדש/ה" });
@@ -164,14 +168,16 @@ describe("school/clinic child assignment browser flow", () => {
     fireEvent.change(within(dialog).getByTestId("input-child-class"), { target: { value: "ג׳2" } });
     fireEvent.click(within(dialog).getByTestId("checkbox-child-therapist-tm-1"));
     fireEvent.click(within(dialog).getByTestId("checkbox-child-therapist-tm-2"));
-    fireEvent.change(within(dialog).getByTestId("select-child-primary-therapist"), { target: { value: "tm-1" } });
+    expect(within(dialog).queryByTestId("select-child-primary-therapist")).toBeNull();
+    expect((within(dialog).getByTestId("select-child-therapist-role-tm-1") as HTMLSelectElement).value).toBe("מטפל/ת");
+    fireEvent.change(within(dialog).getByTestId("select-child-therapist-role-tm-2"), { target: { value: "יועצת" } });
     fireEvent.click(within(dialog).getByTestId("button-save-child"));
 
     await waitFor(() => expect(fixture.createChild).toHaveBeenCalledWith(expect.objectContaining({
       name: "ילד בדיקת שיבוץ",
       assignments: [
-        expect.objectContaining({ therapistId: "tm-1", role: "מובילה" }),
-        expect.objectContaining({ therapistId: "tm-2", role: "מטפלת נוספת" }),
+        expect.objectContaining({ therapistId: "tm-1", role: "מטפלת נוספת" }),
+        expect.objectContaining({ therapistId: "tm-2", role: "יועצת" }),
       ],
     })));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "הוספת ילד/ה לארגון" })).toBeNull());
@@ -181,20 +187,25 @@ describe("school/clinic child assignment browser flow", () => {
     await screen.findByRole("heading", { name: "ילד בדיקת שיבוץ" });
     expect(screen.getByText("מטפלת אחת")).toBeTruthy();
     expect(screen.getByText("מטפלת שתיים")).toBeTruthy();
+    expect(screen.getAllByText("ריפוי בעיסוק").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("יועצת").length).toBeGreaterThan(0);
+    expect(screen.queryByText("מובילה")).toBeNull();
 
     fireEvent.click(screen.getByTestId("button-edit-assignment"));
     const editDialog = await screen.findByRole("dialog", { name: "עריכת רשומה ושיבוץ" });
     expect((within(editDialog).getByTestId("checkbox-child-therapist-tm-1") as HTMLInputElement).checked).toBe(true);
     expect((within(editDialog).getByTestId("checkbox-child-therapist-tm-2") as HTMLInputElement).checked).toBe(true);
-    fireEvent.change(within(editDialog).getByTestId("select-child-primary-therapist"), { target: { value: "tm-2" } });
+    expect((within(editDialog).getByTestId("select-child-therapist-role-tm-2") as HTMLSelectElement).value).toBe("יועצת");
+    fireEvent.change(within(editDialog).getByTestId("select-child-therapist-role-tm-1"), { target: { value: "צפייה בלבד" } });
+    fireEvent.change(within(editDialog).getByTestId("select-child-therapist-role-tm-2"), { target: { value: "מטפל/ת" } });
     fireEvent.click(within(editDialog).getByTestId("button-save-child"));
 
     await waitFor(() => expect(fixture.updateChild).toHaveBeenCalledWith(
       "child-fixture",
       expect.objectContaining({
         assignments: [
-          expect.objectContaining({ therapistId: "tm-1", role: "מטפלת נוספת" }),
-          expect.objectContaining({ therapistId: "tm-2", role: "מובילה" }),
+          expect.objectContaining({ therapistId: "tm-1", role: "צפייה בלבד" }),
+          expect.objectContaining({ therapistId: "tm-2", role: "מטפלת נוספת" }),
         ],
       }),
     ));
@@ -202,7 +213,8 @@ describe("school/clinic child assignment browser flow", () => {
     expect(fixture.getWorkspace).toHaveBeenCalledTimes(3);
     expect(screen.getByText("מטפלת אחת")).toBeTruthy();
     expect(screen.getByText("מטפלת שתיים")).toBeTruthy();
-    expect(screen.getAllByText("מובילה")).toHaveLength(1);
+    expect(screen.getAllByText("צפייה בלבד").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("קלינאות תקשורת").length).toBeGreaterThan(0);
   });
 
   it("shows assigned therapists in goal and session dialogs and sends the expected ownership", async () => {
@@ -213,7 +225,7 @@ describe("school/clinic child assignment browser flow", () => {
       className: "ג׳2",
       status: "פעיל",
       assignments: [
-        makeAssignment("tm-1", "מובילה", 0),
+        makeAssignment("tm-1", "מטפלת נוספת", 0),
         makeAssignment("tm-2", "מטפלת נוספת", 1),
       ],
       updated: "היום",

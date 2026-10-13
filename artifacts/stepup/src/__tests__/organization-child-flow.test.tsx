@@ -268,7 +268,7 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByTestId("organization-care-team-member-therapist-1")).toBeTruthy();
       expect(screen.getByText("מטפלת מובילה")).toBeTruthy();
       expect(screen.getByText("מטפל/ת")).toBeTruthy();
-      expect(screen.getByText("מטפל/ת מוביל/ה")).toBeTruthy();
+      expect(screen.queryByText("מטפל/ת מוביל/ה")).toBeNull();
       expect(screen.getByTestId("organization-lead-therapist-explanation")).toBeTruthy();
     });
 

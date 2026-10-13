@@ -142,3 +142,50 @@ export async function createSchoolClinicNote(childId: string, value: Record<stri
   });
   return body;
 }
+
+export async function listSchoolClinicReports(childId: string) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/reports`);
+  return body;
+}
+
+export async function generateSchoolClinicReport(childId: string, type: "summary" | "parent_snapshot") {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/reports`, {
+    method: "POST",
+    body: JSON.stringify({ type }),
+  });
+  return body;
+}
+
+export async function getSchoolClinicReportDocx(childId: string, reportId: string) {
+  const { body } = await request(
+    `school-clinic/children/${encodeURIComponent(childId)}/reports/${encodeURIComponent(reportId)}/docx`,
+  );
+  return body;
+}
+
+export async function listSchoolClinicParentConversations(childId: string) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/parent-conversation`);
+  return body;
+}
+
+export async function createSchoolClinicParentConversation(
+  childId: string,
+  value: { conversationDate: string | null; method: "in_person" | "phone" | null; notes: string | null },
+) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/parent-conversation`, {
+    method: "POST",
+    body: JSON.stringify(value),
+  });
+  return body;
+}
+
+export async function saveSchoolClinicObservations(
+  childId: string,
+  observations: Array<{ location?: string; date?: string; time?: string; description: string }>,
+) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/observations`, {
+    method: "POST",
+    body: JSON.stringify({ observations }),
+  });
+  return body;
+}

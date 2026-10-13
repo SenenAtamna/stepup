@@ -52,25 +52,27 @@ import {
 } from '@/lib/schoolClinicApi';
 import { migrateLegacyChildAssignments } from '@/lib/childAssignments';
 import { supabase } from '@/integrations/supabase/client';
+import { ClinicalRecord, type ClinicIep, type ClinicObservation, type ClinicProfile } from '@/components/ClinicalRecord';
 
 type ChildStatus = 'פעיל' | 'ממתין לשיבוץ' | 'בתהליך קליטה';
 type TeamStatus = 'פעיל' | 'מוזמן' | 'לא פעיל';
 type Role = 'מנהל/ת מערכת' | 'מנהל/ת ארגון' | 'רכז/ת' | 'מטפל/ת' | 'מורה' | 'הורה' | 'צפייה בלבד';
 type OrgKind = 'בית ספר' | 'ארגון';
 type AssignmentRole = 'מובילה' | 'מטפלת נוספת' | 'יועצת' | 'צפייה בלבד';
+type AssignmentChoice = 'מטפל/ת' | 'יועצת' | 'צפייה בלבד';
 type ChildAssignment = { id: string; therapistId: string; role: AssignmentRole; status: 'פעילה' | 'לא פעילה'; startDate: string; endDate?: string };
 type Child = { id: string; name: string; age: number; className: string; status: ChildStatus; assignments: ChildAssignment[]; therapistId?: string; updated: string; goals: number; progress: number };
 type TeamMember = { id: string; name: string; role: Role; focus: string; status: TeamStatus; email: string; initials: string };
 type Session = { id: string; childId: string; therapistId: string; date: string; type: string; note: string };
 type Goal = { id: string; childId: string; title: string; progress: number; category: string; ownerTherapistId?: string; shared?: boolean };
 
-type Note = { id: string; childId: string; authorId: string; body: string; createdAt: string };
+type Note = { id: string; childId: string; authorId: string; authorName?: string; body: string; createdAt: string };
 type Task = { id: string; title: string; meta: string; priority: 'גבוהה' | 'רגילה'; done: boolean };
 type ActivityItem = { id: string; text: string; time: string; tone: 'teal' | 'coral' | 'sand' };
 type Organization = { id: string; name: string; type: OrgKind; connectionCode: string; createdAt?: string };
 type JoinRequest = { id: string; orgId?: string; name: string; email: string; profession: string; requestedRole: Role; status: 'ממתין לאישור' | 'אושר' | 'נדחה'; createdAt: string };
 type AuditEntry = { id: string; action?: string; entity_type?: string; entity_id?: string; created_at?: string };
-type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; audit: AuditEntry[]; currentUserId: string; currentUserName: string; currentUserProfession: string; currentUserRole: 'admin' | 'manager' | 'member'; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
+type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; ieps: ClinicIep[]; observations: ClinicObservation[]; clinicalProfiles: ClinicProfile[]; audit: AuditEntry[]; currentUserId: string; currentUserName: string; currentUserProfession: string; currentUserRole: 'admin' | 'manager' | 'member'; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
 
 const navItems: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/', label: 'סקירה כללית', icon: LayoutDashboard },
@@ -88,6 +90,37 @@ function todayIso() {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 10);
+}
+
+function iepPeriodLabel(period: string) {
+  if (period === "beginning" || period === "תחילת שנה") return "תחילת שנה";
+  if (period === "mid" || period === "אמצע שנה") return "אמצע שנה";
+  if (period === "end" || period === "סוף שנה") return "סוף שנה";
+  return period;
+}
+
+function currentSchoolTerm(date = new Date()) {
+  const month = date.getMonth() + 1;
+  const year = date.getFullYear();
+  const startYear = month >= 9 ? year : year - 1;
+  const period = month >= 9 && month <= 11 ? "תחילת שנה" : month === 12 || month <= 3 ? "אמצע שנה" : "סוף שנה";
+  return { schoolYear: `${startYear}-${startYear + 1}`, period };
+}
+
+function normalizeIep(iep: any): ClinicIep {
+  const goals = Array.isArray(iep?.content?.goals)
+    ? iep.content.goals.map((goal: any) => typeof goal?.description === "string" ? goal.description.trim() : "").filter(Boolean)
+    : [];
+  return {
+    id: String(iep?.id ?? ""),
+    childId: String(iep?.childId || iep?.child_id || ""),
+    schoolYear: String(iep?.schoolYear || iep?.school_year || ""),
+    period: String(iep?.period || ""),
+    isActive: iep?.isActive === true || iep?.is_active === true,
+    summary: typeof iep?.content?.summary === "string" ? iep.content.summary : "",
+    goals,
+    createdAt: String(iep?.createdAt || iep?.created_at || ""),
+  };
 }
 
 function sessionProfession(value?: string) {
@@ -160,6 +193,21 @@ function assignedMembers(team: TeamMember[], child: Child) {
   return activeChildAssignments(child)
     .map((assignment) => ({ assignment, member: team.find((item) => item.id === assignment.therapistId) }))
     .filter((item): item is { assignment: ChildAssignment; member: TeamMember } => Boolean(item.member));
+}
+function assignmentChoice(role: AssignmentRole): AssignmentChoice {
+  if (role === 'יועצת' || role === 'צפייה בלבד') return role;
+  return 'מטפל/ת';
+}
+function storedAssignmentRole(choice: AssignmentChoice): AssignmentRole {
+  if (choice === 'יועצת' || choice === 'צפייה בלבד') return choice;
+  return 'מטפלת נוספת';
+}
+function assignmentCanDocument(role: AssignmentRole) {
+  return role === 'מובילה' || role === 'מטפלת נוספת';
+}
+function assignmentRoleLabel(role: AssignmentRole, member?: TeamMember) {
+  if (role === 'יועצת' || role === 'צפייה בלבד') return role;
+  return member?.focus || 'מטפל/ת';
 }
 function statusClass(status: string) {
   if (status === 'פעיל') return 'chip-teal';
@@ -344,19 +392,18 @@ function ChildForm({ team, initial, onSave, onClose }: { team: TeamMember[]; ini
   const [status, setStatus] = useState<ChildStatus>(initial?.status ?? 'פעיל');
   const initialAssignments = initial ? activeChildAssignments(initial) : [];
   const [selectedIds, setSelectedIds] = useState<string[]>(initialAssignments.map((assignment) => assignment.therapistId));
-  const [primaryId, setPrimaryId] = useState(initialAssignments.find((assignment) => assignment.role === 'מובילה')?.therapistId ?? initialAssignments[0]?.therapistId ?? '');
+  const [roleByTherapist, setRoleByTherapist] = useState<Record<string, AssignmentChoice>>(() => Object.fromEntries(initialAssignments.map((assignment) => [assignment.therapistId, assignmentChoice(assignment.role)])));
   const toggleTherapist = (id: string) => setSelectedIds((current) => {
-    const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
-    if (id === primaryId && !next.includes(id)) setPrimaryId(next[0] ?? '');
-    if (!primaryId && next.length) setPrimaryId(next[0]);
-    return next;
+    if (current.includes(id)) return current.filter((item) => item !== id);
+    setRoleByTherapist((roles) => ({ ...roles, [id]: roles[id] ?? 'מטפל/ת' }));
+    return [...current, id];
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim() || !className.trim()) return;
     const assignments = selectedIds.map((therapistId) => {
       const old = initialAssignments.find((assignment) => assignment.therapistId === therapistId);
-      return { id:old?.id ?? `as-${Date.now()}-${therapistId}`, therapistId, role:(therapistId === primaryId ? 'מובילה' : 'מטפלת נוספת') as AssignmentRole, status:'פעילה' as const, startDate:old?.startDate ?? 'היום', endDate:old?.endDate };
+      return { id:old?.id ?? `as-${Date.now()}-${therapistId}`, therapistId, role:storedAssignmentRole(roleByTherapist[therapistId] ?? 'מטפל/ת'), status:'פעילה' as const, startDate:old?.startDate ?? 'היום', endDate:old?.endDate };
     });
     onSave({ name:name.trim(), age:Number(age), className:className.trim(), status, assignments });
   };
@@ -366,7 +413,7 @@ function ChildForm({ team, initial, onSave, onClose }: { team: TeamMember[]; ini
     <div><label className="field-label" htmlFor="child-class">כיתה / קבוצה</label><input id="child-class" className="input" value={className} onChange={(event) => setClassName(event.target.value)} placeholder="למשל: ג׳2" required data-testid="input-child-class" /></div>
     <div><label className="field-label" htmlFor="child-status">סטטוס</label><select id="child-status" className="select" value={status} onChange={(event) => setStatus(event.target.value as ChildStatus)} data-testid="select-child-status"><option>פעיל</option><option>בתהליך קליטה</option><option>ממתין לשיבוץ</option></select></div>
     <div style={{ gridColumn:'1 / -1' }}><span className="field-label">צוות מטפל</span><div className="assignment-picker">{team.filter((member) => member.status === 'פעיל').map((member) => <label className="assignment-option" key={member.id}><input type="checkbox" checked={selectedIds.includes(member.id)} onChange={() => toggleTherapist(member.id)} data-testid={`checkbox-child-therapist-${member.id}`} /><span><strong>{member.name}</strong><small>{member.focus}</small></span></label>)}</div></div>
-    {selectedIds.length > 0 && <div style={{ gridColumn:'1 / -1' }}><label className="field-label" htmlFor="child-primary-therapist">מטפלת מובילה</label><select id="child-primary-therapist" className="select" value={primaryId} onChange={(event) => setPrimaryId(event.target.value)} data-testid="select-child-primary-therapist">{selectedIds.map((id) => { const member = team.find((item) => item.id === id); return member ? <option value={member.id} key={member.id}>{member.name} · {member.focus}</option> : null; })}</select><small className="field-hint">אפשר לשייך כמה מטפלות, אבל רק אחת מוגדרת כמובילה.</small></div>}
+    {selectedIds.length > 0 && <div style={{ gridColumn:'1 / -1' }}><span className="field-label">תפקיד לכל מטפל/ת</span><div style={{ display:'grid', gap:8 }}>{selectedIds.map((id) => { const member = team.find((item) => item.id === id); if (!member) return null; return <label key={id} style={{ display:'grid', gridTemplateColumns:'minmax(0, 1fr) 180px', gap:10, alignItems:'center' }}><span><strong>{member.name}</strong><small className="field-hint">{member.focus}</small></span><select className="select" aria-label={`תפקיד של ${member.name}`} value={roleByTherapist[id] ?? 'מטפל/ת'} onChange={(event) => setRoleByTherapist((roles) => ({ ...roles, [id]: event.target.value as AssignmentChoice }))} data-testid={`select-child-therapist-role-${id}`}><option value="מטפל/ת">מטפל/ת</option><option value="יועצת">יועצת</option><option value="צפייה בלבד">צפייה בלבד</option></select></label>; })}</div><small className="field-hint">אפשר לשייך כמה מטפלים לאותו ילד. לכל אחד תפקיד משלו, לפי המקצוע שלו.</small></div>}
   </div><div className="form-actions"><button type="submit" className="btn btn-primary" data-testid="button-save-child"><Check size={17} />{initial ? 'שמירת שינויים' : 'הוספת ילד/ה'}</button><button type="button" className="btn btn-ghost" onClick={onClose} data-testid="button-cancel-child">ביטול</button></div></form>;
 }
 
@@ -401,12 +448,12 @@ function ChildrenPage({ store, openAddChild, saveChild }: { store: Store; openAd
   return <main>
     <div className="page-header animate-in"><div><div className="eyebrow">הארגון שלך · {store.children.length} רשומות</div><h1 className="page-title">ילדים</h1><p className="page-subtitle">כל הילדים, השיבוצים והסטטוסים במקום אחד.</p></div>{canCreateOrganizationChild ? <button type="button" className="btn btn-primary" onClick={openAddChild} data-testid="button-add-child"><Plus size={18} />הוספת ילד/ה</button> : <span className="page-subtitle">הוספה מתבצעת רק על ידי מנהל/ת הארגון.</span>}</div>
     <div className="card animate-in delay-1" style={{ padding:15, marginBottom:18, display:'flex', gap:11, flexWrap:'wrap', alignItems:'center' }}><div style={{ position:'relative', flex:'1 1 280px' }}><Search size={17} style={{ position:'absolute', right:12, top:12, color:'hsl(var(--muted-foreground))' }} /><input type="search" className="input" style={{ paddingRight:39 }} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="חיפוש לפי שם או כיתה..." aria-label="חיפוש ילדים" data-testid="input-search-children" /></div><div style={{ display:'flex', gap:6, alignItems:'center' }}><Filter size={16} style={{ color:'hsl(var(--muted-foreground))' }} />{(['הכול','פעיל','בתהליך קליטה','ממתין לשיבוץ'] as const).map((item) => <button type="button" key={item} onClick={() => setFilter(item)} className={`btn btn-sm ${filter === item ? 'btn-primary':'btn-ghost'}`} data-testid={`button-filter-${item}`}>{item}</button>)}</div></div>
-    <section className="card animate-in delay-2"><div className="table-wrap"><table className="data-table"><thead><tr><th>ילד/ה</th><th>סטטוס</th><th>צוות מטפל</th><th>כיתה / קבוצה</th><th>מטרות</th><th>עודכן לאחרונה</th><th aria-label="פעולות" /></tr></thead><tbody>{filtered.map((child) => <tr key={child.id} data-testid={`row-child-${child.id}`}><td><Link href={`/children/${child.id}`} style={{ display:'flex', alignItems:'center', gap:10, color:'inherit', textDecoration:'none' }} data-testid={`link-child-${child.id}`}><div className="avatar">{initials(child.name)}</div><div><strong>{child.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{child.age} שנים</small></div></Link></td><td><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></td><td>{assignedMembers(store.team, child).length ? <div className="team-stack">{assignedMembers(store.team, child).map(({ assignment, member }) => <span className="team-stack-item" key={assignment.id} title={`${member.name} · ${assignment.role}`}><span className="avatar" style={{ width:27, height:27, fontSize:'.7rem' }}>{initials(member.name)}</span>{assignment.role === 'מובילה' && <small>מובילה</small>}</span>)}</div> : <span style={{ color:'hsl(var(--muted-foreground))' }}>טרם שובץ</span>}</td><td>{child.className}</td><td><span style={{ fontWeight:700 }}>{child.goals}</span>{child.progress > 0 && <small style={{ color:'hsl(var(--primary))', marginRight:6 }}>{child.progress}%</small>}</td><td style={{ color:'hsl(var(--muted-foreground))' }}>{child.updated}</td><td><IconButton label="עריכת ילד/ה" onClick={() => setEditing(child)} testId={`button-edit-child-${child.id}`}><Pencil size={16} /></IconButton></td></tr>)}</tbody></table>{filtered.length === 0 && <div style={{ padding:'60px 20px', textAlign:'center' }}><Users size={30} style={{ color:'hsl(var(--muted-foreground))', marginBottom:10 }} /><h3 style={{ margin:'0 0 5px' }}>לא מצאנו ילדים תואמים</h3><p className="page-subtitle">נסי לשנות את החיפוש או להסיר את הסינון.</p></div>}</div></section>
+    <section className="card animate-in delay-2"><div className="table-wrap"><table className="data-table"><thead><tr><th>ילד/ה</th><th>סטטוס</th><th>צוות מטפל</th><th>כיתה / קבוצה</th><th>מטרות</th><th>עודכן לאחרונה</th><th aria-label="פעולות" /></tr></thead><tbody>{filtered.map((child) => <tr key={child.id} data-testid={`row-child-${child.id}`}><td><Link href={`/children/${child.id}`} style={{ display:'flex', alignItems:'center', gap:10, color:'inherit', textDecoration:'none' }} data-testid={`link-child-${child.id}`}><div className="avatar">{initials(child.name)}</div><div><strong>{child.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{child.age} שנים</small></div></Link></td><td><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></td><td>{assignedMembers(store.team, child).length ? <div className="team-stack">{assignedMembers(store.team, child).map(({ assignment, member }) => <span className="team-stack-item" key={assignment.id} title={`${member.name} · ${assignmentRoleLabel(assignment.role, member)}`}><span className="avatar" style={{ width:27, height:27, fontSize:'.7rem' }}>{initials(member.name)}</span><small>{assignmentRoleLabel(assignment.role, member)}</small></span>)}</div> : <span style={{ color:'hsl(var(--muted-foreground))' }}>טרם שובץ</span>}</td><td>{child.className}</td><td><span style={{ fontWeight:700 }}>{child.goals}</span>{child.progress > 0 && <small style={{ color:'hsl(var(--primary))', marginRight:6 }}>{child.progress}%</small>}</td><td style={{ color:'hsl(var(--muted-foreground))' }}>{child.updated}</td><td><IconButton label="עריכת ילד/ה" onClick={() => setEditing(child)} testId={`button-edit-child-${child.id}`}><Pencil size={16} /></IconButton></td></tr>)}</tbody></table>{filtered.length === 0 && <div style={{ padding:'60px 20px', textAlign:'center' }}><Users size={30} style={{ color:'hsl(var(--muted-foreground))', marginBottom:10 }} /><h3 style={{ margin:'0 0 5px' }}>לא מצאנו ילדים תואמים</h3><p className="page-subtitle">נסי לשנות את החיפוש או להסיר את הסינון.</p></div>}</div></section>
     {editing && <Modal title="עריכת פרטי ילד/ה" subtitle={editing.name} onClose={() => setEditing(undefined)}><ChildForm team={store.team} initial={editing} onSave={saveEdit} onClose={() => setEditing(undefined)} /></Modal>}
   </main>;
 }
 
-function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNote }: { store: Store; saveChild: (id: string, value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => Promise<void>; deleteChild: (id: string) => Promise<void>; addGoal: (childId: string, value: Omit<Goal, 'id' | 'childId'>) => Promise<void>; addSession: (childId: string, value: Omit<Session, 'id' | 'childId'>) => Promise<void>; addNote: (childId: string, value: { body: string }) => Promise<void> }) {
+function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNote, onRefresh }: { store: Store; saveChild: (id: string, value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => Promise<void>; deleteChild: (id: string) => Promise<void>; addGoal: (childId: string, value: Omit<Goal, 'id' | 'childId'>) => Promise<void>; addSession: (childId: string, value: Omit<Session, 'id' | 'childId'>) => Promise<void>; addNote: (childId: string, value: { body: string }) => Promise<void>; onRefresh: () => Promise<void> }) {
   const { id } = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
   const child = store.children.find((item) => item.id === id);
@@ -421,7 +468,11 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
   const childTeam = assignedMembers(store.team, child);
   const assignmentHistory = childAssignments(child).filter((assignment) => assignment.status !== 'פעילה');
   const profession = sessionProfession(store.currentUserProfession);
-  const canRecordSession = Boolean(profession) && activeChildAssignments(child).some((assignment) => assignment.therapistId === store.currentUserId);
+  const ownAssignment = activeChildAssignments(child).find((assignment) => assignment.therapistId === store.currentUserId);
+  const canDocument = Boolean(ownAssignment && assignmentCanDocument(ownAssignment.role));
+  const canRecordSession = Boolean(profession) && canDocument;
+  const canAddObservation = store.currentUserRole === "manager" || canDocument;
+  const canChangeRecord = store.currentUserRole === "manager" || canDocument;
   const canDeleteChild = store.currentUserRole === "manager";
   const save = async (value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => { await saveChild(child.id, value); setEditOpen(false); };
   const saveGoal = async (value: Omit<Goal, 'id' | 'childId'>) => { await addGoal(child.id, value); setGoalOpen(false); };
@@ -441,16 +492,17 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
     <div className="page-header animate-in"><div style={{ display:'flex', gap:14, alignItems:'center' }}><div className="avatar avatar-lg">{initials(child.name)}</div><div><div className="eyebrow">רשומת ילד/ה · עדכון {child.updated}</div><h1 className="page-title" style={{ marginTop:4 }}>{child.name}</h1><p className="page-subtitle">{child.age} שנים · כיתה {child.className} <span style={{ margin:'0 8px', opacity:.4 }}>•</span><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></p></div></div><div style={{ display:'flex', gap:7 }}><button type="button" className="btn btn-secondary" onClick={() => setEditOpen(true)} data-testid="button-edit-child-detail"><Pencil size={16} />עריכת רשומה</button>{canDeleteChild && <IconButton label="הסרת ילד/ה" onClick={() => { void remove(); }} testId="button-delete-child"><Trash2 size={16} /></IconButton>}</div></div>
     <div style={{ display:'grid', gridTemplateColumns:'minmax(0, 1.5fr) minmax(260px, .75fr)', gap:18 }}>
       <div style={{ display:'grid', gap:18 }}>
-        <section className="card animate-in delay-1" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מטרות טיפול</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>{childGoals.length} מטרות פעילות</p></div><button type="button" className="btn btn-secondary btn-sm" onClick={() => setGoalOpen(true)} disabled={!childTeam.length} data-testid="button-add-goal"><Plus size={15} />מטרה חדשה</button></div>{childGoals.length ? <div style={{ display:'grid', gap:17 }}>{childGoals.map((goal) => <div key={goal.id} data-testid={`goal-${goal.id}`}><div style={{ display:'flex', justifyContent:'space-between', gap:10, marginBottom:7 }}><div><strong>{goal.title}</strong><span className="chip chip-slate" style={{ marginRight:8 }}>{goal.category}</span>{goal.shared && <span className="chip chip-teal" style={{ marginRight:6 }}>משותפת</span>}<small style={{ display:'block', color:'hsl(var(--muted-foreground))', marginTop:5 }}>{goal.ownerTherapistId ? `אחראי/ת: ${therapistName(store.team, goal.ownerTherapistId)}` : 'באחריות הצוות'}</small></div><strong style={{ color:'hsl(var(--primary))' }}>{goal.progress}%</strong></div><div className="progress-track"><div className="progress-fill" style={{ width:`${goal.progress}%` }} /></div></div>)}</div> : <EmptyState title="עדיין אין מטרות" text="הוסיפו את המטרה הראשונה לתוכנית הטיפול." action="הוספת מטרה" onAction={() => setGoalOpen(true)} />}</section>
-        <section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מפגשים אחרונים</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>תיעוד אחרון של הצוות</p></div>{canRecordSession && <button type="button" className="btn btn-primary btn-sm" onClick={() => setSessionOpen(true)} data-testid="button-add-session"><Plus size={15} />תיעוד מפגש</button>}</div>{childSessions.length ? <div style={{ display:'grid', gap:0 }}>{childSessions.map((session) => <div key={session.id} style={{ display:'flex', gap:12, padding:'14px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`session-${session.id}`}><div style={{ width:36, height:36, borderRadius:11, display:'grid', placeItems:'center', background:'hsl(var(--primary)/.1)', color:'hsl(var(--primary))' }}><Activity size={18} /></div><div style={{ flex:1 }}><div style={{ display:'flex', justifyContent:'space-between', gap:10 }}><strong>{session.type}</strong><small style={{ color:'hsl(var(--muted-foreground))' }}>{session.date}</small></div><p style={{ margin:'4px 0 0', color:'hsl(var(--muted-foreground))', fontSize:'.86rem' }}>{session.note}</p><small style={{ color:'hsl(var(--primary))' }}>{therapistName(store.team, session.therapistId)}</small></div></div>)}</div> : canRecordSession ? <EmptyState title="אין עדיין מפגשים" text="תיעוד המפגש הראשון יופיע כאן." action="תיעוד מפגש" onAction={() => setSessionOpen(true)} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>תיעוד מפגש נשמר רק על ידי מטפל/ת עם שיוך פעיל, לפי המקצוע שבפרופיל. שאלון מלא, תל״א ודוחות נמצאים בתיק הילד/ה ב-StepUp.</p>}</section>
-        <section className="card animate-in delay-3" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">הערות לצוות</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>{childNotes.length} הערות ברשומה</p></div><button type="button" className="btn btn-secondary btn-sm" onClick={() => setNoteOpen(true)} data-testid="button-add-note"><Plus size={15} />הערה חדשה</button></div>{childNotes.length ? <div style={{ display:'grid', gap:12 }}>{childNotes.map((note) => <div key={note.id} style={{ padding:'12px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`note-${note.id}`}><p style={{ margin:'0 0 5px', lineHeight:1.65 }}>{note.body}</p><small style={{ color:'hsl(var(--muted-foreground))' }}>נשמרה ב־{new Date(note.createdAt).toLocaleString('he-IL')}</small></div>)}</div> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>אין עדיין הערות. אפשר להוסיף הקשר שחשוב לכל הצוות.</p>}</section>
+        <section className="card animate-in delay-1" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מטרות טיפול</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>{childGoals.length} מטרות פעילות</p></div><button type="button" className="btn btn-secondary btn-sm" onClick={() => setGoalOpen(true)} disabled={!canChangeRecord || !childTeam.length} data-testid="button-add-goal"><Plus size={15} />מטרה חדשה</button></div>{childGoals.length ? <div style={{ display:'grid', gap:17 }}>{childGoals.map((goal) => <div key={goal.id} data-testid={`goal-${goal.id}`}><div style={{ display:'flex', justifyContent:'space-between', gap:10, marginBottom:7 }}><div><strong>{goal.title}</strong><span className="chip chip-slate" style={{ marginRight:8 }}>{goal.category}</span>{goal.shared && <span className="chip chip-teal" style={{ marginRight:6 }}>משותפת</span>}<small style={{ display:'block', color:'hsl(var(--muted-foreground))', marginTop:5 }}>{goal.ownerTherapistId ? `אחראי/ת: ${therapistName(store.team, goal.ownerTherapistId)}` : 'באחריות הצוות'}</small></div><strong style={{ color:'hsl(var(--primary))' }}>{goal.progress}%</strong></div><div className="progress-track"><div className="progress-fill" style={{ width:`${goal.progress}%` }} /></div></div>)}</div> : canChangeRecord ? <EmptyState title="עדיין אין מטרות" text="הוסיפו את המטרה הראשונה לתוכנית הטיפול." action="הוספת מטרה" onAction={() => setGoalOpen(true)} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>עדיין אין מטרות בתוכנית.</p>}</section>
+        <section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מפגשים אחרונים</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>תיעוד אחרון של הצוות</p></div>{canRecordSession && <button type="button" className="btn btn-primary btn-sm" onClick={() => setSessionOpen(true)} data-testid="button-add-session"><Plus size={15} />תיעוד מפגש</button>}</div>{childSessions.length ? <div style={{ display:'grid', gap:0 }}>{childSessions.map((session) => <div key={session.id} style={{ display:'flex', gap:12, padding:'14px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`session-${session.id}`}><div style={{ width:36, height:36, borderRadius:11, display:'grid', placeItems:'center', background:'hsl(var(--primary)/.1)', color:'hsl(var(--primary))' }}><Activity size={18} /></div><div style={{ flex:1 }}><div style={{ display:'flex', justifyContent:'space-between', gap:10 }}><strong>{session.type}</strong><small style={{ color:'hsl(var(--muted-foreground))' }}>{session.date}</small></div><p style={{ margin:'4px 0 0', color:'hsl(var(--muted-foreground))', fontSize:'.86rem' }}>{session.note}</p><small style={{ color:'hsl(var(--primary))' }}>{therapistName(store.team, session.therapistId)}</small></div></div>)}</div> : canRecordSession ? <EmptyState title="אין עדיין מפגשים" text="תיעוד המפגש הראשון יופיע כאן." action="תיעוד מפגש" onAction={() => setSessionOpen(true)} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>תיעוד מפגש נשמר על ידי מטפל/ת שמשויך/ת לילד/ה בתפקיד מטפל/ת, לפי המקצוע שבפרופיל. יועצת וצפייה בלבד יכולים לפתוח את התיק. התל״א, הדוחות ושיחות ההורים מופיעים בתיק הקליני למטה.</p>}</section>
+        <section className="card animate-in delay-3" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">הערות לצוות</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>{childNotes.length} הערות ברשומה</p></div>{canChangeRecord && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setNoteOpen(true)} data-testid="button-add-note"><Plus size={15} />הערה חדשה</button>}</div>{childNotes.length ? <div style={{ display:'grid', gap:12 }}>{childNotes.map((note) => <div key={note.id} style={{ padding:'12px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`note-${note.id}`}><p style={{ margin:'0 0 5px', lineHeight:1.65 }}>{note.body}</p><small style={{ color:'hsl(var(--muted-foreground))' }}>{note.authorName ? `${note.authorName} · ` : ""}נשמרה ב־{new Date(note.createdAt).toLocaleString('he-IL')}</small></div>)}</div> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>אין עדיין הערות. אפשר להוסיף הקשר שחשוב לכל הצוות.</p>}</section>
       </div>
       <aside style={{ display:'grid', gap:18, alignContent:'start' }}>
-        <section className="card animate-in delay-1" style={{ padding:21 }}><div className="section-head"><div><h2 className="section-title">צוות מטפל</h2><p className="page-subtitle" style={{ fontSize:'.8rem', marginTop:3 }}>{childTeam.length} אנשי צוות משויכים</p></div><IconButton label="עריכת שיבוץ" onClick={() => setEditOpen(true)} testId="button-edit-assignment"><Pencil size={15} /></IconButton></div>{childTeam.length ? <div className="child-team-list">{childTeam.map(({ assignment, member }) => <div className="child-team-row" key={assignment.id}><div className="avatar">{member.initials}</div><div style={{ flex:1 }}><strong>{member.name}</strong><small>{member.focus} · התחלה: {assignment.startDate}</small></div><span className={`chip ${assignment.role === 'מובילה' ? 'chip-teal' : 'chip-slate'}`}>{assignment.role}</span></div>)}</div> : <p className="page-subtitle" style={{ lineHeight:1.6, marginTop:12 }}>עדיין לא שובץ צוות מטפל.</p>}<div style={{ marginTop:17, paddingTop:15, borderTop:'1px solid hsl(var(--border))', display:'flex', justifyContent:'space-between', fontSize:'.84rem' }}><span style={{ color:'hsl(var(--muted-foreground))' }}>קבוצה</span><strong>{child.className}</strong></div></section>
-        {assignmentHistory.length > 0 && <section className="card animate-in delay-2" style={{ padding:21 }}><h2 className="section-title">היסטוריית שיבוצים</h2>{assignmentHistory.map((assignment) => <div key={assignment.id} style={{ display:'flex', justifyContent:'space-between', gap:8, marginTop:11, fontSize:'.78rem', color:'hsl(var(--muted-foreground))' }}><span>{therapistName(store.team, assignment.therapistId)} · {assignment.role}</span><span>{assignment.startDate} — {assignment.endDate ?? 'ללא סיום'}</span></div>)}</section>}
+        <section className="card animate-in delay-1" style={{ padding:21 }}><div className="section-head"><div><h2 className="section-title">צוות מטפל</h2><p className="page-subtitle" style={{ fontSize:'.8rem', marginTop:3 }}>{childTeam.length} אנשי צוות משויכים</p></div><IconButton label="עריכת שיבוץ" onClick={() => setEditOpen(true)} testId="button-edit-assignment"><Pencil size={15} /></IconButton></div>{childTeam.length ? <div className="child-team-list">{childTeam.map(({ assignment, member }) => <div className="child-team-row" key={assignment.id}><div className="avatar">{member.initials}</div><div style={{ flex:1 }}><strong>{member.name}</strong><small>התחלה: {assignment.startDate}</small></div><span className={`chip ${assignmentCanDocument(assignment.role) ? 'chip-teal' : 'chip-slate'}`}>{assignmentRoleLabel(assignment.role, member)}</span></div>)}</div> : <p className="page-subtitle" style={{ lineHeight:1.6, marginTop:12 }}>עדיין לא שובץ צוות מטפל.</p>}<div style={{ marginTop:17, paddingTop:15, borderTop:'1px solid hsl(var(--border))', display:'flex', justifyContent:'space-between', fontSize:'.84rem' }}><span style={{ color:'hsl(var(--muted-foreground))' }}>קבוצה</span><strong>{child.className}</strong></div></section>
+        {assignmentHistory.length > 0 && <section className="card animate-in delay-2" style={{ padding:21 }}><h2 className="section-title">היסטוריית שיבוצים</h2>{assignmentHistory.map((assignment) => <div key={assignment.id} style={{ display:'flex', justifyContent:'space-between', gap:8, marginTop:11, fontSize:'.78rem', color:'hsl(var(--muted-foreground))' }}><span>{therapistName(store.team, assignment.therapistId)} · {assignmentRoleLabel(assignment.role, store.team.find((member) => member.id === assignment.therapistId))}</span><span>{assignment.startDate} — {assignment.endDate ?? 'ללא סיום'}</span></div>)}</section>}
         <section className="card animate-in delay-2" style={{ padding:21, background:'hsl(var(--sidebar))', color:'hsl(var(--sidebar-foreground))', border:0 }}><div style={{ display:'flex', alignItems:'center', gap:9, marginBottom:16 }}><Target size={19} style={{ color:'hsl(var(--sidebar-primary))' }} /><strong>תמונת התקדמות</strong></div><div style={{ fontFamily:'Heebo', fontSize:'2.2rem', fontWeight:800 }}>{child.progress}%</div><p style={{ margin:'0 0 14px', opacity:.65, fontSize:'.83rem' }}>התקדמות ממוצעת במטרות</p><div className="progress-track" style={{ background:'hsl(var(--sidebar-accent))' }}><div className="progress-fill" style={{ width:`${child.progress}%`, background:'hsl(var(--sidebar-primary))' }} /></div></section>
       </aside>
     </div>
+    <ClinicalRecord childId={child.id} childName={child.name} canRecord={canRecordSession} canAddObservation={canAddObservation} currentUserId={store.currentUserId} ieps={store.ieps.filter((iep) => iep.childId === child.id)} observations={store.observations.filter((item) => item.childId === child.id)} profiles={store.clinicalProfiles.filter((profile) => profile.childId === child.id)} onWorkspaceRefresh={onRefresh} />
     {editOpen && <Modal title="עריכת רשומה ושיבוץ" subtitle={`עדכון הפרטים של ${child.name}`} onClose={() => setEditOpen(false)}><ChildForm team={store.team} initial={child} onSave={save} onClose={() => setEditOpen(false)} /></Modal>}
      {goalOpen && <Modal title="מטרה חדשה" subtitle={`הוספת יעד לתוכנית של ${child.name}`} onClose={() => setGoalOpen(false)}><GoalForm team={childTeam.map(({ member }) => member)} onSave={saveGoal} onClose={() => setGoalOpen(false)} /></Modal>}
      {sessionOpen && canRecordSession && <Modal title="תיעוד מפגש" subtitle={`שמירת סיכום חדש עבור ${child.name}`} onClose={() => setSessionOpen(false)}><SessionForm currentUserId={store.currentUserId} profession={profession} onSave={saveSession} onClose={() => setSessionOpen(false)} /></Modal>}
@@ -569,9 +621,17 @@ function ReportsPage({ store }: { store: Store }) {
   const classes = Array.from(new Set(store.children.map((child) => child.className)));
   const visible = classFilter === 'כל הכיתות' ? store.children : store.children.filter((child) => child.className === classFilter);
   const avg = visible.length ? Math.round(visible.reduce((sum, child) => sum + child.progress, 0) / visible.length) : 0;
+  const term = currentSchoolTerm();
+  const monthPrefix = todayIso().slice(0, 7);
+  const unassigned = visible.filter((child) => child.status === "ממתין לשיבוץ" || activeChildAssignments(child).length === 0);
+  const withoutSession = visible.filter((child) => !store.sessions.some((session) => session.childId === child.id && String(session.date).startsWith(monthPrefix)));
+  const withoutPlan = visible.filter((child) => !store.ieps.some((iep) => iep.childId === child.id && iep.schoolYear === term.schoolYear && iepPeriodLabel(iep.period) === term.period));
   return <main>
     <div className="page-header animate-in"><div><div className="eyebrow">תמונה ארגונית · מתעדכן בזמן אמת</div><h1 className="page-title">דוחות והתקדמות</h1><p className="page-subtitle">תמונה ברורה כדי לקבל החלטות טובות יותר.</p></div><button type="button" onClick={() => window.print()} className="btn btn-secondary" data-testid="button-print-report"><Printer size={17} />הדפסת סיכום</button></div>
-    <div className="card animate-in delay-1" style={{ padding:15, display:'flex', gap:11, alignItems:'center', flexWrap:'wrap', marginBottom:18 }}><span style={{ color:'hsl(var(--muted-foreground))', fontSize:'.85rem', fontWeight:700 }}><Filter size={15} style={{ verticalAlign:'middle', marginLeft:5 }} />מסננים:</span><select className="select" style={{ width:'auto', minWidth:150 }} value={classFilter} onChange={(event) => setClassFilter(event.target.value)} data-testid="select-report-class"><option>כל הכיתות</option>{classes.map((item) => <option key={item}>{item}</option>)}</select><span style={{ marginRight:'auto', color:'hsl(var(--muted-foreground))', fontSize:'.8rem' }}>המצב הנוכחי בארגון</span></div>
+    <div className="card animate-in delay-1" style={{ padding:15, display:'flex', gap:11, alignItems:'center', flexWrap:'wrap', marginBottom:18 }}><span style={{ color:'hsl(var(--muted-foreground))', fontSize:'.85rem', fontWeight:700 }}><Filter size={15} style={{ verticalAlign:'middle', marginLeft:5 }} />מסננים:</span><select className="select" style={{ width:'auto', minWidth:150 }} value={classFilter} onChange={(event) => setClassFilter(event.target.value)} data-testid="select-report-class"><option>כל הכיתות</option>{classes.map((item) => <option key={item}>{item}</option>)}</select><span style={{ marginRight:'auto', color:'hsl(var(--muted-foreground))', fontSize:'.8rem' }}>המצב הנוכחי בארגון · {term.schoolYear} · {term.period}</span></div>
+    <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(220px, 1fr))', gap:14, marginBottom:18 }} data-testid="report-attention">
+      {[{ title: "ממתינים לשיבוץ", items: unassigned, testId: "report-unassigned" }, { title: "בלי מפגש החודש", items: withoutSession, testId: "report-without-session" }, { title: `בלי תל״א ל${term.period}`, items: withoutPlan, testId: "report-without-plan" }].map((group) => <section key={group.testId} className="card" style={{ padding:16 }} data-testid={group.testId}><h2 className="section-title" style={{ fontSize:'1rem' }}>{group.title}</h2><p className="page-subtitle" style={{ fontSize:'.8rem', margin:'4px 0 10px' }}>{group.items.length} ילדים</p>{group.items.length ? group.items.map((child) => <Link key={child.id} href={`/children/${child.id}`} style={{ display:'block', padding:'6px 0', color:'inherit', fontWeight:700 }} data-testid={`${group.testId}-${child.id}`}>{child.name}</Link>) : <p className="page-subtitle">אין ילדים ברשימה הזו.</p>}</section>)}
+    </div>
     <div style={{ display:'grid', gridTemplateColumns:'minmax(0, 1.4fr) minmax(270px, .75fr)', gap:18 }}>
       <section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">התקדמות לפי ילד/ה</h2><p className="page-subtitle" style={{ fontSize:'.83rem', marginTop:3 }}>{visible.length} ילדים בתצוגה</p></div><BarChart3 size={20} style={{ color:'hsl(var(--primary))' }} /></div><div style={{ display:'grid', gap:18 }}>{visible.map((child) => <div key={child.id} data-testid={`report-child-${child.id}`}><div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:7 }}><Link href={`/children/${child.id}`} style={{ display:'flex', alignItems:'center', gap:8, color:'inherit', textDecoration:'none', fontWeight:700 }} data-testid={`link-report-child-${child.id}`}><span className="avatar" style={{ width:29, height:29, fontSize:'.7rem' }}>{initials(child.name)}</span>{child.name}</Link><span style={{ fontWeight:800, color:'hsl(var(--primary))' }}>{child.progress}%</span></div><div className="progress-track"><div className="progress-fill" style={{ width:`${child.progress}%` }} /></div><div style={{ display:'flex', justifyContent:'space-between', marginTop:5, color:'hsl(var(--muted-foreground))', fontSize:'.77rem' }}><span>{child.goals} מטרות פעילות</span><span>{child.status}</span></div></div>)}</div></section>
       <aside style={{ display:'grid', gap:18, alignContent:'start' }}><section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><h2 className="section-title">תמונת מצב</h2><TrendingUp size={19} style={{ color:'hsl(var(--accent))' }} /></div><div style={{ fontFamily:'Heebo', fontWeight:800, fontSize:'3.5rem', lineHeight:1, color:'hsl(var(--primary))' }}>{avg}%</div><p className="page-subtitle" style={{ margin:'8px 0 20px' }}>התקדמות ממוצעת בתצוגה</p><div style={{ display:'flex', justifyContent:'space-between', borderTop:'1px solid hsl(var(--border))', paddingTop:14, fontSize:'.84rem' }}><span style={{ color:'hsl(var(--muted-foreground))' }}>ילדים עם התקדמות</span><strong>{visible.filter((child) => child.progress >= 50).length} מתוך {visible.length}</strong></div></section><section className="card animate-in delay-3" style={{ padding:22 }}><h2 className="section-title" style={{ marginBottom:14 }}>חלוקת סטטוסים</h2>{(['פעיל','בתהליך קליטה','ממתין לשיבוץ'] as ChildStatus[]).map((status) => { const count = visible.filter((child) => child.status === status).length; return <div key={status} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:12, fontSize:'.84rem' }}><span className={`chip ${statusClass(status)}`}>{status}</span><strong>{count}</strong></div>; })}</section></aside>
@@ -740,6 +800,26 @@ function serverStore(value: any): Store {
     sessions: value.sessions ?? [],
     goals: value.goals ?? [],
     notes: value.notes ?? [],
+    ieps: Array.isArray(value.ieps) ? value.ieps.map(normalizeIep) : [],
+    observations: Array.isArray(value.observations) ? value.observations.map((item: any): ClinicObservation => ({
+      id: String(item.id),
+      childId: String(item.childId || item.child_id || ""),
+      authorId: String(item.authorId || item.author_id || ""),
+      authorName: item.authorName || item.author_name || undefined,
+      location: String(item.location || ""),
+      date: String(item.date || ""),
+      time: String(item.time || ""),
+      description: String(item.description || ""),
+      createdAt: String(item.createdAt || item.created_at || ""),
+    })) : [],
+    clinicalProfiles: Array.isArray(value.clinicalProfiles) ? value.clinicalProfiles.map((item: any): ClinicProfile => ({
+      id: String(item.id),
+      childId: String(item.childId || item.child_id || ""),
+      therapistName: String(item.therapistName || item.therapist_name || "חבר/ת צוות"),
+      profession: String(item.profession || ""),
+      isComplete: Boolean(item.isComplete),
+      updatedAt: String(item.updatedAt || item.updated_at || ""),
+    })) : [],
     audit: value.audit ?? [],
     currentUserId: value.currentUserId ?? "",
     currentUserName: value.currentUserName ?? "",
@@ -867,7 +947,7 @@ function AppContent() {
   return <Shell store={store}><>{error && <div role="alert" style={{ marginBottom:18, padding:'12px 16px', borderRadius:12, background:'hsl(var(--accent)/.14)', color:'hsl(19 59% 35%)', fontWeight:700 }}>{error}</div>}</><Switch>
     <Route path="/"><Overview store={store} openAddChild={() => setAddOpen(true)} /></Route>
     <Route path="/children"><ChildrenPage store={store} openAddChild={() => setAddOpen(true)} saveChild={saveChild} /></Route>
-    <Route path="/children/:id"><ChildDetail store={store} saveChild={saveChild} deleteChild={deleteChild} addGoal={addGoal} addSession={addSession} addNote={addNote} /></Route>
+    <Route path="/children/:id"><ChildDetail store={store} saveChild={saveChild} deleteChild={deleteChild} addGoal={addGoal} addSession={addSession} addNote={addNote} onRefresh={() => refresh()} /></Route>
      <Route path="/team"><TeamPage store={store} approveJoinRequest={approveJoinRequest} rejectJoinRequest={rejectJoinRequest} removeMember={removeMember} /></Route>
     <Route path="/organization"><OrganizationPage store={store} /></Route>
     <Route path="/reports"><ReportsPage store={store} /></Route>

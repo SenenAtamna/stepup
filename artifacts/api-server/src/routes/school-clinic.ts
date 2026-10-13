@@ -143,20 +143,39 @@ function isOrganizationProfileComplete(content: unknown): boolean {
   return hasFunctionalDetail && hasContext;
 }
 
-async function hasActiveChildAssignment(
+const documentingAssignmentRoles = new Set(["מובילה", "מטפלת נוספת"]);
+
+async function activeChildAssignment(
   auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
   childId: string,
   therapistId: string,
 ) {
   const { data, error } = await auth.admin.from("school_clinic_child_assignments")
-    .select("id")
+    .select("id, role")
     .eq("organization_id", auth.organizationId)
     .eq("child_id", childId)
     .eq("therapist_id", therapistId)
     .eq("status", "פעילה")
     .maybeSingle();
   if (error) throw error;
-  return Boolean(data);
+  return data;
+}
+
+async function hasDocumentingChildAssignment(
+  auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
+  childId: string,
+  therapistId: string,
+) {
+  const assignment = await activeChildAssignment(auth, childId, therapistId);
+  return Boolean(assignment && documentingAssignmentRoles.has(assignment.role));
+}
+
+async function ensureCanDocumentChild(
+  auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
+  childId: string,
+) {
+  if (canManageOrganization(auth)) return true;
+  return hasDocumentingChildAssignment(auth, childId, auth.user.id);
 }
 
 function safeSessionFormData(value: unknown) {
@@ -823,13 +842,16 @@ async function workspace(
         && assignment.status === "פעילה",
       ),
     );
-  const selectedChildHasActiveAssignment = childId
-    ? assignments.some((assignment: any) =>
+  const selectedChildAssignment = childId
+    ? assignments.find((assignment: any) =>
         assignment.child_id === childId
         && assignment.therapist_id === auth.user.id
         && assignment.status === "פעילה",
       )
-    : false;
+    : undefined;
+  const canDocumentSelectedChild = Boolean(
+    selectedChildAssignment && documentingAssignmentRoles.has(selectedChildAssignment.role),
+  );
   const memberIds = asArray(teamResult.data).map((member: any) => member.user_id);
   const noteAuthorIds = notes.map((note: any) => note.author_id).filter(Boolean);
   const observationAuthorIds = observations.map((item: any) => item.author_id).filter(Boolean);
@@ -856,11 +878,11 @@ async function workspace(
     currentUserRole: selectedMembership?.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
     childActions: childId
       ? {
-          canRecordSession: selectedChildHasActiveAssignment,
-          canAddNote: Boolean(canManageOrganization(auth) || selectedChildHasActiveAssignment),
-          canAddObservation: Boolean(canManageOrganization(auth) || selectedChildHasActiveAssignment),
-          canManageIep: Boolean(canManageOrganization(auth) || selectedChildHasActiveAssignment),
-          canEditOwnProfile: selectedChildHasActiveAssignment,
+          canRecordSession: canDocumentSelectedChild,
+          canAddNote: Boolean(canManageOrganization(auth) || canDocumentSelectedChild),
+          canAddObservation: Boolean(canManageOrganization(auth) || canDocumentSelectedChild),
+          canManageIep: Boolean(canManageOrganization(auth) || canDocumentSelectedChild),
+          canEditOwnProfile: canDocumentSelectedChild,
         }
       : undefined,
     organization,
@@ -1262,7 +1284,7 @@ router.put("/school-clinic/children/:childId/professional-profile", async (req, 
       res.status(404).json({ error: "הרשומה לא נמצאה" });
       return;
     }
-    if (!await hasActiveChildAssignment(auth, req.params.childId, auth.user.id)) {
+    if (!await hasDocumentingChildAssignment(auth, req.params.childId, auth.user.id)) {
       res.status(403).json({ error: "רק מטפל/ת עם שיוך פעיל יכול/ה לשמור פרופיל מקצועי" });
       return;
     }
@@ -1327,6 +1349,9 @@ router.post("/school-clinic/children/:childId/goals", async (req, res) => {
     const auth = await authenticate(req, res);
     if (!auth) return;
     if (!await ensureChild(auth, req.params.childId)) return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    if (!await ensureCanDocumentChild(auth, req.params.childId)) {
+      return res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לשנות את התיק" });
+    }
     const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
     const progress = Number(req.body?.progress ?? 0);
     if (!title || progress < 0 || progress > 100) return res.status(400).json({ error: "נתוני המטרה אינם תקינים" });
@@ -1359,6 +1384,9 @@ router.post("/school-clinic/children/:childId/observations", async (req, res) =>
     if (!auth) return;
     if (!await ensureChild(auth, req.params.childId)) {
       res.status(404).json({ error: "הרשומה לא נמצאה" }); return;
+    }
+    if (!await ensureCanDocumentChild(auth, req.params.childId)) {
+      res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לשנות את התיק" }); return;
     }
     if (!Array.isArray(req.body?.observations) || req.body.observations.length > 50) {
       res.status(400).json({ error: "רשימת התצפיות אינה תקינה" }); return;
@@ -1395,6 +1423,9 @@ router.post("/school-clinic/children/:childId/ieps/draft", async (req, res) => {
     if (!auth) return;
     if (!await ensureChild(auth, req.params.childId)) {
       return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    }
+    if (!await ensureCanDocumentChild(auth, req.params.childId)) {
+      return res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לשנות את התיק" });
     }
     const profileId = typeof req.body?.profileId === "string" ? req.body.profileId.trim() : "";
     const schoolYear = typeof req.body?.schoolYear === "string" ? req.body.schoolYear.trim() : "";
@@ -1519,6 +1550,10 @@ router.post("/school-clinic/children/:childId/iep-draft", async (req, res) => {
       res.status(404).json({ error: "הרשומה לא נמצאה" });
       return;
     }
+    if (!await ensureCanDocumentChild(auth, childId)) {
+      res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לשנות את התיק" });
+      return;
+    }
     const profileId = typeof req.body?.profileId === "string" ? req.body.profileId.trim() : "";
     const schoolYear = typeof req.body?.schoolYear === "string" ? req.body.schoolYear.trim() : "";
     const period = req.body?.period;
@@ -1631,6 +1666,9 @@ router.post("/school-clinic/children/:childId/ieps", async (req, res) => {
     const auth = await authenticate(req, res);
     if (!auth) return;
     if (!await ensureChild(auth, req.params.childId)) { res.status(404).json({ error: "הרשומה לא נמצאה" }); return; }
+    if (!await ensureCanDocumentChild(auth, req.params.childId)) {
+      res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לשנות את התיק" }); return;
+    }
     const schoolYear = typeof req.body?.schoolYear === "string" ? req.body.schoolYear.trim() : "";
     const period = req.body?.period;
     const content = req.body?.content;
@@ -1663,6 +1701,9 @@ router.patch("/school-clinic/children/:childId/ieps/:iepId", async (req, res) =>
     const auth = await authenticate(req, res);
     if (!auth) return;
     if (!await ensureChild(auth, req.params.childId)) { res.status(404).json({ error: "הרשומה לא נמצאה" }); return; }
+    if (!await ensureCanDocumentChild(auth, req.params.childId)) {
+      res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לשנות את התיק" }); return;
+    }
     const content = req.body?.content;
     if (!content || typeof content !== "object" || Array.isArray(content)) { res.status(400).json({ error: "תוכן התל״א אינו תקין" }); return; }
     const updates: Record<string, unknown> = { content, updated_at: new Date().toISOString() };
@@ -1719,14 +1760,16 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     }
     const { data: assignment, error: assignmentError } = await auth.admin
       .from("school_clinic_child_assignments")
-      .select("id")
+      .select("id, role")
       .eq("organization_id", auth.organizationId)
       .eq("child_id", req.params.childId)
       .eq("therapist_id", auth.user.id)
       .eq("status", "פעילה")
       .maybeSingle();
     if (assignmentError) throw assignmentError;
-    if (!assignment) return res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לתעד מפגש עבור הילד/ה" });
+    if (!assignment || !documentingAssignmentRoles.has(assignment.role)) {
+      return res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לתעד מפגש עבור הילד/ה" });
+    }
     const therapistProfession = normalizeOrganizationIepProfession(auth.profile.profession);
     const requestedProfession = normalizeOrganizationIepProfession(req.body?.type);
     if (!therapistProfession || !requestedProfession || requestedProfession !== therapistProfession) {
@@ -1809,7 +1852,7 @@ router.post("/school-clinic/children/:childId/parent-conversation", async (req, 
     if (!await ensureChildRecord(auth, params.data.childId)) {
       return res.status(404).json({ error: "הרשומה לא נמצאה" });
     }
-    if (!await hasActiveChildAssignment(auth, params.data.childId, auth.user.id)) {
+    if (!await hasDocumentingChildAssignment(auth, params.data.childId, auth.user.id)) {
       return res.status(403).json({ error: "רק מטפל/ת עם שיוך פעיל יכול/ה לתעד שיחת הורים" });
     }
     const notes = typeof body.data.notes === "string" ? body.data.notes.trim() : "";
@@ -1856,7 +1899,7 @@ router.post("/school-clinic/children/:childId/parent-conversation/draft", async 
     if (!await ensureChildRecord(auth, req.params.childId)) {
       return res.status(404).json({ error: "הרשומה לא נמצאה" });
     }
-    if (!await hasActiveChildAssignment(auth, req.params.childId, auth.user.id)) {
+    if (!await hasDocumentingChildAssignment(auth, req.params.childId, auth.user.id)) {
       return res.status(403).json({ error: "רק מטפל/ת עם שיוך פעיל יכול/ה ליצור טיוטה" });
     }
     const notes = typeof req.body?.notes === "string" ? req.body.notes.trim() : "";
@@ -1966,7 +2009,7 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
     if (!await ensureChildRecord(auth, childId)) {
       return res.status(404).json({ error: "הרשומה לא נמצאה" });
     }
-    if (!await hasActiveChildAssignment(auth, childId, auth.user.id)) {
+    if (!await hasDocumentingChildAssignment(auth, childId, auth.user.id)) {
       return res.status(403).json({ error: "רק מטפל/ת עם שיוך פעיל יכול/ה ליצור דוח" });
     }
     const requestedType = body.data.type;
@@ -2192,7 +2235,7 @@ router.post("/school-clinic/children/:childId/reports/:reportId/retry-email", as
     const params = RetryOrganizationReportEmailParams.safeParse(req.params);
     if (!params.success) return res.status(400).json({ error: params.error.message });
     if (!await ensureChildRecord(auth, params.data.childId)
-      || !await hasActiveChildAssignment(auth, params.data.childId, auth.user.id)) {
+      || !await hasDocumentingChildAssignment(auth, params.data.childId, auth.user.id)) {
       return res.status(403).json({ error: "נדרש שיוך פעיל לתיק כדי לשלוח את הדוח" });
     }
     const { data: report, error } = await auth.admin.from("school_clinic_reports")
@@ -2284,6 +2327,9 @@ router.post("/school-clinic/children/:childId/notes", async (req, res) => {
     const auth = await authenticate(req, res);
     if (!auth) return;
     if (!await ensureChild(auth, req.params.childId)) return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    if (!await ensureCanDocumentChild(auth, req.params.childId)) {
+      return res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לשנות את התיק" });
+    }
     const body = typeof req.body?.body === "string" ? req.body.body.trim() : "";
     if (!body) return res.status(400).json({ error: "יש להזין הערה" });
     const { data, error } = await auth.admin.from("school_clinic_notes").insert({
