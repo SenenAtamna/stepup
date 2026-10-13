@@ -3,12 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  callOpenAIWithRetry: vi.fn(),
   userId: "tm-1",
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
 }));
+
+vi.mock("../src/routes/smart-content/engine", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/routes/smart-content/engine")>();
+  return { ...actual, callOpenAIWithRetry: mocks.callOpenAIWithRetry };
+});
 
 import schoolClinicRouter from "../src/routes/school-clinic";
 import {
@@ -31,6 +37,7 @@ const childProfiles: Row[] = [];
 const parentConversations: Row[] = [];
 const organizationReports: Row[] = [];
 const organizationDocumentDeliveries: Row[] = [];
+const goalBankRows: Row[] = [];
 const tableReads: string[] = [];
 let idCounter = 0;
 let assignmentRpcCalls = 0;
@@ -108,6 +115,7 @@ function queryFor(table: string) {
     if (table === "school_clinic_parent_conversations") return parentConversations;
     if (table === "school_clinic_reports") return organizationReports;
     if (table === "school_clinic_document_deliveries") return organizationDocumentDeliveries;
+    if (table === "goal_bank") return goalBankRows;
     if (table === "organizations") {
       return [
         { id: organizationId, name: "ארגון בדיקה" },
@@ -193,11 +201,13 @@ function resetDatabase() {
   parentConversations.length = 0;
   organizationReports.length = 0;
   organizationDocumentDeliveries.length = 0;
+  goalBankRows.length = 0;
   tableReads.length = 0;
   idCounter = 0;
   assignmentRpcCalls = 0;
   assignmentRpcTail = Promise.resolve();
   mocks.userId = "tm-1";
+  mocks.callOpenAIWithRetry.mockReset();
 }
 
 function replaceAssignmentsAtomically(args: Record<string, any>) {
@@ -707,6 +717,155 @@ describe("school/clinic care-team regression coverage", () => {
       });
     });
   });
+
+  it.each([
+    {
+      therapistProfession: "ריפוי בעיסוק",
+      bankProfession: "ריפוי בעיסוק",
+      ownGoal: "מטרה מאושרת לריפוי בעיסוק",
+      otherProfession: "קלינאית תקשורת",
+      otherGoal: "מטרה זרה מקלינאות תקשורת",
+    },
+    {
+      therapistProfession: "קלינאות תקשורת",
+      bankProfession: "קלינאית תקשורת",
+      ownGoal: "מטרה מאושרת לקלינאות תקשורת",
+      otherProfession: "ריפוי בעיסוק",
+      otherGoal: "מטרה זרה מריפוי בעיסוק",
+    },
+    {
+      therapistProfession: "פיזיותרפיה",
+      bankProfession: "פיזיותרפיה",
+      ownGoal: "מטרה מאושרת לפיזיותרפיה",
+      otherProfession: "ריפוי בעיסוק",
+      otherGoal: "מטרה זרה מריפוי בעיסוק",
+    },
+  ])(
+    "recommends only current, age-matched $therapistProfession goal-bank entries",
+    async ({ therapistProfession, bankProfession, ownGoal, otherProfession, otherGoal }) => {
+      await withServer(async (baseUrl) => {
+        const childId = "child-iep-recommendations";
+        const profileId = "00000000-0000-4000-8000-000000000099";
+        children.push({
+          id: childId,
+          organization_id: organizationId,
+          name: "ילד מהתיק הארגוני",
+          age: 8,
+          class_name: "ג׳2",
+          status: "פעיל",
+        });
+        assignments.push({
+          id: "assignment-iep-recommendations",
+          organization_id: organizationId,
+          child_id: childId,
+          therapist_id: "tm-2",
+          role: "מובילה",
+          status: "פעילה",
+        });
+        childProfiles.push({
+          id: profileId,
+          organization_id: organizationId,
+          child_id: childId,
+          therapist_id: "tm-2",
+          profession: therapistProfession,
+          content: {
+            diagnosis: "אבחנה מתוך הפרופיל הארגוני",
+            background: "רקע ייחודי מתוך הפרופיל הארגוני",
+            answers: { selected_domain: ["תשובה תפקודית שנבחרה"] },
+            notes: { selected_domain: "הערה קלינית מתוך הפרופיל הארגוני" },
+            strengths: "חוזקה מתוך הפרופיל הארגוני",
+            adaptations: "התאמה מתוך הפרופיל הארגוני",
+          },
+        });
+        childProfiles.push({
+          id: "00000000-0000-4000-8000-000000000098",
+          organization_id: organizationId,
+          child_id: childId,
+          therapist_id: "tm-1",
+          profession: "ריפוי בעיסוק",
+          content: {
+            diagnosis: "",
+            background: "פרופיל אחר שלא נבחר",
+            answers: { private_domain: ["אין לכלול תשובה מפרופיל אחר"] },
+            notes: {},
+            strengths: "",
+            adaptations: "",
+          },
+        });
+        goalBankRows.push(
+          {
+            profession: bankProfession,
+            category: "תחום מתאים",
+            base_goal: ownGoal,
+            age_min: 6,
+            age_max: 10,
+          },
+          {
+            profession: bankProfession,
+            category: "תחום לא מתאים לגיל",
+            base_goal: "מטרה שאינה מתאימה לגיל שמונה",
+            age_min: 9,
+            age_max: 12,
+          },
+          {
+            profession: bankProfession,
+            category: "תחום מחוץ לטווח הגיל",
+            base_goal: "מטרה שגיל שמונה כבר עבר את טווח הגיל שלה",
+            age_min: 3,
+            age_max: 7,
+          },
+          {
+            profession: otherProfession,
+            category: "תחום מקצוע אחר",
+            base_goal: otherGoal,
+            age_min: 6,
+            age_max: 10,
+          },
+        );
+        mocks.callOpenAIWithRetry.mockResolvedValue({
+          recommendations: [
+            { bank_index: 1, description: otherGoal, profession: otherProfession },
+            { bank_index: 2, description: "מטרה ישנה שאינה בבנק המסונן" },
+            { bank_index: 999, description: "מטרה שאינה קיימת בבנק" },
+          ],
+        });
+        tableReads.length = 0;
+
+        const response = await request(
+          baseUrl,
+          `/school-clinic/children/${childId}/ieps/recommend-goals`,
+          {
+            method: "POST",
+            body: JSON.stringify({ profileId }),
+          },
+        );
+        const body = await response.json();
+        const prompt = mocks.callOpenAIWithRetry.mock.calls[0]?.[1] as string;
+
+        expect(response.status).toBe(200);
+        expect(body.recommendations).toEqual([
+          { id: "bank-1", description: ownGoal, category: "תחום מתאים" },
+        ]);
+        expect(prompt).toContain(ownGoal);
+        expect(prompt).not.toContain("מטרה שאינה מתאימה לגיל שמונה");
+        expect(prompt).not.toContain("מטרה שגיל שמונה כבר עבר את טווח הגיל שלה");
+        expect(prompt).not.toContain(otherGoal);
+        expect(prompt).toContain("רקע ייחודי מתוך הפרופיל הארגוני");
+        expect(prompt).toContain("תשובה תפקודית שנבחרה");
+        expect(prompt).toContain("הערה קלינית מתוך הפרופיל הארגוני");
+        expect(prompt).toContain("חוזקה מתוך הפרופיל הארגוני");
+        expect(prompt).toContain("התאמה מתוך הפרופיל הארגוני");
+        expect(prompt).not.toContain("פרופיל אחר שלא נבחר");
+        expect(prompt).not.toContain("אין לכלול תשובה מפרופיל אחר");
+        expect(tableReads).toContain("school_clinic_children");
+        expect(tableReads).toContain("school_clinic_child_profiles");
+        expect(tableReads).toContain("goal_bank");
+        expect(tableReads).not.toContain("children");
+        expect(tableReads).not.toContain("sessions");
+        expect(tableReads).not.toContain("ai_reports");
+      });
+    },
+  );
 
   it("keeps organization IEP draft collection out of private patient tables and rejects a foreign goal", async () => {
     await withServer(async (baseUrl) => {
