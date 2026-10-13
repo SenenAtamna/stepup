@@ -138,6 +138,28 @@ const cellPara = (text: string, bold = false) =>
     children: [run(text, { bold })],
   });
 
+const IEP_GOAL_CATEGORY_LABELS: Record<string, string> = {
+  emotional_regulation: "ויסות רגשי",
+  cognitive_executive: "תפקוד קוגניטיבי וניהולי",
+  communication_language: "תקשורת ושפה",
+  social_participation_play: "השתתפות חברתית ומשחק",
+  sensory_processing: "עיבוד חושי",
+  motor_function: "תפקוד מוטורי",
+  adaptive_daily_living: "תפקודי יום-יום ועצמאות",
+  learning_academic_participation: "למידה והשתתפות אקדמית",
+  behavior_initiative_independence: "התנהגות, יוזמה ועצמאות",
+  health_safety: "בריאות ובטיחות",
+  motor_gross: "מוטוריקה גסה",
+  motor_fine: "מוטוריקה עדינה",
+  sensory: "עיבוד חושי",
+  social: "חברתי",
+};
+
+function displayIepGoalCategory(value: unknown): string {
+  const category = String(value ?? "");
+  return IEP_GOAL_CATEGORY_LABELS[category] ?? category;
+}
+
 const headerCell = (text: string, widthPct: number) =>
   new TableCell({
     width: { size: widthPct, type: WidthType.PERCENTAGE },
@@ -262,7 +284,7 @@ export async function buildIepDocxBuffer(
           children: [
             bodyCell(String(idx + 1), 5),
             bodyCell(isString ? g : String(g?.description ?? ""), 35),
-            bodyCell(isString ? "" : String(g?.category ?? ""), 12),
+            bodyCell(isString ? "" : displayIepGoalCategory(g?.category), 12),
             bodyCell(
               isString || !Array.isArray(g?.indicators)
                 ? ""
