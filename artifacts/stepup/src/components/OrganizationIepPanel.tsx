@@ -211,7 +211,13 @@ export function OrganizationIepPanel({
     setEditing(false);
     setSaving(false);
     await onSaved();
-    showSuccess("התל״א הארגונית נשמרה");
+    if (result.data?.emailWarning) {
+      showError(result.data.emailWarning);
+    } else if (result.data?.emailSent) {
+      showSuccess("התל״א נשמרה ונשלח קישור מאובטח למייל החשבון");
+    } else {
+      showSuccess("התל״א הארגונית נשמרה");
+    }
   };
 
   const generateDraft = async () => {

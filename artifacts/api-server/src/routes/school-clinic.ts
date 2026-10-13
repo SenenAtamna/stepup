@@ -46,6 +46,7 @@ import {
   removeOrganizationReportDocument,
   signOrganizationReportDocument,
 } from "../lib/organization-report-documents";
+import { sendOrganizationIepSavedEmail } from "../lib/organization-iep-email";
 import {
   createOrganizationIepDraftJob,
   getOrganizationIepDraftJob,
@@ -1822,7 +1823,22 @@ router.post("/school-clinic/children/:childId/ieps", async (req, res) => {
     }
     const iep = Array.isArray(inserted.data) ? inserted.data[0] : inserted.data;
     if (!iep) throw new Error("לא ניתן ליצור את התל״א");
-    res.status(201).json({ iep: mapIep(iep) });
+    let emailSent = false;
+    let emailWarning: string | undefined;
+    if (auth.user.email) {
+      try {
+        emailSent = await sendOrganizationIepSavedEmail({
+          iepId: iep.id,
+          updatedAt: iep.updated_at || iep.created_at,
+          recipientEmail: auth.user.email,
+        });
+      } catch {
+        emailWarning = "התל״א נשמרה, אך לא ניתן היה לשלוח את הודעת המייל.";
+      }
+    } else {
+      emailWarning = "התל״א נשמרה, אך לא נמצאה כתובת מייל לחשבון.";
+    }
+    res.status(201).json({ iep: mapIep(iep), emailSent, ...(emailWarning ? { emailWarning } : {}) });
   } catch (error: any) {
     if (isDbConnectionError(error)) { res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return; }
     res.status(400).json({ error: error.message || "שגיאה בשמירת התל״א" });
@@ -1854,7 +1870,22 @@ router.patch("/school-clinic/children/:childId/ieps/:iepId", async (req, res) =>
       .eq("child_id", req.params.childId).eq("is_active", true).select("*").maybeSingle();
     if (result.error) throw result.error;
     if (!result.data) { res.status(404).json({ error: "התל״א לא נמצאה או שאינה פעילה" }); return; }
-    res.json({ iep: mapIep(result.data) });
+    let emailSent = false;
+    let emailWarning: string | undefined;
+    if (auth.user.email) {
+      try {
+        emailSent = await sendOrganizationIepSavedEmail({
+          iepId: result.data.id,
+          updatedAt: result.data.updated_at,
+          recipientEmail: auth.user.email,
+        });
+      } catch {
+        emailWarning = "התל״א נשמרה, אך לא ניתן היה לשלוח את הודעת המייל.";
+      }
+    } else {
+      emailWarning = "התל״א נשמרה, אך לא נמצאה כתובת מייל לחשבון.";
+    }
+    res.json({ iep: mapIep(result.data), emailSent, ...(emailWarning ? { emailWarning } : {}) });
   } catch (error: any) {
     if (isDbConnectionError(error)) { res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return; }
     res.status(400).json({ error: error.message || "שגיאה בעדכון התל״א" });

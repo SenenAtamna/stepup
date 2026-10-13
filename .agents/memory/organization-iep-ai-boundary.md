@@ -10,3 +10,9 @@ The draft job is process-memory state scoped to the user, organization, and chil
 **Why:** Organization and private clinical records are separate security domains. No new database schema was authorized for this feature, so a retryable ephemeral job is safer than binding organization work to a private-child record.
 
 **How to apply:** Any future durable job store needs organization-scoped ownership, fresh access checks when polling, and retention cleanup. Do not use private `children`, `sessions`, or AI-report records as an organization data source.
+
+Notify only the therapist who saved an organization IEP, and only after the reviewed version is saved. Email a generic link to the authenticated organization workspace; do not include the child's name, child identifier, clinical content, or an attachment.
+
+**Why:** The user confirmed email delivery after final save, and organization IEP content must remain inside the authenticated workspace.
+
+**How to apply:** Send to the signed-in therapist's account email on create/update, and keep all clinical details behind current organization and child access checks.
