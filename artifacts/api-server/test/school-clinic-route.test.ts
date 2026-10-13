@@ -181,6 +181,75 @@ describe("school/clinic workspace authorization", () => {
     const response = await requestWorkspace({ profile: { id: "user-1", organization_id: null, is_admin: false } });
     expect(response.status).toBe(403);
   });
+
+  it("asks a system admin to choose an organization before opening a workspace", async () => {
+    const organizations = [
+      { id: "org-a", name: "בית ספר א", type: "school", join_code: "SCHOOL01" },
+      { id: "org-b", name: "קליניקה ב", type: "clinic", join_code: "CLINIC02" },
+    ];
+    const profile = {
+      id: "admin-1",
+      full_name: "מנהל מערכת",
+      email: "admin@example.com",
+      organization_id: "stale-org",
+      organization_role: null,
+      is_admin: true,
+    };
+    process.env.VITE_SUPABASE_URL = "https://supabase.test";
+    process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+    mocks.createClient.mockImplementation((_url: string, key: string) => {
+      if (key === "anon-key") {
+        return {
+          auth: {
+            getUser: async () => ({ data: { user: { id: "admin-1" } }, error: null }),
+          },
+        };
+      }
+      return {
+        from: (table: string) => {
+          const filters = new Map<string, unknown>();
+          const rows = () => {
+            if (table === "profiles") return filters.get("id") === profile.id ? [profile] : [];
+            if (table === "organization_memberships") return [];
+            if (table === "organizations") return organizations;
+            return [];
+          };
+          const builder: any = {
+            select: () => builder,
+            eq: (column: string, value: unknown) => {
+              filters.set(column, value);
+              return builder;
+            },
+            in: () => builder,
+            order: () => builder,
+            limit: () => builder,
+            maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
+            then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) =>
+              Promise.resolve({ data: rows(), error: null }).then(resolve, reject),
+          };
+          return builder;
+        },
+      };
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(schoolClinicRouter);
+    const server = app.listen(0);
+    try {
+      const address = server.address() as { port: number };
+      const response = await fetch(`http://127.0.0.1:${address.port}/school-clinic/workspace`, {
+        headers: { Authorization: "Bearer test-token" },
+      });
+      const body = await response.json();
+      expect(response.status).toBe(409);
+      expect(body.code).toBe("organization_selection_required");
+      expect(body.organizations).toEqual(organizations);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
 
 describe("school/clinic workspace organization join codes", () => {

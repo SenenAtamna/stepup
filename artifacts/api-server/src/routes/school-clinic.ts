@@ -624,6 +624,14 @@ async function authenticate(req: Request, res: Response) {
   }
 
   if (!organizationId) {
+    if (profile.is_admin) {
+      res.status(409).json({
+        error: "יש לבחור ארגון כדי לפתוח את מרחב הארגון",
+        code: "organization_selection_required",
+        organizations: availableOrganizations,
+      });
+      return null;
+    }
     res.status(403).json({ error: "למשתמש נדרש ארגון פעיל לצפייה במרחב" });
     return null;
   }
@@ -1144,6 +1152,73 @@ router.patch("/school-clinic/children/:childId", async (req, res) => {
       return res.status(409).json({ error: "הילד/ה עודכן/ה על ידי מנהל/ת אחר/ת. יש לרענן ולנסות שוב.", code: "assignment_conflict" });
     }
     return res.status(400).json({ error: error.message || "שגיאה בעדכון הילד/ה" });
+  }
+});
+
+router.delete("/school-clinic/children/:childId", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!canCreateOrganizationChild(auth)) {
+      return res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להסיר ילד/ה" });
+    }
+    const { data: child, error } = await auth.admin
+      .from("school_clinic_children")
+      .delete()
+      .eq("id", req.params.childId)
+      .eq("organization_id", auth.organizationId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!child) return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    return res.json({ success: true, id: child.id });
+  } catch (error: any) {
+    console.error("[school-clinic] child delete failed", error);
+    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    return res.status(400).json({ error: error.message || "שגיאה בהסרת הילד/ה" });
+  }
+});
+
+router.delete("/school-clinic/team/:memberId", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!canCreateOrganizationChild(auth)) {
+      return res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להסיר חבר/ת צוות" });
+    }
+    const memberId = req.params.memberId;
+    if (memberId === auth.user.id) {
+      return res.status(403).json({ error: "אי אפשר להסיר את החשבון שממנו אתם מחוברים" });
+    }
+    const { data: membership, error: membershipError } = await auth.admin
+      .from("organization_memberships")
+      .select("organization_role")
+      .eq("user_id", memberId)
+      .eq("organization_id", auth.organizationId)
+      .eq("status", "approved")
+      .maybeSingle();
+    if (membershipError) throw membershipError;
+    if (!membership) return res.status(404).json({ error: "חבר/ת הצוות לא נמצא/ה בארגון" });
+    if (membership.organization_role === "manager") {
+      return res.status(403).json({ error: "מנהל/ת ארגון לא ניתן להסרה מכאן" });
+    }
+    const { error } = await auth.admin.rpc("leave_organization", {
+      p_user_id: memberId,
+      p_organization_id: auth.organizationId,
+    });
+    if (error) throw error;
+    return res.json({ success: true, id: memberId });
+  } catch (error: any) {
+    console.error("[school-clinic] team member removal failed", error);
+    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    const message = String(error?.message || "");
+    if (message.includes("organization_managers_cannot_leave")) {
+      return res.status(403).json({ error: "מנהל/ת ארגון לא ניתן להסרה מכאן" });
+    }
+    if (message.includes("organization_membership_not_found")) {
+      return res.status(404).json({ error: "חבר/ת הצוות לא נמצא/ה בארגון" });
+    }
+    return res.status(400).json({ error: error.message || "שגיאה בהסרת חבר/ת הצוות" });
   }
 });
 

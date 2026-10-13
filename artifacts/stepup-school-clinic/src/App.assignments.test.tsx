@@ -37,6 +37,10 @@ const fixture = vi.hoisted(() => {
     createGoal: vi.fn(),
     createSession: vi.fn(),
     createNote: vi.fn(),
+    deleteChild: vi.fn(),
+    removeMember: vi.fn(),
+    requestOrganizationJoin: vi.fn(),
+    reviewOrganizationJoinRequest: vi.fn(),
   };
 });
 
@@ -57,6 +61,12 @@ vi.mock("@/lib/schoolClinicApi", () => ({
   createSchoolClinicGoal: fixture.createGoal,
   createSchoolClinicSession: fixture.createSession,
   createSchoolClinicNote: fixture.createNote,
+  deleteSchoolClinicChild: fixture.deleteChild,
+  removeSchoolClinicMember: fixture.removeMember,
+  requestOrganizationJoin: fixture.requestOrganizationJoin,
+  reviewOrganizationJoinRequest: fixture.reviewOrganizationJoinRequest,
+  setSchoolClinicOrganizationId: vi.fn(),
+  SchoolClinicApiError: class SchoolClinicApiError extends Error {},
 }));
 
 import App from "./App";
@@ -76,6 +86,7 @@ function workspace() {
     notes: [],
     audit: [],
     currentUserId: fixture.currentUserId,
+    currentUserProfession: "ריפוי בעיסוק",
     currentUserRole: "manager",
   };
 }
@@ -243,7 +254,7 @@ describe("school/clinic child assignment browser flow", () => {
       type: "ריפוי בעיסוק",
       therapistId: "tm-1",
       note: "תרגול fixture",
-      date: "היום",
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "תיעוד מפגש" })).toBeNull());
   });

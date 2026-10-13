@@ -89,6 +89,20 @@ export async function updateSchoolClinicChild(childId: string, value: Record<str
   return body;
 }
 
+export async function deleteSchoolClinicChild(childId: string) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}`, {
+    method: "DELETE",
+  });
+  return body;
+}
+
+export async function removeSchoolClinicMember(memberId: string) {
+  const { body } = await request(`school-clinic/team/${encodeURIComponent(memberId)}`, {
+    method: "DELETE",
+  });
+  return body;
+}
+
 export async function getOrganizationJoinRequests() {
   const { body } = await request("organization-manager/join-requests", {
     method: "POST",
