@@ -145,10 +145,10 @@ describe('SubscriptionGate route-level fail-closed behavior', () => {
     testState.session = null;
     render(
       <AuthProvider>
-        <MemoryRouter initialEntries={["/organization/child/iep-child?organization_id=org-1#iep"]}>
+        <MemoryRouter initialEntries={["/organization/org-1/child/iep-child#iep"]}>
           <Routes>
             <Route
-              path="/organization/child/:id"
+              path="/organization/:organizationId/child/:childId"
               element={
                 <SubscriptionGate>
                   <div>PROTECTED_ORGANIZATION_CONTENT</div>
@@ -163,7 +163,7 @@ describe('SubscriptionGate route-level fail-closed behavior', () => {
 
     const authPage = await screen.findByTestId("auth-location");
     expect(authPage.getAttribute("data-search")).toBe(
-      "?returnTo=%2Forganization%2Fchild%2Fiep-child%3Forganization_id%3Dorg-1%23iep",
+      "?returnTo=%2Forganization%2Forg-1%2Fchild%2Fiep-child%23iep",
     );
     expect(screen.queryByText("PROTECTED_ORGANIZATION_CONTENT")).toBeNull();
   });

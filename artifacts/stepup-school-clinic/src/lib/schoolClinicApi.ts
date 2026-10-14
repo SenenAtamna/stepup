@@ -65,7 +65,7 @@ async function request(path: string, init: RequestInit = {}): Promise<ApiResult>
 }
 
 export async function getSchoolClinicWorkspace(organizationId?: string) {
-  if (organizationId) activeOrganizationId = organizationId;
+  activeOrganizationId = organizationId || undefined;
   const query = activeOrganizationId
     ? `?organization_id=${encodeURIComponent(activeOrganizationId)}`
     : "";

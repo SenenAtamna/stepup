@@ -85,6 +85,11 @@ const managerTherapist = new Therapist({
   ...therapist,
   organization_id: "responsive-fixture-organization",
   organization_role: "manager",
+  organization_memberships: [{
+    organizationId: "responsive-fixture-organization",
+    organizationRole: "manager",
+    organizationName: "קליניקת בדיקה",
+  }],
 });
 
 const child = new Child({
@@ -153,7 +158,26 @@ vi.mock("@/hooks/use-sessions", () => ({
 vi.mock("@/hooks/use-ai-reports", () => ({
   useTherapistIeps: () => ({ data: [] }),
   useAIReports: () => ({
-    reports: [],
+    reports: [
+      {
+        id: "current-iep",
+        type: "iep",
+        title: "תוכנית נוכחית",
+        therapist_id: "responsive-fixture-user",
+        created_at: "2026-09-01T00:00:00.000Z",
+        content: {},
+        is_read: true,
+      },
+      {
+        id: "older-summary",
+        type: "summary",
+        title: "סיכום קודם",
+        therapist_id: "responsive-fixture-user",
+        created_at: "2026-06-01T00:00:00.000Z",
+        content: {},
+        is_read: true,
+      },
+    ],
     insights: [],
     loading: false,
     refetchReports: vi.fn(),
@@ -274,7 +298,11 @@ vi.mock("@/components/PreparationWorkspace", () => ({
 }));
 
 vi.mock("@/components/AIReportCard", () => ({
-  default: () => null,
+  default: ({ report, compact }: { report: { id: string; title: string }; compact?: boolean }) => (
+    <article data-testid={compact ? `report-row-${report.id}` : `report-card-${report.id}`}>
+      {report.title}
+    </article>
+  ),
 }));
 
 vi.mock("@/components/AIAgentPanel", () => ({
@@ -534,8 +562,9 @@ describe("authenticated therapist routes at responsive viewports", () => {
       renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
       expect(screen.getByRole("heading", { name: /שלום/ })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
       expectUsableControl(/הוספת מטופל/);
-      expectUsableControl("ללוח המלא");
+      expectUsableControl("פתיחת כרטיס חדש");
       expect(screen.getByPlaceholderText("חיפוש לפי שם...")).toBeTruthy();
       expectNoDocumentOverflow(width);
     },
@@ -577,8 +606,10 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
-    expect(screen.getByRole("button", { name: "פתיחת מרחב הארגון" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "חיבור לארגון" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "רשימת מטופלים" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "קליניקת בדיקה" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "חיבור לארגון" })).toBeNull();
   });
 
   it.each(VIEWPORTS)(
@@ -599,6 +630,12 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectUsableControlWithin(quickActions, "שיתוף מטופל");
       expectUsableControlWithin(quickActions, "תצפיות");
       expectUsableControlWithin(quickActions, "שיחת הורים");
+      const weeklySessions = screen.getByRole("heading", { name: "תיעוד מפגשים שבועי" });
+      const progressChart = screen.getByRole("heading", { name: "מגמות התקדמות" });
+      expect(weeklySessions.compareDocumentPosition(progressChart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText("טרם תועדו מפגשים.")).toBeTruthy();
+      expect(screen.getByText("הגרף יופיע אחרי המפגש הראשון.")).toBeTruthy();
+      expect(screen.getByText("טרם הוגדרו מטרות שנתיות.")).toBeTruthy();
       expect(
         quickActions.compareDocumentPosition(screen.getByRole("heading", { name: child.name })) &
           Node.DOCUMENT_POSITION_FOLLOWING,
@@ -606,6 +643,19 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectNoDocumentOverflow(width);
     },
   );
+
+  it("shows the current plan expanded and older documents as compact rows", () => {
+    renderRoute(`/child/${child.id}?report=1`, "/child/:id", <ChildProfile />);
+
+    const currentPlan = screen.getByTestId("report-card-current-iep");
+    const olderSummary = screen.getByTestId("report-row-older-summary");
+    expect(screen.getByRole("heading", { name: 'תל"א' })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "מסמכים קודמים" })).toBeTruthy();
+    expect(currentPlan.compareDocumentPosition(olderSummary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: /עדכון להורים/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /סיכום טיפול/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: 'תל"א חדש' })).toBeTruthy();
+  });
 
   it.each(VIEWPORTS)(
     "keeps calendar controls usable without document overflow at $name",

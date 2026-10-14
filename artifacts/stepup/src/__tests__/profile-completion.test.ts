@@ -51,6 +51,20 @@ describe("needsProfessionalProfileCompletion", () => {
     ).toBe(false);
   });
 
+  it("does not require clinical profile details when an approved membership is manager", () => {
+    expect(
+      needsProfessionalProfileCompletion({
+        organizationRole: "",
+        profession: "",
+        idNumber: "",
+        birthDate: "",
+        licenseNumber: "",
+        institution: "",
+        memberships: [{ organizationId: "org-1", organizationRole: "manager" }],
+      }),
+    ).toBe(false);
+  });
+
   it("keeps the therapist onboarding flow for a system admin who is also a therapist", () => {
     expect(
       needsProfessionalProfileCompletion({
@@ -61,6 +75,21 @@ describe("needsProfessionalProfileCompletion", () => {
         birthDate: "",
         licenseNumber: "",
         institution: "",
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps the therapist onboarding flow for a system admin with a manager membership", () => {
+    expect(
+      needsProfessionalProfileCompletion({
+        isAdmin: true,
+        organizationRole: "",
+        profession: "",
+        idNumber: "",
+        birthDate: "",
+        licenseNumber: "",
+        institution: "",
+        memberships: [{ organizationId: "org-1", organizationRole: "manager" }],
       }),
     ).toBe(true);
   });

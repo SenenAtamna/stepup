@@ -124,7 +124,7 @@ function makeAssignment(
 }
 
 beforeEach(() => {
-  window.history.replaceState({}, "", "/");
+  window.history.replaceState({}, "", "/org/org-fixture");
   fixture.children = [];
   fixture.goals = [];
   fixture.sessions = [];

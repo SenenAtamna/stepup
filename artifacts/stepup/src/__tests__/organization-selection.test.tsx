@@ -108,7 +108,7 @@ describe("organization selection after a forced deletion", () => {
     });
     expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
     expect(screen.getByTestId("link-open-organization-patient-organization-child").getAttribute("href")).toBe(
-      "/organization/child/organization-child?organization_id=organization-two",
+      "/organization/organization-two/child/organization-child",
     );
     const leaveButton = screen.getByRole("button", { name: "התנתקות מהארגון" });
     expect(leaveButton).toBeTruthy();
@@ -152,7 +152,7 @@ describe("organization selection after a forced deletion", () => {
     expect(screen.queryByText("ארגון ראשון")).toBeNull();
     expect(
       screen.getByTestId("link-open-organization-patient-organization-two-child").getAttribute("href"),
-    ).toBe("/organization/child/organization-two-child?organization_id=organization-two");
+    ).toBe("/organization/organization-two/child/organization-two-child");
   });
 
   it("keeps the selected organization and offers an in-place retry after a temporary leave failure", async () => {

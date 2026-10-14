@@ -97,6 +97,14 @@ const childWorkspace = {
     isComplete: true,
   }],
   sessions: [existingSession],
+  notes: [{
+    id: "shared-note-1",
+    childId: patient.id,
+    authorId: "therapist-2",
+    authorName: "מטפלת שותפה",
+    body: "הערת צוות משותפת",
+    createdAt: "2026-09-20",
+  }],
 };
 
 function organizationContext() {
@@ -187,9 +195,9 @@ describe("assigned organization patient browser flow", () => {
     }));
 
     render(
-      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
         <Routes>
-          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -211,9 +219,9 @@ describe("assigned organization patient browser flow", () => {
     }));
 
     render(
-      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
         <Routes>
-          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -228,7 +236,7 @@ describe("assigned organization patient browser flow", () => {
       <MemoryRouter initialEntries={["/organization"]}>
         <Routes>
           <Route path="/organization" element={<Organizations />} />
-          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -243,7 +251,7 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByTestId(`link-open-organization-patient-${patient.id}`)).toBeTruthy();
     });
     expect(screen.getByTestId(`link-open-organization-patient-${patient.id}`).getAttribute("href")).toBe(
-      `/organization/child/${patient.id}?organization_id=${organization.id}`,
+      `/organization/${organization.id}/child/${patient.id}`,
     );
 
     fireEvent.click(screen.getByTestId(`link-open-organization-patient-${patient.id}`));
@@ -271,7 +279,11 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByText("מטפל/ת")).toBeTruthy();
       expect(screen.queryByText("מטפל/ת מוביל/ה")).toBeNull();
       expect(screen.getByTestId("organization-lead-therapist-explanation")).toBeTruthy();
+      expect(screen.getByText("הערת צוות משותפת")).toBeTruthy();
+      expect(screen.getByText(/מטפלת שותפה/)).toBeTruthy();
     });
+    fireEvent.click(screen.getByRole("tab", { name: "תל״א וסיכומים" }));
+    expect(screen.getByTestId("organization-child-organization-name").textContent).toContain(organization.name);
 
     fireEvent.click(screen.getByRole("tab", { name: "מפגשים" }));
     await waitFor(() => expect(screen.getByText(existingSession.note)).toBeTruthy());
@@ -357,9 +369,9 @@ describe("assigned organization patient browser flow", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
         <Routes>
-          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -405,9 +417,9 @@ describe("assigned organization patient browser flow", () => {
 
   it("saves the current therapist's organization-scoped professional profile", async () => {
     render(
-      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
         <Routes>
-          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -558,9 +570,9 @@ describe("assigned organization patient browser flow", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={[`/organization/child/${patient.id}?organization_id=${organization.id}`]}>
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
         <Routes>
-          <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
         </Routes>
       </MemoryRouter>,
     );

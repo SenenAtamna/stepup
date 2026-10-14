@@ -6,13 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Users,
-  Calendar,
   Search,
   Database,
   Copy,
   Check,
   Clock,
-  TrendingUp,
   Activity,
   FileText,
   ChevronLeft,
@@ -63,6 +61,7 @@ import {
 import type { BriefingFilter } from '@/components/MorningBriefing';
 import { trackEvent } from '@/lib/analytics';
 import { invokeApi } from '@/lib/apiClient';
+import { organizationWorkspacePath } from '@/lib/organization-paths';
 
 const Dashboard = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -122,9 +121,11 @@ const Dashboard = () => {
   useEffect(() => {
     if (!therapist) return;
     let active = true;
-    invokeApi("organization-context", {}).then(({ data, error }) => {
+    invokeApi("organization-context", {
+      organization_id: therapist.organizationId,
+    }).then(({ data, error }) => {
       if (!active) return;
-      if (!error && data?.organization && therapist.organizationRole === "manager") {
+      if (!error && data?.organization && therapist.organizationRole === "manager" && data.active_organization_id === therapist.organizationId) {
         setManagerSummary({
           organization: data.organization,
           therapist_count: data.manager_summary?.therapist_count,
@@ -245,7 +246,16 @@ const Dashboard = () => {
     );
   }
 
-  if (therapist?.organizationRole === "manager" && !therapist?.isAdmin) {
+  if (therapist?.organizationRole === "manager" && !therapist?.isAdmin && childrenLoading) {
+    return (
+      <div className="min-h-[40vh] flex items-center justify-center text-slate-500" dir="rtl">
+        <Loader2 className="ml-2 h-5 w-5 animate-spin" />
+        טוען את מרחב הארגון...
+      </div>
+    );
+  }
+
+  if (therapist?.organizationRole === "manager" && !therapist?.isAdmin && children.length === 0) {
     const organizationName =
       managerSummary?.organization?.name || therapist.institution || "הארגון שלך";
     const organizationType = managerSummary?.organization?.type === "school"
@@ -285,23 +295,32 @@ const Dashboard = () => {
                 </p>
               </div>
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full sm:w-auto h-11 gap-2"
-                  onClick={() => { window.location.href = "/stepup-school-clinic/"; }}
-                >
-                  חיבור לארגון
-                </Button>
-                <Button
-                  type="button"
-                  className="w-full sm:w-auto h-11 gap-2"
-                  onClick={() => { window.location.href = "/stepup-school-clinic/"; }}
-                  data-testid="button-open-organization-workspace"
-                >
-                  פתיחת מרחב הארגון
-                  <ChevronLeft className="w-4 h-4" />
-                </Button>
+                {(therapist.memberships.length ? therapist.memberships : therapist.organizationId ? [{
+                  organizationId: therapist.organizationId,
+                  organizationRole: "manager",
+                  organizationName: organizationName,
+                }] : [{
+                  organizationId: "",
+                  organizationRole: "manager",
+                  organizationName: organizationName,
+                }]).map((membership) => (
+                  <Button
+                    key={membership.organizationId}
+                    type="button"
+                    className="w-full sm:w-auto h-11 gap-2"
+                    onClick={() => {
+                      window.location.href = membership.organizationId
+                        ? organizationWorkspacePath(membership.organizationId)
+                        : "/stepup-school-clinic/";
+                    }}
+                    data-testid={therapist.memberships.length > 1
+                      ? `button-open-organization-workspace-${membership.organizationId}`
+                      : "button-open-organization-workspace"}
+                  >
+                    {membership.organizationName ? `פתיחת ${membership.organizationName}` : "פתיחת מרחב הארגון"}
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                ))}
               </div>
               </div>
             </CardContent>
@@ -361,8 +380,6 @@ const Dashboard = () => {
   const isLimitReached = children.length >= limit;
   const isFreeLimitReached =
     therapist?.subscriptionStatus === "free" && isLimitReached;
-  const weeklySessionsCount = children.reduce((acc, c) => acc + (c.schedule?.length || 0), 0);
-
   const statusClass = (status: NoteStatus) =>
     status === "locked"
       ? "bg-emerald-50 text-emerald-700"
@@ -423,179 +440,34 @@ const Dashboard = () => {
           onOpenChild={(childId, query = "") => navigate(`/child/${childId}${query}`)}
         />
 
-        <div className="grid grid-cols-2 gap-3 md:gap-4">
-          <Card className="min-w-0 border-none shadow-sm bg-white">
-            <CardContent className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
-              <div className="w-9 h-9 md:w-10 md:h-10 bg-purple-50 rounded-xl flex items-center justify-center text-purple-600 shrink-0">
-                <Calendar className="w-4 h-4 md:w-5 md:h-5" />
+        {therapist && therapist.memberships.length > 0 && (
+          <Card className="border-none bg-white shadow-sm" data-testid="private-and-organization-doors">
+            <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">הטיפול הפרטי</p>
+                <p className="text-sm text-slate-500">רשימת המטופלים כאן נפרדת מתיקי הארגון.</p>
               </div>
-              <div className="min-w-0">
-                <p className="text-[10px] md:text-xs text-slate-500 truncate">מפגשים השבוע</p>
-                <p className="text-xl md:text-2xl font-bold text-slate-900">{weeklySessionsCount}</p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {therapist.memberships.map((membership) => (
+                  <Button
+                    key={membership.organizationId}
+                    type="button"
+                    variant="outline"
+                    className="h-11 gap-2"
+                    onClick={() => { window.location.href = organizationWorkspacePath(membership.organizationId); }}
+                    data-testid={`button-open-organization-${membership.organizationId}`}
+                  >
+                    <Building2 className="h-4 w-4" />
+                    {membership.organizationName || "מרחב הארגון"}
+                  </Button>
+                ))}
               </div>
             </CardContent>
           </Card>
-          <Card className="min-w-0 border-none shadow-sm bg-white">
-            <CardContent className="flex items-center gap-2 p-3 sm:gap-3 sm:p-4">
-              <div className="w-9 h-9 md:w-10 md:h-10 bg-green-50 rounded-xl flex items-center justify-center text-green-600 shrink-0">
-                <TrendingUp className="w-4 h-4 md:w-5 md:h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] md:text-xs text-slate-500 truncate">מפגשים היום</p>
-                <p className="text-xl md:text-2xl font-bold text-slate-900">{todayQueue.length}</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        )}
 
-        <MorningBriefing
-          therapistName={therapist?.name}
-          todayPatients={todayQueue.map((item) => item.childName)}
-          unlockedSessionsCount={unlockedCount}
-          pendingIepReviewsCount={pendingIepCount}
-          activeFilter={filter === "all" ? undefined : filter}
-          onFilter={handleBriefingFilter}
-        />
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 space-y-6">
-            <section id="today-queue" className="space-y-3 scroll-mt-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-                  <Clock className="text-primary w-4 h-4 md:w-5 md:h-5" />
-                  <span className="text-base md:text-xl">הלו"ז שלי להיום</span>
-                </h2>
-                <Button variant="ghost" size="sm" onClick={() => navigate('/calendar')} className="text-primary text-[10px] md:text-xs gap-1 h-8 md:h-9 px-2 md:px-3">
-                  ללוח המלא <ChevronLeft className="w-3 h-3" />
-                </Button>
-              </div>
-              <div className="grid grid-cols-1 gap-3">
-                {todayQueue.length > 0 ? (
-                  todayQueue.map((item) => {
-                    return (
-                      <Card key={item.childId} className="border-none shadow-sm bg-white">
-                        <CardContent className="p-3 md:p-4 space-y-2">
-                          <div className="flex items-start justify-between gap-3">
-                            <button
-                              type="button"
-                              className="flex items-center gap-3 min-w-0 text-right"
-                              onClick={() => navigate(`/child/${item.childId}`)}
-                            >
-                              <div className="w-12 h-12 bg-primary/5 rounded-xl flex items-center justify-center text-primary font-bold shrink-0">
-                                {item.time || "—"}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-sm font-bold text-slate-800 truncate">{item.childName}</p>
-                                <p className="text-[11px] text-slate-400">
-                                  {item.lastSession
-                                    ? `מפגש אחרון: ${formatAppDate(item.lastSession.date)}`
-                                    : "אין תיעוד קודם"}
-                                </p>
-                              </div>
-                            </button>
-                            <span className={`text-[10px] font-bold px-2 py-1 rounded-full shrink-0 ${statusClass(item.noteStatus)}`}>
-                              {NOTE_STATUS_LABEL[item.noteStatus]}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap gap-2">
-                            {item.noteStatus === "draft" && item.todaySession ? (
-                              <SessionDialog
-                                childId={item.childId}
-                                childName={item.childName}
-                                profession={therapist?.profession}
-                                session={item.todaySession}
-                                defaultDate={localDateInput()}
-                                defaultTime={item.time}
-                                onSuccess={refreshAfterSession}
-                                trigger={<Button size="sm" className="h-9 rounded-xl text-xs">המשך טיוטה</Button>}
-                              />
-                            ) : item.noteStatus !== "locked" ? (
-                              <SessionDialog
-                                childId={item.childId}
-                                childName={item.childName}
-                                profession={therapist?.profession}
-                                defaultDate={localDateInput()}
-                                defaultTime={item.time}
-                                onSuccess={refreshAfterSession}
-                                trigger={<Button size="sm" className="h-9 rounded-xl text-xs">תיעוד מפגש</Button>}
-                              />
-                            ) : (
-                              <Button size="sm" variant="outline" className="h-9 rounded-xl text-xs" onClick={() => navigate(`/child/${item.childId}`)}>
-                                תיק מטופל
-                              </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-9 rounded-xl text-xs gap-1 border-primary/20 text-primary"
-                              onClick={() => navigate(`/child/${item.childId}`)}
-                            >
-                              <Sparkles className="w-3 h-3" /> הכנה למפגש
-                            </Button>
-                            {item.todaySession && !item.todaySession.is_locked && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-9 rounded-xl text-xs gap-1"
-                                disabled={lockingId === item.todaySession.id}
-                                onClick={() => lockSession(item.todaySession!.id)}
-                              >
-                                {lockingId === item.todaySession.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Lock className="w-3 h-3" />}
-                                נעילה
-                              </Button>
-                            )}
-                          </div>
-
-                          {item.todaySession && (item.isLastOfDay || item.noteStatus !== "missing") && (
-                            <div className="flex flex-wrap gap-2 pt-1 border-t border-slate-100">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-9 rounded-xl text-xs gap-1 border-pink-200 text-pink-700"
-                                disabled={creating?.childId === item.childId}
-                                onClick={() => startReport(item.childId, "parent_snapshot")}
-                              >
-                                {creating?.childId === item.childId && creating.type === "parent_snapshot"
-                                  ? <Loader2 className="w-3 h-3 animate-spin" />
-                                  : <Heart className="w-3 h-3" />}
-                                עדכון להורים
-                              </Button>
-                              {item.isLastOfDay && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-9 rounded-xl text-xs gap-1"
-                                  disabled={creating?.childId === item.childId}
-                                  onClick={() => startReport(item.childId, "summary")}
-                                >
-                                  {creating?.childId === item.childId && creating.type === "summary"
-                                    ? <Loader2 className="w-3 h-3 animate-spin" />
-                                    : <FileDown className="w-3 h-3" />}
-                                  סיכום טיפול
-                                </Button>
-                              )}
-                            </div>
-                          )}
-                        </CardContent>
-                      </Card>
-                    );
-                  })
-                ) : (
-                  <Card className="border-none shadow-sm bg-slate-50 border border-dashed border-slate-200">
-                    <CardContent className="p-8 flex flex-col items-center justify-center gap-3 text-center">
-                      <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-slate-300 shadow-sm">
-                        <Clock className="w-6 h-6" />
-                      </div>
-                      <p className="text-slate-400 text-sm">
-                        אין מפגשים מתוזמנים להיום.<br/>תיעוד מפגש מהרשימה עדיין יופיע כאן.
-                      </p>
-                    </CardContent>
-                  </Card>
-                )}
-              </div>
-            </section>
-
+        <div className="space-y-6">
+          <div className="flex flex-col gap-6">
             <section id="patient-list" className="space-y-3 scroll-mt-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
@@ -736,6 +608,131 @@ const Dashboard = () => {
                 </div>
               )}
             </section>
+            {todayQueue.length > 0 && <section id="today-queue" className="space-y-3 scroll-mt-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                  <Clock className="text-primary w-4 h-4 md:w-5 md:h-5" />
+                  <span className="text-base md:text-xl">הלו"ז שלי להיום</span>
+                </h2>
+                <Button variant="ghost" size="sm" onClick={() => navigate('/calendar')} className="text-primary text-[10px] md:text-xs gap-1 h-8 md:h-9 px-2 md:px-3">
+                  ללוח המלא <ChevronLeft className="w-3 h-3" />
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 gap-3">
+                {todayQueue.length > 0 ? (
+                  todayQueue.map((item) => {
+                    return (
+                      <Card key={item.childId} className="border-none shadow-sm bg-white">
+                        <CardContent className="p-3 md:p-4 space-y-2">
+                          <div className="flex items-start justify-between gap-3">
+                            <button
+                              type="button"
+                              className="flex items-center gap-3 min-w-0 text-right"
+                              onClick={() => navigate(`/child/${item.childId}`)}
+                            >
+                              <div className="w-12 h-12 bg-primary/5 rounded-xl flex items-center justify-center text-primary font-bold shrink-0">
+                                {item.time || "—"}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-slate-800 truncate">{item.childName}</p>
+                                <p className="text-[11px] text-slate-400">
+                                  {item.lastSession
+                                    ? `מפגש אחרון: ${formatAppDate(item.lastSession.date)}`
+                                    : "אין תיעוד קודם"}
+                                </p>
+                              </div>
+                            </button>
+                            <span className={`text-[10px] font-bold px-2 py-1 rounded-full shrink-0 ${statusClass(item.noteStatus)}`}>
+                              {NOTE_STATUS_LABEL[item.noteStatus]}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            {item.noteStatus === "draft" && item.todaySession ? (
+                              <SessionDialog
+                                childId={item.childId}
+                                childName={item.childName}
+                                profession={therapist?.profession}
+                                session={item.todaySession}
+                                defaultDate={localDateInput()}
+                                defaultTime={item.time}
+                                onSuccess={refreshAfterSession}
+                                trigger={<Button size="sm" className="h-9 rounded-xl text-xs">המשך טיוטה</Button>}
+                              />
+                            ) : item.noteStatus !== "locked" ? (
+                              <SessionDialog
+                                childId={item.childId}
+                                childName={item.childName}
+                                profession={therapist?.profession}
+                                defaultDate={localDateInput()}
+                                defaultTime={item.time}
+                                onSuccess={refreshAfterSession}
+                                trigger={<Button size="sm" className="h-9 rounded-xl text-xs">תיעוד מפגש</Button>}
+                              />
+                            ) : (
+                              <Button size="sm" variant="outline" className="h-9 rounded-xl text-xs" onClick={() => navigate(`/child/${item.childId}`)}>
+                                תיק מטופל
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-9 rounded-xl text-xs gap-1 border-primary/20 text-primary"
+                              onClick={() => navigate(`/child/${item.childId}`)}
+                            >
+                              <Sparkles className="w-3 h-3" /> הכנה למפגש
+                            </Button>
+                            {item.todaySession && !item.todaySession.is_locked && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-9 rounded-xl text-xs gap-1"
+                                disabled={lockingId === item.todaySession.id}
+                                onClick={() => lockSession(item.todaySession!.id)}
+                              >
+                                {lockingId === item.todaySession.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Lock className="w-3 h-3" />}
+                                נעילה
+                              </Button>
+                            )}
+                          </div>
+
+                          {item.todaySession && (item.isLastOfDay || item.noteStatus !== "missing") && (
+                            <div className="flex flex-wrap gap-2 pt-1 border-t border-slate-100">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-9 rounded-xl text-xs gap-1 border-pink-200 text-pink-700"
+                                disabled={creating?.childId === item.childId}
+                                onClick={() => startReport(item.childId, "parent_snapshot")}
+                              >
+                                {creating?.childId === item.childId && creating.type === "parent_snapshot"
+                                  ? <Loader2 className="w-3 h-3 animate-spin" />
+                                  : <Heart className="w-3 h-3" />}
+                                עדכון להורים
+                              </Button>
+                              {item.isLastOfDay && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-9 rounded-xl text-xs gap-1"
+                                  disabled={creating?.childId === item.childId}
+                                  onClick={() => startReport(item.childId, "summary")}
+                                >
+                                  {creating?.childId === item.childId && creating.type === "summary"
+                                    ? <Loader2 className="w-3 h-3 animate-spin" />
+                                    : <FileDown className="w-3 h-3" />}
+                                  סיכום טיפול
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })
+                ) : null}
+              </div>
+            </section>}
           </div>
 
           <div className="space-y-6">
@@ -787,6 +784,14 @@ const Dashboard = () => {
                 </Button>
               </CardContent>
             </Card>
+            <MorningBriefing
+              therapistName={therapist?.name}
+              todayPatients={todayQueue.map((item) => item.childName)}
+              unlockedSessionsCount={unlockedCount}
+              pendingIepReviewsCount={pendingIepCount}
+              activeFilter={filter === "all" ? undefined : filter}
+              onFilter={handleBriefingFilter}
+            />
           </div>
         </div>
       </div>

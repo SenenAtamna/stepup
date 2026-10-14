@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { Therapist } from "@/lib/models";
+import { resolveWorkspaceIdentity } from "@/lib/profile-completion";
 import { useAuth } from "@/components/AuthProvider";
 import { withTimeout } from "@/lib/async-timeout";
 
@@ -37,11 +38,47 @@ export function useTherapist() {
       }
 
       if (profile) {
+        const { data: membershipRows, error: membershipError } = await supabase
+          .from("organization_memberships")
+          .select("organization_id, organization_role")
+          .eq("user_id", user.id)
+          .eq("status", "approved")
+          .abortSignal(signal);
+        if (membershipError) throw membershipError;
+        const membershipIds = (membershipRows || [])
+          .map((membership) => membership.organization_id)
+          .filter((id): id is string => typeof id === "string" && id.length > 0);
+        const organizationNames = new Map<string, string>();
+        if (membershipIds.length) {
+          const { data: organizations } = await supabase
+            .from("organizations")
+            .select("id, name")
+            .in("id", membershipIds)
+            .abortSignal(signal);
+          for (const organization of organizations || []) {
+            if (organization.id && organization.name) organizationNames.set(organization.id, organization.name);
+          }
+        }
+        const identity = resolveWorkspaceIdentity({
+          isAdmin: profile.is_admin,
+          organizationRole: profile.organization_role,
+          organizationId: profile.organization_id,
+          memberships: (membershipRows || []).map((membership) => ({
+            organizationId: membership.organization_id,
+            organizationRole: membership.organization_role,
+          })),
+        });
         return new Therapist({
           ...profile,
           name: profile.full_name,
           email: user.email,
           id_number: profile.id_number,
+          organization_role: identity.organizationRole,
+          organization_id: identity.organizationId,
+          organization_memberships: identity.memberships.map((membership) => ({
+            ...membership,
+            organizationName: organizationNames.get(membership.organizationId),
+          })),
         });
       }
       

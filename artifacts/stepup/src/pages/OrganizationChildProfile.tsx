@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, Check, Eye, Loader2, MessageSquareText, Users } from "lucide-react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -168,10 +168,9 @@ function sessionQuestionnaire(formData?: Record<string, unknown>) {
 }
 
 export default function OrganizationChildProfile() {
-  const { id } = useParams();
+  const { organizationId, childId } = useParams();
+  const id = childId;
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const organizationId = searchParams.get("organization_id") || undefined;
   const [workspace, setWorkspace] = useState<OrganizationWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -186,9 +185,18 @@ export default function OrganizationChildProfile() {
   const initializedTabContext = useRef<string | null>(null);
 
   const loadWorkspace = useCallback(async (options: { background?: boolean } = {}) => {
-    if (!id) return;
+    if (!id || !organizationId) {
+      setWorkspace(null);
+      setLoading(false);
+      setAuthorizationDenied(true);
+      setError("יש לפתוח את התיק מתוך כתובת הארגון");
+      return;
+    }
     const background = options.background === true;
-    if (!background) setLoading(true);
+    if (!background) {
+      setWorkspace(null);
+      setLoading(true);
+    }
     const result = await invokeApi("school-clinic/workspace", {}, {
       method: "GET",
       query: { organization_id: organizationId, child_id: id },
@@ -401,7 +409,7 @@ export default function OrganizationChildProfile() {
                     {child.age ? `${child.age} שנים` : "גיל לא צוין"}
                     {child.className ? ` · ${child.className}` : ""}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500 md:text-sm">
+                  <p className="mt-1 text-xs text-slate-500 md:text-sm" data-testid="organization-child-organization-name">
                     {workspace?.organization?.name || "הארגון"} · תיק ארגוני רב-מקצועי
                   </p>
                 </div>

@@ -716,14 +716,9 @@ async function authenticate(req: Request, res: Response) {
       : { data: [] as Array<{ id: string; name: string; type: string | null }>, error: null };
     if (organizationsError) throw organizationsError;
     availableOrganizations = (organizations || []) as OrganizationOption[];
-    const preferredOrganizationId = approvedMemberships.some(
-      (membership) => membership.organization_id === profile.organization_id,
-    )
-      ? profile.organization_id
-      : approvedMemberships[0]?.organization_id;
     const selectedOrganization = requestedOrganizationId
       ? availableOrganizations.find((organization) => organization.id === requestedOrganizationId)
-      : availableOrganizations.find((organization) => organization.id === preferredOrganizationId);
+      : undefined;
     if (requestedOrganizationId && !selectedOrganization) {
       res.status(403).json({ error: "אין לך הרשאה לארגון שנבחר" });
       return null;
@@ -732,15 +727,11 @@ async function authenticate(req: Request, res: Response) {
   }
 
   if (!organizationId) {
-    if (profile.is_admin) {
-      res.status(409).json({
-        error: "יש לבחור ארגון כדי לפתוח את מרחב הארגון",
-        code: "organization_selection_required",
-        organizations: availableOrganizations,
-      });
-      return null;
-    }
-    res.status(403).json({ error: "למשתמש נדרש ארגון פעיל לצפייה במרחב" });
+    res.status(409).json({
+      error: "יש לבחור ארגון כדי לפתוח את מרחב הארגון",
+      code: "organization_selection_required",
+      organizations: availableOrganizations,
+    });
     return null;
   }
   const selectedMembership = (memberships || []).find(

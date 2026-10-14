@@ -297,6 +297,7 @@ async function request(baseUrl: string, path: string, init: RequestInit = {}) {
     headers: {
       Authorization: "Bearer test-token",
       "Content-Type": "application/json",
+      "X-Organization-Id": organizationId,
       ...(init.headers ?? {}),
     },
   });

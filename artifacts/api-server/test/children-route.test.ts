@@ -300,3 +300,43 @@ describe("create-child API input", () => {
     }
   });
 });
+
+describe("private child records stay out of the organization tables", () => {
+  it("creates a private child through the therapist-owned record only", async () => {
+    const tables: string[] = [];
+    process.env.VITE_SUPABASE_URL = "https://supabase.test";
+    process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
+    mocks.createClient.mockReturnValue({
+      auth: {
+        getUser: async () => ({ data: { user: { id: "private-therapist" } }, error: null }),
+      },
+      from: (table: string) => {
+        tables.push(table);
+        throw new Error(`private child route touched ${table}`);
+      },
+      rpc: async (functionName: string) => {
+        expect(functionName).toBe("create_child_for_current_user");
+        return { data: { id: "private-child", name: "ילד פרטי" }, error: null };
+      },
+    });
+    const app = express();
+    app.use(express.json());
+    app.use(childrenRouter);
+    const server = app.listen(0);
+    try {
+      const address = server.address() as { port: number };
+      const response = await fetch(`http://127.0.0.1:${address.port}/children`, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer private-therapist",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "ילד פרטי", age: 6, gender: "זכר" }),
+      });
+      expect(response.status).toBe(201);
+      expect(tables).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});

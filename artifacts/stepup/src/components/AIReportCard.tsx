@@ -39,6 +39,7 @@ interface AIReportCardProps {
   canShare?: boolean;
   readOnly?: boolean;
   child?: IepPdfChild;
+  compact?: boolean;
 }
 
 function asList(value: unknown): any[] {
@@ -82,6 +83,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
   canShare = false,
   readOnly = false,
   child,
+  compact = false,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [downloadingDocx, setDownloadingDocx] = useState(false);
@@ -456,6 +458,103 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
     );
   };
 
+  const actionButtons = (
+    <div className="flex w-full flex-wrap items-center justify-start gap-1 sm:w-auto sm:justify-end">
+      {!report.is_read && (
+        <span className="w-2 h-2 bg-primary rounded-full" />
+      )}
+      {!readOnly && canShare && (
+        <ReportShareDialog
+          reportId={report.id}
+          childId={report.child_id}
+          reportTitle={report.title}
+          trigger={<Button variant="outline" size="sm" className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs" onClick={(e) => e.stopPropagation()}><Share2 className="w-3 h-3" />שיתוף</Button>}
+        />
+      )}
+      {!readOnly && canDownloadDocx && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs text-violet-700 border-violet-200 hover:bg-violet-50"
+          onClick={handleOpenDocx}
+          disabled={downloadingDocx}
+          title="הורדת קובץ Word"
+        >
+          {downloadingDocx ? (
+            <Loader2 className="w-3 h-3 animate-spin" />
+          ) : (
+            <FileDown className="w-3 h-3" />
+          )}
+          הורדת Word
+        </Button>
+      )}
+      {canPrintPdf && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs text-primary border-primary/30 hover:bg-primary/5"
+          onClick={handlePrintPdf}
+          disabled={printingPdf}
+          title="הדפסת או הורדת PDF"
+          aria-label="הדפסת או הורדת PDF"
+        >
+          {printingPdf ? (
+            <Loader2 className="w-3 h-3 animate-spin" />
+          ) : (
+            <Printer className="w-3 h-3" />
+          )}
+          הדפסת PDF
+        </Button>
+      )}
+      {!readOnly && canDownloadDocx && delivery && canRetryDocumentDelivery(delivery.status) && onRetryDelivery && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-0 whitespace-normal text-center leading-tight h-9 px-2 text-[10px] md:text-xs"
+          onClick={handleRetryDelivery}
+          disabled={retryingDelivery}
+        >
+          {retryingDelivery ? <Loader2 className="w-3 h-3 animate-spin" /> : "שליחה מחדש"}
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-7 w-7 text-slate-400"
+        onClick={(e) => {
+          e.stopPropagation();
+          setExpanded(!expanded);
+        }}
+        aria-label={expanded ? "סגירת המסמך" : "פתיחת המסמך"}
+      >
+        {expanded ? (
+          <ChevronUp className="w-4 h-4" />
+        ) : (
+          <ChevronDown className="w-4 h-4" />
+        )}
+      </Button>
+    </div>
+  );
+
+  if (compact) {
+    return (
+      <div className="rounded-xl border bg-white text-right" dir="rtl" data-testid={`report-row-${report.id}`}>
+        <div className="flex flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+          <button type="button" className="min-w-0 flex-1 text-right" onClick={() => setExpanded(!expanded)}>
+            <p className="truncate text-sm font-semibold text-slate-900">{report.title}</p>
+            <p className="text-[11px] text-slate-500">{kindLabel} · {formatAppDate(report.created_at)}</p>
+          </button>
+          {actionButtons}
+        </div>
+        {expanded && (
+          <div className="border-t px-3 py-3">
+            {renderContent()}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <Card
       className={`border shadow-sm transition-all hover:shadow-md text-right ${
@@ -497,80 +596,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               </div>
             </div>
           </div>
-          <div className="flex w-full flex-wrap items-center justify-start gap-1 sm:w-auto sm:justify-end">
-            {!report.is_read && (
-              <span className="w-2 h-2 bg-primary rounded-full" />
-            )}
-            {!readOnly && canShare && (
-              <ReportShareDialog
-                reportId={report.id}
-                childId={report.child_id}
-                reportTitle={report.title}
-                trigger={<Button variant="outline" size="sm" className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs" onClick={(e) => e.stopPropagation()}><Share2 className="w-3 h-3" />שיתוף</Button>}
-              />
-            )}
-            {!readOnly && canDownloadDocx && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs text-violet-700 border-violet-200 hover:bg-violet-50"
-                onClick={handleOpenDocx}
-                disabled={downloadingDocx}
-                title="הורדת קובץ Word"
-              >
-                {downloadingDocx ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <FileDown className="w-3 h-3" />
-                )}
-                הורדת Word
-              </Button>
-            )}
-            {canPrintPdf && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs text-primary border-primary/30 hover:bg-primary/5"
-                onClick={handlePrintPdf}
-                disabled={printingPdf}
-                title="הדפסת או הורדת PDF"
-                aria-label="הדפסת או הורדת PDF"
-              >
-                {printingPdf ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Printer className="w-3 h-3" />
-                )}
-                הדפסת PDF
-              </Button>
-            )}
-            {!readOnly && canDownloadDocx && delivery && canRetryDocumentDelivery(delivery.status) && onRetryDelivery && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="min-w-0 whitespace-normal text-center leading-tight h-9 px-2 text-[10px] md:text-xs"
-                onClick={handleRetryDelivery}
-                disabled={retryingDelivery}
-              >
-                {retryingDelivery ? <Loader2 className="w-3 h-3 animate-spin" /> : "שליחה מחדש"}
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-slate-400"
-              onClick={(e) => {
-                e.stopPropagation();
-                setExpanded(!expanded);
-              }}
-            >
-              {expanded ? (
-                <ChevronUp className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </Button>
-          </div>
+          {actionButtons}
         </div>
       </CardHeader>
       {expanded && (

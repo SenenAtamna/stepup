@@ -2,7 +2,7 @@ import React, { Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AuthProvider } from "./components/AuthProvider";
 import { AdminRouteGuard } from "./components/AdminRouteGuard";
 import AdminLayout from "./components/AdminLayout";
@@ -88,6 +88,14 @@ function AuthCallbackErrorRedirect() {
   return null;
 }
 
+function LegacyOrganizationChildRedirect() {
+  const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const organizationId = searchParams.get("organization_id")?.trim();
+  if (!id || !organizationId) return <Navigate to="/organization" replace />;
+  return <Navigate to={`/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`} replace />;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -136,7 +144,8 @@ const App = () => (
                   <Route path="/helpers" element={<HelperPages />} />
                   <Route path="/calendar" element={<CalendarPage />} />
                   <Route path="/organization" element={<Organizations />} />
-                  <Route path="/organization/child/:id" element={<OrganizationChildProfile />} />
+                  <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+                  <Route path="/organization/child/:id" element={<LegacyOrganizationChildRedirect />} />
                   <Route path="/organizations" element={<Navigate to="/organization" replace />} />
                   <Route path="/shared-with-me" element={<SharedWithMe />} />
                   <Route path="/shared-with-me/:id" element={<SharedWithMe />} />

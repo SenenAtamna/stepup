@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { invokeApi } from "@/lib/apiClient";
+import { organizationChildPath } from "@/lib/organization-paths";
 import {
   classifyOrganizationLeaveResult,
   type OrganizationLeaveOutcome,
@@ -364,7 +365,7 @@ export default function Organizations() {
                     <p className="font-semibold text-slate-900">{patient.name}</p>
                     {openedOrganization ? (
                       <Link
-                        to={`/organization/child/${patient.id}?organization_id=${encodeURIComponent(openedOrganization.id)}`}
+                        to={organizationChildPath(openedOrganization.id, patient.id)}
                         className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                         data-testid={`link-open-organization-patient-${patient.id}`}
                       >

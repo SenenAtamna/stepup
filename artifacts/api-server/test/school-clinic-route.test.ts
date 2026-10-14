@@ -156,7 +156,7 @@ async function requestWorkspaceWithOrganization(organization: {
   try {
     const address = server.address() as { port: number };
     return {
-      response: await fetch(`http://127.0.0.1:${address.port}/school-clinic/workspace`, {
+      response: await fetch(`http://127.0.0.1:${address.port}/school-clinic/workspace?organization_id=${encodeURIComponent(organization.id)}`, {
         headers: { Authorization: "Bearer test-token" },
       }),
       getUpdatedJoinCode: () => updatedJoinCode,

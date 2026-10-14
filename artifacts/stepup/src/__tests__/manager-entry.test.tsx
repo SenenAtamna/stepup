@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import React from "react";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { Therapist } from "@/lib/models";
+
+const state = vi.hoisted(() => ({
+  therapist: null as Therapist | null,
+  children: [] as Array<{ id: string; name: string; schedule?: unknown[] }>,
+  childrenLoading: false,
+}));
+
+vi.mock("@/hooks/use-therapist", () => ({
+  useTherapist: () => ({ therapist: state.therapist, refetch: vi.fn() }),
+}));
+vi.mock("@/hooks/use-children", () => ({
+  useChildren: () => ({
+    data: state.children,
+    isLoading: state.childrenLoading,
+    isFetching: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+}));
+vi.mock("@/hooks/use-sessions", () => ({
+  useRecentSessions: () => ({ data: [] }),
+  useTherapistSessions: () => ({ data: [] }),
+}));
+vi.mock("@/hooks/use-ai-reports", () => ({
+  useTherapistIeps: () => ({ data: [] }),
+}));
+vi.mock("@/components/AuthProvider", () => ({
+  useAuth: () => ({ user: { id: "user-1" }, loading: false }),
+}));
+vi.mock("@tanstack/react-query", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-query")>();
+  return {
+    ...actual,
+    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  };
+});
+vi.mock("@/hooks/use-system-settings", () => ({
+  useSystemSettings: () => ({ getNumeric: () => 5 }),
+}));
+vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+vi.mock("@/lib/analytics", () => ({ trackEvent: vi.fn() }));
+vi.mock("@/utils/toast", () => ({ showError: vi.fn(), showSuccess: vi.fn() }));
+vi.mock("@/lib/apiClient", () => ({
+  invokeApi: vi.fn(async () => ({ data: null, error: null })),
+}));
+vi.mock("@/components/AddChildDialog", () => ({ default: () => null }));
+vi.mock("@/components/DashboardQuickActions", () => ({
+  default: () => <section data-testid="dashboard-quick-actions">מה תרצו לעשות עכשיו?</section>,
+}));
+vi.mock("@/components/SessionDialog", () => ({ default: () => null }));
+vi.mock("@/components/MorningBriefing", () => ({ default: () => null }));
+
+import Dashboard from "@/pages/Dashboard";
+
+afterEach(() => {
+  cleanup();
+  state.children = [];
+  state.childrenLoading = false;
+});
+
+describe("manager organization entry", () => {
+  it("opens the organization home for a membership-only manager", () => {
+    state.therapist = new Therapist({
+      id: "manager-1",
+      name: "נועה מנהלת",
+      organization_role: "manager",
+      organization_id: "org-1",
+      is_admin: false,
+      organization_memberships: [{
+        organizationId: "org-1",
+        organizationRole: "manager",
+        organizationName: "קליניקת אופק",
+      }],
+    });
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    const button = screen.getByTestId("button-open-organization-workspace");
+    expect(button.textContent).toContain("קליניקת אופק");
+    expect(screen.queryByRole("button", { name: "חיבור לארגון" })).toBeNull();
+    expect(screen.queryByText("לוח העבודה היומי שלך.")).toBeNull();
+  });
+
+  it("keeps private children separate from the organization door", () => {
+    state.therapist = new Therapist({
+      id: "therapist-1",
+      name: "מיכל מטפלת",
+      profession: "ריפוי בעיסוק",
+      organization_role: "therapist",
+      organization_id: "org-1",
+      is_admin: false,
+      organization_memberships: [{
+        organizationId: "org-1",
+        organizationRole: "therapist",
+        organizationName: "קליניקת אופק",
+      }],
+    });
+    state.children = [{ id: "private-child", name: "ילד פרטי", schedule: [] }];
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    const quickActions = screen.getByTestId("dashboard-quick-actions");
+    const patientList = screen.getByText("רשימת מטופלים");
+    expect(quickActions.compareDocumentPosition(patientList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("הטיפול הפרטי")).toBeTruthy();
+    expect(screen.getByTestId("button-open-organization-org-1").textContent).toContain("קליניקת אופק");
+    expect(screen.getByText("לוח העבודה היומי שלך.")).toBeTruthy();
+    expect(screen.queryByText("מפגשים השבוע")).toBeNull();
+    expect(screen.queryByText('הלו"ז שלי להיום')).toBeNull();
+    const resourceCard = screen.getByText('צריך עזרה בבניית תל"א?');
+    expect(patientList.compareDocumentPosition(resourceCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

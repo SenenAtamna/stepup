@@ -540,52 +540,7 @@ const ChildProfile = () => {
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="sessions" className="space-y-8 outline-none">
-            <PreparationWorkspace child={child} profession={therapist?.profession} />
-            <section className="space-y-3 md:space-y-4">
-              <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-                <TrendingUp className="text-primary" />
-                מגמות התקדמות
-              </h2>
-              <Card className="border-none shadow-sm bg-white">
-                <CardContent className="p-4 md:p-6">
-                  <React.Suspense fallback={<Skeleton className="h-[280px] md:h-[350px] w-full rounded-2xl animate-pulse" />}>
-                    <SessionProgressChart sessions={sessions} />
-                  </React.Suspense>
-                </CardContent>
-              </Card>
-            </section>
-
-            <section className="space-y-4">
-              <h2 className="text-xl font-bold flex items-center gap-2">
-                <Target className="text-primary" />
-                מעקב מטרות תל"א
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {yearlyGoals.length > 0 ? (
-                  yearlyGoals.map((goal) => (
-                    <Card key={goal.id} className="border-none shadow-sm hover:shadow-md transition-all">
-                      <CardContent className="flex items-center justify-between gap-3 p-4">
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <button onClick={() => updateGoalStatus(goal.id, goal.status === 'achieved' ? 'in_progress' : 'achieved')} className={`shrink-0 transition-colors ${goal.status === 'achieved' ? 'text-green-500' : 'text-slate-300 hover:text-primary'}`}>
-                            {goal.status === 'achieved' ? <CheckCircle2 className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
-                          </button>
-                          <p className={`min-w-0 flex-1 break-words text-sm font-medium ${goal.status === 'achieved' ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{goal.description}</p>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))
-                ) : (
-                  <div className="col-span-full text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200 flex flex-col items-center justify-center gap-2">
-                    <div className="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-300">
-                      <Target className="w-5 h-5" />
-                    </div>
-                    <p className="text-slate-400 text-sm">טרם הוגדרו מטרות שנתיות.</p>
-                  </div>
-                )}
-              </div>
-            </section>
-
+          <TabsContent value="sessions" className="flex flex-col gap-8 outline-none">
             <div className="space-y-4 md:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
@@ -659,19 +614,57 @@ const ChildProfile = () => {
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-12 md:py-16 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center gap-3">
-                  <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-300">
-                    <ClipboardList className="w-6 h-6" />
-                  </div>
-                  <p className="text-slate-400 text-sm">
-                    {searchTerm ? "לא נמצאו מפגשים התואמים לחיפוש." : "טרם תועדו מפגשים."}
-                  </p>
-                  {!searchTerm && (
-                    <SessionDialog childId={child.id} childName={child.name} profession={therapist?.profession} onSuccess={invalidateSessions} trigger={<Button variant="outline" size="sm" className="mt-2 text-xs">תעד מפגש ראשון</Button>} />
-                  )}
-                </div>
+                <p className="text-sm text-slate-500">
+                  {searchTerm ? "לא נמצאו מפגשים התואמים לחיפוש." : "טרם תועדו מפגשים."}
+                </p>
               )}
             </div>
+            <div>
+              <PreparationWorkspace child={child} profession={therapist?.profession} />
+            </div>
+            <section className="space-y-3 md:space-y-4">
+              <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                <TrendingUp className="text-primary" />
+                מגמות התקדמות
+              </h2>
+              {sessions.length === 0 ? (
+                <p className="text-sm text-slate-500">הגרף יופיע אחרי המפגש הראשון.</p>
+              ) : (
+                <Card className="border-none shadow-sm bg-white">
+                  <CardContent className="p-4 md:p-6">
+                    <React.Suspense fallback={<Skeleton className="h-[280px] md:h-[350px] w-full rounded-2xl animate-pulse" />}>
+                      <SessionProgressChart sessions={sessions} />
+                    </React.Suspense>
+                  </CardContent>
+                </Card>
+              )}
+            </section>
+
+            <section className="space-y-4">
+              <h2 className="text-xl font-bold flex items-center gap-2">
+                <Target className="text-primary" />
+                מעקב מטרות תל"א
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {yearlyGoals.length > 0 ? (
+                  yearlyGoals.map((goal) => (
+                    <Card key={goal.id} className="border-none shadow-sm hover:shadow-md transition-all">
+                      <CardContent className="flex items-center justify-between gap-3 p-4">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <button onClick={() => updateGoalStatus(goal.id, goal.status === 'achieved' ? 'in_progress' : 'achieved')} className={`shrink-0 transition-colors ${goal.status === 'achieved' ? 'text-green-500' : 'text-slate-300 hover:text-primary'}`}>
+                            {goal.status === 'achieved' ? <CheckCircle2 className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
+                          </button>
+                          <p className={`min-w-0 flex-1 break-words text-sm font-medium ${goal.status === 'achieved' ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{goal.description}</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))
+                ) : (
+                  <p className="col-span-full text-sm text-slate-500">טרם הוגדרו מטרות שנתיות.</p>
+                )}
+              </div>
+            </section>
+
           </TabsContent>
 
           <TabsContent value="iep_summaries" className="space-y-6 outline-none">
@@ -743,17 +736,39 @@ const ChildProfile = () => {
               </div>
             </section>
 
-            {iepHistory.length > 0 && (
-              <section className="space-y-3 md:space-y-4">
+            {existingIep && (
+              <section className="space-y-3">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                   <ClipboardList className="text-primary" />
                   תל"א
                 </h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                  {iepHistory.map((report) => (
+                <AIReportCard
+                  report={existingIep}
+                  child={{
+                    name: child.name,
+                    age: child.age,
+                    diagnosis: child.diagnosis,
+                  }}
+                  delivery={deliveriesByReportId.get(existingIep.id)}
+                  onRetryDelivery={handleRetryDelivery}
+                  canShare={user?.id === existingIep.therapist_id && existingIep.type !== "alert"}
+                  defaultExpanded
+                />
+              </section>
+            )}
+
+            {(iepHistory.some((report) => report.id !== existingIep?.id) || summaryReports.length > 0) && (
+              <section className="space-y-3">
+                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
+                  <FileDown className="text-primary" />
+                  מסמכים קודמים
+                </h2>
+                <div className="space-y-2">
+                  {iepHistory.filter((report) => report.id !== existingIep?.id).map((report) => (
                     <AIReportCard
                       key={report.id}
                       report={report}
+                      compact
                       child={{
                         name: child.name,
                         age: child.age,
@@ -765,21 +780,11 @@ const ChildProfile = () => {
                       defaultExpanded={searchParams.get("report") === report.id}
                     />
                   ))}
-                </div>
-              </section>
-            )}
-
-            {summaryReports.length > 0 && (
-              <section className="space-y-3 md:space-y-4">
-                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-                  <FileDown className="text-primary" />
-                  סיכומים ועדכונים
-                </h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                   {summaryReports.map((report, index) => (
                     <AIReportCard
                       key={report.id}
                       report={report}
+                      compact
                       child={{
                         name: child.name,
                         age: child.age,

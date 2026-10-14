@@ -19,6 +19,11 @@ export class Therapist {
   isAdmin: boolean;
   organizationId?: string;
   organizationRole?: string;
+  memberships: Array<{
+    organizationId: string;
+    organizationRole: string;
+    organizationName?: string;
+  }>;
   paymentExempt: boolean;
   paymentExemptReason?: string;
   paymentExemptUntil?: string;
@@ -40,6 +45,25 @@ export class Therapist {
     this.isAdmin = data.is_admin || false;
     this.organizationId = data.organization_id;
     this.organizationRole = data.organization_role || undefined;
+    this.memberships = Array.isArray(data.organization_memberships)
+      ? data.organization_memberships.flatMap((membership: {
+          organizationId?: string;
+          organization_id?: string;
+          organizationRole?: string;
+          organization_role?: string;
+          organizationName?: string;
+          organization_name?: string;
+        }) => {
+          const organizationId = membership.organizationId || membership.organization_id;
+          const organizationRole = membership.organizationRole || membership.organization_role;
+          if (!organizationId || !organizationRole) return [];
+          return [{
+            organizationId,
+            organizationRole,
+            organizationName: membership.organizationName || membership.organization_name || undefined,
+          }];
+        })
+      : [];
     this.paymentExempt = data.payment_exempt || false;
     this.paymentExemptReason = data.payment_exempt_reason;
     this.paymentExemptUntil = data.payment_exempt_until;
