@@ -11,6 +11,7 @@ import {
   Users,
   School,
   BookOpen,
+  ArrowLeft,
   LockKeyhole,
   Share2,
   ShieldCheck,
@@ -131,16 +132,16 @@ const Index = () => {
             </p>
             <div className="landing-hero-item flex flex-wrap justify-center lg:justify-start gap-3">
               <Button
-                size="lg"
-                className="text-base px-8 h-12 rounded-2xl shadow-lg shadow-primary/20"
+                className="w-full sm:w-auto h-14 text-base md:text-lg font-bold px-7 sm:px-8 rounded-2xl shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 active:translate-y-0"
                 onClick={() => goToJoin("hero")}
               >
-                פתיחת חשבון חינמי
+                פתחו חשבון בחינם
+                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
               </Button>
               <Button
                 size="lg"
                 variant="outline"
-                className="text-base px-8 h-12 rounded-2xl"
+                className="w-full sm:w-auto text-sm sm:text-base px-6 sm:px-8 h-12 rounded-2xl"
                 onClick={() => goToAuth("hero")}
               >
                 כניסה למערכת
