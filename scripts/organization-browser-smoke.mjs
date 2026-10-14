@@ -368,6 +368,10 @@ async function seedFixture() {
     await patchProfile(otherUser.id, {
       full_name: `מטפלת אחרת בבדיקת דפדפן ${RUN_TAG}`,
       profession: "קלינאות תקשורת",
+      id_number: `8${RUN_TAG.slice(-8)}`,
+      birth_date: "1991-02-02",
+      license_number: `LIC-OTHER-${RUN_TAG.slice(-8)}`,
+      institution: "קליניקה לבדיקת דפדפן",
       organization_id: organization.id,
       organization_role: "therapist",
       is_admin: false,
@@ -393,6 +397,10 @@ async function seedFixture() {
     await patchProfile(unassignedUser.id, {
       full_name: `מטפלת ללא שיוך בבדיקת דפדפן ${RUN_TAG}`,
       profession: "פיזיותרפיה",
+      id_number: `7${RUN_TAG.slice(-8)}`,
+      birth_date: "1992-03-03",
+      license_number: `LIC-UNASSIGNED-${RUN_TAG.slice(-8)}`,
+      institution: "קליניקה לבדיקת דפדפן",
       organization_id: organization.id,
       organization_role: "therapist",
       is_admin: false,
@@ -434,6 +442,10 @@ async function seedFixture() {
     await patchProfile(otherOrganizationTherapist.id, {
       full_name: `מטפלת בארגון אחר בבדיקת דפדפן ${RUN_TAG}`,
       profession: "פיזיותרפיה",
+      id_number: `6${RUN_TAG.slice(-8)}`,
+      birth_date: "1993-04-04",
+      license_number: `LIC-OTHER-ORG-${RUN_TAG.slice(-8)}`,
+      institution: "קליניקה לבדיקת דפדפן",
       organization_id: otherOrganization.id,
       organization_role: "therapist",
       is_admin: false,
@@ -768,6 +780,66 @@ async function waitForExpression(client, expression, label) {
   );
 }
 
+async function clickBrowserSelector(client, selector, label) {
+  const point = await client.evaluate(`(async () => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (!element) {
+      const tabs = [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim());
+      throw new Error("Browser click target not found: " + ${JSON.stringify(selector)}
+        + " while opening " + ${JSON.stringify(label)}
+        + " on " + window.location.href + "; tabs=" + JSON.stringify(tabs)
+        + "; text=" + document.body?.innerText?.slice(0, 800));
+    }
+    element.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const bounds = element.getBoundingClientRect();
+    const x = bounds.left + bounds.width / 2;
+    const y = bounds.top + bounds.height / 2;
+    return {
+      x,
+      y,
+    };
+  })()`);
+  await client.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: point.x,
+    y: point.y,
+  });
+  await client.send("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: point.x,
+    y: point.y,
+    button: "left",
+    buttons: 1,
+    clickCount: 1,
+  });
+  await client.send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: point.x,
+    y: point.y,
+    button: "left",
+    buttons: 0,
+    clickCount: 1,
+  });
+}
+
+async function openOrganizationProfessionalProfile(client, label) {
+  const profileTab = '[data-testid="organization-child-record-tabs"] [role="tab"]:nth-child(3)';
+  const profileTrigger = '[data-testid="organization-more-profile-trigger"]';
+  await clickBrowserSelector(client, profileTab, label);
+  await waitForExpression(
+    client,
+    `document.querySelector(${JSON.stringify(profileTab)})?.getAttribute("data-state") === "active"`,
+    "the organization child additional-information tab",
+  );
+  await clickBrowserSelector(client, profileTrigger, label);
+  await waitForExpression(
+    client,
+    `Boolean(document.querySelector('[data-testid="organization-clinical-profile"]'))`,
+    "the organization child's professional profile section",
+  );
+}
+
 async function waitForStableExpression(client, expression, label, stableMs = 1_500) {
   const startedAt = Date.now();
   let stableSince = null;
@@ -975,7 +1047,15 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    `window.location.pathname.startsWith("/child/") && document.body.innerText.includes(${JSON.stringify(privateChildName)})`,
+    `window.location.pathname.startsWith("/child/") && Boolean(document.querySelector('[data-testid="child-section-profile"]'))`,
+    "the newly created private patient route",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="child-section-profile"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    `window.location.pathname.startsWith("/child/") && document.querySelector('[data-testid="child-section-profile"]')?.getAttribute("aria-pressed") === "true" && document.body.innerText.includes(${JSON.stringify(privateChildName)})`,
     "the newly created private patient profile",
   );
   const privateChildId = await browser.evaluate(
@@ -1051,7 +1131,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("report") === "1" && Boolean([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.getAttribute("data-state") === "active" && tab.textContent?.includes("תל")))`,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("report") === "1" && document.querySelector('[data-testid="child-section-reports"]')?.getAttribute("aria-pressed") === "true"`,
     "the existing תל״א report view for the selected patient",
   );
 
@@ -1196,6 +1276,14 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
     await waitForExpression(
       browser,
+      `window.location.pathname === "/child/${fixture.privateChild.id}" && Boolean(document.querySelector('[data-testid="child-section-sessions"]'))`,
+      "the private patient's session section",
+    );
+    await browser.evaluate(
+      'document.querySelector(\'[data-testid="child-section-sessions"]\')?.click()',
+    );
+    await waitForExpression(
+      browser,
       `window.location.pathname === "/child/${fixture.privateChild.id}" && document.body.innerText.includes(${JSON.stringify(marker)}) && Boolean(document.querySelector('[data-testid="button-edit-session-${savedSessionId}"]'))`,
       `the saved ${profession} session on the selected patient's profile`,
     );
@@ -1240,7 +1328,16 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
   await waitForExpression(
     browser,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && Boolean(document.querySelector('[data-testid="child-section-profile"]'))`,
+    "the disposable child's profile section",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="child-section-profile"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
     `window.location.pathname === "/child/${fixture.privateChild.id}"`
+      + ` && document.querySelector('[data-testid="child-section-profile"]')?.getAttribute("aria-pressed") === "true"`
       + ` && document.body.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`
       + ` && Boolean(document.querySelector('[data-testid="child-profile-actions"]'))`,
     "the disposable child's profile quick actions",
@@ -1409,6 +1506,14 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
   await waitForExpression(
     browser,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && Boolean(document.querySelector('[data-testid="child-section-sessions"]'))`,
+    "the private patient's session section after reload",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="child-section-sessions"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
     `window.location.pathname === "/child/${fixture.privateChild.id}" && ${dashboardSessionMarkers
       .map(({ marker }) => `document.body.innerText.includes(${JSON.stringify(marker)})`)
       .join(" && ")}`,
@@ -1548,7 +1653,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}"`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`,
       "the organization child profile",
     );
     await waitForExpression(
@@ -1558,9 +1663,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
 
     const primaryProfileMarker = `פרופיל ריפוי בעיסוק בדיקת דפדפן ${RUN_TAG}`;
-    await browser.client.evaluate(
-      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("פרופיל מקצועי"))).click()`,
-    );
+    await openOrganizationProfessionalProfile(browser.client, "the first assigned therapist's profile");
     await waitForExpression(
       browser.client,
       'Boolean(document.querySelector(\'[data-testid="organization-profile-domain-self_care"]\')) || Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\')) && document.body.innerText.includes("ריפוי בעיסוק")',
@@ -1589,12 +1692,10 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       managerBrowser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-clinical-profile"]'))`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.trim() === "מפגשים"`,
       "the manager's open child profile before the therapist saves",
     );
-    await managerBrowser.client.evaluate(
-      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("פרופיל מקצועי"))).click()`,
-    );
+    await openOrganizationProfessionalProfile(managerBrowser.client, "the manager's profile section");
     await waitForExpression(
       managerBrowser.client,
       `Boolean(document.querySelector('[data-testid="organization-clinical-profile"]'))`,
@@ -1699,7 +1800,13 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     await browser.client.send("Page.reload");
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.trim() === "מפגשים"`,
+      "the therapist's child profile after a browser refresh",
+    );
+    await openOrganizationProfessionalProfile(browser.client, "the first assigned therapist's profile after reload");
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.user.id}"]')?.innerText.includes("הושלם")`,
       "the saved therapist profile after a browser refresh",
     );
     const privatePath = `/child/${fixture.child.id}`;
@@ -1718,11 +1825,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     }
 
     await browser.client.send("Page.navigate", {
-      url: `${baseUrl}/organization/child/${fixture.otherChild.id}?organization_id=${fixture.organization.id}`,
+      url: `${baseUrl}/organization/${fixture.organization.id}/child/${fixture.otherChild.id}`,
     });
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.otherChild.id}"`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.otherChild.id}"`,
       "the direct unassigned organization child profile",
     );
     await waitForExpression(
@@ -1745,11 +1852,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     }
 
     await browser.client.send("Page.navigate", {
-      url: `${baseUrl}/organization/child/${fixture.crossOrganizationChild.id}?organization_id=${fixture.organization.id}`,
+      url: `${baseUrl}/organization/${fixture.organization.id}/child/${fixture.crossOrganizationChild.id}`,
     });
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.crossOrganizationChild.id}"`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.crossOrganizationChild.id}"`,
       "the direct cross-organization child profile",
     );
     await waitForExpression(
@@ -1787,12 +1894,10 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש קיים בבדיקת דפדפן ${RUN_TAG}`)})`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && !document.body.innerText.includes(${JSON.stringify(`מפגש קיים בבדיקת דפדפן ${RUN_TAG}`)}) && document.body.innerText.includes("עדיין לא תועדו מפגשים בתיק הזה.")`,
       "the second therapist's assigned organization child",
     );
-    await browser.client.evaluate(
-      `([...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("פרופיל מקצועי"))).click()`,
-    );
+    await openOrganizationProfessionalProfile(browser.client, "the second assigned therapist's profile");
     await waitForExpression(
       browser.client,
       'Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\')) && document.body.innerText.includes("קלינאות תקשורת")',
@@ -1820,7 +1925,13 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     await browser.client.send("Page.reload");
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')?.innerText.includes("הושלם")`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.trim() === "מפגשים"`,
+      "the second therapist's child profile after a browser refresh",
+    );
+    await openOrganizationProfessionalProfile(browser.client, "the second assigned therapist's profile after reload");
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')?.innerText.includes("הושלם")`,
       "the second therapist's saved profile after a browser refresh",
     );
     const otherProfileRows = await selectRows(
@@ -1848,11 +1959,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       "unassigned organization therapist",
     );
     await browser.client.send("Page.navigate", {
-      url: `${baseUrl}/organization/child/${fixture.child.id}?organization_id=${fixture.organization.id}`,
+      url: `${baseUrl}/organization/${fixture.organization.id}/child/${fixture.child.id}`,
     });
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-authorization-error"]'))`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-authorization-error"]'))`,
       "the unassigned therapist's blocked child profile",
     );
     const unassignedProfileUiVisible = await browser.client.evaluate(
@@ -1920,7 +2031,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`,
       "the assigned therapist's organization child record",
     );
     await browser.client.evaluate(
@@ -2150,7 +2261,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     await browser.client.send("Page.reload");
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}"`
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`
       + ` && Boolean(document.querySelector('[data-testid="text-organization-child-name"]'))`,
       "the assigned child's profile after reloading the saved organization IEP",
@@ -2186,11 +2297,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       "therapist without membership in the IEP organization",
     );
     await browser.client.send("Page.navigate", {
-      url: `${baseUrl}/organization/child/${fixture.child.id}?organization_id=${fixture.organization.id}`,
+      url: `${baseUrl}/organization/${fixture.organization.id}/child/${fixture.child.id}`,
     });
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}"`
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && Boolean(document.querySelector('[data-testid="organization-child-authorization-error"]'))`,
       "the IEP organization's child profile for a therapist without organization membership",
     );
@@ -2270,7 +2381,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
       "the organization manager's unassigned child profile",
     );
     await browser.client.evaluate(
@@ -2286,7 +2397,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       "the manager's read-only session dialog and controls",
     );
     const managerReadOnlyState = await browser.client.evaluate(
-      `document.body.innerText.includes("צפייה של מנהל/ת הארגון בתיק של מטפל/ת אחר/ת.")`
+      `document.body.innerText.includes("צפייה של מנהל/ת בתיק של מטפל/ת אחר/ת.")`
       + ` && document.querySelector('[role="dialog"] #organization-session-type')?.tagName === "DIV"`
       + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-type')?.textContent?.trim())`
       + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-date')?.disabled)`
@@ -2330,7 +2441,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
       "the platform administrator's unassigned child profile",
     );
     const firstAdminOrganizationRequest = [...apiRequests].reverse().find(({ url, postData }) => {
@@ -2436,7 +2547,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.crossOrganizationChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי מארגון אחר בבדיקת דפדפן ${RUN_TAG}`)})`,
+      `window.location.pathname === "/organization/${fixture.otherOrganization.id}/child/${fixture.crossOrganizationChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי מארגון אחר בבדיקת דפדפן ${RUN_TAG}`)})`,
       "the platform administrator's second organization child profile",
     );
     const secondAdminWorkspaceRequest = [...apiRequests].reverse().find(({ url }) => {
@@ -2460,11 +2571,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       "the therapist's assigned child after role checks",
     );
     await browser.client.send("Page.navigate", {
-      url: `${baseUrl}/organization/child/${fixture.child.id}?organization_id=${fixture.organization.id}`,
+      url: `${baseUrl}/organization/${fixture.organization.id}/child/${fixture.child.id}`,
     });
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש קיים בבדיקת דפדפן ${RUN_TAG}`)})`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש קיים בבדיקת דפדפן ${RUN_TAG}`)})`,
       "the assigned organization child after the denied direct navigation",
     );
 
@@ -2510,7 +2621,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     await browser.client.send("Page.reload");
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(newNote)})`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(newNote)})`,
       "the saved organization session after reload",
     );
     const savedRows = await selectRows(

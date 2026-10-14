@@ -268,6 +268,8 @@ export default function OrganizationChildProfile() {
   const canAddNote = Boolean(actions.canAddNote);
   const canAddObservation = Boolean(actions.canAddObservation);
   const canManageIep = Boolean(actions.canManageIep);
+  const canReviewAllNotes =
+    workspace?.currentUserRole === "manager" || workspace?.currentUserRole === "admin";
   const isManagerReview = workspace?.currentUserRole === "manager" && !canRecordSession;
 
   const saveTeamNote = async (event: import("react").FormEvent) => {
@@ -419,7 +421,7 @@ export default function OrganizationChildProfile() {
                     צוות רב-מקצועי
                   </span>
                   <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] text-slate-600 md:text-[10px]">
-                    תיעוד משותף ומבוקר
+                    תיעוד מוגן לפי שיוך והרשאה
                   </span>
                   {child.className && (
                     <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] text-slate-600 md:text-[10px]">
@@ -482,7 +484,12 @@ export default function OrganizationChildProfile() {
         <TabsContent value="sessions" hidden={activeTab !== "sessions"} className="space-y-8 outline-none" forceMount>
           <div className="grid gap-6">
             <Card className="border-none bg-white shadow-sm">
-              <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><CalendarDays className="h-5 w-5 text-primary" />מפגשים שתועדו</CardTitle></CardHeader>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg"><CalendarDays className="h-5 w-5 text-primary" />מפגשים שתועדו</CardTitle>
+                <p className="text-sm text-slate-500" data-testid="organization-session-visibility-note">
+                  {canReviewAllNotes ? "מוצגים מפגשי הצוות בתיק." : "מוצגים רק המפגשים שתיעדת."}
+                </p>
+              </CardHeader>
               <CardContent>
                 {sessions.length === 0 ? <p className="text-sm text-slate-500">עדיין לא תועדו מפגשים בתיק הזה.</p> : (
                   <div className="space-y-3">
@@ -590,13 +597,24 @@ export default function OrganizationChildProfile() {
                   לכל מטפל/ת תפקיד משלו/ה. תיעוד מפגשים נעשה לפי המקצוע והשיוך הפעיל. תל״א זו משותפת למטפלים המשויכים ולמנהלי הארגון בלבד, ונפרדת מהתיק הפרטי.
                 </p>
                 <Card className="border-none bg-white shadow-none">
-                  <CardHeader className="px-0 pt-0"><CardTitle className="flex items-center gap-2 text-lg"><MessageSquareText className="h-5 w-5 text-primary" />הערות צוות</CardTitle></CardHeader>
+                  <CardHeader className="px-0 pt-0">
+                    <CardTitle className="flex items-center gap-2 text-lg"><MessageSquareText className="h-5 w-5 text-primary" />הערות צוות</CardTitle>
+                    <p className="text-sm text-slate-500" data-testid="organization-note-visibility-note">
+                      {canReviewAllNotes
+                        ? "מוצגות הערות כל המטפלים המשויכים לתיק."
+                        : "מוצגות כאן ההערות שכתבת; הערות של מטפלים אחרים אינן מוצגות."}
+                    </p>
+                  </CardHeader>
                   <CardContent className="space-y-5 px-0 pb-0">
                     {teamNotes.length === 0 ? <p className="text-sm text-slate-500">עדיין לא נוספו הערות צוות לתיק הזה.</p> : <div className="space-y-3">{teamNotes.map((note) => <div key={note.id} className="rounded-xl border border-sky-100 bg-sky-50/60 p-4" data-testid={`organization-team-note-${note.id}`}><div className="flex items-start justify-between gap-3"><p className="font-semibold text-slate-900">הערת צוות</p><span className="text-xs text-slate-500">{note.createdAt}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{note.body}</p><p className="mt-3 text-xs font-medium text-slate-500">נכתב/ה על ידי: {note.authorName || (note.authorId === workspace?.currentUserId ? workspace.currentUserName : "חבר/ת צוות")}</p></div>)}</div>}
                     <form onSubmit={saveTeamNote} className="space-y-4 border-t border-slate-100 pt-5">
                       <div>
                         <h3 className="font-semibold text-slate-900">{canAddNote ? "הוספת הערת צוות" : "הוספת הערת צוות — אינה זמינה"}</h3>
-                        <p className="mt-1 text-sm leading-6 text-slate-500">הערה זו מיועדת לעדכון הצוות ואינה תיעוד של מפגש טיפולי.</p>
+                        <p className="mt-1 text-sm leading-6 text-slate-500">
+                          {canReviewAllNotes
+                            ? "הערה זו תתווסף להיסטוריית הערות הצוות של הארגון."
+                            : "ההערה תישמר בתיק ותהיה גלויה לך ולמנהלי הארגון בלבד."}
+                        </p>
                       </div>
                       {!canAddNote && <div role="status" data-testid="organization-team-note-read-only" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">רק משתמש/ת עם הרשאת הערות ארגונית יכולים להוסיף כאן מידע.</div>}
                       {teamNoteError && <div role="alert" data-testid="organization-team-note-save-error" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{teamNoteError}</div>}

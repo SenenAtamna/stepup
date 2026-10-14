@@ -560,7 +560,7 @@ function ConnectionDetails({ organization }: { organization: Organization }) {
       </div>
       <div className="connection-value">
         <div style={{ minWidth:0, flex:1 }}><span className="field-label">קישור הצטרפות</span><div className="connection-link" dir="ltr">{link}</div></div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => copy(link, 'link')} data-testid="button-copy-join-link"><OrgLink2 size={15} />{copied === 'link' ? 'הועתק' : 'העתקת קישור'}</button>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => copy(link, 'link')} data-testid="button-copy-join-link"><Link2 size={15} />{copied === 'link' ? 'הועתק' : 'העתקת קישור'}</button>
       </div>
     </div>
   </section>;

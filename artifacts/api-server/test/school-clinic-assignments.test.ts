@@ -399,6 +399,7 @@ describe("school/clinic care-team regression coverage", () => {
           notes: "המשפחה דיווחה על שיפור בהתארגנות הבוקר.",
         }),
       });
+      mocks.userId = "tm-2";
       const second = await request(baseUrl, `/school-clinic/children/${childId}/parent-conversation`, {
         method: "POST",
         body: JSON.stringify({
@@ -414,12 +415,11 @@ describe("school/clinic care-team regression coverage", () => {
       expect(second.status).toBe(201);
       expect(historyResponse.status).toBe(200);
       expect(parentConversations).toHaveLength(2);
-      expect(history.conversations).toHaveLength(2);
+      expect(history.conversations).toHaveLength(1);
       expect(history.conversations.map((conversation: Row) => conversation.notes)).toEqual([
-        "המשפחה דיווחה על שיפור בהתארגנות הבוקר.",
         "סוכם להמשיך בתרגול קצר בבית.",
       ]);
-      expect(history.conversations.every((conversation: Row) => conversation.authorId === "tm-1")).toBe(true);
+      expect(history.conversations.every((conversation: Row) => conversation.authorId === "tm-2")).toBe(true);
       expect(tableReads).toContain("school_clinic_parent_conversations");
       expect(tableReads).not.toContain("ai_reports");
       expect(tableReads).not.toContain("children");
@@ -1036,7 +1036,7 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
-  it("returns only organization-scoped source references with a completed IEP draft", async () => {
+  it("returns only the therapist's organization-scoped source references with a completed IEP draft", async () => {
     await withServer(async (baseUrl) => {
       await request(baseUrl, "/school-clinic/children", {
         method: "POST",
@@ -1083,13 +1083,33 @@ describe("school/clinic care-team regression coverage", () => {
         session_type: "ריפוי בעיסוק",
         note: "תרגול מעבר בעזרת לוח חזותי",
         form_data: {},
+        therapist_id: "tm-2",
+      });
+      sessions.push({
+        id: "coworker-session",
+        organization_id: organizationId,
+        child_id: childId,
+        session_date: "2026-09-10",
+        session_type: "ריפוי בעיסוק",
+        note: "SESSION_FROM_COWORKER_DO_NOT_USE",
+        form_data: {},
+        therapist_id: "tm-1",
       });
       notes.push({
         id: "org-note-1",
         organization_id: organizationId,
         child_id: childId,
+        author_id: "tm-2",
         created_at: "2026-09-12T10:00:00.000Z",
         body: "הצוות מדווח על שיפור במעברים",
+      });
+      notes.push({
+        id: "coworker-note",
+        organization_id: organizationId,
+        child_id: childId,
+        author_id: "tm-1",
+        created_at: "2026-09-11T10:00:00.000Z",
+        body: "NOTE_FROM_COWORKER_DO_NOT_USE",
       });
       notes.push({
         id: "foreign-note-1",
@@ -1115,6 +1135,7 @@ describe("school/clinic care-team regression coverage", () => {
         recommendations: ["המשך תמיכה"],
         parent_recommendations: [],
       });
+      mocks.userId = "tm-2";
 
       const started = await request(
         baseUrl,
@@ -1168,6 +1189,11 @@ describe("school/clinic care-team regression coverage", () => {
         professionalProfile: { id: profileId, profession: "ריפוי בעיסוק" },
       });
       expect(JSON.stringify(job.draft.sourceSummary)).not.toContain("הערה מארגון אחר");
+      expect(JSON.stringify(job.draft.sourceSummary)).not.toContain("NOTE_FROM_COWORKER_DO_NOT_USE");
+      expect(JSON.stringify(job.draft.sourceSummary)).not.toContain("SESSION_FROM_COWORKER_DO_NOT_USE");
+      const prompt = mocks.callOpenAIWithRetry.mock.calls[0]?.[1] as string;
+      expect(prompt).not.toContain("NOTE_FROM_COWORKER_DO_NOT_USE");
+      expect(prompt).not.toContain("SESSION_FROM_COWORKER_DO_NOT_USE");
       expect(tableReads).toContain("school_clinic_observations");
       expect(tableReads).toContain("school_clinic_sessions");
       expect(tableReads).toContain("school_clinic_notes");

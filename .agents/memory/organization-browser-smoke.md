@@ -74,3 +74,15 @@ New CDP sessions may begin on an opaque `about:blank` document, where reading `l
 **Why:** Browser setup can fail before login if it clears storage on the initial document or treats the first successful `/json/list` response as proof that a page is ready.
 
 **How to apply:** Launch with an explicit blank page, poll until a page target is available, and navigate to the app origin before touching browser storage.
+
+After a browser reload, wait for a state that proves the new React page has rendered before using controls; when scrolling to a CDP click target, use an instant scroll and wait for layout to settle.
+
+**Why:** A reload command can return while the old DOM still satisfies generic selectors, and smooth scrolling can leave the measured click point outside the viewport.
+
+**How to apply:** After reload, assert a route-specific default state such as the reset active tab; scroll targets with `behavior: "instant"` and allow two animation frames before dispatching mouse input.
+
+Private child records load one content section at a time; navigating to a child route does not make the session or profile panel active by itself.
+
+**Why:** The section picker is the intentional default state, so tests that inspect hidden session/profile content can fail even when the route and data are correct.
+
+**How to apply:** In browser checks, select the sessions, reports, or profile section explicitly and wait for its pressed/active state before asserting section-specific content.

@@ -351,6 +351,17 @@ async function createOrganizationIepDraft(input: {
       return;
     }
 
+    const sessionsQuery = auth.admin.from("school_clinic_sessions")
+      .select("id, session_date, session_type, note, form_data")
+      .eq("organization_id", auth.organizationId).eq("child_id", childId)
+      .order("created_at", { ascending: false }).limit(20);
+    const notesQuery = auth.admin.from("school_clinic_notes").select("id, body, created_at")
+      .eq("organization_id", auth.organizationId).eq("child_id", childId)
+      .order("created_at", { ascending: false }).limit(20);
+    if (!canManageOrganization(auth)) {
+      sessionsQuery.eq("therapist_id", auth.user.id);
+      notesQuery.eq("author_id", auth.user.id);
+    }
     const [childResult, observationsResult, sessionsResult, notesResult, iepResult, goalsResult, profileResult, profileAssignmentResult] = await Promise.all([
       auth.admin.from("school_clinic_children").select("id, name, age, class_name")
         .eq("id", childId).eq("organization_id", auth.organizationId).maybeSingle(),
@@ -358,13 +369,8 @@ async function createOrganizationIepDraft(input: {
         .select("id, location, observation_date, observation_time, description, created_at")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .order("created_at", { ascending: false }).limit(20),
-      auth.admin.from("school_clinic_sessions")
-        .select("id, session_date, session_type, note, form_data")
-        .eq("organization_id", auth.organizationId).eq("child_id", childId)
-        .order("created_at", { ascending: false }).limit(20),
-      auth.admin.from("school_clinic_notes").select("id, body, created_at")
-        .eq("organization_id", auth.organizationId).eq("child_id", childId)
-        .order("created_at", { ascending: false }).limit(20),
+      sessionsQuery,
+      notesQuery,
       auth.admin.from("school_clinic_ieps").select("id, school_year, period, content")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .eq("is_active", true).maybeSingle(),
@@ -856,6 +862,14 @@ async function workspace(
   }
   const selectedMembership = membershipForOrganization(auth);
   const canReviewJoinRequests = Boolean(auth.profile.is_admin || selectedMembership?.organization_role === "manager");
+  const sessionsQuery = admin.from("school_clinic_sessions")
+    .select("*").eq("organization_id", organizationId).order("created_at", { ascending: false });
+  const notesQuery = admin.from("school_clinic_notes")
+    .select("*").eq("organization_id", organizationId).order("created_at", { ascending: false });
+  if (!canManageOrganization(auth)) {
+    sessionsQuery.eq("therapist_id", auth.user.id);
+    notesQuery.eq("author_id", auth.user.id);
+  }
   const [organizationResult, teamResult, childrenResult, assignmentsResult, goalsResult, sessionsResult, notesResult, auditResult, joinRequestsResult, observationsResult, iepsResult, childProfilesResult] =
     await Promise.all([
       admin.from("organizations").select("id, name, type, join_code").eq("id", organizationId).maybeSingle(),
@@ -863,8 +877,8 @@ async function workspace(
       admin.from("school_clinic_children").select("*").eq("organization_id", organizationId).order("updated_at", { ascending: false }),
       admin.from("school_clinic_child_assignments").select("*").eq("organization_id", organizationId).order("created_at"),
       admin.from("school_clinic_goals").select("*").eq("organization_id", organizationId).order("created_at"),
-      admin.from("school_clinic_sessions").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }),
-      admin.from("school_clinic_notes").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }),
+      sessionsQuery,
+      notesQuery,
       admin.from("school_clinic_audit_log").select("id, action, entity_type, entity_id, actor_id, created_at").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(50),
       canReviewJoinRequests
         ? admin.from("join_requests").select("id, full_name, email, profession, status, created_at, organization_id").eq("organization_id", organizationId).eq("status", "pending").order("created_at", { ascending: false })
@@ -1790,18 +1804,24 @@ router.post("/school-clinic/children/:childId/iep-draft", async (req, res) => {
     }
 
     const organizationId = auth.organizationId;
+    const sessionsQuery = auth.admin.from("school_clinic_sessions").select("session_date, session_type, note")
+      .eq("child_id", childId).eq("organization_id", organizationId)
+      .order("session_date", { ascending: false }).limit(20);
+    const notesQuery = auth.admin.from("school_clinic_notes").select("body, created_at")
+      .eq("child_id", childId).eq("organization_id", organizationId)
+      .order("created_at", { ascending: false }).limit(20);
+    if (!canManageOrganization(auth)) {
+      sessionsQuery.eq("therapist_id", auth.user.id);
+      notesQuery.eq("author_id", auth.user.id);
+    }
     const [childResult, goalsResult, sessionsResult, notesResult, observationsResult, previousIepResult, profileResult, profileAssignmentResult] =
       await Promise.all([
         auth.admin.from("school_clinic_children").select("id, name, age, class_name, status")
           .eq("id", childId).eq("organization_id", organizationId).maybeSingle(),
         auth.admin.from("school_clinic_goals").select("title, progress, category, shared")
           .eq("child_id", childId).eq("organization_id", organizationId).order("created_at", { ascending: true }),
-        auth.admin.from("school_clinic_sessions").select("session_date, session_type, note")
-          .eq("child_id", childId).eq("organization_id", organizationId)
-          .order("session_date", { ascending: false }).limit(20),
-        auth.admin.from("school_clinic_notes").select("body, created_at")
-          .eq("child_id", childId).eq("organization_id", organizationId)
-          .order("created_at", { ascending: false }).limit(20),
+        sessionsQuery,
+        notesQuery,
         auth.admin.from("school_clinic_observations").select("location, observation_date, observation_time, description")
           .eq("child_id", childId).eq("organization_id", organizationId)
           .order("created_at", { ascending: false }).limit(20),
@@ -2077,12 +2097,14 @@ router.get("/school-clinic/children/:childId/parent-conversation", async (req, r
     if (!await ensureChild(auth, params.data.childId)) {
       return res.status(404).json({ error: "הרשומה לא נמצאה" });
     }
-    const { data, error } = await auth.admin
+    const conversationsQuery = auth.admin
       .from("school_clinic_parent_conversations")
       .select("*")
       .eq("organization_id", auth.organizationId)
       .eq("child_id", params.data.childId)
       .order("created_at", { ascending: false });
+    if (!canManageOrganization(auth)) conversationsQuery.eq("author_id", auth.user.id);
+    const { data, error } = await conversationsQuery;
     if (error) throw error;
     const conversations = asArray(data);
     const authorIds = [...new Set(conversations.map((row: any) => row.author_id).filter(Boolean))];
@@ -2284,6 +2306,22 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
       return res.status(403).json({ error: "כדי ליצור דוח יש להגדיר מקצוע בפרופיל המטפל/ת" });
     }
     const isParentUpdate = requestedType === "parent_snapshot";
+    const sessionsQuery = auth.admin.from("school_clinic_sessions").select("session_date, session_type, note, form_data")
+      .eq("organization_id", auth.organizationId).eq("child_id", childId)
+      .order("session_date", { ascending: false }).limit(12);
+    const notesQuery = auth.admin.from("school_clinic_notes").select("body, created_at")
+      .eq("organization_id", auth.organizationId).eq("child_id", childId)
+      .order("created_at", { ascending: false }).limit(15);
+    const parentConversationsQuery = isParentUpdate
+      ? auth.admin.from("school_clinic_parent_conversations").select("conversation_date, method, notes")
+          .eq("organization_id", auth.organizationId).eq("child_id", childId)
+          .order("created_at", { ascending: false }).limit(5)
+      : null;
+    if (!canManageOrganization(auth)) {
+      sessionsQuery.eq("therapist_id", auth.user.id);
+      notesQuery.eq("author_id", auth.user.id);
+      parentConversationsQuery?.eq("author_id", auth.user.id);
+    }
     const [
       childResult,
       sessionsResult,
@@ -2296,28 +2334,22 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
     ] = await Promise.all([
       auth.admin.from("school_clinic_children").select("id, name, age, class_name")
         .eq("organization_id", auth.organizationId).eq("id", childId).single(),
-      auth.admin.from("school_clinic_sessions").select("session_date, session_type, note, form_data")
-        .eq("organization_id", auth.organizationId).eq("child_id", childId)
-        .order("session_date", { ascending: false }).limit(12),
+      sessionsQuery,
       auth.admin.from("school_clinic_goals").select("title, category, progress")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .order("updated_at", { ascending: false }).limit(30),
       auth.admin.from("school_clinic_observations").select("observation_date, observation_time, location, description")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .order("created_at", { ascending: false }).limit(20),
-      auth.admin.from("school_clinic_notes").select("body, created_at")
-        .eq("organization_id", auth.organizationId).eq("child_id", childId)
-        .order("created_at", { ascending: false }).limit(15),
+      notesQuery,
       auth.admin.from("school_clinic_ieps").select("school_year, period, content, updated_at")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .order("updated_at", { ascending: false }).limit(1),
       auth.admin.from("school_clinic_child_profiles").select("content")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .eq("therapist_id", auth.user.id).maybeSingle(),
-      isParentUpdate
-        ? auth.admin.from("school_clinic_parent_conversations").select("conversation_date, method, notes")
-            .eq("organization_id", auth.organizationId).eq("child_id", childId)
-            .order("created_at", { ascending: false }).limit(5)
+      parentConversationsQuery
+        ? parentConversationsQuery
         : Promise.resolve({ data: null, error: null }),
     ]);
     const queryError = [

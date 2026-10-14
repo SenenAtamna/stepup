@@ -21,6 +21,7 @@ const profiles = [
   { id: "therapist-b", full_name: "מטפלת ב", email: "b@test", profession: "קלינאות תקשורת", organization_id: orgB, organization_role: "therapist", is_admin: false },
   { id: "therapist-c", full_name: "מטפלת ג", email: "c@test", profession: "פיזיותרפיה", organization_id: orgA, organization_role: "therapist", is_admin: false },
   { id: "consultant", full_name: "יועצת", email: "d@test", profession: "פסיכולוגיה", organization_id: orgA, organization_role: "therapist", is_admin: false },
+  { id: "manager", full_name: "מנהלת", email: "manager@test", profession: null, organization_id: orgA, organization_role: "manager", is_admin: false },
   { id: "admin", full_name: "מנהל מערכת", email: "admin@test", profession: null, organization_id: orgA, organization_role: null, is_admin: true },
 ];
 
@@ -29,6 +30,7 @@ const memberships = [
   { user_id: "therapist-b", organization_id: orgA, organization_role: "therapist", status: "approved" },
   { user_id: "therapist-c", organization_id: orgA, organization_role: "therapist", status: "approved" },
   { user_id: "consultant", organization_id: orgA, organization_role: "therapist", status: "approved" },
+  { user_id: "manager", organization_id: orgA, organization_role: "manager", status: "approved" },
 ];
 
 const organizations = [
@@ -49,6 +51,13 @@ const assignments = [
 
 const notes = [
   { id: "note-a", organization_id: orgA, child_id: childA, author_id: "therapist-a", body: "הערה של מטפלת א", created_at: "2026-10-02" },
+  { id: "note-b", organization_id: orgA, child_id: childA, author_id: "therapist-b", body: "הערה של מטפלת ב", created_at: "2026-10-03" },
+];
+
+const sessions = [
+  { id: "session-a", organization_id: orgA, child_id: childA, therapist_id: "therapist-a", note: "מפגש פרטי למטפלת א" },
+  { id: "session-b", organization_id: orgA, child_id: childA, therapist_id: "therapist-b", note: "מפגש פרטי למטפלת ב" },
+  { id: "session-other-org", organization_id: orgB, child_id: childB, therapist_id: "therapist-a", note: "מפגש בארגון אחר" },
 ];
 
 const tables: Record<string, Array<Record<string, unknown>>> = {
@@ -58,6 +67,7 @@ const tables: Record<string, Array<Record<string, unknown>>> = {
   school_clinic_children: children,
   school_clinic_child_assignments: assignments,
   school_clinic_notes: notes,
+  school_clinic_sessions: sessions,
 };
 
 function rowsFor(table: string, filters: Map<string, unknown>, included?: { column: string; values: unknown[] }) {
@@ -144,14 +154,33 @@ describe("clinic and private workspace isolation", () => {
     expect(JSON.stringify(body)).not.toContain("ילד בארגון");
   });
 
-  it("returns only the requested organization's assigned children and shared team notes", async () => {
+  it("returns only the requested organization's assigned children and the therapist's own notes and sessions", async () => {
     const response = await request("therapist-b", `/school-clinic/workspace?organization_id=${orgA}&child_id=${childA}`);
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.organization.id).toBe(orgA);
     expect(body.children.map((child: { name: string }) => child.name)).toEqual(["ילד בארגון א"]);
-    expect(body.notes.map((note: { body: string; authorId: string }) => note.body)).toEqual(["הערה של מטפלת א"]);
+    expect(body.notes.map((note: { body: string; authorId: string }) => note.body)).toEqual(["הערה של מטפלת ב"]);
+    expect(body.sessions.map((session: { note: string }) => session.note)).toEqual(["מפגש פרטי למטפלת ב"]);
     expect(JSON.stringify(body)).not.toContain("ילד בארגון ב");
+    expect(JSON.stringify(body)).not.toContain("הערה של מטפלת א");
+    expect(JSON.stringify(body)).not.toContain("מפגש פרטי למטפלת א");
+    expect(JSON.stringify(body)).not.toContain("מפגש בארגון אחר");
+  });
+
+  it("preserves full organization-note and session oversight for managers", async () => {
+    const response = await request("manager", `/school-clinic/workspace?organization_id=${orgA}&child_id=${childA}`);
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.currentUserRole).toBe("manager");
+    expect(body.notes.map((note: { body: string }) => note.body).sort()).toEqual([
+      "הערה של מטפלת א",
+      "הערה של מטפלת ב",
+    ]);
+    expect(body.sessions.map((session: { note: string }) => session.note).sort()).toEqual([
+      "מפגש פרטי למטפלת א",
+      "מפגש פרטי למטפלת ב",
+    ]);
   });
 
   it("returns no records for another organization or an unassigned therapist", async () => {

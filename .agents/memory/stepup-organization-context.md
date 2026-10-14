@@ -80,3 +80,9 @@ Saved organization IEP provenance should retain only a snapshot of the selected 
 **Why:** Teams need to identify the clinical perspective behind a plan later, while the profile's detailed content remains governed by child-level access checks.
 
 **How to apply:** Resolve provenance from the organization profile and its active child assignment on the server, and expose it only with authorized child IEPs.
+
+Co-assignment does not grant therapists access to one another's authored session notes, team notes, or parent-conversation records; managers and system admins retain organization oversight. Generated clinical drafts must use the same author filters as the interactive workspace.
+
+**Why:** Sharing a child and an IEP does not imply that every clinician may read another clinician's authored notes.
+
+**How to apply:** Enforce authorship filtering server-side for note reads and AI/report sources, with manager/admin oversight as an explicit exception.

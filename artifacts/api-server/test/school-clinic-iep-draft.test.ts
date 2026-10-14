@@ -65,6 +65,14 @@ const rows: Record<string, Row[]> = {
       role: "מובילה",
       status: "פעילה",
     },
+    {
+      id: "assignment-2",
+      organization_id: organizationId,
+      child_id: childId,
+      therapist_id: "therapist-coassigned",
+      role: "מטפלת נוספת",
+      status: "פעילה",
+    },
   ],
   school_clinic_child_profiles: [
     {
@@ -110,6 +118,15 @@ const rows: Record<string, Row[]> = {
       session_date: "2026-09-20",
       session_type: "ריפוי בעיסוק",
       note: "מתרגל/ת רצף של שלוש פעולות",
+      therapist_id: "therapist-assigned",
+    },
+    {
+      organization_id: organizationId,
+      child_id: childId,
+      session_date: "2026-09-19",
+      session_type: "ריפוי בעיסוק",
+      note: "SESSION_FROM_COWORKER_DO_NOT_USE",
+      therapist_id: "therapist-coassigned",
     },
     {
       organization_id: otherOrganizationId,
@@ -123,8 +140,16 @@ const rows: Record<string, Row[]> = {
     {
       organization_id: organizationId,
       child_id: childId,
+      author_id: "therapist-assigned",
       body: "נדרש תיווך חזותי במעבר בין פעילויות",
       created_at: "2026-09-21",
+    },
+    {
+      organization_id: organizationId,
+      child_id: childId,
+      author_id: "therapist-coassigned",
+      body: "NOTE_FROM_COWORKER_DO_NOT_USE",
+      created_at: "2026-09-20",
     },
     {
       organization_id: otherOrganizationId,
@@ -442,6 +467,8 @@ describe("organization IEP AI draft privacy and authorization", () => {
       expect(prompt).toContain("selectedProfessionalProfile");
       expect(prompt).not.toContain(currentChild.name);
       expect(prompt).not.toContain("PRIVATE_");
+      expect(prompt).not.toContain("SESSION_FROM_COWORKER_DO_NOT_USE");
+      expect(prompt).not.toContain("NOTE_FROM_COWORKER_DO_NOT_USE");
       expect(expectedType).toBe("initial_iep");
       expect(redaction).toEqual({ patientName: currentChild.name });
       expect(retry.usageContext).toEqual({
@@ -458,6 +485,12 @@ describe("organization IEP AI draft privacy and authorization", () => {
           expect(query.filters).toContainEqual(["id", childId]);
         } else if (query.table !== "school_clinic_child_assignments") {
           expect(query.filters).toContainEqual(["child_id", childId]);
+        }
+        if (query.table === "school_clinic_sessions") {
+          expect(query.filters).toContainEqual(["therapist_id", "therapist-assigned"]);
+        }
+        if (query.table === "school_clinic_notes") {
+          expect(query.filters).toContainEqual(["author_id", "therapist-assigned"]);
         }
       }
       expect(queryLog.every((query) => query.operation === "select")).toBe(true);

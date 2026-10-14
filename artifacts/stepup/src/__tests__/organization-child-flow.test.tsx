@@ -98,11 +98,11 @@ const childWorkspace = {
   }],
   sessions: [existingSession],
   notes: [{
-    id: "shared-note-1",
+    id: "own-note-1",
     childId: patient.id,
-    authorId: "therapist-2",
-    authorName: "מטפלת שותפה",
-    body: "הערת צוות משותפת",
+    authorId: "therapist-1",
+    authorName: "מטפלת מובילה",
+    body: "הערת צוות שלי",
     createdAt: "2026-09-20",
   }],
 };
@@ -279,8 +279,11 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByText("מטפל/ת")).toBeTruthy();
       expect(screen.queryByText("מטפל/ת מוביל/ה")).toBeNull();
       expect(screen.getByTestId("organization-lead-therapist-explanation")).toBeTruthy();
-      expect(screen.getByText("הערת צוות משותפת")).toBeTruthy();
-      expect(screen.getByText(/מטפלת שותפה/)).toBeTruthy();
+      expect(screen.getByText("הערת צוות שלי")).toBeTruthy();
+      expect(screen.getByTestId("organization-team-note-own-note-1").textContent).toContain("נכתב/ה על ידי: מטפלת מובילה");
+      expect(screen.getByTestId("organization-note-visibility-note").textContent).toContain("הערות של מטפלים אחרים אינן מוצגות");
+      expect(screen.getByTestId("organization-session-visibility-note").textContent).toContain("רק המפגשים שתיעדת");
+      expect(screen.getByText("ההערה תישמר בתיק ותהיה גלויה לך ולמנהלי הארגון בלבד.")).toBeTruthy();
     });
     fireEvent.click(screen.getByRole("tab", { name: "תל״א וסיכומים" }));
     expect(screen.getByTestId("organization-child-organization-name").textContent).toContain(organization.name);
@@ -396,6 +399,9 @@ describe("assigned organization patient browser flow", () => {
     await waitFor(() => expect(screen.getByText("עדכון צוות קיים")).toBeTruthy());
     expect(screen.getByText("עדכון צוות קיים")).toBeTruthy();
     expect(screen.getByText("נכתב/ה על ידי: מטפלת משויכת")).toBeTruthy();
+    expect(screen.getByTestId("organization-note-visibility-note").textContent).toContain("הערות כל המטפלים המשויכים");
+    expect(screen.getByTestId("organization-session-visibility-note").textContent).toContain("מפגשי הצוות בתיק");
+    expect(screen.getByText("הערה זו תתווסף להיסטוריית הערות הצוות של הארגון.")).toBeTruthy();
     expect(screen.getByTestId("textarea-organization-team-note")).toHaveProperty("disabled", false);
 
     fireEvent.change(screen.getByTestId("textarea-organization-team-note"), {
