@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Users,
   Search,
@@ -460,21 +461,18 @@ const Dashboard = () => {
               </div>
 
               {loading ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-3">
+                <div className="space-y-2" data-testid="patient-list-items">
                   {[1, 2, 3, 4].map((i) => (
-                    <Card key={i} className="border-none shadow-sm">
-                      <CardHeader className="pb-2 p-2 md:p-3">
-                        <div className="flex justify-between items-start gap-2">
-                          <div className="w-8 h-8 bg-slate-100 rounded-2xl animate-pulse" />
-                          <div className="w-14 h-5 bg-slate-100 rounded-full animate-pulse" />
+                    <Card key={i} className="border-slate-100 shadow-none">
+                      <CardContent className="flex items-center gap-3 p-2.5">
+                        <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <Skeleton className="h-4 w-28" />
+                          <Skeleton className="h-3 w-44 max-w-full" />
                         </div>
-                        <div className="h-5 w-28 bg-slate-100 rounded animate-pulse mt-2" />
-                        <div className="h-3 w-40 bg-slate-100 rounded animate-pulse mt-1.5" />
-                      </CardHeader>
-                      <CardContent className="p-2 md:p-3 pt-0">
-                        <div className="flex gap-2">
-                          <div className="flex-1 h-8 bg-slate-100 rounded-lg animate-pulse" />
-                          <div className="flex-1 h-8 bg-slate-100 rounded-lg animate-pulse" />
+                        <div className="hidden gap-2 sm:flex">
+                          <Skeleton className="h-8 w-24" />
+                          <Skeleton className="h-8 w-24" />
                         </div>
                       </CardContent>
                     </Card>
@@ -493,7 +491,7 @@ const Dashboard = () => {
                   </Button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-3">
+                <div className="space-y-2" data-testid="patient-list-items">
                   {filteredChildren.length > 0 ? (
                     filteredChildren.map((child) => {
                       const last = latestSession(allSessions, child.id);
@@ -503,34 +501,39 @@ const Dashboard = () => {
                         ? last.is_locked ? "locked" : "draft"
                         : null;
                       return (
-                         <Card key={child.id} className="min-w-0 border-none shadow-sm hover:shadow-md transition-shadow">
-                          <CardHeader className="pb-2 p-2 md:p-3 cursor-pointer" onClick={() => navigate(`/child/${child.id}`)}>
-                            <div className="flex justify-between items-start gap-2">
-                              <div className="w-8 h-8 bg-slate-100 rounded-2xl flex items-center justify-center shrink-0">
-                                <Users className="text-slate-400 w-4 h-4" />
-                              </div>
-                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${iepClass(iepBadge)}`}>
-                                {IEP_BADGE_LABEL[iepBadge]}
+                        <Card key={child.id} className="min-w-0 border-slate-100 shadow-none transition-colors hover:bg-slate-50">
+                          <CardContent className="flex min-w-0 flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:justify-between">
+                            <button
+                              type="button"
+                              className="flex min-w-0 flex-1 items-center gap-2 text-right"
+                              onClick={() => navigate(`/child/${child.id}`)}
+                              aria-label={`פתיחת תיק מטופל: ${child.name}`}
+                            >
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100">
+                                <Users className="h-4 w-4 text-slate-400" />
                               </span>
-                            </div>
-                             <CardTitle className="mt-1.5 break-words text-base md:text-lg">{child.name}</CardTitle>
-                             <p className="mt-0.5 break-words text-[10px] text-slate-500 line-clamp-1">
-                              {nextMeeting ? `המפגש הבא: ${nextMeeting}` : "אין לוח שבועי"}
-                              {" · "}
-                              {last
-                                ? `תיעוד אחרון ${formatAppDate(last.date)}${lastStatus ? ` (${NOTE_STATUS_LABEL[lastStatus]})` : ""}`
-                                : "אין תיעוד"}
-                            </p>
-                          </CardHeader>
-                          <CardContent className="p-2 md:p-3 pt-0">
-                             <div className="flex min-w-0 gap-2">
-                                <Button variant="outline" size="sm" className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight h-8" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
+                              <span className="min-w-0 flex-1">
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span className="truncate text-sm font-semibold text-slate-800">{child.name}</span>
+                                  <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${iepClass(iepBadge)}`}>
+                                    {IEP_BADGE_LABEL[iepBadge]}
+                                  </span>
+                                </span>
+                                <span className="mt-0.5 block truncate text-[10px] text-slate-500">
+                                  {nextMeeting ? `המפגש הבא: ${nextMeeting}` : "אין לוח שבועי"}
+                                  {" · "}
+                                  {last
+                                    ? `תיעוד אחרון ${formatAppDate(last.date)}${lastStatus ? ` (${NOTE_STATUS_LABEL[lastStatus]})` : ""}`
+                                    : "אין תיעוד"}
+                                </span>
+                              </span>
+                            </button>
+                            <div className="grid grid-cols-2 gap-1.5 sm:w-56 sm:shrink-0">
+                              <Button variant="outline" size="sm" className="h-8 w-full whitespace-nowrap px-2 text-[11px]" onClick={() => navigate(`/child/${child.id}`)}>
+                                תיק מטופל
+                              </Button>
                               {iepBadge === "none" || iepBadge === "due" ? (
-                                <Button
-                                  size="sm"
-                                    className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight h-8"
-                                  onClick={() => navigate(`/child/${child.id}?report=1`)}
-                                >
+                                <Button size="sm" className="h-8 w-full whitespace-nowrap px-2 text-[11px]" onClick={() => navigate(`/child/${child.id}?report=1`)}>
                                   {iepBadge === "none" ? 'השלם תל"א' : 'עדכן תל"א'}
                                 </Button>
                               ) : (
@@ -540,7 +543,7 @@ const Dashboard = () => {
                                   profession={therapist?.profession}
                                   defaultDate={localDateInput()}
                                   onSuccess={refreshAfterSession}
-                                    trigger={<Button size="sm" className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight h-8">מפגש</Button>}
+                                  trigger={<Button size="sm" className="h-8 w-full whitespace-nowrap px-2 text-[11px]">מפגש</Button>}
                                 />
                               )}
                             </div>
@@ -549,7 +552,7 @@ const Dashboard = () => {
                       );
                     })
                   ) : (
-                    <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center gap-3">
+                    <div className="text-center py-8 bg-white rounded-xl border border-dashed border-slate-200 flex flex-col items-center justify-center gap-3">
                       <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
                         <Users className="w-6 h-6" />
                       </div>

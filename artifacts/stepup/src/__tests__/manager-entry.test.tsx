@@ -110,7 +110,10 @@ describe("manager organization entry", () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
     const quickActions = screen.getByTestId("dashboard-quick-actions");
     const patientList = screen.getByText("רשימת מטופלים");
+    const patientRows = screen.getByTestId("patient-list-items");
     expect(quickActions.compareDocumentPosition(patientList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(patientRows.className).toContain("space-y-2");
+    expect(screen.getByRole("button", { name: "פתיחת תיק מטופל: ילד פרטי" })).toBeTruthy();
     expect(screen.queryByText("הטיפול הפרטי")).toBeNull();
     expect(screen.queryByTestId("button-open-organization-org-1")).toBeNull();
     expect(screen.getByText("לוח העבודה היומי שלך.")).toBeTruthy();
