@@ -98,13 +98,16 @@ const Index = () => {
             פרטיות
           </Button>
           <Button
-            variant="ghost"
-            className="hidden sm:inline-flex rounded-full px-4 text-sm"
+            className="shrink-0 rounded-full px-3 sm:px-4 text-xs sm:text-sm font-semibold shadow-sm"
             onClick={() => goToJoin("nav")}
           >
-            הצטרפות
+            הרשמה בחינם
           </Button>
-          <Button onClick={() => goToAuth("nav")} className="rounded-full px-4 md:px-6 text-sm md:text-base">
+          <Button
+            variant="ghost"
+            onClick={() => goToAuth("nav")}
+            className="hidden sm:inline-flex rounded-full px-4 text-sm"
+          >
             כניסה
           </Button>
         </div>
