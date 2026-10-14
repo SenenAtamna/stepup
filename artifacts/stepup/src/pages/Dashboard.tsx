@@ -12,7 +12,6 @@ import {
   Check,
   Clock,
   Activity,
-  FileText,
   ChevronLeft,
   Loader2,
   Lock,
@@ -61,7 +60,6 @@ import {
 import type { BriefingFilter } from '@/components/MorningBriefing';
 import { trackEvent } from '@/lib/analytics';
 import { invokeApi } from '@/lib/apiClient';
-import { organizationWorkspacePath } from '@/lib/organization-paths';
 
 const Dashboard = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -295,32 +293,15 @@ const Dashboard = () => {
                 </p>
               </div>
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                {(therapist.memberships.length ? therapist.memberships : therapist.organizationId ? [{
-                  organizationId: therapist.organizationId,
-                  organizationRole: "manager",
-                  organizationName: organizationName,
-                }] : [{
-                  organizationId: "",
-                  organizationRole: "manager",
-                  organizationName: organizationName,
-                }]).map((membership) => (
-                  <Button
-                    key={membership.organizationId}
-                    type="button"
-                    className="w-full sm:w-auto h-11 gap-2"
-                    onClick={() => {
-                      window.location.href = membership.organizationId
-                        ? organizationWorkspacePath(membership.organizationId)
-                        : "/stepup-school-clinic/";
-                    }}
-                    data-testid={therapist.memberships.length > 1
-                      ? `button-open-organization-workspace-${membership.organizationId}`
-                      : "button-open-organization-workspace"}
-                  >
-                    {membership.organizationName ? `פתיחת ${membership.organizationName}` : "פתיחת מרחב הארגון"}
-                    <ChevronLeft className="w-4 h-4" />
-                  </Button>
-                ))}
+                <Button
+                  type="button"
+                  className="w-full sm:w-auto h-11 gap-2"
+                  onClick={() => navigate("/organization")}
+                  data-testid="button-open-organization-workspace"
+                >
+                  מעבר לרשימת הארגונים
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
               </div>
               </div>
             </CardContent>
@@ -440,86 +421,60 @@ const Dashboard = () => {
           onOpenChild={(childId, query = "") => navigate(`/child/${childId}${query}`)}
         />
 
-        {therapist && therapist.memberships.length > 0 && (
-          <Card className="border-none bg-white shadow-sm" data-testid="private-and-organization-doors">
-            <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
-              <div>
-                <p className="text-sm font-semibold text-slate-900">הטיפול הפרטי</p>
-                <p className="text-sm text-slate-500">רשימת המטופלים כאן נפרדת מתיקי הארגון.</p>
-              </div>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                {therapist.memberships.map((membership) => (
-                  <Button
-                    key={membership.organizationId}
-                    type="button"
-                    variant="outline"
-                    className="h-11 gap-2"
-                    onClick={() => { window.location.href = organizationWorkspacePath(membership.organizationId); }}
-                    data-testid={`button-open-organization-${membership.organizationId}`}
-                  >
-                    <Building2 className="h-4 w-4" />
-                    {membership.organizationName || "מרחב הארגון"}
-                  </Button>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        <div className="space-y-6">
-          <div className="flex flex-col gap-6">
-            <section id="patient-list" className="space-y-3 scroll-mt-4">
+        <div className="space-y-4">
+          <div className="flex flex-col gap-4">
+            <section id="patient-list" className="space-y-2 scroll-mt-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-                  <Users className="text-primary w-4 h-4 md:w-5 md:h-5" />
-                  <span className="text-base md:text-xl">רשימת מטופלים</span>
+                <h2 className="text-base md:text-lg font-bold flex items-center gap-2">
+                  <Users className="text-primary w-4 h-4" />
+                  <span>רשימת מטופלים</span>
                 </h2>
-                <div className="relative w-full sm:w-64">
-                  <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
+                <div className="relative w-full sm:w-56">
+                  <Search className="absolute right-3 top-2 h-4 w-4 text-slate-400" />
                   <input
                     placeholder="חיפוש לפי שם..."
-                    className="w-full pr-9 h-9 bg-white border border-slate-200 rounded-xl px-4 text-xs focus:ring-2 focus:ring-primary/20 outline-none"
+                    className="w-full pr-9 h-8 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-2 focus:ring-primary/20 outline-none"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {filterChips.map((chip) => (
                   <Button
                     key={chip.id}
                     size="sm"
                     variant={filter === chip.id ? "default" : "outline"}
-                    className="h-8 rounded-full text-[11px]"
+                    className="h-7 rounded-full px-2.5 text-[10px]"
                     onClick={() => setFilter(chip.id)}
                   >
                     {chip.label}
                   </Button>
                 ))}
                 {filter === "iep_due" && (
-                  <Button size="sm" variant="default" className="h-8 rounded-full text-[11px]" onClick={() => setFilter("all")}>
+                  <Button size="sm" variant="default" className="h-7 rounded-full px-2.5 text-[10px]" onClick={() => setFilter("all")}>
                     תל"א לבדיקה
                   </Button>
                 )}
               </div>
 
               {loading ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-3">
                   {[1, 2, 3, 4].map((i) => (
                     <Card key={i} className="border-none shadow-sm">
-                      <CardHeader className="pb-2 p-4 md:p-6">
+                      <CardHeader className="pb-2 p-2 md:p-3">
                         <div className="flex justify-between items-start gap-2">
-                          <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl animate-pulse" />
-                          <div className="w-16 h-6 bg-slate-100 rounded-full animate-pulse" />
+                          <div className="w-8 h-8 bg-slate-100 rounded-2xl animate-pulse" />
+                          <div className="w-14 h-5 bg-slate-100 rounded-full animate-pulse" />
                         </div>
-                        <div className="h-6 w-32 bg-slate-100 rounded animate-pulse mt-3 md:mt-4" />
-                        <div className="h-3 w-48 bg-slate-100 rounded animate-pulse mt-2" />
+                        <div className="h-5 w-28 bg-slate-100 rounded animate-pulse mt-2" />
+                        <div className="h-3 w-40 bg-slate-100 rounded animate-pulse mt-1.5" />
                       </CardHeader>
-                      <CardContent className="p-4 md:p-6 pt-0">
+                      <CardContent className="p-2 md:p-3 pt-0">
                         <div className="flex gap-2">
-                          <div className="flex-1 h-9 md:h-10 bg-slate-100 rounded-xl animate-pulse" />
-                          <div className="flex-1 h-9 md:h-10 bg-slate-100 rounded-xl animate-pulse" />
+                          <div className="flex-1 h-8 bg-slate-100 rounded-lg animate-pulse" />
+                          <div className="flex-1 h-8 bg-slate-100 rounded-lg animate-pulse" />
                         </div>
                       </CardContent>
                     </Card>
@@ -538,7 +493,7 @@ const Dashboard = () => {
                   </Button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-3">
                   {filteredChildren.length > 0 ? (
                     filteredChildren.map((child) => {
                       const last = latestSession(allSessions, child.id);
@@ -548,18 +503,18 @@ const Dashboard = () => {
                         ? last.is_locked ? "locked" : "draft"
                         : null;
                       return (
-                         <Card key={child.id} className="min-w-0 border-none shadow-md hover:shadow-lg transition-shadow">
-                          <CardHeader className="pb-2 p-3 md:p-4 cursor-pointer" onClick={() => navigate(`/child/${child.id}`)}>
+                         <Card key={child.id} className="min-w-0 border-none shadow-sm hover:shadow-md transition-shadow">
+                          <CardHeader className="pb-2 p-2 md:p-3 cursor-pointer" onClick={() => navigate(`/child/${child.id}`)}>
                             <div className="flex justify-between items-start gap-2">
-                              <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-100 rounded-3xl flex items-center justify-center shrink-0">
-                                <Users className="text-slate-400 w-5 h-5 md:w-6 md:h-6" />
+                              <div className="w-8 h-8 bg-slate-100 rounded-2xl flex items-center justify-center shrink-0">
+                                <Users className="text-slate-400 w-4 h-4" />
                               </div>
-                              <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${iepClass(iepBadge)}`}>
+                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${iepClass(iepBadge)}`}>
                                 {IEP_BADGE_LABEL[iepBadge]}
                               </span>
                             </div>
-                             <CardTitle className="mt-2 break-words text-lg md:mt-3 md:text-xl">{child.name}</CardTitle>
-                             <p className="mt-1 break-words text-[11px] text-slate-500">
+                             <CardTitle className="mt-1.5 break-words text-base md:text-lg">{child.name}</CardTitle>
+                             <p className="mt-0.5 break-words text-[10px] text-slate-500 line-clamp-1">
                               {nextMeeting ? `המפגש הבא: ${nextMeeting}` : "אין לוח שבועי"}
                               {" · "}
                               {last
@@ -567,13 +522,13 @@ const Dashboard = () => {
                                 : "אין תיעוד"}
                             </p>
                           </CardHeader>
-                          <CardContent className="p-3 md:p-4 pt-0">
+                          <CardContent className="p-2 md:p-3 pt-0">
                              <div className="flex min-w-0 gap-2">
-                               <Button variant="outline" size="sm" className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight md:text-xs h-9 md:h-10" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
+                                <Button variant="outline" size="sm" className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight h-8" onClick={() => navigate(`/child/${child.id}`)}>תיק מטופל</Button>
                               {iepBadge === "none" || iepBadge === "due" ? (
                                 <Button
                                   size="sm"
-                                   className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight md:text-xs h-9 md:h-10"
+                                    className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight h-8"
                                   onClick={() => navigate(`/child/${child.id}?report=1`)}
                                 >
                                   {iepBadge === "none" ? 'השלם תל"א' : 'עדכן תל"א'}
@@ -585,7 +540,7 @@ const Dashboard = () => {
                                   profession={therapist?.profession}
                                   defaultDate={localDateInput()}
                                   onSuccess={refreshAfterSession}
-                                   trigger={<Button size="sm" className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight md:text-xs h-9 md:h-10">מפגש</Button>}
+                                    trigger={<Button size="sm" className="min-w-0 flex-1 whitespace-normal px-2 text-center text-[10px] leading-tight h-8">מפגש</Button>}
                                 />
                               )}
                             </div>
@@ -770,22 +725,7 @@ const Dashboard = () => {
               </CardContent>
             </Card>
 
-            <Card className="border-none shadow-sm bg-slate-900 text-white overflow-hidden relative">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 rounded-full -mr-16 -mt-16 blur-2xl" />
-              <CardContent className="p-4 space-y-3 relative z-10">
-                <div className="flex items-center gap-2 text-primary font-bold text-sm">
-                  <FileText className="w-4 h-4" />
-                  משאבים מהירים
-                </div>
-                <h3 className="text-lg font-bold leading-tight">צריך עזרה בבניית תל"א?</h3>
-                <p className="text-slate-400 text-xs">הכנו עבורך מדריכים מקצועיים וטפסים מוכנים להורדה.</p>
-                <Button variant="secondary" className="w-full rounded-xl h-10 text-xs" onClick={() => navigate('/helpers')}>
-                  למרכז המשאבים
-                </Button>
-              </CardContent>
-            </Card>
             <MorningBriefing
-              therapistName={therapist?.name}
               todayPatients={todayQueue.map((item) => item.childName)}
               unlockedSessionsCount={unlockedCount}
               pendingIepReviewsCount={pendingIepCount}

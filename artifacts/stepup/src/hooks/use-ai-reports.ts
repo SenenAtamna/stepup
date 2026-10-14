@@ -49,7 +49,7 @@ export function useTherapistIeps() {
   });
 }
 
-export function useAIReports(childId: string | undefined) {
+export function useAIReports(childId: string | undefined, enabled = true) {
   const queryClient = useQueryClient();
 
   // Query for AI Reports
@@ -71,7 +71,7 @@ export function useAIReports(childId: string | undefined) {
       if (error) throw error;
       return data || [];
     },
-    enabled: !!childId,
+    enabled: enabled && !!childId,
     staleTime: 30_000,
   });
 
@@ -94,7 +94,7 @@ export function useAIReports(childId: string | undefined) {
       if (error) throw error;
       return data || [];
     },
-    enabled: !!childId,
+    enabled: enabled && !!childId,
     staleTime: 30_000,
   });
 

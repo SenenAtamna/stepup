@@ -608,13 +608,14 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
     expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "רשימת מטופלים" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "קליניקת בדיקה" })).toBeTruthy();
+    expect(screen.queryByTestId("button-open-organization-workspace")).toBeNull();
+    expect(screen.queryByText("הטיפול הפרטי")).toBeNull();
     expect(screen.queryByRole("button", { name: "חיבור לארגון" })).toBeNull();
   });
 
   it.each(VIEWPORTS)(
     "keeps child profile navigation and editing usable without document overflow at $name",
-    ({ width }) => {
+    async ({ width }) => {
       setViewport(width);
       renderRoute(
         `/child/${child.id}`,
@@ -622,7 +623,6 @@ describe("authenticated therapist routes at responsive viewports", () => {
         <ChildProfile />,
       );
 
-      expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
       expectUsableControl("חזרה לרשימת המטופלים");
       const quickActions = screen.getByTestId("child-profile-actions");
       expectUsableControlWithin(quickActions, "מפגש חדש");
@@ -630,16 +630,24 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectUsableControlWithin(quickActions, "שיתוף מטופל");
       expectUsableControlWithin(quickActions, "תצפיות");
       expectUsableControlWithin(quickActions, "שיחת הורים");
+      const sectionPicker = screen.getByTestId("child-section-picker");
+      expect(quickActions.compareDocumentPosition(sectionPicker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: child.name })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "תיעוד מפגשים שבועי" })).toBeNull();
+
+      fireEvent.click(screen.getByTestId("child-section-sessions"));
+      await screen.findByText("טרם תועדו מפגשים.");
       const weeklySessions = screen.getByRole("heading", { name: "תיעוד מפגשים שבועי" });
       const progressChart = screen.getByRole("heading", { name: "מגמות התקדמות" });
       expect(weeklySessions.compareDocumentPosition(progressChart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByText("טרם תועדו מפגשים.")).toBeTruthy();
       expect(screen.getByText("הגרף יופיע אחרי המפגש הראשון.")).toBeTruthy();
       expect(screen.getByText("טרם הוגדרו מטרות שנתיות.")).toBeTruthy();
-      expect(
-        quickActions.compareDocumentPosition(screen.getByRole("heading", { name: child.name })) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+      expectNoDocumentOverflow(width);
+
+      fireEvent.click(screen.getByTestId("child-section-profile"));
+      expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "תיעוד מפגשים שבועי" })).toBeNull();
       expectNoDocumentOverflow(width);
     },
   );

@@ -4,7 +4,7 @@ import { useAuth } from "@/components/AuthProvider";
 import type { Session } from "@/lib/models";
 
 /** Sessions for a single child, newest first (ChildProfile). */
-export function useChildSessions(childId: string | undefined) {
+export function useChildSessions(childId: string | undefined, enabled = true) {
   const { user, loading: authLoading } = useAuth();
 
   return useQuery<Session[]>({
@@ -19,7 +19,7 @@ export function useChildSessions(childId: string | undefined) {
       if (error) throw error;
       return data || [];
     },
-    enabled: !!childId && !!user && !authLoading,
+    enabled: enabled && !!childId && !!user && !authLoading,
   });
 }
 

@@ -61,7 +61,6 @@ import ClinicalInsights from '@/components/ClinicalInsights';
 import { applyGoalProgressUpdates, normalizeApprovedGoals } from '@/lib/goal-progress';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
 import AIAgentPanel from '@/components/AIAgentPanel';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Session } from '@/lib/models';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useAIReports } from '@/hooks/use-ai-reports';
@@ -84,11 +83,14 @@ const ChildProfile = () => {
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
-  const { reports, loading: reportsLoading } = useAIReports(id);
+  const quickAction = searchParams.get('action');
+  const [activeTab, setActiveTab] = useState(searchParams.get('report') ? 'iep_summaries' : '');
+  const reportsEnabled = activeTab === 'iep_summaries' || quickAction === 'iep';
+  const { reports, loading: reportsLoading } = useAIReports(id, reportsEnabled);
   const { data: deliveries = [] } = useQuery({
     queryKey: ["document-deliveries", id],
     queryFn: () => listDocumentDeliveries(id!),
-    enabled: Boolean(id && user),
+    enabled: Boolean(id && user && activeTab === 'iep_summaries'),
   });
   const deliveriesByReportId = React.useMemo(
     () => new Map(deliveries.map((delivery) => [delivery.reportId, delivery])),
@@ -96,16 +98,14 @@ const ChildProfile = () => {
   );
 
   const { data: child = null, isLoading: childLoading, error: childError } = useChild(id);
-  const { data: sessions = [] } = useChildSessions(id);
+  const { data: sessions = [], isLoading: sessionsLoading } = useChildSessions(id, activeTab === 'sessions');
 
   const loading = authLoading || childLoading;
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
-  const [activeTab, setActiveTab] = useState(searchParams.get('report') ? 'iep_summaries' : 'sessions');
   const [creatingKind, setCreatingKind] = useState<'summary' | 'parent_snapshot' | null>(null);
   const quickActionHandledRef = React.useRef(false);
-  const quickAction = searchParams.get('action');
 
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
@@ -400,7 +400,7 @@ const ChildProfile = () => {
   ];
 
   return (
-      <div className="min-w-0 space-y-8 pb-20">
+      <div className="min-w-0 space-y-5 pb-20">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
           <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm">
             <ArrowRight className="w-4 h-4" />
@@ -476,6 +476,68 @@ const ChildProfile = () => {
           </CardContent>
         </Card>
 
+        <div className="w-full min-w-0 space-y-4" dir="rtl">
+          <div className="space-y-2">
+            <h2 className="text-sm font-bold text-slate-700">מה תרצה לפתוח בתיק?</h2>
+            <div role="group" aria-label="בחירת תוכן בתיק" className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
+              <button
+                type="button"
+                aria-pressed={activeTab === "sessions"}
+                onClick={() => setActiveTab("sessions")}
+                className={`min-h-16 w-full rounded-xl border p-3 text-right transition-colors ${
+                  activeTab === "sessions" ? "border-primary bg-primary/5 shadow-sm" : "border-slate-200 bg-white hover:border-primary/40"
+                }`}
+                data-testid="child-section-sessions"
+              >
+                <span className="flex items-center gap-2 text-sm font-bold">
+                  <ClipboardList className="h-4 w-4 text-primary" />
+                  מפגשים ותיעוד
+                </span>
+                <span className="text-xs font-normal text-slate-500">מפגשים, הכנה ומעקב מטרות</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeTab === "iep_summaries"}
+                onClick={() => setActiveTab("iep_summaries")}
+                className={`min-h-16 w-full rounded-xl border p-3 text-right transition-colors ${
+                  activeTab === "iep_summaries" ? "border-primary bg-primary/5 shadow-sm" : "border-slate-200 bg-white hover:border-primary/40"
+                }`}
+                data-testid="child-section-reports"
+              >
+                <span className="flex items-center gap-2 text-sm font-bold">
+                  <Target className="h-4 w-4 text-primary" />
+                  תל״א ומסמכים
+                </span>
+                <span className="text-xs font-normal text-slate-500">תוכניות טיפול וסיכומים קודמים</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeTab === "profile"}
+                onClick={() => setActiveTab("profile")}
+                className={`min-h-16 w-full rounded-xl border p-3 text-right transition-colors ${
+                  activeTab === "profile" ? "border-primary bg-primary/5 shadow-sm" : "border-slate-200 bg-white hover:border-primary/40"
+                }`}
+                data-testid="child-section-profile"
+              >
+                <span className="flex items-center gap-2 text-sm font-bold">
+                  <Activity className="h-4 w-4 text-primary" />
+                  פרטי מטופל והתקדמות
+                </span>
+                <span className="text-xs font-normal text-slate-500">פרופיל, מאפיינים והתקדמות שנתית</span>
+              </button>
+            </div>
+          </div>
+
+          {!activeTab && (
+            <Card className="border-dashed border-slate-200 bg-white shadow-none" data-testid="child-section-picker">
+              <CardContent className="p-4 text-sm text-slate-500">
+                בחר נושא כדי לטעון את המידע שלו.
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "profile" && (
+          <div className="outline-none">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2 border-none shadow-sm overflow-hidden">
             <div className="h-2 bg-primary" />
@@ -524,23 +586,13 @@ const ChildProfile = () => {
                 </div>
               </CardContent>
             </Card>
-            <ClinicalInsights sessions={sessions} />
           </div>
         </div>
+          </div>
+          )}
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0 space-y-6" dir="rtl">
-          <TabsList className="bg-slate-100 p-1 rounded-2xl w-full justify-start flex md:inline-flex overflow-x-auto whitespace-nowrap scrollbar-none h-12">
-            <TabsTrigger value="sessions" className="min-w-max rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
-              <ClipboardList className="w-4 h-4" />
-              מעקב ותיעוד מפגשים
-            </TabsTrigger>
-            <TabsTrigger value="iep_summaries" className="min-w-max rounded-xl px-4 py-2 text-xs md:text-sm font-bold flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:shadow-sm">
-              <Target className="w-4 h-4" />
-              תל"א וסיכומים
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="sessions" className="flex flex-col gap-8 outline-none">
+          {activeTab === "sessions" && (
+          <div className="flex flex-col gap-8 outline-none">
             <div className="space-y-4 md:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
@@ -560,7 +612,12 @@ const ChildProfile = () => {
                   <SessionDialog childId={child.id} childName={child.name} profession={therapist?.profession} onSuccess={invalidateSessions} trigger={<Button className="w-full gap-2 text-xs sm:w-auto"><ClipboardList className="w-4 h-4" />מפגש חדש</Button>} />
                 </div>
               </div>
-              {filteredSessions.length > 0 ? (
+              {sessionsLoading ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4" aria-label="טוען מפגשים">
+                  <Skeleton className="h-20 w-full rounded-xl" />
+                  <Skeleton className="h-20 w-full rounded-xl" />
+                </div>
+              ) : filteredSessions.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                   {filteredSessions.map((s) => (
                     <Card key={s.id} className="border-none shadow-sm group hover:shadow-md transition-all">
@@ -627,7 +684,9 @@ const ChildProfile = () => {
                 <TrendingUp className="text-primary" />
                 מגמות התקדמות
               </h2>
-              {sessions.length === 0 ? (
+              {sessionsLoading ? (
+                <Skeleton className="h-32 w-full rounded-xl" />
+              ) : sessions.length === 0 ? (
                 <p className="text-sm text-slate-500">הגרף יופיע אחרי המפגש הראשון.</p>
               ) : (
                 <Card className="border-none shadow-sm bg-white">
@@ -639,6 +698,7 @@ const ChildProfile = () => {
                 </Card>
               )}
             </section>
+            <ClinicalInsights sessions={sessions} />
 
             <section className="space-y-4">
               <h2 className="text-xl font-bold flex items-center gap-2">
@@ -665,9 +725,11 @@ const ChildProfile = () => {
               </div>
             </section>
 
-          </TabsContent>
+          </div>
+          )}
 
-          <TabsContent value="iep_summaries" className="space-y-6 outline-none">
+          {activeTab === "iep_summaries" && (
+          <div className="space-y-6 outline-none">
             <section className="space-y-3">
               <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                 <Target className="text-primary" />
@@ -821,8 +883,9 @@ const ChildProfile = () => {
                 }}
               />
             </section>
-          </TabsContent>
-        </Tabs>
+          </div>
+          )}
+        </div>
 
 
 

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { Therapist } from "@/lib/models";
 
 const state = vi.hoisted(() => ({
@@ -58,6 +58,11 @@ vi.mock("@/components/MorningBriefing", () => ({ default: () => null }));
 
 import Dashboard from "@/pages/Dashboard";
 
+function CurrentPath() {
+  const location = useLocation();
+  return <span data-testid="current-path">{location.pathname}</span>;
+}
+
 afterEach(() => {
   cleanup();
   state.children = [];
@@ -78,11 +83,13 @@ describe("manager organization entry", () => {
         organizationName: "קליניקת אופק",
       }],
     });
-    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    render(<MemoryRouter><Dashboard /><CurrentPath /></MemoryRouter>);
     const button = screen.getByTestId("button-open-organization-workspace");
-    expect(button.textContent).toContain("קליניקת אופק");
+    expect(button.textContent).toContain("מעבר לרשימת הארגונים");
     expect(screen.queryByRole("button", { name: "חיבור לארגון" })).toBeNull();
     expect(screen.queryByText("לוח העבודה היומי שלך.")).toBeNull();
+    fireEvent.click(button);
+    expect(screen.getByTestId("current-path").textContent).toBe("/organization");
   });
 
   it("keeps private children separate from the organization door", () => {
@@ -104,12 +111,11 @@ describe("manager organization entry", () => {
     const quickActions = screen.getByTestId("dashboard-quick-actions");
     const patientList = screen.getByText("רשימת מטופלים");
     expect(quickActions.compareDocumentPosition(patientList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText("הטיפול הפרטי")).toBeTruthy();
-    expect(screen.getByTestId("button-open-organization-org-1").textContent).toContain("קליניקת אופק");
+    expect(screen.queryByText("הטיפול הפרטי")).toBeNull();
+    expect(screen.queryByTestId("button-open-organization-org-1")).toBeNull();
     expect(screen.getByText("לוח העבודה היומי שלך.")).toBeTruthy();
     expect(screen.queryByText("מפגשים השבוע")).toBeNull();
     expect(screen.queryByText('הלו"ז שלי להיום')).toBeNull();
-    const resourceCard = screen.getByText('צריך עזרה בבניית תל"א?');
-    expect(patientList.compareDocumentPosition(resourceCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('צריך עזרה בבניית תל"א?')).toBeNull();
   });
 });
