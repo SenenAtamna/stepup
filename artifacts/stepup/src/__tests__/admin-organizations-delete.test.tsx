@@ -65,7 +65,7 @@ describe("AdminOrganizations deletion", () => {
 
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith(
-        `${window.location.origin}/organization/org-with-users`,
+        "https://stepupapp.co/organization/org-with-users",
       );
       expect(showSuccess).toHaveBeenCalledWith("קישור הכניסה לארגון הועתק");
     });

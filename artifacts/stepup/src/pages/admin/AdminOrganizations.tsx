@@ -19,7 +19,7 @@ import { showSuccess, showError } from "@/utils/toast";
 import { AdminDataError } from "@/components/AdminDataError";
 import { invokeApi } from "@/lib/apiClient";
 import ForceDeleteOrganizationDialog from "@/components/ForceDeleteOrganizationDialog";
-import { organizationPath } from "@/lib/organization-paths";
+import { organizationShareUrl } from "@/lib/organization-paths";
 
 const AdminOrganizations = () => {
   const { organizations, loading, error, refetch } = useOrganizations();
@@ -58,7 +58,7 @@ const AdminOrganizations = () => {
   };
 
   const copyOrganizationLink = async (id: string) => {
-    const url = `${window.location.origin}${organizationPath(id)}`;
+    const url = organizationShareUrl(id);
     try {
       await navigator.clipboard.writeText(url);
       showSuccess("קישור הכניסה לארגון הועתק");
