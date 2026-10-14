@@ -194,3 +194,17 @@ mtime_ms = 1791914029594
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/9f22202c-9a19-4e12-9136-302fcd2573dc/d0cb6939-50c7-48de-941b-dd6ec8461491"
 storage_version_token = "1791914031143549"
 content_type = "text/html;profile=replit-chart"
+
+[[outputs]]
+id = "dPVcV8haBQD3mg1T4GFDq"
+uri = "file://.local/outputs/stepup-traffic.chart.html"
+type = "text"
+title = "StepUp traffic: 33 visitors today."
+description = "StepUp visitor traffic for the last seven days, based on approximate unique website sessions."
+logical_id = "e0131dff-e5ea-410a-b667-caede8d76e60"
+content_hash = "sha256:8386b179254fc00e485c60e82d8211680233cb43b80d83cfd7c4865834b96414"
+size = 3655
+mtime_ms = 1791989872747
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/e0131dff-e5ea-410a-b667-caede8d76e60/90441951-91d6-4cd4-bb06-fbec8df29bbf"
+storage_version_token = "1791989874370756"
+content_type = "text/html;profile=replit-chart"
