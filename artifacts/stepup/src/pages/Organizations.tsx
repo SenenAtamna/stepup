@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Building2, FolderOpen, Loader2, LogOut, ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { invokeApi } from "@/lib/apiClient";
-import { organizationChildPath } from "@/lib/organization-paths";
+import { organizationChildPath, organizationPath } from "@/lib/organization-paths";
 import {
   classifyOrganizationLeaveResult,
   type OrganizationLeaveOutcome,
@@ -59,6 +59,8 @@ function rememberOrganizationId(userId: string | undefined, organizationId: stri
 
 export default function Organizations() {
   const { therapist, refetch } = useTherapist();
+  const navigate = useNavigate();
+  const { organizationId: routeOrganizationId } = useParams();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [patients, setPatients] = useState<OrganizationPatient[]>([]);
   const [joinCode, setJoinCode] = useState("");
@@ -69,14 +71,23 @@ export default function Organizations() {
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [leaveOutcome, setLeaveOutcome] = useState<OrganizationLeaveOutcome | null>(null);
+  const skipNextRouteLoad = useRef<string | null>(null);
   const openedOrganization = organizations.find((item) => item.id === openedOrganizationId) || null;
 
   const loadOrganizations = useCallback(async () => {
     setLoading(true);
-    const result = await invokeApi("organization-context", {});
+    if (routeOrganizationId) {
+      setOpenedOrganizationId(null);
+      setPatients([]);
+    }
+    const result = await invokeApi(
+      "organization-context",
+      routeOrganizationId ? { organization_id: routeOrganizationId } : {},
+    );
     if (result.error || result.data?.error) {
       setError(result.data?.error || result.error?.message || "לא ניתן לטעון את הארגונים");
       setLoading(false);
+      setSwitchingId(null);
       return;
     }
 
@@ -91,25 +102,46 @@ export default function Organizations() {
           || therapist?.isAdmin === true,
       ),
     );
-    setPatients(Array.isArray(result.data?.organization_patients) ? result.data.organization_patients : []);
     const activeOrganizationId = typeof result.data?.active_organization_id === "string"
       ? result.data.active_organization_id
       : null;
     const availableOrganizationIds = new Set(
       availableOrganizations.map((organization: Organization) => organization.id),
     );
-    setOpenedOrganizationId(
+    const requestedOrganizationIsActive = Boolean(
+      routeOrganizationId
+      && activeOrganizationId === routeOrganizationId
+      && availableOrganizationIds.has(routeOrganizationId),
+    );
+    if (requestedOrganizationIsActive) {
+      rememberOrganizationId(therapist?.id, routeOrganizationId!);
+    }
+    const rememberedOrganizationIsActive = Boolean(
       activeOrganizationId
       && activeOrganizationId === getRememberedOrganizationId(therapist?.id)
-      && availableOrganizationIds.has(activeOrganizationId)
+      && availableOrganizationIds.has(activeOrganizationId),
+    );
+    const selectedOrganizationId = requestedOrganizationIsActive
+      ? routeOrganizationId!
+      : rememberedOrganizationIsActive
         ? activeOrganizationId
-        : null,
+        : null;
+    setOpenedOrganizationId(selectedOrganizationId);
+    setPatients(
+      selectedOrganizationId && Array.isArray(result.data?.organization_patients)
+        ? result.data.organization_patients
+        : [],
     );
     setError(null);
     setLoading(false);
-  }, [therapist?.id, therapist?.organizationId, therapist?.isAdmin]);
+    setSwitchingId(null);
+  }, [routeOrganizationId, therapist?.id, therapist?.organizationId, therapist?.isAdmin]);
 
   useEffect(() => {
+    if (routeOrganizationId && skipNextRouteLoad.current === routeOrganizationId) {
+      skipNextRouteLoad.current = null;
+      return;
+    }
     void loadOrganizations();
   }, [loadOrganizations]);
 
@@ -133,9 +165,24 @@ export default function Organizations() {
       : organizationId;
     rememberOrganizationId(therapist?.id, activeOrganizationId);
     setOpenedOrganizationId(activeOrganizationId);
+    skipNextRouteLoad.current = activeOrganizationId;
+    navigate(organizationPath(activeOrganizationId));
     await refetch();
     setSwitchingId(null);
     showSuccess(`נכנסת ל${organizations.find((item) => item.id === organizationId)?.name || "ארגון"}`);
+  };
+
+  const returnToOrganizationList = () => {
+    setOpenedOrganizationId(null);
+    setPatients([]);
+    if (therapist?.id) {
+      try {
+        window.sessionStorage.removeItem(`stepup:selected-organization:${therapist.id}`);
+      } catch {
+        // Storage can be unavailable in privacy-restricted browser contexts.
+      }
+    }
+    navigate("/organization");
   };
 
   const requestLeaveOrganization = (organization: Organization) => {
@@ -164,8 +211,7 @@ export default function Organizations() {
       if (outcome.kind === "already-left") {
         setOrganizations((current) => current.filter((item) => item.id !== organization.id));
         if (openedOrganizationId === organization.id) {
-          setOpenedOrganizationId(null);
-          setPatients([]);
+          returnToOrganizationList();
         }
         await refetch();
         setSwitchingId(null);
@@ -180,8 +226,7 @@ export default function Organizations() {
 
     setOrganizations((current) => current.filter((item) => item.id !== organization.id));
     if (openedOrganizationId === organization.id) {
-      setOpenedOrganizationId(null);
-      setPatients([]);
+      returnToOrganizationList();
     }
     await refetch();
     setSwitchingId(null);
@@ -229,9 +274,16 @@ export default function Organizations() {
         <Card className="border-none bg-white shadow-sm">
           <CardContent className="flex items-center justify-between gap-3 p-5">
             <p className="text-sm text-slate-600">{error}</p>
-            <Button type="button" variant="outline" onClick={() => void loadOrganizations()}>
-              נסה שוב
-            </Button>
+            <div className="flex shrink-0 gap-2">
+              {routeOrganizationId ? (
+                <Button type="button" variant="outline" onClick={returnToOrganizationList}>
+                  חזרה לארגונים
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" onClick={() => void loadOrganizations()}>
+                נסה שוב
+              </Button>
+            </div>
           </CardContent>
         </Card>
       ) : null}
@@ -262,7 +314,7 @@ export default function Organizations() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setOpenedOrganizationId(null)}
+                onClick={returnToOrganizationList}
                 data-testid="button-back-to-organizations"
               >
                 <ArrowLeft className="ml-2 h-4 w-4" />

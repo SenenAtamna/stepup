@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, Trash2, Loader2, Users, Building2 } from "lucide-react";
+import { Search, Trash2, Loader2, Users, Building2, Copy } from "lucide-react";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { AddOrganizationDialog } from "@/components/AddOrganizationDialog";
 import { EditOrganizationDialog } from "@/components/EditOrganizationDialog";
@@ -19,6 +19,7 @@ import { showSuccess, showError } from "@/utils/toast";
 import { AdminDataError } from "@/components/AdminDataError";
 import { invokeApi } from "@/lib/apiClient";
 import ForceDeleteOrganizationDialog from "@/components/ForceDeleteOrganizationDialog";
+import { organizationPath } from "@/lib/organization-paths";
 
 const AdminOrganizations = () => {
   const { organizations, loading, error, refetch } = useOrganizations();
@@ -56,6 +57,16 @@ const AdminOrganizations = () => {
     }
   };
 
+  const copyOrganizationLink = async (id: string) => {
+    const url = `${window.location.origin}${organizationPath(id)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showSuccess("קישור הכניסה לארגון הועתק");
+    } catch {
+      showError("לא ניתן להעתיק את הקישור. אפשר להעתיק אותו משורת הכתובת.");
+    }
+  };
+
   const typeLabels: Record<string, string> = {
     clinic: "קליניקה",
     school: "בית ספר",
@@ -67,7 +78,9 @@ const AdminOrganizations = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">ניהול ארגונים</h1>
-          <p className="text-slate-500 text-sm mt-1">קליניקות ובתי ספר</p>
+          <p className="text-slate-500 text-sm mt-1">
+            קליניקות ובתי ספר · קישור הכניסה פועל רק למשתמשים שאושרו בארגון
+          </p>
         </div>
         <AddOrganizationDialog onSuccess={refetch} />
       </div>
@@ -95,25 +108,26 @@ const AdminOrganizations = () => {
                   <TableHead className="text-right">מטפלים / מכסה</TableHead>
                   <TableHead className="text-right">ילדים / מכסה</TableHead>
                   <TableHead className="text-right">מסלול</TableHead>
+                  <TableHead className="text-right">קישור כניסה</TableHead>
                   <TableHead className="text-right">פעולות</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8">
+                    <TableCell colSpan={7} className="text-center py-8">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
                 ) : error ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8">
+                    <TableCell colSpan={7} className="text-center py-8">
                       <AdminDataError message={error} onRetry={refetch} />
                     </TableCell>
                   </TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-16">
+                    <TableCell colSpan={7} className="text-center py-16">
                       <div className="flex flex-col items-center justify-center gap-3">
                         <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
                           <Building2 className="w-6 h-6" />
@@ -140,6 +154,20 @@ const AdminOrganizations = () => {
                       <TableCell>{o.max_children}</TableCell>
                       <TableCell>
                         <Badge variant="secondary">מסלול ארגוני — עד {o.max_children} ילדים</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 gap-1 whitespace-nowrap"
+                          onClick={() => void copyOrganizationLink(o.id)}
+                          aria-label={`העתקת קישור לארגון ${o.name}`}
+                          data-testid={`button-copy-organization-link-${o.id}`}
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          העתקת קישור
+                        </Button>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">

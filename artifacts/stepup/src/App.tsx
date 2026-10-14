@@ -144,6 +144,7 @@ const App = () => (
                   <Route path="/helpers" element={<HelperPages />} />
                   <Route path="/calendar" element={<CalendarPage />} />
                   <Route path="/organization" element={<Organizations />} />
+                  <Route path="/organization/:organizationId" element={<Organizations />} />
                   <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
                   <Route path="/organization/child/:id" element={<LegacyOrganizationChildRedirect />} />
                   <Route path="/organizations" element={<Navigate to="/organization" replace />} />

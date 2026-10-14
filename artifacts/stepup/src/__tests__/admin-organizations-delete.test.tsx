@@ -48,6 +48,29 @@ beforeEach(() => {
 });
 
 describe("AdminOrganizations deletion", () => {
+  it("copies a direct organization entry URL for an admin to send", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin/organizations"]}>
+        <AdminOrganizations />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByTestId("button-copy-organization-link-org-with-users"));
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/organization/org-with-users`,
+      );
+      expect(showSuccess).toHaveBeenCalledWith("קישור הכניסה לארגון הועתק");
+    });
+  });
+
   it("requires the admin password and force deletes an organization with users", async () => {
     invokeApi.mockResolvedValue({ data: { success: true }, error: null });
 

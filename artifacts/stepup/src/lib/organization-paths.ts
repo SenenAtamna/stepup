@@ -1,3 +1,7 @@
+export function organizationPath(organizationId: string) {
+  return `/organization/${encodeURIComponent(organizationId)}`;
+}
+
 export function organizationWorkspacePath(organizationId: string) {
   return `/stepup-school-clinic/org/${encodeURIComponent(organizationId)}/`;
 }

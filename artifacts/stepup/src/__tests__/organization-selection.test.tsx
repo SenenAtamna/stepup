@@ -2,7 +2,7 @@
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const { invokeApi, refetch, showSuccess, showError } = vi.hoisted(() => ({
   invokeApi: vi.fn(),
@@ -36,6 +36,56 @@ beforeEach(() => {
 });
 
 describe("organization selection after a forced deletion", () => {
+  it("opens the requested organization from its direct path", async () => {
+    invokeApi.mockResolvedValue({
+      data: {
+        organizations: [
+          { id: "organization-one", name: "ארגון ראשון", organization_role: "therapist" },
+          { id: "organization-two", name: "ארגון שני", organization_role: "therapist" },
+        ],
+        active_organization_id: "organization-two",
+        organization: { id: "organization-two", name: "ארגון שני" },
+        organization_patients: [],
+      },
+      error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/organization/organization-two"]}>
+        <Routes>
+          <Route path="/organization/:organizationId" element={<Organizations />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith("organization-context", {
+        organization_id: "organization-two",
+      });
+      expect(screen.getByRole("heading", { name: "ארגון שני" })).toBeTruthy();
+    });
+    expect(screen.queryByRole("heading", { name: "ארגון ראשון" })).toBeNull();
+  });
+
+  it("shows an access error instead of organization content when a direct path is not authorized", async () => {
+    invokeApi.mockResolvedValue({
+      data: null,
+      error: { status: 403, message: "אין לך הרשאה לארגון שנבחר" },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/organization/restricted-organization"]}>
+        <Routes>
+          <Route path="/organization/:organizationId" element={<Organizations />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("אין לך הרשאה לארגון שנבחר")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "חזרה לארגונים" })).toBeTruthy();
+    expect(screen.queryByText("תיקיית הארגון")).toBeNull();
+  });
+
   it("marks the remaining organization active even when the old profile pointer is stale", async () => {
     invokeApi.mockResolvedValue({
       data: {
