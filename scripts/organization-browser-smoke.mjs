@@ -2525,7 +2525,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     }
     await browser.client.send("Page.reload");
     const reloadedOrganizationIsScoped =
-      `window.location.pathname === "/organization"`
+      `window.location.pathname === "/organization/${fixture.otherOrganization.id}"`
       + ` && document.querySelector("h1")?.textContent === ${JSON.stringify(fixture.otherOrganization.name)}`
       + ` && Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.crossOrganizationChild.id}"]'))`
       + ` && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')`
