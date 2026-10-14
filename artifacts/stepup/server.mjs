@@ -10,6 +10,9 @@ const port = Number(process.env.PORT || 4173);
 const exactClientOnlyRoutes = new Set([
   "/auth",
   "/dashboard",
+  "/organization",
+  "/organizations",
+  "/organization-document-download",
   "/admin",
   "/helpers",
   "/calendar",
@@ -31,6 +34,9 @@ const exactClientOnlyRoutes = new Set([
 const parameterizedClientOnlyRoutes = [
   /^\/child\/[^/]+$/,
   /^\/child\/[^/]+\/preparation\/[^/]+\/worksheet$/,
+  /^\/organization\/(?!child$)[^/]+$/,
+  /^\/organization\/[^/]+\/child\/[^/]+$/,
+  /^\/organization\/child\/[^/]+$/,
   /^\/shared-with-me\/[^/]+$/,
 ];
 

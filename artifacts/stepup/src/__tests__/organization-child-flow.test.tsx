@@ -236,6 +236,7 @@ describe("assigned organization patient browser flow", () => {
       <MemoryRouter initialEntries={["/organization"]}>
         <Routes>
           <Route path="/organization" element={<Organizations />} />
+          <Route path="/organization/:organizationId" element={<Organizations />} />
           <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
         </Routes>
       </MemoryRouter>,
