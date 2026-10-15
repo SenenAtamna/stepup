@@ -2,6 +2,16 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  ArrowLeft,
+  Check,
+  Eye,
+  EyeOff,
+  Loader2,
+  LockKeyhole,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,16 +23,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2 } from "lucide-react";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { BrandMark } from "@/components/BrandMark";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
-import {
-  isValidPhone,
-  DEFAULT_FREE_CHILD_LIMIT,
-} from "@/lib/admin-catalog";
+import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
 import { captureCampaignAttribution, trackCampaignEvent } from "@/lib/analytics";
 
 const Join = () => {
@@ -31,10 +37,9 @@ const Join = () => {
   const [sent, setSent] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
   const [profession, setProfession] = useState("");
   const [password, setPassword] = useState("");
-  const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const hasTrackedNativeValidationFailure = useRef(false);
 
   useEffect(() => {
@@ -42,16 +47,11 @@ const Join = () => {
     trackCampaignEvent("signup_form_view", { location: "join_form" });
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!profession) {
       trackCampaignEvent("signup_failed", { stage: "validation", reason: "missing_profession" });
       showError("יש לבחור מקצוע");
-      return;
-    }
-    if (phone && !isValidPhone(phone)) {
-      trackCampaignEvent("signup_failed", { stage: "validation", reason: "invalid_phone" });
-      showError("יש למלא מספר טלפון תקין, למשל 050-1234567");
       return;
     }
     if (password.length < 8) {
@@ -59,11 +59,7 @@ const Join = () => {
       showError("הסיסמה חייבת להכיל לפחות 8 תווים");
       return;
     }
-    if (password !== passwordConfirmation) {
-      trackCampaignEvent("signup_failed", { stage: "validation", reason: "password_mismatch" });
-      showError("הסיסמאות אינן תואמות");
-      return;
-    }
+
     setLoading(true);
     trackCampaignEvent("signup_valid_submission", { location: "join_form" });
     try {
@@ -72,7 +68,7 @@ const Join = () => {
         {
           full_name: fullName,
           email,
-          phone,
+          phone: "",
           profession,
           password,
         },
@@ -104,155 +100,253 @@ const Join = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-8 font-sans" dir="rtl">
-      <div className="max-w-xl mx-auto space-y-4 md:space-y-6">
-        <div className="flex items-center justify-between">
-          <button className="flex items-center gap-2 text-primary font-bold" onClick={() => navigate("/")}>
-            <BrandMark className="h-8 w-8" />
-            StepUp
+    <main className="join-page min-h-[100dvh] px-4 pb-8 pt-4 sm:px-6 sm:pt-6" dir="rtl">
+      <div className="join-shell mx-auto max-w-[1080px]">
+        <header className="join-header flex items-center justify-between">
+          <button
+            type="button"
+            data-testid="button-home"
+            className="join-brand flex items-center gap-2.5"
+            onClick={() => navigate("/")}
+            aria-label="StepUp — לעמוד הבית"
+          >
+            <BrandMark className="h-9 w-9" />
+            <span>StepUp</span>
           </button>
-          <Button variant="outline" onClick={() => navigate("/auth")}>
-            כניסה למערכת
-          </Button>
-        </div>
+          <button
+            type="button"
+            data-testid="button-login"
+            className="join-login-link"
+            onClick={() => navigate("/auth")}
+          >
+            כבר יש לך חשבון?
+            <span>כניסה</span>
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
+        </header>
 
-        <div>
-           <h1 className="text-2xl md:text-3xl font-bold text-slate-900">הצטרפות למערכת</h1>
-            <p className="text-slate-500 text-sm mt-2">
-               פותחים חשבון חינמי קבוע לשימוש עם עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא תאריך תפוגה.
+        <div className="join-layout mt-7 sm:mt-10">
+          <section className="join-intro" aria-labelledby="join-title">
+            <div className="join-eyebrow">
+              <span className="join-eyebrow-dot" />
+              סביבת עבודה לאנשי טיפול וחינוך
+            </div>
+            <h1 id="join-title">
+              יותר מקום
+              <br />
+              <span>לעבודה שלך.</span>
+            </h1>
+            <p className="join-intro-copy">
+              פותחים חשבון StepUp ומרכזים במקום אחד את תיקי המטופלים, המפגשים והמסמכים המקצועיים.
             </p>
-            <p className="text-sm text-slate-600 mt-3">
-              לפני שמתחילים:{" "}
-              <button type="button" className="font-semibold text-primary hover:underline" onClick={() => navigate("/privacy")}>
-                מרכז הפרטיות
-              </button>
-            </p>
-        </div>
+            <div className="join-intro-note">
+              <div className="join-note-icon"><Sparkles size={18} aria-hidden="true" /></div>
+              <p>ההרשמה קצרה. אפשר להתחיל לעבוד מיד לאחר פתיחת החשבון.</p>
+            </div>
+            <div className="join-orbit-art" aria-hidden="true">
+              <span className="join-orbit join-orbit-one" />
+              <span className="join-orbit join-orbit-two" />
+              <span className="join-orbit join-orbit-three" />
+              <span className="join-orbit-center"><BrandMark className="h-10 w-10" /></span>
+              <span className="join-orbit-spark join-orbit-spark-a" />
+              <span className="join-orbit-spark join-orbit-spark-b" />
+            </div>
+            <div className="join-intro-footer">
+              <ShieldCheck size={17} aria-hidden="true" />
+              <span>פרטיות המידע שלך חשובה לנו</span>
+            </div>
+          </section>
 
-        {sent ? (
-          <Card className="border-none">
-            <CardContent className="p-6 space-y-3">
-              <h2 className="text-lg font-bold">ההצטרפות הושלמה</h2>
-               <p className="text-sm text-slate-600">
-                   החשבון החינמי נפתח מיד וללא חיוב. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרתם —
-                   אין סיסמה זמנית במייל. החשבון כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
-              </p>
-              <Button onClick={() => navigate("/auth")}>חזרה לכניסה</Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card className="border-none shadow-sm">
-              <CardContent className="p-4 sm:p-6">
-               <h2 className="text-lg font-bold text-slate-900 mb-4">פרטי ההצטרפות</h2>
-              <form
-                onSubmit={handleSubmit}
-                onInvalidCapture={handleNativeValidationFailure}
-                onChangeCapture={() => {
-                  hasTrackedNativeValidationFailure.current = false;
-                }}
-                className="space-y-3 sm:space-y-4"
-              >
-                <div className="space-y-2">
-                  <Label htmlFor="join-full-name">שם מלא</Label>
-                  <Input id="join-full-name" value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="name" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="join-email">אימייל לכניסה</Label>
-                  <Input
-                    id="join-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    autoComplete="email"
-                    dir="ltr"
-                    className="text-left"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="join-phone">מספר טלפון (לא חובה)</Label>
-                  <Input
-                    id="join-phone"
-                    type="tel"
-                    inputMode="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    dir="ltr"
-                    className="text-left"
-                    placeholder="050-1234567"
-                    autoComplete="tel"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label id="join-profession-label">מקצוע</Label>
-                  <Select value={profession} onValueChange={setProfession}>
-                    <SelectTrigger aria-labelledby="join-profession-label">
-                      <SelectValue placeholder="בחר מקצוע" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {APP_PROFESSION_LABELS.map((label) => (
-                        <SelectItem key={label} value={label}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="join-password">סיסמה אישית</Label>
-                  <Input
-                    id="join-password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    minLength={8}
-                    dir="ltr"
-                    className="text-left"
-                    autoComplete="new-password"
-                    placeholder="לפחות 8 תווים"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="join-password-confirmation">אימות סיסמה</Label>
-                  <Input
-                    id="join-password-confirmation"
-                    type="password"
-                    value={passwordConfirmation}
-                    onChange={(e) => setPasswordConfirmation(e.target.value)}
-                    required
-                    minLength={8}
-                    dir="ltr"
-                    className="text-left"
-                    autoComplete="new-password"
-                  />
-                </div>
-                <Button type="submit" className="w-full h-11" disabled={loading} aria-busy={loading}>
-                  {loading ? (
-                    <span className="inline-flex items-center justify-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      פותחים חשבון...
-                    </span>
-                  ) : "הרשמה ופתיחת חשבון"}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        )}
+          <section className="join-form-column" aria-label="טופס הרשמה">
+            <div className="join-mobile-heading">
+              <div className="join-eyebrow">
+                <span className="join-eyebrow-dot" />
+                הצטרפות ל-StepUp
+              </div>
+              <h1>מתחילים כאן.</h1>
+              <p>כמה פרטים, והחשבון שלך מוכן.</p>
+            </div>
 
-        <Card className="border border-emerald-100 bg-emerald-50/50 shadow-sm">
-          <CardContent className="space-y-2 p-4">
-            <p className="text-sm font-semibold text-slate-800">
-              ללא כרטיס אשראי — חשבון חינמי קבוע לעד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.
-            </p>
-            <p className="text-sm leading-6 text-slate-600">
+            {sent ? (
+              <Card className="join-form-card join-success-card">
+                <CardContent className="p-6 sm:p-8">
+                  <div className="join-success-mark"><Check size={27} strokeWidth={2.4} aria-hidden="true" /></div>
+                  <p className="join-step-label">החשבון שלך מוכן</p>
+                  <h2 className="join-form-title">ההצטרפות הושלמה</h2>
+                  <p className="join-success-copy">
+                    החשבון החינמי נפתח מיד וללא חיוב. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרת —
+                    אין סיסמה זמנית במייל. החשבון כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
+                  </p>
+                  <Button
+                    data-testid="button-success-login"
+                    className="join-submit mt-6 h-12 w-full"
+                    onClick={() => navigate("/auth")}
+                  >
+                    מעבר לכניסה <ArrowLeft size={17} aria-hidden="true" />
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <Card className="join-form-card">
+                <CardContent className="p-5 sm:p-8">
+                  <div className="join-card-heading">
+                    <div>
+                      <p className="join-step-label">שלב 1 מתוך 1</p>
+                      <h2 className="join-form-title">פתיחת חשבון</h2>
+                      <p className="join-card-subtitle">הפרטים שלך נשארים אצלך.</p>
+                    </div>
+                    <div className="join-lock-mark" aria-hidden="true"><LockKeyhole size={19} /></div>
+                  </div>
+
+                  <form
+                    onSubmit={handleSubmit}
+                    onInvalidCapture={handleNativeValidationFailure}
+                    onChangeCapture={() => {
+                      hasTrackedNativeValidationFailure.current = false;
+                    }}
+                    className="join-form"
+                  >
+                    <div className="join-field">
+                      <Label htmlFor="join-full-name">שם מלא</Label>
+                      <Input
+                        id="join-full-name"
+                        data-testid="input-full-name"
+                        value={fullName}
+                        onChange={(event) => setFullName(event.target.value)}
+                        required
+                        autoComplete="name"
+                        placeholder="כפי שנרצה לפנות אליך"
+                        className="join-input"
+                      />
+                    </div>
+
+                    <div className="join-field">
+                      <Label htmlFor="join-email">אימייל לכניסה</Label>
+                      <Input
+                        id="join-email"
+                        data-testid="input-email"
+                        type="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        required
+                        autoComplete="email"
+                        dir="ltr"
+                        className="join-input join-ltr-input"
+                        placeholder="name@example.com"
+                      />
+                    </div>
+
+                    <div className="join-field">
+                      <Label id="join-profession-label">מקצוע</Label>
+                      <Select value={profession} onValueChange={setProfession}>
+                        <SelectTrigger
+                          data-testid="select-profession"
+                          aria-labelledby="join-profession-label"
+                          className="join-input join-select-trigger"
+                        >
+                          <SelectValue placeholder="בחירת תחום העיסוק" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {APP_PROFESSION_LABELS.map((label) => (
+                            <SelectItem key={label} value={label}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="join-field">
+                      <Label htmlFor="join-password">סיסמה</Label>
+                      <div className="join-password-wrap">
+                        <Input
+                          id="join-password"
+                          data-testid="input-password"
+                          type={passwordVisible ? "text" : "password"}
+                          value={password}
+                          onChange={(event) => setPassword(event.target.value)}
+                          required
+                          minLength={8}
+                          dir="ltr"
+                          className="join-input join-ltr-input join-password-input"
+                          autoComplete="new-password"
+                          placeholder="לפחות 8 תווים"
+                          aria-describedby="join-password-hint"
+                        />
+                        <button
+                          type="button"
+                          data-testid="button-toggle-password"
+                          className="join-password-toggle"
+                          onClick={() => setPasswordVisible((visible) => !visible)}
+                          aria-label={passwordVisible ? "הסתרת סיסמה" : "הצגת סיסמה"}
+                          aria-pressed={passwordVisible}
+                        >
+                          {passwordVisible
+                            ? <EyeOff size={18} aria-hidden="true" />
+                            : <Eye size={18} aria-hidden="true" />}
+                        </button>
+                      </div>
+                      <p id="join-password-hint" className="join-field-hint">לפחות 8 תווים</p>
+                    </div>
+
+                    <div className="join-trust-strip">
+                      <div className="join-trust-icon"><ShieldCheck size={18} aria-hidden="true" /></div>
+                      <div className="join-trust-text">
+                        <strong>ללא כרטיס אשראי</strong>
+                        <span>חשבון חינמי קבוע לעד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.</span>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      data-testid="button-submit"
+                      className="join-submit h-12 w-full"
+                      disabled={loading}
+                      aria-busy={loading}
+                    >
+                      {loading ? (
+                        <span className="inline-flex items-center justify-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                          פותחים חשבון...
+                        </span>
+                      ) : (
+                        <>פתיחת חשבון <ArrowLeft size={17} aria-hidden="true" /></>
+                      )}
+                    </Button>
+                  </form>
+
+                  <p className="join-privacy-copy">
+                    בהרשמה, אפשר לקרוא על אופן הטיפול במידע ב{" "}
+                    <button
+                      type="button"
+                      data-testid="link-privacy"
+                      className="join-inline-link"
+                      onClick={() => navigate("/privacy")}
+                    >
+                      מרכז הפרטיות
+                    </button>
+                    .
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+
+            <p className="join-anonymity-copy">
               אפשר להשתמש עבור המטופל בשם בדוי או בראשי תיבות, בהתאם לנהלים שלך.
             </p>
-            <AdminWhatsAppHelp variant="link" preset="support" />
-          </CardContent>
-        </Card>
+            <div className="join-help">
+              <span>צריכים עזרה?</span>
+              <AdminWhatsAppHelp variant="link" preset="support" />
+            </div>
+          </section>
+        </div>
+
+        <footer className="join-footer">
+          <span>StepUp</span>
+          <span>מרחב עבודה לאנשי מקצוע</span>
+        </footer>
       </div>
-    </div>
+    </main>
   );
 };
 

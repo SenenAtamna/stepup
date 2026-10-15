@@ -47,13 +47,7 @@ async function fillValidSignupForm() {
   fireEvent.change(screen.getByLabelText("אימייל לכניסה"), {
     target: { value: "person@example.com" },
   });
-  fireEvent.change(screen.getByLabelText("מספר טלפון (לא חובה)"), {
-    target: { value: "050-1234567" },
-  });
-  fireEvent.change(screen.getByLabelText("סיסמה אישית"), {
-    target: { value: "secure-password" },
-  });
-  fireEvent.change(screen.getByLabelText("אימות סיסמה"), {
+  fireEvent.change(screen.getByLabelText("סיסמה"), {
     target: { value: "secure-password" },
   });
 
@@ -76,7 +70,7 @@ describe("signup campaign analytics", () => {
     );
 
     await fillValidSignupForm();
-    fireEvent.click(screen.getByRole("button", { name: "הרשמה ופתיחת חשבון" }));
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
 
     await waitFor(() => {
       expect(track).toHaveBeenCalledWith(
@@ -100,7 +94,6 @@ describe("signup campaign analytics", () => {
     const serializedEvents = JSON.stringify(track.mock.calls);
     expect(serializedEvents).not.toContain("Example Person");
     expect(serializedEvents).not.toContain("person@example.com");
-    expect(serializedEvents).not.toContain("050-1234567");
     expect(serializedEvents).not.toContain("secure-password");
   });
 
@@ -119,24 +112,19 @@ describe("signup campaign analytics", () => {
     );
   });
 
-  it("submits successfully without an optional phone number", async () => {
+  it("submits the simplified form with an empty phone value and no phone or confirmation fields", async () => {
     invokeApi.mockResolvedValue({ data: {}, error: null });
     renderJoin();
-    fireEvent.change(screen.getByLabelText("שם מלא"), {
-      target: { value: "Example Person" },
-    });
-    fireEvent.change(screen.getByLabelText("אימייל לכניסה"), {
-      target: { value: "person@example.com" },
-    });
-    fireEvent.change(screen.getByLabelText("סיסמה אישית"), {
-      target: { value: "secure-password" },
-    });
-    fireEvent.change(screen.getByLabelText("אימות סיסמה"), {
-      target: { value: "secure-password" },
-    });
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
-    fireEvent.click(await screen.findByRole("option", { name: "קלינאות תקשורת" }));
-    fireEvent.click(screen.getByRole("button", { name: "הרשמה ופתיחת חשבון" }));
+    const reassurance = screen.getByText("ללא כרטיס אשראי");
+    expect(reassurance.closest(".join-form-card")).toBeTruthy();
+    await fillValidSignupForm();
+    expect(screen.queryByLabelText(/טלפון/)).toBeNull();
+    expect(screen.queryByLabelText(/אימות סיסמה/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "הצגת סיסמה" }));
+    expect((screen.getByLabelText("סיסמה") as HTMLInputElement).type).toBe("text");
+    fireEvent.click(screen.getByRole("button", { name: "הסתרת סיסמה" }));
+    expect((screen.getByLabelText("סיסמה") as HTMLInputElement).type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
 
     await waitFor(() => {
       expect(invokeApi).toHaveBeenCalledWith(
