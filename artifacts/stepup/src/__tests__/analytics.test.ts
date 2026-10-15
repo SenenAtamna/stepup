@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { trackEvent } from "../lib/analytics";
+import {
+  captureCampaignAttribution,
+  getCampaignQueryString,
+  trackCampaignEvent,
+  trackEvent,
+} from "../lib/analytics";
 
 afterEach(() => {
   delete window.umami;
+  window.sessionStorage.clear();
+  window.history.replaceState({}, "", "/");
 });
 
 describe("trackEvent", () => {
@@ -33,5 +40,57 @@ describe("trackEvent", () => {
         destination: "signup",
       }),
     ).not.toThrow();
+  });
+
+  it("preserves safe campaign tags through the signup route and events", () => {
+    const track = vi.fn();
+    window.umami = { track };
+
+    captureCampaignAttribution(
+      "?utm_source=google&utm_medium=paid-search&utm_campaign=fall-2026&utm_content=hero",
+    );
+    const joinQuery = getCampaignQueryString();
+    trackCampaignEvent("signup_form_view", { location: "join_form" });
+
+    expect(joinQuery).toBe(
+      "?utm_source=google&utm_medium=paid-search&utm_campaign=fall-2026&utm_content=hero",
+    );
+    expect(track).toHaveBeenCalledWith("signup_form_view", {
+      location: "join_form",
+      utm_source: "google",
+      utm_medium: "paid-search",
+      utm_campaign: "fall-2026",
+      utm_content: "hero",
+    });
+  });
+
+  it("excludes search terms and values that resemble personal contact data", () => {
+    const attribution = captureCampaignAttribution(
+      "?utm_source=google&utm_campaign=0501234567&utm_content=parent%40example.com&utm_term=therapy",
+    );
+
+    expect(attribution).toEqual({ utm_source: "google" });
+    expect(getCampaignQueryString()).toBe("?utm_source=google");
+  });
+
+  it("retains earlier campaign tags when a signup route has no campaign query", () => {
+    captureCampaignAttribution("?utm_source=google&utm_campaign=spring");
+    expect(captureCampaignAttribution("")).toEqual({
+      utm_source: "google",
+      utm_campaign: "spring",
+    });
+  });
+
+  it("captures campaign tags from a direct signup URL", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/join?utm_source=newsletter&utm_campaign=clinic-intro",
+    );
+
+    expect(captureCampaignAttribution()).toEqual({
+      utm_source: "newsletter",
+      utm_campaign: "clinic-intro",
+    });
   });
 });

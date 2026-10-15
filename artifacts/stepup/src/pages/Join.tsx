@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +23,7 @@ import {
   isValidPhone,
   DEFAULT_FREE_CHILD_LIMIT,
 } from "@/lib/admin-catalog";
-import { trackEvent } from "@/lib/analytics";
+import { captureCampaignAttribution, trackCampaignEvent } from "@/lib/analytics";
 
 const Join = () => {
   const navigate = useNavigate();
@@ -35,31 +35,37 @@ const Join = () => {
   const [profession, setProfession] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const hasTrackedNativeValidationFailure = useRef(false);
+
+  useEffect(() => {
+    captureCampaignAttribution();
+    trackCampaignEvent("signup_form_view", { location: "join_form" });
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profession) {
-      trackEvent("signup_failed", { stage: "validation", reason: "missing_profession" });
+      trackCampaignEvent("signup_failed", { stage: "validation", reason: "missing_profession" });
       showError("יש לבחור מקצוע");
       return;
     }
     if (!isValidPhone(phone)) {
-      trackEvent("signup_failed", { stage: "validation", reason: "invalid_phone" });
+      trackCampaignEvent("signup_failed", { stage: "validation", reason: "invalid_phone" });
       showError("יש למלא מספר טלפון תקין, למשל 050-1234567");
       return;
     }
     if (password.length < 8) {
-      trackEvent("signup_failed", { stage: "validation", reason: "short_password" });
+      trackCampaignEvent("signup_failed", { stage: "validation", reason: "short_password" });
       showError("הסיסמה חייבת להכיל לפחות 8 תווים");
       return;
     }
     if (password !== passwordConfirmation) {
-      trackEvent("signup_failed", { stage: "validation", reason: "password_mismatch" });
+      trackCampaignEvent("signup_failed", { stage: "validation", reason: "password_mismatch" });
       showError("הסיסמאות אינן תואמות");
       return;
     }
     setLoading(true);
-    trackEvent("signup_started", { location: "join_form" });
+    trackCampaignEvent("signup_valid_submission", { location: "join_form" });
     try {
       const { data, error } = await invokeApi(
         "join-request",
@@ -73,19 +79,28 @@ const Join = () => {
         { allowAnon: true },
       );
       if (error || data?.error) {
-        trackEvent("signup_failed", { stage: "request", reason: "api_error" });
+        trackCampaignEvent("signup_failed", { stage: "request", reason: "api_error" });
         showError(data?.error || error?.message || "שגיאה בפתיחת החשבון");
         return;
       }
       setSent(true);
-      trackEvent("signup_completed", { location: "join_form" });
+      trackCampaignEvent("signup_completed", { location: "join_form" });
       showSuccess("החשבון החינמי נפתח בהצלחה. כעת אפשר להיכנס עם פרטי הכניסה שהגדרתם.");
     } catch (err: any) {
-      trackEvent("signup_failed", { stage: "request", reason: "unexpected_error" });
+      trackCampaignEvent("signup_failed", { stage: "request", reason: "unexpected_error" });
       showError(err.message || "שגיאה בלתי צפויה");
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleNativeValidationFailure = () => {
+    if (hasTrackedNativeValidationFailure.current) return;
+    hasTrackedNativeValidationFailure.current = true;
+    trackCampaignEvent("signup_failed", {
+      stage: "validation",
+      reason: "missing_required_field",
+    });
   };
 
   return (
@@ -129,7 +144,14 @@ const Join = () => {
           <Card className="border-none shadow-sm">
              <CardContent className="p-6">
               <h2 className="text-lg font-bold text-slate-900 mb-4">פרטי ההצטרפות</h2>
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form
+                onSubmit={handleSubmit}
+                onInvalidCapture={handleNativeValidationFailure}
+                onChangeCapture={() => {
+                  hasTrackedNativeValidationFailure.current = false;
+                }}
+                className="space-y-4"
+              >
                 <div className="space-y-2">
                   <Label htmlFor="join-full-name">שם מלא</Label>
                   <Input id="join-full-name" value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="name" />

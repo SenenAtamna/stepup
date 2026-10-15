@@ -1,4 +1,113 @@
 type AnalyticsData = Record<string, string | number | boolean>;
+type CampaignParameter =
+  | "utm_source"
+  | "utm_medium"
+  | "utm_campaign"
+  | "utm_content";
+type CampaignAttribution = Partial<Record<CampaignParameter, string>>;
+
+const CAMPAIGN_STORAGE_KEY = "stepup_campaign_attribution";
+const CAMPAIGN_PARAMETERS: CampaignParameter[] = [
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+];
+let memoryCampaignAttribution: CampaignAttribution = {};
+
+function sanitizeCampaignValue(value: string | null): string | undefined {
+  if (!value) return undefined;
+
+  const normalized = value.trim().replace(/\s+/g, "-");
+  if (
+    normalized.length > 80 ||
+    !/^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(normalized) ||
+    /\d{7,}/.test(normalized)
+  ) {
+    return undefined;
+  }
+
+  return normalized;
+}
+
+function readStoredCampaignAttribution(): CampaignAttribution {
+  if (typeof window === "undefined") return {};
+
+  try {
+    const stored = window.sessionStorage.getItem(CAMPAIGN_STORAGE_KEY);
+    if (!stored) return { ...memoryCampaignAttribution };
+
+    const parsed: unknown = JSON.parse(stored);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ...memoryCampaignAttribution };
+    }
+
+    const attribution: CampaignAttribution = { ...memoryCampaignAttribution };
+    for (const parameter of CAMPAIGN_PARAMETERS) {
+      const value = (parsed as Record<string, unknown>)[parameter];
+      if (typeof value === "string") {
+        const safeValue = sanitizeCampaignValue(value);
+        if (safeValue) attribution[parameter] = safeValue;
+      }
+    }
+    return attribution;
+  } catch {
+    return { ...memoryCampaignAttribution };
+  }
+}
+
+/**
+ * Keep non-sensitive campaign tags in this tab so route changes and reloads
+ * retain attribution. Search terms are deliberately excluded because they can
+ * contain sensitive clinical intent.
+ */
+export function captureCampaignAttribution(
+  search?: string,
+): CampaignAttribution {
+  if (typeof window === "undefined") return {};
+
+  const query = new URLSearchParams(search ?? window.location.search);
+  const attribution = readStoredCampaignAttribution();
+  let changed = false;
+
+  for (const parameter of CAMPAIGN_PARAMETERS) {
+    const value = sanitizeCampaignValue(query.get(parameter));
+    if (value) {
+      attribution[parameter] = value;
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    try {
+      window.sessionStorage.setItem(
+        CAMPAIGN_STORAGE_KEY,
+        JSON.stringify(attribution),
+      );
+    } catch {
+      // Attribution is best effort when browser storage is unavailable.
+      memoryCampaignAttribution = { ...attribution };
+    }
+  }
+
+  return attribution;
+}
+
+export function getCampaignQueryString(): string {
+  const query = new URLSearchParams();
+  for (const [parameter, value] of Object.entries(readStoredCampaignAttribution())) {
+    if (value) query.set(parameter, value);
+  }
+  const serialized = query.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+export function trackCampaignEvent(
+  name: string,
+  data?: AnalyticsData,
+): void {
+  trackEvent(name, { ...data, ...readStoredCampaignAttribution() });
+}
 
 declare global {
   interface Window {

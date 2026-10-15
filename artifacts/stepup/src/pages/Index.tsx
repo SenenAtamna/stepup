@@ -20,14 +20,20 @@ import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
-import { trackEvent } from "@/lib/analytics";
+import {
+  captureCampaignAttribution,
+  getCampaignQueryString,
+  trackCampaignEvent,
+  trackEvent,
+} from "@/lib/analytics";
 
 const Index = () => {
   const navigate = useNavigate();
 
   const goToJoin = (location: string) => {
-    trackEvent("landing_cta_click", { location, destination: "signup" });
-    navigate("/join");
+    captureCampaignAttribution();
+    trackCampaignEvent("landing_cta_click", { location, destination: "signup" });
+    navigate(`/join${getCampaignQueryString()}`);
   };
 
   const goToAuth = (location: string) => {
@@ -36,6 +42,7 @@ const Index = () => {
   };
 
   useEffect(() => {
+    captureCampaignAttribution();
     const revealElements = Array.from(
       document.querySelectorAll<HTMLElement>("[data-reveal]"),
     );
