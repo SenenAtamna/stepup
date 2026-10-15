@@ -330,7 +330,9 @@ const Join = () => {
                 </CardContent>
               </Card>
             )}
+          </section>
 
+          <div className="join-form-support">
             <p className="join-anonymity-copy">
               אפשר להשתמש עבור המטופל בשם בדוי או בראשי תיבות, בהתאם לנהלים שלך.
             </p>
@@ -338,7 +340,7 @@ const Join = () => {
               <span>צריכים עזרה?</span>
               <AdminWhatsAppHelp variant="link" preset="support" />
             </div>
-          </section>
+          </div>
         </div>
 
         <footer className="join-footer">

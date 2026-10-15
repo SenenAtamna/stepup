@@ -421,11 +421,14 @@ img {
 }
 
 .join-form-column {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   animation: join-rise .58s .04s ease both;
 }
 
 .join-form-card {
+  flex: 1 1 auto;
   overflow: hidden;
   border: 1px solid #e5e9e1;
   border-radius: 18px;
@@ -523,6 +526,7 @@ img {
 
 .join-password-wrap {
   position: relative;
+  direction: ltr;
 }
 
 .join-password-input {
@@ -741,6 +745,7 @@ img {
   background: rgba(242, 245, 224, .16);
   box-shadow: 0 14px 30px rgba(20, 44, 42, .18);
   transform: translate(-50%, -50%) rotate(-7deg);
+  animation: join-logo-float 4.5s ease-in-out infinite;
 }
 
 .join-orbit-spark {
@@ -790,6 +795,11 @@ img {
   to { transform: translateY(0); }
 }
 
+@keyframes join-logo-float {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-7deg) translateY(0); }
+  50% { transform: translate(-50%, -50%) rotate(-2deg) translateY(-7px); }
+}
+
 @media (min-width: 780px) {
   .join-page {
     display: flex;
@@ -808,8 +818,10 @@ img {
 
   .join-layout {
     grid-template-columns: minmax(0, .88fr) minmax(390px, 1fr);
-    gap: clamp(36px, 7vw, 92px);
-    align-items: center;
+    grid-template-rows: auto auto;
+    column-gap: clamp(36px, 7vw, 92px);
+    row-gap: 12px;
+    align-items: stretch;
     max-width: 930px;
     margin-right: auto;
     margin-left: auto;
@@ -822,6 +834,8 @@ img {
   .join-intro {
     position: relative;
     display: block;
+    grid-column: 1;
+    grid-row: 1;
     min-height: 588px;
     overflow: hidden;
     padding: 42px 38px 35px;
@@ -832,6 +846,16 @@ img {
       linear-gradient(145deg, #244f4d 0%, #37685e 55%, #315c56 100%);
     box-shadow: 0 22px 50px rgba(38, 75, 68, .18);
     animation: join-rise .58s ease both;
+  }
+
+  .join-form-column {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .join-form-support {
+    grid-column: 2;
+    grid-row: 2;
   }
 
   .join-intro::after {
@@ -901,6 +925,7 @@ img {
   .join-form-column,
   .join-mobile-heading,
   .join-intro,
+  .join-orbit-center,
   .join-success-card {
     animation: none;
   }
