@@ -20,12 +20,11 @@ import CalendarPage from "./pages/Calendar";
 import Organizations from "./pages/Organizations";
 import OrganizationChildProfile from "./pages/OrganizationChildProfile";
 import PreparationWorksheet from "./pages/PreparationWorksheet";
+import Index from "./pages/Index";
 import PrivacyCenter from "./pages/PrivacyCenter";
 
-// Lazy load marketing / auth / admin pages. Therapist screens are eager so
-// moving between dashboard, child, helpers, and calendar never suspends
-// the whole tree into the full-screen loader.
-const Index = lazyWithRetry(() => import("./pages/Index"), "index");
+// Keep the public homepage eager so visitors see the hero instead of a
+// full-screen loading state. Auth and admin pages remain lazy.
 const Auth = lazyWithRetry(() => import("./pages/Auth"), "auth");
 const PricingPage = lazyWithRetry(() => import("./pages/Pricing"), "pricing");
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"), "not-found");

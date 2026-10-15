@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import Index from "@/pages/Index";
+
+vi.mock("@/components/AdminWhatsAppHelp", () => ({
+  AdminWhatsAppHelp: () => null,
+}));
+
+vi.mock("@/lib/analytics", () => ({
+  captureCampaignAttribution: vi.fn(),
+  getCampaignQueryString: () => "",
+  trackCampaignEvent: vi.fn(),
+  trackEvent: vi.fn(),
+}));
+
+afterEach(cleanup);
+
+beforeEach(() => {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: vi.fn().mockImplementation((media: string) => ({
+      matches: true,
+      media,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+});
+
+describe("public homepage", () => {
+  it("shows the main benefit, signup action, and product preview without authentication", () => {
+    render(
+      <MemoryRouter>
+        <Index />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("יום עבודה ברור");
+    expect(screen.getByRole("button", { name: /פתחו חשבון בחינם/ })).toBeTruthy();
+    expect(screen.getByText("תיק ילד")).toBeTruthy();
+  });
+});
