@@ -110,7 +110,7 @@ const Join = () => {
             onClick={() => navigate("/")}
             aria-label="StepUp — לעמוד הבית"
           >
-            <BrandMark className="h-9 w-9" />
+            <BrandMark className="join-brand-mark h-9 w-9" />
             <span>StepUp</span>
           </button>
           <button

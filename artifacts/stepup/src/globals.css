@@ -348,6 +348,11 @@ img {
   filter: drop-shadow(0 3px 5px rgba(34, 80, 77, .13));
 }
 
+.join-brand-mark {
+  transform-origin: center;
+  animation: join-header-logo-bob 2.8s ease-in-out infinite;
+}
+
 .join-login-link {
   display: flex;
   align-items: center;
@@ -745,7 +750,7 @@ img {
   background: rgba(242, 245, 224, .16);
   box-shadow: 0 14px 30px rgba(20, 44, 42, .18);
   transform: translate(-50%, -50%) rotate(-7deg);
-  animation: join-logo-float 4.5s ease-in-out infinite;
+  animation: join-logo-float 3.2s ease-in-out infinite;
 }
 
 .join-orbit-spark {
@@ -797,7 +802,12 @@ img {
 
 @keyframes join-logo-float {
   0%, 100% { transform: translate(-50%, -50%) rotate(-7deg) translateY(0); }
-  50% { transform: translate(-50%, -50%) rotate(-2deg) translateY(-7px); }
+  50% { transform: translate(-50%, -50%) rotate(1deg) translateY(-12px); }
+}
+
+@keyframes join-header-logo-bob {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  50% { transform: translateY(-5px) rotate(-7deg) scale(1.07); }
 }
 
 @media (min-width: 780px) {
@@ -926,6 +936,7 @@ img {
   .join-mobile-heading,
   .join-intro,
   .join-orbit-center,
+  .join-brand-mark,
   .join-success-card {
     animation: none;
   }
