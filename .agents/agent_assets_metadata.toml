@@ -213,12 +213,12 @@ content_type = "text/html;profile=replit-chart"
 id = "saukyOACktxSyBpzY-Z4I"
 uri = "file://.local/outputs/stepup-traffic-comparison.chart.html"
 type = "text"
-title = "StepUp traffic rose sharply in the last 7 days"
+title = "StepUp traffic rose in the latest 7 days"
 description = "Visitors and pageviews compared between the latest seven days and the preceding seven days."
 logical_id = "e6ea2719-1665-4e29-9f14-847f54b587ab"
-content_hash = "sha256:6f483ff3468a8b6e38fb1a2b372563e9d4a940169b930836574a0313576a743c"
-size = 3778
-mtime_ms = 1792061732439
-storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/e6ea2719-1665-4e29-9f14-847f54b587ab/6ee7bba2-30e1-46be-b921-1b398c5c9e2b"
-storage_version_token = "1792061733922644"
+content_hash = "sha256:12baed86fc217e9e048cf084c7df0a1d583272609c68b59ee2abb03d28e2b3da"
+size = 3752
+mtime_ms = 1792080761354
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/e6ea2719-1665-4e29-9f14-847f54b587ab/948bd86a-d966-446f-b9f1-189aa97dc086"
+storage_version_token = "1792080762919926"
 content_type = "text/html;profile=replit-chart"
