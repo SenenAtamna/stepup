@@ -49,7 +49,7 @@ const Join = () => {
       showError("יש לבחור מקצוע");
       return;
     }
-    if (!isValidPhone(phone)) {
+    if (phone && !isValidPhone(phone)) {
       trackCampaignEvent("signup_failed", { stage: "validation", reason: "invalid_phone" });
       showError("יש למלא מספר טלפון תקין, למשל 050-1234567");
       return;
@@ -142,15 +142,15 @@ const Join = () => {
           </Card>
         ) : (
           <Card className="border-none shadow-sm">
-             <CardContent className="p-6">
-              <h2 className="text-lg font-bold text-slate-900 mb-4">פרטי ההצטרפות</h2>
+              <CardContent className="p-4 sm:p-6">
+               <h2 className="text-lg font-bold text-slate-900 mb-4">פרטי ההצטרפות</h2>
               <form
                 onSubmit={handleSubmit}
                 onInvalidCapture={handleNativeValidationFailure}
                 onChangeCapture={() => {
                   hasTrackedNativeValidationFailure.current = false;
                 }}
-                className="space-y-4"
+                className="space-y-3 sm:space-y-4"
               >
                 <div className="space-y-2">
                   <Label htmlFor="join-full-name">שם מלא</Label>
@@ -170,14 +170,13 @@ const Join = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="join-phone">מספר טלפון</Label>
+                  <Label htmlFor="join-phone">מספר טלפון (לא חובה)</Label>
                   <Input
                     id="join-phone"
                     type="tel"
                     inputMode="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    required
                     dir="ltr"
                     className="text-left"
                     placeholder="050-1234567"

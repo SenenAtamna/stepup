@@ -117,20 +117,22 @@ describe("parseJoinRequestBody", () => {
     }
   });
 
-  it("requires a valid Israeli phone number", () => {
+  it("allows an omitted phone number but validates one when supplied", () => {
     expect(
       parseJoinRequestBody({
         full_name: "נועה כהן",
         email: "noa@example.com",
         profession: "פיזיותרפיה",
+        password: "safe-password-123",
       }).ok,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       parseJoinRequestBody({
         full_name: "נועה כהן",
         email: "noa@example.com",
         phone: "123",
         profession: "פיזיותרפיה",
+        password: "safe-password-123",
       }).ok,
     ).toBe(false);
   });

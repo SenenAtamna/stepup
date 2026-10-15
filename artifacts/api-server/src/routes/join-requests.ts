@@ -134,7 +134,7 @@ router.post("/join-request", async (req, res) => {
       .insert({
         full_name,
         email,
-        phone,
+        phone: phone || null,
         profession,
         institution: null,
         license_number: null,

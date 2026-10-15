@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import Join from "@/pages/Join";
 import { captureCampaignAttribution } from "@/lib/analytics";
@@ -16,6 +16,7 @@ vi.mock("@/lib/apiClient", () => ({ invokeApi }));
 vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
 
 afterEach(() => {
+  cleanup();
   delete window.umami;
   window.sessionStorage.clear();
 });
@@ -46,7 +47,7 @@ async function fillValidSignupForm() {
   fireEvent.change(screen.getByLabelText("אימייל לכניסה"), {
     target: { value: "person@example.com" },
   });
-  fireEvent.change(screen.getByLabelText("מספר טלפון"), {
+  fireEvent.change(screen.getByLabelText("מספר טלפון (לא חובה)"), {
     target: { value: "050-1234567" },
   });
   fireEvent.change(screen.getByLabelText("סיסמה אישית"), {
@@ -116,5 +117,40 @@ describe("signup campaign analytics", () => {
         utm_campaign: "summer-2026",
       }),
     );
+  });
+
+  it("submits successfully without an optional phone number", async () => {
+    invokeApi.mockResolvedValue({ data: {}, error: null });
+    renderJoin();
+    fireEvent.change(screen.getByLabelText("שם מלא"), {
+      target: { value: "Example Person" },
+    });
+    fireEvent.change(screen.getByLabelText("אימייל לכניסה"), {
+      target: { value: "person@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("סיסמה אישית"), {
+      target: { value: "secure-password" },
+    });
+    fireEvent.change(screen.getByLabelText("אימות סיסמה"), {
+      target: { value: "secure-password" },
+    });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "קלינאות תקשורת" }));
+    fireEvent.click(screen.getByRole("button", { name: "הרשמה ופתיחת חשבון" }));
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith(
+        "join-request",
+        expect.objectContaining({
+          full_name: "Example Person",
+          email: "person@example.com",
+          phone: "",
+          profession: "קלינאות תקשורת",
+          password: "secure-password",
+        }),
+        { allowAnon: true },
+      );
+      expect(showSuccess).toHaveBeenCalled();
+    });
   });
 });

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   activatePendingTherapist: vi.fn(),
   inviteAndProvisionUser: vi.fn(),
+  sendSignupNotificationEmail: vi.fn(),
   sendWelcomeEmail: vi.fn(),
 }));
 
@@ -21,6 +22,7 @@ vi.mock("../src/lib/invite-user", async () => {
     ...actual,
     activatePendingTherapist: mocks.activatePendingTherapist,
     inviteAndProvisionUser: mocks.inviteAndProvisionUser,
+    sendSignupNotificationEmail: mocks.sendSignupNotificationEmail,
     sendWelcomeEmail: mocks.sendWelcomeEmail,
   };
 });
@@ -117,6 +119,64 @@ async function stopServer(server: Server) {
   });
 }
 
+async function startPublicSignupRoute() {
+  let insertedSignup: Record<string, unknown> | undefined;
+  const admin = {
+    from(table: string) {
+      if (table !== "join_requests") throw new Error(`unexpected table ${table}`);
+      return {
+        select() {
+          return {
+            eq() {
+              return {
+                eq() {
+                  return {
+                    limit: async () => ({ data: [], error: null }),
+                  };
+                },
+              };
+            },
+          };
+        },
+        insert(values: Record<string, unknown>) {
+          insertedSignup = values;
+          return {
+            select() {
+              return {
+                single: async () => ({ data: { id: "signup-request-id" }, error: null }),
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+  mocks.createClient.mockReturnValue(admin);
+  mocks.inviteAndProvisionUser.mockResolvedValue({
+    userId: "created-user-id",
+    emailed: false,
+  });
+  mocks.sendSignupNotificationEmail.mockResolvedValue(true);
+  process.env.VITE_SUPABASE_URL = "https://supabase.example.test";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+  process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
+
+  const app = express();
+  app.use(express.json());
+  app.use(joinRequestsRouter);
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("test server did not expose a port");
+  }
+  return {
+    server,
+    url: `http://127.0.0.1:${address.port}/join-request`,
+    insertedSignup: () => insertedSignup,
+  };
+}
+
 const legacyEntitlementFields = {
   subscription_status: "active",
   subscription_expires_at: "2099-01-01T00:00:00.000Z",
@@ -124,6 +184,61 @@ const legacyEntitlementFields = {
   payment_status: "paid",
   payment_notes: "legacy paid value",
 };
+
+describe("POST /join-request public signup", () => {
+  let server: Server | undefined;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(async () => {
+    if (server) await stopServer(server);
+    server = undefined;
+  });
+
+  it("creates an account and stores no phone when the optional field is omitted", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.30",
+      },
+      body: JSON.stringify({
+        full_name: "נועה כהן",
+        email: "noa@example.com",
+        profession: "פיזיותרפיה",
+        password: "safe-password-123",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      status: "approved",
+      user_id: "created-user-id",
+    });
+    expect(mocks.inviteAndProvisionUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        full_name: "נועה כהן",
+        email: "noa@example.com",
+        phone: "",
+        profession: "פיזיותרפיה",
+      }),
+      { callerIsAdmin: false },
+    );
+    expect(started.insertedSignup()).toMatchObject({
+      full_name: "נועה כהן",
+      email: "noa@example.com",
+      phone: null,
+      profession: "פיזיותרפיה",
+      user_id: "created-user-id",
+    });
+  });
+});
 
 describe("POST /admin/join-requests approval", () => {
   let server: Server | undefined;

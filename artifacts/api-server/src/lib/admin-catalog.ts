@@ -82,13 +82,13 @@ export function parseJoinRequestBody(
   const phone = normalizePhone(parseOptionalString(raw.phone));
   const profession = parseOptionalString(raw.profession);
   const password = typeof raw.password === "string" ? raw.password : "";
-  if (!email || !full_name || !phone || !profession || !password) {
-    return { ok: false, error: "יש למלא שם, אימייל, מספר טלפון, מקצוע וסיסמה" };
+  if (!email || !full_name || !profession || !password) {
+    return { ok: false, error: "יש למלא שם, אימייל, מקצוע וסיסמה" };
   }
   if (!isValidEmail(email)) {
     return { ok: false, error: "כתובת האימייל אינה תקינה" };
   }
-  if (!isValidPhone(phone)) {
+  if (phone && !isValidPhone(phone)) {
     return { ok: false, error: "מספר הטלפון אינו תקין. הזינו מספר ישראלי, למשל 050-1234567" };
   }
   if (!isAllowedProfession(profession)) {
