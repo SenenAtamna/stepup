@@ -101,6 +101,8 @@ describe("signup campaign analytics", () => {
     const track = renderJoin();
     fireEvent.invalid(screen.getByLabelText("שם מלא"));
 
+    expect(screen.getByText("יש להזין שם מלא")).toBeTruthy();
+
     expect(track).toHaveBeenCalledWith(
       "signup_failed",
       expect.objectContaining({
@@ -110,6 +112,53 @@ describe("signup campaign analytics", () => {
         utm_campaign: "summer-2026",
       }),
     );
+  });
+
+  it("shows a field-level message when profession is missing and clears it after selection", async () => {
+    const track = renderJoin();
+    fireEvent.change(screen.getByLabelText("שם מלא"), {
+      target: { value: "Example Person" },
+    });
+    fireEvent.change(screen.getByLabelText("אימייל לכניסה"), {
+      target: { value: "person@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("סיסמה"), {
+      target: { value: "secure-password" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    expect(screen.getByText("יש לבחור מקצוע")).toBeTruthy();
+    expect(track).toHaveBeenCalledWith(
+      "signup_failed",
+      expect.objectContaining({
+        stage: "validation",
+        reason: "missing_profession",
+      }),
+    );
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "קלינאות תקשורת" }));
+    expect(screen.queryByText("יש לבחור מקצוע")).toBeNull();
+  });
+
+  it("shows a field-level password-length message", () => {
+    renderJoin();
+    fireEvent.change(screen.getByLabelText("שם מלא"), {
+      target: { value: "Example Person" },
+    });
+    fireEvent.change(screen.getByLabelText("אימייל לכניסה"), {
+      target: { value: "person@example.com" },
+    });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "קלינאות תקשורת" }));
+    fireEvent.change(screen.getByLabelText("סיסמה"), {
+      target: { value: "short" },
+    });
+    fireEvent.submit(screen.getByRole("button", { name: "פתיחת חשבון" }).closest("form")!);
+
+    expect(screen.getByText("הסיסמה חייבת להכיל לפחות 8 תווים")).toBeTruthy();
+    expect(invokeApi).not.toHaveBeenCalled();
   });
 
   it("submits the simplified form with an empty phone value and no phone or confirmation fields", async () => {

@@ -572,6 +572,20 @@ img {
   font-size: .72rem;
 }
 
+.join-field-error {
+  margin: -2px 0 0;
+  color: #a83f3a;
+  font-size: .76rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.join-input[aria-invalid="true"],
+.join-select-trigger[aria-invalid="true"] {
+  border-color: #c76c64;
+  box-shadow: 0 0 0 2px rgba(199, 108, 100, .12);
+}
+
 .join-submit {
   display: flex;
   align-items: center;
@@ -886,7 +900,7 @@ img {
   .join-intro h1 {
     margin: 35px 0 0;
     color: #fbf7e9;
-    font-size: clamp(2.6rem, 5vw, 3.65rem);
+    font-size: clamp(2.35rem, 3.8vw, 2.8rem);
     font-weight: 800;
     line-height: 1.17;
     letter-spacing: -.065em;
