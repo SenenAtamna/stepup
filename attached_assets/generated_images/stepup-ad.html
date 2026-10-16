@@ -33,6 +33,7 @@
       object-fit: cover;
       object-position: center bottom;
     }
+    body.variant-b .photo { display: none; }
     .photo-wash {
       position: absolute;
       inset: 730px 0 auto;
@@ -159,6 +160,152 @@
       font-weight: 600;
       box-shadow: 0 8px 22px rgba(14,60,60,.08);
     }
+    .illustrative-ui {
+      display: none;
+      position: absolute;
+      left: 98px;
+      right: 98px;
+      bottom: 94px;
+      height: 548px;
+      padding: 30px 34px;
+      border: 1px solid rgba(15,77,77,.13);
+      border-radius: 34px;
+      background: rgba(255,255,255,.97);
+      box-shadow: 0 24px 58px rgba(19,61,63,.15);
+      direction: rtl;
+    }
+    body.variant-b .illustrative-ui { display: block; }
+    .ui-topbar {
+      height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #e8efed;
+      color: #1b4145;
+      font-size: 23px;
+      font-weight: 700;
+    }
+    .ui-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .ui-brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      background: #0c776e;
+      color: white;
+      font-size: 21px;
+      font-weight: 800;
+    }
+    .ui-demo {
+      color: #6b8383;
+      font-size: 17px;
+      font-weight: 600;
+    }
+    .ui-title-row {
+      margin: 20px 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ui-title {
+      margin: 0;
+      color: #153b40;
+      font-size: 31px;
+      font-weight: 800;
+    }
+    .ui-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 99px;
+      background: #e8f5f0;
+      color: #26756c;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .ui-live::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #3aaf8a;
+    }
+    .ui-summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 13px;
+    }
+    .ui-card {
+      min-height: 92px;
+      padding: 16px 18px;
+      border: 1px solid #e5eeeb;
+      border-radius: 18px;
+      background: #fbfdfc;
+      color: #577176;
+      font-size: 17px;
+      font-weight: 600;
+    }
+    .ui-card strong {
+      display: block;
+      margin-top: 9px;
+      color: #173b40;
+      font-size: 21px;
+      font-weight: 800;
+    }
+    .ui-progress {
+      margin-top: 17px;
+      padding: 18px 20px 16px;
+      border-radius: 20px;
+      background: #f4f8f6;
+    }
+    .ui-progress-head {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 15px;
+      color: #24494d;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .ui-progress-head span:last-child {
+      color: #71878a;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .ui-bars {
+      display: grid;
+      gap: 13px;
+    }
+    .ui-bar-row {
+      display: grid;
+      grid-template-columns: 180px 1fr 68px;
+      align-items: center;
+      gap: 14px;
+      color: #526b70;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .ui-track {
+      height: 10px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: #dfeae6;
+    }
+    .ui-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #83c7b5, #08796f);
+    }
+    .ui-bar-row b {
+      color: #62827c;
+      font-size: 15px;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -218,6 +365,39 @@
     </section>
 
     <div class="audience"><span>למטפלות ולמטפלים ב־6 מקצועות טיפול</span></div>
+    <section class="illustrative-ui" aria-label="תצוגת ממשק להמחשה">
+      <div class="ui-topbar">
+        <div class="ui-brand">
+          <span class="ui-brand-mark">S</span>
+          <span>StepUp</span>
+        </div>
+        <span class="ui-demo">תצוגה להמחשה</span>
+      </div>
+      <div class="ui-title-row">
+        <h2 class="ui-title">מעקב התקדמות</h2>
+        <span class="ui-live">התיק מעודכן</span>
+      </div>
+      <div class="ui-summary">
+        <div class="ui-card">תוכנית עבודה<strong>תל״א</strong></div>
+        <div class="ui-card">תיעוד מקצועי<strong>סיכומים</strong></div>
+        <div class="ui-card">קשר עם המשפחה<strong>עדכוני הורים</strong></div>
+      </div>
+      <div class="ui-progress">
+        <div class="ui-progress-head">
+          <span>התקדמות לאורך זמן</span>
+          <span>מעקב רציף</span>
+        </div>
+        <div class="ui-bars">
+          <div class="ui-bar-row"><span>מטרות טיפול</span><div class="ui-track"><div class="ui-fill" style="width:74%"></div></div><b>במעקב</b></div>
+          <div class="ui-bar-row"><span>סיכומים ועדכונים</span><div class="ui-track"><div class="ui-fill" style="width:88%"></div></div><b>מעודכן</b></div>
+        </div>
+      </div>
+    </section>
   </main>
+  <script>
+    if (new URLSearchParams(location.search).get("variant") === "b") {
+      document.body.classList.add("variant-b");
+    }
+  </script>
 </body>
 </html>

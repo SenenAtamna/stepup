@@ -227,12 +227,26 @@ content_type = "text/html;profile=replit-chart"
 id = "9gNN4O4SsGLnRAs1kAn3C"
 uri = "file://attached_assets/generated_images/stepup-therapist-ad.png"
 type = "image"
-title = "StepUp ad — progress tracking"
-description = "Updated 1080×1920 Hebrew ad: mentions progress tracking anywhere, private therapists and clinics, and the three features available with one button press."
+title = "A/B version A — therapist photo"
+description = "1080×1920 Hebrew ad with the therapist image; same audience and copy as version B."
 logical_id = "dd76cf0d-32e7-4137-9670-2f099d93f5a7"
 content_hash = "sha256:f7b39bccd02e7d5e10cfa7ed70a5a743718f6b337708f90660aea1381da5a935"
 size = 948984
-mtime_ms = 1792126160099
-storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/dd76cf0d-32e7-4137-9670-2f099d93f5a7/7e1503ae-1348-4b85-947d-70b8d6ef60d9"
-storage_version_token = "1792126180668120"
+mtime_ms = 1792126725311
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/dd76cf0d-32e7-4137-9670-2f099d93f5a7/1910a451-ee57-4207-9ebf-1bcae22728cf"
+storage_version_token = "1792126747933031"
+content_type = "image/png"
+
+[[outputs]]
+id = "qtzyuzZnyneDMwgB-u01K"
+uri = "file://attached_assets/generated_images/stepup-therapist-ad-b.png"
+type = "image"
+title = "A/B version B — app dashboard"
+description = "1080×1920 Hebrew ad with an illustrative StepUp dashboard instead of the therapist photo. The dashboard is a mockup, not an actual app screenshot."
+logical_id = "87a4cc21-f348-4e39-b636-69095cf0f5ab"
+content_hash = "sha256:18075a0888bb9dbcf9b8f729b492dca4f1934c73d8f2ac7fcfd1dd3a8727a792"
+size = 317235
+mtime_ms = 1792126686563
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/87a4cc21-f348-4e39-b636-69095cf0f5ab/e190795b-275b-4812-863c-544317bb936b"
+storage_version_token = "1792126749259753"
 content_type = "image/png"
