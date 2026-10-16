@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { invokeApi } from "@/lib/apiClient";
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
+import ProfileGoalSuggestions from "@/components/ProfileGoalSuggestions";
+import type { GoalRecommendation } from "@/lib/smartContent";
 import { getProfessionFormConfig } from "@/utils/profession-form-config";
 import {
   emptyOrganizationClinicalProfile,
@@ -66,11 +68,23 @@ export function OrganizationClinicalProfileEditor({
   const supportedProfession = formConfig.professionKey !== "generic";
   const [content, setContent] = useState(emptyOrganizationClinicalProfile);
   const [saving, setSaving] = useState(false);
+  const [goalSuggestions, setGoalSuggestions] = useState<GoalRecommendation[]>([]);
+  const [loadingGoalSuggestions, setLoadingGoalSuggestions] = useState(false);
+  const [goalSuggestionsAttempted, setGoalSuggestionsAttempted] = useState(false);
+  const [goalSuggestionMessage, setGoalSuggestionMessage] = useState<string | null>(null);
+  const savedProfileIdRef = useRef(myProfile?.id || "");
   const isReadyForIepDraft = isOrganizationClinicalProfileComplete(content);
 
   useEffect(() => {
     setContent(normalizeContent(myProfile?.content));
+    if (myProfile?.id) savedProfileIdRef.current = myProfile.id;
   }, [myProfile?.id, myProfile?.updatedAt]);
+
+  const invalidateGoalSuggestions = () => {
+    if (!goalSuggestionsAttempted) return;
+    setGoalSuggestions([]);
+    setGoalSuggestionMessage("הפרופיל השתנה מאז יצירת ההצעות. שמרו שוב כדי לקבל הצעות מעודכנות.");
+  };
 
   if (schemaSetupRequired) {
     return (
@@ -85,10 +99,13 @@ export function OrganizationClinicalProfileEditor({
     );
   }
 
-  const updateText = (field: "diagnosis" | "background" | "strengths" | "adaptations", value: string) =>
+  const updateText = (field: "diagnosis" | "background" | "strengths" | "adaptations", value: string) => {
+    invalidateGoalSuggestions();
     setContent((current) => ({ ...current, [field]: value }));
+  };
 
   const toggleAnswer = (questionId: string, option: string, answerType: "single" | "multiple") => {
+    invalidateGoalSuggestions();
     setContent((current) => {
       const selected = current.answers[questionId] || [];
       const next = answerType === "single"
@@ -118,6 +135,9 @@ export function OrganizationClinicalProfileEditor({
         showError(message);
         return false;
       }
+      if (typeof result.data?.profile?.id === "string") {
+        savedProfileIdRef.current = result.data.profile.id;
+      }
       await onSaved();
       if (showConfirmation) showSuccess("הפרופיל המקצועי נשמר בתיק הארגוני");
       return true;
@@ -131,7 +151,47 @@ export function OrganizationClinicalProfileEditor({
 
   const save = async () => {
     if (!canEdit || !supportedProfession || saving || !hasOrganizationClinicalProfileDetails(content)) return;
-    await persistProfile(true);
+    const saved = await persistProfile(true);
+    if (!saved) return;
+    setGoalSuggestionsAttempted(true);
+    setGoalSuggestions([]);
+    setGoalSuggestionMessage(null);
+    if (!isReadyForIepDraft) {
+      setGoalSuggestionMessage("כדי לקבל הצעות למטרות, יש להשלים פרופיל עם מידע תפקודי וגם רקע, חוזקה או התאמה.");
+      return;
+    }
+    const profileId = savedProfileIdRef.current || myProfile?.id;
+    if (!profileId) {
+      setGoalSuggestionMessage("הפרופיל נשמר, אך לא ניתן לזהות אותו לצורך הצעת מטרות. נסו לשמור שוב.");
+      return;
+    }
+    setLoadingGoalSuggestions(true);
+    try {
+      const result = await invokeApi(
+        `school-clinic/children/${childId}/ieps/recommend-goals`,
+        { profileId },
+        { organizationId },
+      );
+      if (result.error || result.data?.error) {
+        setGoalSuggestionMessage(result.data?.error || result.error?.message || "לא ניתן להציע מטרות כרגע.");
+        return;
+      }
+      const suggestions = Array.isArray(result.data?.recommendations)
+        ? result.data.recommendations.filter((item: any) =>
+            typeof item?.id === "string" &&
+            typeof item?.description === "string" &&
+            item.description.trim(),
+          ).slice(0, 3) as GoalRecommendation[]
+        : [];
+      setGoalSuggestions(suggestions);
+      if (!suggestions.length) {
+        setGoalSuggestionMessage(result.data?.message || "לא נמצאו כרגע מטרות מתאימות. אפשר לבחור מטרות במסך הכנת התל״א.");
+      }
+    } catch (error) {
+      setGoalSuggestionMessage(error instanceof Error ? error.message : "לא ניתן להציע מטרות כרגע.");
+    } finally {
+      setLoadingGoalSuggestions(false);
+    }
   };
 
   return (
@@ -198,10 +258,13 @@ export function OrganizationClinicalProfileEditor({
                 }
                 getNote={(domain) => content.notes[domain.id] || ""}
                 onNoteChange={(domain, _index, value) =>
-                  setContent((current) => ({
-                    ...current,
-                    notes: { ...current.notes, [domain.id]: value },
-                  }))
+                  {
+                    invalidateGoalSuggestions();
+                    setContent((current) => ({
+                      ...current,
+                      notes: { ...current.notes, [domain.id]: value },
+                    }));
+                  }
                 }
                 onBeforeNavigate={canEdit ? () => persistProfile() : undefined}
                 inputsDisabled={!canEdit}
@@ -244,14 +307,22 @@ export function OrganizationClinicalProfileEditor({
                   <Button
                     type="button"
                     onClick={() => void save()}
-                    disabled={saving || !hasOrganizationClinicalProfileDetails(content)}
+                    disabled={saving || loadingGoalSuggestions || !hasOrganizationClinicalProfileDetails(content)}
                     className="gap-2"
                     data-testid="button-save-organization-clinical-profile"
                   >
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    שמירת הפרופיל
+                    {saving || loadingGoalSuggestions ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                    {saving ? "שומר/ת..." : loadingGoalSuggestions ? "מציע/ה מטרות..." : goalSuggestionsAttempted ? "שמירה והצעות מעודכנות" : "שמירה והצעת מטרות"}
                   </Button>
                 </div>
+              )}
+              {goalSuggestionsAttempted && (
+                <ProfileGoalSuggestions
+                  suggestions={goalSuggestions}
+                  loading={loadingGoalSuggestions}
+                  message={goalSuggestionMessage}
+                  testId="organization-profile-goal-suggestions"
+                />
               )}
             </>
           )}

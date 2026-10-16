@@ -177,7 +177,30 @@ beforeEach(() => {
         },
       });
       expect(options).toEqual({ method: "PUT", organizationId: organization.id });
-      return { data: { profile: { isComplete: true } }, error: null };
+      return {
+        data: {
+          profile: {
+            id: "organization-profile-1",
+            isComplete: true,
+          },
+        },
+        error: null,
+      };
+    }
+
+    if (name === `school-clinic/children/${patient.id}/ieps/recommend-goals`) {
+      expect(body).toEqual({ profileId: "organization-profile-1" });
+      expect(options).toEqual({ organizationId: organization.id });
+      return {
+        data: {
+          recommendations: [{
+            id: "goal-ot-1",
+            description: "ישתתף במעבר בין פעילויות באמצעות תמיכה חזותית",
+            category: "מעברים",
+          }],
+        },
+        error: null,
+      };
     }
 
     throw new Error(`Unexpected API call: ${name}`);
@@ -448,6 +471,12 @@ describe("assigned organization patient browser flow", () => {
         content: expect.objectContaining({ background: "רקע מקצועי מעודכן" }),
       }),
       { method: "PUT", organizationId: organization.id },
+    );
+    expect(await screen.findByText("ישתתף במעבר בין פעילויות באמצעות תמיכה חזותית")).toBeTruthy();
+    expect(invokeApi).toHaveBeenCalledWith(
+      `school-clinic/children/${patient.id}/ieps/recommend-goals`,
+      { profileId: "organization-profile-1" },
+      { organizationId: organization.id },
     );
   });
 

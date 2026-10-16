@@ -23,7 +23,9 @@ import { showSuccess, showError } from '@/utils/toast';
 import { Child, YearlyGoal, ScheduleItem } from '@/lib/models';
 import GoalBankDialog from './GoalBankDialog';
 import GuidedQuestionnaire from './GuidedQuestionnaire';
+import ProfileGoalSuggestions from './ProfileGoalSuggestions';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
+import { fetchGoalRecommendations, type GoalRecommendation } from '@/lib/smartContent';
 import {
   NOTES_FORM_KEY_BY_STORAGE,
   STATUS_FORM_KEY_BY_STORAGE,
@@ -61,6 +63,11 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
   });
   const [yearlyGoals, setYearlyGoals] = useState<YearlyGoal[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
+  const [goalRecommendations, setGoalRecommendations] = useState<GoalRecommendation[]>([]);
+  const [recommendationLoading, setRecommendationLoading] = useState(false);
+  const [recommendationAttempted, setRecommendationAttempted] = useState(false);
+  const [recommendationsStale, setRecommendationsStale] = useState(false);
+  const [recommendationMessage, setRecommendationMessage] = useState<string | null>(null);
 
   // Get profession-specific form configuration
   const formConfig = getProfessionFormConfig(therapistProfession);
@@ -79,14 +86,24 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
       });
       setYearlyGoals(child.yearlyGoals || []);
       setSchedule(child.schedule || []);
+      setGoalRecommendations([]);
+      setRecommendationLoading(false);
+      setRecommendationAttempted(false);
+      setRecommendationsStale(false);
+      setRecommendationMessage(null);
     }
   }, [open, child]);
+
+  const invalidateGoalRecommendations = () => {
+    if (recommendationAttempted) setRecommendationsStale(true);
+  };
 
   const toggleOption = (
     field: QuestionnaireStatusFormKey,
     question: FormQuestion,
     option: string,
   ) => {
+    invalidateGoalRecommendations();
     setFormData((current) => ({
       ...current,
       [field]: toggleQuestionOption(current[field], question, option),
@@ -95,6 +112,17 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
 
   const addGoal = (description: string = '') => {
     setYearlyGoals([...yearlyGoals, { id: crypto.randomUUID(), description, status: 'not_started', category: 'כללי' }]);
+  };
+
+  const addRecommendedGoal = (goal: GoalRecommendation) => {
+    setYearlyGoals((current) => current.some((item) => item.description.trim() === goal.description.trim())
+      ? current
+      : [...current, {
+          id: crypto.randomUUID(),
+          description: goal.description,
+          status: 'not_started',
+          category: goal.category || 'כללי',
+        }]);
   };
 
   const updateGoal = (id: string, text: string) => {
@@ -139,6 +167,33 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!(await persistProfile())) return;
+    if (!recommendationAttempted || recommendationsStale) {
+      setRecommendationAttempted(true);
+      setRecommendationsStale(false);
+      setGoalRecommendations([]);
+      setRecommendationMessage(null);
+      setRecommendationLoading(true);
+      try {
+        const result = await fetchGoalRecommendations({
+          childId: child.id,
+          profession: therapistProfession,
+        });
+        setGoalRecommendations(result.recommendations.slice(0, 3));
+        setRecommendationMessage(result.message || null);
+        if (result.recommendations.length > 0) {
+          showSuccess("הפרופיל נשמר. בדקו את הצעות המטרות לפני השמירה הסופית.");
+        }
+      } catch (error) {
+        setRecommendationMessage(
+          error instanceof Error
+            ? error.message
+            : "לא ניתן להציע מטרות כרגע. אפשר לבחור מטרות ידנית.",
+        );
+      } finally {
+        setRecommendationLoading(false);
+      }
+      return;
+    }
     showSuccess("הפרופיל עודכן בהצלחה!");
     setOpen(false);
     onSuccess();
@@ -217,7 +272,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
              מטופלים ארגוניים מנוהלים בנפרד מתוך מרחב הארגון.
            </p>
             
-            <div className="space-y-2"><Label className="text-xs md:text-sm">אבחנה פורמלית</Label><Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
+             <div className="space-y-2"><Label className="text-xs md:text-sm">אבחנה פורמלית</Label><Input value={formData.diagnosis} onChange={(e) => { invalidateGoalRecommendations(); setFormData({...formData, diagnosis: e.target.value}); }} className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
 
             <GuidedQuestionnaire
               key={formConfig.professionKey}
@@ -247,6 +302,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                 );
               }}
               onNoteChange={(domain, index, value) => {
+                  invalidateGoalRecommendations();
                 const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
                 const primaryNotesCategory = isPrimaryNotesCategory(formConfig.domains, index);
                 setFormData((current) => ({
@@ -284,19 +340,32 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                 );
               }}
               onBeforeNavigate={persistProfile}
-              navigationDisabled={loading}
+              navigationDisabled={loading || recommendationLoading}
             />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4 md:pt-6">
               <div className="space-y-2">
                 <Label className="text-xs md:text-sm">חוזקות, תחומי עניין ומה שעובד היטב</Label>
-                <Textarea value={formData.strengths} onChange={(e) => setFormData({ ...formData, strengths: e.target.value })} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" placeholder="באילו פעילויות הילד/ה משתתף/ת בהצלחה? מה מעורר בו/בה יוזמה? מה עוזר לו/לה להצליח?" />
+                <Textarea value={formData.strengths} onChange={(e) => { invalidateGoalRecommendations(); setFormData({ ...formData, strengths: e.target.value }); }} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" placeholder="באילו פעילויות הילד/ה משתתף/ת בהצלחה? מה מעורר בו/בה יוזמה? מה עוזר לו/לה להצליח?" />
               </div>
               <div className="space-y-2">
                 <Label className="text-xs md:text-sm">התאמות סביבתיות</Label>
-                <Textarea value={formData.adaptations} onChange={(e) => setFormData({ ...formData, adaptations: e.target.value })} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" />
+                <Textarea value={formData.adaptations} onChange={(e) => { invalidateGoalRecommendations(); setFormData({ ...formData, adaptations: e.target.value }); }} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" />
               </div>
             </div>
+
+            {(recommendationAttempted || recommendationLoading) && (
+              <ProfileGoalSuggestions
+                suggestions={recommendationsStale ? [] : goalRecommendations}
+                loading={recommendationLoading}
+                message={recommendationsStale
+                  ? "הפרופיל השתנה מאז יצירת ההצעות. שמרו שוב כדי לקבל הצעות מעודכנות."
+                  : recommendationMessage}
+                onAdd={recommendationsStale || recommendationLoading ? undefined : addRecommendedGoal}
+                addedDescriptions={yearlyGoals.map((goal) => goal.description.trim())}
+                testId="private-profile-goal-suggestions"
+              />
+            )}
 
             <div className="space-y-3 md:space-y-4 border-t pt-4 md:pt-6">
               <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -317,7 +386,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 pt-4 md:pt-6 sticky bottom-0 bg-white pb-2">
-              <Button type="submit" className="flex-1 h-11 md:h-12 text-base md:text-lg shadow-lg shadow-primary/20 rounded-2xl order-1 sm:order-2" disabled={loading}><Save className="w-4 h-4 md:w-5 md:h-5 ml-2" />{loading ? "שומר..." : "שמור פרופיל והכן לתל\"א"}</Button>
+              <Button type="submit" className="flex-1 h-11 md:h-12 text-base md:text-lg shadow-lg shadow-primary/20 rounded-2xl order-1 sm:order-2" disabled={loading || recommendationLoading}><Save className="w-4 h-4 md:w-5 md:h-5 ml-2" />{loading ? "שומר..." : recommendationLoading ? "מכין הצעות..." : recommendationAttempted && !recommendationsStale ? "שמור פרופיל וסיום" : "שמור וקבל הצעות למטרות"}</Button>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-11 md:h-12 rounded-2xl text-sm md:text-base order-2 sm:order-1">ביטול</Button>
             </div>
           </form>

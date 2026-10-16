@@ -14,3 +14,9 @@ Only server-returned, profession/age-filtered goal-bank recommendations may auto
 **Why:** local fallback data may be stale, unverified against the live bank, or unfiltered for the child’s age; auto-approval would bypass the server’s authority boundary.
 
 **How to apply:** let the server convert LLM-selected indexes into exact bank wording and provide deterministic fallback. If the API or bank is unavailable, show a clear message and keep manual selection available without auto-approving local goals.
+
+After a therapist saves a child profile, show up to three age- and profession-matched goal suggestions promptly in both private and organization flows. Suggestions remain previews until the therapist chooses them; never silently save or approve them.
+
+**Why:** The user asked for three AI-suggested targets immediately after finishing a profile, while clinical goals still require therapist review.
+
+**How to apply:** private suggestions may be added to the editable goals draft and persist only on explicit save. Organization suggestions remain previews and are approved in the organization IEP flow, scoped to the selected organization child and professional profile.
