@@ -64,6 +64,35 @@ describe("trackEvent", () => {
     });
   });
 
+  it("attaches the same safe campaign tags to login start, completion, and failure", () => {
+    const track = vi.fn();
+    window.umami = { track };
+    captureCampaignAttribution(
+      "?utm_source=google&utm_medium=paid-search&utm_campaign=fall-2026&utm_content=hero&utm_term=therapy",
+    );
+
+    trackCampaignEvent("login_started", { location: "auth_form" });
+    trackCampaignEvent("login_completed", { destination: "dashboard" });
+    trackCampaignEvent("login_failed", { reason: "invalid_or_rejected" });
+
+    const expectedAttribution = {
+      utm_source: "google",
+      utm_medium: "paid-search",
+      utm_campaign: "fall-2026",
+      utm_content: "hero",
+    };
+    for (const eventName of ["login_started", "login_completed", "login_failed"]) {
+      expect(track).toHaveBeenCalledWith(
+        eventName,
+        expect.objectContaining(expectedAttribution),
+      );
+    }
+
+    const serializedEvents = JSON.stringify(track.mock.calls);
+    expect(serializedEvents).not.toContain("utm_term");
+    expect(serializedEvents).not.toContain("therapy");
+  });
+
   it("excludes search terms and values that resemble personal contact data", () => {
     const attribution = captureCampaignAttribution(
       "?utm_source=google&utm_campaign=0501234567&utm_content=parent%40example.com&utm_term=therapy",

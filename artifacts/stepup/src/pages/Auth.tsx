@@ -19,7 +19,7 @@ import {
   getAuthCallbackHashParams,
   hasAuthCallbackHash,
 } from '@/lib/auth-callback';
-import { trackEvent } from '@/lib/analytics';
+import { captureCampaignAttribution, trackCampaignEvent } from '@/lib/analytics';
 import { getRouterBasename } from '@/lib/router';
 
 const Auth = () => {
@@ -86,6 +86,8 @@ const Auth = () => {
       hasAuthCallbackHash(window.location.hash) ||
       ["invite", "recovery"].includes(hashParams.get("type") || ""),
     );
+
+    captureCampaignAttribution();
 
     // Supabase has already initialized its client by the time this route
     // mounts, so it can consume the callback from the original URL. Remove
@@ -266,7 +268,7 @@ const Auth = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    trackEvent("login_started", { location: "auth_form" });
+    trackCampaignEvent("login_started", { location: "auth_form" });
 
     const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
     try {
@@ -278,7 +280,7 @@ const Auth = () => {
       });
 
       if (error) {
-        trackEvent("login_failed", { reason: "invalid_or_rejected" });
+        trackCampaignEvent("login_failed", { reason: "invalid_or_rejected" });
         if (isConnectionError(error)) {
           setServiceDown(true);
           showError(DB_WAKING_UP_MSG);
@@ -294,6 +296,7 @@ const Auth = () => {
       const user = signInData?.user;
       if (user) {
         if (requiresPasswordChange(user)) {
+          trackCampaignEvent("login_completed", { destination: "password_change" });
           setSetPasswordMode(true);
           setPasswordSessionReady(true);
           setIsLoading(false);
@@ -301,15 +304,15 @@ const Auth = () => {
         }
         const redirected = await checkAdminAndRedirect(user, { welcome: true });
         if (redirected) {
-          trackEvent("login_completed", { destination: returnTo === "/dashboard" ? "dashboard" : "requested_route" });
+          trackCampaignEvent("login_completed", { destination: returnTo === "/dashboard" ? "dashboard" : "requested_route" });
         }
       } else {
-        trackEvent("login_completed", { destination: returnTo === "/dashboard" ? "dashboard" : "requested_route" });
+        trackCampaignEvent("login_completed", { destination: returnTo === "/dashboard" ? "dashboard" : "requested_route" });
         showSuccess("ברוך הבא!");
         redirectToReturnPath();
       }
     } catch (err: any) {
-      trackEvent("login_failed", { reason: "unexpected_error" });
+      trackCampaignEvent("login_failed", { reason: "unexpected_error" });
       if (import.meta.env.DEV) {
         console.error("[Auth] Login failed unexpectedly");
       }
