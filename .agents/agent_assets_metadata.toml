@@ -222,3 +222,17 @@ mtime_ms = 1792080761354
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/e6ea2719-1665-4e29-9f14-847f54b587ab/948bd86a-d966-446f-b9f1-189aa97dc086"
 storage_version_token = "1792080762919926"
 content_type = "text/html;profile=replit-chart"
+
+[[outputs]]
+id = "9gNN4O4SsGLnRAs1kAn3C"
+uri = "file://attached_assets/generated_images/stepup-therapist-ad.png"
+type = "image"
+title = "StepUp vertical ad image"
+description = "A 1080×1920 Hebrew StepUp ad creative featuring three prominent buttons: תל״א מותאמת אישית, סיכום טיפולי, and סיכום הורים מותאם אישית."
+logical_id = "dd76cf0d-32e7-4137-9670-2f099d93f5a7"
+content_hash = "sha256:54336b70cd1774e11523dff2fa4660643266b4227e8bb6a007d12104de8783bb"
+size = 943392
+mtime_ms = 1792125392843
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/dd76cf0d-32e7-4137-9670-2f099d93f5a7/b8eac3b9-262a-4ffc-ae2c-d7607801f2b9"
+storage_version_token = "1792125426506405"
+content_type = "image/png"
