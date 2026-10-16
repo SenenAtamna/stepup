@@ -13,6 +13,7 @@ const CAMPAIGN_PARAMETERS: CampaignParameter[] = [
   "utm_campaign",
   "utm_content",
 ];
+const MAX_ELAPSED_SECONDS = 24 * 60 * 60;
 let memoryCampaignAttribution: CampaignAttribution = {};
 
 function sanitizeCampaignValue(value: string | null): string | undefined {
@@ -107,6 +108,24 @@ export function trackCampaignEvent(
   data?: AnalyticsData,
 ): void {
   trackEvent(name, { ...data, ...readStoredCampaignAttribution() });
+}
+
+export function getBoundedElapsedSeconds(
+  startedAt: number,
+  completedAt = Date.now(),
+): number {
+  if (
+    !Number.isFinite(startedAt) ||
+    !Number.isFinite(completedAt) ||
+    completedAt < startedAt
+  ) {
+    return 0;
+  }
+
+  return Math.min(
+    Math.floor((completedAt - startedAt) / 1000),
+    MAX_ELAPSED_SECONDS,
+  );
 }
 
 declare global {

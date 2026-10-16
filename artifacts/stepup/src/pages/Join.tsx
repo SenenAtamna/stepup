@@ -29,7 +29,11 @@ import { BrandMark } from "@/components/BrandMark";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
-import { captureCampaignAttribution, trackCampaignEvent } from "@/lib/analytics";
+import {
+  captureCampaignAttribution,
+  getBoundedElapsedSeconds,
+  trackCampaignEvent,
+} from "@/lib/analytics";
 
 type SignupField = "fullName" | "email" | "profession" | "password";
 type SignupFieldErrors = Partial<Record<SignupField, string>>;
@@ -45,6 +49,7 @@ const Join = () => {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
   const hasTrackedNativeValidationFailure = useRef(false);
+  const signupFormViewedAt = useRef<number | null>(null);
 
   const clearFieldError = (field: SignupField) => {
     setFieldErrors((current) => {
@@ -56,6 +61,9 @@ const Join = () => {
   };
 
   useEffect(() => {
+    if (signupFormViewedAt.current === null) {
+      signupFormViewedAt.current = Date.now();
+    }
     captureCampaignAttribution();
     trackCampaignEvent("signup_form_view", { location: "join_form" });
   }, []);
@@ -101,7 +109,12 @@ const Join = () => {
         return;
       }
       setSent(true);
-      trackCampaignEvent("signup_completed", { location: "join_form" });
+      trackCampaignEvent("signup_completed", {
+        location: "join_form",
+        duration_seconds: getBoundedElapsedSeconds(
+          signupFormViewedAt.current ?? Date.now(),
+        ),
+      });
       showSuccess("החשבון החינמי נפתח בהצלחה. כעת אפשר להיכנס עם פרטי הכניסה שהגדרתם.");
     } catch (err: any) {
       trackCampaignEvent("signup_failed", { stage: "request", reason: "unexpected_error" });

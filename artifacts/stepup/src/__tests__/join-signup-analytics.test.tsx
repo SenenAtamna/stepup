@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import Join from "@/pages/Join";
-import { captureCampaignAttribution } from "@/lib/analytics";
+import {
+  captureCampaignAttribution,
+  getBoundedElapsedSeconds,
+} from "@/lib/analytics";
 
 const { invokeApi, showError, showSuccess } = vi.hoisted(() => ({
   invokeApi: vi.fn(),
@@ -19,6 +22,7 @@ afterEach(() => {
   cleanup();
   delete window.umami;
   window.sessionStorage.clear();
+  vi.restoreAllMocks();
 });
 
 beforeEach(() => {
@@ -112,6 +116,106 @@ describe("signup campaign analytics", () => {
         utm_campaign: "summer-2026",
       }),
     );
+  });
+
+  it("reports a bounded duration from the form view through a successful signup", async () => {
+    invokeApi.mockResolvedValue({ data: {}, error: null });
+    let now = 10_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const track = renderJoin();
+
+    await fillValidSignupForm();
+    now = 16_500;
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    await waitFor(() => {
+      expect(track).toHaveBeenCalledWith(
+        "signup_completed",
+        expect.objectContaining({
+          duration_seconds: 6,
+          utm_source: "google",
+          utm_campaign: "summer-2026",
+        }),
+      );
+    });
+
+    const completedEvent = track.mock.calls.find(([name]) => name === "signup_completed");
+    expect(completedEvent?.[1]).toEqual(expect.objectContaining({
+      duration_seconds: 6,
+      location: "join_form",
+      utm_source: "google",
+      utm_campaign: "summer-2026",
+    }));
+    expect(completedEvent?.[1]).not.toHaveProperty("fullName");
+    expect(completedEvent?.[1]).not.toHaveProperty("email");
+    expect(completedEvent?.[1]).not.toHaveProperty("password");
+  });
+
+  it("keeps the original start across failures and starts over on a later visit", async () => {
+    let now = 20_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    invokeApi
+      .mockResolvedValueOnce({ data: null, error: { message: "temporary error" } })
+      .mockResolvedValueOnce({ data: {}, error: null });
+
+    const firstVisitTrack = renderJoin();
+    await fillValidSignupForm();
+    now = 30_000;
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    await waitFor(() => {
+      expect(firstVisitTrack).toHaveBeenCalledWith(
+        "signup_failed",
+        expect.objectContaining({ stage: "request", reason: "api_error" }),
+      );
+    });
+    expect(firstVisitTrack.mock.calls.some(([name]) => name === "signup_completed")).toBe(false);
+
+    now = 35_000;
+    await fillValidSignupForm();
+    now = 36_000;
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    await waitFor(() => {
+      expect(firstVisitTrack).toHaveBeenCalledWith(
+        "signup_completed",
+        expect.objectContaining({ duration_seconds: 16 }),
+      );
+    });
+
+    cleanup();
+    now = 100_000;
+    const laterVisitTrack = renderJoin();
+    await fillValidSignupForm();
+    now = 102_000;
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    await waitFor(() => {
+      expect(laterVisitTrack).toHaveBeenCalledWith(
+        "signup_completed",
+        expect.objectContaining({ duration_seconds: 2 }),
+      );
+    });
+  });
+
+  it("caps signup duration and returns zero if the clock moves backwards", async () => {
+    invokeApi.mockResolvedValue({ data: {}, error: null });
+    let now = 1_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const track = renderJoin();
+
+    await fillValidSignupForm();
+    now = 1_000 + 26 * 60 * 60 * 1000;
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    await waitFor(() => {
+      expect(track).toHaveBeenCalledWith(
+        "signup_completed",
+        expect.objectContaining({ duration_seconds: 86_400 }),
+      );
+    });
+    expect(getBoundedElapsedSeconds(2_000, 1_000)).toBe(0);
+    expect(getBoundedElapsedSeconds(Number.NaN, 5_000)).toBe(0);
   });
 
   it("shows a field-level message when profession is missing and clears it after selection", async () => {
