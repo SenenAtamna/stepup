@@ -3,7 +3,8 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
-import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { APP_PROFESSIONS, getProfessionFormConfig } from "@/utils/profession-form-config";
+import { displayClinicalText } from "@/utils/goal-bank";
 
 afterEach(() => {
   cleanup();
@@ -26,7 +27,110 @@ function renderQuestionnaire(onBeforeNavigate = vi.fn(async () => true)) {
   return { domains, onBeforeNavigate };
 }
 
+function setViewport(width: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    value: width,
+  });
+  window.dispatchEvent(new Event("resize"));
+}
+
 describe("guided child-profile questionnaire", () => {
+  it.each(
+    APP_PROFESSIONS.flatMap((profession) =>
+      [320, 360].map((width) => ({ ...profession, width })),
+    ),
+  )(
+    "keeps every $label questionnaire readable and navigable at $widthpx",
+    async ({ key, label, width }) => {
+      setViewport(width);
+      const { domains } = getProfessionFormConfig(key);
+      const onBeforeNavigate = vi.fn(async () => true);
+      const onToggleOption = vi.fn();
+      const onNoteChange = vi.fn();
+      const longNote = "הערה ארוכה לדוגמה עם פירוט על הצלחה ותמיכה לילד/ה. ".repeat(8);
+      const { container } = render(
+        <GuidedQuestionnaire
+          domains={domains}
+          professionLabel={label}
+          isOptionSelected={() => false}
+          isQuestionAnswered={() => false}
+          onToggleOption={onToggleOption}
+          getNote={() => longNote}
+          onNoteChange={onNoteChange}
+          onBeforeNavigate={onBeforeNavigate}
+        />,
+      );
+
+      expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+      for (let domainIndex = 0; domainIndex < domains.length; domainIndex += 1) {
+        const domain = domains[domainIndex];
+        const panel = screen.getByTestId(`guided-questionnaire-domain-${domain.id}`);
+        expect(panel.className).toMatch(/min-w-0/);
+        expect(panel.querySelectorAll("fieldset")).toHaveLength(domain.questions.length);
+        expect(panel.querySelectorAll("legend")).toHaveLength(domain.questions.length);
+        domain.questions.forEach((question, questionIndex) => {
+          const fieldset = panel.querySelectorAll("fieldset")[questionIndex];
+          const legend = fieldset.querySelector("legend");
+          const optionLabels = fieldset.querySelectorAll("label");
+          expect(legend?.textContent).toContain(displayClinicalText(question.text));
+          expect(legend?.className).toMatch(/overflow-wrap:anywhere/);
+          expect(optionLabels).toHaveLength(question.options.length);
+          for (const optionLabel of optionLabels) {
+            expect(optionLabel.textContent?.trim()).not.toBe("");
+            expect(optionLabel.className).toMatch(/overflow-wrap:anywhere/);
+            expect(optionLabel.className).toMatch(/min-w-0/);
+          }
+          question.options.forEach((option) =>
+            expect(fieldset.textContent).toContain(displayClinicalText(option)),
+          );
+        });
+        expect(panel.querySelector(".grid")?.className).toMatch(/grid-cols-1/);
+        const notes = screen.getByLabelText("פירוט נוסף, הצלחות ותמיכות שעוזרות (לא חובה)");
+        expect(notes).toHaveProperty("value", longNote);
+        expect(notes.className).toMatch(/w-full/);
+        expect(notes.className).toMatch(/min-w-0/);
+
+        if (domainIndex === 0) {
+          const next = screen.getByTestId("guided-questionnaire-next");
+          expect(next.className).toMatch(/w-full/);
+          fireEvent.click(next);
+          await waitFor(() =>
+            expect(
+              screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`),
+            ).toBeTruthy(),
+          );
+          fireEvent.click(screen.getByTestId("guided-questionnaire-previous"));
+          await waitFor(() =>
+            expect(
+              screen.getByTestId(`guided-questionnaire-domain-${domains[0].id}`),
+            ).toBeTruthy(),
+          );
+        }
+
+        const isLastDomain = domainIndex === domains.length - 1;
+        fireEvent.click(screen.getByTestId("guided-questionnaire-skip"));
+        if (isLastDomain) {
+          await waitFor(() =>
+            expect(screen.getByTestId("guided-questionnaire-finished")).toBeTruthy(),
+          );
+        } else {
+          await waitFor(() =>
+            expect(
+              screen.getByTestId(`guided-questionnaire-domain-${domains[domainIndex + 1].id}`),
+            ).toBeTruthy(),
+          );
+        }
+      }
+
+      expect(onBeforeNavigate).toHaveBeenCalledTimes(domains.length + 2);
+      expect(onToggleOption).not.toHaveBeenCalled();
+      expect(onNoteChange).not.toHaveBeenCalled();
+      expect(container.querySelector('[data-testid="guided-questionnaire-finished"]')).toBeTruthy();
+    },
+  );
+
   it("resumes at the first domain with unanswered questions", async () => {
     const domains = getProfessionFormConfig("קלינאות תקשורת").domains.slice(0, 2);
     const answered = new Set(domains[0].questions.map((question) => question.id));

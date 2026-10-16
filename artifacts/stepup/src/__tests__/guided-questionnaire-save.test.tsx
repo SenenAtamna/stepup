@@ -159,6 +159,39 @@ describe("guided questionnaire draft saving", () => {
     expect(screen.getByText("תחום 2 מתוך 10")).toBeTruthy();
   });
 
+  it("saves blank clinical fields when skipping an unobserved private-profile domain", async () => {
+    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
+    render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
+    await waitFor(() =>
+      expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByTestId("guided-questionnaire-previous"));
+    await waitFor(() =>
+      expect(screen.getByTestId(`guided-questionnaire-domain-${domains[0].id}`)).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByTestId("guided-questionnaire-skip"));
+    await waitFor(() => expect(mocks.eq).toHaveBeenCalledTimes(3));
+
+    expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
+    expect(mocks.update).toHaveBeenLastCalledWith(expect.objectContaining({
+      sensory_status: "",
+      motor_gross_status: "",
+      motor_fine_status: "",
+      social_status: "",
+      cognitive_status: "",
+      adl_status: "",
+      sensory_notes: "",
+      motor_gross_notes: "",
+      motor_fine_notes: "",
+      social_notes: "",
+      cognitive_notes: "",
+      adl_notes: "",
+    }));
+  });
+
   it("saves an organization profile before moving to the next domain", async () => {
     const onSaved = vi.fn();
     render(
@@ -188,5 +221,49 @@ describe("guided questionnaire draft saving", () => {
     );
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(screen.getByText("תחום 2 מתוך 10")).toBeTruthy();
+  });
+
+  it("saves blank clinical answers when skipping an unobserved organization-profile domain", async () => {
+    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
+    const onSaved = vi.fn();
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-guided-skip-child"
+        organizationId="org-guided-skip"
+        currentUserId="org-guided-skip-therapist"
+        currentUserProfession="ריפוי בעיסוק"
+        canEdit
+        profiles={[]}
+        onSaved={onSaved}
+      />,
+    );
+
+    fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
+      target: { value: "הקשר שנמסר על ידי הצוות" },
+    });
+    fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
+    await waitFor(() =>
+      expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByTestId("guided-questionnaire-previous"));
+    await waitFor(() =>
+      expect(screen.getByTestId(`guided-questionnaire-domain-${domains[0].id}`)).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByTestId("guided-questionnaire-skip"));
+
+    await waitFor(() => expect(mocks.invokeApi).toHaveBeenCalledTimes(3));
+    expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
+    expect(mocks.invokeApi).toHaveBeenLastCalledWith(
+      "school-clinic/children/org-guided-skip-child/professional-profile",
+      expect.objectContaining({
+        content: expect.objectContaining({
+          background: "הקשר שנמסר על ידי הצוות",
+          answers: {},
+          notes: {},
+        }),
+      }),
+      { method: "PUT", organizationId: "org-guided-skip" },
+    );
+    expect(onSaved).toHaveBeenCalledTimes(3);
   });
 });

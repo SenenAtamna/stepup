@@ -96,14 +96,14 @@ export default function GuidedQuestionnaire({
 
   return (
     <section
-      className="space-y-4 border-t pt-4 md:pt-6"
+      className="min-w-0 w-full space-y-4 border-t pt-4 md:pt-6"
       dir="rtl"
       aria-label={`שאלון פרופיל מקצועי — ${professionLabel}`}
       data-testid="guided-questionnaire"
     >
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-bold text-slate-900 text-sm md:text-base">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h3 className="min-w-0 break-words font-bold text-slate-900 text-sm md:text-base [overflow-wrap:anywhere]">
             שאלון תפקוד — {professionLabel}
           </h3>
           {!finished && (
@@ -168,12 +168,12 @@ export default function GuidedQuestionnaire({
       ) : (
         <>
           <div
-            className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 md:p-5"
+            className="min-w-0 space-y-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 md:p-5"
             aria-live="polite"
             data-testid={`guided-questionnaire-domain-${domain.id}`}
           >
             <div className="space-y-1">
-              <h4 className="font-bold text-primary text-base md:text-lg">
+              <h4 className="break-words font-bold text-primary text-base md:text-lg [overflow-wrap:anywhere]">
                 {displayDomainLabel(domain.label || domain.id)}
               </h4>
               <p className="text-xs text-slate-500">
@@ -185,18 +185,18 @@ export default function GuidedQuestionnaire({
               {domain.questions.map((question, questionIndex) => (
                 <fieldset
                   key={question.id}
-                  className="space-y-2 rounded-xl border border-slate-100 bg-white p-3 md:p-4"
+                  className="min-w-0 space-y-2 rounded-xl border border-slate-100 bg-white p-3 md:p-4"
                 >
-                  <legend className="px-1 text-xs font-bold leading-5 text-slate-800 md:text-sm">
+                  <legend className="max-w-full whitespace-normal break-words px-1 text-xs font-bold leading-5 text-slate-800 md:text-sm [overflow-wrap:anywhere]">
                     {questionIndex + 1}. {displayClinicalText(question.text)}
                   </legend>
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                     {question.options.map((option, optionIndex) => {
                       const inputId = `${idPrefix}-${question.id}-${optionIndex}`;
                       return (
                         <div
                           key={option}
-                          className="flex min-w-0 items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50"
+                          className="flex min-h-11 min-w-0 items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50"
                         >
                           <Checkbox
                             id={inputId}
@@ -211,7 +211,7 @@ export default function GuidedQuestionnaire({
                           />
                           <Label
                             htmlFor={inputId}
-                            className="min-w-0 cursor-pointer break-words text-xs font-normal leading-5 text-slate-600"
+                            className="min-w-0 cursor-pointer break-words text-xs font-normal leading-5 text-slate-600 [overflow-wrap:anywhere]"
                           >
                             {displayClinicalText(option)}
                           </Label>
@@ -240,7 +240,7 @@ export default function GuidedQuestionnaire({
                   onNoteChange(domain, activeIndex, event.target.value);
                 }}
                 disabled={inputsDisabled}
-                className="min-h-24 rounded-xl border-slate-200 bg-white text-sm"
+                className="min-h-24 w-full min-w-0 rounded-xl border-slate-200 bg-white text-sm"
                 placeholder="אפשר להוסיף דוגמה קצרה מהיום-יום או לציין מה עוזר לילד/ה."
               />
             </div>
@@ -252,7 +252,7 @@ export default function GuidedQuestionnaire({
               variant="outline"
               onClick={() => void moveTo(activeIndex - 1)}
               disabled={activeIndex === 0 || isSaving || navigationDisabled}
-              className="gap-2"
+              className="min-h-11 w-full justify-center gap-2 sm:w-auto"
               data-testid="guided-questionnaire-previous"
             >
               <ArrowRight className="h-4 w-4" />
@@ -264,7 +264,7 @@ export default function GuidedQuestionnaire({
                 variant="ghost"
                 onClick={() => void moveTo(activeIndex + 1)}
                 disabled={isSaving || navigationDisabled}
-                className="gap-2 text-slate-600"
+                className="min-h-11 w-full justify-center gap-2 text-slate-600 sm:w-auto"
                 data-testid="guided-questionnaire-skip"
               >
                 <SkipForward className="h-4 w-4" />
@@ -274,7 +274,7 @@ export default function GuidedQuestionnaire({
                 type="button"
                 onClick={() => void moveTo(activeIndex + 1)}
                 disabled={isSaving || navigationDisabled}
-                className="gap-2"
+                className="min-h-11 w-full justify-center gap-2 sm:w-auto"
                 data-testid="guided-questionnaire-next"
               >
                 {isSaving ? "שומר/ת..." : activeIndex === domains.length - 1 ? "סיום השאלון" : "המשך"}
