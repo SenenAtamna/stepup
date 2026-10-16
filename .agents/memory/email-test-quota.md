@@ -7,4 +7,4 @@ Live API integration tests use real email delivery paths and generate recipients
 
 **Why:** The email provider counts test deliveries alongside product emails, which can block welcome, reset, and document-delivery messages for real users.
 
-**How to apply:** Treat `aitest_...@stepupapp.co` messages in the provider log as test traffic; avoid rerunning live email-producing suites near the quota limit and prefer mocked email delivery for routine tests.
+**How to apply:** Treat generated `aitest_...@stepupapp.co` and `organization_browser_...@stepupapp.co` recipients as test traffic. Any browser smoke test that starts the full API must explicitly disable delivery or use a capture/mock mode; inheriting the shell environment can send to Resend. Prefer mocked delivery for routine tests.

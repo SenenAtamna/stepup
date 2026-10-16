@@ -2737,7 +2737,12 @@ async function main() {
       "api-server",
       "pnpm",
       ["--filter", "@workspace/api-server", "run", "dev"],
-      { ...process.env, PORT: String(apiPort), NODE_ENV: "development" },
+      {
+        ...process.env,
+        PORT: String(apiPort),
+        NODE_ENV: "development",
+        EMAIL_DELIVERY_DISABLED: "1",
+      },
     );
     await waitForHttp(`http://127.0.0.1:${apiPort}/api/healthz`, api, "the API server");
     vite = startService(
