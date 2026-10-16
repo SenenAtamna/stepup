@@ -1723,11 +1723,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
 
     await browser.client.evaluate(
-      'document.querySelector(\'[data-testid^="organization-profile-option-"]\')?.click()',
+      'document.querySelector(\'[data-testid^="guided-question-option-"]\')?.click()',
     );
     await waitForExpression(
       browser.client,
-      'document.querySelector(\'[data-testid^="organization-profile-option-"]\')?.getAttribute("data-state") === "checked"',
+      'document.querySelector(\'[data-testid^="guided-question-option-"]\')?.getAttribute("data-state") === "checked"',
       "a selected occupational-therapy functional detail",
     );
     await waitForExpression(
@@ -1907,11 +1907,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     await browser.client.evaluate(setInputExpression("#organization-profile-diagnosis", otherProfileMarker));
     await browser.client.evaluate(setInputExpression("#organization-profile-strengths", otherProfileMarker));
     await browser.client.evaluate(
-      'document.querySelector(\'[data-testid^="organization-profile-option-"]\')?.click()',
+      'document.querySelector(\'[data-testid^="guided-question-option-"]\')?.click()',
     );
     await waitForExpression(
       browser.client,
-      'document.querySelector(\'[data-testid^="organization-profile-option-"]\')?.getAttribute("data-state") === "checked"',
+      'document.querySelector(\'[data-testid^="guided-question-option-"]\')?.getAttribute("data-state") === "checked"',
       "a selected speech-language therapy functional detail",
     );
     await browser.client.evaluate(

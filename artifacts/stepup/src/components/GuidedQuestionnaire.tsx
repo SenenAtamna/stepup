@@ -1,4 +1,4 @@
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -38,8 +38,22 @@ export default function GuidedQuestionnaire({
   const [finished, setFinished] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const hasInteracted = useRef(false);
   const idPrefix = useId();
   const domain = domains[activeIndex];
+  const firstUnfinishedIndex = domains.findIndex((item) =>
+    item.questions.some((question) => !isQuestionAnswered(question)),
+  );
+
+  useEffect(() => {
+    if (hasInteracted.current || domains.length === 0) return;
+    if (firstUnfinishedIndex < 0) {
+      setFinished(true);
+      return;
+    }
+    setFinished(false);
+    setActiveIndex(firstUnfinishedIndex);
+  }, [domains, firstUnfinishedIndex]);
 
   if (!domain || domains.length === 0) return null;
 
@@ -53,6 +67,7 @@ export default function GuidedQuestionnaire({
 
   const moveTo = async (nextIndex: number) => {
     if (isSaving || navigationDisabled) return;
+    hasInteracted.current = true;
     setIsSaving(true);
     try {
       if (onBeforeNavigate) {
@@ -74,7 +89,10 @@ export default function GuidedQuestionnaire({
     }
   };
 
-  const clearSaved = () => setSaved(false);
+  const clearSaved = () => {
+    hasInteracted.current = true;
+    setSaved(false);
+  };
 
   return (
     <section
@@ -135,6 +153,7 @@ export default function GuidedQuestionnaire({
                 size="sm"
                 className="mt-2 gap-2 border-emerald-200 bg-white"
                 onClick={() => {
+                  hasInteracted.current = true;
                   setFinished(false);
                   setActiveIndex(0);
                   setSaved(false);

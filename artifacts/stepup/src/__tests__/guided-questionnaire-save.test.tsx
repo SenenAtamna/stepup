@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import EditChildDialog from "@/components/EditChildDialog";
 import { OrganizationClinicalProfileEditor } from "@/components/OrganizationClinicalProfileEditor";
 import { Child } from "@/lib/models";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
 
 class ResizeObserverMock {
   observe() {}
@@ -43,6 +44,34 @@ const child = new Child({
   schedule: [],
 });
 
+function childWithFirstDomainAnswered() {
+  const config = getProfessionFormConfig("ריפוי בעיסוק");
+  const firstDomain = config.domains[0];
+  const storageFields: Record<string, string> = {
+    sensory: "sensory_status",
+    motor_gross: "motor_gross_status",
+    motor_fine: "motor_fine_status",
+    social: "social_status",
+    cognitive: "cognitive_status",
+    adl: "adl_status",
+  };
+  const serializedAnswers = firstDomain.questions
+    .map((question) => `[question:${question.id}] ${question.options[0]}`)
+    .join("\n");
+
+  return new Child({
+    id: "guided-resume-child",
+    name: "ילד בדיקת חידוש",
+    gender: "זכר",
+    age: 7,
+    therapist_id: "guided-resume-therapist",
+    created_at: "2026-01-01T00:00:00.000Z",
+    yearly_goals: [],
+    schedule: [],
+    [storageFields[firstDomain.questions[0].storageKey]]: serializedAnswers,
+  });
+}
+
 beforeEach(() => {
   mocks.eq.mockClear();
   mocks.update.mockClear();
@@ -57,6 +86,62 @@ afterEach(() => {
 });
 
 describe("guided questionnaire draft saving", () => {
+  it("reopens a private child profile at the first unfinished domain", async () => {
+    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
+    render(
+      <EditChildDialog
+        child={childWithFirstDomainAnswered()}
+        therapistProfession="ריפוי בעיסוק"
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
+    });
+    expect(screen.getByText(`תחום 2 מתוך ${domains.length}`)).toBeTruthy();
+  });
+
+  it("reopens an organization profile at the first unfinished domain", async () => {
+    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
+    const firstDomainAnswers = Object.fromEntries(
+      domains[0].questions.map((question) => [question.id, [question.options[0]]]),
+    );
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-guided-resume-child"
+        currentUserId="org-guided-resume-therapist"
+        currentUserProfession="ריפוי בעיסוק"
+        canEdit
+        profiles={[{
+          id: "org-guided-resume-profile",
+          childId: "org-guided-resume-child",
+          therapistId: "org-guided-resume-therapist",
+          therapistName: "מטפל/ת",
+          profession: "ריפוי בעיסוק",
+          content: {
+            diagnosis: "",
+            background: "",
+            answers: firstDomainAnswers,
+            notes: {},
+            strengths: "",
+            adaptations: "",
+          },
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          isComplete: false,
+        }]}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
+    });
+    expect(screen.getByText(`תחום 2 מתוך ${domains.length}`)).toBeTruthy();
+  });
+
   it("saves a private child profile before moving to the next domain", async () => {
     render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
 
