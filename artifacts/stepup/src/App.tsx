@@ -22,6 +22,7 @@ import OrganizationChildProfile from "./pages/OrganizationChildProfile";
 import PreparationWorksheet from "./pages/PreparationWorksheet";
 import Index from "./pages/Index";
 import PrivacyCenter from "./pages/PrivacyCenter";
+import { publicRoutes } from "./public-routes";
 
 // Keep the public homepage eager so visitors see the hero instead of a
 // full-screen loading state. Auth and admin pages remain lazy.
@@ -54,7 +55,8 @@ function RouteRobots() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    const isIndexablePublicRoute = ["/", "/join", "/privacy", "/pricing"].includes(pathname);
+    const route = publicRoutes.find((route) => route.path === pathname);
+    const isIndexablePublicRoute = Boolean(route);
     let robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (!robots) {
       robots = document.createElement("meta");
@@ -62,6 +64,21 @@ function RouteRobots() {
       document.head.appendChild(robots);
     }
     robots.content = isIndexablePublicRoute ? "index,follow" : "noindex,nofollow";
+    if (route) {
+      document.title = route.title;
+      const url = `https://stepupapp.co${route.path}`;
+      document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.setAttribute("href", url);
+      for (const [selector, content] of [
+        ['meta[name="description"]', route.description],
+        ['meta[property="og:title"]', route.title],
+        ['meta[property="og:description"]', route.description],
+        ['meta[property="og:url"]', url],
+        ['meta[name="twitter:title"]', route.title],
+        ['meta[name="twitter:description"]', route.description],
+      ]) {
+        document.head.querySelector(selector)?.setAttribute("content", content);
+      }
+    }
   }, [pathname]);
 
   return null;

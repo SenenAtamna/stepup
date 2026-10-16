@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { SignupPlanCopy } from "@/components/public/SignupPlanCopy";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -200,6 +201,7 @@ const Join = () => {
             <p className="join-intro-copy">
               פותחים חשבון StepUp ומרכזים במקום אחד את תיקי המטופלים, המפגשים והמסמכים המקצועיים.
             </p>
+            <SignupPlanCopy />
             <div className="join-intro-note">
               <div className="join-note-icon"><Sparkles size={18} aria-hidden="true" /></div>
               <p>לאחר ההרשמה יש לאמת את כתובת האימייל כדי להתחיל לעבוד.</p>

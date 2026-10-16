@@ -9,7 +9,8 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node ../api-server/scripts/generate-library.mjs --check && node --test scripts/production-server-routes.test.mjs && vitest run",
-    "library:check": "node ../api-server/scripts/generate-library.mjs --check"
+    "library:check": "node ../api-server/scripts/generate-library.mjs --check",
+    "test:public": "pnpm run build && node --test scripts/production-server-routes.test.mjs scripts/public-content.test.mjs && vitest run src/__tests__/pricing-upgrade-request.test.tsx src/__tests__/public-homepage.test.tsx"
   },
   "devDependencies": {
     "@hookform/resolvers": "^3.10.0",

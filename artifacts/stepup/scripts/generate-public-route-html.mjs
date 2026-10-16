@@ -1,95 +1,52 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import react from "@vitejs/plugin-react";
 
 const artifactRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputRoot = path.join(artifactRoot, "dist", "public");
-const homeHtml = await readFile(path.join(outputRoot, "index.html"), "utf8");
+const template = await readFile(path.join(outputRoot, "index.html"), "utf8");
+const contentPattern = /<!-- public-content:start -->[\s\S]*?<!-- public-content:end -->/;
+const escape = (value) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-const homeTitle = "StepUp - פלטפורמה לצוות פרא-רפואי";
-const homeDescription = "ניהול טיפולים, מעקב התקדמות והפקת תל״א חכמה לצוות פרא-רפואי";
-const joinTitle = "הצטרפות ל-StepUp | חשבון חינמי לצוות פרא-רפואי";
-const joinDescription =
-  "פותחים חשבון StepUp חינמי וקבוע לצוות פרא-רפואי, מתחילים לנהל מטופל פעיל אחד ללא תשלום וללא צורך בכרטיס אשראי.";
-const privacyTitle = "פרטיות ואבטחת מידע | StepUp";
-const privacyDescription =
-  "מידע על פרטיות, אבטחת מידע, זכויות משתמשים ואופן הטיפול במידע במערכת StepUp לצוותים פרא-רפואיים.";
-const pricingTitle = "מסלולים ומחירים | StepUp";
-const pricingDescription =
-  "השוו בין מסלולי StepUp לניהול טיפול, מעקב התקדמות, מסמכים ותל״א ובחרו את המסלול המתאים לצוות שלכם.";
-const joinFallback = `<main id="crawler-fallback" lang="he" dir="rtl">
-        <h1>הצטרפות ל-StepUp</h1>
-        <p>
-          פותחים חשבון StepUp חינמי וקבוע לצוות פרא-רפואי, מתחילים לנהל מטופל
-          פעיל אחד ללא תשלום וללא צורך בכרטיס אשראי.
-        </p>
-        <nav aria-label="קישורים ראשיים">
-          <a href="/">דף הבית</a>
-          <a href="/auth">כניסה למערכת</a>
-          <a href="/privacy">מרכז הפרטיות</a>
-        </nav>
-      </main>`;
-
-const publicRoutes = [
-  {
-    path: "join",
-    url: "https://stepupapp.co/join",
-    title: joinTitle,
-    description: joinDescription,
-    fallback: joinFallback,
+// Vite transforms the same TSX components and workspace catalog used by the client.
+// Middleware mode opens no listening port and does not need auth or API credentials.
+const renderer = await createServer({
+  configFile: false,
+  root: artifactRoot,
+  plugins: [react()],
+  resolve: {
+    alias: { "@": path.join(artifactRoot, "src") },
+    dedupe: ["react", "react-dom"],
   },
-  {
-    path: "privacy",
-    url: "https://stepupapp.co/privacy",
-    title: privacyTitle,
-    description: privacyDescription,
-    fallback: `<main id="crawler-fallback" lang="he" dir="rtl">
-        <h1>פרטיות ואבטחת מידע ב-StepUp</h1>
-        <p>StepUp מחויבת לשמירה על פרטיות המשתמשים והמטופלים, לאבטחת מידע ולמתן שליטה ברורה על המידע הנשמר במערכת.</p>
-        <nav aria-label="קישורים ראשיים"><a href="/">דף הבית</a><a href="/join">פתיחת חשבון חינמי</a><a href="/auth">כניסה למערכת</a></nav>
-      </main>`,
-  },
-  {
-    path: "pricing",
-    url: "https://stepupapp.co/pricing",
-    title: pricingTitle,
-    description: pricingDescription,
-    fallback: `<main id="crawler-fallback" lang="he" dir="rtl">
-        <h1>מסלולים ומחירים של StepUp</h1>
-        <p>בחרו מסלול לניהול מטופלים, פגישות, מעקב התקדמות, מסמכים ותל״א בהתאם לצורכי הצוות הטיפולי שלכם.</p>
-        <nav aria-label="קישורים ראשיים"><a href="/">דף הבית</a><a href="/join">פתיחת חשבון חינמי</a><a href="/auth">כניסה למערכת</a></nav>
-      </main>`,
-  },
-];
+  server: { middlewareMode: true, watch: null },
+  appType: "custom",
+});
 
-for (const route of publicRoutes) {
-  const replacements = [
-    [`<title>${homeTitle}</title>`, `<title>${route.title}</title>`],
-    ['<link rel="canonical" href="https://stepupapp.co/" />', `<link rel="canonical" href="${route.url}" />`],
-    ['<meta property="og:url" content="https://stepupapp.co/" />', `<meta property="og:url" content="${route.url}" />`],
-    [`<meta property="og:title" content="${homeTitle}" />`, `<meta property="og:title" content="${route.title}" />`],
-    [`<meta property="og:description" content="${homeDescription}" />`, `<meta property="og:description" content="${route.description}" />`],
-    [`<meta name="twitter:title" content="${homeTitle}" />`, `<meta name="twitter:title" content="${route.title}" />`],
-    [`<meta name="twitter:description" content="${homeDescription}" />`, `<meta name="twitter:description" content="${route.description}" />`],
-    [`<meta name="description" content="${homeDescription}" />`, `<meta name="description" content="${route.description}" />`],
-  ];
-
-  const routeHtml = replacements.reduce((html, [from, to]) => {
-    if (!html.includes(from)) {
-      throw new Error(`Unable to generate /${route.path} metadata: missing ${from}`);
+try {
+  const { publicRoutes, renderPublicRoute } = await renderer.ssrLoadModule("/src/public-render.tsx");
+  for (const route of publicRoutes) {
+    const url = `https://stepupapp.co${route.path === "/" ? "/" : route.path}`;
+    const replacements = [
+      [/<title>[^<]*<\/title>/, `<title>${escape(route.title)}</title>`],
+      [/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${url}" />`],
+      [/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${url}" />`],
+      ...["og:title", "twitter:title", "og:description", "twitter:description", "description"].map((key) => [
+        new RegExp(`<meta (?:property|name)="${key}" content="[^"]*" />`),
+        `<meta ${key.startsWith("og:") ? "property" : "name"}="${key}" content="${escape(key.endsWith("title") ? route.title : route.description)}" />`,
+      ]),
+      [contentPattern, `<!-- public-content:start -->${renderPublicRoute(route.path)}<!-- public-content:end -->`],
+    ];
+    let html = template;
+    for (const [pattern, replacement] of replacements) {
+      if (!pattern.test(html)) throw new Error(`Unable to generate ${route.path}: missing ${pattern}`);
+      html = html.replace(pattern, () => replacement);
     }
-    return html.replace(from, to);
-  }, homeHtml);
-  const routeHtmlWithFallback = routeHtml.replace(
-    /<main id="crawler-fallback"[\s\S]*?<\/main>/,
-    route.fallback,
-  );
-
-  if (routeHtmlWithFallback === routeHtml) {
-    throw new Error(`Unable to generate /${route.path} crawler content: missing fallback`);
+    const output = path.join(outputRoot, route.path.slice(1));
+    await mkdir(output, { recursive: true });
+    await writeFile(path.join(output, "index.html"), html);
   }
-
-  const routeOutput = path.join(outputRoot, route.path);
-  await mkdir(routeOutput, { recursive: true });
-  await writeFile(path.join(routeOutput, "index.html"), routeHtmlWithFallback);
+} finally {
+  await renderer.close();
 }

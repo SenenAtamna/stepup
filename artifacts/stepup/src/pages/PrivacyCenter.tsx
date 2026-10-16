@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
@@ -209,7 +209,7 @@ export default function PrivacyCenter() {
                     <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                       <Icon className="h-5 w-5" />
                     </div>
-                    <CardTitle className="text-lg font-bold text-slate-900">{section.title}</CardTitle>
+                    <h2 className="text-lg font-bold text-slate-900">{section.title}</h2>
                   </CardHeader>
                   <CardContent className="space-y-3 p-6 pt-0 text-sm leading-7 text-slate-600 md:p-8 md:pt-0">
                     {section.children}

@@ -195,7 +195,9 @@
 
   <body>
     <div id="root">
-      <!-- This semantic shell is replaced by React as soon as it loads. -->
+      <!-- public-content:start -->
+      <!-- Development shell. The production build replaces this entire marked
+           block with the public React page via generate-public-route-html.mjs. -->
       <main id="crawler-fallback" lang="he" dir="rtl" aria-busy="true">
         <div class="stepup-fallback-nav">
           <div class="stepup-fallback-brand">
@@ -221,6 +223,7 @@
           </nav>
         </section>
       </main>
+      <!-- public-content:end -->
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

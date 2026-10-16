@@ -71,7 +71,7 @@ function addNoIndex(html) {
     noIndex,
   );
   return withRobots.replace(
-    /<main id="crawler-fallback"[\s\S]*?<\/main>/,
+    /<!-- public-content:start -->[\s\S]*?<!-- public-content:end -->/,
     "",
   );
 }

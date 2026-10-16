@@ -91,11 +91,11 @@ const Index = () => {
         <div className="flex items-center gap-2">
           <AdminWhatsAppHelp variant="nav" preset="join" />
           <Button
+            asChild
             variant="ghost"
             className="hidden md:inline-flex rounded-full px-4 text-sm"
-            onClick={() => document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" })}
           >
-            תמחור
+            <Link to="/pricing">תמחור</Link>
           </Button>
           <Button
             variant="ghost"
@@ -105,17 +105,17 @@ const Index = () => {
             פרטיות
           </Button>
           <Button
+            asChild
             className="shrink-0 rounded-full px-3 sm:px-4 text-xs sm:text-sm font-semibold shadow-sm"
-            onClick={() => goToJoin("nav")}
           >
-            הרשמה בחינם
+            <Link to="/join" onClick={(event: React.MouseEvent<HTMLAnchorElement>) => { event.preventDefault(); goToJoin("nav"); }}>הרשמה בחינם</Link>
           </Button>
           <Button
+            asChild
             variant="ghost"
-            onClick={() => goToAuth("nav")}
             className="hidden sm:inline-flex rounded-full px-4 text-sm"
           >
-            כניסה
+            <Link to="/auth" onClick={(event: React.MouseEvent<HTMLAnchorElement>) => { event.preventDefault(); goToAuth("nav"); }}>כניסה</Link>
           </Button>
         </div>
       </nav>
@@ -142,19 +142,21 @@ const Index = () => {
             </p>
             <div className="landing-hero-item flex flex-wrap justify-center lg:justify-start gap-3">
               <Button
+                asChild
                 className="w-full sm:w-auto h-14 text-base md:text-lg font-bold px-7 sm:px-8 rounded-2xl shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 active:translate-y-0"
-                onClick={() => goToJoin("hero")}
               >
-                פתחו חשבון בחינם
-                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                <Link to="/join" onClick={(event: React.MouseEvent<HTMLAnchorElement>) => { event.preventDefault(); goToJoin("hero"); }}>
+                  פתחו חשבון בחינם
+                  <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                </Link>
               </Button>
               <Button
+                asChild
                 size="lg"
                 variant="outline"
                 className="w-full sm:w-auto text-sm sm:text-base px-6 sm:px-8 h-12 rounded-2xl"
-                onClick={() => goToAuth("hero")}
               >
-                כניסה למערכת
+                <Link to="/auth" onClick={(event: React.MouseEvent<HTMLAnchorElement>) => { event.preventDefault(); goToAuth("hero"); }}>כניסה למערכת</Link>
               </Button>
             </div>
             <p className="landing-hero-item text-xs text-slate-400 flex items-center justify-center lg:justify-start gap-1.5">
@@ -204,7 +206,7 @@ const Index = () => {
               <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
                 <item.icon className="w-6 h-6" />
               </div>
-              <h3 className="font-bold text-lg text-slate-900">{item.title}</h3>
+              <h2 className="font-bold text-lg text-slate-900">{item.title}</h2>
               <p className="text-sm text-slate-500 mt-2 leading-relaxed">{item.text}</p>
             </div>
           ))}
@@ -251,8 +253,8 @@ const Index = () => {
           </div>
 
           <div className="mt-6 flex justify-center">
-            <Button variant="outline" className="rounded-2xl" onClick={() => navigate("/privacy")}>
-              למרכז הפרטיות המלא
+            <Button asChild variant="outline" className="rounded-2xl">
+              <Link to="/privacy">למרכז הפרטיות המלא</Link>
             </Button>
           </div>
         </div>
@@ -352,13 +354,12 @@ const Index = () => {
         </div>
         <div className="flex flex-col items-center gap-2">
           <AdminWhatsAppHelp variant="link" />
-          <button
-            type="button"
+          <Link
+            to="/privacy"
             className="text-primary hover:underline"
-            onClick={() => navigate("/privacy")}
           >
             מרכז הפרטיות
-          </button>
+          </Link>
         </div>
         <p>© 2026 StepUp - כל הזכויות שמורות</p>
       </footer>
