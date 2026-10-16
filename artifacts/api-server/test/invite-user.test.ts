@@ -354,7 +354,7 @@ describe("inviteAndProvisionUser", () => {
     });
   });
 
-  it("automatically confirms password signups with a permanent free account", async () => {
+  it("requires email confirmation for public password signups", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-27T12:00:00.000Z"));
     const fake = fakeAdmin();
@@ -367,12 +367,24 @@ describe("inviteAndProvisionUser", () => {
 
     expect(result).toMatchObject({ userId: "new-user-id" });
     expect(fake.createUser).toHaveBeenCalledWith(
-      expect.objectContaining({ email_confirm: true, password: "safe-password-123" }),
+      expect.objectContaining({ email_confirm: false, password: "safe-password-123" }),
     );
     expect(fake.updates[0]).toMatchObject({
       subscription_status: "free",
       subscription_expires_at: null,
     });
+  });
+
+  it("keeps administrator-created password accounts email-confirmed", async () => {
+    const fake = fakeAdmin();
+    await inviteAndProvisionUser(
+      fake.client,
+      inviteInput({ password: "safe-password-123" }),
+      { callerIsAdmin: true },
+    );
+    expect(fake.createUser).toHaveBeenCalledWith(
+      expect.objectContaining({ email_confirm: true, password: "safe-password-123" }),
+    );
   });
 
   it("keeps automatic password signups free without an expiry", () => {

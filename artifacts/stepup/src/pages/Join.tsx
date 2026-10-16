@@ -103,9 +103,13 @@ const Join = () => {
         },
         { allowAnon: true },
       );
-      if (error || data?.error) {
+      if (error || data?.error || data?.emailConfirmationRequired !== true) {
         trackCampaignEvent("signup_failed", { stage: "request", reason: "api_error" });
-        showError(data?.error || error?.message || "שגיאה בפתיחת החשבון");
+        showError(
+          data?.error ||
+            error?.message ||
+            "לא ניתן לאמת את כתובת האימייל כרגע. נסו שוב מאוחר יותר.",
+        );
         return;
       }
       setSent(true);
@@ -115,7 +119,7 @@ const Join = () => {
           signupFormViewedAt.current ?? Date.now(),
         ),
       });
-      showSuccess("החשבון החינמי נפתח בהצלחה. כעת אפשר להיכנס עם פרטי הכניסה שהגדרתם.");
+      showSuccess("שלחנו קישור אימות לכתובת האימייל. יש לאמת אותה לפני הכניסה לחשבון.");
     } catch (err: any) {
       trackCampaignEvent("signup_failed", { stage: "request", reason: "unexpected_error" });
       showError(err.message || "שגיאה בלתי צפויה");
@@ -198,7 +202,7 @@ const Join = () => {
             </p>
             <div className="join-intro-note">
               <div className="join-note-icon"><Sparkles size={18} aria-hidden="true" /></div>
-              <p>ההרשמה קצרה. אפשר להתחיל לעבוד מיד לאחר פתיחת החשבון.</p>
+              <p>לאחר ההרשמה יש לאמת את כתובת האימייל כדי להתחיל לעבוד.</p>
             </div>
             <div className="join-orbit-art" aria-hidden="true">
               <span className="join-orbit join-orbit-one" />
@@ -232,18 +236,18 @@ const Join = () => {
               <Card className="join-form-card join-success-card">
                 <CardContent className="p-6 sm:p-8">
                   <div className="join-success-mark"><Check size={27} strokeWidth={2.4} aria-hidden="true" /></div>
-                  <p className="join-step-label">החשבון שלך מוכן</p>
-                  <h2 className="join-form-title">ההצטרפות הושלמה</h2>
+                  <p className="join-step-label">נדרש אימות אימייל</p>
+                  <h2 className="join-form-title">בדקו את תיבת הדואר</h2>
                   <p className="join-success-copy">
-                    החשבון החינמי נפתח מיד וללא חיוב. אפשר להיכנס עכשיו עם האימייל והסיסמה שבחרת —
-                    אין סיסמה זמנית במייל. החשבון כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
+                    שלחנו קישור אימות אל <bdi dir="ltr">{email}</bdi>. יש לפתוח אותו לפני הכניסה לחשבון.
+                    אם ההודעה לא הגיעה, בדקו גם בתיקיית הספאם. החשבון החינמי כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
                   </p>
                   <Button
                     data-testid="button-success-login"
                     className="join-submit mt-6 h-12 w-full"
                     onClick={() => navigate("/auth")}
                   >
-                    מעבר לכניסה <ArrowLeft size={17} aria-hidden="true" />
+                    מעבר לכניסה לאחר האימות <ArrowLeft size={17} aria-hidden="true" />
                   </Button>
                 </CardContent>
               </Card>

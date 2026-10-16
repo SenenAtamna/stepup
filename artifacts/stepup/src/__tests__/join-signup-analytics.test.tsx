@@ -61,7 +61,10 @@ async function fillValidSignupForm() {
 
 describe("signup campaign analytics", () => {
   it("tracks form view, valid submission, and success by campaign without form data", async () => {
-    invokeApi.mockResolvedValue({ data: {}, error: null });
+    invokeApi.mockResolvedValue({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
     const track = renderJoin();
 
     expect(track).toHaveBeenCalledWith(
@@ -119,7 +122,10 @@ describe("signup campaign analytics", () => {
   });
 
   it("reports a bounded duration from the form view through a successful signup", async () => {
-    invokeApi.mockResolvedValue({ data: {}, error: null });
+    invokeApi.mockResolvedValue({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
     let now = 10_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     const track = renderJoin();
@@ -156,7 +162,10 @@ describe("signup campaign analytics", () => {
     vi.spyOn(Date, "now").mockImplementation(() => now);
     invokeApi
       .mockResolvedValueOnce({ data: null, error: { message: "temporary error" } })
-      .mockResolvedValueOnce({ data: {}, error: null });
+      .mockResolvedValueOnce({
+        data: { emailConfirmationRequired: true },
+        error: null,
+      });
 
     const firstVisitTrack = renderJoin();
     await fillValidSignupForm();
@@ -199,7 +208,10 @@ describe("signup campaign analytics", () => {
   });
 
   it("caps signup duration and returns zero if the clock moves backwards", async () => {
-    invokeApi.mockResolvedValue({ data: {}, error: null });
+    invokeApi.mockResolvedValue({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
     let now = 1_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     const track = renderJoin();
@@ -266,7 +278,10 @@ describe("signup campaign analytics", () => {
   });
 
   it("submits the simplified form with an empty phone value and no phone or confirmation fields", async () => {
-    invokeApi.mockResolvedValue({ data: {}, error: null });
+    invokeApi.mockResolvedValue({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
     renderJoin();
     const reassurance = screen.getByText("ללא כרטיס אשראי");
     expect(reassurance.closest(".join-form-card")).toBeTruthy();
@@ -292,6 +307,8 @@ describe("signup campaign analytics", () => {
         { allowAnon: true },
       );
       expect(showSuccess).toHaveBeenCalled();
+      expect(screen.getByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
+      expect(screen.getByText(/person@example\.com/)).toBeTruthy();
     });
   });
 });

@@ -10,6 +10,7 @@ import {
   sendSignupNotificationEmail,
   sendWelcomeEmail,
 } from "../lib/invite-user";
+import { publicAppOrigin } from "../lib/public-app-url";
 
 const router: IRouter = Router();
 
@@ -57,7 +58,10 @@ function envClients(authHeader?: string) {
         auth: { persistSession: false, autoRefreshToken: false },
       })
     : null;
-  return { admin, caller };
+  const publicAuth = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return { admin, caller, publicAuth };
 }
 
 async function requireAdmin(
@@ -92,7 +96,7 @@ router.post("/join-request", async (req, res) => {
     }
     const { email, full_name, phone, profession, notes, password } = parsed.value;
 
-    const { admin } = envClients();
+    const { admin, publicAuth } = envClients();
     const { data: existingPending } = await admin
       .from("join_requests")
       .select("id")
@@ -123,10 +127,28 @@ router.post("/join-request", async (req, res) => {
     }, { allowPassword: true, requirePassword: true });
     if (!inviteParsed.ok) return res.status(inviteParsed.status).json({ error: inviteParsed.error });
 
+    const emailRedirectTo = `${publicAppOrigin()}/auth?type=signup`;
     const provisioned = await inviteAndProvisionUser(admin, inviteParsed.value, {
       callerIsAdmin: false,
     });
     if ("error" in provisioned) return res.status(provisioned.status).json({ error: provisioned.error });
+
+    const { error: confirmationError } = await publicAuth.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo },
+    });
+    if (confirmationError) {
+      console.error("[join-request] confirmation email could not be sent:", confirmationError.message);
+      try {
+        await admin.auth.admin.deleteUser(provisioned.userId);
+      } catch {
+        // best-effort cleanup; an unconfirmed account still cannot sign in
+      }
+      return res.status(503).json({
+        error: "לא ניתן לשלוח אימייל אימות כרגע. נסו שוב מאוחר יותר.",
+      });
+    }
 
     const reviewedAt = new Date().toISOString();
     const { data: insertedRequest, error } = await admin
@@ -179,6 +201,7 @@ router.post("/join-request", async (req, res) => {
     return res.status(200).json({
       success: true,
       status: "approved",
+      emailConfirmationRequired: true,
       user_id: provisioned.userId,
       emailed: provisioned.emailed,
       notificationSent,

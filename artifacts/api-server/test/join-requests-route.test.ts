@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   inviteAndProvisionUser: vi.fn(),
   sendSignupNotificationEmail: vi.fn(),
   sendWelcomeEmail: vi.fn(),
+  resendConfirmation: vi.fn(),
+  deleteUser: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -122,6 +124,11 @@ async function stopServer(server: Server) {
 async function startPublicSignupRoute() {
   let insertedSignup: Record<string, unknown> | undefined;
   const admin = {
+    auth: {
+      admin: {
+        deleteUser: mocks.deleteUser,
+      },
+    },
     from(table: string) {
       if (table !== "join_requests") throw new Error(`unexpected table ${table}`);
       return {
@@ -151,12 +158,18 @@ async function startPublicSignupRoute() {
       };
     },
   };
-  mocks.createClient.mockReturnValue(admin);
+  const publicAuth = { auth: { resend: mocks.resendConfirmation } };
+  mocks.createClient.mockImplementation((_url: string, key: string) =>
+    key === "service-role-key" ? admin : publicAuth,
+  );
   mocks.inviteAndProvisionUser.mockResolvedValue({
     userId: "created-user-id",
     emailed: false,
   });
   mocks.sendSignupNotificationEmail.mockResolvedValue(true);
+  mocks.resendConfirmation.mockResolvedValue({ error: null });
+  mocks.deleteUser.mockResolvedValue({ error: null });
+  process.env.APP_PUBLIC_URL = "https://stepup.example.test";
   process.env.VITE_SUPABASE_URL = "https://supabase.example.test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
@@ -218,6 +231,7 @@ describe("POST /join-request public signup", () => {
     await expect(response.json()).resolves.toMatchObject({
       success: true,
       status: "approved",
+      emailConfirmationRequired: true,
       user_id: "created-user-id",
     });
     expect(mocks.inviteAndProvisionUser).toHaveBeenCalledWith(
@@ -230,6 +244,11 @@ describe("POST /join-request public signup", () => {
       }),
       { callerIsAdmin: false },
     );
+    expect(mocks.resendConfirmation).toHaveBeenCalledWith({
+      type: "signup",
+      email: "noa@example.com",
+      options: { emailRedirectTo: "https://stepup.example.test/auth?type=signup" },
+    });
     expect(started.insertedSignup()).toMatchObject({
       full_name: "נועה כהן",
       email: "noa@example.com",
@@ -237,6 +256,32 @@ describe("POST /join-request public signup", () => {
       profession: "פיזיותרפיה",
       user_id: "created-user-id",
     });
+  });
+
+  it("removes the unconfirmed account and reports an error if confirmation cannot be sent", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    mocks.resendConfirmation.mockResolvedValue({
+      error: { message: "email provider unavailable" },
+    });
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.31",
+      },
+      body: JSON.stringify({
+        full_name: "נועה כהן",
+        email: "noa@example.com",
+        profession: "פיזיותרפיה",
+        password: "safe-password-123",
+      }),
+    });
+
+    expect(response.status).toBe(503);
+    expect(mocks.deleteUser).toHaveBeenCalledWith("created-user-id");
+    expect(started.insertedSignup()).toBeUndefined();
+    expect(mocks.sendSignupNotificationEmail).not.toHaveBeenCalled();
   });
 });
 
