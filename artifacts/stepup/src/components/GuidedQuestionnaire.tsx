@@ -36,6 +36,7 @@ export default function GuidedQuestionnaire({
 }: GuidedQuestionnaireProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [finished, setFinished] = useState(false);
+  const [returnToReview, setReturnToReview] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const hasInteracted = useRef(false);
@@ -79,9 +80,30 @@ export default function GuidedQuestionnaire({
       }
       if (nextIndex >= domains.length) {
         setFinished(true);
+        setReturnToReview(false);
       } else {
         setActiveIndex(Math.max(0, nextIndex));
       }
+    } catch {
+      setSaved(false);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const saveAndReturnToReview = async () => {
+    if (isSaving || navigationDisabled) return;
+    setIsSaving(true);
+    try {
+      if (onBeforeNavigate) {
+        const result = await onBeforeNavigate();
+        if (result === false) return;
+        setSaved(result === true);
+      } else {
+        setSaved(false);
+      }
+      setFinished(true);
+      setReturnToReview(false);
     } catch {
       setSaved(false);
     } finally {
@@ -147,6 +169,28 @@ export default function GuidedQuestionnaire({
               {saved && (
                 <p className="text-xs font-medium text-emerald-800">ההתקדמות נשמרה.</p>
               )}
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="תחומי הפרופיל">
+                {domains.map((item, index) => (
+                  <li key={item.id}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-10 w-full justify-start border-emerald-200 bg-white text-right"
+                      onClick={() => {
+                        hasInteracted.current = true;
+                        setFinished(false);
+                        setActiveIndex(index);
+                        setReturnToReview(true);
+                        setSaved(false);
+                      }}
+                      data-testid={`guided-questionnaire-review-domain-${item.id}`}
+                    >
+                      {displayDomainLabel(item.label || item.id)}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
               <Button
                 type="button"
                 variant="outline"
@@ -156,6 +200,7 @@ export default function GuidedQuestionnaire({
                   hasInteracted.current = true;
                   setFinished(false);
                   setActiveIndex(0);
+                  setReturnToReview(true);
                   setSaved(false);
                 }}
               >
@@ -247,17 +292,31 @@ export default function GuidedQuestionnaire({
           </div>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void moveTo(activeIndex - 1)}
-              disabled={activeIndex === 0 || isSaving || navigationDisabled}
-              className="min-h-11 w-full justify-center gap-2 sm:w-auto"
-              data-testid="guided-questionnaire-previous"
-            >
-              <ArrowRight className="h-4 w-4" />
-              הקודם
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void moveTo(activeIndex - 1)}
+                disabled={activeIndex === 0 || isSaving || navigationDisabled}
+                className="min-h-11 w-full justify-center gap-2 sm:w-auto"
+                data-testid="guided-questionnaire-previous"
+              >
+                <ArrowRight className="h-4 w-4" />
+                הקודם
+              </Button>
+              {returnToReview && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void saveAndReturnToReview()}
+                disabled={isSaving || navigationDisabled}
+                className="min-h-11 w-full justify-center gap-2 sm:w-auto"
+                data-testid="guided-questionnaire-return-to-review"
+              >
+                {isSaving ? "שומר/ת..." : "חזרה לסיכום התחומים"}
+              </Button>
+              )}
+            </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
               <Button
                 type="button"

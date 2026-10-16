@@ -193,6 +193,59 @@ describe("guided child-profile questionnaire", () => {
       expect(screen.getByTestId("guided-questionnaire-finished")).toBeTruthy();
     });
     expect(screen.getByText(/נענו .* מתוך .* שאלות/)).toBeTruthy();
+    for (const domain of domains) {
+      expect(screen.getByTestId(`guided-questionnaire-review-domain-${domain.id}`)).toBeTruthy();
+    }
+    fireEvent.click(screen.getByTestId(`guided-questionnaire-review-domain-${domains[1].id}`));
+    expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
+    expect(screen.getByText(`תחום 2 מתוך ${domains.length}`)).toBeTruthy();
+  });
+
+  it("returns to review after saving an area without turning unanswered questions into findings", async () => {
+    const domains = getProfessionFormConfig("קלינאות תקשורת").domains.slice(0, 2);
+    const isQuestionAnswered = vi.fn(() => false);
+    const onToggleOption = vi.fn();
+    const onBeforeNavigate = vi.fn(async () => true);
+
+    render(
+      <GuidedQuestionnaire
+        domains={domains}
+        professionLabel="קלינאות תקשורת"
+        isOptionSelected={() => false}
+        isQuestionAnswered={isQuestionAnswered}
+        onToggleOption={onToggleOption}
+        getNote={() => ""}
+        onNoteChange={vi.fn()}
+        onBeforeNavigate={onBeforeNavigate}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("guided-questionnaire-skip"));
+    await waitFor(() => {
+      expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("guided-questionnaire-skip"));
+    await waitFor(() => {
+      expect(screen.getByTestId("guided-questionnaire-finished")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId(`guided-questionnaire-review-domain-${domains[0].id}`));
+    expect(screen.getByTestId(`guided-questionnaire-domain-${domains[0].id}`)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("guided-questionnaire-return-to-review"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("guided-questionnaire-finished")).toBeTruthy();
+    });
+    expect(
+      screen.getByText(
+        new RegExp(
+          `נענו\\s*0\\s*מתוך\\s*${domains.reduce((count, domain) => count + domain.questions.length, 0)}\\s*שאלות`,
+        ),
+      ),
+    ).toBeTruthy();
+    expect(onBeforeNavigate).toHaveBeenCalledTimes(3);
+    expect(isQuestionAnswered).toHaveBeenCalled();
+    expect(onToggleOption).not.toHaveBeenCalled();
   });
 
   it("shows one functional area at a time and saves before continuing", async () => {
