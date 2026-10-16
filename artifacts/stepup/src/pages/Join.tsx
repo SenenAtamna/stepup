@@ -35,6 +35,7 @@ import {
   getBoundedElapsedSeconds,
   trackCampaignEvent,
 } from "@/lib/analytics";
+import { trackMetaRegistration } from "@/lib/meta-pixel";
 
 type SignupField = "fullName" | "email" | "profession" | "password";
 type SignupFieldErrors = Partial<Record<SignupField, string>>;
@@ -114,6 +115,7 @@ const Join = () => {
         return;
       }
       setSent(true);
+      trackMetaRegistration("/join");
       trackCampaignEvent("signup_completed", {
         location: "join_form",
         duration_seconds: getBoundedElapsedSeconds(

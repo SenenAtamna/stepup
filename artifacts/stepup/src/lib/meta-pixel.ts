@@ -1,0 +1,151 @@
+export type MetaTrackingConsent = "accepted" | "rejected" | null;
+
+const META_PIXEL_ID = "2079210152718617";
+const CONSENT_STORAGE_KEY = "stepup_meta_tracking_consent_v1";
+export const META_CONSENT_CHANGE_EVENT = "stepup:meta-consent-change";
+
+const META_TRACKING_ROUTES = new Set(["/", "/join", "/pricing"]);
+const COMPLETE_REGISTRATION_ROUTE = "/join";
+
+type MetaPixelFunction = ((...args: unknown[]) => void) & {
+  callMethod?: (...args: unknown[]) => void;
+  queue?: unknown[][];
+  push?: MetaPixelFunction;
+  loaded?: boolean;
+  version?: string;
+};
+
+declare global {
+  interface Window {
+    fbq?: MetaPixelFunction;
+    _fbq?: MetaPixelFunction;
+    __stepupMetaPixelInitialized?: boolean;
+  }
+}
+
+let memoryConsent: MetaTrackingConsent = null;
+
+export function getMetaTrackingConsent(): MetaTrackingConsent {
+  if (typeof window === "undefined") return memoryConsent;
+
+  try {
+    const stored = window.localStorage.getItem(CONSENT_STORAGE_KEY);
+    if (stored === "accepted" || stored === "rejected") {
+      memoryConsent = stored;
+      return stored;
+    }
+    return null;
+  } catch {
+    // Keep consent in memory when browser storage is unavailable.
+    return memoryConsent;
+  }
+}
+
+export function setMetaTrackingConsent(consent: Exclude<MetaTrackingConsent, null>): void {
+  memoryConsent = consent;
+
+  if (typeof window === "undefined") return;
+
+  try {
+    window.localStorage.setItem(CONSENT_STORAGE_KEY, consent);
+  } catch {
+    // The choice still applies for this page session when storage is blocked.
+  }
+
+  window.dispatchEvent(new Event(META_CONSENT_CHANGE_EVENT));
+}
+
+export function isMetaTrackingRoute(pathname: string): boolean {
+  return META_TRACKING_ROUTES.has(pathname);
+}
+
+export function canTrackMetaPage(
+  pathname: string,
+  consent: MetaTrackingConsent,
+): boolean {
+  return consent === "accepted" && isMetaTrackingRoute(pathname);
+}
+
+function initializeMetaPixel(): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+
+  if (!window.fbq) {
+    const queueingFunction = function (...args: unknown[]) {
+      if (queueingFunction.callMethod) {
+        queueingFunction.callMethod(...args);
+      } else {
+        queueingFunction.queue?.push(args);
+      }
+    } as MetaPixelFunction;
+
+    queueingFunction.queue = [];
+    queueingFunction.loaded = true;
+    queueingFunction.version = "2.0";
+    queueingFunction.push = queueingFunction;
+    window.fbq = queueingFunction;
+    window._fbq = queueingFunction;
+  }
+
+  if (!window.__stepupMetaPixelInitialized) {
+    // Keep Meta's automatic matching disabled: StepUp sends no form values.
+    window.fbq("set", "autoConfig", false, META_PIXEL_ID);
+    window.fbq("init", META_PIXEL_ID);
+    window.__stepupMetaPixelInitialized = true;
+  }
+
+  if (!document.getElementById("stepup-meta-pixel-script")) {
+    const script = document.createElement("script");
+    script.id = "stepup-meta-pixel-script";
+    script.async = true;
+    script.src = "https://connect.facebook.net/en_US/fbevents.js";
+    const firstScript = document.getElementsByTagName("script")[0];
+    if (firstScript?.parentNode) {
+      firstScript.parentNode.insertBefore(script, firstScript);
+    } else {
+      document.head.appendChild(script);
+    }
+  }
+}
+
+export function syncMetaPixelForRoute(
+  pathname: string,
+  consent: MetaTrackingConsent = getMetaTrackingConsent(),
+): void {
+  if (typeof window === "undefined") return;
+
+  if (!canTrackMetaPage(pathname, consent)) {
+    try {
+      window.fbq?.("consent", "revoke");
+    } catch {
+      // A blocked or unavailable tracker must never affect app navigation.
+    }
+    return;
+  }
+
+  try {
+    initializeMetaPixel();
+    window.fbq?.("consent", "grant");
+    window.fbq?.("track", "PageView");
+  } catch {
+    // Meta tracking is optional and must never affect the product flow.
+  }
+}
+
+export function trackMetaRegistration(pathname: string): void {
+  if (
+    typeof window === "undefined" ||
+    pathname !== COMPLETE_REGISTRATION_ROUTE ||
+    !canTrackMetaPage(pathname, getMetaTrackingConsent()) ||
+    !window.fbq ||
+    !window.__stepupMetaPixelInitialized
+  ) {
+    return;
+  }
+
+  try {
+    // No user, profession, or clinical data is sent with this standard event.
+    window.fbq("track", "CompleteRegistration");
+  } catch {
+    // Meta tracking is optional and must never affect the signup flow.
+  }
+}

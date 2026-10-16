@@ -13,6 +13,8 @@ import { queryClient } from "./lib/query";
 import { getRouterBasename } from "./lib/router";
 import { lazyWithRetry } from "./lib/lazyWithRetry";
 import { AdminWhatsAppHelp } from "./components/AdminWhatsAppHelp";
+import { MetaPixelRouteTracker } from "./components/MetaPixelRouteTracker";
+import { MetaTrackingConsentBanner } from "./components/MetaTrackingConsent";
 import Dashboard from "./pages/Dashboard";
 import ChildProfile from "./pages/ChildProfile";
 import HelperPages from "./pages/HelperPages";
@@ -134,6 +136,8 @@ const App = () => (
           <BrowserRouter basename={getRouterBasename()}>
             <RouteRobots />
             <AuthCallbackErrorRedirect />
+            <MetaPixelRouteTracker />
+            <MetaTrackingConsentBanner />
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<Index />} />
