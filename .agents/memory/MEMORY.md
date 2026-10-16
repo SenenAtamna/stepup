@@ -39,6 +39,7 @@
 - [Therapist organization context](stepup-organization-context.md) — one approved organization membership coexists with private patients; patient context is enforced below the UI.
 - [Organization manager onboarding](stepup-organization-manager-onboarding.md) — organization managers skip therapist-only professional profile completion; they use the organization workspace instead.
 - [School/clinic server persistence](school-clinic-server-persistence.md) — profiles are therapist-specific; IEP use revalidates active assignment and requires functional detail plus context.
+- [Organization profile questionnaire refresh](organization-profile-questionnaire-refresh.md) — profile saves refetch the workspace and remount the questionnaire, so assert the persisted first unanswered domain after reload.
 - [School/clinic UI test isolation](school-clinic-ui-testing.md) — reset browser history between Wouter-mounted fixture tests so routes from a prior case cannot leak into the next case.
 - [StepUp auth recovery links](stepup-auth-recovery-links.md) — invalid Supabase recovery links can fall back to a root hash; test the published bundle, not only the dev preview.
 - [Supabase migration history](supabase-migration-history.md) — never edit an already-recorded migration; add a later forward-only migration when schema sync detects drift.

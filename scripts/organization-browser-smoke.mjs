@@ -12,7 +12,10 @@ const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
 const RUN_TAG = `organization_browser_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const timeoutMs = 45_000;
 let chromiumSequence = 0;
-const DASHBOARD_ONLY = process.env.ORGANIZATION_BROWSER_SMOKE_SCOPE === "dashboard";
+const BROWSER_SMOKE_SCOPE = process.env.ORGANIZATION_BROWSER_SMOKE_SCOPE ?? "";
+const DASHBOARD_ONLY = BROWSER_SMOKE_SCOPE === "dashboard";
+const PRIVATE_PROFILE_RESUME_ONLY = BROWSER_SMOKE_SCOPE === "profile-resume-private";
+const ORGANIZATION_PROFILE_RESUME_ONLY = BROWSER_SMOKE_SCOPE === "profile-resume-organization";
 const DASHBOARD_SESSION_PROFESSIONS = [
   ["occupational_therapist", "ריפוי בעיסוק"],
   ["speech_language_pathologist", "קלינאות תקשורת"],
@@ -1022,6 +1025,190 @@ async function closeDialog(client, label) {
   );
 }
 
+async function answerEveryQuestionInActiveDomain(client, label, scopeSelector = "") {
+  const root = scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "document";
+  await client.evaluate(`(() => {
+    const root = ${root};
+    const domain = root?.querySelector('[data-testid^="guided-questionnaire-domain-"]');
+    if (!domain) throw new Error("No active questionnaire domain while " + ${JSON.stringify(label)});
+    const questions = [...domain.querySelectorAll("fieldset")];
+    if (!questions.length) throw new Error("The active questionnaire domain has no questions");
+    for (const question of questions) {
+      const option = question.querySelector('[data-testid^="guided-question-option-"]');
+      if (!option) throw new Error("A questionnaire question has no selectable option");
+      if (option.getAttribute("data-state") !== "checked") option.click();
+    }
+  })()`);
+  await waitForExpression(
+    client,
+    `(() => {
+      const root = ${root};
+      const domain = root?.querySelector('[data-testid^="guided-questionnaire-domain-"]');
+      const questions = [...(domain?.querySelectorAll("fieldset") ?? [])];
+      return questions.length > 0 && questions.every((question) =>
+        question.querySelector('[data-testid^="guided-question-option-"]')?.getAttribute("data-state") === "checked"
+      );
+    })()`,
+    `${label}: every question in the current domain answered`,
+  );
+}
+
+async function getActiveQuestionnaireDomain(client, scopeSelector = "") {
+  const root = scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "document";
+  return client.evaluate(
+    `(${root})?.querySelector('[data-testid^="guided-questionnaire-domain-"]')?.getAttribute("data-testid") || ""`,
+  );
+}
+
+async function getActiveQuestionnaireQuestionIds(client, scopeSelector = "") {
+  const root = scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "document";
+  return client.evaluate(`(() => {
+    const domain = (${root})?.querySelector('[data-testid^="guided-questionnaire-domain-"]');
+    return [...(domain?.querySelectorAll("fieldset") ?? [])].map((question) => {
+      const testId = question.querySelector('[data-testid^="guided-question-option-"]')?.getAttribute("data-testid") || "";
+      return testId.replace(/^guided-question-option-/, "").replace(/-\\d+$/, "");
+    }).filter(Boolean);
+  })()`);
+}
+
+function activeQuestionnaireDomainChangedExpression(expectedDomain, scopeSelector = "") {
+  const root = scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "document";
+  return `(() => {
+    const domain = (${root})?.querySelector('[data-testid^="guided-questionnaire-domain-"]')?.getAttribute("data-testid");
+    return Boolean(domain) && domain !== ${JSON.stringify(expectedDomain)};
+  })()`;
+}
+
+function organizationWorkspaceResponseCount(responses, childId) {
+  return responses.filter(({ url, status }) => {
+    try {
+      const parsed = new URL(url);
+      return parsed.pathname.endsWith("/api/school-clinic/workspace")
+        && parsed.searchParams.get("child_id") === childId
+        && status === 200;
+    } catch {
+      return false;
+    }
+  }).length;
+}
+
+async function waitForOrganizationWorkspaceRefresh(responses, childId, previousCount, label) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    if (organizationWorkspaceResponseCount(responses, childId) > previousCount) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`Timed out waiting for ${label} to reload the organization child workspace`);
+}
+
+async function verifyUnansweredDomainCanBeEdited(client, expectedDomain, label, scopeSelector = "") {
+  const root = scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "document";
+  const domainSelector = `[data-testid="${expectedDomain}"]`;
+  await waitForExpression(
+    client,
+    `(${root})?.querySelector(${JSON.stringify(domainSelector)}) !== null`,
+    `${label}: first unfinished domain after reload`,
+  );
+  const initiallyBlank = await client.evaluate(`(() => {
+    const domain = (${root})?.querySelector(${JSON.stringify(domainSelector)});
+    const options = [...(domain?.querySelectorAll('[data-testid^="guided-question-option-"]') ?? [])];
+    return options.length > 0 && options.every((option) => option.getAttribute("data-state") !== "checked");
+  })()`);
+  if (!initiallyBlank) {
+    throw new Error(`${label}: the skipped domain was not unanswered after reload`);
+  }
+  await client.evaluate(`(() => {
+    const domain = (${root})?.querySelector(${JSON.stringify(domainSelector)});
+    const option = domain?.querySelector('[data-testid^="guided-question-option-"]');
+    if (!option) throw new Error("The skipped domain has no editable answer");
+    option.click();
+  })()`);
+  await waitForExpression(
+    client,
+    `(${root})?.querySelector(${JSON.stringify(`${domainSelector} [data-testid^="guided-question-option-"]`)})?.getAttribute("data-state") === "checked"`,
+    `${label}: skipped domain remains editable`,
+  );
+}
+
+async function runOrganizationProfileResumeSmoke(
+  client,
+  fixture,
+  responses,
+  account = fixture.user,
+  profession = "ריפוי בעיסוק",
+  profileMarker = `בדיקת חידוש פרופיל ארגוני ${RUN_TAG}`,
+) {
+  await openOrganizationProfessionalProfile(client, "the organization profile resume check");
+  const profileScope = '[data-testid="organization-clinical-profile"]';
+  await waitForExpression(
+    client,
+    `Boolean(document.querySelector(${JSON.stringify(profileScope)})) && document.body.innerText.includes(${JSON.stringify(profession)})`,
+    "the organization profile resume form",
+  );
+  await client.evaluate(setInputExpression("#organization-profile-diagnosis", profileMarker));
+  await client.evaluate(setInputExpression("#organization-profile-strengths", profileMarker));
+  await answerEveryQuestionInActiveDomain(client, "organization profile", profileScope);
+  const answeredDomain = await getActiveQuestionnaireDomain(client, profileScope);
+  const answeredQuestionIds = await getActiveQuestionnaireQuestionIds(client, profileScope);
+  await client.evaluate(
+    `document.querySelector(${JSON.stringify(profileScope)})?.querySelector('[data-testid="guided-questionnaire-next"]')?.click()`,
+  );
+  await waitForExpression(
+    client,
+    activeQuestionnaireDomainChangedExpression(answeredDomain, profileScope),
+    "the organization questionnaire moving past its answered domain",
+  );
+  const skippedDomain = await getActiveQuestionnaireDomain(client, profileScope);
+  if (!skippedDomain) throw new Error("The organization questionnaire did not show its next domain");
+  const skippedQuestionIds = await getActiveQuestionnaireQuestionIds(client, profileScope);
+  await waitForExpression(
+    client,
+    `!document.querySelector(${JSON.stringify(profileScope)})?.querySelector('[data-testid="guided-questionnaire-skip"]')?.disabled`,
+    "organization profile navigation becoming available after saving",
+  );
+  const previousWorkspaceResponseCount = organizationWorkspaceResponseCount(responses, fixture.child.id);
+  await clickBrowserSelector(
+    client,
+    `${profileScope} [data-testid="guided-questionnaire-skip"]`,
+    "the organization profile skip action",
+  );
+  await waitForOrganizationWorkspaceRefresh(
+    responses,
+    fixture.child.id,
+    previousWorkspaceResponseCount,
+    "the skipped organization profile save",
+  );
+  await client.send("Page.reload");
+  await waitForExpression(
+    client,
+    `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.trim() === "מפגשים"`,
+    "the organization child after a real browser reload",
+  );
+  await openOrganizationProfessionalProfile(client, "the organization profile after reload");
+  await verifyUnansweredDomainCanBeEdited(
+    client,
+    skippedDomain,
+    "organization profile",
+    profileScope,
+  );
+  const persistedProfiles = await selectRows(
+    "school_clinic_child_profiles",
+    `child_id=eq.${fixture.child.id}&therapist_id=eq.${account.id}&select=content`,
+  );
+  const persistedAnswers = persistedProfiles[0]?.content?.answers || {};
+  const answeredDomainRestored = persistedProfiles.length === 1
+    && answeredQuestionIds.length > 0
+    && answeredQuestionIds.every((questionId) =>
+      Array.isArray(persistedAnswers[questionId]) && persistedAnswers[questionId].length > 0,
+    );
+  const skippedDomainStayedBlank = skippedQuestionIds.length > 0
+    && skippedQuestionIds.every((questionId) => !persistedAnswers[questionId]?.length);
+  if (!answeredDomainRestored || !skippedDomainStayedBlank) {
+    throw new Error("The organization profile's saved answers did not survive a browser reload");
+  }
+  console.log("[organization-browser-smoke] PASS organization profile answers survived reload, resumed at the skipped unfinished domain, and remained editable");
+}
+
 async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiRequests, account, restartBrowser) {
   const dashboardUrl = `${baseUrl}/dashboard`;
   const privateChildName = `מטופל חדש בדיקת דפדפן ${RUN_TAG}`;
@@ -1063,6 +1250,87 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   if (!privateChildId) throw new Error("The new-patient quick action did not return a child id");
   fixture.privateChild = { id: privateChildId, name: privateChildName };
+
+  await browser.evaluate(
+    '([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("עריכת פרטי מטופל")))?.click()',
+  );
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[role="dialog"] [data-testid="guided-questionnaire"]'))`,
+    "the private child's clinical profile questionnaire",
+  );
+  await answerEveryQuestionInActiveDomain(browser, "private profile", '[role="dialog"]');
+  const privateAnsweredDomain = await getActiveQuestionnaireDomain(browser, '[role="dialog"]');
+  await browser.evaluate(
+    'document.querySelector(\'[role="dialog"] [data-testid="guided-questionnaire-next"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    activeQuestionnaireDomainChangedExpression(privateAnsweredDomain, '[role="dialog"]'),
+    "the next private profile domain",
+  );
+  const privateSkippedDomain = await getActiveQuestionnaireDomain(browser, '[role="dialog"]');
+  if (!privateSkippedDomain) throw new Error("The private profile did not advance to its next domain");
+  await waitForExpression(
+    browser,
+    '!document.querySelector(\'[role="dialog"] [data-testid="guided-questionnaire-skip"]\')?.disabled',
+    "private profile navigation becoming available after saving",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[role="dialog"] [data-testid="guided-questionnaire-skip"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    activeQuestionnaireDomainChangedExpression(privateSkippedDomain, '[role="dialog"]'),
+    "the private questionnaire advancing past a skipped domain",
+  );
+  await browser.send("Page.reload");
+  await waitForStableExpression(
+    browser,
+    `window.location.pathname === "/child/${privateChildId}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="child-section-picker"]')) && document.querySelector('[data-testid="child-section-profile"]')?.getAttribute("aria-pressed") === "false"`,
+    "the private child profile after a browser reload",
+    500,
+  );
+  await clickBrowserSelector(
+    browser,
+    '[data-testid="child-section-profile"]',
+    "the private child profile section after reload",
+  );
+  await waitForExpression(
+    browser,
+    'document.querySelector(\'[data-testid="child-section-profile"]\')?.getAttribute("aria-pressed") === "true"',
+    "the private child profile section after reload",
+  );
+  await browser.evaluate(
+    '([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("עריכת פרטי מטופל")))?.click()',
+  );
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[role="dialog"] [data-testid="guided-questionnaire"]'))`,
+    "the private profile questionnaire after reload",
+  );
+  await verifyUnansweredDomainCanBeEdited(browser, privateSkippedDomain, "private profile", '[role="dialog"]');
+  await browser.evaluate(
+    'document.querySelector(\'[role="dialog"] [data-testid="guided-questionnaire-previous"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    activeQuestionnaireDomainChangedExpression(privateSkippedDomain, '[role="dialog"]'),
+    "the saved private profile domain after reload",
+  );
+  const privateAnsweredDomainRestored = await browser.evaluate(`(() => {
+    const domain = document.querySelector('[role="dialog"] [data-testid^="guided-questionnaire-domain-"]');
+    const questions = [...(domain?.querySelectorAll("fieldset") ?? [])];
+    return questions.length > 0 && questions.every((question) =>
+      question.querySelector('[data-testid^="guided-question-option-"]')?.getAttribute("data-state") === "checked"
+    );
+  })()`);
+  if (!privateAnsweredDomainRestored) {
+    throw new Error("The private profile's saved answers did not survive a browser reload");
+  }
+  await closeDialog(browser, "reloaded private child profile");
+  console.log("[organization-browser-smoke] PASS private profile answers survived reload, resumed at the skipped unfinished domain, and remained editable");
+  if (PRIVATE_PROFILE_RESUME_ONLY) return;
 
   await login(browser, baseUrl, account, "therapist after creating the private patient");
 
@@ -1609,16 +1877,20 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       return browser.client;
     };
     await login(browser.client, baseUrl, browserUser, "therapist");
-    await runDashboardQuickActionsSmoke(
-      baseUrl,
-      browser.client,
-      fixture,
-      apiRequests,
-      browserUser,
-      restartForDashboardDocumentation,
-    );
-    if (DASHBOARD_ONLY) {
-      console.log("[organization-browser-smoke] PASS dashboard quick actions isolated run");
+    if (!ORGANIZATION_PROFILE_RESUME_ONLY) {
+      await runDashboardQuickActionsSmoke(
+        baseUrl,
+        browser.client,
+        fixture,
+        apiRequests,
+        browserUser,
+        restartForDashboardDocumentation,
+      );
+    }
+    if (DASHBOARD_ONLY || PRIVATE_PROFILE_RESUME_ONLY) {
+      console.log(PRIVATE_PROFILE_RESUME_ONLY
+        ? "[organization-browser-smoke] PASS private profile resume isolated run"
+        : "[organization-browser-smoke] PASS dashboard quick actions isolated run");
       return;
     }
     await patchProfile(fixture.user.id, { profession: "ריפוי בעיסוק" });
@@ -1661,6 +1933,36 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `document.body.innerText.includes(${JSON.stringify(`מפגש קיים בבדיקת דפדפן ${RUN_TAG}`)})`,
       "the existing organization session",
     );
+
+    if (ORGANIZATION_PROFILE_RESUME_ONLY) {
+      await login(
+        browser.client,
+        baseUrl,
+        { ...fixture.otherUser, organizationId: fixture.organization.id },
+        "second therapist for the isolated profile-resume check",
+      );
+      await waitForExpression(
+        browser.client,
+        `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
+        "the second therapist's assigned organization child",
+      );
+      await browser.client.evaluate(
+        `document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')?.click()`,
+      );
+      await waitForExpression(
+        browser.client,
+        `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.body.innerText.includes("עדיין לא תועדו מפגשים בתיק הזה.")`,
+        "the second therapist's organization child for the isolated profile-resume check",
+      );
+      await runOrganizationProfileResumeSmoke(
+        browser.client,
+        fixture,
+        responses,
+        fixture.otherUser,
+        "קלינאות תקשורת",
+      );
+      return;
+    }
 
     const primaryProfileMarker = `פרופיל ריפוי בעיסוק בדיקת דפדפן ${RUN_TAG}`;
     await openOrganizationProfessionalProfile(browser.client, "the first assigned therapist's profile");
@@ -1897,22 +2199,14 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && !document.body.innerText.includes(${JSON.stringify(`מפגש קיים בבדיקת דפדפן ${RUN_TAG}`)}) && document.body.innerText.includes("עדיין לא תועדו מפגשים בתיק הזה.")`,
       "the second therapist's assigned organization child",
     );
-    await openOrganizationProfessionalProfile(browser.client, "the second assigned therapist's profile");
-    await waitForExpression(
-      browser.client,
-      'Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\')) && document.body.innerText.includes("קלינאות תקשורת")',
-      "the speech-language therapy organization profile form",
-    );
     const otherProfileMarker = `פרופיל קלינאות תקשורת בדיקת דפדפן ${RUN_TAG}`;
-    await browser.client.evaluate(setInputExpression("#organization-profile-diagnosis", otherProfileMarker));
-    await browser.client.evaluate(setInputExpression("#organization-profile-strengths", otherProfileMarker));
-    await browser.client.evaluate(
-      'document.querySelector(\'[data-testid^="guided-question-option-"]\')?.click()',
-    );
-    await waitForExpression(
+    await runOrganizationProfileResumeSmoke(
       browser.client,
-      'document.querySelector(\'[data-testid^="guided-question-option-"]\')?.getAttribute("data-state") === "checked"',
-      "a selected speech-language therapy functional detail",
+      fixture,
+      responses,
+      fixture.otherUser,
+      "קלינאות תקשורת",
+      otherProfileMarker,
     );
     await browser.client.evaluate(
       'document.querySelector(\'[data-testid="button-save-organization-clinical-profile"]\')?.click()',
