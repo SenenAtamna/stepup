@@ -5,6 +5,7 @@ import {
   getMetaTrackingConsent,
   META_CONSENT_CHANGE_EVENT,
   setMetaTrackingConsent,
+  trackMetaConsentChoice,
   type MetaTrackingConsent as ConsentValue,
 } from "@/lib/meta-pixel";
 
@@ -24,8 +25,13 @@ function useMetaConsentChoice() {
     };
   }, []);
 
-  const choose = (value: Exclude<ConsentValue, null>) => {
+  const choose = (
+    value: Exclude<ConsentValue, null>,
+    surface: "banner" | "privacy_center",
+    pathname: string,
+  ) => {
     setMetaTrackingConsent(value);
+    trackMetaConsentChoice(pathname, value, surface);
     setConsent(value);
   };
 
@@ -64,14 +70,14 @@ export function MetaTrackingConsentBanner() {
             type="button"
             variant="outline"
             className="h-9 rounded-xl px-4 text-xs sm:text-sm"
-            onClick={() => choose("rejected")}
+            onClick={() => choose("rejected", "banner", pathname)}
           >
             לדחות
           </Button>
           <Button
             type="button"
             className="h-9 rounded-xl px-4 text-xs sm:text-sm"
-            onClick={() => choose("accepted")}
+            onClick={() => choose("accepted", "banner", pathname)}
           >
             לאשר מדידה
           </Button>
@@ -82,6 +88,7 @@ export function MetaTrackingConsentBanner() {
 }
 
 export function MetaTrackingPreferences() {
+  const { pathname } = useLocation();
   const { consent, choose } = useMetaConsentChoice();
   const status = consent === "accepted"
     ? "המדידה מאושרת"
@@ -104,7 +111,7 @@ export function MetaTrackingPreferences() {
             variant={consent === "rejected" ? "default" : "outline"}
             className="h-9 rounded-xl px-3 text-xs sm:text-sm"
             aria-pressed={consent === "rejected"}
-            onClick={() => choose("rejected")}
+            onClick={() => choose("rejected", "privacy_center", pathname)}
           >
             לכבות
           </Button>
@@ -113,7 +120,7 @@ export function MetaTrackingPreferences() {
             variant={consent === "accepted" ? "default" : "outline"}
             className="h-9 rounded-xl px-3 text-xs sm:text-sm"
             aria-pressed={consent === "accepted"}
-            onClick={() => choose("accepted")}
+            onClick={() => choose("accepted", "privacy_center", pathname)}
           >
             לאפשר
           </Button>

@@ -1,3 +1,5 @@
+import { trackEvent } from "./analytics";
+
 export type MetaTrackingConsent = "accepted" | "rejected" | null;
 
 const META_PIXEL_ID = "2079210152718617";
@@ -5,7 +7,13 @@ const CONSENT_STORAGE_KEY = "stepup_meta_tracking_consent_v1";
 export const META_CONSENT_CHANGE_EVENT = "stepup:meta-consent-change";
 
 const META_TRACKING_ROUTES = new Set(["/", "/join", "/pricing"]);
+const META_CONSENT_ANALYTICS_ROUTES = new Set([
+  ...META_TRACKING_ROUTES,
+  "/privacy",
+]);
 const COMPLETE_REGISTRATION_ROUTE = "/join";
+
+export type MetaConsentSurface = "banner" | "privacy_center";
 
 type MetaPixelFunction = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
@@ -64,6 +72,24 @@ export function canTrackMetaPage(
   consent: MetaTrackingConsent,
 ): boolean {
   return consent === "accepted" && isMetaTrackingRoute(pathname);
+}
+
+/**
+ * Count explicit marketing-tracking choices only on public consent surfaces.
+ * The event contains fixed labels only; it never includes a URL, visitor data,
+ * or values entered into a form.
+ */
+export function trackMetaConsentChoice(
+  pathname: string,
+  consent: Exclude<MetaTrackingConsent, null>,
+  surface: MetaConsentSurface,
+): void {
+  if (!META_CONSENT_ANALYTICS_ROUTES.has(pathname)) return;
+
+  trackEvent("marketing_tracking_consent", {
+    choice: consent,
+    surface,
+  });
 }
 
 function initializeMetaPixel(): void {

@@ -4,6 +4,7 @@ import {
   canTrackMetaPage,
   setMetaTrackingConsent,
   syncMetaPixelForRoute,
+  trackMetaConsentChoice,
   trackMetaRegistration,
 } from "../lib/meta-pixel";
 
@@ -80,5 +81,25 @@ describe("Meta Pixel consent and route guard", () => {
 
     expect(track).toHaveBeenCalledWith("consent", "revoke");
     expect(track).not.toHaveBeenCalledWith("track", "PageView");
+  });
+
+  it("records only fixed consent labels on public routes, never private routes", () => {
+    const track = vi.fn();
+    window.umami = { track };
+
+    trackMetaConsentChoice("/pricing", "accepted", "banner");
+    trackMetaConsentChoice("/privacy", "rejected", "privacy_center");
+    trackMetaConsentChoice("/dashboard", "accepted", "banner");
+    trackMetaConsentChoice("/organization/children", "rejected", "privacy_center");
+
+    expect(track).toHaveBeenCalledTimes(2);
+    expect(track).toHaveBeenNthCalledWith(1, "marketing_tracking_consent", {
+      choice: "accepted",
+      surface: "banner",
+    });
+    expect(track).toHaveBeenNthCalledWith(2, "marketing_tracking_consent", {
+      choice: "rejected",
+      surface: "privacy_center",
+    });
   });
 });
