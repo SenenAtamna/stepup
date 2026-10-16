@@ -2,12 +2,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Activity, Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { invokeApi } from "@/lib/apiClient";
-import { displayClinicalText, displayDomainLabel } from "@/utils/goal-bank";
+import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
 import { getProfessionFormConfig } from "@/utils/profession-form-config";
 import {
   emptyOrganizationClinicalProfile,
@@ -104,23 +103,35 @@ export function OrganizationClinicalProfileEditor({
     });
   };
 
+  const persistProfile = async (showConfirmation = false) => {
+    if (!canEdit || !supportedProfession || saving) return false;
+    if (!hasOrganizationClinicalProfileDetails(content)) return "skipped" as const;
+    setSaving(true);
+    try {
+      const result = await invokeApi(
+        `school-clinic/children/${childId}/professional-profile`,
+        { content },
+        { method: "PUT", organizationId },
+      );
+      if (result.error || result.data?.error) {
+        const message = result.data?.error || result.error?.message || "לא ניתן לשמור את הפרופיל המקצועי";
+        showError(message);
+        return false;
+      }
+      await onSaved();
+      if (showConfirmation) showSuccess("הפרופיל המקצועי נשמר בתיק הארגוני");
+      return true;
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "לא ניתן לשמור את הפרופיל המקצועי");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const save = async () => {
     if (!canEdit || !supportedProfession || saving || !hasOrganizationClinicalProfileDetails(content)) return;
-    setSaving(true);
-    const result = await invokeApi(
-      `school-clinic/children/${childId}/professional-profile`,
-      { content },
-      { method: "PUT", organizationId },
-    );
-    if (result.error || result.data?.error) {
-      const message = result.data?.error || result.error?.message || "לא ניתן לשמור את הפרופיל המקצועי";
-      showError(message);
-      setSaving(false);
-      return;
-    }
-    await onSaved();
-    showSuccess("הפרופיל המקצועי נשמר בתיק הארגוני");
-    setSaving(false);
+    await persistProfile(true);
   };
 
   return (
@@ -172,59 +183,30 @@ export function OrganizationClinicalProfileEditor({
                   />
                 </div>
               </div>
-              <section className="space-y-4 border-t pt-4">
-                <h3 className="font-bold text-slate-900">ניתוח תחומי תפקוד — {formConfig.professionLabel}</h3>
-                {formConfig.domains.map((domain) => (
-                  <div key={domain.id} className="grid gap-4 rounded-xl border border-slate-100 bg-slate-50/50 p-4 lg:grid-cols-2" data-testid={`organization-profile-domain-${domain.id}`}>
-                    <div className="space-y-3">
-                      <h4 className="text-sm font-bold text-primary">{displayDomainLabel(domain.label || domain.id)}</h4>
-                      {domain.questions.map((question) => (
-                        <fieldset key={question.id} className="space-y-2">
-                          <legend className="text-xs font-semibold text-slate-600">{displayClinicalText(question.text)}</legend>
-                          <div className="grid gap-2 rounded-lg border border-slate-100 bg-white p-3 sm:grid-cols-2">
-                            {question.options.map((option, index) => {
-                              const checked = (content.answers[question.id] || []).includes(option);
-                              const inputId = `organization-profile-${question.id}-${index}`;
-                              return (
-                                <div key={option} className="flex min-w-0 items-start gap-2">
-                                  <Checkbox
-                                    id={inputId}
-                                    checked={checked}
-                                    disabled={!canEdit}
-                                    onCheckedChange={() => toggleAnswer(question.id, option, question.answerType)}
-                                    className="mt-0.5"
-                                    data-testid={`organization-profile-option-${question.id}-${index}`}
-                                  />
-                                  <label htmlFor={inputId} className="min-w-0 flex-1 cursor-pointer break-words text-xs leading-5 text-slate-600">
-                                    {displayClinicalText(option)}
-                                  </label>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </fieldset>
-                      ))}
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor={`organization-profile-notes-${domain.id}`} className="text-xs font-bold text-slate-500">
-                        פירוט מקצועי, הצלחות ותמיכות שעוזרות
-                      </Label>
-                      <Textarea
-                        id={`organization-profile-notes-${domain.id}`}
-                        value={content.notes[domain.id] || ""}
-                        onChange={(event) => setContent((current) => ({
-                          ...current,
-                          notes: { ...current.notes, [domain.id]: event.target.value },
-                        }))}
-                        disabled={!canEdit}
-                        className="min-h-28 bg-white"
-                        placeholder="תאר/י תפקוד, הצלחות, אתגרים ותמיכה יעילה בתחום."
-                        data-testid={`organization-profile-notes-${domain.id}`}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </section>
+              <GuidedQuestionnaire
+                key={formConfig.professionKey}
+                domains={formConfig.domains}
+                professionLabel={formConfig.professionLabel}
+                isOptionSelected={(question, option) =>
+                  (content.answers[question.id] || []).includes(option)
+                }
+                isQuestionAnswered={(question) =>
+                  (content.answers[question.id] || []).length > 0
+                }
+                onToggleOption={(question, option) =>
+                  toggleAnswer(question.id, option, question.answerType)
+                }
+                getNote={(domain) => content.notes[domain.id] || ""}
+                onNoteChange={(domain, _index, value) =>
+                  setContent((current) => ({
+                    ...current,
+                    notes: { ...current.notes, [domain.id]: value },
+                  }))
+                }
+                onBeforeNavigate={canEdit ? () => persistProfile() : undefined}
+                inputsDisabled={!canEdit}
+                navigationDisabled={saving}
+              />
               <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="organization-profile-strengths">חוזקות, תחומי עניין ומה שעובד היטב</Label>
@@ -252,7 +234,7 @@ export function OrganizationClinicalProfileEditor({
                   אפשר לצפות בפרופיל שלך כאן. עריכת פרופיל זמינה למטפל/ת עם שיוך פעיל לילד/ה.
                 </p>
               )}
-              {canEdit && (
+      {canEdit && (
                 <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-xs leading-5 text-slate-500">
                     {isReadyForIepDraft

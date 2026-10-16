@@ -6,18 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { 
   UserCog, 
   Save, 
-  Activity, 
   Plus,
   Trash2,
   LayoutList,
   Wand2,
-  MessageSquare,
   Lock,
   Stethoscope
 } from 'lucide-react';
@@ -25,6 +22,7 @@ import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child, YearlyGoal, ScheduleItem } from '@/lib/models';
 import GoalBankDialog from './GoalBankDialog';
+import GuidedQuestionnaire from './GuidedQuestionnaire';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
 import {
   NOTES_FORM_KEY_BY_STORAGE,
@@ -39,7 +37,6 @@ import {
   toggleQuestionOption,
   type QuestionnaireStatusFormKey,
 } from '@/utils/questionnaire-storage';
-import { displayDomainLabel } from '@/utils/goal-bank';
 
 interface EditChildDialogProps {
   child: Child;
@@ -108,33 +105,43 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
     setYearlyGoals(yearlyGoals.filter(g => g.id !== id));
   };
 
+  const persistProfile = async () => {
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from('children')
+        .update({ 
+          diagnosis: formData.diagnosis, background: formData.background,
+          sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: formData.sensoryNotes,
+          motor_gross_status: serializeStoredStatus(formData.motorGross), motor_gross_notes: formData.motorGrossNotes,
+          motor_fine_status: serializeStoredStatus(formData.motorFine), motor_fine_notes: formData.motorFineNotes,
+          social_status: serializeStoredStatus(formData.social), social_notes: formData.socialNotes,
+          cognitive_status: serializeStoredStatus(formData.cognitive), cognitive_notes: formData.cognitiveNotes,
+          adl_status: serializeStoredStatus(formData.adl), adl_notes: formData.adlNotes,
+          strengths: formData.strengths, adaptations: formData.adaptations,
+          yearly_goals: yearlyGoals, schedule: schedule,
+        })
+        .eq('id', child.id);
+
+      if (error) {
+        showError("שגיאה בעדכון הפרופיל");
+        return false;
+      }
+      return true;
+    } catch {
+      showError("לא הצלחנו לשמור את הטיוטה. בדקו את החיבור ונסו שוב.");
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-
-    const { error } = await supabase
-      .from('children')
-      .update({ 
-        diagnosis: formData.diagnosis, background: formData.background,
-        sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: formData.sensoryNotes,
-        motor_gross_status: serializeStoredStatus(formData.motorGross), motor_gross_notes: formData.motorGrossNotes,
-        motor_fine_status: serializeStoredStatus(formData.motorFine), motor_fine_notes: formData.motorFineNotes,
-        social_status: serializeStoredStatus(formData.social), social_notes: formData.socialNotes,
-        cognitive_status: serializeStoredStatus(formData.cognitive), cognitive_notes: formData.cognitiveNotes,
-        adl_status: serializeStoredStatus(formData.adl), adl_notes: formData.adlNotes,
-        strengths: formData.strengths, adaptations: formData.adaptations,
-        yearly_goals: yearlyGoals, schedule: schedule,
-      })
-      .eq('id', child.id);
-
-    if (error) {
-      showError("שגיאה בעדכון הפרופיל");
-    } else {
-      showSuccess("הפרופיל עודכן בהצלחה!");
-      setOpen(false);
-      onSuccess();
-    }
-    setLoading(false);
+    if (!(await persistProfile())) return;
+    showSuccess("הפרופיל עודכן בהצלחה!");
+    setOpen(false);
+    onSuccess();
   };
 
   return (
@@ -212,111 +219,73 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
             
             <div className="space-y-2"><Label className="text-xs md:text-sm">אבחנה פורמלית</Label><Input value={formData.diagnosis} onChange={(e) => setFormData({...formData, diagnosis: e.target.value})} className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
 
-            {/* ── PROFESSION-SPECIFIC FUNCTIONAL DOMAINS ── */}
-            <div className="space-y-4 md:space-y-6 border-t pt-4 md:pt-6">
-              <h3 className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base">
-                <Activity className="w-4 h-4 md:w-5 md:h-5 text-primary" />
-                ניתוח תחומי תפקוד — {formConfig.professionLabel}
-              </h3>
-              <div className="space-y-6 md:space-y-8">
-                {formConfig.domains.map((domain, index) => {
-                  const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
-                  const primaryNotesCategory = isPrimaryNotesCategory(formConfig.domains, index);
-                  const historicalNotes = primaryNotesCategory
-                    ? getUnclassifiedHistoricalNotes(formData[notesKey])
-                    : [];
-                  return (
-                    <div
-                      key={domain.id}
-                      className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 bg-slate-50/50 p-3 md:p-5 rounded-2xl border border-slate-100"
-                      data-testid={`questionnaire-category-${domain.id}`}
-                    >
-                      <div className="space-y-4">
-                        <Label className="text-sm md:text-base font-bold text-primary flex items-center gap-2">{displayDomainLabel(domain.label || domain.id)}</Label>
-                        <div className="space-y-3.5">
-                          {domain.questions.map((question) => {
-                            const stateKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
-                            return (
-                              <div key={question.id} className="space-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80 shadow-sm">
-                                <Label className="text-[11px] md:text-xs font-bold text-slate-800 leading-tight block">{question.text}</Label>
-                                <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5 pt-1">
-                                  {question.options.map((option) => (
-                                    <div key={option} className="flex min-w-0 items-start gap-2 group">
-                                      <Checkbox
-                                        id={`${question.id}-${option}`}
-                                        checked={isQuestionOptionSelected(formData[stateKey], question, option)}
-                                        onCheckedChange={() => toggleOption(stateKey, question, option)}
-                                        className="mt-0.5"
-                                        data-testid={`question-option-${question.id}-${question.options.indexOf(option)}`}
-                                      />
-                                      <label
-                                        htmlFor={`${question.id}-${option}`}
-                                        className="min-w-0 flex-1 break-words text-[10px] md:text-[11px] leading-tight text-slate-600 group-hover:text-primary cursor-pointer"
-                                      >
-                                        {option}
-                                      </label>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-[10px] md:text-xs font-bold text-slate-500 flex items-center gap-1">
-                          <MessageSquare className="w-3 h-3" />פירוט נוסף, הצלחות ותמיכות עוזרות
-                        </Label>
-                        <Textarea
-                          value={getCategoryNote(
-                            formData[notesKey],
-                            formConfig.professionKey,
-                            domain.id,
-                            primaryNotesCategory,
-                          )}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              [notesKey]: setCategoryNote(
-                                formData[notesKey],
-                                formConfig.professionKey,
-                                domain.id,
-                                e.target.value,
-                                primaryNotesCategory,
-                              ),
-                            })
-                          }
-                          className="min-h-[100px] md:min-h-[140px] bg-white border-slate-200 rounded-xl text-xs"
-                          placeholder="פרט/י כאן על הקשיים, אך גם: במה הילד/ה כבר מצליח/ה בתחום זה? איזו תמיכה או סביבה עוזרת לו/לה כיום?"
-                          data-testid={`questionnaire-notes-${domain.id}`}
-                        />
-                        {historicalNotes.length > 0 && (
-                          <div
-                            className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[10px] text-amber-950"
-                            data-testid={`historical-notes-${domain.notesStorageKey}`}
-                          >
-                            <p className="font-bold mb-1">
-                              הערות היסטוריות ללא שיוך מקצועי
-                            </p>
-                            <p className="mb-2 text-amber-800">
-                              ההערות נשמרו בפורמט ישן. הן מוצגות לשחזור, אך אינן משויכות אוטומטית לשאלון הנוכחי.
-                            </p>
-                            {historicalNotes.map((historical) => (
-                              <p
-                                key={historical.categoryId}
-                                className="whitespace-pre-wrap"
-                              >
-                                {historical.note}
-                              </p>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <GuidedQuestionnaire
+              key={formConfig.professionKey}
+              domains={formConfig.domains}
+              professionLabel={formConfig.professionLabel}
+              isOptionSelected={(question, option) => {
+                const statusKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
+                return isQuestionOptionSelected(formData[statusKey], question, option);
+              }}
+              isQuestionAnswered={(question) => {
+                const statusKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
+                return question.options.some((option) =>
+                  isQuestionOptionSelected(formData[statusKey], question, option),
+                );
+              }}
+              onToggleOption={(question, option) => {
+                const statusKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
+                toggleOption(statusKey, question, option);
+              }}
+              getNote={(domain, index) => {
+                const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+                return getCategoryNote(
+                  formData[notesKey],
+                  formConfig.professionKey,
+                  domain.id,
+                  isPrimaryNotesCategory(formConfig.domains, index),
+                );
+              }}
+              onNoteChange={(domain, index, value) => {
+                const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+                const primaryNotesCategory = isPrimaryNotesCategory(formConfig.domains, index);
+                setFormData((current) => ({
+                  ...current,
+                  [notesKey]: setCategoryNote(
+                    current[notesKey],
+                    formConfig.professionKey,
+                    domain.id,
+                    value,
+                    primaryNotesCategory,
+                  ),
+                }));
+              }}
+              renderDomainNotice={(domain, index) => {
+                const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+                const historicalNotes = isPrimaryNotesCategory(formConfig.domains, index)
+                  ? getUnclassifiedHistoricalNotes(formData[notesKey])
+                  : [];
+                if (!historicalNotes.length) return null;
+                return (
+                  <div
+                    className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
+                    data-testid={`historical-notes-${domain.notesStorageKey}`}
+                  >
+                    <p className="mb-1 font-bold">הערות קודמות ללא שיוך מקצועי</p>
+                    <p className="mb-2 text-amber-800">
+                      ההערות נשמרו בפורמט ישן. הן מוצגות לעיון, אך לא משויכות אוטומטית לשאלון הזה.
+                    </p>
+                    {historicalNotes.map((historical) => (
+                      <p key={historical.categoryId} className="whitespace-pre-wrap">
+                        {historical.note}
+                      </p>
+                    ))}
+                  </div>
+                );
+              }}
+              onBeforeNavigate={persistProfile}
+              navigationDisabled={loading}
+            />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4 md:pt-6">
               <div className="space-y-2">

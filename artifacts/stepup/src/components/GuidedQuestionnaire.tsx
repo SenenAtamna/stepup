@@ -1,0 +1,275 @@
+import React, { useId, useState } from "react";
+import { ArrowLeft, ArrowRight, CheckCircle2, SkipForward } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import type { DomainSection, FormQuestion } from "@/utils/profession-form-config";
+import { displayClinicalText, displayDomainLabel } from "@/utils/goal-bank";
+
+type GuidedQuestionnaireProps = {
+  domains: readonly DomainSection[];
+  professionLabel: string;
+  isOptionSelected: (question: FormQuestion, option: string) => boolean;
+  isQuestionAnswered: (question: FormQuestion) => boolean;
+  onToggleOption: (question: FormQuestion, option: string) => void;
+  getNote: (domain: DomainSection, index: number) => string;
+  onNoteChange: (domain: DomainSection, index: number, value: string) => void;
+  renderDomainNotice?: (domain: DomainSection, index: number) => React.ReactNode;
+  onBeforeNavigate?: () => Promise<boolean | "skipped">;
+  inputsDisabled?: boolean;
+  navigationDisabled?: boolean;
+};
+
+export default function GuidedQuestionnaire({
+  domains,
+  professionLabel,
+  isOptionSelected,
+  isQuestionAnswered,
+  onToggleOption,
+  getNote,
+  onNoteChange,
+  renderDomainNotice,
+  onBeforeNavigate,
+  inputsDisabled = false,
+  navigationDisabled = false,
+}: GuidedQuestionnaireProps) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const idPrefix = useId();
+  const domain = domains[activeIndex];
+
+  if (!domain || domains.length === 0) return null;
+
+  const totalQuestions = domains.reduce((total, item) => total + item.questions.length, 0);
+  const answeredQuestions = domains.reduce(
+    (total, item) => total + item.questions.filter(isQuestionAnswered).length,
+    0,
+  );
+  const currentAnswered = domain.questions.filter(isQuestionAnswered).length;
+  const progress = finished ? 100 : ((activeIndex + 1) / domains.length) * 100;
+
+  const moveTo = async (nextIndex: number) => {
+    if (isSaving || navigationDisabled) return;
+    setIsSaving(true);
+    try {
+      if (onBeforeNavigate) {
+        const result = await onBeforeNavigate();
+        if (result === false) return;
+        setSaved(result === true);
+      } else {
+        setSaved(false);
+      }
+      if (nextIndex >= domains.length) {
+        setFinished(true);
+      } else {
+        setActiveIndex(Math.max(0, nextIndex));
+      }
+    } catch {
+      setSaved(false);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const clearSaved = () => setSaved(false);
+
+  return (
+    <section
+      className="space-y-4 border-t pt-4 md:pt-6"
+      dir="rtl"
+      aria-label={`שאלון פרופיל מקצועי — ${professionLabel}`}
+      data-testid="guided-questionnaire"
+    >
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold text-slate-900 text-sm md:text-base">
+            שאלון תפקוד — {professionLabel}
+          </h3>
+          {!finished && (
+            <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              תחום {activeIndex + 1} מתוך {domains.length}
+            </span>
+          )}
+        </div>
+        <div
+          className="h-2 overflow-hidden rounded-full bg-slate-100"
+          role="progressbar"
+          aria-label="התקדמות בשאלון"
+          aria-valuemin={0}
+          aria-valuemax={domains.length}
+          aria-valuenow={finished ? domains.length : activeIndex + 1}
+        >
+          <div
+            className="h-full rounded-full bg-primary transition-[width] duration-300"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+        <p className="text-xs leading-5 text-slate-500">
+          עונים לפי מה שנצפה בפועל. אפשר לדלג על תחום שעדיין לא נבדק ולחזור אליו בהמשך.
+        </p>
+      </div>
+
+      {finished ? (
+        <div
+          className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4"
+          role="status"
+          data-testid="guided-questionnaire-finished"
+        >
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <h4 className="font-bold text-emerald-950">סיימת את השאלון לעכשיו</h4>
+              <p className="text-sm leading-6 text-emerald-900">
+                נענו {answeredQuestions} מתוך {totalQuestions} שאלות. אפשר לשמור את הפרופיל,
+                או לחזור ולערוך את התחומים.
+              </p>
+              {saved && (
+                <p className="text-xs font-medium text-emerald-800">ההתקדמות נשמרה.</p>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2 gap-2 border-emerald-200 bg-white"
+                onClick={() => {
+                  setFinished(false);
+                  setActiveIndex(0);
+                  setSaved(false);
+                }}
+              >
+                <ArrowRight className="h-4 w-4" />
+                חזרה לתשובות
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div
+            className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 md:p-5"
+            aria-live="polite"
+            data-testid={`guided-questionnaire-domain-${domain.id}`}
+          >
+            <div className="space-y-1">
+              <h4 className="font-bold text-primary text-base md:text-lg">
+                {displayDomainLabel(domain.label || domain.id)}
+              </h4>
+              <p className="text-xs text-slate-500">
+                {currentAnswered} מתוך {domain.questions.length} שאלות נענו בתחום הזה
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {domain.questions.map((question, questionIndex) => (
+                <fieldset
+                  key={question.id}
+                  className="space-y-2 rounded-xl border border-slate-100 bg-white p-3 md:p-4"
+                >
+                  <legend className="px-1 text-xs font-bold leading-5 text-slate-800 md:text-sm">
+                    {questionIndex + 1}. {displayClinicalText(question.text)}
+                  </legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {question.options.map((option, optionIndex) => {
+                      const inputId = `${idPrefix}-${question.id}-${optionIndex}`;
+                      return (
+                        <div
+                          key={option}
+                          className="flex min-w-0 items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50"
+                        >
+                          <Checkbox
+                            id={inputId}
+                            checked={isOptionSelected(question, option)}
+                            onCheckedChange={() => {
+                              clearSaved();
+                              onToggleOption(question, option);
+                            }}
+                            disabled={inputsDisabled}
+                            className="mt-0.5"
+                            data-testid={`guided-question-option-${question.id}-${optionIndex}`}
+                          />
+                          <Label
+                            htmlFor={inputId}
+                            className="min-w-0 cursor-pointer break-words text-xs font-normal leading-5 text-slate-600"
+                          >
+                            {displayClinicalText(option)}
+                          </Label>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+
+            {renderDomainNotice?.(domain, activeIndex)}
+
+            <div className="space-y-2">
+              <Label
+                htmlFor={`${idPrefix}-${domain.id}-notes`}
+                className="text-xs font-bold text-slate-600"
+              >
+                פירוט נוסף, הצלחות ותמיכות שעוזרות (לא חובה)
+              </Label>
+              <Textarea
+                id={`${idPrefix}-${domain.id}-notes`}
+                value={getNote(domain, activeIndex)}
+                onChange={(event) => {
+                  clearSaved();
+                  onNoteChange(domain, activeIndex, event.target.value);
+                }}
+                disabled={inputsDisabled}
+                className="min-h-24 rounded-xl border-slate-200 bg-white text-sm"
+                placeholder="אפשר להוסיף דוגמה קצרה מהיום-יום או לציין מה עוזר לילד/ה."
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void moveTo(activeIndex - 1)}
+              disabled={activeIndex === 0 || isSaving || navigationDisabled}
+              className="gap-2"
+              data-testid="guided-questionnaire-previous"
+            >
+              <ArrowRight className="h-4 w-4" />
+              הקודם
+            </Button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => void moveTo(activeIndex + 1)}
+                disabled={isSaving || navigationDisabled}
+                className="gap-2 text-slate-600"
+                data-testid="guided-questionnaire-skip"
+              >
+                <SkipForward className="h-4 w-4" />
+                {activeIndex === domains.length - 1 ? "דלג/י וסיום" : "דלג/י על התחום"}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void moveTo(activeIndex + 1)}
+                disabled={isSaving || navigationDisabled}
+                className="gap-2"
+                data-testid="guided-questionnaire-next"
+              >
+                {isSaving ? "שומר/ת..." : activeIndex === domains.length - 1 ? "סיום השאלון" : "המשך"}
+                {!isSaving && <ArrowLeft className="h-4 w-4" />}
+              </Button>
+            </div>
+          </div>
+          {saved && (
+            <p className="text-xs text-emerald-700" role="status">
+              ההתקדמות נשמרה. אפשר להמשיך ולחזור לפרופיל בהמשך.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
