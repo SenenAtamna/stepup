@@ -4,11 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   signInWithPassword: vi.fn(),
-  profileUpdate: vi.fn(),
-  organizationDelete: vi.fn(),
-  auditInsert: vi.fn(),
+  organizationDeleteRpc: vi.fn(),
   userDelete: vi.fn(),
-  operationOrder: [] as string[],
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -19,26 +16,12 @@ import adminOrganizationsRouter from "../src/routes/admin-organizations";
 
 function createAdminClient(options: {
   isAdmin?: boolean;
-  passwordError?: Error | null;
   organization?: { id: string; name: string } | null;
-  affectedProfileIds?: string[];
-  fallbackMemberships?: Array<{
-    user_id: string;
-    organization_id: string;
-    organization_role?: string | null;
-    created_at?: string;
-  }>;
 } = {}) {
   const profileQuery = {
     eq: vi.fn(() => profileQuery),
     maybeSingle: vi.fn(async () => ({
       data: options.isAdmin === false ? { is_admin: false } : { is_admin: true },
-      error: null,
-    })),
-  };
-  const affectedProfilesQuery = {
-    eq: vi.fn(async () => ({
-      data: (options.affectedProfileIds || []).map((id) => ({ id })),
       error: null,
     })),
   };
@@ -51,22 +34,6 @@ function createAdminClient(options: {
       error: null,
     })),
   };
-  const profileUpdate = {
-    eq: mocks.profileUpdate,
-  };
-  const organizationDelete = {
-    eq: mocks.organizationDelete,
-  };
-  const fallbackMembershipsQuery = {
-    in: vi.fn(() => fallbackMembershipsQuery),
-    eq: vi.fn(() => fallbackMembershipsQuery),
-    neq: vi.fn(() => fallbackMembershipsQuery),
-    order: vi.fn(async () => ({
-      data: options.fallbackMemberships || [],
-      error: null,
-    })),
-  };
-
   return {
     auth: {
       admin: {
@@ -76,28 +43,17 @@ function createAdminClient(options: {
     from: vi.fn((table: string) => {
       if (table === "profiles") {
         return {
-          select: vi.fn((columns: string) =>
-            columns === "id" ? affectedProfilesQuery : profileQuery,
-          ),
-          update: vi.fn(() => profileUpdate),
-        };
-      }
-      if (table === "organization_memberships") {
-        return {
-          select: vi.fn(() => fallbackMembershipsQuery),
+          select: vi.fn(() => profileQuery),
         };
       }
       if (table === "organizations") {
         return {
           select: vi.fn(() => organizationQuery),
-          delete: vi.fn(() => organizationDelete),
         };
-      }
-      if (table === "audit_log") {
-        return { insert: mocks.auditInsert };
       }
       throw new Error(`unexpected table ${table}`);
     }),
+    rpc: mocks.organizationDeleteRpc,
   };
 }
 
@@ -106,13 +62,6 @@ async function request(options: {
   isAdmin?: boolean;
   passwordError?: Error | null;
   organization?: { id: string; name: string } | null;
-  affectedProfileIds?: string[];
-  fallbackMemberships?: Array<{
-    user_id: string;
-    organization_id: string;
-    organization_role?: string | null;
-    created_at?: string;
-  }>;
 } = {}) {
   process.env.VITE_SUPABASE_URL = "https://supabase.test";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
@@ -132,15 +81,7 @@ async function request(options: {
     key === "anon-key" ? caller : admin,
   );
   mocks.signInWithPassword.mockResolvedValue({ error: options.passwordError ?? null });
-  mocks.profileUpdate.mockImplementation(async () => {
-    mocks.operationOrder.push("profile-reset");
-    return { error: null };
-  });
-  mocks.organizationDelete.mockImplementation(async () => {
-    mocks.operationOrder.push("organization-delete");
-    return { error: null };
-  });
-  mocks.auditInsert.mockResolvedValue({ error: null });
+  mocks.organizationDeleteRpc.mockResolvedValue({ error: null });
 
   const app = express();
   app.use(express.json());
@@ -167,11 +108,8 @@ async function request(options: {
 beforeEach(() => {
   mocks.createClient.mockReset();
   mocks.signInWithPassword.mockReset();
-  mocks.profileUpdate.mockReset();
-  mocks.organizationDelete.mockReset();
-  mocks.auditInsert.mockReset();
+  mocks.organizationDeleteRpc.mockReset();
   mocks.userDelete.mockReset();
-  mocks.operationOrder.length = 0;
 });
 
 afterEach(() => {
@@ -184,11 +122,10 @@ describe("admin force-delete-organization", () => {
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "סיסמת המנהל/ת שגויה" });
-    expect(mocks.organizationDelete).not.toHaveBeenCalled();
-    expect(mocks.profileUpdate).not.toHaveBeenCalled();
+    expect(mocks.organizationDeleteRpc).not.toHaveBeenCalled();
   });
 
-  it("allows an admin to force delete the organization after password reauthentication", async () => {
+  it("runs the transactional organization delete as the reauthenticated admin", async () => {
     const response = await request();
 
     expect(response.status).toBe(200);
@@ -200,40 +137,10 @@ describe("admin force-delete-organization", () => {
       email: "admin@example.com",
       password: "correct-password",
     });
-    expect(mocks.operationOrder).toEqual(["profile-reset", "organization-delete"]);
-    expect(mocks.organizationDelete).toHaveBeenCalledWith("id", "org-1");
-    expect(mocks.profileUpdate).toHaveBeenCalledWith("organization_id", "org-1");
+    expect(mocks.organizationDeleteRpc).toHaveBeenCalledWith("admin_delete_organization", {
+      p_organization_id: "org-1",
+      p_admin_id: "admin-1",
+    });
     expect(mocks.userDelete).not.toHaveBeenCalled();
-    expect(mocks.auditInsert).toHaveBeenCalled();
-  });
-
-  it("keeps another approved organization active for users with multiple memberships", async () => {
-    const response = await request({
-      affectedProfileIds: ["therapist-1"],
-      fallbackMemberships: [
-        {
-          user_id: "therapist-1",
-          organization_id: "org-2",
-          organization_role: "manager",
-          created_at: "2026-01-01T00:00:00.000Z",
-        },
-      ],
-    });
-
-    expect(response.status).toBe(200);
-    expect(mocks.profileUpdate).toHaveBeenCalledWith("organization_id", "org-1");
-    expect(mocks.profileUpdate).toHaveBeenCalledWith("id", "therapist-1");
-    expect(mocks.profileUpdate).toHaveBeenCalledTimes(2);
-  });
-
-  it("leaves a user without another membership unassigned", async () => {
-    const response = await request({
-      affectedProfileIds: ["therapist-without-another-org"],
-    });
-
-    expect(response.status).toBe(200);
-    expect(mocks.profileUpdate).toHaveBeenCalledWith("organization_id", "org-1");
-    expect(mocks.profileUpdate).not.toHaveBeenCalledWith("id", "therapist-without-another-org");
-    expect(mocks.profileUpdate).toHaveBeenCalledTimes(1);
   });
 });

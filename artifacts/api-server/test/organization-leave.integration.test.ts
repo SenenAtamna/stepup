@@ -712,3 +712,222 @@ describeIf("therapist organization leave end-to-end", () => {
     expect(managerMemberships).toHaveLength(1);
   }, 120_000);
 });
+
+describeIf("admin organization deletion transaction", () => {
+  let admin: TestUser | undefined;
+  let therapist: TestUser | undefined;
+  let organizationId = "";
+  let fallbackOrganizationId = "";
+  let childId = "";
+
+  beforeAll(async () => {
+    admin = await createAdminSession();
+    therapist = await createConfirmedUser("orgdelete");
+
+    const organization = await insertRow("organizations", {
+      name: `ארגון למחיקת בדיקה ${RUN_TAG}`,
+      type: "clinic",
+      join_code: `DEL${RUN_TAG.slice(-8).toUpperCase()}`,
+    });
+    organizationId = String(organization.id);
+
+    const fallbackOrganization = await insertRow("organizations", {
+      name: `ארגון חלופי למחיקה ${RUN_TAG}`,
+      type: "school",
+      join_code: `KEEP${RUN_TAG.slice(-8).toUpperCase()}`,
+    });
+    fallbackOrganizationId = String(fallbackOrganization.id);
+
+    await patchProfile(therapist.id, {
+      organization_id: organizationId,
+      organization_role: "therapist",
+      is_admin: false,
+    });
+    await insertRow("organization_memberships", {
+      user_id: therapist.id,
+      organization_id: organizationId,
+      organization_role: "therapist",
+      status: "approved",
+    });
+    await insertRow("organization_memberships", {
+      user_id: therapist.id,
+      organization_id: fallbackOrganizationId,
+      organization_role: "manager",
+      status: "approved",
+    });
+
+    const child = await insertRow("school_clinic_children", {
+      organization_id: organizationId,
+      name: `ילד למחיקת בדיקה ${RUN_TAG}`,
+      age: 8,
+      class_name: "כיתה א",
+      status: "פעיל",
+      created_by: therapist.id,
+    });
+    childId = String(child.id);
+
+    await insertRow("school_clinic_child_assignments", {
+      organization_id: organizationId,
+      child_id: childId,
+      therapist_id: therapist.id,
+      role: "מובילה",
+      status: "פעילה",
+      start_date: "2026-10-01",
+      created_by: therapist.id,
+    });
+    await insertRow("school_clinic_sessions", {
+      organization_id: organizationId,
+      child_id: childId,
+      therapist_id: therapist.id,
+      session_date: "2026-10-02",
+      session_type: "טיפול",
+      note: "רשומת בדיקה להסרת ארגון",
+    });
+    await insertRow("school_clinic_ieps", {
+      organization_id: organizationId,
+      child_id: childId,
+      school_year: "2026-2027",
+      period: "beginning",
+      content: { goals: [] },
+      created_by: therapist.id,
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    if (organizationId) {
+      const remainingOrganization = await readRows(
+        "organizations",
+        `id=eq.${organizationId}&select=id`,
+      );
+      if (remainingOrganization.length > 0) {
+        const dependentTables = [
+          "school_clinic_child_assignments",
+          "school_clinic_goals",
+          "school_clinic_sessions",
+          "school_clinic_notes",
+          "school_clinic_observations",
+          "school_clinic_ieps",
+          "school_clinic_child_profiles",
+          "school_clinic_parent_conversations",
+          "school_clinic_reports",
+          "school_clinic_document_deliveries",
+          "school_clinic_children",
+          "school_clinic_audit_log",
+        ];
+        for (const table of dependentTables) {
+          await deleteRows(table, `organization_id=eq.${organizationId}`);
+        }
+        await deleteRows("organization_memberships", `organization_id=eq.${organizationId}`);
+        await deleteRows("organizations", `id=eq.${organizationId}`);
+      }
+    }
+
+    if (therapist) {
+      await patchProfile(therapist.id, {
+        organization_id: null,
+        organization_role: null,
+      });
+      for (const orgId of [organizationId, fallbackOrganizationId]) {
+        if (orgId) {
+          await deleteRows(
+            "organization_memberships",
+            `user_id=eq.${therapist.id}&organization_id=eq.${orgId}`,
+          );
+        }
+      }
+    }
+
+    if (fallbackOrganizationId) {
+      await deleteRows("organizations", `id=eq.${fallbackOrganizationId}`);
+    }
+    if (organizationId && admin) {
+      await deleteRows(
+        "audit_log",
+        `admin_id=eq.${admin.id}&action=eq.force_delete_organization&target_type=eq.organization&target_id=eq.${organizationId}`,
+      );
+    }
+    if (therapist) await deleteAuthUser(therapist.id);
+  }, 120_000);
+
+  it("cleans audited child data atomically and preserves other memberships and auth accounts", async () => {
+    if (!admin || !therapist) throw new Error("Integration fixtures were not initialized");
+
+    const auditBeforeDelete = await readRows(
+      "school_clinic_audit_log",
+      `organization_id=eq.${organizationId}&select=id`,
+    );
+    expect(auditBeforeDelete.length).toBeGreaterThan(0);
+
+    const deleteResponse = await fetch(`${SUPABASE_URL}/rest/v1/rpc/admin_delete_organization`, {
+      method: "POST",
+      headers: serviceHeaders,
+      body: JSON.stringify({
+        p_organization_id: organizationId,
+        p_admin_id: admin.id,
+      }),
+    });
+    expect(
+      deleteResponse.ok,
+      `Organization deletion failed: ${deleteResponse.status} ${await deleteResponse.text()}`,
+    ).toBe(true);
+
+    for (const table of [
+      "organizations",
+      "school_clinic_children",
+      "school_clinic_child_assignments",
+      "school_clinic_sessions",
+      "school_clinic_ieps",
+      "school_clinic_audit_log",
+    ]) {
+      const filter =
+        table === "organizations"
+          ? `id=eq.${organizationId}&select=id`
+          : `organization_id=eq.${organizationId}&select=id`;
+      expect(await readRows(table, filter)).toEqual([]);
+    }
+
+    expect(
+      await readRows(
+        "organization_memberships",
+        `user_id=eq.${therapist.id}&organization_id=eq.${fallbackOrganizationId}&select=organization_id,organization_role,status`,
+      ),
+    ).toEqual([
+      {
+        organization_id: fallbackOrganizationId,
+        organization_role: "manager",
+        status: "approved",
+      },
+    ]);
+    expect(
+      await readRows(
+        "profiles",
+        `id=eq.${therapist.id}&select=organization_id,organization_role`,
+      ),
+    ).toEqual([
+      {
+        organization_id: fallbackOrganizationId,
+        organization_role: "manager",
+      },
+    ]);
+
+    const therapistAccountResponse = await fetch(
+      `${SUPABASE_URL}/auth/v1/admin/users/${therapist.id}`,
+      { headers: serviceHeaders },
+    );
+    expect(therapistAccountResponse.ok).toBe(true);
+
+    expect(
+      await readRows(
+        "audit_log",
+        `admin_id=eq.${admin.id}&action=eq.force_delete_organization&target_type=eq.organization&target_id=eq.${organizationId}&select=admin_id,action,target_type,target_id`,
+      ),
+    ).toEqual([
+      {
+        admin_id: admin.id,
+        action: "force_delete_organization",
+        target_type: "organization",
+        target_id: organizationId,
+      },
+    ]);
+  }, 120_000);
+});
