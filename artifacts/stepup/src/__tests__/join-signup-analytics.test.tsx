@@ -221,20 +221,34 @@ describe("signup campaign analytics", () => {
         "signup_failed",
         expect.objectContaining({ stage: "request", reason: "api_error" }),
       );
+      expect(showError).toHaveBeenCalledWith("temporary error");
     });
     expect(firstVisitTrack.mock.calls.some(([name]) => name === "signup_completed")).toBe(false);
+    expect((screen.getByLabelText("שם מלא") as HTMLInputElement).value).toBe("Example Person");
+    expect((screen.getByLabelText("אימייל לכניסה") as HTMLInputElement).value).toBe("person@example.com");
+    expect((screen.getByLabelText("סיסמה") as HTMLInputElement).value).toBe("secure-password");
+    expect(screen.getByRole("combobox").textContent).toContain("קלינאות תקשורת");
 
     now = 35_000;
-    await fillValidSignupForm();
-    now = 36_000;
     fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
 
     await waitFor(() => {
       expect(firstVisitTrack).toHaveBeenCalledWith(
         "signup_completed",
-        expect.objectContaining({ duration_seconds: 16 }),
+        expect.objectContaining({ duration_seconds: 15 }),
       );
     });
+    expect(invokeApi).toHaveBeenCalledTimes(2);
+    expect(invokeApi).toHaveBeenLastCalledWith(
+      "join-request",
+      expect.objectContaining({
+        full_name: "Example Person",
+        email: "person@example.com",
+        profession: "קלינאות תקשורת",
+        password: "secure-password",
+      }),
+      { allowAnon: true },
+    );
 
     cleanup();
     now = 100_000;

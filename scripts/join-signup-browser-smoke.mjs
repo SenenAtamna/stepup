@@ -341,6 +341,30 @@ async function checkViewport(client, baseUrl, viewport) {
   await client.evaluate('document.querySelector(\'button[data-testid="button-submit"]\').click()');
   await waitForExpression(
     client,
+    'document.body.innerText.includes("הרשמה זמנית אינה זמינה. נסו שוב בעוד כמה דקות.")',
+    `${viewport.name} mocked temporary signup failure`,
+  );
+  const failure = await client.evaluate(`(() => ({
+    apiRequests: window.__joinSignupSmokeRequestCount,
+    messageVisible: [...document.querySelectorAll('[data-sonner-toast]')]
+      .some((node) => node.textContent?.includes("הרשמה זמנית אינה זמינה. נסו שוב בעוד כמה דקות.")),
+    fullName: document.querySelector("#join-full-name")?.value,
+    email: document.querySelector("#join-email")?.value,
+    password: document.querySelector("#join-password")?.value,
+    profession: document.querySelector('[data-testid="select-profession"]')?.textContent?.trim(),
+    submitDisabled: document.querySelector('[data-testid="button-submit"]')?.disabled,
+  }))()`);
+  assert(failure.apiRequests === 1, `${viewport.name}: first signup request was not intercepted by the mock`);
+  assert(failure.messageVisible, `${viewport.name}: temporary failure was not visible in the browser`);
+  assert(failure.fullName === "Browser Smoke", `${viewport.name}: full name was lost after the temporary failure`);
+  assert(failure.email === "join-smoke@example.invalid", `${viewport.name}: email was lost after the temporary failure`);
+  assert(failure.password === "browser-smoke-not-a-real-password", `${viewport.name}: password was lost after the temporary failure`);
+  assert(failure.profession === "קלינאות תקשורת", `${viewport.name}: profession was lost after the temporary failure`);
+  assert(!failure.submitDisabled, `${viewport.name}: retry stayed disabled after the temporary failure`);
+
+  await client.evaluate('document.querySelector(\'button[data-testid="button-submit"]\').click()');
+  await waitForExpression(
+    client,
     'document.body.innerText.includes("בדקו את תיבת הדואר")',
     `${viewport.name} mocked signup success state`,
   );
@@ -348,10 +372,10 @@ async function checkViewport(client, baseUrl, viewport) {
     apiRequests: window.__joinSignupSmokeRequestCount,
     title: [...document.querySelectorAll("h2")].map((node) => node.textContent?.trim()),
   })`);
-  assert(success.apiRequests === 1, `${viewport.name}: signup should call only the local mock once`);
+  assert(success.apiRequests === 2, `${viewport.name}: both signup requests should be intercepted by the local mock`);
   assert(success.title.includes("בדקו את תיבת הדואר"), `${viewport.name}: mocked success state was not rendered`);
 
-  console.log(`[join-signup-browser-smoke] PASS viewport=${viewport.name} errors=4 focus=join-full-name consent_overlap=false mocked_signup_requests=1`);
+  console.log(`[join-signup-browser-smoke] PASS viewport=${viewport.name} errors=4 focus=join-full-name consent_overlap=false mocked_signup_requests=2 failure_visible=true retry_preserved_values=true`);
 }
 
 async function run() {
@@ -369,6 +393,14 @@ async function run() {
           const url = typeof input === "string" ? input : input?.url || "";
           if (new URL(url, location.href).pathname.endsWith("/api/join-request")) {
             window.__joinSignupSmokeRequestCount += 1;
+            if (window.__joinSignupSmokeRequestCount === 1) {
+              return new Response(JSON.stringify({
+                error: "הרשמה זמנית אינה זמינה. נסו שוב בעוד כמה דקות.",
+              }), {
+                status: 503,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
             return new Response(JSON.stringify({ emailConfirmationRequired: true }), {
               status: 200,
               headers: { "Content-Type": "application/json" },
