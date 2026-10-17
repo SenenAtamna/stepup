@@ -264,6 +264,49 @@ describe("guided child-profile questionnaire", () => {
     expect(screen.getByRole("status").textContent).toContain("ההתקדמות נשמרה");
   });
 
+  it("announces the active domain and progress after next, previous, and skip", async () => {
+    const { domains } = renderQuestionnaire();
+    const announcement = screen.getByTestId("guided-questionnaire-announcement");
+    const progress = screen.getByRole("progressbar");
+
+    const next = screen.getByTestId("guided-questionnaire-next");
+    next.focus();
+    fireEvent.click(next);
+    await waitFor(() => {
+      expect(announcement.textContent).toContain(`תחום 2 מתוך ${domains.length}`);
+      expect(announcement.textContent).toContain(domains[1].label);
+    });
+    expect(progress.getAttribute("aria-valuetext")).toContain(`תחום 2 מתוך ${domains.length}`);
+    expect(document.activeElement).toBe(next);
+
+    const previous = screen.getByTestId("guided-questionnaire-previous");
+    previous.focus();
+    fireEvent.click(previous);
+    await waitFor(() => {
+      expect(announcement.textContent).toContain(`תחום 1 מתוך ${domains.length}`);
+      expect(announcement.textContent).toContain(domains[0].label);
+    });
+    expect(document.activeElement).toBe(previous);
+
+    const skip = screen.getByTestId("guided-questionnaire-skip");
+    skip.focus();
+    fireEvent.click(skip);
+    await waitFor(() => {
+      expect(announcement.textContent).toContain(`תחום 2 מתוך ${domains.length}`);
+      expect(announcement.textContent).toContain(domains[1].label);
+    });
+    expect(document.activeElement).toBe(skip);
+
+    fireEvent.click(skip);
+    await waitFor(() => {
+      expect(screen.getByTestId("guided-questionnaire-finished")).toBeTruthy();
+      expect(document.activeElement).toBe(
+        screen.getByTestId("guided-questionnaire-finished").querySelector("h4"),
+      );
+    });
+    expect(progress.getAttribute("aria-valuetext")).toContain("השאלון הושלם");
+  });
+
   it("allows a therapist to skip a domain", async () => {
     const { domains } = renderQuestionnaire();
 
@@ -283,5 +326,7 @@ describe("guided child-profile questionnaire", () => {
     await waitFor(() => expect(onBeforeNavigate).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId(`guided-questionnaire-domain-${domains[0].id}`)).toBeTruthy();
     expect(screen.queryByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("לא הצלחנו לשמור");
+    expect(screen.getByRole("alert").textContent).toContain(`תחום 1 מתוך ${domains.length}`);
   });
 });

@@ -39,7 +39,13 @@ export default function GuidedQuestionnaire({
   const [returnToReview, setReturnToReview] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const [saveFailed, setSaveFailed] = useState(false);
   const hasInteracted = useRef(false);
+  const focusDomainHeading = useRef(false);
+  const focusFinishedHeading = useRef(false);
+  const domainHeadingRef = useRef<HTMLHeadingElement>(null);
+  const finishedHeadingRef = useRef<HTMLHeadingElement>(null);
   const idPrefix = useId();
   const domain = domains[activeIndex];
   const firstUnfinishedIndex = domains.findIndex((item) =>
@@ -56,6 +62,20 @@ export default function GuidedQuestionnaire({
     setActiveIndex(firstUnfinishedIndex);
   }, [domains, firstUnfinishedIndex]);
 
+  useEffect(() => {
+    if (focusDomainHeading.current) {
+      focusDomainHeading.current = false;
+      domainHeadingRef.current?.focus();
+    }
+  }, [activeIndex, finished]);
+
+  useEffect(() => {
+    if (finished && focusFinishedHeading.current) {
+      focusFinishedHeading.current = false;
+      finishedHeadingRef.current?.focus();
+    }
+  }, [finished]);
+
   if (!domain || domains.length === 0) return null;
 
   const totalQuestions = domains.reduce((total, item) => total + item.questions.length, 0);
@@ -66,26 +86,56 @@ export default function GuidedQuestionnaire({
   const currentAnswered = domain.questions.filter(isQuestionAnswered).length;
   const progress = finished ? 100 : ((activeIndex + 1) / domains.length) * 100;
 
+  const describeDomain = (index: number) => {
+    const target = domains[index];
+    if (!target) return "השאלון הסתיים.";
+    return `תחום ${index + 1} מתוך ${domains.length}: ${displayDomainLabel(target.label || target.id)}.`;
+  };
+  const announceSaveFailure = () => {
+    setSaved(false);
+    setSaveFailed(true);
+    setAnnouncement(`לא הצלחנו לשמור את ההתקדמות. נשארת ב${describeDomain(activeIndex)} נסו שוב.`);
+  };
+
   const moveTo = async (nextIndex: number) => {
     if (isSaving || navigationDisabled) return;
     hasInteracted.current = true;
     setIsSaving(true);
+    setAnnouncement("");
+    setSaveFailed(false);
     try {
+      let didSave = false;
       if (onBeforeNavigate) {
         const result = await onBeforeNavigate();
-        if (result === false) return;
-        setSaved(result === true);
+        if (result === false) {
+          announceSaveFailure();
+          return;
+        }
+        didSave = result === true;
+        setSaved(didSave);
       } else {
         setSaved(false);
       }
       if (nextIndex >= domains.length) {
+        focusFinishedHeading.current = true;
         setFinished(true);
         setReturnToReview(false);
+        setAnnouncement(
+          didSave
+            ? "ההתקדמות נשמרה. השאלון הסתיים."
+            : "השאלון הסתיים.",
+        );
       } else {
-        setActiveIndex(Math.max(0, nextIndex));
+        const targetIndex = Math.max(0, nextIndex);
+        setActiveIndex(targetIndex);
+        setAnnouncement(
+          didSave
+            ? `ההתקדמות נשמרה. ${describeDomain(targetIndex)}`
+            : describeDomain(targetIndex),
+        );
       }
     } catch {
-      setSaved(false);
+      announceSaveFailure();
     } finally {
       setIsSaving(false);
     }
@@ -94,18 +144,27 @@ export default function GuidedQuestionnaire({
   const saveAndReturnToReview = async () => {
     if (isSaving || navigationDisabled) return;
     setIsSaving(true);
+    setAnnouncement("");
+    setSaveFailed(false);
     try {
+      let didSave = false;
       if (onBeforeNavigate) {
         const result = await onBeforeNavigate();
-        if (result === false) return;
-        setSaved(result === true);
+        if (result === false) {
+          announceSaveFailure();
+          return;
+        }
+        didSave = result === true;
+        setSaved(didSave);
       } else {
         setSaved(false);
       }
+      focusFinishedHeading.current = true;
       setFinished(true);
       setReturnToReview(false);
+      setAnnouncement(didSave ? "ההתקדמות נשמרה. השאלון הסתיים." : "השאלון הסתיים.");
     } catch {
-      setSaved(false);
+      announceSaveFailure();
     } finally {
       setIsSaving(false);
     }
@@ -114,6 +173,8 @@ export default function GuidedQuestionnaire({
   const clearSaved = () => {
     hasInteracted.current = true;
     setSaved(false);
+    setAnnouncement("");
+    setSaveFailed(false);
   };
 
   return (
@@ -123,6 +184,15 @@ export default function GuidedQuestionnaire({
       aria-label={`שאלון פרופיל מקצועי — ${professionLabel}`}
       data-testid="guided-questionnaire"
     >
+      <p
+        className="sr-only"
+        role={saveFailed ? "alert" : "status"}
+        aria-live={saveFailed ? "assertive" : "polite"}
+        aria-atomic="true"
+        data-testid="guided-questionnaire-announcement"
+      >
+        {announcement}
+      </p>
       <div className="space-y-2">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h3 className="min-w-0 break-words font-bold text-slate-900 text-sm md:text-base [overflow-wrap:anywhere]">
@@ -141,6 +211,11 @@ export default function GuidedQuestionnaire({
           aria-valuemin={0}
           aria-valuemax={domains.length}
           aria-valuenow={finished ? domains.length : activeIndex + 1}
+          aria-valuetext={
+            finished
+              ? `השאלון הושלם, ${domains.length} תחומים`
+              : describeDomain(activeIndex)
+          }
         >
           <div
             className="h-full rounded-full bg-primary transition-[width] duration-300"
@@ -155,13 +230,18 @@ export default function GuidedQuestionnaire({
       {finished ? (
         <div
           className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4"
-          role="status"
           data-testid="guided-questionnaire-finished"
         >
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
             <div className="min-w-0 flex-1 space-y-1">
-              <h4 className="font-bold text-emerald-950">סיימת את השאלון לעכשיו</h4>
+              <h4
+                ref={finishedHeadingRef}
+                tabIndex={-1}
+                className="font-bold text-emerald-950"
+              >
+                סיימת את השאלון לעכשיו
+              </h4>
               <p className="text-sm leading-6 text-emerald-900">
                 נענו {answeredQuestions} מתוך {totalQuestions} שאלות. אפשר לשמור את הפרופיל,
                 או לחזור ולערוך את התחומים.
@@ -179,10 +259,13 @@ export default function GuidedQuestionnaire({
                       className="min-h-10 w-full justify-start border-emerald-200 bg-white text-right"
                       onClick={() => {
                         hasInteracted.current = true;
+                        focusDomainHeading.current = true;
                         setFinished(false);
                         setActiveIndex(index);
                         setReturnToReview(true);
                         setSaved(false);
+                        setSaveFailed(false);
+                        setAnnouncement(describeDomain(index));
                       }}
                       data-testid={`guided-questionnaire-review-domain-${item.id}`}
                     >
@@ -198,10 +281,13 @@ export default function GuidedQuestionnaire({
                 className="mt-2 gap-2 border-emerald-200 bg-white"
                 onClick={() => {
                   hasInteracted.current = true;
+                  focusDomainHeading.current = true;
                   setFinished(false);
                   setActiveIndex(0);
                   setReturnToReview(true);
                   setSaved(false);
+                  setSaveFailed(false);
+                  setAnnouncement(describeDomain(0));
                 }}
               >
                 <ArrowRight className="h-4 w-4" />
@@ -214,11 +300,17 @@ export default function GuidedQuestionnaire({
         <>
           <div
             className="min-w-0 space-y-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 md:p-5"
-            aria-live="polite"
+            role="group"
+            aria-labelledby={`${idPrefix}-domain-heading`}
             data-testid={`guided-questionnaire-domain-${domain.id}`}
           >
             <div className="space-y-1">
-              <h4 className="break-words font-bold text-primary text-base md:text-lg [overflow-wrap:anywhere]">
+              <h4
+                ref={domainHeadingRef}
+                id={`${idPrefix}-domain-heading`}
+                tabIndex={-1}
+                className="break-words font-bold text-primary text-base md:text-lg [overflow-wrap:anywhere]"
+              >
                 {displayDomainLabel(domain.label || domain.id)}
               </h4>
               <p className="text-xs text-slate-500">
@@ -342,7 +434,7 @@ export default function GuidedQuestionnaire({
             </div>
           </div>
           {saved && (
-            <p className="text-xs text-emerald-700" role="status">
+            <p className="text-xs text-emerald-700">
               ההתקדמות נשמרה. אפשר להמשיך ולחזור לפרופיל בהמשך.
             </p>
           )}

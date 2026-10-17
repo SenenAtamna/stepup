@@ -157,6 +157,22 @@ describe("guided questionnaire draft saving", () => {
       adaptations: "",
     }));
     expect(screen.getByText("תחום 2 מתוך 10")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("ההתקדמות נשמרה");
+  });
+
+  it("announces when saving a private child profile fails", async () => {
+    mocks.eq.mockRejectedValueOnce(new Error("save failed"));
+    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
+    render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("לא הצלחנו לשמור");
+    });
+    expect(screen.getByTestId(`guided-questionnaire-domain-${domains[0].id}`)).toBeTruthy();
+    expect(screen.queryByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeNull();
   });
 
   it("saves blank clinical fields when skipping an unobserved private-profile domain", async () => {
@@ -221,6 +237,34 @@ describe("guided questionnaire draft saving", () => {
     );
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(screen.getByText("תחום 2 מתוך 10")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("ההתקדמות נשמרה");
+  });
+
+  it("announces when saving an organization profile fails", async () => {
+    mocks.invokeApi.mockRejectedValueOnce(new Error("save failed"));
+    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-guided-fail-child"
+        organizationId="org-guided-fail"
+        currentUserId="org-guided-fail-therapist"
+        currentUserProfession="ריפוי בעיסוק"
+        canEdit
+        profiles={[]}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByTestId("input-organization-profile-diagnosis"), {
+      target: { value: "אבחנה לבדיקה" },
+    });
+    fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("לא הצלחנו לשמור");
+    });
+    expect(screen.getByTestId(`guided-questionnaire-domain-${domains[0].id}`)).toBeTruthy();
+    expect(screen.queryByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeNull();
   });
 
   it("saves blank clinical answers when skipping an unobserved organization-profile domain", async () => {
