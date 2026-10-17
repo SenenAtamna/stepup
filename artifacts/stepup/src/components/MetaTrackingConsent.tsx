@@ -41,6 +41,9 @@ function useMetaConsentChoice() {
 export function MetaTrackingConsentBanner() {
   const { pathname } = useLocation();
   const { consent, choose } = useMetaConsentChoice();
+  const positionClasses = pathname === "/join"
+    ? "relative mx-3 mt-3 sm:fixed sm:inset-x-3 sm:bottom-5 sm:mx-auto"
+    : "fixed inset-x-3 bottom-3 sm:bottom-5";
 
   if (!CONSENT_PROMPT_ROUTES.has(pathname) || consent !== null) return null;
 
@@ -48,22 +51,20 @@ export function MetaTrackingConsentBanner() {
     <aside
       dir="rtl"
       aria-label="בחירת העדפות מדידה"
-      className="fixed inset-x-3 bottom-3 z-[80] mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_16px_60px_rgba(15,23,42,0.2)] sm:bottom-5 sm:p-5"
+      className={`${positionClasses} z-[80] max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-[0_16px_60px_rgba(15,23,42,0.2)] sm:p-4`}
     >
       <h2 className="text-sm font-bold text-slate-900 sm:text-base">
         בחירה בנושא מדידה
       </h2>
-      <p className="mt-1.5 text-xs leading-5 text-slate-600 sm:text-sm sm:leading-6">
-        באישור, Meta תמדוד ביקורים והרשמות בדפים הציבוריים בלבד. לא נשלחים אליה
-        פרטים שמוזנים בטופס או מידע מתיקי מטופלים. אפשר לשנות את הבחירה במרכז
-        הפרטיות.
+      <p className="mt-1 text-xs leading-4 text-slate-600 sm:text-sm sm:leading-5">
+        Meta מודדת ביקורים והרשמות בעמודים ציבוריים בלבד. פרטי הטופס ותיקי המטופלים לא נשלחים אליה.
       </p>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <Link
           to="/privacy"
           className="text-xs font-semibold text-primary underline-offset-4 hover:underline sm:text-sm"
         >
-          פרטים נוספים
+          פרטים נוספים ושינוי הבחירה
         </Link>
         <div className="flex gap-2">
           <Button

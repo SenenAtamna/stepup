@@ -40,6 +40,15 @@ import { trackMetaRegistration } from "@/lib/meta-pixel";
 type SignupField = "fullName" | "email" | "profession" | "password";
 type SignupFieldErrors = Partial<Record<SignupField, string>>;
 
+const signupFieldOrder: SignupField[] = ["fullName", "email", "profession", "password"];
+const signupFieldAnalyticsNames: Record<SignupField, string> = {
+  fullName: "full_name",
+  email: "email",
+  profession: "profession",
+  password: "password",
+};
+const signupEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const Join = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -50,7 +59,6 @@ const Join = () => {
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
-  const hasTrackedNativeValidationFailure = useRef(false);
   const signupFormViewedAt = useRef<number | null>(null);
 
   const clearFieldError = (field: SignupField) => {
@@ -72,24 +80,43 @@ const Join = () => {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!fullName.trim()) {
-      trackCampaignEvent("signup_failed", { stage: "validation", reason: "missing_full_name" });
-      setFieldErrors((current) => ({ ...current, fullName: "יש להזין שם מלא" }));
+    const nextErrors: SignupFieldErrors = {};
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+
+    if (!trimmedName) nextErrors.fullName = "יש להזין שם מלא";
+    if (!trimmedEmail) {
+      nextErrors.email = "יש להזין כתובת אימייל";
+    } else if (!signupEmailPattern.test(trimmedEmail.toLowerCase())) {
+      nextErrors.email = "יש להזין כתובת אימייל תקינה";
+    }
+    if (!profession) nextErrors.profession = "יש לבחור מקצוע";
+    if (!password) {
+      nextErrors.password = "יש להזין סיסמה";
+    } else if (password.length < 8) {
+      nextErrors.password = "הסיסמה חייבת להכיל לפחות 8 תווים";
+    }
+
+    const invalidFields = signupFieldOrder.filter((field) => nextErrors[field]);
+    if (invalidFields.length > 0) {
+      setFieldErrors(nextErrors);
+      const firstInvalidField = invalidFields[0];
+      const reason = invalidFields.length > 1
+        ? "multiple_invalid_fields"
+        : firstInvalidField === "email" && trimmedEmail
+          ? "invalid_email"
+          : firstInvalidField === "password" && password
+            ? "short_password"
+            : `missing_${signupFieldAnalyticsNames[firstInvalidField]}`;
+      trackCampaignEvent("signup_failed", {
+        stage: "validation",
+        reason,
+        invalid_fields: invalidFields.map((field) => signupFieldAnalyticsNames[field]).join(","),
+      });
+      document.getElementById(`join-${firstInvalidField === "fullName" ? "full-name" : firstInvalidField}`)?.focus();
       return;
     }
-    if (!profession) {
-      trackCampaignEvent("signup_failed", { stage: "validation", reason: "missing_profession" });
-      setFieldErrors((current) => ({ ...current, profession: "יש לבחור מקצוע" }));
-      return;
-    }
-    if (password.length < 8) {
-      trackCampaignEvent("signup_failed", { stage: "validation", reason: "short_password" });
-      setFieldErrors((current) => ({
-        ...current,
-        password: "הסיסמה חייבת להכיל לפחות 8 תווים",
-      }));
-      return;
-    }
+    setFieldErrors({});
 
     setLoading(true);
     trackCampaignEvent("signup_valid_submission", { location: "join_form" });
@@ -97,8 +124,8 @@ const Join = () => {
       const { data, error } = await invokeApi(
         "join-request",
         {
-          full_name: fullName,
-          email,
+          full_name: trimmedName,
+          email: trimmedEmail,
           phone: "",
           profession,
           password,
@@ -129,38 +156,6 @@ const Join = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleNativeValidationFailure = (event: React.InvalidEvent<HTMLFormElement>) => {
-    if (!hasTrackedNativeValidationFailure.current) {
-      hasTrackedNativeValidationFailure.current = true;
-      trackCampaignEvent("signup_failed", {
-        stage: "validation",
-        reason: "missing_required_field",
-      });
-    }
-
-    const input = event.nativeEvent.target;
-    if (!(input instanceof HTMLInputElement)) return;
-    const field = input.id === "join-full-name"
-      ? "fullName"
-      : input.id === "join-email"
-        ? "email"
-        : input.id === "join-password"
-          ? "password"
-          : undefined;
-    if (!field) return;
-
-    const message = field === "fullName"
-      ? "יש להזין שם מלא"
-      : field === "email"
-        ? input.validity.valueMissing
-          ? "יש להזין כתובת אימייל"
-          : "יש להזין כתובת אימייל תקינה"
-        : input.validity.valueMissing
-          ? "יש להזין סיסמה"
-          : "הסיסמה חייבת להכיל לפחות 8 תווים";
-    setFieldErrors((current) => ({ ...current, [field]: message }));
   };
 
   return (
@@ -260,25 +255,23 @@ const Join = () => {
                 <CardContent className="p-5 sm:p-8">
                   <div className="join-card-heading">
                     <div>
-                      <p className="join-step-label">שלב 1 מתוך 1</p>
+                      <p className="join-step-label">4 פרטים לפתיחת חשבון</p>
                       <h2 className="join-form-title">פתיחת חשבון</h2>
-                      <p className="join-card-subtitle">הפרטים שלך נשארים אצלך.</p>
+                      <p className="join-card-subtitle">כל השדות נדרשים. בסיום נאמת את האימייל.</p>
                     </div>
                     <div className="join-lock-mark" aria-hidden="true"><LockKeyhole size={19} /></div>
                   </div>
 
                   <form
                     onSubmit={handleSubmit}
-                    onInvalidCapture={handleNativeValidationFailure}
-                    onChangeCapture={() => {
-                      hasTrackedNativeValidationFailure.current = false;
-                    }}
+                    noValidate
                     className="join-form"
                   >
                     <div className="join-field">
                       <Label htmlFor="join-full-name">שם מלא</Label>
                       <Input
                         id="join-full-name"
+                        name="full_name"
                         data-testid="input-full-name"
                         value={fullName}
                         onChange={(event) => {
@@ -287,13 +280,12 @@ const Join = () => {
                         }}
                         required
                         autoComplete="name"
-                        placeholder="כפי שנרצה לפנות אליך"
                         className="join-input"
                         aria-invalid={Boolean(fieldErrors.fullName)}
                         aria-describedby={fieldErrors.fullName ? "join-full-name-error" : undefined}
                       />
                       {fieldErrors.fullName && (
-                        <p id="join-full-name-error" className="join-field-error" role="alert">
+                        <p id="join-full-name-error" data-testid="error-full-name" className="join-field-error" role="alert">
                           {fieldErrors.fullName}
                         </p>
                       )}
@@ -303,6 +295,7 @@ const Join = () => {
                       <Label htmlFor="join-email">אימייל לכניסה</Label>
                       <Input
                         id="join-email"
+                        name="email"
                         data-testid="input-email"
                         type="email"
                         value={email}
@@ -312,6 +305,9 @@ const Join = () => {
                         }}
                         required
                         autoComplete="email"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        inputMode="email"
                         dir="ltr"
                         className="join-input join-ltr-input"
                         placeholder="name@example.com"
@@ -319,7 +315,7 @@ const Join = () => {
                         aria-describedby={fieldErrors.email ? "join-email-error" : undefined}
                       />
                       {fieldErrors.email && (
-                        <p id="join-email-error" className="join-field-error" role="alert">
+                        <p id="join-email-error" data-testid="error-email" className="join-field-error" role="alert">
                           {fieldErrors.email}
                         </p>
                       )}
@@ -337,6 +333,7 @@ const Join = () => {
                         <SelectTrigger
                           data-testid="select-profession"
                           aria-labelledby="join-profession-label"
+                          aria-required="true"
                           aria-invalid={Boolean(fieldErrors.profession)}
                           aria-describedby={fieldErrors.profession ? "join-profession-error" : undefined}
                           className="join-input join-select-trigger"
@@ -352,7 +349,7 @@ const Join = () => {
                         </SelectContent>
                       </Select>
                       {fieldErrors.profession && (
-                        <p id="join-profession-error" className="join-field-error" role="alert">
+                        <p id="join-profession-error" data-testid="error-profession" className="join-field-error" role="alert">
                           {fieldErrors.profession}
                         </p>
                       )}
@@ -363,6 +360,7 @@ const Join = () => {
                       <div className="join-password-wrap">
                         <Input
                           id="join-password"
+                          name="password"
                           data-testid="input-password"
                           type={passwordVisible ? "text" : "password"}
                           value={password}
@@ -375,7 +373,6 @@ const Join = () => {
                           dir="ltr"
                           className="join-input join-ltr-input join-password-input"
                           autoComplete="new-password"
-                          placeholder="לפחות 8 תווים"
                           aria-invalid={Boolean(fieldErrors.password)}
                           aria-describedby={fieldErrors.password ? "join-password-error" : "join-password-hint"}
                         />
@@ -393,7 +390,7 @@ const Join = () => {
                         </button>
                       </div>
                       {fieldErrors.password ? (
-                        <p id="join-password-error" className="join-field-error" role="alert">
+                        <p id="join-password-error" data-testid="error-password" className="join-field-error" role="alert">
                           {fieldErrors.password}
                         </p>
                       ) : (

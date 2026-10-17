@@ -25,7 +25,10 @@ describe("Meta tracking consent controls", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("complementary", { name: "בחירת העדפות מדידה" })).toBeTruthy();
+    const banner = screen.getByRole("complementary", { name: "בחירת העדפות מדידה" });
+    expect(banner).toBeTruthy();
+    expect(banner.className).toContain("relative");
+    expect(banner.className).toContain("sm:fixed");
     fireEvent.click(screen.getByRole("button", { name: "לאשר מדידה" }));
 
     expect(getMetaTrackingConsent()).toBe("accepted");

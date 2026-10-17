@@ -104,21 +104,59 @@ describe("signup campaign analytics", () => {
     expect(serializedEvents).not.toContain("secure-password");
   });
 
-  it("tracks native form validation failure with campaign attribution only", () => {
+  it("shows all missing fields, focuses the first, and tracks only safe field names", () => {
     const track = renderJoin();
-    fireEvent.invalid(screen.getByLabelText("שם מלא"));
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
 
     expect(screen.getByText("יש להזין שם מלא")).toBeTruthy();
+    expect(screen.getByText("יש להזין כתובת אימייל")).toBeTruthy();
+    expect(screen.getByText("יש לבחור מקצוע")).toBeTruthy();
+    expect(screen.getByText("יש להזין סיסמה")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("שם מלא"));
 
     expect(track).toHaveBeenCalledWith(
       "signup_failed",
       expect.objectContaining({
         stage: "validation",
-        reason: "missing_required_field",
+        reason: "multiple_invalid_fields",
+        invalid_fields: "full_name,email,profession,password",
         utm_source: "google",
         utm_campaign: "summer-2026",
       }),
     );
+    expect(invokeApi).not.toHaveBeenCalled();
+
+    const serializedEvents = JSON.stringify(track.mock.calls);
+    expect(serializedEvents).not.toContain("person@example.com");
+    expect(serializedEvents).not.toContain("not-an-email");
+  });
+
+  it("shows an inline error for an invalid email and records only the field category", () => {
+    const track = renderJoin();
+    fireEvent.change(screen.getByLabelText("שם מלא"), {
+      target: { value: "Example Person" },
+    });
+    fireEvent.change(screen.getByLabelText("אימייל לכניסה"), {
+      target: { value: "not-an-email" },
+    });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "קלינאות תקשורת" }));
+    fireEvent.change(screen.getByLabelText("סיסמה"), {
+      target: { value: "secure-password" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    expect(screen.getByText("יש להזין כתובת אימייל תקינה")).toBeTruthy();
+    expect(track).toHaveBeenCalledWith(
+      "signup_failed",
+      expect.objectContaining({
+        stage: "validation",
+        reason: "invalid_email",
+        invalid_fields: "email",
+      }),
+    );
+    expect(invokeApi).not.toHaveBeenCalled();
   });
 
   it("reports a bounded duration from the form view through a successful signup", async () => {
