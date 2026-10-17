@@ -460,6 +460,9 @@ describe("assigned organization patient browser flow", () => {
     fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
       target: { value: "רקע מקצועי מעודכן" },
     });
+    fireEvent.change(screen.getAllByTestId(/^guided-question-note-/)[0], {
+      target: { value: "תצפית קונקרטית מהמפגש" },
+    });
     fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
 
     await waitFor(() => {
@@ -468,10 +471,19 @@ describe("assigned organization patient browser flow", () => {
     expect(invokeApi).toHaveBeenCalledWith(
       `school-clinic/children/${patient.id}/professional-profile`,
       expect.objectContaining({
-        content: expect.objectContaining({ background: "רקע מקצועי מעודכן" }),
+        content: expect.objectContaining({
+          background: "רקע מקצועי מעודכן",
+          notes: expect.any(Object),
+        }),
       }),
       { method: "PUT", organizationId: organization.id },
     );
+    const savedProfileCall = invokeApi.mock.calls.find(
+      ([name]) => name === `school-clinic/children/${patient.id}/professional-profile`,
+    );
+    const savedNotes = (savedProfileCall?.[1] as { content?: { notes?: Record<string, string> } })
+      ?.content?.notes;
+    expect(Object.values(savedNotes || {}).join("\n")).toContain("תצפית קונקרטית מהמפגש");
     expect(await screen.findByText("ישתתף במעבר בין פעילויות באמצעות תמיכה חזותית")).toBeTruthy();
     expect(invokeApi).toHaveBeenCalledWith(
       `school-clinic/children/${patient.id}/ieps/recommend-goals`,

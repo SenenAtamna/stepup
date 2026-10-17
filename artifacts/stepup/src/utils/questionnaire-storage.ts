@@ -48,6 +48,8 @@ const QUESTION_MARKER = /^\[question:([a-z][a-z0-9_]+)\]\s+(.+)$/;
 const CATEGORY_START_MARKER =
   /^\[category:([a-z][a-z0-9_]+(?::[a-z][a-z0-9_]+)?)\]$/;
 const CATEGORY_END_MARKER = /^\[\/category\]$/;
+const QUESTION_NOTE_START_MARKER = /^\[question-note:([^\]\r\n]+)\]$/;
+const QUESTION_NOTE_END_MARKER = /^\[\/question-note\]$/;
 
 function encodeQuestionAnswer(questionId: string, option: string): string {
   return `[question:${questionId}] ${option}`;
@@ -75,6 +77,105 @@ export function parseStoredStatus(value?: string | null): string[] {
 
 export function serializeStoredStatus(entries: readonly string[]): string {
   return entries.map((entry) => entry.trim()).filter(Boolean).join("\n");
+}
+
+interface StoredQuestionNote {
+  questionText: string;
+  note: string;
+}
+
+interface ParsedQuestionNotes {
+  text: string;
+  notes: Map<string, StoredQuestionNote>;
+}
+
+function parseQuestionNotes(value?: string | null): ParsedQuestionNotes {
+  const textLines: string[] = [];
+  const notes = new Map<string, StoredQuestionNote>();
+  const lines = (value || "").split(/\r?\n/);
+  let activeId: string | null = null;
+  let activeStartLine = "";
+  let activeLines: string[] = [];
+
+  const preserveUnclosedBlock = () => {
+    if (!activeId) return;
+    textLines.push(activeStartLine, ...activeLines);
+    activeId = null;
+    activeStartLine = "";
+    activeLines = [];
+  };
+
+  for (const line of lines) {
+    const start = line.trim().match(QUESTION_NOTE_START_MARKER);
+    if (start) {
+      preserveUnclosedBlock();
+      activeId = start[1];
+      activeStartLine = line;
+      activeLines = [];
+      continue;
+    }
+    if (activeId && QUESTION_NOTE_END_MARKER.test(line.trim())) {
+      const [questionLine = "", ...noteLines] = activeLines;
+      notes.set(activeId, {
+        questionText: questionLine.startsWith("שאלה: ")
+          ? questionLine.slice("שאלה: ".length)
+          : "",
+        note: noteLines.join("\n").trim(),
+      });
+      activeId = null;
+      activeStartLine = "";
+      activeLines = [];
+      continue;
+    }
+    if (activeId) activeLines.push(line);
+    else textLines.push(line);
+  }
+
+  preserveUnclosedBlock();
+  return { text: textLines.join("\n").trim(), notes };
+}
+
+function serializeQuestionNotes(parsed: ParsedQuestionNotes): string {
+  const blocks = [...parsed.notes.entries()]
+    .filter(([, value]) => value.note.trim())
+    .map(([questionId, value]) => [
+      `[question-note:${questionId}]`,
+      `שאלה: ${value.questionText}`,
+      value.note.trim(),
+      "[/question-note]",
+    ].join("\n"));
+  return [parsed.text.trim(), ...blocks].filter(Boolean).join("\n\n");
+}
+
+/** Return the editable general note, excluding the individually saved question notes. */
+export function getQuestionNotesText(storedText: string): string {
+  return parseQuestionNotes(storedText).text;
+}
+
+/** Replace the general note while retaining independently saved question notes. */
+export function setQuestionNotesText(storedText: string, value: string): string {
+  const parsed = parseQuestionNotes(storedText);
+  parsed.text = value;
+  return serializeQuestionNotes(parsed);
+}
+
+export function getQuestionNote(storedText: string, questionId: string): string {
+  return parseQuestionNotes(storedText).notes.get(questionId)?.note || "";
+}
+
+export function setQuestionNote(
+  storedText: string,
+  questionId: string,
+  questionText: string,
+  value: string,
+): string {
+  const parsed = parseQuestionNotes(storedText);
+  if (value.trim()) {
+    parsed.notes.set(questionId, { questionText, note: value });
+  } else {
+    parsed.notes.delete(questionId);
+  }
+  return serializeQuestionNotes(parsed);
 }
 
 /** Therapist-facing option text only — never the `[question:id]` storage marker. */
@@ -215,6 +316,17 @@ export function getCategoryNote(
   categoryId: string,
   isPrimary: boolean,
 ): string {
+  return getQuestionNotesText(
+    getStoredCategoryNote(storedNotes, professionKey, categoryId, isPrimary),
+  );
+}
+
+function getStoredCategoryNote(
+  storedNotes: string,
+  professionKey: string,
+  categoryId: string,
+  isPrimary: boolean,
+): string {
   const parsed = parseCategoryNotes(storedNotes);
   const qualifiedCategoryKey = getQualifiedCategoryKey(
     professionKey,
@@ -226,7 +338,44 @@ export function getCategoryNote(
   return isPrimary ? parsed.prefix : "";
 }
 
+export function getCategoryQuestionNote(
+  storedNotes: string,
+  professionKey: string,
+  categoryId: string,
+  isPrimary: boolean,
+  questionId: string,
+): string {
+  return getQuestionNote(
+    getStoredCategoryNote(storedNotes, professionKey, categoryId, isPrimary),
+    questionId,
+  );
+}
+
 export function setCategoryNote(
+  storedNotes: string,
+  professionKey: string,
+  categoryId: string,
+  value: string,
+  isPrimary: boolean,
+): string {
+  const parsed = parseCategoryNotes(storedNotes);
+  const qualifiedCategoryKey = getQualifiedCategoryKey(
+    professionKey,
+    categoryId,
+  );
+  const currentNote = parsed.sections.get(qualifiedCategoryKey)
+    ?? (isPrimary ? parsed.prefix : "");
+  const updatedNote = setQuestionNotesText(currentNote, value);
+  return setStoredCategoryNote(
+    storedNotes,
+    professionKey,
+    categoryId,
+    updatedNote,
+    isPrimary,
+  );
+}
+
+function setStoredCategoryNote(
   storedNotes: string,
   professionKey: string,
   categoryId: string,
@@ -244,4 +393,28 @@ export function setCategoryNote(
   if (value.trim()) parsed.sections.set(qualifiedCategoryKey, value);
   else parsed.sections.delete(qualifiedCategoryKey);
   return serializeCategoryNotes(parsed);
+}
+
+export function setCategoryQuestionNote(
+  storedNotes: string,
+  professionKey: string,
+  categoryId: string,
+  isPrimary: boolean,
+  questionId: string,
+  questionText: string,
+  value: string,
+): string {
+  const currentNote = getStoredCategoryNote(
+    storedNotes,
+    professionKey,
+    categoryId,
+    isPrimary,
+  );
+  return setStoredCategoryNote(
+    storedNotes,
+    professionKey,
+    categoryId,
+    setQuestionNote(currentNote, questionId, questionText, value),
+    isPrimary,
+  );
 }

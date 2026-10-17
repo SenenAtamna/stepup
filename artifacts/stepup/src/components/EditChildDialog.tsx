@@ -25,10 +25,12 @@ import GoalBankDialog from './GoalBankDialog';
 import GuidedQuestionnaire from './GuidedQuestionnaire';
 import ProfileGoalSuggestions from './ProfileGoalSuggestions';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
+import { displayClinicalText } from '@/utils/goal-bank';
 import { fetchGoalRecommendations, type GoalRecommendation } from '@/lib/smartContent';
 import {
   NOTES_FORM_KEY_BY_STORAGE,
   STATUS_FORM_KEY_BY_STORAGE,
+  getCategoryQuestionNote,
   getCategoryNote,
   getUnclassifiedHistoricalNotes,
   isPrimaryNotesCategory,
@@ -36,6 +38,7 @@ import {
   parseStoredStatus,
   serializeStoredStatus,
   setCategoryNote,
+  setCategoryQuestionNote,
   toggleQuestionOption,
   type QuestionnaireStatusFormKey,
 } from '@/utils/questionnaire-storage';
@@ -298,6 +301,34 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                   domain.id,
                   isPrimaryNotesCategory(formConfig.domains, index),
                 );
+              }}
+              getQuestionNote={(domain, question) => {
+                const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+                const domainIndex = formConfig.domains.findIndex((item) => item.id === domain.id);
+                return getCategoryQuestionNote(
+                  formData[notesKey],
+                  formConfig.professionKey,
+                  domain.id,
+                  isPrimaryNotesCategory(formConfig.domains, domainIndex),
+                  question.id,
+                );
+              }}
+              onQuestionNoteChange={(domain, question, value) => {
+                invalidateGoalRecommendations();
+                const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+                const domainIndex = formConfig.domains.findIndex((item) => item.id === domain.id);
+                setFormData((current) => ({
+                  ...current,
+                  [notesKey]: setCategoryQuestionNote(
+                    current[notesKey],
+                    formConfig.professionKey,
+                    domain.id,
+                    isPrimaryNotesCategory(formConfig.domains, domainIndex),
+                    question.id,
+                    displayClinicalText(question.text),
+                    value,
+                  ),
+                }));
               }}
               onNoteChange={(domain, index, value) => {
                   invalidateGoalRecommendations();

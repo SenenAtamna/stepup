@@ -51,3 +51,4 @@
 - [StepUp dashboard factual copy](stepup-dashboard-facts.md) — dashboard activity claims must come from recorded schedule or session data, never invented greetings or clinical updates.
 - [StepUp campaign analytics privacy](stepup-campaign-analytics-privacy.md) — ad pixels require opt-in and public-route-only tracking; never send signup values or clinical data.
 - [StepUp Vitest JSX runtime](stepup-vitest-jsx-runtime.md) — import React in JSX components/tests; isolated Vitest can use classic JSX even when production build passes.
+- [Profile questionnaire notes](profile-questionnaire-notes.md) — question numbers belong inside their cards; each question needs a persisted optional note as well as domain-level notes.

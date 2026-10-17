@@ -37,6 +37,44 @@ function setViewport(width: number) {
 }
 
 describe("guided child-profile questionnaire", () => {
+  it("keeps each question number in its card and accepts an optional question note", () => {
+    const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
+    const question = domain.questions[0];
+    const onQuestionNoteChange = vi.fn();
+
+    render(
+      <GuidedQuestionnaire
+        domains={[domain]}
+        professionLabel="קלינאות תקשורת"
+        isOptionSelected={() => false}
+        isQuestionAnswered={() => false}
+        onToggleOption={vi.fn()}
+        getNote={() => ""}
+        onNoteChange={vi.fn()}
+        getQuestionNote={() => ""}
+        onQuestionNoteChange={onQuestionNoteChange}
+      />,
+    );
+
+    const fieldset = screen
+      .getByTestId(`guided-questionnaire-domain-${domain.id}`)
+      .querySelector("fieldset");
+    expect(fieldset?.contains(fieldset?.querySelector("legend") || null)).toBe(true);
+    expect(fieldset?.querySelector("legend [aria-hidden='true']")?.textContent).toBe("1");
+    expect(fieldset?.querySelector("legend")?.textContent).toContain(
+      displayClinicalText(question.text),
+    );
+
+    fireEvent.change(screen.getByTestId(`guided-question-note-${question.id}`), {
+      target: { value: "הערה מתוך תצפית" },
+    });
+    expect(onQuestionNoteChange).toHaveBeenCalledWith(
+      domain,
+      question,
+      "הערה מתוך תצפית",
+    );
+  });
+
   it.each(
     APP_PROFESSIONS.flatMap((profession) =>
       [320, 360].map((width) => ({ ...profession, width })),
@@ -87,7 +125,7 @@ describe("guided child-profile questionnaire", () => {
           );
         });
         expect(panel.querySelector(".grid")?.className).toMatch(/grid-cols-1/);
-        const notes = screen.getByLabelText("פירוט נוסף, הצלחות ותמיכות שעוזרות (לא חובה)");
+        const notes = screen.getByLabelText("הערות נוספות לתחום, הצלחות ותמיכות שעוזרות (לא חובה)");
         expect(notes).toHaveProperty("value", longNote);
         expect(notes.className).toMatch(/w-full/);
         expect(notes.className).toMatch(/min-w-0/);

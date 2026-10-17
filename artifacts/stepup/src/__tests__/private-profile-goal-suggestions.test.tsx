@@ -7,7 +7,7 @@ import { Child } from "@/lib/models";
 
 const { fetchGoalRecommendations, update, showError, showSuccess } = vi.hoisted(() => ({
   fetchGoalRecommendations: vi.fn(),
-  update: vi.fn(() => ({
+  update: vi.fn((_values: Record<string, unknown>) => ({
     eq: vi.fn(async () => ({ error: null })),
   })),
   showError: vi.fn(),
@@ -66,6 +66,9 @@ describe("private profile goal suggestions", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    fireEvent.change(screen.getAllByTestId(/^guided-question-note-/)[0], {
+      target: { value: "פרט מהתצפית הפרטנית" },
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "שמור וקבל הצעות למטרות" }));
     expect(await screen.findByText("ישפר/תשפר תכנון מוטורי במהלך פעילות יומיומית")).toBeTruthy();
@@ -89,5 +92,12 @@ describe("private profile goal suggestions", () => {
         }),
       ]),
     }));
+    const savedPayload = update.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(
+      Object.entries(savedPayload)
+        .filter(([key]) => key.endsWith("_notes"))
+        .map(([, value]) => String(value))
+        .join("\n"),
+    ).toContain("פרט מהתצפית הפרטנית");
   });
 });

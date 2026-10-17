@@ -15,6 +15,12 @@ type GuidedQuestionnaireProps = {
   onToggleOption: (question: FormQuestion, option: string) => void;
   getNote: (domain: DomainSection, index: number) => string;
   onNoteChange: (domain: DomainSection, index: number, value: string) => void;
+  getQuestionNote?: (domain: DomainSection, question: FormQuestion) => string;
+  onQuestionNoteChange?: (
+    domain: DomainSection,
+    question: FormQuestion,
+    value: string,
+  ) => void;
   renderDomainNotice?: (domain: DomainSection, index: number) => React.ReactNode;
   onBeforeNavigate?: () => Promise<boolean | "skipped">;
   inputsDisabled?: boolean;
@@ -29,6 +35,8 @@ export default function GuidedQuestionnaire({
   onToggleOption,
   getNote,
   onNoteChange,
+  getQuestionNote,
+  onQuestionNoteChange,
   renderDomainNotice,
   onBeforeNavigate,
   inputsDisabled = false,
@@ -317,10 +325,20 @@ export default function GuidedQuestionnaire({
               {domain.questions.map((question, questionIndex) => (
                 <fieldset
                   key={question.id}
-                  className="min-w-0 space-y-2 rounded-xl border border-slate-100 bg-white p-3 md:p-4"
+                  className="min-w-0 space-y-3 rounded-xl border border-slate-100 bg-white p-3 md:p-4"
                 >
-                  <legend className="max-w-full whitespace-normal break-words px-1 text-xs font-bold leading-5 text-slate-800 md:text-sm [overflow-wrap:anywhere]">
-                    {questionIndex + 1}. {displayClinicalText(question.text)}
+                  <legend className="block w-full max-w-full whitespace-normal break-words px-1 [overflow-wrap:anywhere]">
+                    <span className="flex min-w-0 items-start gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary"
+                      >
+                        {questionIndex + 1}
+                      </span>
+                      <span className="min-w-0 break-words pt-0.5 text-xs font-bold leading-5 text-slate-800 md:text-sm [overflow-wrap:anywhere]">
+                        {displayClinicalText(question.text)}
+                      </span>
+                    </span>
                   </legend>
                   <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                     {question.options.map((option, optionIndex) => {
@@ -351,6 +369,28 @@ export default function GuidedQuestionnaire({
                       );
                     })}
                   </div>
+                  {getQuestionNote && onQuestionNoteChange && (
+                    <div className="space-y-1.5">
+                      <Label
+                        htmlFor={`${idPrefix}-${question.id}-note`}
+                        className="text-xs font-medium text-slate-600"
+                      >
+                        הערה לשאלה {questionIndex + 1} (לא חובה)
+                      </Label>
+                      <Textarea
+                        id={`${idPrefix}-${question.id}-note`}
+                        value={getQuestionNote(domain, question)}
+                        onChange={(event) => {
+                          clearSaved();
+                          onQuestionNoteChange(domain, question, event.target.value);
+                        }}
+                        disabled={inputsDisabled}
+                        className="min-h-20 w-full min-w-0 rounded-xl border-slate-200 bg-white text-sm"
+                        placeholder="הוסיפו דוגמה או תצפית קצרה..."
+                        data-testid={`guided-question-note-${question.id}`}
+                      />
+                    </div>
+                  )}
                 </fieldset>
               ))}
             </div>
@@ -362,7 +402,7 @@ export default function GuidedQuestionnaire({
                 htmlFor={`${idPrefix}-${domain.id}-notes`}
                 className="text-xs font-bold text-slate-600"
               >
-                פירוט נוסף, הצלחות ותמיכות שעוזרות (לא חובה)
+                הערות נוספות לתחום, הצלחות ותמיכות שעוזרות (לא חובה)
               </Label>
               <Textarea
                 id={`${idPrefix}-${domain.id}-notes`}
@@ -373,7 +413,7 @@ export default function GuidedQuestionnaire({
                 }}
                 disabled={inputsDisabled}
                 className="min-h-24 w-full min-w-0 rounded-xl border-slate-200 bg-white text-sm"
-                placeholder="אפשר להוסיף דוגמה קצרה מהיום-יום או לציין מה עוזר לילד/ה."
+                placeholder="אפשר להוסיף מידע כללי על התחום, מעבר להערות שצורפו לשאלות."
               />
             </div>
           </div>

@@ -10,6 +10,13 @@ import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
 import ProfileGoalSuggestions from "@/components/ProfileGoalSuggestions";
 import type { GoalRecommendation } from "@/lib/smartContent";
 import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { displayClinicalText } from "@/utils/goal-bank";
+import {
+  getQuestionNote,
+  getQuestionNotesText,
+  setQuestionNote,
+  setQuestionNotesText,
+} from "@/utils/questionnaire-storage";
 import {
   emptyOrganizationClinicalProfile,
   hasOrganizationClinicalProfileDetails,
@@ -256,16 +263,42 @@ export function OrganizationClinicalProfileEditor({
                 onToggleOption={(question, option) =>
                   toggleAnswer(question.id, option, question.answerType)
                 }
-                getNote={(domain) => content.notes[domain.id] || ""}
+                getNote={(domain) =>
+                  getQuestionNotesText(content.notes[domain.id] || "")
+                }
                 onNoteChange={(domain, _index, value) =>
                   {
                     invalidateGoalSuggestions();
                     setContent((current) => ({
                       ...current,
-                      notes: { ...current.notes, [domain.id]: value },
+                      notes: {
+                        ...current.notes,
+                        [domain.id]: setQuestionNotesText(
+                          current.notes[domain.id] || "",
+                          value,
+                        ),
+                      },
                     }));
                   }
                 }
+                getQuestionNote={(domain, question) =>
+                  getQuestionNote(content.notes[domain.id] || "", question.id)
+                }
+                onQuestionNoteChange={(domain, question, value) => {
+                  invalidateGoalSuggestions();
+                  setContent((current) => ({
+                    ...current,
+                    notes: {
+                      ...current.notes,
+                      [domain.id]: setQuestionNote(
+                        current.notes[domain.id] || "",
+                        question.id,
+                        displayClinicalText(question.text),
+                        value,
+                      ),
+                    },
+                  }));
+                }}
                 onBeforeNavigate={canEdit ? () => persistProfile() : undefined}
                 inputsDisabled={!canEdit}
                 navigationDisabled={saving}

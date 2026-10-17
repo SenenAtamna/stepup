@@ -13,11 +13,13 @@ import {
   getSessionFormFields,
 } from "@/utils/profession-session-form-schema";
 import {
+  getCategoryQuestionNote,
   getCategoryNote,
   getUnclassifiedHistoricalNotes,
   isQuestionOptionSelected,
   parseStoredStatus,
   serializeStoredStatus,
+  setCategoryQuestionNote,
   setCategoryNote,
   toggleQuestionOption,
   displayStoredStatusOptions,
@@ -333,6 +335,71 @@ describe("profession questionnaire form config", () => {
     expect(stored).toContain(
       "[category:class_teacher:emotional_regulation]",
     );
+  });
+
+  it("keeps question notes separate from general category notes and preserves both", () => {
+    let stored = setCategoryQuestionNote(
+      "",
+      "class_teacher",
+      "emotional_regulation",
+      true,
+      "question-a",
+      "כיצד הילד/ה מגיב/ה לשינוי?",
+      "נרגע/ת כשמכינים אותו/ה מראש",
+    );
+
+    expect(getCategoryNote(stored, "class_teacher", "emotional_regulation", true)).toBe("");
+    expect(
+      getCategoryQuestionNote(
+        stored,
+        "class_teacher",
+        "emotional_regulation",
+        true,
+        "question-a",
+      ),
+    ).toBe("נרגע/ת כשמכינים אותו/ה מראש");
+
+    stored = setCategoryNote(
+      stored,
+      "class_teacher",
+      "emotional_regulation",
+      "הערה כללית על התחום",
+      true,
+    );
+    expect(getCategoryNote(stored, "class_teacher", "emotional_regulation", true)).toBe(
+      "הערה כללית על התחום",
+    );
+    expect(
+      getCategoryQuestionNote(
+        stored,
+        "class_teacher",
+        "emotional_regulation",
+        true,
+        "question-a",
+      ),
+    ).toBe("נרגע/ת כשמכינים אותו/ה מראש");
+
+    stored = setCategoryQuestionNote(
+      stored,
+      "class_teacher",
+      "emotional_regulation",
+      true,
+      "question-a",
+      "כיצד הילד/ה מגיב/ה לשינוי?",
+      "",
+    );
+    expect(getCategoryNote(stored, "class_teacher", "emotional_regulation", true)).toBe(
+      "הערה כללית על התחום",
+    );
+    expect(
+      getCategoryQuestionNote(
+        stored,
+        "class_teacher",
+        "emotional_regulation",
+        true,
+        "question-a",
+      ),
+    ).toBe("");
   });
 
   it("keeps old unqualified category notes visible but unassigned", () => {
