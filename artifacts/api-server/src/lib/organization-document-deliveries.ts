@@ -6,6 +6,7 @@ import {
   DOCUMENT_DELIVERY_TOKEN_TTL_MS,
   hashDeliveryToken,
 } from "./document-delivery-security";
+import { claimOrganizationDocumentWork } from "./organization-document-work";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
 import { logger } from "./logger";
 
@@ -84,71 +85,97 @@ export async function enqueueOrganizationDocumentDelivery(input: {
 
 export async function processOrganizationDocumentDelivery(id: string, suppliedToken?: string): Promise<void> {
   const client = db();
-  const now = new Date().toISOString();
-  const { data: leased } = await client.from("school_clinic_document_deliveries").update({
-    status: "processing",
-    updated_at: now,
-  })
+  const { data: delivery, error: deliveryLookupError } = await client
+    .from("school_clinic_document_deliveries")
+    .select("organization_id")
     .eq("id", id)
-    .eq("status", "pending")
-    .lt("attempts", MAX_ATTEMPTS)
-    .lte("next_attempt_at", now)
-    .select("*")
     .maybeSingle();
-  if (!leased) return;
-
-  const token = suppliedToken || deriveOrganizationDeliveryToken(leased.id, leased.token_version);
-  if (hashDeliveryToken(token) !== leased.token_hash) {
-    await client.from("school_clinic_document_deliveries").update({
-      status: "failed",
-      last_error: "Delivery token could not be recovered",
-      next_attempt_at: null,
-      updated_at: new Date().toISOString(),
-    }).eq("id", id).eq("status", "processing");
+  if (deliveryLookupError) {
+    logger.warn({ deliveryId: id }, "organization document delivery could not be loaded");
     return;
   }
+  if (!delivery?.organization_id) return;
+
+  let releaseDocumentWork: (() => Promise<void>) | null;
+  try {
+    releaseDocumentWork = await claimOrganizationDocumentWork(client, delivery.organization_id);
+  } catch {
+    logger.warn({ deliveryId: id }, "organization document delivery work could not be claimed");
+    return;
+  }
+  if (!releaseDocumentWork) return;
 
   try {
-    if (isEmailDeliveryDisabled()) {
+    const now = new Date().toISOString();
+    const { data: leased } = await client.from("school_clinic_document_deliveries").update({
+      status: "processing",
+      updated_at: now,
+    })
+      .eq("id", id)
+      .eq("status", "pending")
+      .lt("attempts", MAX_ATTEMPTS)
+      .lte("next_attempt_at", now)
+      .select("*")
+      .maybeSingle();
+    if (!leased) return;
+
+    const token = suppliedToken || deriveOrganizationDeliveryToken(leased.id, leased.token_version);
+    if (hashDeliveryToken(token) !== leased.token_hash) {
       await client.from("school_clinic_document_deliveries").update({
         status: "failed",
-        attempts: leased.attempts + 1,
-        last_error: "Email delivery disabled for this test run",
+        last_error: "Delivery token could not be recovered",
         next_attempt_at: null,
         updated_at: new Date().toISOString(),
       }).eq("id", id).eq("status", "processing");
       return;
     }
-    if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
-    const mail = buildOrganizationDocumentDeliveryEmail(token);
-    const response = await sendEmailViaProvider({
-      method: "POST",
-      headers: { "Idempotency-Key": `school-clinic-document-delivery/${leased.id}/${leased.token_hash}` },
-      body: { from: process.env.MAIL_FROM, to: [leased.recipient_email], ...mail },
-    });
-    if (!response.ok) throw new Error(`provider status ${response.status}`);
-    const result: any = await response.json().catch(() => ({}));
-    await client.from("school_clinic_document_deliveries").update({
-      status: "sent",
-      attempts: leased.attempts + 1,
-      sent_at: new Date().toISOString(),
-      provider_message_id: typeof result.id === "string" ? result.id : null,
-      last_error: null,
-      next_attempt_at: null,
-      updated_at: new Date().toISOString(),
-    }).eq("id", id).eq("status", "processing");
-  } catch (error) {
-    const attempts = leased.attempts + 1;
-    await client.from("school_clinic_document_deliveries").update({
-      status: attempts >= MAX_ATTEMPTS ? "failed" : "pending",
-      attempts,
-      last_error: safeError(error),
-      next_attempt_at: attempts >= MAX_ATTEMPTS
-        ? null
-        : new Date(Date.now() + attempts * 60_000).toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", id).eq("status", "processing");
-    logger.warn({ deliveryId: id }, "organization document delivery email failed");
+
+    try {
+      if (isEmailDeliveryDisabled()) {
+        await client.from("school_clinic_document_deliveries").update({
+          status: "failed",
+          attempts: leased.attempts + 1,
+          last_error: "Email delivery disabled for this test run",
+          next_attempt_at: null,
+          updated_at: new Date().toISOString(),
+        }).eq("id", id).eq("status", "processing");
+        return;
+      }
+      if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
+      const mail = buildOrganizationDocumentDeliveryEmail(token);
+      const response = await sendEmailViaProvider({
+        method: "POST",
+        headers: { "Idempotency-Key": `school-clinic-document-delivery/${leased.id}/${leased.token_hash}` },
+        body: { from: process.env.MAIL_FROM, to: [leased.recipient_email], ...mail },
+      });
+      if (!response.ok) throw new Error(`provider status ${response.status}`);
+      const result: any = await response.json().catch(() => ({}));
+      await client.from("school_clinic_document_deliveries").update({
+        status: "sent",
+        attempts: leased.attempts + 1,
+        sent_at: new Date().toISOString(),
+        provider_message_id: typeof result.id === "string" ? result.id : null,
+        last_error: null,
+        next_attempt_at: null,
+        updated_at: new Date().toISOString(),
+      }).eq("id", id).eq("status", "processing");
+    } catch (error) {
+      const attempts = leased.attempts + 1;
+      await client.from("school_clinic_document_deliveries").update({
+        status: attempts >= MAX_ATTEMPTS ? "failed" : "pending",
+        attempts,
+        last_error: safeError(error),
+        next_attempt_at: attempts >= MAX_ATTEMPTS
+          ? null
+          : new Date(Date.now() + attempts * 60_000).toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", id).eq("status", "processing");
+      logger.warn({ deliveryId: id }, "organization document delivery email failed");
+    }
+  } finally {
+    await releaseDocumentWork().catch(() =>
+      logger.error({ deliveryId: id }, "organization document delivery work claim could not be released"),
+    );
   }
 }
 

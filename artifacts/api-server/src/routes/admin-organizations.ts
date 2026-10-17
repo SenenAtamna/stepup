@@ -6,6 +6,9 @@ import { removeOrganizationStorageFiles } from "../lib/organization-storage-clea
 const router: IRouter = Router();
 
 router.post("/admin/force-delete-organization", async (req, res): Promise<void> => {
+  let deletionGuardActive = false;
+  let deletionGateAdmin: any = null;
+  let deletionAdminId: string | null = null;
   try {
     const authHeader = req.headers.authorization;
     const organizationId =
@@ -43,6 +46,7 @@ router.post("/admin/force-delete-organization", async (req, res): Promise<void> 
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    deletionGateAdmin = admin;
 
     const {
       data: { user: callerUser },
@@ -68,6 +72,7 @@ router.post("/admin/force-delete-organization", async (req, res): Promise<void> 
       res.status(400).json({ error: "לחשבון המנהל/ת אין כתובת אימייל לאימות הסיסמה" });
       return;
     }
+    deletionAdminId = callerUser.id;
 
     const { error: passwordError } = await passwordVerifier.auth.signInWithPassword({
       email: callerUser.email,
@@ -90,10 +95,29 @@ router.post("/admin/force-delete-organization", async (req, res): Promise<void> 
       return;
     }
 
+    // Close the report/delivery work gate before listing paths. The RPC
+    // refuses deletion while a document operation is active, so an in-flight
+    // upload cannot race the storage listing.
+    const { data: deletionStarted, error: deletionGateError } = await admin.rpc(
+      "begin_school_clinic_organization_deletion",
+      {
+        p_organization_id: organizationId,
+        p_admin_id: callerUser.id,
+      },
+    );
+    if (deletionGateError) throw deletionGateError;
+    if (deletionStarted !== true) {
+      res.status(409).json({
+        error: "יש פעילות דוחות או שליחה בארגון. יש לנסות שוב לאחר סיומה.",
+        code: "organization_document_work_in_progress",
+      });
+      return;
+    }
+    deletionGuardActive = true;
+
     // Storage is external to the database transaction. Clean it first while
     // the organization and its report/delivery paths are still available.
-    // If cleanup fails, leave the organization intact so this request can be
-    // safely retried after the storage issue is resolved.
+    // If cleanup fails, the finally block reopens the gate for a safe retry.
     await removeOrganizationStorageFiles(admin, organizationId);
 
     const { error: deleteError } = await admin.rpc("admin_delete_organization", {
@@ -107,6 +131,7 @@ router.post("/admin/force-delete-organization", async (req, res): Promise<void> 
       }
       throw deleteError;
     }
+    deletionGuardActive = false;
 
     res.status(200).json({
       success: true,
@@ -119,6 +144,18 @@ router.post("/admin/force-delete-organization", async (req, res): Promise<void> 
       return;
     }
     res.status(500).json({ error: error?.message || "מחיקת הארגון נכשלה" });
+  } finally {
+    if (deletionGuardActive && deletionGateAdmin && deletionAdminId) {
+      try {
+        const { error } = await deletionGateAdmin.rpc("finish_school_clinic_organization_deletion", {
+          p_organization_id: typeof req.body?.organization_id === "string" ? req.body.organization_id.trim() : "",
+          p_admin_id: deletionAdminId,
+        });
+        if (error) req.log.error({ err: error }, "Failed to reopen organization document work gate");
+      } catch (error) {
+        req.log.error({ err: error }, "Failed to reopen organization document work gate");
+      }
+    }
   }
 });
 

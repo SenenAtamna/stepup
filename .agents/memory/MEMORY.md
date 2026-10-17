@@ -53,3 +53,4 @@
 - [StepUp Vitest JSX runtime](stepup-vitest-jsx-runtime.md) — import React in JSX components/tests; isolated Vitest can use classic JSX even when production build passes.
 - [Profile questionnaire notes](profile-questionnaire-notes.md) — question numbers belong inside their cards; each question needs a persisted optional note as well as domain-level notes.
 - [Organization deletion audit triggers](organization-deletion-audit.md) — remove audited clinic records while the organization exists; then clear its audit rows and delete the organization atomically.
+- [Organization document deletion gate](organization-document-deletion-gate.md) — report and delivery work claims serialize with deletion before storage paths are listed; reopen the gate after a failed delete.

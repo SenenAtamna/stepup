@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   signInWithPassword: vi.fn(),
   organizationDeleteRpc: vi.fn(),
+  deletionGateRpc: vi.fn(),
   userDelete: vi.fn(),
   storageList: vi.fn(),
   storageRemove: vi.fn(),
@@ -70,7 +71,13 @@ function createAdminClient(options: {
       }
       throw new Error(`unexpected table ${table}`);
     }),
-    rpc: mocks.organizationDeleteRpc,
+    rpc: vi.fn((name: string, args: Record<string, any>) => {
+      if (name === "begin_school_clinic_organization_deletion"
+        || name === "finish_school_clinic_organization_deletion") {
+        return mocks.deletionGateRpc(name, args);
+      }
+      return mocks.organizationDeleteRpc(name, args);
+    }),
     storage: {
       from: vi.fn((bucket: string) => {
         if (bucket !== "school-clinic-documents") throw new Error(`unexpected bucket ${bucket}`);
@@ -151,11 +158,13 @@ beforeEach(() => {
   mocks.createClient.mockReset();
   mocks.signInWithPassword.mockReset();
   mocks.organizationDeleteRpc.mockReset();
+  mocks.deletionGateRpc.mockReset();
   mocks.userDelete.mockReset();
   mocks.storageList.mockReset();
   mocks.storageRemove.mockReset();
   mocks.reportPaths = [];
   mocks.deliveryPaths = [];
+  mocks.deletionGateRpc.mockResolvedValue({ data: true, error: null });
 });
 
 afterEach(() => {
@@ -196,6 +205,10 @@ describe("admin force-delete-organization", () => {
       p_organization_id: "org-1",
       p_admin_id: "admin-1",
     });
+    expect(mocks.deletionGateRpc).toHaveBeenCalledWith(
+      "begin_school_clinic_organization_deletion",
+      { p_organization_id: "org-1", p_admin_id: "admin-1" },
+    );
     expect(mocks.storageRemove).toHaveBeenCalledWith([
       "org-1/child-1/reports/report-1.docx",
       "org-1/child-2/reports/older-report.docx",
@@ -210,6 +223,50 @@ describe("admin force-delete-organization", () => {
     const response = await request({ storageError: new Error("storage unavailable") });
 
     expect(response.status).toBe(500);
+    expect(mocks.organizationDeleteRpc).not.toHaveBeenCalled();
+    expect(mocks.deletionGateRpc).toHaveBeenNthCalledWith(
+      2,
+      "finish_school_clinic_organization_deletion",
+      { p_organization_id: "org-1", p_admin_id: "admin-1" },
+    );
+  });
+
+  it("reopens the work gate so storage cleanup can be retried", async () => {
+    let deletionInProgress = false;
+    mocks.deletionGateRpc.mockImplementation(async (name: string) => {
+      if (name === "begin_school_clinic_organization_deletion") {
+        if (deletionInProgress) return { data: false, error: null };
+        deletionInProgress = true;
+        return { data: true, error: null };
+      }
+      deletionInProgress = false;
+      return { data: null, error: null };
+    });
+
+    const failedCleanup = await request({ storageError: new Error("storage unavailable") });
+    expect(failedCleanup.status).toBe(500);
+    expect(deletionInProgress).toBe(false);
+
+    mocks.storageRemove.mockResolvedValue({ error: null });
+    const retry = await request();
+    expect(retry.status).toBe(200);
+    expect(mocks.deletionGateRpc).toHaveBeenCalledWith(
+      "begin_school_clinic_organization_deletion",
+      { p_organization_id: "org-1", p_admin_id: "admin-1" },
+    );
+    expect(mocks.organizationDeleteRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not collect storage paths while clinic document work is active", async () => {
+    mocks.deletionGateRpc.mockResolvedValue({ data: false, error: null });
+
+    const response = await request();
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "organization_document_work_in_progress",
+    });
+    expect(mocks.storageList).not.toHaveBeenCalled();
     expect(mocks.organizationDeleteRpc).not.toHaveBeenCalled();
   });
 

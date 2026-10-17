@@ -24,6 +24,7 @@ import {
 } from "@workspace/api-zod";
 import { getOpenAIFastModel, getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { buildIepDocxBuffer } from "./smart-content/iep-docx";
 import {
   buildGoalRecommendationsPrompt,
@@ -2286,6 +2287,7 @@ router.get("/school-clinic/children/:childId/reports", async (req, res) => {
 });
 
 router.post("/school-clinic/children/:childId/reports", async (req, res) => {
+  let releaseDocumentWork: (() => Promise<void>) | null = null;
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;
@@ -2293,6 +2295,13 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
     if (!params.success) return res.status(400).json({ error: params.error.message });
     const body = GenerateOrganizationReportBody.safeParse(req.body);
     if (!body.success) return res.status(400).json({ error: body.error.message });
+    releaseDocumentWork = await claimOrganizationDocumentWork(auth.admin, auth.organizationId);
+    if (!releaseDocumentWork) {
+      return res.status(409).json({
+        error: "הארגון נמצא בתהליך מחיקה. לא ניתן ליצור דוחות חדשים.",
+        code: "organization_deletion_in_progress",
+      });
+    }
     const childId = params.data.childId;
     if (!await ensureChildRecord(auth, childId)) {
       return res.status(404).json({ error: "הרשומה לא נמצאה" });
@@ -2487,6 +2496,12 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
     }
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(400).json({ error: error.message || "שגיאה ביצירת הדוח" });
+  } finally {
+    if (releaseDocumentWork) {
+      await releaseDocumentWork().catch((error) =>
+        req.log.error({ err: error }, "Failed to release organization report work claim"),
+      );
+    }
   }
 });
 
@@ -2527,11 +2542,19 @@ router.get("/school-clinic/children/:childId/reports/:reportId/docx", async (req
 });
 
 router.post("/school-clinic/children/:childId/reports/:reportId/retry-email", async (req, res) => {
+  let releaseDocumentWork: (() => Promise<void>) | null = null;
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;
     const params = RetryOrganizationReportEmailParams.safeParse(req.params);
     if (!params.success) return res.status(400).json({ error: params.error.message });
+    releaseDocumentWork = await claimOrganizationDocumentWork(auth.admin, auth.organizationId);
+    if (!releaseDocumentWork) {
+      return res.status(409).json({
+        error: "הארגון נמצא בתהליך מחיקה. לא ניתן לשלוח דוחות חדשים.",
+        code: "organization_deletion_in_progress",
+      });
+    }
     if (!await ensureChildRecord(auth, params.data.childId)
       || !await hasDocumentingChildAssignment(auth, params.data.childId, auth.user.id)) {
       return res.status(403).json({ error: "נדרש שיוך פעיל לתיק כדי לשלוח את הדוח" });
@@ -2574,6 +2597,12 @@ router.post("/school-clinic/children/:childId/reports/:reportId/retry-email", as
     }
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(400).json({ error: error.message || "לא ניתן לשלוח מחדש את הקישור לדוח" });
+  } finally {
+    if (releaseDocumentWork) {
+      await releaseDocumentWork().catch((error) =>
+        req.log.error({ err: error }, "Failed to release organization delivery work claim"),
+      );
+    }
   }
 });
 

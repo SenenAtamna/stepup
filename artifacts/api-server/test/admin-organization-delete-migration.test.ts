@@ -8,6 +8,13 @@ const migration = readFileSync(
   ),
   "utf8",
 );
+const documentWorkMigration = readFileSync(
+  new URL(
+    "../../../supabase/migrations/20261017100000_block_clinic_document_work_during_org_deletion.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 
 describe("atomic admin organization deletion migration", () => {
   it("deletes dependent clinic data in FK order before clinic audit rows and the parent", () => {
@@ -53,5 +60,21 @@ describe("atomic admin organization deletion migration", () => {
     expect(migration).toContain("IF TG_OP = 'DELETE' THEN");
     expect(migration).toContain("RETURN OLD;");
     expect(migration).not.toMatch(/auth\.admin\.deleteUser|DELETE FROM auth\.users/i);
+  });
+
+  it("serializes report work claims with deletion and can reopen the gate", () => {
+    expect(documentWorkMigration).toContain("clinic_deletion_in_progress BOOLEAN NOT NULL DEFAULT FALSE");
+    expect(documentWorkMigration).toContain("clinic_document_work_count INTEGER NOT NULL DEFAULT 0");
+    expect(documentWorkMigration).toContain("AND clinic_deletion_in_progress = FALSE");
+    expect(documentWorkMigration).toContain("clinic_document_work_count = clinic_document_work_count + 1");
+    expect(documentWorkMigration).toContain("clinic_document_work_count = GREATEST(clinic_document_work_count - 1, 0)");
+
+    const begin = documentWorkMigration.slice(
+      documentWorkMigration.indexOf("CREATE OR REPLACE FUNCTION public.begin_school_clinic_organization_deletion"),
+      documentWorkMigration.indexOf("CREATE OR REPLACE FUNCTION public.finish_school_clinic_organization_deletion"),
+    );
+    expect(begin).toContain("FOR UPDATE");
+    expect(begin).toContain("v_document_work_count > 0");
+    expect(documentWorkMigration).toContain("SET clinic_deletion_in_progress = FALSE");
   });
 });

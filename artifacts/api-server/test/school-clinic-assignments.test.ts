@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   callOpenAIWithRetry: vi.fn(),
+  uploadOrganizationReport: vi.fn(),
   userId: "tm-1",
 }));
 
@@ -42,6 +43,8 @@ const tableReads: string[] = [];
 let idCounter = 0;
 let assignmentRpcCalls = 0;
 let assignmentRpcTail: Promise<void> = Promise.resolve();
+let organizationDocumentWorkCount = 0;
+let organizationDeletionInProgress = false;
 
 function nextId(prefix: string) {
   idCounter += 1;
@@ -206,8 +209,11 @@ function resetDatabase() {
   idCounter = 0;
   assignmentRpcCalls = 0;
   assignmentRpcTail = Promise.resolve();
+  organizationDocumentWorkCount = 0;
+  organizationDeletionInProgress = false;
   mocks.userId = "tm-1";
   mocks.callOpenAIWithRetry.mockReset();
+  mocks.uploadOrganizationReport.mockReset().mockResolvedValue({ error: null });
 }
 
 function replaceAssignmentsAtomically(args: Record<string, any>) {
@@ -272,8 +278,31 @@ async function withServer(callback: (baseUrl: string) => Promise<void>) {
         tableReads.push(table);
         return queryFor(table);
       },
+      storage: {
+        from: () => ({ upload: mocks.uploadOrganizationReport }),
+      },
       rpc: (name: string, args: Record<string, any>) => {
         if (name === "replace_school_clinic_child_assignments") return replaceAssignmentsAtomically(args);
+        if (name === "claim_school_clinic_organization_document_work") {
+          if (organizationDeletionInProgress) return Promise.resolve({ data: false, error: null });
+          organizationDocumentWorkCount += 1;
+          return Promise.resolve({ data: true, error: null });
+        }
+        if (name === "release_school_clinic_organization_document_work") {
+          organizationDocumentWorkCount = Math.max(organizationDocumentWorkCount - 1, 0);
+          return Promise.resolve({ data: null, error: null });
+        }
+        if (name === "begin_school_clinic_organization_deletion") {
+          if (organizationDeletionInProgress || organizationDocumentWorkCount > 0) {
+            return Promise.resolve({ data: false, error: null });
+          }
+          organizationDeletionInProgress = true;
+          return Promise.resolve({ data: true, error: null });
+        }
+        if (name === "finish_school_clinic_organization_deletion") {
+          organizationDeletionInProgress = false;
+          return Promise.resolve({ data: null, error: null });
+        }
         return Promise.resolve({ data: null, error: new Error(`unexpected RPC ${name}`) });
       },
     };
@@ -494,6 +523,74 @@ describe("school/clinic care-team regression coverage", () => {
       expect(tableReads).not.toContain("ai_reports");
       expect(tableReads).not.toContain("children");
       expect(tableReads).not.toContain("child_files");
+    });
+  });
+
+  it("prevents report uploads from crossing the organization deletion gate", async () => {
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+
+      let finishGeneration!: (value: Record<string, any>) => void;
+      mocks.callOpenAIWithRetry.mockReturnValue(new Promise((resolve) => {
+        finishGeneration = resolve;
+      }));
+
+      const generationRequest = request(
+        baseUrl,
+        `/school-clinic/children/${childId}/reports`,
+        { method: "POST", body: JSON.stringify({ type: "summary" }) },
+      );
+      for (let attempt = 0; attempt < 50 && mocks.callOpenAIWithRetry.mock.calls.length === 0; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+      expect(mocks.callOpenAIWithRetry).toHaveBeenCalledTimes(1);
+      expect(organizationDocumentWorkCount).toBe(1);
+
+      const admin = mocks.createClient("https://supabase.test", "service-key");
+      const earlyDelete = await admin.rpc("begin_school_clinic_organization_deletion", {
+        p_organization_id: organizationId,
+        p_admin_id: "tm-admin",
+      });
+      expect(earlyDelete).toEqual({ data: false, error: null });
+      expect(organizationDeletionInProgress).toBe(false);
+
+      finishGeneration({
+        summary: "סיכום מבוסס תיעוד",
+        progress: "התקדמות מתועדת",
+        strengths_and_successes: ["השתתפות בפעילות"],
+        recommendations: ["המשך תרגול"],
+      });
+      const completedReport = await generationRequest;
+      expect(completedReport.status).toBe(201);
+      expect(mocks.uploadOrganizationReport).toHaveBeenCalledTimes(1);
+      expect(organizationDocumentWorkCount).toBe(0);
+
+      const deletionStarted = await admin.rpc("begin_school_clinic_organization_deletion", {
+        p_organization_id: organizationId,
+        p_admin_id: "tm-admin",
+      });
+      expect(deletionStarted).toEqual({ data: true, error: null });
+
+      const blockedReport = await request(
+        baseUrl,
+        `/school-clinic/children/${childId}/reports`,
+        { method: "POST", body: JSON.stringify({ type: "summary" }) },
+      );
+      expect(blockedReport.status).toBe(409);
+      expect(await blockedReport.json()).toMatchObject({
+        code: "organization_deletion_in_progress",
+      });
+      expect(mocks.callOpenAIWithRetry).toHaveBeenCalledTimes(1);
+      expect(mocks.uploadOrganizationReport).toHaveBeenCalledTimes(1);
+
+      await admin.rpc("finish_school_clinic_organization_deletion", {
+        p_organization_id: organizationId,
+        p_admin_id: "tm-admin",
+      });
     });
   });
 
