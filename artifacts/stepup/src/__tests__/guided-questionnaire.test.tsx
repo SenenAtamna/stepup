@@ -65,6 +65,8 @@ describe("guided child-profile questionnaire", () => {
       displayClinicalText(question.text),
     );
 
+    expect(screen.queryByTestId(`guided-question-note-${question.id}`)).toBeNull();
+    fireEvent.click(screen.getByTestId(`guided-question-note-toggle-${question.id}`));
     fireEvent.change(screen.getByTestId(`guided-question-note-${question.id}`), {
       target: { value: "הערה מתוך תצפית" },
     });
@@ -73,6 +75,8 @@ describe("guided child-profile questionnaire", () => {
       question,
       "הערה מתוך תצפית",
     );
+    fireEvent.click(screen.getByTestId(`guided-question-note-toggle-${question.id}`));
+    expect(screen.queryByTestId(`guided-question-note-${question.id}`)).toBeNull();
   });
 
   it.each(
@@ -231,12 +235,44 @@ describe("guided child-profile questionnaire", () => {
       expect(screen.getByTestId("guided-questionnaire-finished")).toBeTruthy();
     });
     expect(screen.getByText(/נענו .* מתוך .* שאלות/)).toBeTruthy();
+    expect(screen.getByText(`${answered.size} מתוך ${answered.size} שאלות נענו`)).toBeTruthy();
     for (const domain of domains) {
-      expect(screen.getByTestId(`guided-questionnaire-review-domain-${domain.id}`)).toBeTruthy();
+      expect(
+        screen.getByTestId(`guided-questionnaire-review-domain-${domain.id}`).textContent,
+      ).toContain("הושלם");
     }
     fireEvent.click(screen.getByTestId(`guided-questionnaire-review-domain-${domains[1].id}`));
     expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
     expect(screen.getByText(`תחום 2 מתוך ${domains.length}`)).toBeTruthy();
+  });
+
+  it("shows which domains still need answers in the review summary", async () => {
+    const domains = getProfessionFormConfig("קלינאות תקשורת").domains.slice(0, 2);
+    const answered = new Set([domains[0].questions[0].id]);
+    render(
+      <GuidedQuestionnaire
+        domains={domains}
+        professionLabel="קלינאות תקשורת"
+        isOptionSelected={() => false}
+        isQuestionAnswered={(question) => answered.has(question.id)}
+        onToggleOption={vi.fn()}
+        getNote={() => ""}
+        onNoteChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("guided-questionnaire-answer-progress").textContent).toContain(
+      `1 מתוך ${domains.reduce((count, item) => count + item.questions.length, 0)}`,
+    );
+    fireEvent.click(screen.getByTestId("guided-questionnaire-skip"));
+    fireEvent.click(screen.getByTestId("guided-questionnaire-skip"));
+
+    await waitFor(() => expect(screen.getByTestId("guided-questionnaire-finished")).toBeTruthy());
+    expect(screen.getByTestId(`guided-questionnaire-review-domain-${domains[0].id}`).textContent)
+      .toContain(`1/${domains[0].questions.length} נענו`);
+    expect(screen.getByTestId(`guided-questionnaire-review-domain-${domains[1].id}`).textContent)
+      .toContain(`0/${domains[1].questions.length} נענו`);
+    expect(screen.getByTestId("guided-questionnaire-finished").textContent).toContain("סיכום הפרופיל");
   });
 
   it("returns to review after saving an area without turning unanswered questions into findings", async () => {
@@ -350,7 +386,7 @@ describe("guided child-profile questionnaire", () => {
     });
     expect(announcement.textContent).toBe("ההתקדמות נשמרה.");
     expect(announcement.textContent).not.toContain("השאלון הסתיים");
-    expect(progress.getAttribute("aria-valuetext")).toContain("השאלון הושלם");
+    expect(progress.getAttribute("aria-valuetext")).toContain("הגעת לסיכום");
   });
 
   it("allows a therapist to skip a domain", async () => {

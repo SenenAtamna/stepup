@@ -27,6 +27,7 @@ vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
 
 import Organizations from "@/pages/Organizations";
 import OrganizationChildProfile from "@/pages/OrganizationChildProfile";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
 
 const organization = {
   id: "organization-1",
@@ -460,7 +461,9 @@ describe("assigned organization patient browser flow", () => {
     fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
       target: { value: "רקע מקצועי מעודכן" },
     });
-    fireEvent.change(screen.getAllByTestId(/^guided-question-note-/)[0], {
+    const question = getProfessionFormConfig("ריפוי בעיסוק").domains[0].questions[0];
+    fireEvent.click(screen.getByTestId(`guided-question-note-toggle-${question.id}`));
+    fireEvent.change(screen.getByTestId(`guided-question-note-${question.id}`), {
       target: { value: "תצפית קונקרטית מהמפגש" },
     });
     fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));

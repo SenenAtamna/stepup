@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, SkipForward } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, CircleHelp, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -49,6 +49,7 @@ export default function GuidedQuestionnaire({
   const [saved, setSaved] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [saveFailed, setSaveFailed] = useState(false);
+  const [expandedQuestionNotes, setExpandedQuestionNotes] = useState<Record<string, boolean>>({});
   const hasInteracted = useRef(false);
   const focusDomainHeading = useRef(false);
   const focusFinishedHeading = useRef(false);
@@ -93,6 +94,7 @@ export default function GuidedQuestionnaire({
   );
   const currentAnswered = domain.questions.filter(isQuestionAnswered).length;
   const progress = finished ? 100 : ((activeIndex + 1) / domains.length) * 100;
+  const isFullyAnswered = answeredQuestions === totalQuestions;
 
   const describeDomain = (index: number) => {
     const target = domains[index];
@@ -216,7 +218,7 @@ export default function GuidedQuestionnaire({
           aria-valuenow={finished ? domains.length : activeIndex + 1}
           aria-valuetext={
             finished
-              ? `השאלון הושלם, ${domains.length} תחומים`
+                ? `הגעת לסיכום, נענו ${answeredQuestions} מתוך ${totalQuestions} שאלות`
               : describeDomain(activeIndex)
           }
         >
@@ -226,40 +228,60 @@ export default function GuidedQuestionnaire({
           />
         </div>
         <p className="text-xs leading-5 text-slate-500">
-          עונים לפי מה שנצפה בפועל. אפשר לדלג על תחום שעדיין לא נבדק ולחזור אליו בהמשך.
+          עונים לפי מה שנצפה בפועל. אפשר לדלג על תחום שעדיין לא נבדק; התשובות נשמרות במעבר בין התחומים.
+        </p>
+        <p className="text-xs font-medium text-slate-600" data-testid="guided-questionnaire-answer-progress">
+          {answeredQuestions} מתוך {totalQuestions} שאלות נענו
         </p>
       </div>
 
       {finished ? (
         <div
-          className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4"
+          className={`rounded-2xl border p-4 ${
+            isFullyAnswered
+              ? "border-emerald-100 bg-emerald-50/70"
+              : "border-amber-200 bg-amber-50/70"
+          }`}
           data-testid="guided-questionnaire-finished"
         >
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+            {isFullyAnswered ? (
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+            ) : (
+              <CircleHelp className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+            )}
             <div className="min-w-0 flex-1 space-y-1">
               <h4
                 ref={finishedHeadingRef}
                 tabIndex={-1}
-                className="font-bold text-emerald-950"
+                className={`font-bold ${isFullyAnswered ? "text-emerald-950" : "text-amber-950"}`}
               >
-                סיימת את השאלון לעכשיו
+                {isFullyAnswered
+                  ? "השלמת את כל השאלות"
+                  : "סיכום הפרופיל"}
               </h4>
-              <p className="text-sm leading-6 text-emerald-900">
-                נענו {answeredQuestions} מתוך {totalQuestions} שאלות. אפשר לשמור את הפרופיל,
-                או לחזור ולערוך את התחומים.
+              <p className={`text-sm leading-6 ${isFullyAnswered ? "text-emerald-900" : "text-amber-900"}`}>
+                נענו {answeredQuestions} מתוך {totalQuestions} שאלות.
+                {!isFullyAnswered
+                  ? " אפשר לחזור לתחומים שבהם חסרות תשובות ולהשלים אותן, או לשמור ולהמשיך בהמשך."
+                  : " אפשר לחזור ולערוך כל תחום לפני שמירת הפרופיל."}
               </p>
               {saved && (
                 <p className="text-xs font-medium text-emerald-800">ההתקדמות נשמרה.</p>
               )}
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="תחומי הפרופיל">
-                {domains.map((item, index) => (
-                  <li key={item.id}>
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="סיכום והשלמת תחומי הפרופיל">
+                {domains.map((item, index) => {
+                  const domainAnswered = item.questions.filter(isQuestionAnswered).length;
+                  const isComplete = domainAnswered === item.questions.length;
+                  return (
+                    <li key={item.id}>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="min-h-10 w-full justify-start border-emerald-200 bg-white text-right"
+                      className={`min-h-12 w-full justify-between gap-3 bg-white px-3 text-right ${
+                        isComplete ? "border-emerald-200" : "border-amber-200"
+                      }`}
                       onClick={() => {
                         hasInteracted.current = true;
                         focusDomainHeading.current = true;
@@ -271,11 +293,18 @@ export default function GuidedQuestionnaire({
                         setAnnouncement(describeDomain(index));
                       }}
                       data-testid={`guided-questionnaire-review-domain-${item.id}`}
+                      aria-label={`${displayDomainLabel(item.label || item.id)}: ${domainAnswered} מתוך ${item.questions.length} שאלות נענו. ${isComplete ? "התחום הושלם" : "אפשר להשלים את התחום"}`}
                     >
-                      {displayDomainLabel(item.label || item.id)}
+                      <span className="min-w-0 truncate font-medium">
+                        {displayDomainLabel(item.label || item.id)}
+                      </span>
+                      <span className={`shrink-0 text-xs font-semibold ${isComplete ? "text-emerald-700" : "text-amber-700"}`}>
+                        {isComplete ? "הושלם" : `${domainAnswered}/${item.questions.length} נענו`}
+                      </span>
                     </Button>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
               <Button
                 type="button"
@@ -346,7 +375,11 @@ export default function GuidedQuestionnaire({
                       return (
                         <div
                           key={option}
-                          className="flex min-h-11 min-w-0 items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50"
+                          className={`flex min-h-11 min-w-0 items-start gap-2 rounded-lg border px-2 py-1.5 transition-colors ${
+                            isOptionSelected(question, option)
+                              ? "border-primary/20 bg-primary/[0.06]"
+                              : "border-transparent hover:bg-slate-50"
+                          }`}
                         >
                           <Checkbox
                             id={inputId}
@@ -369,28 +402,59 @@ export default function GuidedQuestionnaire({
                       );
                     })}
                   </div>
-                  {getQuestionNote && onQuestionNoteChange && (
-                    <div className="space-y-1.5">
-                      <Label
-                        htmlFor={`${idPrefix}-${question.id}-note`}
-                        className="text-xs font-medium text-slate-600"
-                      >
-                        הערה לשאלה {questionIndex + 1} (לא חובה)
-                      </Label>
-                      <Textarea
-                        id={`${idPrefix}-${question.id}-note`}
-                        value={getQuestionNote(domain, question)}
-                        onChange={(event) => {
-                          clearSaved();
-                          onQuestionNoteChange(domain, question, event.target.value);
-                        }}
-                        disabled={inputsDisabled}
-                        className="min-h-20 w-full min-w-0 rounded-xl border-slate-200 bg-white text-sm"
-                        placeholder="הוסיפו דוגמה או תצפית קצרה..."
-                        data-testid={`guided-question-note-${question.id}`}
-                      />
-                    </div>
-                  )}
+                  {getQuestionNote && onQuestionNoteChange && (() => {
+                    const note = getQuestionNote(domain, question);
+                    const isNoteExpanded =
+                      expandedQuestionNotes[question.id] ?? Boolean(note.trim());
+                    const noteId = `${idPrefix}-${question.id}-note`;
+                    return (
+                      <div className="space-y-1.5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="min-h-9 px-2 text-xs text-primary"
+                          aria-expanded={isNoteExpanded}
+                          aria-controls={noteId}
+                          onClick={() =>
+                            setExpandedQuestionNotes((current) => ({
+                              ...current,
+                              [question.id]: !isNoteExpanded,
+                            }))
+                          }
+                          data-testid={`guided-question-note-toggle-${question.id}`}
+                        >
+                          {isNoteExpanded
+                            ? "הסתרת הערה"
+                            : note.trim()
+                              ? "עריכת הערה קיימת"
+                              : "הוספת הערה או דוגמה (לא חובה)"}
+                        </Button>
+                        {isNoteExpanded && (
+                          <div className="space-y-1.5">
+                            <Label
+                              htmlFor={noteId}
+                              className="text-xs font-medium text-slate-600"
+                            >
+                              הערה לשאלה {questionIndex + 1} (לא חובה)
+                            </Label>
+                            <Textarea
+                              id={noteId}
+                              value={note}
+                              onChange={(event) => {
+                                clearSaved();
+                                onQuestionNoteChange(domain, question, event.target.value);
+                              }}
+                              disabled={inputsDisabled}
+                              className="min-h-20 w-full min-w-0 rounded-xl border-slate-200 bg-white text-sm"
+                              placeholder="הוסיפו דוגמה או תצפית קצרה..."
+                              data-testid={`guided-question-note-${question.id}`}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </fieldset>
               ))}
             </div>
@@ -418,7 +482,7 @@ export default function GuidedQuestionnaire({
             </div>
           </div>
 
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="sticky bottom-0 z-10 -mx-3 flex flex-col-reverse gap-2 border-t bg-white/95 px-3 py-2 backdrop-blur sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-0">
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button
                 type="button"

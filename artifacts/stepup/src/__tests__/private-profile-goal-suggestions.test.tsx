@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import EditChildDialog from "@/components/EditChildDialog";
 import { Child } from "@/lib/models";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
 
 const { fetchGoalRecommendations, update, showError, showSuccess } = vi.hoisted(() => ({
   fetchGoalRecommendations: vi.fn(),
@@ -66,7 +67,9 @@ describe("private profile goal suggestions", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
-    fireEvent.change(screen.getAllByTestId(/^guided-question-note-/)[0], {
+    const question = getProfessionFormConfig("ריפוי בעיסוק").domains[0].questions[0];
+    fireEvent.click(screen.getByTestId(`guided-question-note-toggle-${question.id}`));
+    fireEvent.change(screen.getByTestId(`guided-question-note-${question.id}`), {
       target: { value: "פרט מהתצפית הפרטנית" },
     });
 
