@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   signInWithPassword: vi.fn(),
   organizationDeleteRpc: vi.fn(),
   userDelete: vi.fn(),
+  storageList: vi.fn(),
+  storageRemove: vi.fn(),
+  reportPaths: [] as Array<{ document_storage_path: string | null }>,
+  deliveryPaths: [] as Array<{ storage_path: string | null }>,
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -34,6 +38,16 @@ function createAdminClient(options: {
       error: null,
     })),
   };
+  const pathQuery = (table: string) => ({
+    select: vi.fn(() => ({
+      eq: vi.fn(async (_column: string, organizationId: string) => ({
+        data: organizationId === "org-1"
+          ? table === "school_clinic_reports" ? mocks.reportPaths : mocks.deliveryPaths
+          : [],
+        error: null,
+      })),
+    })),
+  });
   return {
     auth: {
       admin: {
@@ -51,9 +65,21 @@ function createAdminClient(options: {
           select: vi.fn(() => organizationQuery),
         };
       }
+      if (table === "school_clinic_reports" || table === "school_clinic_document_deliveries") {
+        return pathQuery(table);
+      }
       throw new Error(`unexpected table ${table}`);
     }),
     rpc: mocks.organizationDeleteRpc,
+    storage: {
+      from: vi.fn((bucket: string) => {
+        if (bucket !== "school-clinic-documents") throw new Error(`unexpected bucket ${bucket}`);
+        return {
+          list: mocks.storageList,
+          remove: mocks.storageRemove,
+        };
+      }),
+    },
   };
 }
 
@@ -62,6 +88,8 @@ async function request(options: {
   isAdmin?: boolean;
   passwordError?: Error | null;
   organization?: { id: string; name: string } | null;
+  rpcError?: Error | null;
+  storageError?: Error | null;
 } = {}) {
   process.env.VITE_SUPABASE_URL = "https://supabase.test";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
@@ -81,7 +109,21 @@ async function request(options: {
     key === "anon-key" ? caller : admin,
   );
   mocks.signInWithPassword.mockResolvedValue({ error: options.passwordError ?? null });
-  mocks.organizationDeleteRpc.mockResolvedValue({ error: null });
+  mocks.organizationDeleteRpc.mockResolvedValue({ error: options.rpcError ?? null });
+  mocks.storageList.mockImplementation(async (folder: string) => ({
+    data: folder === "org-1"
+      ? [
+          { id: null, name: "child-1" },
+          { id: "orphan-file", name: "unreferenced.docx" },
+        ]
+      : folder === "org-1/child-1"
+        ? [{ id: null, name: "reports" }]
+        : folder === "org-1/child-1/reports"
+          ? [{ id: "report-file", name: "report-1.docx" }]
+          : [],
+    error: null,
+  }));
+  mocks.storageRemove.mockResolvedValue({ error: options.storageError ?? null });
 
   const app = express();
   app.use(express.json());
@@ -110,6 +152,10 @@ beforeEach(() => {
   mocks.signInWithPassword.mockReset();
   mocks.organizationDeleteRpc.mockReset();
   mocks.userDelete.mockReset();
+  mocks.storageList.mockReset();
+  mocks.storageRemove.mockReset();
+  mocks.reportPaths = [];
+  mocks.deliveryPaths = [];
 });
 
 afterEach(() => {
@@ -126,6 +172,15 @@ describe("admin force-delete-organization", () => {
   });
 
   it("runs the transactional organization delete as the reauthenticated admin", async () => {
+    mocks.reportPaths = [
+      { document_storage_path: "org-1/child-1/reports/report-1.docx" },
+      { document_storage_path: "other-org/child-1/reports/do-not-delete.docx" },
+    ];
+    mocks.deliveryPaths = [
+      { storage_path: "org-1/child-1/reports/report-1.docx" },
+      { storage_path: "org-1/child-2/reports/older-report.docx" },
+    ];
+
     const response = await request();
 
     expect(response.status).toBe(200);
@@ -141,6 +196,33 @@ describe("admin force-delete-organization", () => {
       p_organization_id: "org-1",
       p_admin_id: "admin-1",
     });
+    expect(mocks.storageRemove).toHaveBeenCalledWith([
+      "org-1/child-1/reports/report-1.docx",
+      "org-1/child-2/reports/older-report.docx",
+      "org-1/unreferenced.docx",
+    ]);
+    expect(mocks.storageRemove.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.organizationDeleteRpc.mock.invocationCallOrder[0]);
     expect(mocks.userDelete).not.toHaveBeenCalled();
+  });
+
+  it("keeps the organization records when storage cleanup fails", async () => {
+    const response = await request({ storageError: new Error("storage unavailable") });
+
+    expect(response.status).toBe(500);
+    expect(mocks.organizationDeleteRpc).not.toHaveBeenCalled();
+  });
+
+  it("allows a retry when the database deletion fails after storage cleanup", async () => {
+    mocks.reportPaths = [{ document_storage_path: "org-1/child-1/reports/report-1.docx" }];
+
+    const firstResponse = await request({ rpcError: new Error("database unavailable") });
+    expect(firstResponse.status).toBe(500);
+    expect(mocks.storageRemove).toHaveBeenCalledTimes(1);
+
+    const retryResponse = await request();
+    expect(retryResponse.status).toBe(200);
+    expect(mocks.storageRemove).toHaveBeenCalledTimes(2);
+    expect(mocks.organizationDeleteRpc).toHaveBeenCalledTimes(2);
   });
 });

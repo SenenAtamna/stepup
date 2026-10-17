@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import { removeOrganizationStorageFiles } from "../lib/organization-storage-cleanup";
 
 const router: IRouter = Router();
 
@@ -88,6 +89,12 @@ router.post("/admin/force-delete-organization", async (req, res): Promise<void> 
       res.status(404).json({ error: "הארגון לא נמצא" });
       return;
     }
+
+    // Storage is external to the database transaction. Clean it first while
+    // the organization and its report/delivery paths are still available.
+    // If cleanup fails, leave the organization intact so this request can be
+    // safely retried after the storage issue is resolved.
+    await removeOrganizationStorageFiles(admin, organizationId);
 
     const { error: deleteError } = await admin.rpc("admin_delete_organization", {
       p_organization_id: organizationId,
