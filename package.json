@@ -11,6 +11,7 @@
     "check:types-react": "pnpm --filter @workspace/scripts run check:types-react",
     "sync:test-schema": "pnpm --filter @workspace/scripts run sync:test-schema",
     "organization:browser-smoke": "node scripts/organization-browser-smoke.mjs",
+    "test:organization-browser-cleanup": "node --test scripts/organization-browser-smoke-cleanup.test.mjs",
     "document:browser-smoke": "node scripts/document-delivery-browser-smoke.mjs",
     "release:gate": "node scripts/release-gate.mjs"
   },

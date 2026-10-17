@@ -26,6 +26,7 @@ const requiredFiles = [
   "artifacts/api-server/test/redaction.test.ts",
   "scripts/sync-test-supabase-schema.mjs",
   "scripts/organization-browser-smoke.mjs",
+  "scripts/organization-browser-smoke-cleanup.test.mjs",
   "artifacts/stepup/vite.config.ts",
 ];
 
@@ -262,6 +263,10 @@ if (blockers.length === 0) {
     "@workspace/stepup",
     "run",
     "test",
+  ]);
+  runCommand("Organization browser-smoke cleanup regression test", "pnpm", [
+    "run",
+    "test:organization-browser-cleanup",
   ]);
   if (testSchemaReady) {
     runCommand(

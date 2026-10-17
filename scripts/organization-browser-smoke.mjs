@@ -1,7 +1,16 @@
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
-import { rm } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
 
 const root = process.cwd();
@@ -10,8 +19,13 @@ const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
 const RUN_TAG = `organization_browser_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+const JOURNAL_DIRECTORY = join(tmpdir(), "stepup-organization-browser-smoke");
+const JOURNAL_PREFIX = "organization-browser-smoke-";
+const JOURNAL_PATH = join(JOURNAL_DIRECTORY, `${JOURNAL_PREFIX}${RUN_TAG}.json`);
 const timeoutMs = 45_000;
 let chromiumSequence = 0;
+let activeFixture;
+const activeBrowserStops = new Set();
 const BROWSER_SMOKE_SCOPE = process.env.ORGANIZATION_BROWSER_SMOKE_SCOPE ?? "";
 const DASHBOARD_ONLY = BROWSER_SMOKE_SCOPE === "dashboard";
 const PRIVATE_PROFILE_RESUME_ONLY = BROWSER_SMOKE_SCOPE === "profile-resume-private";
@@ -39,6 +53,45 @@ function requiredEnv() {
   }
 }
 
+function cleanupIds(fixture) {
+  fixture.cleanupIds ??= { organizations: [], children: [], privateChildren: [], users: [] };
+  return fixture.cleanupIds;
+}
+
+async function writeFixtureJournal(fixture, journalPath = JOURNAL_PATH) {
+  await mkdir(JOURNAL_DIRECTORY, { recursive: true });
+  const journal = {
+    runTag: fixture.runTag ?? RUN_TAG,
+    pid: process.pid,
+    createdAt: fixture.createdAt ?? new Date().toISOString(),
+    cleanupIds: cleanupIds(fixture),
+    organizationIds: [fixture.organization?.id, fixture.otherOrganization?.id].filter(Boolean),
+    childIds: [fixture.child?.id, fixture.otherChild?.id, fixture.crossOrganizationChild?.id].filter(Boolean),
+    privateChildIds: [fixture.privateChild?.id, ...(fixture.cleanupIds.privateChildren ?? [])].filter(Boolean),
+    privateSessionMarkers: fixture.privateSessionMarkers ?? [],
+    userIds: [
+      fixture.user?.id,
+      fixture.managerUser?.id,
+      fixture.adminUser?.id,
+      fixture.otherUser?.id,
+      fixture.unassignedUser?.id,
+      fixture.otherOrganizationTherapist?.id,
+    ].filter(Boolean),
+  };
+  const temporaryPath = `${journalPath}.${process.pid}.tmp`;
+  await writeFile(temporaryPath, JSON.stringify(journal), { mode: 0o600 });
+  await rename(temporaryPath, journalPath);
+}
+
+async function recordFixtureId(kind, id) {
+  if (!activeFixture || !id) return;
+  const ids = cleanupIds(activeFixture)[kind];
+  if (ids && !ids.includes(id)) {
+    ids.push(id);
+    await writeFixtureJournal(activeFixture);
+  }
+}
+
 function createPort() {
   return new Promise((resolve, reject) => {
     const server = createNetServer();
@@ -53,9 +106,10 @@ function createPort() {
   });
 }
 
-async function waitForHttp(url, child, label, timeout = timeoutMs) {
+async function waitForHttp(url, child, label, timeout = timeoutMs, shouldAbort = () => false) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeout) {
+    if (shouldAbort()) throw new Error(`Interrupted while waiting for ${label}`);
     if (child?.exitCode !== null && child?.exitCode !== undefined) {
       throw new Error(`${label} exited before becoming ready:\n${child.logs()}`);
     }
@@ -198,6 +252,7 @@ async function createConfirmedUser(label = "therapist") {
   }
   const user = await response.json();
   if (!user.id) throw new Error("Disposable therapist was created without an id");
+  await recordFixtureId("users", user.id);
   return { id: user.id, email, password };
 }
 
@@ -212,6 +267,8 @@ async function insertRow(table, row) {
   }
   const rows = await response.json();
   if (!Array.isArray(rows) || !rows[0]) throw new Error(`Seeded ${table} without a returned row`);
+  if (table === "organizations") await recordFixtureId("organizations", rows[0].id);
+  if (table === "school_clinic_children") await recordFixtureId("children", rows[0].id);
   return rows[0];
 }
 
@@ -267,8 +324,8 @@ async function deleteAuthUser(userId) {
   }
 }
 
-async function seedFixture() {
-  const user = await createConfirmedUser();
+async function seedFixture(fixture) {
+  let user;
   let managerUser;
   let adminUser;
   let otherUser;
@@ -280,6 +337,7 @@ async function seedFixture() {
   let otherChild;
   let crossOrganizationChild;
   try {
+    user = await createConfirmedUser();
     organization = await insertRow("organizations", {
       name: `ארגון בדיקת דפדפן ${RUN_TAG}`,
       type: "clinic",
@@ -498,6 +556,10 @@ async function seedFixture() {
       child,
       otherChild,
       crossOrganizationChild,
+      runTag: fixture.runTag,
+      createdAt: fixture.createdAt,
+      cleanupIds: fixture.cleanupIds,
+      privateSessionMarkers: fixture.privateSessionMarkers,
     };
   } catch (error) {
     await cleanFixture({
@@ -512,65 +574,227 @@ async function seedFixture() {
       child,
       otherChild,
       crossOrganizationChild,
+      runTag: fixture.runTag,
+      cleanupIds: fixture.cleanupIds,
     });
     throw error;
   }
 }
 
-async function cleanFixture(fixture) {
+export async function cleanFixture(fixture) {
   if (!fixture) return;
-  const organizationIds = [fixture.organization?.id, fixture.otherOrganization?.id].filter(Boolean);
-  const privateChildIds = [fixture.privateChild?.id].filter(Boolean);
+  const recordedIds = cleanupIds(fixture);
+  const cleanupErrors = [];
+  const taggedOrganizations = [];
+  const taggedPrivateChildren = [];
+  if (fixture.runTag) {
+    try {
+      taggedOrganizations.push(...await selectRows(
+        "organizations",
+        `select=id&name=ilike.*${encodeURIComponent(fixture.runTag)}*`,
+      ));
+    } catch (error) {
+      cleanupErrors.push(`find run-tagged organizations: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    try {
+      taggedPrivateChildren.push(...await selectRows(
+        "children",
+        `select=id&name=ilike.*${encodeURIComponent(fixture.runTag)}*`,
+      ));
+    } catch (error) {
+      cleanupErrors.push(`find run-tagged private children: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const organizationIds = [...new Set([
+    fixture.organization?.id,
+    fixture.otherOrganization?.id,
+    ...(recordedIds.organizations ?? []),
+    ...taggedOrganizations.map(({ id }) => id),
+  ].filter(Boolean))];
+  const privateChildIds = [...new Set([
+    fixture.privateChild?.id,
+    ...(recordedIds.privateChildren ?? []),
+    ...taggedPrivateChildren.map(({ id }) => id),
+  ].filter(Boolean))];
   const privateSessionMarkers = fixture.privateSessionMarkers ?? [];
-  const organizationChildIds = [
+  const organizationChildIds = [...new Set([
     fixture.child?.id,
     fixture.otherChild?.id,
     fixture.crossOrganizationChild?.id,
-  ].filter(Boolean);
-  const userIds = [
+    ...(recordedIds.children ?? []),
+  ].filter(Boolean))];
+  const userIds = [...new Set([
     fixture.user?.id,
     fixture.managerUser?.id,
     fixture.adminUser?.id,
     fixture.otherUser?.id,
     fixture.unassignedUser?.id,
     fixture.otherOrganizationTherapist?.id,
-  ].filter(Boolean);
-  const cleanups = [
-    ...privateSessionMarkers.map((marker) => () => deleteRows(
-      "sessions",
-      `observations=ilike.*${encodeURIComponent(marker)}*`,
-    )),
-    ...privateChildIds.map((childId) => () => deleteRows("sessions", `child_id=eq.${childId}`)),
-    ...privateChildIds.map((childId) => () => deleteRows("children", `id=eq.${childId}`)),
-    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_ieps", `child_id=eq.${childId}`)),
-    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_child_profiles", `child_id=eq.${childId}`)),
-    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_sessions", `child_id=eq.${childId}`)),
-    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_child_assignments", `child_id=eq.${childId}`)),
-    ...organizationChildIds.map((childId) => () => deleteRows("school_clinic_children", `id=eq.${childId}`)),
-    ...userIds.map((userId) => () => deleteRows("profiles", `id=eq.${userId}`)),
-    ...organizationIds.map((organizationId) => () => deleteRows("organization_memberships", `organization_id=eq.${organizationId}`)),
-    ...organizationIds.map((organizationId) => () => deleteRows("organizations", `id=eq.${organizationId}`)),
-    ...userIds.map((userId) => () => deleteAuthUser(userId)),
-  ].filter(Boolean);
-  for (const cleanup of cleanups) await cleanup().catch(() => undefined);
+    ...(recordedIds.users ?? []),
+  ].filter(Boolean))];
+  const attempt = async (label, cleanup) => {
+    try {
+      await cleanup();
+    } catch (error) {
+      cleanupErrors.push(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
 
   for (const marker of privateSessionMarkers) {
-    const remainingSessions = await selectRows(
+    await attempt(`private sessions for ${marker}`, () => deleteRows(
       "sessions",
-      `select=id&observations=ilike.*${encodeURIComponent(marker)}*`,
-    );
-    if (remainingSessions.length > 0) {
-      throw new Error(`Browser-smoke session cleanup left ${remainingSessions.length} row(s) for marker ${marker}`);
-    }
+      `observations=ilike.*${encodeURIComponent(marker)}*`,
+    ));
   }
   for (const childId of privateChildIds) {
-    const [remainingSessions, remainingChildren] = await Promise.all([
-      selectRows("sessions", `select=id&child_id=eq.${childId}`),
-      selectRows("children", `select=id&id=eq.${childId}`),
-    ]);
-    if (remainingSessions.length > 0 || remainingChildren.length > 0) {
-      throw new Error(`Browser-smoke cleanup left the disposable child ${childId} or its sessions`);
+    await attempt(`private sessions for child ${childId}`, () => deleteRows("sessions", `child_id=eq.${childId}`));
+    await attempt(`private child ${childId}`, () => deleteRows("children", `id=eq.${childId}`));
+  }
+
+  const clinicTablesInDeleteOrder = [
+    "school_clinic_document_deliveries",
+    "school_clinic_reports",
+    "school_clinic_parent_conversations",
+    "school_clinic_child_profiles",
+    "school_clinic_child_assignments",
+    "school_clinic_goals",
+    "school_clinic_sessions",
+    "school_clinic_notes",
+    "school_clinic_observations",
+    "school_clinic_ieps",
+    "school_clinic_children",
+    "school_clinic_audit_log",
+  ];
+  for (const organizationId of organizationIds) {
+    await attempt(`organization profile references for ${organizationId}`, () => patchRows(
+      "profiles",
+      `organization_id=eq.${organizationId}`,
+      { organization_id: null, organization_role: null },
+    ));
+    for (const table of clinicTablesInDeleteOrder) {
+      await attempt(`${table} for organization ${organizationId}`, () => deleteRows(
+        table,
+        `organization_id=eq.${organizationId}`,
+      ));
     }
+    await attempt(`join requests for organization ${organizationId}`, () => deleteRows(
+      "join_requests",
+      `organization_id=eq.${organizationId}`,
+    ));
+    await attempt(`memberships for organization ${organizationId}`, () => deleteRows(
+      "organization_memberships",
+      `organization_id=eq.${organizationId}`,
+    ));
+  }
+  for (const childId of organizationChildIds) {
+    for (const table of clinicTablesInDeleteOrder.slice(0, -2)) {
+      await attempt(`${table} for child ${childId}`, () => deleteRows(table, `child_id=eq.${childId}`));
+    }
+  }
+  for (const userId of userIds) {
+    await attempt(`profile ${userId}`, () => deleteRows("profiles", `id=eq.${userId}`));
+  }
+  for (const organizationId of organizationIds) {
+    await attempt(`organization ${organizationId}`, () => deleteRows("organizations", `id=eq.${organizationId}`));
+  }
+  for (const userId of userIds) {
+    await attempt(`disposable user ${userId}`, () => deleteAuthUser(userId));
+  }
+
+  for (const marker of privateSessionMarkers) {
+    await attempt(`verify private sessions for ${marker}`, async () => {
+      const rows = await selectRows("sessions", `select=id&observations=ilike.*${encodeURIComponent(marker)}*`);
+      if (rows.length) throw new Error(`${rows.length} row(s) remain`);
+    });
+  }
+  for (const childId of privateChildIds) {
+    await attempt(`verify private child ${childId}`, async () => {
+      const [remainingSessions, remainingChildren] = await Promise.all([
+        selectRows("sessions", `select=id&child_id=eq.${childId}`),
+        selectRows("children", `select=id&id=eq.${childId}`),
+      ]);
+      if (remainingSessions.length || remainingChildren.length) {
+        throw new Error(`${remainingChildren.length} child row(s) and ${remainingSessions.length} session row(s) remain`);
+      }
+    });
+  }
+  for (const organizationId of organizationIds) {
+    await attempt(`verify organization ${organizationId}`, async () => {
+      const remaining = await selectRows("organizations", `select=id&id=eq.${organizationId}`);
+      if (remaining.length) throw new Error("organization still exists");
+    });
+    for (const table of [
+      ...clinicTablesInDeleteOrder,
+      "organization_memberships",
+      "join_requests",
+    ]) {
+      await attempt(`verify ${table} for organization ${organizationId}`, async () => {
+        const column = table === "organization_memberships" ? "user_id" : "id";
+        const remaining = await selectRows(
+          table,
+          `select=${column}&organization_id=eq.${organizationId}`,
+        );
+        if (remaining.length) throw new Error(`${remaining.length} row(s) remain`);
+      });
+    }
+  }
+  for (const userId of userIds) {
+    await attempt(`verify profile ${userId}`, async () => {
+      const remaining = await selectRows("profiles", `select=id&id=eq.${userId}`);
+      if (remaining.length) throw new Error("profile still exists");
+    });
+  }
+  if (cleanupErrors.length) {
+    throw new Error(`Organization browser-smoke cleanup was incomplete:\n${cleanupErrors.join("\n")}`);
+  }
+}
+
+function processIsRunning(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
+  }
+}
+
+export async function recoverInterruptedRuns(journalDirectory = JOURNAL_DIRECTORY) {
+  await mkdir(journalDirectory, { recursive: true });
+  const journals = (await readdir(journalDirectory))
+    .filter((name) => name.startsWith(JOURNAL_PREFIX) && name.endsWith(".json"));
+  for (const name of journals) {
+    const journalPath = join(journalDirectory, name);
+    let journal;
+    try {
+      journal = JSON.parse(await readFile(journalPath, "utf8"));
+    } catch (error) {
+      throw new Error(`Cannot read prior organization browser-smoke journal ${journalPath}: ${error}`);
+    }
+    if (processIsRunning(journal.pid)) continue;
+    if (typeof journal.runTag !== "string" || !journal.runTag.startsWith("organization_browser_")) {
+      throw new Error(`Refusing to clean an organization browser-smoke journal with an invalid run tag: ${journalPath}`);
+    }
+    const fixture = {
+      runTag: journal.runTag,
+      cleanupIds: journal.cleanupIds,
+      privateChild: journal.privateChildIds?.[0] ? { id: journal.privateChildIds[0] } : undefined,
+      privateSessionMarkers: journal.privateSessionMarkers ?? [],
+    };
+    if (journal.organizationIds?.[0]) fixture.organization = { id: journal.organizationIds[0] };
+    if (journal.organizationIds?.[1]) fixture.otherOrganization = { id: journal.organizationIds[1] };
+    if (journal.childIds?.[0]) fixture.child = { id: journal.childIds[0] };
+    if (journal.childIds?.[1]) fixture.otherChild = { id: journal.childIds[1] };
+    if (journal.childIds?.[2]) fixture.crossOrganizationChild = { id: journal.childIds[2] };
+    if (journal.userIds?.[0]) fixture.user = { id: journal.userIds[0] };
+    if (journal.userIds?.[1]) fixture.managerUser = { id: journal.userIds[1] };
+    if (journal.userIds?.[2]) fixture.adminUser = { id: journal.userIds[2] };
+    if (journal.userIds?.[3]) fixture.otherUser = { id: journal.userIds[3] };
+    if (journal.userIds?.[4]) fixture.unassignedUser = { id: journal.userIds[4] };
+    if (journal.userIds?.[5]) fixture.otherOrganizationTherapist = { id: journal.userIds[5] };
+    console.warn(`[organization-browser-smoke] Recovering interrupted run ${journal.runTag}`);
+    await cleanFixture(fixture);
+    await rm(journalPath, { force: true });
   }
 }
 
@@ -697,6 +921,12 @@ async function launchChromium() {
       if (browser.exitCode === null && browser.signalCode === null) browser.kill(signal);
     }
   };
+  const stopBrowserForSignal = () => {
+    signalBrowserGroup("SIGTERM");
+    const timer = setTimeout(() => signalBrowserGroup("SIGKILL"), 5_000);
+    timer.unref();
+  };
+  activeBrowserStops.add(stopBrowserForSignal);
   const browserLogs = [];
   browser.stderr.on("data", (chunk) => {
     browserLogs.push(String(chunk));
@@ -722,6 +952,7 @@ async function launchChromium() {
     signalBrowserGroup("SIGTERM");
     await new Promise((resolve) => setTimeout(resolve, 250));
     signalBrowserGroup("SIGKILL");
+    activeBrowserStops.delete(stopBrowserForSignal);
     await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined);
     throw new Error(`Chromium did not expose a page target: ${browserLogs.join("").slice(-2_000)}`);
   }
@@ -752,6 +983,7 @@ async function launchChromium() {
           });
         }
         signalBrowserGroup("SIGKILL");
+        activeBrowserStops.delete(stopBrowserForSignal);
         await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined);
     },
   };
@@ -1250,6 +1482,9 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   if (!privateChildId) throw new Error("The new-patient quick action did not return a child id");
   fixture.privateChild = { id: privateChildId, name: privateChildName };
+  const privateChildren = cleanupIds(fixture).privateChildren;
+  if (!privateChildren.includes(privateChildId)) privateChildren.push(privateChildId);
+  await writeFixtureJournal(fixture);
 
   await browser.evaluate(
     '([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("עריכת פרטי מטופל")))?.click()',
@@ -1627,6 +1862,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   const childProfileMarker = `browser-smoke-child-profile-session-${childProfileProfessionKey}-${RUN_TAG}`;
   fixture.privateSessionMarkers ??= [];
   fixture.privateSessionMarkers.push(childProfileMarker);
+  await writeFixtureJournal(fixture);
   await fillProfessionSessionDocumentation(browser, childProfileMarker);
   await browser.evaluate(setInputExpression("#session-date", "2026-09-24"));
   await browser.evaluate(setInputExpression("#session-time", "10:23"));
@@ -2971,7 +3207,13 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
 
 async function main() {
   requiredEnv();
-  const fixture = await seedFixture();
+  await recoverInterruptedRuns();
+  let fixture = {
+    runTag: RUN_TAG,
+    createdAt: new Date().toISOString(),
+    cleanupIds: { organizations: [], children: [], privateChildren: [], users: [] },
+  };
+  activeFixture = fixture;
   const iepAiMock = {
     enabled: false,
     recommendationsByProfile: new Map(),
@@ -3024,9 +3266,55 @@ async function main() {
   let api;
   let vite;
   let proxy;
+  let receivedSignal;
+  let proxyShutdownFor;
+  let proxyShutdown;
+  const apiShutdown = { child: undefined, promise: Promise.resolve() };
+  const viteShutdown = { child: undefined, promise: Promise.resolve() };
+  const closeProxy = () => {
+    if (proxy && proxyShutdownFor !== proxy) {
+      proxyShutdownFor = proxy;
+      proxyShutdown = proxy.close();
+    }
+    if (!proxy) return Promise.resolve();
+    return proxyShutdown;
+  };
+  const stopOneService = (child, shutdown) => {
+    if (child && shutdown.child !== child) {
+      shutdown.child = child;
+      shutdown.promise = stopService(child);
+    }
+    return shutdown.promise;
+  };
+  const stopServices = () => {
+    return Promise.all([
+      stopOneService(api, apiShutdown),
+      stopOneService(vite, viteShutdown),
+    ]);
+  };
+  const throwIfInterrupted = () => {
+    if (receivedSignal) throw new Error(`Browser smoke interrupted by ${receivedSignal}`);
+  };
+  const onSignal = (signal) => {
+    receivedSignal = signal;
+    process.exitCode = signal === "SIGINT" ? 130 : 143;
+    for (const stopBrowser of activeBrowserStops) stopBrowser();
+    void closeProxy();
+    void stopServices();
+  };
+  const onSigint = () => onSignal("SIGINT");
+  const onSigterm = () => onSignal("SIGTERM");
+  process.once("SIGINT", onSigint);
+  process.once("SIGTERM", onSigterm);
   try {
+    await writeFixtureJournal(fixture);
+    fixture = await seedFixture(fixture);
+    activeFixture = fixture;
+    await writeFixtureJournal(fixture);
+    throwIfInterrupted();
     const apiPort = await createPort();
     const vitePort = await createPort();
+    throwIfInterrupted();
     api = startService(
       "api-server",
       "pnpm",
@@ -3039,6 +3327,7 @@ async function main() {
       },
     );
     await waitForHttp(`http://127.0.0.1:${apiPort}/api/healthz`, api, "the API server");
+    throwIfInterrupted();
     vite = startService(
       "stepup",
       "pnpm",
@@ -3046,13 +3335,42 @@ async function main() {
       { ...process.env, PORT: String(vitePort), BASE_PATH: "/" },
     );
     await waitForHttp(`http://127.0.0.1:${vitePort}/`, vite, "the StepUp dev server");
+    throwIfInterrupted();
     proxy = await startProxy(vitePort, apiPort, iepAiMock);
-    await waitForHttp(`http://127.0.0.1:${proxy.port}/`, null, "the smoke proxy");
+    await waitForHttp(
+      `http://127.0.0.1:${proxy.port}/`,
+      null,
+      "the smoke proxy",
+      timeoutMs,
+      () => Boolean(receivedSignal),
+    );
+    throwIfInterrupted();
     await runBrowser(`http://127.0.0.1:${proxy.port}`, fixture, iepAiMock);
   } finally {
-    if (proxy) await proxy.close();
-    await Promise.all([stopService(vite), stopService(api)]);
-    await cleanFixture(fixture);
+    process.removeListener("SIGINT", onSigint);
+    process.removeListener("SIGTERM", onSigterm);
+    const shutdownErrors = [];
+    try {
+      await closeProxy();
+    } catch (error) {
+      shutdownErrors.push(`proxy shutdown: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const stopped = await Promise.allSettled(await stopServices());
+    for (const result of stopped) {
+      if (result.status === "rejected") {
+        shutdownErrors.push(`service shutdown: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
+      }
+    }
+    try {
+      await cleanFixture(fixture);
+      await rm(JOURNAL_PATH, { force: true });
+    } catch (error) {
+      shutdownErrors.push(`fixture teardown: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    activeFixture = undefined;
+    if (shutdownErrors.length) {
+      throw new Error(`Browser-smoke teardown failed:\n${shutdownErrors.join("\n")}`);
+    }
   }
 }
 
