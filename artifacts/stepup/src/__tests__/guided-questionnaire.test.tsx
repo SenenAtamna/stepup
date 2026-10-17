@@ -268,6 +268,12 @@ describe("guided child-profile questionnaire", () => {
     const { domains } = renderQuestionnaire();
     const announcement = screen.getByTestId("guided-questionnaire-announcement");
     const progress = screen.getByRole("progressbar");
+    expect(announcement.getAttribute("role")).toBe("status");
+    expect(announcement.getAttribute("aria-live")).toBeNull();
+    expect(announcement.getAttribute("aria-atomic")).toBe("true");
+    expect(
+      screen.getByTestId("guided-questionnaire").querySelectorAll('[role="status"], [role="alert"]'),
+    ).toHaveLength(1);
 
     const next = screen.getByTestId("guided-questionnaire-next");
     next.focus();
@@ -304,6 +310,8 @@ describe("guided child-profile questionnaire", () => {
         screen.getByTestId("guided-questionnaire-finished").querySelector("h4"),
       );
     });
+    expect(announcement.textContent).toBe("ההתקדמות נשמרה.");
+    expect(announcement.textContent).not.toContain("השאלון הסתיים");
     expect(progress.getAttribute("aria-valuetext")).toContain("השאלון הושלם");
   });
 
@@ -328,5 +336,10 @@ describe("guided child-profile questionnaire", () => {
     expect(screen.queryByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain("לא הצלחנו לשמור");
     expect(screen.getByRole("alert").textContent).toContain(`תחום 1 מתוך ${domains.length}`);
+    expect(screen.getByRole("alert").getAttribute("aria-live")).toBeNull();
+    expect(screen.getByRole("alert").getAttribute("aria-atomic")).toBe("true");
+    expect(
+      screen.getByTestId("guided-questionnaire").querySelectorAll('[role="status"], [role="alert"]'),
+    ).toHaveLength(1);
   });
 });

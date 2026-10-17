@@ -120,11 +120,7 @@ export default function GuidedQuestionnaire({
         focusFinishedHeading.current = true;
         setFinished(true);
         setReturnToReview(false);
-        setAnnouncement(
-          didSave
-            ? "ההתקדמות נשמרה. השאלון הסתיים."
-            : "השאלון הסתיים.",
-        );
+        setAnnouncement(didSave ? "ההתקדמות נשמרה." : "");
       } else {
         const targetIndex = Math.max(0, nextIndex);
         setActiveIndex(targetIndex);
@@ -162,7 +158,7 @@ export default function GuidedQuestionnaire({
       focusFinishedHeading.current = true;
       setFinished(true);
       setReturnToReview(false);
-      setAnnouncement(didSave ? "ההתקדמות נשמרה. השאלון הסתיים." : "השאלון הסתיים.");
+      setAnnouncement(didSave ? "ההתקדמות נשמרה." : "");
     } catch {
       announceSaveFailure();
     } finally {
@@ -187,7 +183,6 @@ export default function GuidedQuestionnaire({
       <p
         className="sr-only"
         role={saveFailed ? "alert" : "status"}
-        aria-live={saveFailed ? "assertive" : "polite"}
         aria-atomic="true"
         data-testid="guided-questionnaire-announcement"
       >
