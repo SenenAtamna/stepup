@@ -375,6 +375,20 @@ describe("inviteAndProvisionUser", () => {
     });
   });
 
+  it("can skip the premature welcome email for public email-confirmation signups", async () => {
+    const fake = fakeAdmin();
+    const sendEmail = vi.spyOn(globalThis, "fetch");
+
+    const result = await inviteAndProvisionUser(
+      fake.client,
+      inviteInput({ password: "safe-password-123" }),
+      { callerIsAdmin: false, sendWelcomeMessage: false },
+    );
+
+    expect(result).toEqual({ userId: "new-user-id", emailed: false });
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
   it("keeps administrator-created password accounts email-confirmed", async () => {
     const fake = fakeAdmin();
     await inviteAndProvisionUser(

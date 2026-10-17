@@ -243,7 +243,7 @@ describe("POST /join-request public signup", () => {
         phone: "",
         profession: "פיזיותרפיה",
       }),
-      { callerIsAdmin: false },
+      { callerIsAdmin: false, sendWelcomeMessage: false },
     );
     expect(mocks.resendConfirmation).toHaveBeenCalledWith({
       type: "signup",
@@ -257,6 +257,18 @@ describe("POST /join-request public signup", () => {
       profession: "פיזיותרפיה",
       user_id: "created-user-id",
     });
+    expect(mocks.sendSignupNotificationEmail).not.toHaveBeenCalled();
+
+    const immediateResend = await fetch(started.resendUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.32",
+      },
+      body: JSON.stringify({ email: "noa@example.com" }),
+    });
+    expect(immediateResend.status).toBe(429);
+    expect(mocks.resendConfirmation).toHaveBeenCalledTimes(1);
   });
 
   it("removes the unconfirmed account and reports an error if confirmation cannot be sent", async () => {

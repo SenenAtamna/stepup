@@ -7,7 +7,6 @@ import {
   inviteAndProvisionUser,
   parseInviteUserBody,
   permanentFreeAccountFields,
-  sendSignupNotificationEmail,
   sendWelcomeEmail,
 } from "../lib/invite-user";
 import { publicAppOrigin } from "../lib/public-app-url";
@@ -163,6 +162,9 @@ router.post("/join-request", async (req, res) => {
     const emailRedirectTo = `${publicAppOrigin()}/auth?type=signup`;
     const provisioned = await inviteAndProvisionUser(admin, inviteParsed.value, {
       callerIsAdmin: false,
+      // The verification email is the only user-facing message needed here.
+      // Sending a second welcome email before verification adds delay and confusion.
+      sendWelcomeMessage: false,
     });
     if ("error" in provisioned) return res.status(provisioned.status).json({ error: provisioned.error });
 
@@ -219,17 +221,9 @@ router.post("/join-request", async (req, res) => {
       return res.status(500).json({ error: "שגיאה בשליחת הבקשה. ודאו שטבלת הבקשות קיימת." });
     }
 
-    const notificationSent = await sendSignupNotificationEmail({
-      requestId: insertedRequest?.id || provisioned.userId,
-      full_name,
-      email,
-      phone,
-      profession,
-      notes,
-    });
-    if (!notificationSent) {
-      console.warn("[join-request] signup saved but admin notification was not sent");
-    }
+    // The confirmation message has already been sent. Prevent an immediate
+    // resend (including from a refreshed browser or another tab).
+    consumeResendLimit(`email:${email.trim().toLowerCase()}`, 1);
 
     return res.status(200).json({
       success: true,
@@ -237,7 +231,6 @@ router.post("/join-request", async (req, res) => {
       emailConfirmationRequired: true,
       user_id: provisioned.userId,
       emailed: provisioned.emailed,
-      notificationSent,
     });
   } catch (err: any) {
     console.error("[join-request] unexpected error", err);

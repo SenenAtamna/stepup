@@ -53,6 +53,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 const Join = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [signupTakingLonger, setSignupTakingLonger] = useState(false);
   const [sent, setSent] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -67,6 +68,7 @@ const Join = () => {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
   const signupFormViewedAt = useRef<number | null>(null);
+  const signupSubmissionInFlight = useRef(false);
 
   const clearFieldError = (field: SignupField) => {
     setFieldErrors((current) => {
@@ -92,6 +94,15 @@ const Join = () => {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [resendCooldown > 0]);
+
+  useEffect(() => {
+    if (!loading) {
+      setSignupTakingLonger(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSignupTakingLonger(true), 7000);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
   const handleResendConfirmation = async () => {
     if (resendLoading || resendCooldown > 0) return;
@@ -143,6 +154,7 @@ const Join = () => {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (signupSubmissionInFlight.current) return;
     const nextErrors: SignupFieldErrors = {};
     const trimmedName = fullName.trim();
     const trimmedEmail = email.trim();
@@ -181,6 +193,7 @@ const Join = () => {
     }
     setFieldErrors({});
 
+    signupSubmissionInFlight.current = true;
     setLoading(true);
     trackCampaignEvent("signup_valid_submission", { location: "join_form" });
     try {
@@ -205,6 +218,7 @@ const Join = () => {
         return;
       }
       setSent(true);
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
       trackMetaRegistration("/join");
       trackCampaignEvent("signup_completed", {
         location: "join_form",
@@ -217,6 +231,7 @@ const Join = () => {
       trackCampaignEvent("signup_failed", { stage: "request", reason: "unexpected_error" });
       showError(err.message || "שגיאה בלתי צפויה");
     } finally {
+      signupSubmissionInFlight.current = false;
       setLoading(false);
     }
   };
@@ -302,7 +317,8 @@ const Join = () => {
                   <h2 className="join-form-title">בדקו את תיבת הדואר</h2>
                   <p className="join-success-copy">
                     שלחנו קישור אימות אל <bdi dir="ltr">{email}</bdi>. יש לפתוח אותו לפני הכניסה לחשבון.
-                    אם ההודעה לא הגיעה, בדקו גם בתיקיית הספאם. החשבון החינמי כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
+                    אחרי האימות תוכלו להיכנס מיד — אין צורך באישור נוסף. אם ההודעה לא הגיעה, בדקו גם בתיקיית הספאם.
+                    כדי למנוע הודעות כפולות, אפשר לבקש קישור נוסף לאחר ההמתנה. החשבון החינמי כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
                   </p>
                   <Button
                     type="button"
@@ -508,12 +524,17 @@ const Join = () => {
                       {loading ? (
                         <span className="inline-flex items-center justify-center gap-2">
                           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          פותחים חשבון...
+                          {signupTakingLonger ? "מסיימים את פתיחת החשבון..." : "פותחים חשבון..."}
                         </span>
                       ) : (
                         <>פתיחת חשבון <ArrowLeft size={17} aria-hidden="true" /></>
                       )}
                     </Button>
+                    {loading && signupTakingLonger && (
+                      <p className="text-center text-sm text-muted-foreground" role="status" data-testid="signup-slow-status">
+                        הבקשה מתעכבת מעט. אין צורך ללחוץ שוב — נמשיך בתהליך ונעדכן כאן.
+                      </p>
+                    )}
                   </form>
 
                   <p className="join-privacy-copy">

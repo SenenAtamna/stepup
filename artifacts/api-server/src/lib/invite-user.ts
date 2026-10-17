@@ -717,6 +717,7 @@ export async function inviteAndProvisionUser(
   options: {
     callerIsAdmin: boolean;
     forcePasswordChange?: boolean;
+    sendWelcomeMessage?: boolean;
   },
 ): Promise<{ userId: string; emailed: boolean } | { error: string; status: number }> {
   if (input.id_number) {
@@ -768,7 +769,11 @@ export async function inviteAndProvisionUser(
       return { error: message, status: 500 };
     }
     userId = created.user.id;
-    emailed = await sendWelcomeEmail(input.email, userId);
+    if (options.sendWelcomeMessage !== false) {
+      emailed = await sendWelcomeEmail(input.email, userId);
+    } else {
+      emailed = false;
+    }
   } else {
     const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(
       input.email,

@@ -22,6 +22,7 @@ afterEach(() => {
   cleanup();
   delete window.umami;
   window.sessionStorage.clear();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -63,6 +64,20 @@ async function submitSignupAndWaitForConfirmation() {
   await fillValidSignupForm();
   fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
   await screen.findByRole("heading", { name: "בדקו את תיבת הדואר" });
+}
+
+async function submitSignupAndExpireResendCooldown() {
+  await fillValidSignupForm();
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(screen.getByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000);
+  });
 }
 
 describe("signup campaign analytics", () => {
@@ -108,6 +123,47 @@ describe("signup campaign analytics", () => {
     expect(serializedEvents).not.toContain("Example Person");
     expect(serializedEvents).not.toContain("person@example.com");
     expect(serializedEvents).not.toContain("secure-password");
+  });
+
+  it("tells the new user verification is the only required step and initially blocks resend", async () => {
+    invokeApi.mockResolvedValue({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
+    renderJoin();
+    await submitSignupAndWaitForConfirmation();
+
+    expect(screen.getByText(/אחרי האימות תוכלו להיכנס מיד — אין צורך באישור נוסף/)).toBeTruthy();
+    const resendButton = screen.getByTestId("button-resend-confirmation") as HTMLButtonElement;
+    expect(resendButton.disabled).toBe(true);
+    expect(resendButton.textContent).toContain("60 שניות");
+    expect(invokeApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores repeat submissions while signup is pending and explains a slow response", async () => {
+    let resolveSignup!: (result: { data: { emailConfirmationRequired: boolean }; error: null }) => void;
+    invokeApi.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveSignup = resolve; }),
+    );
+    renderJoin();
+    await fillValidSignupForm();
+    vi.useFakeTimers();
+
+    const form = screen.getByRole("button", { name: "פתיחת חשבון" }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(invokeApi).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+    expect(screen.getByTestId("signup-slow-status").textContent).toContain("אין צורך ללחוץ שוב");
+
+    await act(async () => {
+      resolveSignup({ data: { emailConfirmationRequired: true }, error: null });
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
   });
 
   it("shows all missing fields, focuses the first, and tracks only safe field names", () => {
@@ -370,7 +426,7 @@ describe("signup campaign analytics", () => {
     });
   });
 
-  it("shows resend progress, confirms the request generically, and disables retries during cooldown", async () => {
+  it("prevents immediate duplicate verification emails, then allows one manual resend", async () => {
     invokeApi.mockResolvedValueOnce({
       data: { emailConfirmationRequired: true },
       error: null,
@@ -380,11 +436,12 @@ describe("signup campaign analytics", () => {
       () => new Promise((resolve) => { resolveResend = resolve; }),
     );
     renderJoin();
-    await submitSignupAndWaitForConfirmation();
+    await submitSignupAndExpireResendCooldown();
 
-    fireEvent.click(screen.getByTestId("button-resend-confirmation"));
     const button = screen.getByTestId("button-resend-confirmation") as HTMLButtonElement;
-    expect(await screen.findByText("שולחים...")).toBeTruthy();
+    expect(button.disabled).toBe(false);
+    fireEvent.click(screen.getByTestId("button-resend-confirmation"));
+    expect(screen.getByText("שולחים...")).toBeTruthy();
     expect(button.disabled).toBe(true);
     expect(invokeApi).toHaveBeenLastCalledWith(
       "resend-confirmation",
@@ -398,7 +455,7 @@ describe("signup campaign analytics", () => {
         error: null,
       });
     });
-    expect(await screen.findByTestId("resend-success")).toBeTruthy();
+    expect(screen.getByTestId("resend-success")).toBeTruthy();
     expect(button.disabled).toBe(true);
     expect(button.textContent).toContain("60 שניות");
     expect(screen.getByTestId("resend-success").textContent).not.toContain("person@example.com");
@@ -418,11 +475,15 @@ describe("signup campaign analytics", () => {
         },
       });
     renderJoin();
-    await submitSignupAndWaitForConfirmation();
+    await submitSignupAndExpireResendCooldown();
 
     fireEvent.click(screen.getByTestId("button-resend-confirmation"));
 
-    const failure = await screen.findByTestId("resend-error");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const failure = screen.getByTestId("resend-error");
     expect(failure.textContent).toContain("לא ניתן להשלים את הבקשה כרגע");
     expect(failure.textContent).not.toContain("person@example.com");
     expect((screen.getByTestId("button-resend-confirmation") as HTMLButtonElement).disabled).toBe(true);
