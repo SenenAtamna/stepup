@@ -20,13 +20,17 @@ const mocks = vi.hoisted(() => {
   const update = vi.fn(() => ({ eq }));
   const from = vi.fn(() => ({ update }));
   const invokeApi = vi.fn(async () => ({ data: {}, error: null }));
+  const fetchGoalRecommendations = vi.fn(async () => ({ recommendations: [] }));
   const showError = vi.fn();
   const showSuccess = vi.fn();
-  return { eq, update, from, invokeApi, showError, showSuccess };
+  return { eq, update, from, invokeApi, fetchGoalRecommendations, showError, showSuccess };
 });
 
 vi.mock("@/lib/supabase", () => ({ supabase: { from: mocks.from } }));
 vi.mock("@/lib/apiClient", () => ({ invokeApi: mocks.invokeApi }));
+vi.mock("@/lib/smartContent", () => ({
+  fetchGoalRecommendations: mocks.fetchGoalRecommendations,
+}));
 vi.mock("@/utils/toast", () => ({
   showError: mocks.showError,
   showSuccess: mocks.showSuccess,
@@ -77,6 +81,7 @@ beforeEach(() => {
   mocks.update.mockClear();
   mocks.from.mockClear();
   mocks.invokeApi.mockReset().mockResolvedValue({ data: {}, error: null });
+  mocks.fetchGoalRecommendations.mockReset().mockResolvedValue({ recommendations: [] });
   mocks.showError.mockClear();
   mocks.showSuccess.mockClear();
 });
@@ -175,6 +180,27 @@ describe("guided questionnaire draft saving", () => {
     expect(screen.queryByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeNull();
   });
 
+  it("announces standalone private profile save success even when no goal suggestions are returned", async () => {
+    render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    fireEvent.click(screen.getByRole("button", { name: "שמור וקבל הצעות למטרות" }));
+
+    await waitFor(() => expect(mocks.fetchGoalRecommendations).toHaveBeenCalledOnce());
+    expect(mocks.showSuccess).toHaveBeenCalledExactlyOnceWith("הפרופיל נשמר בהצלחה.");
+    expect(mocks.showError).not.toHaveBeenCalled();
+  });
+
+  it("announces standalone private profile save failure", async () => {
+    mocks.eq.mockRejectedValueOnce(new Error("save failed"));
+    render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    fireEvent.click(screen.getByRole("button", { name: "שמור וקבל הצעות למטרות" }));
+
+    await waitFor(() => expect(mocks.showError).toHaveBeenCalledOnce());
+    expect(mocks.showSuccess).not.toHaveBeenCalled();
+    expect(mocks.fetchGoalRecommendations).not.toHaveBeenCalled();
+  });
+
   it("saves blank clinical fields when skipping an unobserved private-profile domain", async () => {
     const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
     render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
@@ -238,6 +264,57 @@ describe("guided questionnaire draft saving", () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(screen.getByText("תחום 2 מתוך 10")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("ההתקדמות נשמרה");
+  });
+
+  it("announces standalone organization profile save success", async () => {
+    const onSaved = vi.fn();
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-standalone-save-child"
+        organizationId="org-standalone-save"
+        currentUserId="org-standalone-save-therapist"
+        currentUserProfession="ריפוי בעיסוק"
+        canEdit
+        profiles={[]}
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.change(screen.getByTestId("input-organization-profile-diagnosis"), {
+      target: { value: "אבחנה לבדיקה" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
+
+    await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledOnce());
+    expect(mocks.showSuccess).toHaveBeenCalledWith("הפרופיל המקצועי נשמר בתיק הארגוני");
+    expect(mocks.showError).not.toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalledOnce();
+  });
+
+  it("announces standalone organization profile save failure", async () => {
+    mocks.invokeApi.mockResolvedValueOnce({
+      data: { error: "לא ניתן לשמור את הפרופיל המקצועי" },
+      error: null,
+    });
+    const onSaved = vi.fn();
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-standalone-fail-child"
+        organizationId="org-standalone-fail"
+        currentUserId="org-standalone-fail-therapist"
+        currentUserProfession="ריפוי בעיסוק"
+        canEdit
+        profiles={[]}
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.change(screen.getByTestId("input-organization-profile-diagnosis"), {
+      target: { value: "אבחנה לבדיקה" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
+
+    await waitFor(() => expect(mocks.showError).toHaveBeenCalledOnce());
+    expect(mocks.showSuccess).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it("announces when saving an organization profile fails", async () => {

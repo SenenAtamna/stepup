@@ -167,6 +167,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!(await persistProfile())) return;
+    showSuccess("הפרופיל נשמר בהצלחה.");
     if (!recommendationAttempted || recommendationsStale) {
       setRecommendationAttempted(true);
       setRecommendationsStale(false);
@@ -180,9 +181,6 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
         });
         setGoalRecommendations(result.recommendations.slice(0, 3));
         setRecommendationMessage(result.message || null);
-        if (result.recommendations.length > 0) {
-          showSuccess("הפרופיל נשמר. בדקו את הצעות המטרות לפני השמירה הסופית.");
-        }
       } catch (error) {
         setRecommendationMessage(
           error instanceof Error
