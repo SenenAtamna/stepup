@@ -17,6 +17,11 @@ const router: IRouter = Router();
 const RATE_LIMIT_MAX = 8;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+const RESEND_EMAIL_COOLDOWN_MS = 60_000;
+const RESEND_IP_LIMIT = 5;
+const resendRateBuckets = new Map<string, { count: number; resetAt: number }>();
+const RESEND_CONFIRMATION_ERROR =
+  "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.";
 
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
@@ -32,6 +37,34 @@ function isRateLimited(ip: string): boolean {
   }
   bucket.count += 1;
   return bucket.count > RATE_LIMIT_MAX;
+}
+
+function consumeResendLimit(
+  key: string,
+  maxRequests: number,
+): { limited: boolean; retryAfterSeconds: number } {
+  const now = Date.now();
+  if (resendRateBuckets.size > 5000) {
+    for (const [bucketKey, bucket] of resendRateBuckets) {
+      if (bucket.resetAt <= now) resendRateBuckets.delete(bucketKey);
+    }
+  }
+  const bucket = resendRateBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    resendRateBuckets.set(key, {
+      count: 1,
+      resetAt: now + RESEND_EMAIL_COOLDOWN_MS,
+    });
+    return { limited: false, retryAfterSeconds: 0 };
+  }
+  if (bucket.count >= maxRequests) {
+    return {
+      limited: true,
+      retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
+    };
+  }
+  bucket.count += 1;
+  return { limited: false, retryAfterSeconds: 0 };
 }
 
 function clientIp(req: { headers: Record<string, unknown>; ip?: string }): string {
@@ -209,6 +242,53 @@ router.post("/join-request", async (req, res) => {
   } catch (err: any) {
     console.error("[join-request] unexpected error", err);
     return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
+  }
+});
+
+router.post("/resend-confirmation", async (req, res): Promise<void> => {
+  const email =
+    typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: "יש להזין כתובת אימייל תקינה" });
+    return;
+  }
+
+  const ipLimit = consumeResendLimit(`ip:${clientIp(req)}`, RESEND_IP_LIMIT);
+  const emailLimit = consumeResendLimit(`email:${email}`, 1);
+  if (ipLimit.limited || emailLimit.limited) {
+    const retryAfterSeconds = Math.max(
+      ipLimit.retryAfterSeconds,
+      emailLimit.retryAfterSeconds,
+    );
+    res.status(429).json({
+      error: `כבר התקבלה בקשת אימות לאחרונה. נסו שוב בעוד ${retryAfterSeconds} שניות.`,
+      retryAfterSeconds,
+    });
+    return;
+  }
+
+  try {
+    const { publicAuth } = envClients();
+    const { error } = await publicAuth.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: `${publicAppOrigin()}/auth?type=signup` },
+    });
+    if (error) {
+      req.log?.warn("Confirmation email resend failed");
+      res.status(503).json({ error: RESEND_CONFIRMATION_ERROR });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      cooldownSeconds: RESEND_EMAIL_COOLDOWN_MS / 1000,
+      message:
+        "אם ניתן לשלוח אימות לכתובת הזו, ההודעה תגיע בקרוב. בדקו גם בתיקיית הספאם.",
+    });
+  } catch {
+    req.log?.warn("Confirmation email resend request failed");
+    res.status(503).json({ error: RESEND_CONFIRMATION_ERROR });
   }
 });
 

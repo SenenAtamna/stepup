@@ -48,11 +48,18 @@ const signupFieldAnalyticsNames: Record<SignupField, string> = {
   password: "password",
 };
 const signupEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RESEND_COOLDOWN_SECONDS = 60;
 
 const Join = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendMessage, setResendMessage] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [profession, setProfession] = useState("");
@@ -77,6 +84,62 @@ const Join = () => {
     captureCampaignAttribution();
     trackCampaignEvent("signup_form_view", { location: "join_form" });
   }, []);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((remaining) => Math.max(0, remaining - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown > 0]);
+
+  const handleResendConfirmation = async () => {
+    if (resendLoading || resendCooldown > 0) return;
+    setResendLoading(true);
+    setResendCooldown(RESEND_COOLDOWN_SECONDS);
+    setResendMessage(null);
+    try {
+      const { data, error } = await invokeApi(
+        "resend-confirmation",
+        { email: email.trim() },
+        { allowAnon: true },
+      );
+      if (error || data?.success !== true) {
+        if (error?.status === 429) {
+          setResendCooldown(
+            Math.max(1, error.retryAfterSeconds ?? RESEND_COOLDOWN_SECONDS),
+          );
+          setResendMessage({
+            kind: "error",
+            text: "כבר התקבלה בקשת אימות לאחרונה. נסו שוב כשההמתנה תסתיים.",
+          });
+        } else {
+          setResendMessage({
+            kind: "error",
+            text:
+              error?.message ||
+              "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.",
+          });
+        }
+        return;
+      }
+      setResendCooldown(
+        Math.max(1, data.cooldownSeconds ?? RESEND_COOLDOWN_SECONDS),
+      );
+      setResendMessage({
+        kind: "success",
+        text:
+          "אם ניתן לשלוח אימות לכתובת הזו, ההודעה תגיע בקרוב. בדקו גם בתיקיית הספאם.",
+      });
+    } catch {
+      setResendMessage({
+        kind: "error",
+        text: "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.",
+      });
+    } finally {
+      setResendLoading(false);
+    }
+  };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -241,6 +304,35 @@ const Join = () => {
                     שלחנו קישור אימות אל <bdi dir="ltr">{email}</bdi>. יש לפתוח אותו לפני הכניסה לחשבון.
                     אם ההודעה לא הגיעה, בדקו גם בתיקיית הספאם. החשבון החינמי כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
                   </p>
+                  <Button
+                    type="button"
+                    data-testid="button-resend-confirmation"
+                    variant="outline"
+                    className="mt-5 h-12 w-full"
+                    onClick={handleResendConfirmation}
+                    disabled={resendLoading || resendCooldown > 0}
+                    aria-busy={resendLoading}
+                  >
+                    {resendLoading ? (
+                      <span className="inline-flex items-center justify-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        שולחים...
+                      </span>
+                    ) : resendCooldown > 0 ? (
+                      `אפשר לשלוח שוב בעוד ${resendCooldown} שניות`
+                    ) : (
+                      "שליחת קישור אימות מחדש"
+                    )}
+                  </Button>
+                  {resendMessage && (
+                    <p
+                      className={`mt-3 text-sm ${resendMessage.kind === "success" ? "text-emerald-700" : "text-destructive"}`}
+                      role={resendMessage.kind === "success" ? "status" : "alert"}
+                      data-testid={`resend-${resendMessage.kind}`}
+                    >
+                      {resendMessage.text}
+                    </p>
+                  )}
                   <Button
                     data-testid="button-success-login"
                     className="join-submit mt-6 h-12 w-full"

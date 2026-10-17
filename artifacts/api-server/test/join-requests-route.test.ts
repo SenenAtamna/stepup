@@ -186,6 +186,7 @@ async function startPublicSignupRoute() {
   return {
     server,
     url: `http://127.0.0.1:${address.port}/join-request`,
+    resendUrl: `http://127.0.0.1:${address.port}/resend-confirmation`,
     insertedSignup: () => insertedSignup,
   };
 }
@@ -282,6 +283,91 @@ describe("POST /join-request public signup", () => {
     expect(mocks.deleteUser).toHaveBeenCalledWith("created-user-id");
     expect(started.insertedSignup()).toBeUndefined();
     expect(mocks.sendSignupNotificationEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /resend-confirmation public signup", () => {
+  let server: Server | undefined;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(async () => {
+    if (server) await stopServer(server);
+    server = undefined;
+  });
+
+  it("resends through the signup confirmation flow with a generic response", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    const response = await fetch(started.resendUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.41",
+      },
+      body: JSON.stringify({ email: "  Person@Example.com " }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      cooldownSeconds: 60,
+      message: expect.stringContaining("אם ניתן לשלוח אימות"),
+    });
+    expect(mocks.resendConfirmation).toHaveBeenCalledWith({
+      type: "signup",
+      email: "person@example.com",
+      options: { emailRedirectTo: "https://stepup.example.test/auth?type=signup" },
+    });
+  });
+
+  it("applies a per-email cooldown even when the next request comes from another IP", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    const submit = (ip: string) =>
+      fetch(started.resendUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": ip,
+        },
+        body: JSON.stringify({ email: "repeat@example.com" }),
+      });
+
+    expect((await submit("10.0.0.42")).status).toBe(200);
+    const limited = await submit("10.0.0.43");
+    expect(limited.status).toBe(429);
+    await expect(limited.json()).resolves.toMatchObject({
+      retryAfterSeconds: expect.any(Number),
+      error: expect.stringContaining("כבר התקבלה בקשת אימות לאחרונה"),
+    });
+    expect(mocks.resendConfirmation).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a generic error when the confirmation provider fails", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    mocks.resendConfirmation.mockResolvedValue({
+      error: { message: "provider error for hidden@example.com" },
+    });
+    const response = await fetch(started.resendUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.44",
+      },
+      body: JSON.stringify({ email: "hidden@example.com" }),
+    });
+
+    expect(response.status).toBe(503);
+    const body = await response.json();
+    expect(body).toEqual({
+      error: "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.",
+    });
+    expect(JSON.stringify(body)).not.toContain("hidden@example.com");
+    expect(JSON.stringify(body)).not.toContain("provider error");
   });
 });
 

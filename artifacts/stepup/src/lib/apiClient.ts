@@ -8,11 +8,16 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as
 export type ApiClientError = Error & {
   status?: number;
   code?: string;
+  retryAfterSeconds?: number;
 };
 
 function createApiClientError(
   message: string,
-  metadata: { status?: number; code?: string } = {},
+  metadata: {
+    status?: number;
+    code?: string;
+    retryAfterSeconds?: number;
+  } = {},
 ): ApiClientError {
   const error = new Error(message) as ApiClientError;
   Object.assign(error, metadata);
@@ -90,15 +95,20 @@ export async function invokeApi(
           error: createApiClientError(json?.error || DB_WAKING_UP_MSG, {
             status: response.status,
             code: json?.code,
+            retryAfterSeconds: json?.retryAfterSeconds,
           }),
         };
       }
       return {
         data: null,
-        error: createApiClientError(json?.error || `HTTP ${response.status}`, {
-          status: response.status,
-          code: json?.code,
-        }),
+        error: createApiClientError(
+          json?.error || `HTTP ${response.status}`,
+          {
+            status: response.status,
+            code: json?.code,
+            retryAfterSeconds: json?.retryAfterSeconds,
+          },
+        ),
       };
     }
 

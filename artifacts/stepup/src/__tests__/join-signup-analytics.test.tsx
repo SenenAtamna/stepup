@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import Join from "@/pages/Join";
 import {
@@ -57,6 +57,12 @@ async function fillValidSignupForm() {
 
   fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "קלינאות תקשורת" }));
+}
+
+async function submitSignupAndWaitForConfirmation() {
+  await fillValidSignupForm();
+  fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+  await screen.findByRole("heading", { name: "בדקו את תיבת הדואר" });
 }
 
 describe("signup campaign analytics", () => {
@@ -348,5 +354,63 @@ describe("signup campaign analytics", () => {
       expect(screen.getByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
       expect(screen.getByText(/person@example\.com/)).toBeTruthy();
     });
+  });
+
+  it("shows resend progress, confirms the request generically, and disables retries during cooldown", async () => {
+    invokeApi.mockResolvedValueOnce({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
+    let resolveResend!: (result: { data: unknown; error: null }) => void;
+    invokeApi.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveResend = resolve; }),
+    );
+    renderJoin();
+    await submitSignupAndWaitForConfirmation();
+
+    fireEvent.click(screen.getByTestId("button-resend-confirmation"));
+    const button = screen.getByTestId("button-resend-confirmation") as HTMLButtonElement;
+    expect(await screen.findByText("שולחים...")).toBeTruthy();
+    expect(button.disabled).toBe(true);
+    expect(invokeApi).toHaveBeenLastCalledWith(
+      "resend-confirmation",
+      { email: "person@example.com" },
+      { allowAnon: true },
+    );
+
+    await act(async () => {
+      resolveResend({
+        data: { success: true, cooldownSeconds: 60 },
+        error: null,
+      });
+    });
+    expect(await screen.findByTestId("resend-success")).toBeTruthy();
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain("60 שניות");
+    expect(screen.getByTestId("resend-success").textContent).not.toContain("person@example.com");
+  });
+
+  it("explains a resend failure without exposing account details", async () => {
+    invokeApi
+      .mockResolvedValueOnce({
+        data: { emailConfirmationRequired: true },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: {
+          status: 503,
+          message: "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.",
+        },
+      });
+    renderJoin();
+    await submitSignupAndWaitForConfirmation();
+
+    fireEvent.click(screen.getByTestId("button-resend-confirmation"));
+
+    const failure = await screen.findByTestId("resend-error");
+    expect(failure.textContent).toContain("לא ניתן להשלים את הבקשה כרגע");
+    expect(failure.textContent).not.toContain("person@example.com");
+    expect((screen.getByTestId("button-resend-confirmation") as HTMLButtonElement).disabled).toBe(true);
   });
 });
