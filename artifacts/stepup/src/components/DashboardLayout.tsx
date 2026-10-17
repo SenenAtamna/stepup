@@ -112,12 +112,8 @@ const DashboardLayout = ({
 
   const handleOnboardingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onboardingData.profession ||
-        !onboardingData.idNumber.trim() ||
-        !onboardingData.birthDate ||
-        !onboardingData.licenseNumber.trim() ||
-        !onboardingData.institution.trim()) {
-      showError("אנא מלא את כל שדות החובה");
+    if (!onboardingData.profession) {
+      showError("יש לבחור מקצוע כדי להמשיך");
       return;
     }
 
@@ -329,7 +325,7 @@ const DashboardLayout = ({
                 השלמת פרטי מטפל
               </DialogTitle>
               <DialogDescription className="text-right text-sm text-slate-500">
-                ברוך הבא ל-StepUp! על מנת להתחיל להשתמש במערכת, יש להשלים את פרטי הפרופיל המקצועיים שלך. פרטים אלו יופיעו בדוחות ובתוכניות הטיפול שתפיק.
+                ברוך הבא ל-StepUp! בחירת מקצוע נדרשת כדי להתאים את הכלים והתוכניות שלך. שאר הפרטים האישיים והמקצועיים אופציונליים ואפשר להוסיף אותם בהמשך.
               </DialogDescription>
             </DialogHeader>
 
@@ -339,7 +335,7 @@ const DashboardLayout = ({
                 <div className="space-y-1.5">
                   <Label className="flex items-center gap-1 text-sm font-semibold text-slate-700">
                     <Briefcase className="w-4 h-4 text-slate-400" />
-                    מקצוע
+                    מקצוע <span className="font-normal text-red-600">(חובה)</span>
                     {therapist?.profession && <Lock className="w-3 h-3 text-slate-400" />}
                   </Label>
                   <Select
@@ -347,7 +343,10 @@ const DashboardLayout = ({
                     onValueChange={(val) => setOnboardingData({...onboardingData, profession: val})}
                     disabled={Boolean(therapist?.profession)}
                   >
-                    <SelectTrigger className={`w-full h-11 text-right flex-row-reverse bg-slate-50 border-slate-200 ${therapist?.profession ? 'text-slate-500 cursor-not-allowed font-medium opacity-80' : ''}`}>
+                    <SelectTrigger
+                      aria-required="true"
+                      className={`w-full h-11 text-right flex-row-reverse bg-slate-50 border-slate-200 ${therapist?.profession ? 'text-slate-500 cursor-not-allowed font-medium opacity-80' : ''}`}
+                    >
                       <SelectValue placeholder="בחר מקצוע" />
                     </SelectTrigger>
                     <SelectContent dir="rtl">
@@ -362,7 +361,7 @@ const DashboardLayout = ({
                 <div className="space-y-1.5">
                   <Label htmlFor="onboard-id" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
                     <CreditCard className="w-4 h-4 text-slate-400" />
-                    מספר זהות
+                    מספר זהות <span className="font-normal text-slate-500">(אופציונלי)</span>
                     {therapist?.idNumber && <Lock className="w-3 h-3 text-slate-400" />}
                   </Label>
                   <Input
@@ -372,7 +371,6 @@ const DashboardLayout = ({
                     onChange={(e) => setOnboardingData({...onboardingData, idNumber: e.target.value})}
                     className={`h-11 bg-slate-50 border-slate-200 pr-3 text-sm ${therapist?.idNumber ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
                     disabled={Boolean(therapist?.idNumber)}
-                    required
                   />
                 </div>
 
@@ -380,7 +378,7 @@ const DashboardLayout = ({
                 <div className="space-y-1.5">
                   <Label htmlFor="onboard-birth" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
                     <Calendar className="w-4 h-4 text-slate-400" />
-                    תאריך לידה
+                    תאריך לידה <span className="font-normal text-slate-500">(אופציונלי)</span>
                     {therapist?.birthDate && <Lock className="w-3 h-3 text-slate-400" />}
                   </Label>
                   <Input
@@ -390,7 +388,6 @@ const DashboardLayout = ({
                     onChange={(e) => setOnboardingData({...onboardingData, birthDate: e.target.value})}
                     className={`h-11 bg-slate-50 border-slate-200 pr-3 text-sm ${therapist?.birthDate ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
                     disabled={Boolean(therapist?.birthDate)}
-                    required
                   />
                 </div>
 
@@ -398,7 +395,7 @@ const DashboardLayout = ({
                 <div className="space-y-1.5">
                   <Label htmlFor="onboard-license" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
                     <ShieldCheck className="w-4 h-4 text-slate-400" />
-                    מספר רישיון
+                    מספר רישיון <span className="font-normal text-slate-500">(אופציונלי)</span>
                     {therapist?.licenseNumber && <Lock className="w-3 h-3 text-slate-400" />}
                   </Label>
                   <Input
@@ -408,7 +405,6 @@ const DashboardLayout = ({
                     onChange={(e) => setOnboardingData({...onboardingData, licenseNumber: e.target.value})}
                     className={`h-11 bg-slate-50 border-slate-200 pr-3 text-sm ${therapist?.licenseNumber ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
                     disabled={Boolean(therapist?.licenseNumber)}
-                    required
                   />
                 </div>
 
@@ -416,7 +412,7 @@ const DashboardLayout = ({
                 <div className="space-y-1.5">
                   <Label htmlFor="onboard-institution" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
                     <GraduationCap className="w-4 h-4 text-slate-400" />
-                    מוסד לימודים / קליניקה
+                    מוסד לימודים / קליניקה <span className="font-normal text-slate-500">(אופציונלי)</span>
                     {therapist?.institution && <Lock className="w-3 h-3 text-slate-400" />}
                   </Label>
                   <Input
@@ -426,7 +422,6 @@ const DashboardLayout = ({
                     onChange={(e) => setOnboardingData({...onboardingData, institution: e.target.value})}
                     className={`h-11 bg-slate-50 border-slate-200 pr-3 text-sm ${therapist?.institution ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
                     disabled={Boolean(therapist?.institution)}
-                    required
                   />
                 </div>
               </div>

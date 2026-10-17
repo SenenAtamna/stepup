@@ -175,8 +175,35 @@ describe("parseTherapistProfileUpdate", () => {
     });
   });
 
-  it("requires complete professional details before the dashboard can open", () => {
-    const parsed = parseTherapistProfileUpdate({ ...completeProfile, license_number: "" });
+  it("accepts a profession with all other professional details omitted", () => {
+    const parsed = parseTherapistProfileUpdate({
+      ...completeProfile,
+      id_number: "",
+      birth_date: "",
+      license_number: "",
+      institution: "",
+    });
+    expect(parsed).toEqual({
+      ok: true,
+      value: {
+        ...completeProfile,
+        id_number: "",
+        birth_date: "",
+        license_number: "",
+        institution: "",
+      },
+    });
+  });
+
+  it("requires profession but does not require optional profile details", () => {
+    const parsed = parseTherapistProfileUpdate({
+      ...completeProfile,
+      profession: "",
+      id_number: "",
+      birth_date: "",
+      license_number: "",
+      institution: "",
+    });
     expect(parsed).toMatchObject({ ok: false, status: 400 });
   });
 

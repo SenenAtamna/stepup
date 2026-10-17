@@ -41,7 +41,7 @@ export function resolveWorkspaceIdentity(profile: {
   return { organizationRole, organizationId, memberships };
 }
 
-/** A therapist cannot use the dashboard until these report-facing details exist. */
+/** Therapists need a profession to use the dashboard; other profile details are optional. */
 export function needsProfessionalProfileCompletion(profile: ProfessionalProfile | null): boolean {
   // Organization managers use the school/clinic workspace and are not
   // therapists. Their profile intentionally has no clinical license details.
@@ -50,12 +50,5 @@ export function needsProfessionalProfileCompletion(profile: ProfessionalProfile 
   if (identity.organizationRole === "manager" && !profile?.isAdmin) return false;
 
   const isBlank = (value: string | null | undefined) => !value?.trim();
-  return Boolean(
-    profile &&
-    (isBlank(profile.profession) ||
-      isBlank(profile.idNumber) ||
-      isBlank(profile.birthDate) ||
-      isBlank(profile.licenseNumber) ||
-      isBlank(profile.institution)),
-  );
+  return Boolean(profile && isBlank(profile.profession));
 }

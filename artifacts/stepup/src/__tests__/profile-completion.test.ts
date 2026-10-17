@@ -2,25 +2,25 @@ import { describe, expect, it } from "vitest";
 import { needsProfessionalProfileCompletion } from "@/lib/profile-completion";
 
 describe("needsProfessionalProfileCompletion", () => {
-  it("opens the blocking completion flow when any required professional detail is missing", () => {
+  it("does not block a therapist who has selected a profession but omitted optional details", () => {
     expect(
       needsProfessionalProfileCompletion({
         profession: "ריפוי בעיסוק",
-        idNumber: "123456789",
+        idNumber: "",
         birthDate: "",
-        licenseNumber: "OT-123",
-        institution: "קליניקת דוגמה",
+        licenseNumber: "",
+        institution: "",
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("treats whitespace-only details as incomplete", () => {
+  it("keeps the blocking completion flow when profession is missing", () => {
     expect(
       needsProfessionalProfileCompletion({
-        profession: "פיזיותרפיה",
+        profession: "   ",
         idNumber: "123456789",
         birthDate: "1990-01-12",
-        licenseNumber: "   ",
+        licenseNumber: "PT-123",
         institution: "קליניקת דוגמה",
       }),
     ).toBe(true);

@@ -168,23 +168,25 @@ export function parseTherapistProfileUpdate(
     institution: parseOptionalString(raw.institution),
   };
 
-  if (Object.values(value).some((field) => !field)) {
-    return { ok: false, status: 400, error: "יש למלא את כל פרטי הפרופיל המקצועיים" };
+  if (!value.full_name) {
+    return { ok: false, status: 400, error: "יש למלא שם מלא" };
   }
-  if (!isAllowedProfession(value.profession)) {
+  if (!value.profession || !isAllowedProfession(value.profession)) {
     return {
       ok: false,
       status: 400,
       error: `יש לבחור מקצוע מהרשימה: ${ALLOWED_PROFESSION_LABELS.join(", ")}`,
     };
   }
-  const parsedBirthDate = new Date(`${value.birth_date}T00:00:00Z`);
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(value.birth_date) ||
-    Number.isNaN(parsedBirthDate.getTime()) ||
-    parsedBirthDate.toISOString().slice(0, 10) !== value.birth_date
-  ) {
-    return { ok: false, status: 400, error: "תאריך הלידה אינו תקין" };
+  if (value.birth_date) {
+    const parsedBirthDate = new Date(`${value.birth_date}T00:00:00Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(value.birth_date) ||
+      Number.isNaN(parsedBirthDate.getTime()) ||
+      parsedBirthDate.toISOString().slice(0, 10) !== value.birth_date
+    ) {
+      return { ok: false, status: 400, error: "תאריך הלידה אינו תקין" };
+    }
   }
 
   return { ok: true, value };

@@ -38,7 +38,7 @@
 - [School/clinic profile UI](stepup-clinic-profile-ui.md) — use the simpler private child profile as the visual reference for clinic child screens, while retaining organization context and permissions.
 - [School/clinic child assignments](stepup-school-clinic-assignments.md) — children belong to the organization; assignments, primary clinician, session author, and goal ownership are distinct relationships.
 - [Therapist organization context](stepup-organization-context.md) — one approved organization membership coexists with private patients; patient context is enforced below the UI.
-- [Organization manager onboarding](stepup-organization-manager-onboarding.md) — organization managers skip therapist-only professional profile completion; they use the organization workspace instead.
+- [Organization manager onboarding](stepup-organization-manager-onboarding.md) — managers skip therapist onboarding; therapists need only a profession, with other profile details optional.
 - [School/clinic server persistence](school-clinic-server-persistence.md) — profiles are therapist-specific; IEP use revalidates active assignment and requires functional detail plus context.
 - [Organization profile questionnaire refresh](organization-profile-questionnaire-refresh.md) — profile saves refetch the workspace and remount the questionnaire, so assert the persisted first unanswered domain after reload.
 - [School/clinic UI test isolation](school-clinic-ui-testing.md) — reset browser history between Wouter-mounted fixture tests so routes from a prior case cannot leak into the next case.

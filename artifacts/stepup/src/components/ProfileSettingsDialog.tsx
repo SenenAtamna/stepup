@@ -133,7 +133,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
             
             <div className="space-y-2">
               <Label htmlFor="profile-id" className="flex items-center gap-1 text-xs md:text-sm">
-                מספר זהות
+                מספר זהות <span className="font-normal text-slate-500">(אופציונלי)</span>
                 {therapist?.idNumber && <Lock className="w-3 h-3 text-slate-400" />}
               </Label>
               <div className="relative">
@@ -150,7 +150,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
 
             <div className="space-y-2">
               <Label htmlFor="profile-birth" className="flex items-center gap-1 text-xs md:text-sm">
-                תאריך לידה
+                תאריך לידה <span className="font-normal text-slate-500">(אופציונלי)</span>
                 {therapist?.birthDate && <Lock className="w-3 h-3 text-slate-400" />}
               </Label>
               <div className="relative">
@@ -168,7 +168,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
 
             <div className="space-y-2">
               <Label className="flex items-center gap-1 text-xs md:text-sm">
-                מקצוע
+                מקצוע <span className="font-normal text-red-600">(חובה)</span>
                 {therapist?.profession && <Lock className="w-3 h-3 text-slate-400" />}
               </Label>
               <Select
@@ -192,7 +192,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
 
             <div className="space-y-2">
               <Label htmlFor="profile-license" className="flex items-center gap-1 text-xs md:text-sm">
-                מספר רישיון
+                מספר רישיון <span className="font-normal text-slate-500">(אופציונלי)</span>
                 {therapist?.licenseNumber && <Lock className="w-3 h-3 text-slate-400" />}
               </Label>
               <div className="relative">
@@ -210,7 +210,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
 
             <div className="space-y-2">
               <Label htmlFor="profile-institution" className="flex items-center gap-1 text-xs md:text-sm">
-                מוסד לימודים / בית ספר
+                מוסד לימודים / בית ספר <span className="font-normal text-slate-500">(אופציונלי)</span>
                 {therapist?.institution && <Lock className="w-3 h-3 text-slate-400" />}
               </Label>
               <div className="relative">
