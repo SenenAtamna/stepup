@@ -268,6 +268,10 @@ if (blockers.length === 0) {
     "run",
     "test:organization-browser-cleanup",
   ]);
+  runCommand("Signup consent and validation browser smoke", "pnpm", [
+    "run",
+    "join:browser-smoke",
+  ]);
   if (testSchemaReady) {
     runCommand(
       "API security, subscription, AI-contract, and redaction tests",

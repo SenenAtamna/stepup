@@ -42,7 +42,7 @@ export function MetaTrackingConsentBanner() {
   const { pathname } = useLocation();
   const { consent, choose } = useMetaConsentChoice();
   const positionClasses = pathname === "/join"
-    ? "relative mx-3 mt-3 sm:fixed sm:inset-x-3 sm:bottom-5 sm:mx-auto"
+    ? "relative mx-3 mt-3 sm:mx-auto sm:w-[calc(100%-3rem)]"
     : "fixed inset-x-3 bottom-3 sm:bottom-5";
 
   if (!CONSENT_PROMPT_ROUTES.has(pathname) || consent !== null) return null;
