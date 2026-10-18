@@ -51,7 +51,7 @@
 - [Authenticated organization browser smoke](organization-browser-smoke.md) — CDP selectors need boolean evaluation, and local proxy/service teardown must be explicit.
 - [StepUp email template design](email-template-design.md) — default user emails use RTL HTML, navy/teal StepUp branding, one CTA, and a plain-text fallback.
 - [StepUp dashboard factual copy](stepup-dashboard-facts.md) — dashboard activity claims must come from recorded schedule or session data, never invented greetings or clinical updates.
-- [StepUp campaign analytics privacy](stepup-campaign-analytics-privacy.md) — ad pixels require opt-in and public-route-only tracking; never send signup values or clinical data.
+- [StepUp campaign goals & privacy](stepup-campaign-analytics-privacy.md) — optimize for customer outcomes, not visits; keep attribution sanitized and Meta opt-in/public-route-only.
 - [StepUp Vitest JSX runtime](stepup-vitest-jsx-runtime.md) — import React in JSX components/tests; isolated Vitest can use classic JSX even when production build passes.
 - [Profile questionnaire notes](profile-questionnaire-notes.md) — question numbers belong inside their cards; each question needs a persisted optional note as well as domain-level notes.
 - [Organization deletion audit triggers](organization-deletion-audit.md) — remove audited clinic records while the organization exists; then clear its audit rows and delete the organization atomically.

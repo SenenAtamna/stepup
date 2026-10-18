@@ -1,7 +1,13 @@
 ---
-name: StepUp campaign analytics privacy
-description: Privacy boundaries for campaign attribution and signup analytics in StepUp.
+name: StepUp campaign goals and analytics privacy
+description: Acquisition objectives and privacy boundaries for StepUp campaign attribution and signup analytics.
 ---
+
+Choose acquisition campaigns around a defined customer outcome, not traffic alone. For StepUp, decide whether the target is a verified therapist signup or a paid/active therapist before selecting Meta optimization and judging results. Traffic campaigns optimize for visits; that history is not equivalent to completed-signup conversion data.
+
+**Why:** The user wants more customers, not more visitors.
+
+**How to apply:** Start each paid campaign by naming the target customer action and success metric. Treat landing-page visits as an intermediate funnel measure, not the customer outcome.
 
 For StepUp marketing analytics, retain only sanitized campaign labels such as source, medium, campaign, and creative content. Never send signup form values, and omit free-text search terms because they can expose clinical intent.
 
