@@ -47,7 +47,7 @@ function expectOneStepUpLogo(html: string, appOrigin = "https://stepupapp.co") {
   const logos = [...html.matchAll(/<img\b[^>]*>/g)];
   expect(logos).toHaveLength(1);
   expect(logos[0][0]).toContain(`src="${appOrigin}/favicon.png"`);
-  expect(logos[0][0]).toContain('alt="StepUp"');
+  expect(logos[0][0]).toContain('alt="StepUp logo"');
 }
 
 type Profile = {

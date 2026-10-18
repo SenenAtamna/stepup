@@ -52,22 +52,24 @@ export function buildAdminEmailHtml(subject: string, content: string): string {
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;background:#eef4f7;">
       <tr>
         <td align="center" style="padding:32px 16px;">
+          <!--[if mso]>
+          <table role="presentation" width="620" align="center" cellspacing="0" cellpadding="0" border="0"><tr><td>
+          <![endif]-->
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:620px;">
             <tr>
               <td style="padding:28px 32px;background:#102a43;border-radius:16px 16px 0 0;text-align:right;">
-                <div style="color:#55d6c2;font-size:14px;font-weight:bold;letter-spacing:1px;">STEPUP</div>
                 <div style="margin-top:8px;color:#ffffff;font-size:24px;font-weight:bold;">כלים שעוזרים להתקדם</div>
               </td>
             </tr>
             <tr>
-              <td style="padding:36px 32px 28px;background:#ffffff;text-align:right;">
+              <td dir="rtl" lang="he" style="padding:36px 32px 28px;background:#ffffff;text-align:right;">
                 ${buildEmailBrandHeader(appOrigin)}
                 <h1 style="margin:0 0 24px;color:#102a43;font-size:26px;line-height:1.35;">${safeSubject}</h1>
                 <div style="color:#334e68;font-size:16px;">${renderedContent}</div>
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 26px;">
                   <tr>
-                    <td align="center" style="border-radius:10px;background:#13b8a6;">
-                      <a href="${appOrigin}" style="display:inline-block;padding:14px 28px;border-radius:10px;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">כניסה ל-StepUp</a>
+                    <td align="center" bgcolor="#13b8a6" style="padding:14px 28px;border-radius:10px;background:#13b8a6;">
+                      <a href="${appOrigin}" style="display:block;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">כניסה ל-StepUp</a>
                     </td>
                   </tr>
                 </table>
@@ -82,6 +84,9 @@ export function buildAdminEmailHtml(subject: string, content: string): string {
               </td>
             </tr>
           </table>
+          <!--[if mso]>
+          </td></tr></table>
+          <![endif]-->
         </td>
       </tr>
     </table>

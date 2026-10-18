@@ -14,7 +14,7 @@ import {
   DEFAULT_FREE_CHILD_LIMIT,
 } from "./admin-catalog";
 import { publicAppOrigin } from "./public-app-url";
-import { buildEmailBrandHeader } from "./email-brand";
+import { buildEmailBrandHeader, buildEmailDocument } from "./email-brand";
 
 export interface InviteUserInput {
   email: string;
@@ -143,22 +143,20 @@ export function permanentFreeAccountFields(): Pick<
 /** Paste into Supabase Auth → Emails → Invite user if a legacy invitation is needed. */
 export const SUPABASE_INVITE_EMAIL_SUBJECT = "החשבון החינמי שלך ב‑StepUp אושר";
 
-export const SUPABASE_INVITE_EMAIL_HTML = `<div
-  dir="rtl"
-  style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;"
->
+export const SUPABASE_INVITE_EMAIL_HTML = buildEmailDocument(`
    ${buildEmailBrandHeader("https://stepupapp.co")}
    <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">החשבון החינמי שלך ב‑StepUp אושר</h1>
   <p style="font-size:17px;line-height:1.7;">שלום {{ .Data.full_name }},</p>
    <p style="font-size:16px;line-height:1.7;">החשבון שלך ב‑StepUp אושר והוא מוכן לשימוש ללא תשלום.</p>
    <p style="font-size:16px;line-height:1.7;">החשבון כולל שימוש עבור עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא מועד תפוגה וללא חיוב.</p>
    <p style="font-size:16px;line-height:1.7;">כדי להשלים את ההצטרפות, לחצו על הכפתור ובחרו סיסמה אישית.</p>
-   <div style="margin:28px 0;text-align:center;">
-     <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">השלמת ההצטרפות ובחירת סיסמה</a>
-   </div>
+   <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px auto;">
+     <tr><td align="center" bgcolor="#3b82f6" style="padding:14px 28px;border-radius:8px;background:#3b82f6;">
+       <a href="{{ .ConfirmationURL }}" style="display:block;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">השלמת ההצטרפות ובחירת סיסמה</a>
+     </td></tr>
+   </table>
   <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ציפית לקבל הזמנה זו, אפשר להתעלם מההודעה.</p>
-</div>
-`;
+`);
 
 export const BAN_DURATION_BLOCKED = "876000h";
 export const BAN_DURATION_CLEAR = "none";
@@ -168,17 +166,19 @@ export function buildWelcomeEmail() {
   return {
      subject: "החשבון החינמי שלך ב‑StepUp אושר",
      text: `החשבון החינמי שלך ב‑StepUp אושר.\n\nאפשר להשתמש בחשבון עבור עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא מועד תפוגה.\n\nלכניסה למערכת:\n${link}\n\nיש להשתמש בפרטי הכניסה שהגדרתם.\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
-    html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
+    html: buildEmailDocument(`
        ${buildEmailBrandHeader()}
        <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">החשבון החינמי שלך ב‑StepUp אושר</h1>
       <p style="font-size:17px;line-height:1.7;">שלום,</p>
        <p style="font-size:16px;line-height:1.7;">החשבון שלך אושר לשימוש חינמי וקבוע עבור עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא חיוב.</p>
         <p style="font-size:16px;line-height:1.7;">היכנסו עם פרטי הכניסה שהגדרתם.</p>
-      <div style="margin:28px 0;text-align:center;">
-        <a href="${link}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">כניסה ל‑StepUp</a>
-      </div>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px auto;">
+        <tr><td align="center" bgcolor="#3b82f6" style="padding:14px 28px;border-radius:8px;background:#3b82f6;">
+          <a href="${link}" style="display:block;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">כניסה ל‑StepUp</a>
+        </td></tr>
+      </table>
       <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.</p>
-    </div>`,
+    `),
   };
 }
 
@@ -195,17 +195,19 @@ export function buildPasswordResetEmail(input: {
 ${input.resetLink}
 
 אם לא ביקשת לאפס את הסיסמה, אפשר להתעלם מהודעה זו.`,
-    html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
+    html: buildEmailDocument(`
        ${buildEmailBrandHeader()}
        <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">איפוס סיסמה ב‑StepUp</h1>
       <p style="font-size:17px;line-height:1.7;">שלום ${escapeHtml(input.fullName)},</p>
       <p style="font-size:16px;line-height:1.7;">קיבלנו בקשה לאיפוס הסיסמה שלך ב‑StepUp.</p>
       <p style="font-size:16px;line-height:1.7;">לחצו על הכפתור כדי לבחור סיסמה חדשה:</p>
-      <div style="margin:28px 0;text-align:center;">
-        <a href="${escapeHtml(input.resetLink)}" style="display:inline-block;padding:14px 28px;border-radius:8px;background:#3b82f6;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">בחירת סיסמה חדשה</a>
-      </div>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px auto;">
+        <tr><td align="center" bgcolor="#3b82f6" style="padding:14px 28px;border-radius:8px;background:#3b82f6;">
+          <a href="${escapeHtml(input.resetLink)}" style="display:block;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">בחירת סיסמה חדשה</a>
+        </td></tr>
+      </table>
       <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ביקשת לאפס את הסיסמה, אפשר להתעלם מהודעה זו.</p>
-    </div>`,
+    `),
   };
 }
 
@@ -261,7 +263,7 @@ export function buildSignupNotificationEmail(input: {
 הערות: ${notes}
 
 יש להיכנס למערכת כדי לבדוק ולאשר את הבקשה.`,
-    html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;">
+    html: buildEmailDocument(`
        ${buildEmailBrandHeader()}
        <h1 style="margin:0 0 16px;color:#2563eb;font-size:26px;">בקשת הצטרפות חדשה ל‑StepUp</h1>
       <p style="font-size:16px;line-height:1.7;">התקבלה בקשת הצטרפות חדשה וממתינה לבדיקה.</p>
@@ -273,7 +275,7 @@ export function buildSignupNotificationEmail(input: {
         <tr><td style="padding:6px 0;font-weight:bold;">הערות</td><td style="padding:6px 0;">${escapeHtml(notes)}</td></tr>
       </table>
       <p style="font-size:14px;line-height:1.6;color:#64748b;">יש להיכנס למערכת כדי לבדוק ולאשר את הבקשה.</p>
-    </div>`,
+    `),
   };
 }
 

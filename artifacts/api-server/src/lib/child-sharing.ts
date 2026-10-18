@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
 import { publicAppOrigin } from "./public-app-url";
-import { buildEmailBrandHeader } from "./email-brand";
+import { buildEmailBrandHeader, buildEmailDocument } from "./email-brand";
 
 export const CHILD_SHARE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -45,13 +45,13 @@ export function buildChildShareEmail(token: string) {
   return {
     subject: "הזמנה מאובטחת לצפייה בתל״א ב-StepUp",
     text: `מטפל/ת ב-StepUp הזמין/ה אותך לצפות בתל״א של מטופל/ת.\n\nלצפייה בהזמנה ולאישורה יש להתחבר לחשבון StepUp:\n${link}\n\nהגישה היא לצפייה בלבד בתל״א, ללא גישה לתיק המטופל או אפשרות עריכה.`,
-    html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;line-height:1.7;color:#172033">
+    html: buildEmailDocument(`
        ${buildEmailBrandHeader()}
       <h2>הזמנה מאובטחת לצפייה בתל״א ב-StepUp</h2>
       <p>מטפל/ת ב-StepUp הזמין/ה אותך לצפות בתל״א של מטופל/ת.</p>
       <p><a href="${link}">כניסה מאובטחת לצפייה בהזמנה</a></p>
       <p style="color:#64748b">הגישה היא לצפייה בלבד בתל״א, ללא גישה לתיק המטופל או אפשרות עריכה.</p>
-    </div>`,
+    `),
   };
 }
 
@@ -60,13 +60,13 @@ export function buildReportShareEmail(token: string) {
   return {
     subject: "הזמנה מאובטחת לצפייה במסמך ב-StepUp",
     text: `מטפל/ת ב-StepUp הזמין/ה אותך לצפייה במסמך.\n\nלצפייה בהזמנה יש להתחבר לחשבון StepUp:\n${link}\n\nמטעמי פרטיות, פרטי מטופל/ת ותוכן המסמך אינם מופיעים בהודעה זו. אם ההודעה אינה מופיעה בתיבת הדואר הנכנס, יש לבדוק גם בתיקיית הספאם/דואר זבל.`,
-    html: `<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;line-height:1.7;color:#172033">
+    html: buildEmailDocument(`
        ${buildEmailBrandHeader()}
       <h2>הזמנה מאובטחת ב-StepUp</h2>
       <p>מטפל/ת ב-StepUp הזמין/ה אותך לצפייה במסמך.</p>
       <p><a href="${link}">כניסה מאובטחת לצפייה בהזמנה</a></p>
       <p style="color:#64748b">מטעמי פרטיות, פרטי מטופל/ת ותוכן המסמך אינם מופיעים בהודעה זו. אם ההודעה אינה מופיעה בתיבת הדואר הנכנס, יש לבדוק גם בתיקיית הספאם/דואר זבל.</p>
-    </div>`,
+    `),
   };
 }
 

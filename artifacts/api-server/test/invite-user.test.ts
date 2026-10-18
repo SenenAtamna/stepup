@@ -25,7 +25,7 @@ function expectOneStepUpLogo(html: string, src = "https://stepupapp.co/favicon.p
   const logos = [...html.matchAll(/<img\b[^>]*>/g)];
   expect(logos).toHaveLength(1);
   expect(logos[0][0]).toContain(`src="${src}"`);
-  expect(logos[0][0]).toContain('alt="StepUp"');
+  expect(logos[0][0]).toContain('alt="StepUp logo"');
 }
 
 describe("buildPasswordResetEmail", () => {

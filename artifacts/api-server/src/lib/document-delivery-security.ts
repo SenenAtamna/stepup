@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import { documentDeliveryAppOrigin } from "./public-app-url";
-import { buildEmailBrandHeader } from "./email-brand";
+import { buildEmailBrandHeader, buildEmailDocument } from "./email-brand";
 
 export const DOCUMENT_DELIVERY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -43,16 +43,14 @@ export function buildDocumentDeliveryEmail(token: string) {
     "",
     "צוות StepUp",
   ].join("\n");
-  const html = [
-    '<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;line-height:1.7;color:#172033">',
+  const html = buildEmailDocument([
     buildEmailBrandHeader(),
     "<p>שלום,</p>",
     "<p>מסמך חדש מוכן להורדה באזור המאובטח.</p>",
     `<p><a href="${url}">להורדת המסמך</a></p>`,
     "<p>הקישור תקף למשך 7 ימים.</p>",
     "<p>צוות StepUp</p>",
-    "</div>",
-  ].join("");
+  ].join(""));
   return { subject, text, html };
 }
 
@@ -69,15 +67,13 @@ export function buildOrganizationDocumentDeliveryEmail(token: string) {
     "",
     "צוות StepUp",
   ].join("\n");
-  const html = [
-    '<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;line-height:1.7;color:#172033">',
+  const html = buildEmailDocument([
     buildEmailBrandHeader(),
     "<p>שלום,</p>",
     "<p>מסמך ארגוני חדש מוכן להורדה באזור המאובטח.</p>",
     `<p><a href="${url}">להורדת המסמך</a></p>`,
     "<p>הקישור תקף למשך 7 ימים ודורש התחברות לחשבון המטפל/ת.</p>",
     "<p>צוות StepUp</p>",
-    "</div>",
-  ].join("");
+  ].join(""));
   return { subject, text, html };
 }
