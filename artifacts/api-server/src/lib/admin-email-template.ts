@@ -1,3 +1,5 @@
+import { buildEmailBrandHeader } from "./email-brand";
+
 const STEPUP_APP_URL = "https://stepupapp.co";
 
 function escapeHtml(value: string): string {
@@ -59,6 +61,7 @@ export function buildAdminEmailHtml(subject: string, content: string): string {
             </tr>
             <tr>
               <td style="padding:36px 32px 28px;background:#ffffff;text-align:right;">
+                ${buildEmailBrandHeader()}
                 <h1 style="margin:0 0 24px;color:#102a43;font-size:26px;line-height:1.35;">${safeSubject}</h1>
                 <div style="color:#334e68;font-size:16px;">${renderedContent}</div>
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 26px;">

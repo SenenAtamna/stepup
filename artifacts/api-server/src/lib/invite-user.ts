@@ -147,6 +147,7 @@ export const SUPABASE_INVITE_EMAIL_HTML = `<div
   dir="rtl"
   style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;color:#1e293b;text-align:right;"
 >
+   ${buildEmailBrandHeader("https://stepupapp.co")}
    <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">החשבון החינמי שלך ב‑StepUp אושר</h1>
   <p style="font-size:17px;line-height:1.7;">שלום {{ .Data.full_name }},</p>
    <p style="font-size:16px;line-height:1.7;">החשבון שלך ב‑StepUp אושר והוא מוכן לשימוש ללא תשלום.</p>

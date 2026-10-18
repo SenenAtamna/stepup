@@ -21,6 +21,13 @@ import {
   parseTherapistProfileUpdate,
 } from "../src/lib/admin-catalog";
 
+function expectOneStepUpLogo(html: string, src = "https://stepupapp.co/favicon.png") {
+  const logos = [...html.matchAll(/<img\b[^>]*>/g)];
+  expect(logos).toHaveLength(1);
+  expect(logos[0][0]).toContain(`src="${src}"`);
+  expect(logos[0][0]).toContain('alt="StepUp"');
+}
+
 describe("buildPasswordResetEmail", () => {
   it("includes the recovery link and escapes user-controlled HTML values", () => {
     process.env.APP_PUBLIC_URL = "https://stepup.example.com";
@@ -33,7 +40,9 @@ describe("buildPasswordResetEmail", () => {
     expect(email.text).toContain("https://stepup.example/reset?token=abc&next=auth");
     expect(email.html).toContain("נועה &lt;מנהלת&gt;");
     expect(email.html).toContain("token=abc&amp;next=auth");
-    expect(email.html).toContain("https://stepup.example.com/favicon.png");
+    expectOneStepUpLogo(email.html, "https://stepup.example.com/favicon.png");
+    expect(email.text).toContain("קיבלנו בקשה לאיפוס הסיסמה");
+    expect(email.text).not.toContain("<img");
   });
 });
 
@@ -233,16 +242,18 @@ describe("invite email", () => {
     expect(SUPABASE_INVITE_EMAIL_HTML).toMatch(/[\u0590-\u05FF]/);
     expect(SUPABASE_INVITE_EMAIL_HTML).toContain("{{ .ConfirmationURL }}");
     expect(SUPABASE_INVITE_EMAIL_HTML).toContain("בחירת סיסמה");
+    expectOneStepUpLogo(SUPABASE_INVITE_EMAIL_HTML);
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("password");
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("סיסמה:");
   });
 
   it("builds a welcome email with a sign-in link but never includes a password value", () => {
+    process.env.APP_PUBLIC_URL = "https://app.example.com";
     const email = buildWelcomeEmail();
 
     expect(email.text).toContain("/auth");
     expect(email.html).toContain("/auth");
-    expect(email.html).toContain("https://app.example.com/favicon.png");
+    expectOneStepUpLogo(email.html, "https://app.example.com/favicon.png");
     expect(email.text).toContain("עד 3 מטופלים פעילים");
     expect(email.text).not.toContain("סיסמה זמנית");
     expect(email.text).not.toContain("סיסמה:");
@@ -267,7 +278,7 @@ describe("signup notification email", () => {
     expect(mail.subject).toContain("נועה <כהן>");
     expect(mail.text).toContain("noa@example.com");
     expect(mail.html).toContain("נועה &lt;כהן&gt;");
-    expect(mail.html).toContain("https://stepup.example.com/favicon.png");
+    expectOneStepUpLogo(mail.html, "https://stepup.example.com/favicon.png");
     expect(mail.text).not.toContain("password");
     expect(mail.html).not.toContain("password");
     expect(mail.text).not.toContain("סיסמה");

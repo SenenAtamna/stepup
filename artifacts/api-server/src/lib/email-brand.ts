@@ -7,8 +7,8 @@ import { publicAppOrigin } from "./public-app-url";
  * PNG favicon served by the app. The alt text keeps the message identifiable
  * when remote images are disabled.
  */
-export function buildEmailBrandHeader(): string {
-  const logoUrl = `${publicAppOrigin()}/favicon.png`;
+export function buildEmailBrandHeader(appOrigin = publicAppOrigin()): string {
+  const logoUrl = `${appOrigin.replace(/\/$/, "")}/favicon.png`;
 
   return `
     <div style="margin:0 0 28px;text-align:center;">

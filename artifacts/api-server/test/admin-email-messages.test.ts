@@ -43,6 +43,13 @@ vi.mock("@replit/connectors-sdk", () => ({
 import adminEmailMessagesRouter from "../src/routes/admin-email-messages";
 import { markEmailProviderMockedForTests } from "../src/lib/email-delivery";
 
+function expectOneStepUpLogo(html: string) {
+  const logos = [...html.matchAll(/<img\b[^>]*>/g)];
+  expect(logos).toHaveLength(1);
+  expect(logos[0][0]).toContain('src="https://stepupapp.co/favicon.png"');
+  expect(logos[0][0]).toContain('alt="StepUp"');
+}
+
 type Profile = {
   id: string;
   full_name: string;
@@ -242,6 +249,7 @@ async function startRoute() {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
   process.env.MAIL_FROM = "StepUp <no-reply@example.com>";
+  process.env.APP_PUBLIC_URL = "https://stepupapp.co";
   process.env.EMAIL_DELIVERY_TEST_MODE = "1";
   process.env.EMAIL_DELIVERY_DISABLED = "0";
   markEmailProviderMockedForTests();
@@ -289,6 +297,7 @@ describe("POST /admin/email-messages", () => {
     if (server) await stopServer(server);
     server = undefined;
     delete process.env.MAIL_FROM;
+    delete process.env.APP_PUBLIC_URL;
     process.env.EMAIL_DELIVERY_DISABLED = "1";
   });
 
@@ -636,6 +645,10 @@ describe("POST /admin/email-messages", () => {
         }),
       ]),
     );
+    for (const request of mocks.providerRequests) {
+      expectOneStepUpLogo(String(request.html));
+      expect(request.text).toBe("תוכן הודעת בדיקה");
+    }
   });
 
   it("escapes editable subject and content inside the fixed RTL template", async () => {
@@ -661,6 +674,7 @@ describe("POST /admin/email-messages", () => {
     expect(request.html).toEqual(expect.stringContaining("שלום &amp; תודה"));
     expect(request.html).not.toContain("<script>alert");
     expect(request.text).toBe("שלום & תודה\n\n• <קישור> בטוח");
+    expectOneStepUpLogo(String(request.html));
   });
 
   it("rejects a selected administrator or profile without email before sending", async () => {
