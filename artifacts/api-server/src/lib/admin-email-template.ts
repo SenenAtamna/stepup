@@ -1,6 +1,5 @@
 import { buildEmailBrandHeader } from "./email-brand";
-
-const STEPUP_APP_URL = "https://stepupapp.co";
+import { publicAppOrigin } from "./public-app-url";
 
 function escapeHtml(value: string): string {
   return value
@@ -39,6 +38,7 @@ function renderContent(content: string): string {
 export function buildAdminEmailHtml(subject: string, content: string): string {
   const safeSubject = escapeHtml(subject);
   const renderedContent = renderContent(content);
+  const appOrigin = publicAppOrigin();
 
   return `<!doctype html>
 <html lang="he" dir="rtl">
@@ -61,13 +61,13 @@ export function buildAdminEmailHtml(subject: string, content: string): string {
             </tr>
             <tr>
               <td style="padding:36px 32px 28px;background:#ffffff;text-align:right;">
-                ${buildEmailBrandHeader()}
+                ${buildEmailBrandHeader(appOrigin)}
                 <h1 style="margin:0 0 24px;color:#102a43;font-size:26px;line-height:1.35;">${safeSubject}</h1>
                 <div style="color:#334e68;font-size:16px;">${renderedContent}</div>
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 26px;">
                   <tr>
                     <td align="center" style="border-radius:10px;background:#13b8a6;">
-                      <a href="${STEPUP_APP_URL}" style="display:inline-block;padding:14px 28px;border-radius:10px;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">כניסה ל-StepUp</a>
+                      <a href="${appOrigin}" style="display:inline-block;padding:14px 28px;border-radius:10px;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">כניסה ל-StepUp</a>
                     </td>
                   </tr>
                 </table>

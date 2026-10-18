@@ -43,10 +43,10 @@ vi.mock("@replit/connectors-sdk", () => ({
 import adminEmailMessagesRouter from "../src/routes/admin-email-messages";
 import { markEmailProviderMockedForTests } from "../src/lib/email-delivery";
 
-function expectOneStepUpLogo(html: string) {
+function expectOneStepUpLogo(html: string, appOrigin = "https://stepupapp.co") {
   const logos = [...html.matchAll(/<img\b[^>]*>/g)];
   expect(logos).toHaveLength(1);
-  expect(logos[0][0]).toContain('src="https://stepupapp.co/favicon.png"');
+  expect(logos[0][0]).toContain(`src="${appOrigin}/favicon.png"`);
   expect(logos[0][0]).toContain('alt="StepUp"');
 }
 
@@ -647,8 +647,32 @@ describe("POST /admin/email-messages", () => {
     );
     for (const request of mocks.providerRequests) {
       expectOneStepUpLogo(String(request.html));
+      expect(String(request.html)).toContain('<a href="https://stepupapp.co"');
       expect(request.text).toBe("תוכן הודעת בדיקה");
     }
+  });
+
+  it("points the admin email button at the configured public app origin", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const appOrigin = "https://preview.example.test/stepup";
+    process.env.APP_PUBLIC_URL = appOrigin;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send",
+        recipient_ids: [PROFILE_IDS.therapistA],
+        subject: "עדכון בדיקה",
+        content: "תוכן הודעת בדיקה",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const html = String(mocks.providerRequests[0].html);
+    expect(html).toContain(`<a href="${appOrigin}"`);
+    expectOneStepUpLogo(html, appOrigin);
   });
 
   it("escapes editable subject and content inside the fixed RTL template", async () => {
