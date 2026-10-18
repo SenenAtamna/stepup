@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 /**
  * End-to-end check for the therapist → admin message center flow.
  *
- * The test uses the live Supabase project only for disposable setup,
+ * The test uses an isolated test Supabase project only for disposable setup,
  * authenticated requests, verification, and cleanup. It never prints tokens
  * or credentials. The release gate synchronizes repository migrations and
  * refreshes PostgREST before this test begins.

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   applyWithClaim,
   assertDesignatedTestProject,
+  assertIsolatedTestProject,
   migrationIdentity,
   projectRefFromUrl,
   rowsFromManagementResponse,
@@ -35,6 +36,26 @@ describe("test Supabase schema synchronization", () => {
           "test-ref",
         ),
       /does not match/,
+    );
+  });
+
+  it("refuses to synchronize the StepUp application project as the test project", () => {
+    assert.equal(
+      assertIsolatedTestProject(
+        "https://test-ref.supabase.co",
+        "https://production-ref.supabase.co",
+        "test-ref",
+      ),
+      "test-ref",
+    );
+    assert.throws(
+      () =>
+        assertIsolatedTestProject(
+          "https://production-ref.supabase.co",
+          "https://production-ref.supabase.co",
+          "production-ref",
+        ),
+      /same as the StepUp application project/,
     );
   });
 

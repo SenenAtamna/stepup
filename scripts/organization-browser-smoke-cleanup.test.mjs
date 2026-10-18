@@ -4,9 +4,12 @@ import { after, before, test } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-process.env.VITE_SUPABASE_URL = "https://supabase.test";
-process.env.VITE_SUPABASE_ANON_KEY = "test-anon-key";
-process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
+process.env.VITE_SUPABASE_URL = "https://production-ref.supabase.co";
+process.env.SUPABASE_PRODUCTION_URL = "https://production-ref.supabase.co";
+process.env.SUPABASE_TEST_URL = "https://test-ref.supabase.co";
+process.env.SUPABASE_TEST_PROJECT_REF = "test-ref";
+process.env.SUPABASE_TEST_ANON_KEY = "test-anon-key";
+process.env.SUPABASE_TEST_SERVICE_ROLE_KEY = "test-service-key";
 
 const tables = [
   "school_clinic_document_deliveries",

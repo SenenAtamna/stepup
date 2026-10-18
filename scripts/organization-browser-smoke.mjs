@@ -12,12 +12,22 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { assertIsolatedTestProject } from "./sync-test-supabase-schema.mjs";
 
 const root = process.cwd();
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
-const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+const SUPABASE_URL = process.env.SUPABASE_TEST_URL ?? "";
+const ANON_KEY = process.env.SUPABASE_TEST_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY ?? "";
+const APPLICATION_SUPABASE_URL =
+  process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL ?? "";
+const TEST_PROJECT_REF = process.env.SUPABASE_TEST_PROJECT_REF ?? "";
+const hasEnv = Boolean(
+  SUPABASE_URL &&
+    ANON_KEY &&
+    SERVICE_KEY &&
+    APPLICATION_SUPABASE_URL &&
+    TEST_PROJECT_REF,
+);
 const RUN_TAG = `organization_browser_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const JOURNAL_DIRECTORY = join(tmpdir(), "stepup-organization-browser-smoke");
 const JOURNAL_PREFIX = "organization-browser-smoke-";
@@ -48,9 +58,14 @@ const serviceHeaders = {
 function requiredEnv() {
   if (!hasEnv) {
     throw new Error(
-      "Organization browser smoke requires VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY",
+      "Organization browser smoke requires SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY, SUPABASE_TEST_SERVICE_ROLE_KEY, SUPABASE_TEST_PROJECT_REF, and the StepUp application URL",
     );
   }
+  assertIsolatedTestProject(
+    SUPABASE_URL,
+    APPLICATION_SUPABASE_URL,
+    TEST_PROJECT_REF,
+  );
 }
 
 function cleanupIds(fixture) {
@@ -3321,6 +3336,10 @@ async function main() {
       ["--filter", "@workspace/api-server", "run", "dev"],
       {
         ...process.env,
+        VITE_SUPABASE_URL: SUPABASE_URL,
+        VITE_SUPABASE_ANON_KEY: ANON_KEY,
+        SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+        SUPABASE_PRODUCTION_URL: APPLICATION_SUPABASE_URL,
         PORT: String(apiPort),
         NODE_ENV: "development",
         EMAIL_DELIVERY_DISABLED: "1",
@@ -3332,7 +3351,15 @@ async function main() {
       "stepup",
       "pnpm",
       ["--filter", "@workspace/stepup", "run", "dev"],
-      { ...process.env, PORT: String(vitePort), BASE_PATH: "/" },
+      {
+        ...process.env,
+        VITE_SUPABASE_URL: SUPABASE_URL,
+        VITE_SUPABASE_ANON_KEY: ANON_KEY,
+        SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+        SUPABASE_PRODUCTION_URL: APPLICATION_SUPABASE_URL,
+        PORT: String(vitePort),
+        BASE_PATH: "/",
+      },
     );
     await waitForHttp(`http://127.0.0.1:${vitePort}/`, vite, "the StepUp dev server");
     throwIfInterrupted();

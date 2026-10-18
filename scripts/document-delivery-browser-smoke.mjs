@@ -4,13 +4,24 @@ import { createServer as createNetServer } from "node:net";
 import { readdir, readFile, unlink } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import process from "node:process";
+import { assertIsolatedTestProject } from "./sync-test-supabase-schema.mjs";
 
 const root = process.cwd();
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
-const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const SUPABASE_URL = process.env.SUPABASE_TEST_URL ?? "";
+const ANON_KEY = process.env.SUPABASE_TEST_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY ?? "";
+const APPLICATION_SUPABASE_URL =
+  process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL ?? "";
+const TEST_PROJECT_REF = process.env.SUPABASE_TEST_PROJECT_REF ?? "";
 const SESSION_SECRET = process.env.SESSION_SECRET ?? "";
-const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY && SESSION_SECRET);
+const hasEnv = Boolean(
+  SUPABASE_URL &&
+    ANON_KEY &&
+    SERVICE_KEY &&
+    APPLICATION_SUPABASE_URL &&
+    TEST_PROJECT_REF &&
+    SESSION_SECRET,
+);
 const RUN_TAG = `document_browser_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const timeoutMs = 60_000;
 const BUCKET = "child-documents";
@@ -25,9 +36,14 @@ const anonHeaders = { apikey: ANON_KEY, "Content-Type": "application/json" };
 function requiredEnv() {
   if (!hasEnv) {
     throw new Error(
-      "Document delivery browser smoke requires VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, and SESSION_SECRET",
+      "Document delivery browser smoke requires isolated SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY, SUPABASE_TEST_SERVICE_ROLE_KEY, SUPABASE_TEST_PROJECT_REF, the StepUp application URL, and SESSION_SECRET",
     );
   }
+  assertIsolatedTestProject(
+    SUPABASE_URL,
+    APPLICATION_SUPABASE_URL,
+    TEST_PROJECT_REF,
+  );
 }
 
 function createPort() {
@@ -450,6 +466,8 @@ async function runSmoke() {
     ...process.env,
     VITE_SUPABASE_URL: SUPABASE_URL,
     VITE_SUPABASE_ANON_KEY: ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+    SUPABASE_PRODUCTION_URL: APPLICATION_SUPABASE_URL,
   };
   const vite = startService(
     "StepUp Vite",

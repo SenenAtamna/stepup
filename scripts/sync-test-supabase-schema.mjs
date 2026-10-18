@@ -17,13 +17,13 @@ export function projectRefFromUrl(value) {
   try {
     url = new URL(value);
   } catch {
-    throw new Error("VITE_SUPABASE_URL must be a valid URL");
+    throw new Error("Supabase URL must be a valid URL");
   }
 
   const match = url.hostname.match(/^([a-z0-9-]+)\.supabase\.co$/i);
   if (!match) {
     throw new Error(
-      "VITE_SUPABASE_URL must identify a hosted Supabase project (*.supabase.co)",
+      "Supabase URL must identify a hosted Supabase project (*.supabase.co)",
     );
   }
   return match[1];
@@ -36,10 +36,25 @@ export function assertDesignatedTestProject(supabaseUrl, designatedRef) {
   const urlRef = projectRefFromUrl(supabaseUrl);
   if (urlRef !== designatedRef) {
     throw new Error(
-      "VITE_SUPABASE_URL does not match the designated test Supabase project",
+      "SUPABASE_TEST_URL does not match the designated test Supabase project",
     );
   }
   return urlRef;
+}
+
+export function assertIsolatedTestProject(
+  testSupabaseUrl,
+  applicationSupabaseUrl,
+  designatedRef,
+) {
+  const testRef = assertDesignatedTestProject(testSupabaseUrl, designatedRef);
+  const applicationRef = projectRefFromUrl(applicationSupabaseUrl);
+  if (testRef === applicationRef) {
+    throw new Error(
+      "Refusing database test: the designated test Supabase project is the same as the StepUp application project",
+    );
+  }
+  return testRef;
 }
 
 export function migrationIdentity(filename, sql) {
@@ -193,16 +208,28 @@ async function main() {
   }
 
   const accessToken = process.env.SUPABASE_ACCESS_TOKEN;
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
+  const supabaseUrl = process.env.SUPABASE_TEST_URL;
+  const applicationSupabaseUrl =
+    process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL;
   const designatedRef = process.env.SUPABASE_TEST_PROJECT_REF;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!accessToken || !supabaseUrl || !designatedRef || !serviceRoleKey) {
+  const serviceRoleKey = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY;
+  if (
+    !accessToken ||
+    !supabaseUrl ||
+    !applicationSupabaseUrl ||
+    !designatedRef ||
+    !serviceRoleKey
+  ) {
     throw new Error(
-      "Test schema sync requires SUPABASE_ACCESS_TOKEN, SUPABASE_SERVICE_ROLE_KEY, VITE_SUPABASE_URL, and SUPABASE_TEST_PROJECT_REF in Replit configuration",
+      "Test schema sync requires SUPABASE_ACCESS_TOKEN, SUPABASE_TEST_URL, SUPABASE_TEST_SERVICE_ROLE_KEY, SUPABASE_PRODUCTION_URL (or VITE_SUPABASE_URL), and SUPABASE_TEST_PROJECT_REF",
     );
   }
 
-  const projectRef = assertDesignatedTestProject(supabaseUrl, designatedRef);
+  const projectRef = assertIsolatedTestProject(
+    supabaseUrl,
+    applicationSupabaseUrl,
+    designatedRef,
+  );
   const migrations = await loadMigrations();
   console.log(
     `[test-schema] Synchronizing ${migrations.length} repository migrations with the configured test Supabase project`,

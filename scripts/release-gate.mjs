@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
+import { assertIsolatedTestProject } from "./sync-test-supabase-schema.mjs";
 
 const root = process.cwd();
 const blockers = [];
@@ -14,8 +15,13 @@ const requiredLiveEnv = [
   "VITE_SUPABASE_URL",
   "VITE_SUPABASE_ANON_KEY",
   "SUPABASE_ACCESS_TOKEN",
+];
+
+const requiredTestSupabaseEnv = [
+  "SUPABASE_TEST_URL",
+  "SUPABASE_TEST_ANON_KEY",
+  "SUPABASE_TEST_SERVICE_ROLE_KEY",
   "SUPABASE_TEST_PROJECT_REF",
-  "SUPABASE_SERVICE_ROLE_KEY",
 ];
 
 const requiredFiles = [
@@ -118,7 +124,31 @@ function checkPreflight() {
       `[release-gate] BLOCKER Live Supabase credentials preflight (missing: ${missingEnv.join(", ")})`,
     );
   } else {
-    console.log("[release-gate] PASS Live Supabase credentials preflight");
+    console.log("[release-gate] PASS StepUp Supabase configuration preflight");
+  }
+
+  const missingTestEnv = requiredTestSupabaseEnv.filter(
+    (key) => !process.env[key],
+  );
+  if (missingTestEnv.length > 0) {
+    blockers.push("Isolated test Supabase project preflight");
+    console.error(
+      `[release-gate] BLOCKER Isolated test Supabase project preflight (missing: ${missingTestEnv.join(", ")}). Database-writing tests are disabled until a separate test project is configured.`,
+    );
+  } else {
+    try {
+      assertIsolatedTestProject(
+        process.env.SUPABASE_TEST_URL,
+        process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL,
+        process.env.SUPABASE_TEST_PROJECT_REF,
+      );
+      console.log("[release-gate] PASS isolated test Supabase project preflight");
+    } catch (error) {
+      blockers.push("Isolated test Supabase project preflight");
+      console.error(
+        `[release-gate] BLOCKER Isolated test Supabase project preflight (${error instanceof Error ? error.message : String(error)})`,
+      );
+    }
   }
 
   const missingFiles = requiredFiles.filter(
@@ -132,6 +162,17 @@ function checkPreflight() {
   } else {
     console.log("[release-gate] PASS Release contract files preflight");
   }
+}
+
+function testSupabaseEnv() {
+  return {
+    ...process.env,
+    SUPABASE_PRODUCTION_URL:
+      process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL,
+    VITE_SUPABASE_URL: process.env.SUPABASE_TEST_URL,
+    VITE_SUPABASE_ANON_KEY: process.env.SUPABASE_TEST_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_TEST_SERVICE_ROLE_KEY,
+  };
 }
 
 function verifyBuiltIndex(artifact) {
@@ -256,6 +297,7 @@ if (blockers.length === 0) {
     "Synchronize test Supabase schema",
     "pnpm",
     ["run", "sync:test-schema"],
+    { env: testSupabaseEnv() },
   );
   runCommand("Workspace typecheck", "pnpm", ["run", "typecheck"]);
   runCommand("Web regression suite", "pnpm", [
@@ -294,18 +336,19 @@ if (blockers.length === 0) {
         "test/admin-email-messages.integration.test.ts",
         "test/admin-ai-usage.integration.test.ts",
       ],
+      { env: testSupabaseEnv() },
     );
     runCommand(
       "Authenticated organization patient browser smoke",
       "pnpm",
       ["run", "organization:browser-smoke"],
-      { timeout: 5 * 60 * 1000 },
+      { timeout: 5 * 60 * 1000, env: testSupabaseEnv() },
     );
     runCommand(
       "Secure document delivery browser smoke",
       "pnpm",
       ["run", "document:browser-smoke"],
-      { timeout: 5 * 60 * 1000 },
+      { timeout: 5 * 60 * 1000, env: testSupabaseEnv() },
     );
   } else {
     console.error(

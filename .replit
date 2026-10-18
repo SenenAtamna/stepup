@@ -107,7 +107,6 @@ VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhY
 VITE_GOOGLE_CLIENT_ID = "755202181129-fg9fe61ia46pdbeamg06cjelfsdfvm83.apps.googleusercontent.com"
 MAIL_FROM = "StepUp <noreply@stepupapp.co>"
 ADMIN_NOTIFICATION_EMAIL = "senenatamnii@gmail.com"
-SUPABASE_TEST_PROJECT_REF = "mdyoupycutjoxxcvyvnd"
 
 [userenv.production]
 APP_PUBLIC_URL = "https://stepupapp.co"
