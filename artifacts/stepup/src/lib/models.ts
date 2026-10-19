@@ -271,7 +271,8 @@ export interface JoinRequest {
   created_at: string;
   reviewed_at?: string;
   reviewed_by?: string;
-  user_id?: string;
+  user_id?: string | null;
+  verification_status?: "verified" | "awaiting_verification" | "unavailable";
 }
 
 export interface AdminStats {

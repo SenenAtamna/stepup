@@ -90,6 +90,16 @@ function fakeSupabase(
         return {
           select() {
             return {
+              order() {
+                return this;
+              },
+              limit: async () => ({
+                data: [{
+                  ...request,
+                  created_at: new Date().toISOString(),
+                }],
+                error: null,
+              }),
               eq(column: string) {
                 if (column === "id") {
                   return {
@@ -749,5 +759,101 @@ describe("GET /admin/signup-alerts", () => {
 
     expect(response.status).toBe(403);
     expect(started.auditEntries).toHaveLength(0);
+  });
+});
+
+describe("POST /admin/join-requests list email verification", () => {
+  let server: Server | undefined;
+  const request: JoinRequest = {
+    id: "join-request-verification",
+    email: "therapist@example.com",
+    full_name: "מטפלת חדשה",
+    phone: "0501234567",
+    profession: "ריפוי בעיסוק",
+    user_id: "linked-user-id",
+    status: "pending",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(async () => {
+    if (server) await stopServer(server);
+    server = undefined;
+  });
+
+  it.each([
+    ["verified", "2026-10-19T12:00:00.000Z", "verified"],
+    ["awaiting verification", null, "awaiting_verification"],
+  ])("returns %s status for a linked account", async (_label, confirmedAt, expected) => {
+    const started = await startRoute(request, {
+      emailConfirmedAt: confirmedAt as string | null,
+    });
+    server = started.server;
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action: "list" }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      requests: [{ id: request.id, verification_status: expected }],
+    });
+  });
+
+  it("returns unavailable when verification cannot be looked up", async () => {
+    const started = await startRoute(request, { authLookupFails: true });
+    server = started.server;
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action: "list" }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      requests: [{ verification_status: "unavailable" }],
+    });
+  });
+
+  it("omits verification status when no account is linked", async () => {
+    const started = await startRoute({ ...request, user_id: null });
+    server = started.server;
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action: "list" }),
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.requests[0]).not.toHaveProperty("verification_status");
+  });
+
+  it("requires admin authorization before returning verification status", async () => {
+    const started = await startRoute(request, { isAdmin: false });
+    server = started.server;
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer therapist-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action: "list" }),
+    });
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ error: expect.any(String) });
   });
 });

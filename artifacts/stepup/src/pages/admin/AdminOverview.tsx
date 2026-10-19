@@ -602,6 +602,24 @@ const AdminOverview = () => {
                       {` · ${request.profession}`}
                       {request.institution ? ` · ${request.institution}` : ""}
                     </p>
+                    {request.user_id && request.verification_status ? (
+                      <Badge
+                        variant="outline"
+                        className={`mt-1 text-xs ${
+                          request.verification_status === "verified"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : request.verification_status === "awaiting_verification"
+                              ? "border-amber-200 bg-amber-50 text-amber-700"
+                              : "border-slate-200 bg-slate-50 text-slate-600"
+                        }`}
+                      >
+                        {request.verification_status === "verified"
+                          ? "דוא״ל מאומת"
+                          : request.verification_status === "awaiting_verification"
+                            ? "ממתין לאימות דוא״ל"
+                            : "סטטוס אימות לא זמין"}
+                      </Badge>
+                    ) : null}
                     <p className="text-xs text-slate-400 mt-1">
                       התקבלה{" "}
                       {request.created_at

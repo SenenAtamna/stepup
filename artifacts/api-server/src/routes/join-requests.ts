@@ -492,7 +492,40 @@ router.post("/admin/join-requests", async (req, res) => {
       if (error) {
         return res.status(500).json({ error: error.message });
       }
-      return res.status(200).json({ requests: data || [] });
+      const requests = await Promise.all(
+        (data || []).map(async (request) => {
+          if (!request.user_id) return request;
+
+          try {
+            const { data: authData, error: authError } =
+              await admin.auth.admin.getUserById(request.user_id);
+            if (authError) {
+              req.log?.warn(
+                { userId: request.user_id },
+                "Could not load join request email verification status",
+              );
+              return { ...request, verification_status: "unavailable" as const };
+            }
+
+            const user = authData.user;
+            return {
+              ...request,
+              verification_status: !user
+                ? "unavailable" as const
+                : user.email_confirmed_at
+                  ? "verified" as const
+                  : "awaiting_verification" as const,
+            };
+          } catch (authError) {
+            req.log?.warn(
+              { userId: request.user_id, err: authError },
+              "Could not load join request email verification status",
+            );
+            return { ...request, verification_status: "unavailable" as const };
+          }
+        }),
+      );
+      return res.status(200).json({ requests });
     }
 
     const id = parseOptionalString(req.body?.id);

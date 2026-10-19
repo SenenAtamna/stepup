@@ -27,6 +27,7 @@ const { fixture, organizationContext, profileReports, wizardProps } = vi.hoisted
       id: "responsive-fixture-user",
       email: "responsive-fixture@example.test",
     },
+    joinRequests: [] as any[],
   },
   organizationContext: {
     organization: null as { id: string; name: string; join_code: string } | null,
@@ -247,8 +248,8 @@ vi.mock("@/hooks/use-admin-stats", () => ({
 
 vi.mock("@/hooks/use-join-requests", () => ({
   useJoinRequests: () => ({
-    requests: [],
-    pending: [],
+    requests: fixture.joinRequests,
+    pending: fixture.joinRequests.filter((request: any) => request.status === "pending"),
     loading: false,
     error: null,
     refetch: vi.fn(),
@@ -768,6 +769,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
 describe("authenticated administrator routes at responsive viewports", () => {
   beforeEach(() => {
     fixture.role = "admin";
+    fixture.joinRequests = [];
     fixture.user = {
       id: adminTherapist.id,
       email: adminTherapist.email,
@@ -801,6 +803,58 @@ describe("authenticated administrator routes at responsive viewports", () => {
       expectNoDocumentOverflow(width);
     },
   );
+
+  it("shows linked-account verification states but no status for an unlinked request", () => {
+    fixture.joinRequests = [
+      {
+        id: "verified-request",
+        full_name: "מטפלת מאומתת",
+        email: "verified@example.test",
+        profession: "ריפוי בעיסוק",
+        status: "pending",
+        created_at: "2026-10-19T12:00:00.000Z",
+        user_id: "verified-user",
+        verification_status: "verified",
+      },
+      {
+        id: "awaiting-request",
+        full_name: "מטפלת ממתינה",
+        email: "awaiting@example.test",
+        profession: "פיזיותרפיה",
+        status: "pending",
+        created_at: "2026-10-19T12:00:00.000Z",
+        user_id: "awaiting-user",
+        verification_status: "awaiting_verification",
+      },
+      {
+        id: "unavailable-request",
+        full_name: "מטפלת לא זמינה",
+        email: "unavailable@example.test",
+        profession: "קלינאות תקשורת",
+        status: "pending",
+        created_at: "2026-10-19T12:00:00.000Z",
+        user_id: "unavailable-user",
+        verification_status: "unavailable",
+      },
+      {
+        id: "unlinked-request",
+        full_name: "מטפלת ללא חשבון",
+        email: "unlinked@example.test",
+        profession: "ריפוי בעיסוק",
+        status: "pending",
+        created_at: "2026-10-19T12:00:00.000Z",
+      },
+    ];
+    setViewport(1440);
+    renderRoute("/admin", "/admin", <AdminOverview />);
+
+    expect(screen.getByText("דוא״ל מאומת")).toBeTruthy();
+    expect(screen.getByText("ממתין לאימות דוא״ל")).toBeTruthy();
+    expect(screen.getByText("סטטוס אימות לא זמין")).toBeTruthy();
+
+    const unlinkedRequest = screen.getByText("מטפלת ללא חשבון").closest(".py-3");
+    expect(unlinkedRequest?.textContent).not.toMatch(/דוא״ל מאומת|ממתין לאימות דוא״ל|סטטוס אימות לא זמין/);
+  });
 
   it.each(VIEWPORTS)(
     "keeps admin users actions usable without document overflow at $name",
