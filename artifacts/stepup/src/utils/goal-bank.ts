@@ -277,6 +277,20 @@ export function displayGoalCategory(value: string): string {
   return DOMAIN_LABELS[value] || displayClinicalText(value);
 }
 
+export function searchGoalBank(
+  goalBank: Record<string, string[]>,
+  searchTerm: string,
+): Array<{ category: string; goal: string }> {
+  const query = searchTerm.trim().toLocaleLowerCase();
+  if (!query) return [];
+
+  return Object.entries(goalBank).flatMap(([category, goals]) =>
+    goals
+      .filter((goal) => displayGoalText(goal).toLocaleLowerCase().includes(query))
+      .map((goal) => ({ category, goal })),
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // PROFESSION → GOAL CATEGORIES MAPPING
 // ─────────────────────────────────────────────────────────────────────────────

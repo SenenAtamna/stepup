@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Search, Plus, BookOpen, Check } from 'lucide-react';
+import { Search, Plus, BookOpen } from 'lucide-react';
 import {
   displayGoalCategory,
   displayGoalText,
   getGoalBankForProfession,
+  searchGoalBank,
 } from '@/utils/goal-bank';
 
 interface GoalBankDialogProps {
@@ -21,7 +22,14 @@ interface GoalBankDialogProps {
 const GoalBankDialog = ({ onSelect, profession }: GoalBankDialogProps) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [open, setOpen] = useState(false);
+  const [activeCategory, setActiveCategory] = useState("");
   const goalBank = getGoalBankForProfession(profession);
+  const categories = Object.keys(goalBank);
+  const selectedCategory = categories.includes(activeCategory)
+    ? activeCategory
+    : (categories[0] ?? "");
+  const isSearching = searchTerm.trim().length > 0;
+  const searchResults = searchGoalBank(goalBank, searchTerm);
 
   const handleSelect = (goal: string) => {
     onSelect(goal);
@@ -53,36 +61,75 @@ const GoalBankDialog = ({ onSelect, profession }: GoalBankDialogProps) => {
           </div>
         </DialogHeader>
 
-        <Tabs defaultValue={Object.keys(goalBank)[0]} className="flex-1 overflow-hidden flex flex-col">
-          <TabsList className="mx-6 bg-slate-100 p-1 rounded-xl justify-start overflow-x-auto">
-            {Object.keys(goalBank).map(category => (
-              <TabsTrigger key={category} value={category} className="text-xs rounded-lg">
-                {displayGoalCategory(category)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+        <Tabs
+          value={selectedCategory}
+          onValueChange={setActiveCategory}
+          className="flex-1 overflow-hidden flex flex-col"
+        >
+          {!isSearching && (
+            <TabsList className="mx-6 bg-slate-100 p-1 rounded-xl justify-start overflow-x-auto">
+              {categories.map(category => (
+                <TabsTrigger key={category} value={category} className="text-xs rounded-lg">
+                  {displayGoalCategory(category)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          )}
 
           <div className="flex-1 overflow-hidden p-6 pt-2">
-            {Object.entries(goalBank).map(([category, goals]) => (
-              <TabsContent key={category} value={category} className="h-full mt-0">
-                <ScrollArea className="h-[400px] pr-4">
-                  <div className="space-y-2">
-                    {goals
-                      .filter(g => displayGoalText(g).includes(searchTerm))
-                      .map((goal, idx) => (
+            {isSearching ? (
+              <ScrollArea className="h-[400px] pr-4">
+                <div className="space-y-2">
+                  {searchResults.length > 0 ? (
+                    searchResults.map(({ category, goal }, idx) => (
+                      <button
+                        key={`${category}-${goal}-${idx}`}
+                        type="button"
+                        data-testid="goal-bank-search-result"
+                        onClick={() => handleSelect(goal)}
+                        className="w-full text-right p-3 rounded-xl border border-slate-100 hover:border-primary/30 hover:bg-primary/5 transition-all flex items-center justify-between gap-3 group"
+                      >
+                        <span className="flex-1">
+                          <span className="block text-sm text-slate-700">
+                            {displayGoalText(goal)}
+                          </span>
+                          <span className="mt-1 block text-xs text-slate-500">
+                            {displayGoalCategory(category)}
+                          </span>
+                        </span>
+                        <Plus className="w-4 h-4 shrink-0 text-slate-300 group-hover:text-primary" />
+                      </button>
+                    ))
+                  ) : (
+                    <p className="py-8 text-center text-sm text-slate-500" role="status">
+                      לא נמצאו מטרות מתאימות
+                    </p>
+                  )}
+                </div>
+              </ScrollArea>
+            ) : (
+              Object.entries(goalBank).map(([category, goals]) => (
+                <TabsContent key={category} value={category} className="h-full mt-0">
+                  <ScrollArea className="h-[400px] pr-4">
+                    <div className="space-y-2">
+                      {goals.map((goal, idx) => (
                         <button
                           key={idx}
+                          type="button"
                           onClick={() => handleSelect(goal)}
                           className="w-full text-right p-3 rounded-xl border border-slate-100 hover:border-primary/30 hover:bg-primary/5 transition-all flex items-center justify-between group"
                         >
-                           <span className="text-sm text-slate-700">{displayGoalText(goal)}</span>
+                          <span className="text-sm text-slate-700">
+                            {displayGoalText(goal)}
+                          </span>
                           <Plus className="w-4 h-4 text-slate-300 group-hover:text-primary" />
                         </button>
                       ))}
-                  </div>
-                </ScrollArea>
-              </TabsContent>
-            ))}
+                    </div>
+                  </ScrollArea>
+                </TabsContent>
+              ))
+            )}
           </div>
         </Tabs>
       </DialogContent>

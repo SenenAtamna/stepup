@@ -4,6 +4,8 @@ import {
   displayDomainLabel,
   displayGoalCategory,
   displayGoalText,
+  getGoalBankForProfession,
+  searchGoalBank,
 } from "@/utils/goal-bank";
 
 describe("therapist-facing goal labels", () => {
@@ -40,5 +42,18 @@ describe("therapist-facing goal labels", () => {
     expect(displayDomainLabel("Social Participation and Play")).toBe(
       "השתתפות חברתית ומשחק",
     );
+  });
+
+  it("searches all categories in the selected profession's bank", () => {
+    const bank = getGoalBankForProfession("קלינאית תקשורת");
+    const results = searchGoalBank(bank, "  מובנות הדיבור  ");
+
+    expect(results).toEqual([
+      {
+        category: "דיבור ומבנה",
+        goal: "שיפור מובנות הדיבור בשיח ספונטני",
+      },
+    ]);
+    expect(results.every(({ category }) => category in bank)).toBe(true);
   });
 });
