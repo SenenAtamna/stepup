@@ -32,7 +32,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { pending } = useJoinRequests();
   const { alerts } = useSystemAlerts({ refreshIntervalMs: 60_000 });
-  const queueCount = pending.length + alerts.length;
+  const queueCount = pending.length + alerts.filter((alert) => !alert.is_read).length;
 
   const handleLogout = async () => {
     await supabase.auth.signOut();

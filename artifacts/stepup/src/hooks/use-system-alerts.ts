@@ -10,6 +10,7 @@ export interface SystemAlert {
   target_name: string;
   created_at: string;
   is_read: boolean;
+  alert_state?: "reviewed" | "dismissed" | null;
   verification_status?: "verified" | "awaiting_verification" | "unavailable";
 }
 
@@ -20,11 +21,13 @@ type NewUserRecord = {
   profession: string | null;
   status: string;
   created_at: string;
+  alert_state?: "reviewed" | "dismissed" | null;
   verification_status: "verified" | "awaiting_verification" | "unavailable";
 };
 
 const NEW_USER_ALERT_WINDOW_DAYS = 30;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const SIGNUP_ALERT_STATE_EVENT = "stepup:signup-alert-state-changed";
 
 export function buildNewUserAlerts(
   requests: NewUserRecord[],
@@ -37,6 +40,7 @@ export function buildNewUserAlerts(
       const createdAt = Date.parse(request.created_at);
       return (
         request.status === "approved" &&
+        request.alert_state !== "dismissed" &&
         Boolean(request.user_id) &&
         Number.isFinite(createdAt) &&
         createdAt >= cutoff &&
@@ -50,7 +54,8 @@ export function buildNewUserAlerts(
       target_id: request.user_id!,
       target_name: request.full_name?.trim() || "משתמש/ת חדש/ה",
       created_at: request.created_at,
-      is_read: false,
+      is_read: request.alert_state === "reviewed",
+      ...(request.alert_state ? { alert_state: request.alert_state } : {}),
       verification_status: request.verification_status,
     }));
 }
@@ -157,6 +162,50 @@ export function useSystemAlerts({
     }
   }, []);
 
+  const updateSignupAlert = useCallback(
+    async (id: string, action: "review" | "dismiss") => {
+      const { error: updateError } = await invokeApi(
+        "admin/signup-alerts",
+        { id, action },
+        { method: "POST" },
+      );
+      if (updateError) throw updateError;
+
+      window.dispatchEvent(
+        new CustomEvent(SIGNUP_ALERT_STATE_EVENT, { detail: { id, action } }),
+      );
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const applySignupAlertState = (event: Event) => {
+      const detail = (event as CustomEvent<{
+        id?: unknown;
+        action?: unknown;
+      }>).detail;
+      if (
+        typeof detail?.id !== "string" ||
+        (detail.action !== "review" && detail.action !== "dismiss")
+      ) {
+        return;
+      }
+      const alertId = `new-user-${detail.id}`;
+      setAlerts((currentAlerts) =>
+        detail.action === "dismiss"
+          ? currentAlerts.filter((alert) => alert.id !== alertId)
+          : currentAlerts.map((alert) =>
+              alert.id === alertId
+                ? { ...alert, is_read: true, alert_state: "reviewed" }
+                : alert,
+            ),
+      );
+    };
+
+    window.addEventListener(SIGNUP_ALERT_STATE_EVENT, applySignupAlertState);
+    return () => window.removeEventListener(SIGNUP_ALERT_STATE_EVENT, applySignupAlertState);
+  }, []);
+
   useEffect(() => {
     void fetchAlerts();
     if (refreshIntervalMs <= 0) return;
@@ -175,5 +224,5 @@ export function useSystemAlerts({
     };
   }, [fetchAlerts, refreshIntervalMs]);
 
-  return { alerts, loading, error, refetch: fetchAlerts };
+  return { alerts, loading, error, refetch: fetchAlerts, updateSignupAlert };
 }

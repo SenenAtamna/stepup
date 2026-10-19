@@ -38,7 +38,7 @@ type JoinRequest = {
   phone: string;
   profession: string;
   user_id: string | null;
-  status: "pending";
+  status: "pending" | "approved";
 };
 
 function fakeSupabase(
@@ -47,8 +47,15 @@ function fakeSupabase(
     isAdmin?: boolean;
     emailConfirmedAt?: string | null;
     authLookupFails?: boolean;
+    auditRows?: Array<{
+      target_id: string;
+      action: string;
+      created_at?: string;
+      [key: string]: unknown;
+    }>;
   } = {},
 ) {
+  const auditEntries = [...(options.auditRows ?? [])];
   const admin = {
     auth: {
       admin: {
@@ -86,6 +93,15 @@ function fakeSupabase(
               eq(column: string) {
                 if (column === "id") {
                   return {
+                    eq() {
+                      return this;
+                    },
+                    not() {
+                      return this;
+                    },
+                    gte() {
+                      return this;
+                    },
                     maybeSingle: async () => ({ data: request, error: null }),
                   };
                 }
@@ -120,6 +136,38 @@ function fakeSupabase(
           },
         };
       }
+      if (table === "audit_log") {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  in() {
+                    return {
+                      in() {
+                        return {
+                          gte() {
+                            return {
+                              order: async () => ({ data: auditEntries, error: null }),
+                            };
+                          },
+                        };
+                      },
+                    };
+                  },
+                };
+              },
+            };
+          },
+          insert: async (entry: (typeof auditEntries)[number]) => {
+            auditEntries.unshift({
+              ...entry,
+              created_at: new Date().toISOString(),
+            });
+            return { error: null };
+          },
+        };
+      }
       throw new Error(`unexpected table ${table}`);
     },
   };
@@ -134,6 +182,7 @@ function fakeSupabase(
   mocks.createClient.mockImplementation((_url: string, key: string) =>
     key === "service-role-key" ? admin : caller,
   );
+  return auditEntries;
 }
 
 async function startRoute(
@@ -144,7 +193,7 @@ async function startRoute(
     authLookupFails?: boolean;
   } = {},
 ) {
-  fakeSupabase(request, options);
+  const auditEntries = fakeSupabase(request, options);
   process.env.VITE_SUPABASE_URL = "https://supabase.example.test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
@@ -161,6 +210,7 @@ async function startRoute(
   return {
     server,
     url: `http://127.0.0.1:${address.port}/admin/join-requests`,
+    auditEntries,
   };
 }
 
@@ -635,5 +685,69 @@ describe("GET /admin/signup-alerts", () => {
     await expect(response.json()).resolves.toMatchObject({
       requests: [{ verification_status: "unavailable" }],
     });
+  });
+
+  it("returns the latest persisted review state for a signup alert", async () => {
+    const started = await startRoute(request, {
+      auditRows: [{
+        target_id: request.id,
+        action: "signup_alert_reviewed",
+        created_at: new Date().toISOString(),
+      }],
+    });
+    server = started.server;
+    const response = await fetch(started.url.replace("/admin/join-requests", "/admin/signup-alerts"), {
+      headers: { Authorization: "Bearer admin-token" },
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      requests: [{ id: request.id, alert_state: "reviewed" }],
+    });
+  });
+
+  it.each([
+    ["review", "signup_alert_reviewed", "reviewed"],
+    ["dismiss", "signup_alert_dismissed", "dismissed"],
+  ] as const)("lets an admin %s a recent signup alert and records its state", async (action, auditAction, state) => {
+    const started = await startRoute({ ...request, status: "approved" });
+    server = started.server;
+    const response = await fetch(started.url.replace("/admin/join-requests", "/admin/signup-alerts"), {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ id: request.id, action }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      alert_state: state,
+    });
+    expect(started.auditEntries).toContainEqual(expect.objectContaining({
+      admin_id: "admin-user-id",
+      action: auditAction,
+      target_type: "signup_alert",
+      target_id: request.id,
+      details: { state },
+    }));
+  });
+
+  it("does not allow non-admins to change signup alert state", async () => {
+    const started = await startRoute({ ...request, status: "approved" }, { isAdmin: false });
+    server = started.server;
+    const response = await fetch(started.url.replace("/admin/join-requests", "/admin/signup-alerts"), {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer therapist-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ id: request.id, action: "review" }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(started.auditEntries).toHaveLength(0);
   });
 });

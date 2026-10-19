@@ -23,6 +23,10 @@ const RESEND_CONFIRMATION_ERROR =
   "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.";
 const SIGNUP_ALERT_WINDOW_DAYS = 30;
 const SIGNUP_ALERT_LIMIT = 50;
+const SIGNUP_ALERT_STATE_ACTIONS = [
+  "signup_alert_reviewed",
+  "signup_alert_dismissed",
+] as const;
 
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
@@ -318,6 +322,31 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
       return;
     }
 
+    const requestIds = (requests || []).map((request) => request.id);
+    const alertStateByRequestId = new Map<string, "reviewed" | "dismissed">();
+    if (requestIds.length > 0) {
+      const { data: stateRows, error: stateError } = await admin
+        .from("audit_log")
+        .select("target_id, action")
+        .eq("target_type", "signup_alert")
+        .in("target_id", requestIds)
+        .in("action", [...SIGNUP_ALERT_STATE_ACTIONS])
+        .gte("created_at", cutoff)
+        .order("created_at", { ascending: false });
+      if (stateError) {
+        res.status(500).json({ error: "לא ניתן לטעון התראות הרשמה כרגע" });
+        return;
+      }
+
+      for (const row of stateRows || []) {
+        if (alertStateByRequestId.has(row.target_id)) continue;
+        alertStateByRequestId.set(
+          row.target_id,
+          row.action === "signup_alert_dismissed" ? "dismissed" : "reviewed",
+        );
+      }
+    }
+
     const signupAlerts = await Promise.all(
       (requests || []).map(async (request) => {
         const userId = request.user_id;
@@ -335,6 +364,7 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
               profession: request.profession,
               status: request.status,
               created_at: request.created_at,
+              alert_state: alertStateByRequestId.get(request.id) ?? null,
               verification_status: "unavailable" as const,
             };
           }
@@ -348,6 +378,7 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
             profession: request.profession,
             status: request.status,
             created_at: request.created_at,
+            alert_state: alertStateByRequestId.get(request.id) ?? null,
             verification_status: "unavailable" as const,
           };
         }
@@ -360,6 +391,7 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
           profession: request.profession,
           status: request.status,
           created_at: request.created_at,
+          alert_state: alertStateByRequestId.get(request.id) ?? null,
           verification_status: user
             ? emailConfirmedAt
               ? "verified"
@@ -375,6 +407,68 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
   } catch (err: any) {
     req.log?.error({ err }, "Could not load admin signup alerts");
     res.status(500).json({ error: "לא ניתן לטעון התראות הרשמה כרגע" });
+  }
+});
+
+router.post("/admin/signup-alerts", async (req, res): Promise<void> => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const { admin, caller } = envClients(authHeader);
+    const gate = await requireAdmin(admin, caller);
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
+      return;
+    }
+
+    const id = parseOptionalString(req.body?.id);
+    const action = parseOptionalString(req.body?.action);
+    if (!id || id.length > 80 || (action !== "review" && action !== "dismiss")) {
+      res.status(400).json({ error: "יש לבחור התראת הרשמה ופעולה תקינה" });
+      return;
+    }
+
+    const cutoff = new Date(
+      Date.now() - SIGNUP_ALERT_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const { data: request, error: requestError } = await admin
+      .from("join_requests")
+      .select("id")
+      .eq("id", id)
+      .eq("status", "approved")
+      .not("user_id", "is", null)
+      .gte("created_at", cutoff)
+      .maybeSingle();
+    if (requestError) throw requestError;
+    if (!request) {
+      res.status(404).json({ error: "התראת ההרשמה לא נמצאה" });
+      return;
+    }
+
+    const { error: auditError } = await admin.from("audit_log").insert({
+      admin_id: gate.userId,
+      action: action === "review" ? "signup_alert_reviewed" : "signup_alert_dismissed",
+      target_type: "signup_alert",
+      target_id: id,
+      details: { state: action === "review" ? "reviewed" : "dismissed" },
+    });
+    if (auditError) throw auditError;
+
+    res.status(200).json({
+      success: true,
+      alert_state: action === "review" ? "reviewed" : "dismissed",
+    });
+  } catch (err: any) {
+    req.log?.error({ err }, "Could not update admin signup alert");
+    if (isDbConnectionError(err)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(500).json({ error: "לא ניתן לעדכן את התראת ההרשמה כרגע" });
   }
 });
 

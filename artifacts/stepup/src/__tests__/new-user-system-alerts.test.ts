@@ -78,4 +78,39 @@ describe("new user system alerts", () => {
 
     expect(alerts).toEqual([]);
   });
+
+  it("keeps reviewed signups visible but omits dismissed signups", () => {
+    const alerts = buildNewUserAlerts(
+      [
+        {
+          id: "reviewed",
+          user_id: "user-reviewed",
+          full_name: "נבדקה",
+          profession: null,
+          status: "approved",
+          created_at: "2026-10-19T09:30:00.000Z",
+          alert_state: "reviewed",
+          verification_status: "verified",
+        },
+        {
+          id: "dismissed",
+          user_id: "user-dismissed",
+          full_name: "הוסרה",
+          profession: null,
+          status: "approved",
+          created_at: "2026-10-19T09:30:00.000Z",
+          alert_state: "dismissed",
+          verification_status: "verified",
+        },
+      ],
+      now,
+    );
+
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      id: "new-user-reviewed",
+      is_read: true,
+      alert_state: "reviewed",
+    });
+  });
 });
