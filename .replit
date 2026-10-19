@@ -89,7 +89,7 @@ isValidation = true
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "flock -x /tmp/stepup-validation.lock -c 'pnpm run sync:test-schema && pnpm --filter @workspace/api-server exec vitest run test/admin-support-messages.integration.test.ts'"
+args = "flock -x /tmp/stepup-validation.lock -c 'pnpm run sync:test-schema && pnpm --filter @workspace/api-server exec vitest run test/admin-support-messages.integration.test.ts test/approved-clinical-goal-bank-migration.test.ts'"
 
 [agent]
 stack = "PNPM_WORKSPACE"

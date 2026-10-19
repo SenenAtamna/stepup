@@ -1,6 +1,20 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+const TEST_SUPABASE_URL = process.env.SUPABASE_TEST_URL ?? "";
+const TEST_SUPABASE_SERVICE_ROLE_KEY =
+  process.env.SUPABASE_TEST_SERVICE_ROLE_KEY ?? "";
+const DESIGNATED_TEST_PROJECT_REF =
+  process.env.SUPABASE_TEST_PROJECT_REF ?? "";
+const APPLICATION_SUPABASE_URL =
+  process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL ?? "";
+const hasIsolatedTestSupabase = Boolean(
+  TEST_SUPABASE_URL &&
+    TEST_SUPABASE_SERVICE_ROLE_KEY &&
+    DESIGNATED_TEST_PROJECT_REF &&
+    APPLICATION_SUPABASE_URL,
+);
+
 const coreSource = JSON.parse(
   readFileSync(
     new URL(
@@ -166,21 +180,107 @@ function sortGoals(goals: ExpectedGoal[]) {
   );
 }
 
+function expectGoalRowsMatchSource(
+  approvedGoals: ExpectedGoal[],
+  liveGoals: ExpectedGoal[],
+) {
+  const identity = (goal: ExpectedGoal) =>
+    `${goal.profession}\u0000${goal.baseGoal}`;
+  expect(
+    new Set(liveGoals.map(identity)).size,
+    "each approved profession and goal text must occur once in the applied bank",
+  ).toBe(liveGoals.length);
+  expect(
+    sortGoals(liveGoals),
+    "live rows must match approved text, canonical profession, category, and inclusive age bounds",
+  ).toEqual(sortGoals(approvedGoals));
+}
+
+function approvedSourceGoals(): ExpectedGoal[] {
+  return [
+    ...collectApprovedGoals(
+      coreSource.professions_knowledge_base,
+      APPROVED_CORE_DOMAINS,
+    ),
+    ...collectApprovedGoals(
+      { emotional_therapist: adolescentSource },
+      {
+        emotional_therapist: APPROVED_ADOLESCENT_DOMAINS,
+      },
+      { emotional_therapist: "טיפול רגשי למתבגרים" },
+    ),
+  ];
+}
+
+function supabaseProjectRef(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("Supabase project URL must be valid");
+  }
+
+  const match = url.hostname.match(/^([a-z0-9-]+)\.supabase\.co$/i);
+  if (url.protocol !== "https:" || !match) {
+    throw new Error("Goal-bank verification requires hosted HTTPS Supabase URLs");
+  }
+  return match[1];
+}
+
+async function readGoalBankForProfession(
+  profession: string,
+): Promise<ExpectedGoal[]> {
+  const rows: ExpectedGoal[] = [];
+  const pageSize = 500;
+
+  for (let offset = 0; ; offset += pageSize) {
+    const url = new URL("/rest/v1/goal_bank", TEST_SUPABASE_URL);
+    url.searchParams.set(
+      "select",
+      "profession,category,base_goal,age_min,age_max",
+    );
+    url.searchParams.set("profession", `eq.${profession}`);
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        apikey: TEST_SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${TEST_SUPABASE_SERVICE_ROLE_KEY}`,
+        Range: `${offset}-${offset + pageSize - 1}`,
+      },
+    });
+    if (!response.ok) {
+      throw new Error(
+        `Could not read the isolated test goal_bank for ${profession}: ${response.status} ${await response.text()}`,
+      );
+    }
+
+    const page: Array<Record<string, unknown>> = await response.json();
+    for (const row of page) {
+      expect(row.age_min, `integer age_min for ${row.base_goal}`).toEqual(
+        expect.any(Number),
+      );
+      expect(row.age_max, `integer age_max for ${row.base_goal}`).toEqual(
+        expect.any(Number),
+      );
+      expect(Number.isInteger(row.age_min)).toBe(true);
+      expect(Number.isInteger(row.age_max)).toBe(true);
+      rows.push({
+        profession: String(row.profession),
+        category: String(row.category),
+        baseGoal: String(row.base_goal),
+        ageMin: row.age_min as number,
+        ageMax: row.age_max as number,
+      });
+    }
+
+    if (page.length < pageSize) return rows;
+  }
+}
+
 describe("approved clinical goal-bank migration", () => {
   it("seeds exactly the approved source goals with canonical professions and source age bounds", () => {
-    const approvedGoals = [
-      ...collectApprovedGoals(
-        coreSource.professions_knowledge_base,
-        APPROVED_CORE_DOMAINS,
-      ),
-      ...collectApprovedGoals(
-        { emotional_therapist: adolescentSource },
-        {
-          emotional_therapist: APPROVED_ADOLESCENT_DOMAINS,
-        },
-        { emotional_therapist: "טיפול רגשי למתבגרים" },
-      ),
-    ];
+    const approvedGoals = approvedSourceGoals();
     const seedGoals = parseSeedGoals(goalBankMigration);
 
     const identity = (goal: ExpectedGoal) =>
@@ -230,4 +330,55 @@ describe("approved clinical goal-bank migration", () => {
     );
     expect(sortGoals(finalSeedGoals)).toEqual(sortGoals(approvedGoals));
   });
+
+  it("rejects missing, duplicate, extra, and age-mismatched applied rows", () => {
+    const approvedGoal = approvedSourceGoals()[0];
+    expect(() => expectGoalRowsMatchSource([approvedGoal], [])).toThrow();
+    expect(() =>
+      expectGoalRowsMatchSource([approvedGoal], [approvedGoal, approvedGoal]),
+    ).toThrow();
+    expect(() =>
+      expectGoalRowsMatchSource([approvedGoal], [
+        approvedGoal,
+        { ...approvedGoal, baseGoal: `${approvedGoal.baseGoal} extra` },
+      ]),
+    ).toThrow();
+    expect(() =>
+      expectGoalRowsMatchSource([approvedGoal], [
+        { ...approvedGoal, ageMin: approvedGoal.ageMin + 1 },
+      ]),
+    ).toThrow();
+  });
 });
+
+describe.skipIf(!hasIsolatedTestSupabase)(
+  "applied clinical goal-bank migration",
+  () => {
+    it("matches the approved source in the isolated test Supabase project", async () => {
+      const testRef = supabaseProjectRef(TEST_SUPABASE_URL);
+      const applicationRef = supabaseProjectRef(APPLICATION_SUPABASE_URL);
+      expect(testRef).toBe(DESIGNATED_TEST_PROJECT_REF);
+      expect(testRef).not.toBe(applicationRef);
+
+      const approvedGoals = approvedSourceGoals();
+      const allProfessionGoals = (
+        await Promise.all(
+          [...new Set(approvedGoals.map((goal) => goal.profession))].map(
+            readGoalBankForProfession,
+          ),
+        )
+      ).flat();
+      // The goal_bank also contains older goals outside this migration's
+      // approved source domains. Compare every row in the migration's
+      // profession/category scope without treating those unrelated entries as
+      // extras.
+      const approvedScopes = new Set(
+        approvedGoals.map((goal) => `${goal.profession}\u0000${goal.category}`),
+      );
+      const liveGoals = allProfessionGoals.filter((goal) =>
+        approvedScopes.has(`${goal.profession}\u0000${goal.category}`),
+      );
+      expectGoalRowsMatchSource(approvedGoals, liveGoals);
+    });
+  },
+);
