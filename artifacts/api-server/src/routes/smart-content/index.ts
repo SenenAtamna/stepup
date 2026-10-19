@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import {
   TaskConfig,
+  getGoalBankProfessionLookupValues,
   normalizeProfession,
   buildSystemPrompt,
   buildIEPPrompt,
@@ -714,7 +715,7 @@ async function executeSmartContent(
             const { data: gbData } = await supabaseClient
               .from("goal_bank")
               .select("*")
-              .eq("profession", normalizeProfession(therapistProfession));
+              .in("profession", getGoalBankProfessionLookupValues(therapistProfession));
             goalBank = gbData || [];
           } catch (e) {
             console.log("Could not query goal_bank table:", e);
@@ -2103,12 +2104,10 @@ router.post("/goal-recommendations", async (req, res) => {
       (typeof req.body?.profession === "string" && req.body.profession.trim()
         ? req.body.profession.trim()
         : "כללי");
-    const normalizedProfession = normalizeProfession(therapistProfession);
-
     const { data: bankRows, error: bankError } = await supabaseClient
       .from("goal_bank")
       .select("profession, category, base_goal, indicators, strategies, age_min, age_max")
-      .eq("profession", normalizedProfession);
+      .in("profession", getGoalBankProfessionLookupValues(therapistProfession));
     if (bankError) {
       console.warn("[goal-recommendations] goal bank unavailable:", bankError.message);
       return res.status(200).json({

@@ -114,6 +114,17 @@ export function normalizeProfession(profession?: string): string {
   return profession;
 }
 
+/**
+ * Keep normalized profession names for prompts while also matching existing
+ * bank rows that still use the legacy special-education value.
+ */
+export function getGoalBankProfessionLookupValues(profession?: string): string[] {
+  const normalized = normalizeProfession(profession);
+  return normalized === 'חינוך (חינוך מיוחד)'
+    ? [normalized, 'מחנך']
+    : [normalized];
+}
+
 export function isSocialCommunicationGoal(goal: Pick<GoalBankItem, "category">): boolean {
   return /תקשור|חבר|פרגמ|social|communication/i.test(goal.category || "");
 }

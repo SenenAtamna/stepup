@@ -31,8 +31,8 @@ import {
   buildSystemPrompt,
   callOpenAIWithRetry,
   fallbackGoalRecommendations,
+  getGoalBankProfessionLookupValues,
   normalizeGoalRecommendations,
-  normalizeProfession,
 } from "./smart-content/engine";
 import { collectKnownIdentifiers, restorePatientName } from "./smart-content/redaction";
 import { hashDeliveryToken } from "../lib/document-delivery-security";
@@ -414,11 +414,11 @@ async function createOrganizationIepDraft(input: {
       });
       return;
     }
-    const goalBankProfession = normalizeProfession(profession);
+    const goalBankProfessions = getGoalBankProfessionLookupValues(profession);
     const { data: goalBankRows, error: goalBankError } = await auth.admin
       .from("goal_bank")
       .select("profession, category, base_goal, age_min, age_max")
-      .eq("profession", goalBankProfession);
+      .in("profession", goalBankProfessions);
     if (goalBankError) throw goalBankError;
     const age = typeof childResult.data.age === "number" && Number.isFinite(childResult.data.age)
       ? childResult.data.age
@@ -1610,10 +1610,10 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       || !content || !isOrganizationProfileComplete(content)) {
       res.status(400).json({ error: "יש לבחור פרופיל מקצועי מלא של מטפל/ת המשויך/ת לתיק" }); return;
     }
-    const goalBankProfession = normalizeProfession(profession);
+    const goalBankProfessions = getGoalBankProfessionLookupValues(profession);
     const { data: bankRows, error: bankError } = await auth.admin.from("goal_bank")
       .select("profession, category, base_goal, age_min, age_max")
-      .eq("profession", goalBankProfession);
+      .in("profession", goalBankProfessions);
     if (bankError) throw bankError;
     const age = typeof childResult.data.age === "number" && Number.isFinite(childResult.data.age)
       ? childResult.data.age

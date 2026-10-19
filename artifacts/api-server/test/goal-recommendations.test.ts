@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildGoalRecommendationsPrompt,
   fallbackGoalRecommendations,
+  getGoalBankProfessionLookupValues,
   normalizeGoalRecommendations,
   salvageJsonResponse,
 } from "../src/routes/smart-content/engine";
@@ -30,6 +31,19 @@ const goalBank = [
 ];
 
 describe("safe goal recommendations", () => {
+  it("matches legacy special-education bank rows without changing normalized prompt names", () => {
+    expect(getGoalBankProfessionLookupValues("חינוך מיוחד והוראה מותאמת")).toEqual([
+      "חינוך (חינוך מיוחד)",
+      "מחנך",
+    ]);
+  });
+
+  it("keeps other profession bank lookups exact", () => {
+    expect(getGoalBankProfessionLookupValues("קלינאות תקשורת")).toEqual([
+      "קלינאית תקשורת",
+    ]);
+  });
+
   it("asks the model for bank indexes and limits it to profile evidence", () => {
     const prompt = buildGoalRecommendationsPrompt(
       {
