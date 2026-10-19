@@ -16,16 +16,19 @@ import { openai } from "@workspace/integrations-openai-ai-server";
  * (`POST /api/generate-smart-content`). This test boots the real Express app,
  * signs in as a freshly-seeded confirmed Supabase therapist, and exercises every
  * content type (plus the client-facing aliases) against the live endpoint — which
- * calls the real Supabase project (for RLS) and, only when explicitly enabled,
+ * calls the isolated test Supabase project (for RLS) and, only when explicitly enabled,
  * the real OpenAI integration.
  *
  * It also guards the auth gate (401 without/with a bad token) and RLS (a user
  * cannot reach another user's child). All seeded users/rows are cleaned up.
  *
  * Required env for an explicit live run:
- *   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
+ *   SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY, SUPABASE_TEST_SERVICE_ROLE_KEY,
+ *   SUPABASE_TEST_PROJECT_REF, SUPABASE_PRODUCTION_URL (or VITE_SUPABASE_URL),
  *   AI_INTEGRATIONS_OPENAI_API_KEY
  *   (optional) AI_INTEGRATIONS_OPENAI_BASE_URL — defaults to https://api.openai.com/v1
+ * The focused profession-goal regression only needs the isolated test Supabase
+ * configuration; it stubs the AI provider.
  */
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
@@ -196,12 +199,20 @@ async function callEndpoint(
   body: Record<string, unknown>,
   token: string | null,
 ): Promise<{ status: number; json: any }> {
+  return callEndpointAt(endpoint, body, token);
+}
+
+async function callEndpointAt(
+  targetEndpoint: string,
+  body: Record<string, unknown>,
+  token: string | null,
+): Promise<{ status: number; json: any }> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(endpoint, {
+  const res = await fetch(targetEndpoint, {
     method: "POST",
     headers,
     body: JSON.stringify(body),
@@ -216,6 +227,50 @@ async function callEndpoint(
 }
 
 const describeIf = hasEnv ? describe : describe.skip;
+const hasIsolatedTestSupabase = Boolean(
+  process.env.SUPABASE_TEST_URL &&
+    process.env.SUPABASE_TEST_ANON_KEY &&
+    process.env.SUPABASE_TEST_SERVICE_ROLE_KEY &&
+    process.env.SUPABASE_TEST_PROJECT_REF,
+);
+const describeIsolatedTestSupabaseIf = hasIsolatedTestSupabase
+  ? describe
+  : describe.skip;
+
+const NEW_PROFESSION_GOALS = [
+  {
+    profession: "ריפוי בעיסוק",
+    goals: [
+      "ייצוב שורש כף היד באקסטנציה והפחתת לחץ מפצה",
+      "מתן משוב סנסורי וחזותי לגבולות השורה והאות",
+      "עידוד אחיזת שלוש אצבעות דינמית וויסות עוצמת הלחיצה",
+      "מתן קלט פרופריוצפטיבי עמוק להורדת עוררות וארגון מערכת העצבים",
+      "אפשרות לתנועה עדינה תוך כדי שמירה על קשב למורה",
+      "בניית כוח גזירה, הפרדת תנועת אגודל ושליטה בפתיחה-סגירה",
+      "חיזוק קשתות כף היד וקשת אגודל-אצבע (Web Space)",
+    ],
+  },
+  {
+    profession: "קלינאות תקשורת",
+    goals: [
+      "דיוק הפקת הפונמה ברמת צליל מבודד $\\leftarrow$ הברה $\\leftarrow$ מילה",
+      "הכללת ההיגוי המדויק בתוך משחק חווייתי ושילוב מודעות פונולוגית",
+      "חיזוק אחסון המידע בלקסיקון המנטלי ושיפור מהירות השליפה",
+      "לימוד אסטרטגיית הגדרה עצמית של מילים ללא תלות בשליפה מיידית",
+      "תרגול שלבי פנייה: הפניית קשב או גוף לפי נוחות הילד $\\leftarrow$ פתיח $\\leftarrow$ הקשבה לתגובה $\\leftarrow$ תור הבא",
+      "יוזמה עצמאית לבקשת משחק/חטיף מול חברים לכיתה",
+    ],
+  },
+  {
+    profession: "חינוך מיוחד",
+    goals: [
+      "פירוק משימה מורכבת לשלבים ברורים: פתח ספר $\\leftarrow$ מצא עמוד $\\leftarrow$ קרא שאלה 1",
+      "הדגמה קולית של תהליך החשיבה: 'איך אני יודע מה לחפש בשאלה?'",
+      "הדגשת מילת השאלה בצבע מסוים ואיתור התשובה בטקסט באותו הצבע",
+      "שיפור שטף הקריאה, הדיוק והביטחון העצמי",
+    ],
+  },
+];
 
 describeIf("AI smart-content endpoint (live integration)", () => {
   beforeAll(async () => {
@@ -1028,3 +1083,178 @@ describeIf("AI smart-content endpoint (live integration)", () => {
     });
   });
 });
+
+describeIsolatedTestSupabaseIf(
+  "new profession approved IEP goals (isolated Supabase integration)",
+  () => {
+    let isolatedServer: Server;
+    let isolatedEndpoint: string;
+    let testUser: SeededUser;
+    let professionChildren: Record<string, string> = {};
+
+    beforeAll(async () => {
+      const { default: app } = await import("../src/app");
+      isolatedServer = await new Promise<Server>((resolve) => {
+        const listener = app.listen(0, () => resolve(listener));
+      });
+      const { port } = isolatedServer.address() as AddressInfo;
+      isolatedEndpoint = `http://127.0.0.1:${port}/api/generate-smart-content`;
+
+      testUser = await createConfirmedUser("new-profession-goals");
+      const childEntries = await Promise.all(
+        NEW_PROFESSION_GOALS.map(async ({ profession }) => [
+          profession,
+          await seedChild(testUser.id),
+        ] as const),
+      );
+      professionChildren = Object.fromEntries(childEntries);
+    });
+
+    afterAll(async () => {
+      for (const id of Object.values(professionChildren)) {
+        await deleteRows("ai_insights", `child_id=eq.${id}`);
+        await deleteRows("ai_reports", `child_id=eq.${id}`);
+        await deleteRows("children", `id=eq.${id}`);
+      }
+      if (testUser) {
+        await deleteRows("ai_reports", `therapist_id=eq.${testUser.id}`);
+        await deleteUser(testUser.id);
+      }
+      if (isolatedServer) {
+        await new Promise<void>((resolve, reject) => {
+          isolatedServer.close((error) => (error ? reject(error) : resolve()));
+        });
+      }
+    });
+
+    it("keeps every new profession goal exact in the generated and persisted IEP", async () => {
+      const openAiClient = openai as any;
+      const models = openAiClient.models;
+      const completions = openAiClient.chat.completions;
+      const originalRetrieve = models.retrieve;
+      const originalCreate = completions.create;
+      const capturedAiRequests: Array<{
+        messages?: Array<{ role?: string; content?: string }>;
+      }> = [];
+
+      // This suite requires the validated isolated Supabase configuration but
+      // stubs the provider, so it never sends a live AI request.
+      models.retrieve = async () => ({ id: "mock-model" });
+      completions.create = async (requestBody: any) => {
+        capturedAiRequests.push(requestBody);
+        return {
+          id: "chatcmpl-new-profession-goals",
+          object: "chat.completion",
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: "assistant",
+                content: JSON.stringify({
+                  title: "תל״א בדיקה",
+                  summary: "סיכום בדיקה.",
+                  present_level: "תפקוד נוכחי לפי המידע שנמסר.",
+                  goals: [
+                    {
+                      description: "מטרה שהמודל ניסח מחדש ואינה מאושרת",
+                      category: "כללי",
+                      indicators: ["מדד בדיקה"],
+                      strategies: ["אסטרטגיית בדיקה"],
+                      timeline: "שנת לימודים",
+                    },
+                  ],
+                  recommendations: ["המלצה לצוות."],
+                  parent_recommendations: ["המלצה להורים."],
+                  strengths_and_successes: [],
+                }),
+              },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        };
+      };
+
+      try {
+        for (let index = 0; index < NEW_PROFESSION_GOALS.length; index++) {
+          const { profession, goals } = NEW_PROFESSION_GOALS[index];
+          const goalBankResponse = await fetch(
+            `${SUPABASE_URL}/rest/v1/goal_bank?profession=eq.${encodeURIComponent(profession)}` +
+              "&select=base_goal",
+            { headers: serviceHeaders },
+          );
+          expect(goalBankResponse.ok, `${profession} isolated goal bank`).toBe(
+            true,
+          );
+          const goalBankRows = await goalBankResponse.json();
+          const sourceGoalDescriptions = Array.isArray(goalBankRows)
+            ? goalBankRows.map((row: any) => row.base_goal)
+            : [];
+          for (const goal of goals) {
+            expect(
+              sourceGoalDescriptions,
+              `${profession} source goal is in the isolated goal bank`,
+            ).toContain(goal);
+          }
+
+          const { status, json } = await callEndpointAt(
+            isolatedEndpoint,
+            {
+              type: "initial_iep",
+              childId: professionChildren[profession],
+              profession,
+              approvedGoals: goals,
+              force: true,
+              period: "beginning",
+            },
+            testUser.token,
+          );
+
+          expect(status, `${profession} IEP response`).toBe(200);
+          expect(json.success).toBe(true);
+          expect(json.reportId).toBeTruthy();
+          expect(
+            (Array.isArray(json.data?.goals) ? json.data.goals : []).map(
+              (goal: any) =>
+                typeof goal === "string" ? goal : goal?.description,
+            ),
+            `${profession} generated IEP goals`,
+          ).toEqual(goals);
+
+          const userPrompt = capturedAiRequests[index]?.messages?.find(
+            (message) => message.role === "user",
+          )?.content;
+          for (const goal of goals) {
+            expect(
+              userPrompt,
+              `${profession} prompt includes source goal`,
+            ).toContain(goal);
+          }
+
+          const savedResponse = await fetch(
+            `${SUPABASE_URL}/rest/v1/ai_reports?id=eq.${json.reportId}` +
+              "&select=id,type,content",
+            { headers: serviceHeaders },
+          );
+          expect(savedResponse.ok).toBe(true);
+          const savedRows = await savedResponse.json();
+          expect(savedRows).toHaveLength(1);
+          expect(savedRows[0].type).toBe("iep");
+          expect(
+            (Array.isArray(savedRows[0].content?.goals)
+              ? savedRows[0].content.goals
+              : []
+            ).map((goal: any) =>
+              typeof goal === "string" ? goal : goal?.description,
+            ),
+            `${profession} persisted IEP goals`,
+          ).toEqual(goals);
+        }
+        expect(capturedAiRequests).toHaveLength(NEW_PROFESSION_GOALS.length);
+      } finally {
+        models.retrieve = originalRetrieve;
+        completions.create = originalCreate;
+      }
+    });
+  },
+);
