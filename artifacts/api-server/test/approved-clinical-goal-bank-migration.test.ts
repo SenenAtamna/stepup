@@ -40,6 +40,13 @@ const goalBankMigration = readFileSync(
   ),
   "utf8",
 );
+const additionalGoalBankMigration = readFileSync(
+  new URL(
+    "../../../supabase/migrations/20261019002000_approve_additional_profession_goal_bank_goals.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 const goalCorrectionMigration = readFileSync(
   new URL(
     "../../../supabase/migrations/20261019001328_correct_aba_momentum_goal_source_text.sql",
@@ -59,12 +66,23 @@ type ExpectedGoal = {
 type SeedGoal = ExpectedGoal;
 
 const APPROVED_CORE_DOMAINS: Record<string, readonly string[]> = {
+  occupational_therapist: [
+    "ot_graphomotor_writing",
+    "ot_sensory_regulation",
+    "ot_fine_motor_scissors",
+  ],
+  speech_language_pathologist: [
+    "slp_articulation_phonology",
+    "slp_vocabulary_semantics",
+    "slp_pragmatics_aac",
+  ],
   physical_therapist: ["pt_mobility_stairs", "pt_core_strength_posture"],
   emotional_therapist: [
     "em_frustration_boundaries",
     "em_self_esteem_failure",
   ],
   behavior_analyst: ["aba_task_avoidance", "aba_compliance_transitions"],
+  class_teacher: ["se_executive_initiation", "se_reading_comprehension"],
 };
 
 const APPROVED_ADOLESCENT_DOMAINS = [
@@ -82,6 +100,14 @@ const PROFESSION_LABELS: Record<
   string,
   { sourceLabel: string; goalBankLabel: string }
 > = {
+  occupational_therapist: {
+    sourceLabel: "ריפוי בעיסוק",
+    goalBankLabel: "ריפוי בעיסוק",
+  },
+  speech_language_pathologist: {
+    sourceLabel: "קלינאות תקשורת",
+    goalBankLabel: "קלינאות תקשורת",
+  },
   physical_therapist: {
     sourceLabel: "פיזיותרפיה",
     goalBankLabel: "פיזיותרפיה",
@@ -93,6 +119,10 @@ const PROFESSION_LABELS: Record<
   behavior_analyst: {
     sourceLabel: "ניתוח התנהגות (ABA)",
     goalBankLabel: "מנתח/ת התנהגות",
+  },
+  class_teacher: {
+    sourceLabel: "חינוך מיוחד והוראה מותאמת",
+    goalBankLabel: "חינוך מיוחד",
   },
 };
 
@@ -281,7 +311,10 @@ async function readGoalBankForProfession(
 describe("approved clinical goal-bank migration", () => {
   it("seeds exactly the approved source goals with canonical professions and source age bounds", () => {
     const approvedGoals = approvedSourceGoals();
-    const seedGoals = parseSeedGoals(goalBankMigration);
+    const seedGoals = [
+      ...parseSeedGoals(goalBankMigration),
+      ...parseSeedGoals(additionalGoalBankMigration),
+    ];
 
     const identity = (goal: ExpectedGoal) =>
       `${goal.profession}\u0000${goal.baseGoal}`;
