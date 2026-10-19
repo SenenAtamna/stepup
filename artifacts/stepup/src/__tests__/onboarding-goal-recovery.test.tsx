@@ -261,6 +261,66 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     },
   );
 
+  it("preserves edited and custom goal text and order while omitting blank-only goals", async () => {
+    const firstSourceGoal = "מטרה ראשונה מהבנק";
+    const secondSourceGoal = "מטרה שנייה מהבנק";
+    const editedGoal = "  מטרה שהמטפלת ערכה בדיוק  ";
+    const customGoal = "  מטרה אישית חדשה בדיוק  ";
+    mockFetchGoalBank.mockResolvedValue({
+      "מטרות מאושרות": [firstSourceGoal, secondSourceGoal],
+    });
+    renderWizard();
+
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
+    const firstGoalLabel = await screen.findByText(firstSourceGoal);
+    const secondGoalLabel = await screen.findByText(secondSourceGoal);
+    fireEvent.click(firstGoalLabel);
+    fireEvent.click(secondGoalLabel);
+
+    const firstApprovedInput = await screen.findByDisplayValue(firstSourceGoal);
+    fireEvent.change(firstApprovedInput, { target: { value: editedGoal } });
+
+    fireEvent.click(screen.getByRole("button", { name: "הוסף מטרה" }));
+    const blankCustomInput = await screen.findByDisplayValue("");
+    fireEvent.change(blankCustomInput, { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "הוסף מטרה" }));
+    const approvedGoalInputs = await screen.findAllByPlaceholderText("נסח/י את המטרה...");
+    const customGoalInput = approvedGoalInputs.find(
+      (input) => (input as HTMLInputElement).value === "",
+    );
+    if (!customGoalInput) throw new Error("Expected a new blank custom-goal input");
+    fireEvent.change(customGoalInput, { target: { value: customGoal } });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "המשך לבניית התל\"א" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /הפק תל"א לשנת/ }));
+
+    const expectedGoals = [editedGoal, secondSourceGoal, customGoal];
+    await waitFor(() => {
+      expect(mockStartBackgroundGeneration).toHaveBeenCalledTimes(1);
+    });
+    expect(mockStartBackgroundGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "initial_iep",
+        childId: child.id,
+        approvedGoals: expectedGoals,
+      }),
+    );
+
+    const generationSave = [...mockUpdate.mock.calls]
+      .reverse()
+      .find(([values]) => "yearly_goals" in values)?.[0];
+    expect(generationSave?.yearly_goals).toEqual(
+      expectedGoals.map((description, index) => ({
+        id: `approved_${index + 1}`,
+        description,
+        status: "not_started",
+        category: "מאושר",
+      })),
+    );
+  });
+
   it("automatically approves an exact server-bank fallback after the LLM fails", async () => {
     mockFetchGoalRecommendations.mockResolvedValue({
       recommendations: [
