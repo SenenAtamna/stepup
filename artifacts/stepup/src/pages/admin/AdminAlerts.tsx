@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, AlertTriangle, Clock, UserX, Building, Bell } from "lucide-react";
+import { Loader2, AlertTriangle, Clock, UserX, Building, Bell, UserPlus } from "lucide-react";
 import { useSystemAlerts } from "@/hooks/use-system-alerts";
 import { AdminDataError } from "@/components/AdminDataError";
 
@@ -20,10 +20,23 @@ const typeConfig: Record<string, { label: string; icon: LucideIcon; color: strin
   expiring: { label: "מנוי עומד לפוג", icon: Clock, color: "bg-amber-50 text-amber-600" },
   inactive: { label: "מטפל לא פעיל", icon: UserX, color: "bg-slate-50 text-slate-600" },
   org_quota: { label: "ארגון במכסה", icon: Building, color: "bg-red-50 text-red-600" },
+  new_user: { label: "משתמש חדש", icon: UserPlus, color: "bg-emerald-50 text-emerald-700" },
 };
 
+function formatAlertDate(value: string): string {
+  if (!value.includes("T")) return value.slice(0, 10) || "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value.slice(0, 10) || "-";
+  return new Intl.DateTimeFormat("he-IL", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
 const AdminAlerts = () => {
-  const { alerts, loading, error, refetch } = useSystemAlerts();
+  const { alerts, loading, error, refetch } = useSystemAlerts({
+    refreshIntervalMs: 60_000,
+  });
 
   return (
     <div className="space-y-4" dir="rtl">
@@ -82,7 +95,7 @@ const AdminAlerts = () => {
                     };
                     const Icon = config.icon;
                     return (
-                      <TableRow key={alert.id}>
+                      <TableRow key={alert.id} data-testid={`system-alert-${alert.type}-${alert.id}`}>
                         <TableCell>
                           <Badge className={`${config.color} gap-1`}>
                             <Icon className="w-3 h-3" />
@@ -91,7 +104,7 @@ const AdminAlerts = () => {
                         </TableCell>
                         <TableCell className="font-medium text-sm">{alert.message}</TableCell>
                         <TableCell>{alert.target_name}</TableCell>
-                        <TableCell>{alert.created_at?.slice(0, 10) || "-"}</TableCell>
+                        <TableCell>{formatAlertDate(alert.created_at || "")}</TableCell>
                       </TableRow>
                     );
                   })

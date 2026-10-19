@@ -31,7 +31,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { pending } = useJoinRequests();
-  const { alerts } = useSystemAlerts();
+  const { alerts } = useSystemAlerts({ refreshIntervalMs: 60_000 });
   const queueCount = pending.length + alerts.length;
 
   const handleLogout = async () => {

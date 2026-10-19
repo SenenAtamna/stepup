@@ -11,7 +11,51 @@ export interface SystemAlert {
   is_read: boolean;
 }
 
-export function useSystemAlerts() {
+type NewUserRecord = {
+  id: string;
+  user_id: string | null;
+  full_name: string | null;
+  profession: string | null;
+  status: string;
+  created_at: string;
+};
+
+const NEW_USER_ALERT_WINDOW_DAYS = 30;
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+export function buildNewUserAlerts(
+  requests: NewUserRecord[],
+  now = Date.now(),
+): SystemAlert[] {
+  const cutoff = now - NEW_USER_ALERT_WINDOW_DAYS * DAY_IN_MS;
+
+  return requests
+    .filter((request) => {
+      const createdAt = Date.parse(request.created_at);
+      return (
+        request.status === "approved" &&
+        Boolean(request.user_id) &&
+        Number.isFinite(createdAt) &&
+        createdAt >= cutoff &&
+        createdAt <= now
+      );
+    })
+    .map((request) => ({
+      id: `new-user-${request.id}`,
+      type: "new_user",
+      message: `נרשם משתמש חדש ל‑StepUp${request.profession ? ` · ${request.profession}` : ""}`,
+      target_id: request.user_id!,
+      target_name: request.full_name?.trim() || "משתמש/ת חדש/ה",
+      created_at: request.created_at,
+      is_read: false,
+    }));
+}
+
+export function useSystemAlerts({
+  refreshIntervalMs = 0,
+}: {
+  refreshIntervalMs?: number;
+} = {}) {
   const [alerts, setAlerts] = useState<SystemAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +65,20 @@ export function useSystemAlerts() {
     setError(null);
     try {
       const alertsList: SystemAlert[] = [];
+
+      const newUsersCutoff = new Date(
+        Date.now() - NEW_USER_ALERT_WINDOW_DAYS * DAY_IN_MS,
+      ).toISOString();
+      const { data: newUsers, error: newUsersError } = await supabase
+        .from("join_requests")
+        .select("id, user_id, full_name, profession, status, created_at")
+        .eq("status", "approved")
+        .not("user_id", "is", null)
+        .gte("created_at", newUsersCutoff)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (newUsersError) throw newUsersError;
+      alertsList.push(...buildNewUserAlerts((newUsers || []) as NewUserRecord[]));
 
       const { data: expiring, error: expiringError } = await supabase
         .from("profiles")
@@ -100,8 +158,22 @@ export function useSystemAlerts() {
   }, []);
 
   useEffect(() => {
-    fetchAlerts();
-  }, [fetchAlerts]);
+    void fetchAlerts();
+    if (refreshIntervalMs <= 0) return;
+
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") void fetchAlerts();
+    };
+    const interval = window.setInterval(refreshIfVisible, refreshIntervalMs);
+    window.addEventListener("focus", refreshIfVisible);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshIfVisible);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
+  }, [fetchAlerts, refreshIntervalMs]);
 
   return { alerts, loading, error, refetch: fetchAlerts };
 }
