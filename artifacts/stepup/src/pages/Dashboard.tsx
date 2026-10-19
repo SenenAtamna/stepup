@@ -25,6 +25,7 @@ import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import DashboardQuickActions from '@/components/DashboardQuickActions';
+import GettingStartedChecklist from '@/components/GettingStartedChecklist';
 import SessionDialog from '@/components/SessionDialog';
 import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
@@ -404,6 +405,15 @@ const Dashboard = () => {
             ) : null}
           </div>
         </header>
+
+        {therapist && therapist.organizationRole !== "manager" ? (
+          <GettingStartedChecklist
+            children={children}
+            addChildDisabled={isLimitReached}
+            onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+            onOpenChild={(childId) => navigate(`/child/${childId}`)}
+          />
+        ) : null}
 
         <DashboardQuickActions
           children={children}

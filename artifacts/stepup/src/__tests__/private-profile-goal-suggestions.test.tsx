@@ -55,6 +55,7 @@ describe("private profile goal suggestions", () => {
         id: "goal-1",
         description: "ישפר/תשפר תכנון מוטורי במהלך פעילות יומיומית",
         category: "מוטוריקה עדינה",
+        fitReason: "בפרופיל נשמר מידע בתחום המוטוריקה העדינה.",
       }],
     });
     const onSuccess = vi.fn();
@@ -75,6 +76,7 @@ describe("private profile goal suggestions", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "שמור וקבל הצעות למטרות" }));
     expect(await screen.findByText("ישפר/תשפר תכנון מוטורי במהלך פעילות יומיומית")).toBeTruthy();
+    expect(screen.getByText("בפרופיל נשמר מידע בתחום המוטוריקה העדינה.")).toBeTruthy();
     expect(fetchGoalRecommendations).toHaveBeenCalledWith({
       childId: child.id,
       profession: "ריפוי בעיסוק",

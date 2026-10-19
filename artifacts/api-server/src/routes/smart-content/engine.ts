@@ -65,6 +65,7 @@ export interface GoalRecommendation {
   id: string;
   description: string;
   category: string;
+  fitReason?: string;
 }
 
 // ==================== CONFIG ====================
@@ -312,6 +313,76 @@ export function normalizeGoalRecommendations(
   }
 
   return selected.slice(0, 3);
+}
+
+/**
+ * Explain a recommendation without asking the model to generate clinical
+ * claims. When the goal's domain has saved profile data, name that domain;
+ * otherwise describe the actual profession/age bank filter and let the
+ * therapist judge whether the suggestion fits.
+ */
+export function getGoalRecommendationFitReason(
+  goal: Pick<GoalRecommendation, "category">,
+  child: Pick<ChildProfile,
+    "sensory_status" | "sensory_notes" |
+    "motor_gross_status" | "motor_gross_notes" |
+    "motor_fine_status" | "motor_fine_notes" |
+    "social_status" | "social_notes" |
+    "cognitive_status" | "cognitive_notes" |
+    "adl_status" | "adl_notes">,
+): string {
+  const category = typeof goal.category === "string" ? goal.category : "";
+  const domains: Array<{
+    pattern: RegExp;
+    label: string;
+    values: Array<string | undefined>;
+  }> = [
+    {
+      pattern: /חוש|סנסור|תחוש/i,
+      label: "העיבוד החושי",
+      values: [child.sensory_status, child.sensory_notes],
+    },
+    {
+      pattern: /מוטוריקה גסה|ניידות|יציבה|שיווי|קואורדינציה גסה/i,
+      label: "המוטוריקה הגסה",
+      values: [child.motor_gross_status, child.motor_gross_notes],
+    },
+    {
+      pattern: /מוטוריקה עדינה|גרפו|כתיבה|אחיזת כלי/i,
+      label: "המוטוריקה העדינה",
+      values: [child.motor_fine_status, child.motor_fine_notes],
+    },
+    {
+      pattern: /חבר|תקשור|שפה|משחק/i,
+      label: "התקשורת וההשתתפות החברתית",
+      values: [child.social_status, child.social_notes],
+    },
+    {
+      pattern: /קוגניט|חשיבה|זיכרון|קשב/i,
+      label: "התחום הקוגניטיבי",
+      values: [child.cognitive_status, child.cognitive_notes],
+    },
+    {
+      pattern: /תפקוד יומיומי|עצמאות|פעולות יום|ADL|אכילה|לבוש|היגיינ/i,
+      label: "התפקוד היומיומי",
+      values: [child.adl_status, child.adl_notes],
+    },
+  ];
+
+  const matchingDomain = domains.find((domain) => domain.pattern.test(category));
+  const hasSavedDomainData = matchingDomain?.values.some(
+    (value) => typeof value === "string" && value.trim().length > 0,
+  );
+
+  if (matchingDomain && hasSavedDomainData) {
+    return `בפרופיל נשמר מידע בתחום ${matchingDomain.label}; כדאי לבדוק אם המטרה מתאימה למידע הזה.`;
+  }
+
+  if (category) {
+    return `נבחרה מתוך בנק המטרות המאושר לפי המקצוע והגיל, בתחום ${category}.`;
+  }
+
+  return "נבחרה מתוך בנק המטרות המאושר לפי המקצוע, הגיל והפרופיל שנשמר.";
 }
 
 /**

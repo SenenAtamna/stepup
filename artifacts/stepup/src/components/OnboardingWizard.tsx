@@ -1091,6 +1091,11 @@ const OnboardingWizard = ({
                                 {displayGoalCategory(goal.category)}
                               </span>
                               {displayGoalText(goal.description)}
+                              <span className="mt-1 block text-[10px] leading-relaxed text-violet-800">
+                                <strong>למה הוצעה?</strong>{" "}
+                                {goal.fitReason?.trim()
+                                  || `נבדקה התאמה למקצוע, לגיל ולנתוני הפרופיל, בתחום ${displayGoalCategory(goal.category)}.`}
+                              </span>
                             </label>
                           </div>
                         ))}

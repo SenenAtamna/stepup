@@ -29,6 +29,7 @@ import {
   isUsableSessionPreparationResult,
   selectClinicalDecisionEngineKnowledge,
   normalizeGoalRecommendations,
+  getGoalRecommendationFitReason,
   isSocialCommunicationGoal,
   callOpenAIWithRetry,
 } from "./engine";
@@ -2156,7 +2157,10 @@ router.post("/goal-recommendations", async (req, res) => {
         ? recommendations
         : fallbackGoalRecommendations(goalBank, child);
       return res.status(200).json({
-        recommendations: safeRecommendations,
+        recommendations: safeRecommendations.map((recommendation) => ({
+          ...recommendation,
+          fitReason: getGoalRecommendationFitReason(recommendation, child),
+        })),
         reason: recommendations.length > 0 ? "ok" : "deterministic_fallback",
         message:
           safeRecommendations.length > 0
@@ -2166,7 +2170,10 @@ router.post("/goal-recommendations", async (req, res) => {
     } catch (error: any) {
       console.warn("[goal-recommendations] AI recommendation failed:", error?.message);
       return res.status(200).json({
-        recommendations: fallbackGoalRecommendations(goalBank, child),
+        recommendations: fallbackGoalRecommendations(goalBank, child).map((recommendation) => ({
+          ...recommendation,
+          fitReason: getGoalRecommendationFitReason(recommendation, child),
+        })),
         reason: "deterministic_fallback",
         message: "הוצעו מטרות מתוך בנק המטרות. אפשר לערוך או להחליף אותן.",
       });

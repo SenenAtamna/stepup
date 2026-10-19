@@ -549,6 +549,32 @@ afterEach(() => {
 });
 
 describe("authenticated therapist routes at responsive viewports", () => {
+  it("keeps optional therapist details collapsed and lets the therapist open them", () => {
+    setViewport(390);
+    const therapistWithoutProfession = new Therapist({
+      id: "responsive-new-therapist",
+      name: "מטפלת חדשה",
+      email: "new-therapist@example.test",
+      profession: "",
+    });
+    renderRoute(
+      "/dashboard",
+      "/dashboard",
+      <DashboardLayout therapist={therapistWithoutProfession} onProfileUpdate={vi.fn()}>
+        <div>תוכן בדיקה</div>
+      </DashboardLayout>,
+    );
+
+    const optionalDetails = screen.getByTestId("onboarding-optional-details") as HTMLDetailsElement;
+    expect(optionalDetails.open).toBe(false);
+    expect(within(optionalDetails).getByLabelText(/מספר זהות/)).toBeTruthy();
+
+    fireEvent.click(within(optionalDetails).getByText(/פרטים נוספים/));
+    expect(optionalDetails.open).toBe(true);
+    expect(within(optionalDetails).getByLabelText(/מספר זהות/)).toBeTruthy();
+    expectUsableControl("שמור והמשך ללוח הבקרה");
+  });
+
   it("uses the persistent sidebar contract at the desktop breakpoint", () => {
     setViewport(1440);
     renderRoute(

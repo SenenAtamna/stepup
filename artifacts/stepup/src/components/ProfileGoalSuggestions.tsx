@@ -34,7 +34,7 @@ export default function ProfileGoalSuggestions({
       </div>
 
       <p className="text-xs leading-5 text-violet-900">
-        ההצעות נבחרו מבנק המטרות לפי המקצוע והמידע שנשמר. יש לבדוק ולהתאים אותן לשיקול דעתך.
+        ההצעות נבחרו מבנק המטרות לפי המקצוע, גיל המטופל/ת והמידע שנשמר בפרופיל. יש לבדוק ולהתאים אותן לשיקול דעתך.
       </p>
 
       {loading && (
@@ -63,6 +63,11 @@ export default function ProfileGoalSuggestions({
                       {displayGoalCategory(goal.category)}
                     </p>
                   )}
+                  <p className="text-xs leading-5 text-violet-800">
+                    <span className="font-semibold">למה הוצעה?</span>{" "}
+                    {goal.fitReason?.trim()
+                      || `נבדקה התאמה למקצוע, לגיל ולנתוני הפרופיל${goal.category ? `, בתחום ${displayGoalCategory(goal.category)}` : ""}.`}
+                  </p>
                 </div>
                 {onAdd && (
                   <Button
@@ -96,7 +101,7 @@ export default function ProfileGoalSuggestions({
 
       {onAdd && suggestions.length > 0 && (
         <p className="text-xs leading-5 text-slate-500">
-          הוספה כאן מכניסה את המטרה לטיוטה בלבד. היא תישמר רק לאחר שמירת הפרופיל.
+          אפשר להוסיף ואז לערוך את הנוסח, או להתעלם ולבחור מטרה אחרת. ההצעות לא נשמרות עד שמירת הפרופיל.
         </p>
       )}
 

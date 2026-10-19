@@ -325,7 +325,7 @@ const DashboardLayout = ({
                 השלמת פרטי מטפל
               </DialogTitle>
               <DialogDescription className="text-right text-sm text-slate-500">
-                ברוך הבא ל-StepUp! בחירת מקצוע נדרשת כדי להתאים את הכלים והתוכניות שלך. שאר הפרטים האישיים והמקצועיים אופציונליים ואפשר להוסיף אותם בהמשך.
+                כדי להתחיל להשתמש ב-StepUp צריך לבחור מקצוע בלבד. פרטים נוספים הם רשות ואפשר להוסיף אותם בהמשך.
               </DialogDescription>
             </DialogHeader>
 
@@ -357,73 +357,79 @@ const DashboardLayout = ({
                   </Select>
                 </div>
 
-                {/* מספר זהות */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="onboard-id" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
-                    <CreditCard className="w-4 h-4 text-slate-400" />
-                    מספר זהות <span className="font-normal text-slate-500">(אופציונלי)</span>
-                    {therapist?.idNumber && <Lock className="w-3 h-3 text-slate-400" />}
-                  </Label>
-                  <Input
-                    id="onboard-id"
-                    placeholder="הזן מספר זהות"
-                    value={onboardingData.idNumber}
-                    onChange={(e) => setOnboardingData({...onboardingData, idNumber: e.target.value})}
-                    className={`h-11 bg-slate-50 border-slate-200 pr-3 text-sm ${therapist?.idNumber ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
-                    disabled={Boolean(therapist?.idNumber)}
-                  />
-                </div>
+                <details
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+                  data-testid="onboarding-optional-details"
+                >
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-700 marker:text-primary">
+                    פרטים נוספים <span className="font-normal text-slate-500">(רשות, אפשר גם בהמשך)</span>
+                  </summary>
+                  <div className="mt-4 grid grid-cols-1 gap-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="onboard-id" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
+                        <CreditCard className="w-4 h-4 text-slate-400" />
+                        מספר זהות <span className="font-normal text-slate-500">(אופציונלי)</span>
+                        {therapist?.idNumber && <Lock className="w-3 h-3 text-slate-400" />}
+                      </Label>
+                      <Input
+                        id="onboard-id"
+                        placeholder="הזן מספר זהות"
+                        value={onboardingData.idNumber}
+                        onChange={(e) => setOnboardingData({...onboardingData, idNumber: e.target.value})}
+                        className={`h-11 bg-white border-slate-200 pr-3 text-sm ${therapist?.idNumber ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
+                        disabled={Boolean(therapist?.idNumber)}
+                      />
+                    </div>
 
-                {/* תאריך לידה */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="onboard-birth" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
-                    <Calendar className="w-4 h-4 text-slate-400" />
-                    תאריך לידה <span className="font-normal text-slate-500">(אופציונלי)</span>
-                    {therapist?.birthDate && <Lock className="w-3 h-3 text-slate-400" />}
-                  </Label>
-                  <Input
-                    id="onboard-birth"
-                    type="date"
-                    value={onboardingData.birthDate}
-                    onChange={(e) => setOnboardingData({...onboardingData, birthDate: e.target.value})}
-                    className={`h-11 bg-slate-50 border-slate-200 pr-3 text-sm ${therapist?.birthDate ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
-                    disabled={Boolean(therapist?.birthDate)}
-                  />
-                </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="onboard-birth" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
+                        <Calendar className="w-4 h-4 text-slate-400" />
+                        תאריך לידה <span className="font-normal text-slate-500">(אופציונלי)</span>
+                        {therapist?.birthDate && <Lock className="w-3 h-3 text-slate-400" />}
+                      </Label>
+                      <Input
+                        id="onboard-birth"
+                        type="date"
+                        value={onboardingData.birthDate}
+                        onChange={(e) => setOnboardingData({...onboardingData, birthDate: e.target.value})}
+                        className={`h-11 bg-white border-slate-200 pr-3 text-sm ${therapist?.birthDate ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
+                        disabled={Boolean(therapist?.birthDate)}
+                      />
+                    </div>
 
-                {/* מספר רישיון */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="onboard-license" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
-                    <ShieldCheck className="w-4 h-4 text-slate-400" />
-                    מספר רישיון <span className="font-normal text-slate-500">(אופציונלי)</span>
-                    {therapist?.licenseNumber && <Lock className="w-3 h-3 text-slate-400" />}
-                  </Label>
-                  <Input
-                    id="onboard-license"
-                    placeholder="מספר רישיון משרד הבריאות"
-                    value={onboardingData.licenseNumber}
-                    onChange={(e) => setOnboardingData({...onboardingData, licenseNumber: e.target.value})}
-                    className={`h-11 bg-slate-50 border-slate-200 pr-3 text-sm ${therapist?.licenseNumber ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
-                    disabled={Boolean(therapist?.licenseNumber)}
-                  />
-                </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="onboard-license" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
+                        <ShieldCheck className="w-4 h-4 text-slate-400" />
+                        מספר רישיון <span className="font-normal text-slate-500">(אופציונלי)</span>
+                        {therapist?.licenseNumber && <Lock className="w-3 h-3 text-slate-400" />}
+                      </Label>
+                      <Input
+                        id="onboard-license"
+                        placeholder="מספר רישיון משרד הבריאות"
+                        value={onboardingData.licenseNumber}
+                        onChange={(e) => setOnboardingData({...onboardingData, licenseNumber: e.target.value})}
+                        className={`h-11 bg-white border-slate-200 pr-3 text-sm ${therapist?.licenseNumber ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
+                        disabled={Boolean(therapist?.licenseNumber)}
+                      />
+                    </div>
 
-                {/* מוסד לימודים */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="onboard-institution" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
-                    <GraduationCap className="w-4 h-4 text-slate-400" />
-                    מוסד לימודים / קליניקה <span className="font-normal text-slate-500">(אופציונלי)</span>
-                    {therapist?.institution && <Lock className="w-3 h-3 text-slate-400" />}
-                  </Label>
-                  <Input
-                    id="onboard-institution"
-                    placeholder="שם המוסד או הקליניקה"
-                    value={onboardingData.institution}
-                    onChange={(e) => setOnboardingData({...onboardingData, institution: e.target.value})}
-                    className={`h-11 bg-slate-50 border-slate-200 pr-3 text-sm ${therapist?.institution ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
-                    disabled={Boolean(therapist?.institution)}
-                  />
-                </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="onboard-institution" className="flex items-center gap-1 text-sm font-semibold text-slate-700">
+                        <GraduationCap className="w-4 h-4 text-slate-400" />
+                        מוסד לימודים / קליניקה <span className="font-normal text-slate-500">(אופציונלי)</span>
+                        {therapist?.institution && <Lock className="w-3 h-3 text-slate-400" />}
+                      </Label>
+                      <Input
+                        id="onboard-institution"
+                        placeholder="שם המוסד או הקליניקה"
+                        value={onboardingData.institution}
+                        onChange={(e) => setOnboardingData({...onboardingData, institution: e.target.value})}
+                        className={`h-11 bg-white border-slate-200 pr-3 text-sm ${therapist?.institution ? 'text-slate-500 cursor-not-allowed opacity-80' : ''}`}
+                        disabled={Boolean(therapist?.institution)}
+                      />
+                    </div>
+                  </div>
+                </details>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-3 pt-4">

@@ -7,6 +7,7 @@ import {
   isGoalBankEntryAgeEligible,
   normalizeProfession,
   normalizeGoalRecommendations,
+  getGoalRecommendationFitReason,
   salvageJsonResponse,
 } from "../src/routes/smart-content/engine";
 
@@ -34,6 +35,52 @@ const goalBank = [
 ];
 
 describe("safe goal recommendations", () => {
+  it("explains profile-domain matches without exposing the saved notes", () => {
+    const reason = getGoalRecommendationFitReason(
+      { category: "עיבוד חושי" },
+      {
+        sensory_status: "זקוק/ה לתמיכה",
+        sensory_notes: "מידע קליני פרטי",
+        motor_gross_status: "",
+        motor_gross_notes: "",
+        motor_fine_status: "",
+        motor_fine_notes: "",
+        social_status: "",
+        social_notes: "",
+        cognitive_status: "",
+        cognitive_notes: "",
+        adl_status: "",
+        adl_notes: "",
+      },
+    );
+
+    expect(reason).toContain("העיבוד החושי");
+    expect(reason).not.toContain("מידע קליני פרטי");
+  });
+
+  it("uses an age/profession bank explanation when the category has no saved matching profile field", () => {
+    const reason = getGoalRecommendationFitReason(
+      { category: "ניידות" },
+      {
+        sensory_status: "",
+        sensory_notes: "",
+        motor_gross_status: "",
+        motor_gross_notes: "",
+        motor_fine_status: "",
+        motor_fine_notes: "",
+        social_status: "",
+        social_notes: "",
+        cognitive_status: "",
+        cognitive_notes: "",
+        adl_status: "",
+        adl_notes: "",
+      },
+    );
+
+    expect(reason).toContain("לפי המקצוע והגיל");
+    expect(reason).toContain("ניידות");
+  });
+
   it("matches legacy special-education bank rows without changing normalized prompt names", () => {
     expect(getGoalBankProfessionLookupValues("חינוך מיוחד והוראה מותאמת")).toEqual([
       "חינוך (חינוך מיוחד)",
