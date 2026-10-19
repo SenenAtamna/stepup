@@ -61,6 +61,9 @@ vi.mock("@/utils/toast", () => ({
 }));
 
 import OnboardingWizard from "@/components/OnboardingWizard";
+import { getCurrentSchoolYear } from "@/lib/utils";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { saveIepWizardDraft } from "@/utils/iep-wizard-draft";
 
 const child = {
   id: "child-goal-recovery-test",
@@ -86,17 +89,52 @@ const child = {
 } as any;
 
 function renderWizard(
-  overrides: { child?: typeof child; startStep?: "profile" | "goals" | "generate" } = {},
+  overrides: {
+    child?: typeof child;
+    profession?: string;
+    startStep?: "profile" | "goals" | "generate";
+  } = {},
 ) {
   return render(
     <OnboardingWizard
       open
       onOpenChange={mockOnOpenChange}
       child={overrides.child || child}
-      profession="ריפוי בעיסוק"
+      profession={overrides.profession || "ריפוי בעיסוק"}
       startStep={overrides.startStep}
       onComplete={mockOnComplete}
     />,
+  );
+}
+
+const approvedSourceGoals = [
+  {
+    profession: "ריפוי בעיסוק",
+    description: " ישתמש/תשתמש באסטרטגיית התארגנות שנלמדה לפני תחילת משימה. ",
+  },
+  {
+    profession: "קלינאות תקשורת",
+    description: " יבחר/תבחר בין שתי אפשרויות תקשורתיות באמצעות לוח תקשורת. ",
+  },
+  {
+    profession: "חינוך מיוחד",
+    description: " ישלים/תשלים משימה לימודית בת שלושה שלבים בעזרת רצף חזותי. ",
+  },
+];
+
+function saveGenerateDraft(profession: string, approvedGoals: string[]) {
+  saveIepWizardDraft(
+    {
+      userId: "therapist-recovery-test",
+      childId: child.id,
+      professionKey: getProfessionFormConfig(profession).professionKey,
+      schoolYear: getCurrentSchoolYear(),
+      flowStartStep: "profile",
+    },
+    {
+      currentStep: "generate",
+      approvedGoals,
+    },
   );
 }
 
@@ -155,6 +193,73 @@ describe("OnboardingWizard goal recommendation recovery", () => {
   afterEach(() => {
     cleanup();
   });
+
+  it.each(approvedSourceGoals)(
+    "sends the exact $profession goal-bank description selected in a fresh wizard",
+    async ({ profession, description }) => {
+      mockFetchGoalBank.mockResolvedValue({
+        "מטרות מאושרות": [description],
+      });
+      renderWizard({ profession });
+
+      fireEvent.click(screen.getByTestId("wizard-save-profile"));
+      const sourceGoalLabel = await screen.findByText(
+        (_content, element) =>
+          element?.tagName === "LABEL" &&
+          element.textContent?.trim() === description.trim(),
+      );
+      fireEvent.click(sourceGoalLabel);
+      await waitFor(() => {
+        expect(
+          Array.from(document.querySelectorAll("input")).some(
+            (input) => input.value === description,
+          ),
+        ).toBe(true);
+      });
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "המשך לבניית התל\"א" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /הפק תל"א לשנת/ }));
+
+      await waitFor(() => {
+        expect(mockStartBackgroundGeneration).toHaveBeenCalledTimes(1);
+      });
+      expect(mockStartBackgroundGeneration).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "initial_iep",
+          childId: child.id,
+          profession,
+          approvedGoals: [description],
+        }),
+      );
+    },
+  );
+
+  it.each(approvedSourceGoals)(
+    "sends the exact $profession goal description after restoring a draft",
+    async ({ profession, description }) => {
+      saveGenerateDraft(profession, [description]);
+      renderWizard({ profession });
+
+      await waitFor(() => {
+        expect(document.body.textContent).toContain(description);
+      });
+      fireEvent.click(screen.getByRole("button", { name: /הפק תל"א לשנת/ }));
+
+      await waitFor(() => {
+        expect(mockStartBackgroundGeneration).toHaveBeenCalledTimes(1);
+      });
+      expect(mockStartBackgroundGeneration).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "initial_iep",
+          childId: child.id,
+          profession,
+          approvedGoals: [description],
+        }),
+      );
+    },
+  );
 
   it("automatically approves an exact server-bank fallback after the LLM fails", async () => {
     mockFetchGoalRecommendations.mockResolvedValue({

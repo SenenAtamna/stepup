@@ -612,7 +612,9 @@ const OnboardingWizard = ({
   // ── Generate from approved goals (goals step + one-click generate step) ──
   const handleGenerate = async () => {
     if (generating) return; // double-click guard (server also dedupes per child+type)
-    const cleanedGoals = approvedGoals.map(g => g.trim()).filter(Boolean);
+    // Keep every approved description verbatim. Trimming is only used to
+    // reject empty entries; it must not rewrite source-bank goal text.
+    const cleanedGoals = approvedGoals.filter(g => g.trim().length > 0);
     setGenerating(true);
     setGenStage('starting');
     try {

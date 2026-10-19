@@ -33,12 +33,14 @@ type column accepting `iep_archive`, which legacy DBs do not without the constra
 
 **Goal approval contract (AI never owns goal descriptions):** the wizard's goal step loads a goal
 bank filtered by profession+age, the therapist approves/edits a subset, and those are passed as
-`approvedGoals` in the generate body. Every prompt branch must still show them verbatim, but prompt
-wording is not the safety boundary: after successful, salvaged, or fallback generation, the server
-must rebuild the goal array to the exact approved count/order/descriptions before persistence. The
-model may contribute supporting fields only. **Why:** models can rephrase/add goals, and an AI-error
-fallback once dropped the approved list entirely. The wizard refetches reports via react-query keys
-`["reports", childId]` and `["child", id]` (NOT "ai-reports").
+`approvedGoals` in the generate body; preserve every nonblank approved string verbatim at the client
+boundary, using trimming only to reject blank entries. Every prompt branch must still show them
+verbatim, but prompt wording is not the safety boundary: after successful, salvaged, or fallback
+generation, the server must rebuild the goal array to the exact approved count/order/descriptions
+before persistence. The model may contribute supporting fields only. **Why:** models can rephrase/add
+goals, and an AI-error fallback once dropped the approved list entirely; client-side normalization
+could also silently rewrite the therapist's selected source text. The wizard refetches reports via
+react-query keys `["reports", childId]` and `["child", id]` (NOT "ai-reports").
 
 **One-click renewal:** "תל"א חדש" opens the wizard directly at a `generate` step when approved goals
 already exist (prior active IEP goals or children.yearly_goals); template auto-resolves child template
