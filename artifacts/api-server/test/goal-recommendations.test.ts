@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGoalRecommendationsPrompt,
+  filterGoalBankForProfessionAndAge,
   fallbackGoalRecommendations,
   getGoalBankProfessionLookupValues,
+  isGoalBankEntryAgeEligible,
+  normalizeProfession,
   normalizeGoalRecommendations,
   salvageJsonResponse,
 } from "../src/routes/smart-content/engine";
@@ -42,6 +45,69 @@ describe("safe goal recommendations", () => {
     expect(getGoalBankProfessionLookupValues("קלינאות תקשורת")).toEqual([
       "קלינאית תקשורת",
     ]);
+  });
+
+  it("normalizes the newly supported professions to canonical bank names", () => {
+    expect(normalizeProfession("פיזיותרפיסטית")).toBe("פיזיותרפיה");
+    expect(normalizeProfession("טיפול רגשי והבעתי")).toBe("טיפול רגשי");
+    expect(normalizeProfession("מנתחת התנהגות (ABA)")).toBe("מנתח/ת התנהגות");
+  });
+
+  it("filters approved bank entries by canonical profession and inclusive age range", () => {
+    const sourcedGoals = [
+      {
+        profession: "פיזיותרפיה",
+        category: "ניידות",
+        base_goal: "מטרה פיזיותרפית לילדים",
+        age_min: 4,
+        age_max: 12,
+      },
+      {
+        profession: "פיזיותרפיה",
+        category: "ניידות",
+        base_goal: "מטרה פיזיותרפית למתבגרים",
+        age_min: 13,
+        age_max: 18,
+      },
+      {
+        profession: "טיפול רגשי",
+        category: "ויסות רגשי",
+        base_goal: "מטרה רגשית לילדים",
+        age_min: 4,
+        age_max: 12,
+      },
+    ];
+
+    expect(
+      filterGoalBankForProfessionAndAge(
+        sourcedGoals,
+        "פיזיותרפיסטית",
+        12,
+      ).map((goal) => goal.base_goal),
+    ).toEqual(["מטרה פיזיותרפית לילדים"]);
+    expect(
+      filterGoalBankForProfessionAndAge(
+        sourcedGoals,
+        "טיפול רגשי והבעתי",
+        12,
+      ).map((goal) => goal.base_goal),
+    ).toEqual(["מטרה רגשית לילדים"]);
+    expect(
+      filterGoalBankForProfessionAndAge(
+        sourcedGoals,
+        "פיזיותרפיסטית",
+        13,
+      ).map((goal) => goal.base_goal),
+    ).toEqual(["מטרה פיזיותרפית למתבגרים"]);
+  });
+
+  it("fails closed for missing ages, missing bounds, and invalid ranges", () => {
+    expect(
+      filterGoalBankForProfessionAndAge(goalBank, "מנתח/ת התנהגות", null),
+    ).toEqual([]);
+    expect(isGoalBankEntryAgeEligible({ age_min: null, age_max: 12 }, 7)).toBe(false);
+    expect(isGoalBankEntryAgeEligible({ age_min: 13, age_max: 12 }, 12)).toBe(false);
+    expect(isGoalBankEntryAgeEligible({ age_min: 4, age_max: 12 }, 12)).toBe(true);
   });
 
   it("asks the model for bank indexes and limits it to profile evidence", () => {

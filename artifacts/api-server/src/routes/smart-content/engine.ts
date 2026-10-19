@@ -125,6 +125,55 @@ export function getGoalBankProfessionLookupValues(profession?: string): string[]
     : [normalized];
 }
 
+export function isGoalBankEntryAgeEligible(
+  goal: {
+    age_min?: number | string | null;
+    age_max?: number | string | null;
+  },
+  age: number | null | undefined,
+): boolean {
+  if (typeof age !== "number" || !Number.isFinite(age)) return false;
+
+  const ageMin =
+    typeof goal.age_min === "number"
+      ? goal.age_min
+      : typeof goal.age_min === "string" && goal.age_min.trim()
+        ? Number(goal.age_min)
+        : Number.NaN;
+  const ageMax =
+    typeof goal.age_max === "number"
+      ? goal.age_max
+      : typeof goal.age_max === "string" && goal.age_max.trim()
+        ? Number(goal.age_max)
+        : Number.NaN;
+
+  return (
+    Number.isInteger(ageMin) &&
+    Number.isInteger(ageMax) &&
+    ageMin >= 0 &&
+    ageMax >= ageMin &&
+    age >= ageMin &&
+    age <= ageMax
+  );
+}
+
+export function filterGoalBankForProfessionAndAge(
+  goalBank: GoalBankItem[],
+  profession: string,
+  age: number | null | undefined,
+): GoalBankItem[] {
+  const allowedProfessions = new Set(
+    getGoalBankProfessionLookupValues(profession),
+  );
+  return goalBank.filter(
+    (goal) =>
+      allowedProfessions.has(goal.profession) &&
+      typeof goal.base_goal === "string" &&
+      Boolean(goal.base_goal.trim()) &&
+      isGoalBankEntryAgeEligible(goal, age),
+  );
+}
+
 export function isSocialCommunicationGoal(goal: Pick<GoalBankItem, "category">): boolean {
   return /תקשור|חבר|פרגמ|social|communication/i.test(goal.category || "");
 }

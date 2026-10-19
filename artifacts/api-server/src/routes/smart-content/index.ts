@@ -7,6 +7,7 @@ import {
   TaskConfig,
   getGoalBankProfessionLookupValues,
   normalizeProfession,
+  filterGoalBankForProfessionAndAge,
   buildSystemPrompt,
   buildIEPPrompt,
   buildProgressPrompt,
@@ -2117,15 +2118,11 @@ router.post("/goal-recommendations", async (req, res) => {
       });
     }
 
-    const goalBank = (bankRows || []).filter((goal: any) => {
-      if (typeof goal?.base_goal !== "string" || !goal.base_goal.trim()) return false;
-      const ageMin = Number(goal.age_min);
-      const ageMax = Number(goal.age_max);
-      return (
-        (!Number.isFinite(ageMin) || child.age == null || child.age >= ageMin) &&
-        (!Number.isFinite(ageMax) || child.age == null || child.age <= ageMax)
-      );
-    });
+    const goalBank = filterGoalBankForProfessionAndAge(
+      bankRows || [],
+      therapistProfession,
+      child.age,
+    );
     if (goalBank.length === 0) {
       return res.status(200).json({
         recommendations: [],

@@ -14,3 +14,9 @@ The emotional-therapy engine has a separate adolescent knowledge track for ages 
 **Why:** Adolescent activities and language should not be mixed into the child track or selected only by filtering child activities.
 
 **How to apply:** Keep the adolescent JSON as a distinct validated source and resolve it by age when selecting emotional-therapy clinical knowledge.
+
+Clinical-engine goals copied into `goal_bank` must use only the approved source activity goal text, explicit numeric age bounds parsed from its age group, and the canonical StepUp profession label.
+
+**Why:** Goal recommendations must remain clinically sourced, profession-scoped, and age-appropriate; AI-generated or loosely inferred goal-bank content is not approved.
+
+**How to apply:** Add or correct goal-bank rows through a forward-only, idempotent Supabase migration, then verify each sourced row and its inclusive age eligibility.
