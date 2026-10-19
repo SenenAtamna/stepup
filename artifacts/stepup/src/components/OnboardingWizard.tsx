@@ -201,6 +201,8 @@ const OnboardingWizard = ({
   const [goalBank, setGoalBank] = useState<Record<string, string[]>>({});
   const [loadingBank, setLoadingBank] = useState(false);
   const [approvedGoals, setApprovedGoals] = useState<string[]>([]);
+  const validApprovedGoals = approvedGoals.filter(goal => goal.trim().length > 0);
+  const hasApprovedGoals = validApprovedGoals.length > 0;
   const [prefilledFromPrior, setPrefilledFromPrior] = useState(false);
   const [recommendedGoals, setRecommendedGoals] = useState<GoalRecommendation[]>([]);
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
@@ -613,7 +615,12 @@ const OnboardingWizard = ({
     if (generating) return; // double-click guard (server also dedupes per child+type)
     // Keep every approved description verbatim. Trimming is only used to
     // reject empty entries; it must not rewrite source-bank goal text.
-    const cleanedGoals = approvedGoals.filter(g => g.trim().length > 0);
+    const cleanedGoals = validApprovedGoals;
+    if (cleanedGoals.length === 0) {
+      setAutoStartArmed(false);
+      setStep('goals');
+      return;
+    }
     setGenerating(true);
     setGenStage('starting');
     try {
@@ -703,6 +710,7 @@ const OnboardingWizard = ({
   // advanced options, editing goals, or pressing "עצירה" cancels it.
   useEffect(() => {
     if (!open || step !== 'generate' || !autoStartArmed) return;
+    if (!hasApprovedGoals) return;
     if (generating || result) return;
     if (getPendingJob(child.id, 'initial_iep')) return;
     setAutoCountdown(AUTO_START_SECONDS);
@@ -713,7 +721,7 @@ const OnboardingWizard = ({
       clearInterval(iv);
       setAutoCountdown(null);
     };
-  }, [open, step, autoStartArmed, generating, result, child.id]);
+  }, [open, step, autoStartArmed, hasApprovedGoals, generating, result, child.id]);
 
   // Fire generation only when the countdown reaches zero while still armed —
   // a cancel that lands in the same render batch always wins over the timer.
@@ -1146,12 +1154,20 @@ const OnboardingWizard = ({
                         data-testid="wizard-approved-goals-count"
                       >
                         <Target className="w-4 h-4" />
-                        מטרות מאושרות ({approvedGoals.length})
+                        מטרות מאושרות ({validApprovedGoals.length})
                       </h4>
                       <Button type="button" variant="ghost" size="sm" onClick={addCustomApproved} className="text-primary gap-1 text-xs h-8">
                         <Plus className="w-3.5 h-3.5" />הוסף מטרה
                       </Button>
                     </div>
+                    {!hasApprovedGoals && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"
+                      >
+                        לפני הפקת התל״א יש לאשר או להוסיף לפחות מטרה אחת שאינה ריקה.
+                      </div>
+                    )}
                     <div className="space-y-2 max-h-[40vh] overflow-y-auto">
                       {approvedGoals.length === 0 ? (
                         <div className="flex flex-col items-center py-8 text-slate-400 gap-2 border-2 border-dashed border-slate-100 rounded-xl">
@@ -1206,7 +1222,7 @@ const OnboardingWizard = ({
                     שמירה וסגירה
                   </Button>
                 )}
-                <Button onClick={() => setStep('generate')} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
+                <Button onClick={() => setStep('generate')} disabled={generating || !hasApprovedGoals} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
                   <ArrowLeft className="w-4 h-4" />
                   המשך לבניית התל"א
                 </Button>
@@ -1235,16 +1251,34 @@ const OnboardingWizard = ({
                   <div className="space-y-1.5">
                     <p className="text-xs font-bold text-primary flex items-center gap-1">
                       <Target className="w-3.5 h-3.5" />
-                      {approvedGoals.length} מטרות מאושרות
+                      {validApprovedGoals.length} מטרות מאושרות
                     </p>
                     <ul className="space-y-1 max-h-[26vh] overflow-y-auto pl-1">
-                      {approvedGoals.map((goal, i) => (
+                      {validApprovedGoals.map((goal, i) => (
                         <li key={i} className="text-[11px] text-slate-600 bg-white rounded-xl border border-slate-100 p-2 leading-tight">
                             • {displayGoalText(goal)}
                         </li>
                       ))}
                     </ul>
                   </div>
+                  {!hasApprovedGoals && (
+                    <div
+                      role="alert"
+                      className="flex flex-col items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <span>לפני הפקת התל״א יש לאשר או להוסיף לפחות מטרה אחת שאינה ריקה.</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => { setAutoStartArmed(false); setStep('goals'); }}
+                        disabled={generating}
+                        className="shrink-0"
+                      >
+                        חזרה לאישור מטרות
+                      </Button>
+                    </div>
+                  )}
                   <p className="text-[11px] text-slate-500">
                     התוכנית תיכתב לפי ההנחיות המקצועיות של המקצוע שלך.
                   </p>
@@ -1279,7 +1313,7 @@ const OnboardingWizard = ({
                 <Button variant="outline" onClick={handleSaveAndClose} disabled={generating} className="w-full h-11 rounded-2xl text-sm sm:w-auto">
                   שמירה וסגירה
                 </Button>
-                <Button onClick={() => { cancelAutoStart(); handleGenerate(); }} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
+                <Button onClick={() => { cancelAutoStart(); handleGenerate(); }} disabled={generating || !hasApprovedGoals} className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto">
                   {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
                   {generating
                     ? 'יוצר תל"א...'

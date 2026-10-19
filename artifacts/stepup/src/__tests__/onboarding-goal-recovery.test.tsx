@@ -198,6 +198,53 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     cleanup();
   });
 
+  it("blocks a whitespace-only restored plan and generates after a nonblank goal is added", async () => {
+    saveGenerateDraft("ריפוי בעיסוק", ["   ", "\t"]);
+    renderWizard();
+
+    const generateButton = await screen.findByRole("button", {
+      name: /הפק תל"א לשנת/,
+    });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "לאשר או להוסיף לפחות מטרה אחת שאינה ריקה",
+    );
+    expect((generateButton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(generateButton);
+    expect(mockStartBackgroundGeneration).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "חזרה לאישור מטרות" }));
+    await screen.findByTestId("wizard-approved-goals-count");
+    expect(
+      (screen.getByRole("button", {
+        name: "המשך לבניית התל\"א",
+      }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "הוסף מטרה" }));
+    const goalInputs = await screen.findAllByPlaceholderText("נסח/י את המטרה...");
+    const newGoalInput = goalInputs[goalInputs.length - 1];
+    fireEvent.change(newGoalInput, {
+      target: { value: "השתתפות בפעילות משותפת" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "המשך לבניית התל\"א" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /הפק תל"א לשנת/ }),
+    );
+
+    await waitFor(() => {
+      expect(mockStartBackgroundGeneration).toHaveBeenCalledTimes(1);
+    });
+    expect(mockStartBackgroundGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "initial_iep",
+        childId: child.id,
+        approvedGoals: ["השתתפות בפעילות משותפת"],
+      }),
+    );
+  });
+
   it.each(approvedSourceGoals)(
     "sends the exact $profession goal-bank description selected in a fresh wizard",
     async ({ profession, description }) => {
