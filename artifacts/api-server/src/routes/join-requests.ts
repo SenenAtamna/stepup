@@ -21,6 +21,8 @@ const RESEND_IP_LIMIT = 5;
 const resendRateBuckets = new Map<string, { count: number; resetAt: number }>();
 const RESEND_CONFIRMATION_ERROR =
   "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.";
+const SIGNUP_ALERT_WINDOW_DAYS = 30;
+const SIGNUP_ALERT_LIMIT = 50;
 
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
@@ -282,6 +284,97 @@ router.post("/resend-confirmation", async (req, res): Promise<void> => {
   } catch {
     req.log?.warn("Confirmation email resend request failed");
     res.status(503).json({ error: RESEND_CONFIRMATION_ERROR });
+  }
+});
+
+router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const { admin, caller } = envClients(authHeader);
+    const gate = await requireAdmin(admin, caller);
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
+      return;
+    }
+
+    const cutoff = new Date(
+      Date.now() - SIGNUP_ALERT_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const { data: requests, error } = await admin
+      .from("join_requests")
+      .select("id, user_id, full_name, profession, status, created_at")
+      .eq("status", "approved")
+      .not("user_id", "is", null)
+      .gte("created_at", cutoff)
+      .order("created_at", { ascending: false })
+      .limit(SIGNUP_ALERT_LIMIT);
+    if (error) {
+      res.status(500).json({ error: "לא ניתן לטעון התראות הרשמה כרגע" });
+      return;
+    }
+
+    const signupAlerts = await Promise.all(
+      (requests || []).map(async (request) => {
+        const userId = request.user_id;
+        if (!userId) return null;
+
+        let user: { email_confirmed_at?: string | null } | null = null;
+        try {
+          const { data, error: authError } = await admin.auth.admin.getUserById(userId);
+          if (authError) {
+            req.log?.warn({ userId }, "Could not load signup email verification status");
+            return {
+              id: request.id,
+              user_id: userId,
+              full_name: request.full_name,
+              profession: request.profession,
+              status: request.status,
+              created_at: request.created_at,
+              verification_status: "unavailable" as const,
+            };
+          }
+          user = data.user;
+        } catch (authError) {
+          req.log?.warn({ userId, err: authError }, "Could not load signup email verification status");
+          return {
+            id: request.id,
+            user_id: userId,
+            full_name: request.full_name,
+            profession: request.profession,
+            status: request.status,
+            created_at: request.created_at,
+            verification_status: "unavailable" as const,
+          };
+        }
+
+        const emailConfirmedAt = user?.email_confirmed_at;
+        return {
+          id: request.id,
+          user_id: userId,
+          full_name: request.full_name,
+          profession: request.profession,
+          status: request.status,
+          created_at: request.created_at,
+          verification_status: user
+            ? emailConfirmedAt
+              ? "verified"
+              : "awaiting_verification"
+            : "unavailable",
+        };
+      }),
+    );
+
+    res.status(200).json({
+      requests: signupAlerts.filter((request) => request !== null),
+    });
+  } catch (err: any) {
+    req.log?.error({ err }, "Could not load admin signup alerts");
+    res.status(500).json({ error: "לא ניתן לטעון התראות הרשמה כרגע" });
   }
 });
 

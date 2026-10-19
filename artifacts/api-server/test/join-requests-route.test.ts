@@ -41,8 +41,27 @@ type JoinRequest = {
   status: "pending";
 };
 
-function fakeSupabase(request: JoinRequest) {
+function fakeSupabase(
+  request: JoinRequest,
+  options: {
+    isAdmin?: boolean;
+    emailConfirmedAt?: string | null;
+    authLookupFails?: boolean;
+  } = {},
+) {
   const admin = {
+    auth: {
+      admin: {
+        getUserById: vi.fn(async (userId: string) => ({
+          data: {
+            user: userId === request.user_id
+              ? { id: userId, email_confirmed_at: options.emailConfirmedAt ?? null }
+              : null,
+          },
+          error: options.authLookupFails ? { message: "auth lookup failed" } : null,
+        })),
+      },
+    },
     from(table: string) {
       if (table === "profiles") {
         return {
@@ -51,7 +70,7 @@ function fakeSupabase(request: JoinRequest) {
               eq() {
                 return {
                   maybeSingle: async () => ({
-                    data: { is_admin: true },
+                    data: { is_admin: options.isAdmin ?? true },
                     error: null,
                   }),
                 };
@@ -64,9 +83,32 @@ function fakeSupabase(request: JoinRequest) {
         return {
           select() {
             return {
-              eq() {
+              eq(column: string) {
+                if (column === "id") {
+                  return {
+                    maybeSingle: async () => ({ data: request, error: null }),
+                  };
+                }
                 return {
-                  maybeSingle: async () => ({ data: request, error: null }),
+                  not() {
+                    return {
+                      gte() {
+                        return {
+                          order() {
+                            return {
+                              limit: async () => ({
+                                data: [{
+                                  ...request,
+                                  created_at: new Date().toISOString(),
+                                }],
+                                error: null,
+                              }),
+                            };
+                          },
+                        };
+                      },
+                    };
+                  },
                 };
               },
             };
@@ -94,8 +136,15 @@ function fakeSupabase(request: JoinRequest) {
   );
 }
 
-async function startRoute(request: JoinRequest) {
-  fakeSupabase(request);
+async function startRoute(
+  request: JoinRequest,
+  options: {
+    isAdmin?: boolean;
+    emailConfirmedAt?: string | null;
+    authLookupFails?: boolean;
+  } = {},
+) {
+  fakeSupabase(request, options);
   process.env.VITE_SUPABASE_URL = "https://supabase.example.test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
@@ -517,5 +566,74 @@ describe("POST /admin/join-requests approval", () => {
       expect.objectContaining(legacyEntitlementFields),
     );
     expect(mocks.sendWelcomeEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /admin/signup-alerts", () => {
+  let server: Server | undefined;
+  const request: JoinRequest = {
+    id: "signup-alert-request",
+    email: "hidden@example.com",
+    full_name: "מטפל שנרשם",
+    phone: "0501234567",
+    profession: "פיזיותרפיה",
+    user_id: "signup-user-id",
+    status: "pending",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(async () => {
+    if (server) await stopServer(server);
+    server = undefined;
+  });
+
+  it.each([
+    ["verified", "2026-10-19T12:00:00.000Z", "verified"],
+    ["awaiting verification", null, "awaiting_verification"],
+  ])("returns the %s status only in the admin alert response", async (_label, confirmedAt, expected) => {
+    const started = await startRoute(request, {
+      emailConfirmedAt: confirmedAt as string | null,
+    });
+    server = started.server;
+    const response = await fetch(started.url.replace("/admin/join-requests", "/admin/signup-alerts"), {
+      headers: { Authorization: "Bearer admin-token" },
+    });
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.requests).toHaveLength(1);
+    expect(body.requests[0]).toMatchObject({
+      id: request.id,
+      user_id: request.user_id,
+      verification_status: expected,
+    });
+    expect(JSON.stringify(body)).not.toContain(request.email);
+  });
+
+  it("does not return verification status to a non-admin", async () => {
+    const started = await startRoute(request, { isAdmin: false });
+    server = started.server;
+    const response = await fetch(started.url.replace("/admin/join-requests", "/admin/signup-alerts"), {
+      headers: { Authorization: "Bearer therapist-token" },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: expect.any(String) });
+  });
+
+  it("shows an explicit unavailable state if the auth service cannot provide verification status", async () => {
+    const started = await startRoute(request, { authLookupFails: true });
+    server = started.server;
+    const response = await fetch(started.url.replace("/admin/join-requests", "/admin/signup-alerts"), {
+      headers: { Authorization: "Bearer admin-token" },
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      requests: [{ verification_status: "unavailable" }],
+    });
   });
 });

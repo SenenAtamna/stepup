@@ -59,25 +59,26 @@ const AdminAlerts = () => {
                   <TableHead className="text-right">סוג</TableHead>
                   <TableHead className="text-right">הודעה</TableHead>
                   <TableHead className="text-right">יעד</TableHead>
+                  <TableHead className="text-right">אימות אימייל</TableHead>
                   <TableHead className="text-right">תאריך</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center py-8">
+                    <TableCell colSpan={5} className="text-center py-8">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
                 ) : error ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center py-8">
+                    <TableCell colSpan={5} className="text-center py-8">
                       <AdminDataError message={error} onRetry={refetch} />
                     </TableCell>
                   </TableRow>
                 ) : alerts.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center py-16">
+                    <TableCell colSpan={5} className="text-center py-16">
                       <div className="flex flex-col items-center justify-center gap-3">
                         <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
                           <Bell className="w-6 h-6" />
@@ -104,6 +105,27 @@ const AdminAlerts = () => {
                         </TableCell>
                         <TableCell className="font-medium text-sm">{alert.message}</TableCell>
                         <TableCell>{alert.target_name}</TableCell>
+                        <TableCell>
+                          {alert.type === "new_user" && alert.verification_status ? (
+                            <Badge
+                              className={
+                                alert.verification_status === "verified"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : alert.verification_status === "awaiting_verification"
+                                    ? "bg-amber-50 text-amber-700"
+                                    : "bg-slate-50 text-slate-600"
+                              }
+                            >
+                              {alert.verification_status === "verified"
+                                ? "האימייל אומת"
+                                : alert.verification_status === "awaiting_verification"
+                                  ? "ממתין/ה לאימות"
+                                  : "מצב האימות לא זמין"}
+                            </Badge>
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
                         <TableCell>{formatAlertDate(alert.created_at || "")}</TableCell>
                       </TableRow>
                     );

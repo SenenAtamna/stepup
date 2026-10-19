@@ -14,6 +14,7 @@ describe("new user system alerts", () => {
           profession: "ריפוי בעיסוק",
           status: "approved",
           created_at: "2026-10-19T09:30:00.000Z",
+          verification_status: "awaiting_verification",
         },
       ],
       now,
@@ -28,6 +29,7 @@ describe("new user system alerts", () => {
         target_name: "מטפלת חדשה",
         created_at: "2026-10-19T09:30:00.000Z",
         is_read: false,
+        verification_status: "awaiting_verification",
       },
     ]);
   });
@@ -42,6 +44,7 @@ describe("new user system alerts", () => {
           profession: null,
           status: "pending",
           created_at: "2026-10-19T09:30:00.000Z",
+          verification_status: "awaiting_verification",
         },
         {
           id: "unlinked",
@@ -58,6 +61,7 @@ describe("new user system alerts", () => {
           profession: null,
           status: "approved",
           created_at: "2026-09-01T09:30:00.000Z",
+          verification_status: "awaiting_verification",
         },
         {
           id: "future",
@@ -66,6 +70,7 @@ describe("new user system alerts", () => {
           profession: null,
           status: "approved",
           created_at: "2026-10-20T09:30:00.000Z",
+          verification_status: "awaiting_verification",
         },
       ],
       now,

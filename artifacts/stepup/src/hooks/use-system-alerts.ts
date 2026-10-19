@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
+import { invokeApi } from "@/lib/apiClient";
 
 export interface SystemAlert {
   id: string;
@@ -9,6 +10,7 @@ export interface SystemAlert {
   target_name: string;
   created_at: string;
   is_read: boolean;
+  verification_status?: "verified" | "awaiting_verification" | "unavailable";
 }
 
 type NewUserRecord = {
@@ -18,6 +20,7 @@ type NewUserRecord = {
   profession: string | null;
   status: string;
   created_at: string;
+  verification_status: "verified" | "awaiting_verification" | "unavailable";
 };
 
 const NEW_USER_ALERT_WINDOW_DAYS = 30;
@@ -48,6 +51,7 @@ export function buildNewUserAlerts(
       target_name: request.full_name?.trim() || "משתמש/ת חדש/ה",
       created_at: request.created_at,
       is_read: false,
+      verification_status: request.verification_status,
     }));
 }
 
@@ -66,19 +70,15 @@ export function useSystemAlerts({
     try {
       const alertsList: SystemAlert[] = [];
 
-      const newUsersCutoff = new Date(
-        Date.now() - NEW_USER_ALERT_WINDOW_DAYS * DAY_IN_MS,
-      ).toISOString();
-      const { data: newUsers, error: newUsersError } = await supabase
-        .from("join_requests")
-        .select("id, user_id, full_name, profession, status, created_at")
-        .eq("status", "approved")
-        .not("user_id", "is", null)
-        .gte("created_at", newUsersCutoff)
-        .order("created_at", { ascending: false })
-        .limit(50);
-      if (newUsersError) throw newUsersError;
-      alertsList.push(...buildNewUserAlerts((newUsers || []) as NewUserRecord[]));
+      const { data: signupAlertData, error: signupAlertError } = await invokeApi(
+        "admin/signup-alerts",
+        {},
+        { method: "GET" },
+      );
+      if (signupAlertError) throw signupAlertError;
+      alertsList.push(
+        ...buildNewUserAlerts((signupAlertData?.requests || []) as NewUserRecord[]),
+      );
 
       const { data: expiring, error: expiringError } = await supabase
         .from("profiles")
