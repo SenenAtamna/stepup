@@ -1,5 +1,8 @@
 // @ts-nocheck
-import { pingOpenAI } from "@workspace/integrations-openai-ai-server";
+import {
+  getOpenAIQualityModel,
+  pingOpenAI,
+} from "@workspace/integrations-openai-ai-server";
 import { Router, type IRouter } from "express";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -829,14 +832,15 @@ async function executeSmartContent(
           // The cost-efficient model is the default for every task. For an
           // IEP only, retry once with the quality model when mini exhausted
           // its own retries or could not produce an accepted contract.
-          if (config.model !== QUALITY_MODEL) {
+          const qualityModel = getOpenAIQualityModel();
+          if (config.model !== qualityModel) {
             console.warn(
               `[generate-smart-content] Mini IEP generation failed; retrying with quality model: ${miniError?.message || miniError}`,
             );
             result = await callOpenAIWithRetry(
               systemPrompt,
               userPrompt,
-              { ...config, model: QUALITY_MODEL },
+              { ...config, model: qualityModel },
               "initial_iep",
               redaction,
               { ...aiRetry, maxAttempts: 1 },

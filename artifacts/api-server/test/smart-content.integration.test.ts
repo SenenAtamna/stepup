@@ -154,10 +154,78 @@ async function seedSession(
 }
 
 async function deleteRows(table: string, filter: string): Promise<void> {
-  await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
     method: "DELETE",
     headers: { ...serviceHeaders, Prefer: "return=minimal" },
-  }).catch(() => undefined);
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Failed to delete test rows from ${table}: ${response.status} ${await response.text()}`,
+    );
+  }
+}
+
+async function cleanupChildDocuments(childId: string): Promise<void> {
+  const reportResponse = await fetch(
+    `${SUPABASE_URL}/rest/v1/ai_reports?child_id=eq.${childId}&select=id,content`,
+    { headers: serviceHeaders },
+  );
+  if (!reportResponse.ok) {
+    throw new Error(
+      `Failed to read test IEP documents: ${reportResponse.status} ${await reportResponse.text()}`,
+    );
+  }
+  const reports = await reportResponse.json();
+  const storagePaths = new Set<string>();
+  for (const report of Array.isArray(reports) ? reports : []) {
+    if (typeof report.content?.docx?.storage_path === "string") {
+      storagePaths.add(report.content.docx.storage_path);
+    }
+    if (typeof report.id === "string") {
+      storagePaths.add(`${childId}/iep_${report.id}.docx`);
+    }
+  }
+
+  const filesResponse = await fetch(
+    `${SUPABASE_URL}/rest/v1/child_files?child_id=eq.${childId}&select=storage_path`,
+    { headers: serviceHeaders },
+  );
+  if (!filesResponse.ok) {
+    throw new Error(
+      `Failed to read test child files: ${filesResponse.status} ${await filesResponse.text()}`,
+    );
+  }
+  const files = await filesResponse.json();
+  for (const file of Array.isArray(files) ? files : []) {
+    if (typeof file.storage_path === "string" && file.storage_path.trim()) {
+      storagePaths.add(file.storage_path);
+    }
+  }
+
+  const storageCleanup = await Promise.all(
+    [...storagePaths].map(async (storagePath) => {
+      const response = await fetch(
+        `${SUPABASE_URL}/storage/v1/object/child-documents/${storagePath}`,
+        {
+          method: "DELETE",
+          headers: {
+            apikey: SERVICE_KEY,
+            Authorization: `Bearer ${SERVICE_KEY}`,
+          },
+        },
+      );
+      if (!response.ok && response.status !== 404) {
+        throw new Error(
+          `Failed to remove test document: ${response.status} ${await response.text()}`,
+        );
+      }
+    }),
+  ).then(
+    () => null,
+    (error) => error,
+  );
+  await deleteRows("child_files", `child_id=eq.${childId}`);
+  if (storageCleanup) throw storageCleanup;
 }
 
 async function waitForUsageEvents(
@@ -181,10 +249,15 @@ async function waitForUsageEvents(
 }
 
 async function deleteUser(id: string): Promise<void> {
-  await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
     method: "DELETE",
     headers: serviceHeaders,
-  }).catch(() => undefined);
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(
+      `Failed to delete integration-test user: ${response.status} ${await response.text()}`,
+    );
+  }
 }
 
 let server: Server;
@@ -1091,6 +1164,7 @@ describeIsolatedTestSupabaseIf(
     let isolatedEndpoint: string;
     let testUser: SeededUser;
     let professionChildren: Record<string, string> = {};
+    let failureProfessionChildren: Record<string, string> = {};
 
     beforeAll(async () => {
       const { default: app } = await import("../src/app");
@@ -1108,22 +1182,137 @@ describeIsolatedTestSupabaseIf(
         ] as const),
       );
       professionChildren = Object.fromEntries(childEntries);
+      const failureChildEntries = await Promise.all(
+        NEW_PROFESSION_GOALS.map(async ({ profession }) => [
+          profession,
+          await seedChild(testUser.id),
+        ] as const),
+      );
+      failureProfessionChildren = Object.fromEntries(failureChildEntries);
     });
 
     afterAll(async () => {
-      for (const id of Object.values(professionChildren)) {
-        await deleteRows("ai_insights", `child_id=eq.${id}`);
-        await deleteRows("ai_reports", `child_id=eq.${id}`);
-        await deleteRows("children", `id=eq.${id}`);
+      const cleanupErrors: unknown[] = [];
+      for (const id of [
+        ...Object.values(professionChildren),
+        ...Object.values(failureProfessionChildren),
+      ]) {
+        for (const cleanup of [
+          () => cleanupChildDocuments(id),
+          () => deleteRows("ai_insights", `child_id=eq.${id}`),
+          () => deleteRows("ai_reports", `child_id=eq.${id}`),
+          () => deleteRows("children", `id=eq.${id}`),
+        ]) {
+          try {
+            await cleanup();
+          } catch (error) {
+            cleanupErrors.push(error);
+          }
+        }
       }
       if (testUser) {
-        await deleteRows("ai_reports", `therapist_id=eq.${testUser.id}`);
-        await deleteUser(testUser.id);
+        for (const cleanup of [
+          () => deleteRows("document_deliveries", `therapist_id=eq.${testUser.id}`),
+          () => deleteRows("ai_usage_events", `therapist_id=eq.${testUser.id}`),
+          () => deleteRows("ai_reports", `therapist_id=eq.${testUser.id}`),
+          () => deleteUser(testUser.id),
+        ]) {
+          try {
+            await cleanup();
+          } catch (error) {
+            cleanupErrors.push(error);
+          }
+        }
       }
       if (isolatedServer) {
-        await new Promise<void>((resolve, reject) => {
-          isolatedServer.close((error) => (error ? reject(error) : resolve()));
-        });
+        try {
+          await new Promise<void>((resolve, reject) => {
+            isolatedServer.close((error) => (error ? reject(error) : resolve()));
+          });
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+      }
+      if (cleanupErrors.length > 0) {
+        throw new AggregateError(cleanupErrors, "Integration test cleanup failed");
+      }
+    });
+
+    it("keeps every approved profession goal exact when the AI provider fails", async () => {
+      const openAiClient = openai as any;
+      const models = openAiClient.models;
+      const completions = openAiClient.chat.completions;
+      const originalRetrieve = models.retrieve;
+      const originalCreate = completions.create;
+      let providerAttempts = 0;
+      const attemptedModels: string[] = [];
+
+      // Exercise the real endpoint fallback without making any live AI calls.
+      models.retrieve = async () => ({ id: "mock-model" });
+      completions.create = async (requestBody: any) => {
+        providerAttempts += 1;
+        attemptedModels.push(requestBody.model);
+        throw new Error("simulated AI provider outage");
+      };
+
+      try {
+        for (const { profession, goals } of NEW_PROFESSION_GOALS) {
+          const attemptsBeforeProfession = providerAttempts;
+          const modelCountBeforeProfession = attemptedModels.length;
+          const { status, json } = await callEndpointAt(
+            isolatedEndpoint,
+            {
+              type: "initial_iep",
+              childId: failureProfessionChildren[profession],
+              profession,
+              approvedGoals: goals,
+              force: true,
+              period: "beginning",
+            },
+            testUser.token,
+          );
+
+          expect(status, `${profession} IEP response`).toBe(200);
+          expect(json.success).toBe(true);
+          expect(json.usedFallback).toBe(true);
+          expect(json.reportId).toBeTruthy();
+          expect(providerAttempts).toBeGreaterThan(attemptsBeforeProfession);
+          expect(
+            new Set(attemptedModels.slice(modelCountBeforeProfession)).size,
+            `${profession} retries with the quality model before falling back`,
+          ).toBeGreaterThan(1);
+          expect(
+            (Array.isArray(json.data?.goals) ? json.data.goals : []).map(
+              (goal: any) =>
+                typeof goal === "string" ? goal : goal?.description,
+            ),
+            `${profession} fallback response goals`,
+          ).toEqual(goals);
+
+          const savedResponse = await fetch(
+            `${SUPABASE_URL}/rest/v1/ai_reports?id=eq.${json.reportId}` +
+              "&select=id,type,ai_model,content",
+            { headers: serviceHeaders },
+          );
+          expect(savedResponse.ok).toBe(true);
+          const savedRows = await savedResponse.json();
+          expect(savedRows).toHaveLength(1);
+          expect(savedRows[0].type).toBe("iep");
+          expect(savedRows[0].ai_model).toContain("(fallback)");
+          expect(
+            (Array.isArray(savedRows[0].content?.goals)
+              ? savedRows[0].content.goals
+              : []
+            ).map((goal: any) =>
+              typeof goal === "string" ? goal : goal?.description,
+            ),
+            `${profession} persisted fallback goals`,
+          ).toEqual(goals);
+        }
+        expect(NEW_PROFESSION_GOALS).toHaveLength(3);
+      } finally {
+        models.retrieve = originalRetrieve;
+        completions.create = originalCreate;
       }
     });
 
