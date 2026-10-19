@@ -373,15 +373,19 @@ const ChildProfile = () => {
     if (Array.isArray(content.goals) && content.goals.length > 0) {
       const fromIep = content.goals
         .map((g: any) => (typeof g === 'string' ? g : g?.description))
-        .map((g: any) => (typeof g === 'string' ? g.trim() : ''))
-        .filter(Boolean);
+        .filter(
+          (goal: unknown): goal is string =>
+            typeof goal === 'string' && goal.trim().length > 0,
+        );
       if (fromIep.length > 0) return fromIep;
     }
     // Fallback: approved goals stored on the child (intake / manual entry).
     return (child?.yearlyGoals || [])
       .map((g: any) => (typeof g === 'string' ? g : g?.description))
-      .map((g: any) => (typeof g === 'string' ? g.trim() : ''))
-      .filter(Boolean);
+      .filter(
+        (goal: unknown): goal is string =>
+          typeof goal === 'string' && goal.trim().length > 0,
+      );
   })();
 
   const observationChips = [

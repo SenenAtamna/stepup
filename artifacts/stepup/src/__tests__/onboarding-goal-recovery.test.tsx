@@ -93,6 +93,8 @@ function renderWizard(
     child?: typeof child;
     profession?: string;
     startStep?: "profile" | "goals" | "generate";
+    priorGoals?: string[];
+    renewal?: boolean;
   } = {},
 ) {
   return render(
@@ -102,6 +104,8 @@ function renderWizard(
       child={overrides.child || child}
       profession={overrides.profession || "ריפוי בעיסוק"}
       startStep={overrides.startStep}
+      priorGoals={overrides.priorGoals}
+      renewal={overrides.renewal}
       onComplete={mockOnComplete}
     />,
   );
@@ -256,6 +260,38 @@ describe("OnboardingWizard goal recommendation recovery", () => {
           childId: child.id,
           profession,
           approvedGoals: [description],
+        }),
+      );
+    },
+  );
+
+  it.each(approvedSourceGoals)(
+    "preserves prior $profession goal text and order in a one-click renewal",
+    async ({ profession, description }) => {
+      const secondDescription = `  מטרה נוספת ב${profession}  `;
+      const priorGoals = ["", description, "   ", secondDescription];
+      renderWizard({
+        profession,
+        startStep: "generate",
+        priorGoals,
+        renewal: true,
+      });
+
+      expect(document.body.textContent).toContain(description);
+      expect(document.body.textContent).toContain(secondDescription);
+      fireEvent.click(
+        screen.getByRole("button", { name: "אישור והחלפת התל\"א" }),
+      );
+
+      await waitFor(() => {
+        expect(mockStartBackgroundGeneration).toHaveBeenCalledTimes(1);
+      });
+      expect(mockStartBackgroundGeneration).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "initial_iep",
+          childId: child.id,
+          profession,
+          approvedGoals: [description, secondDescription],
         }),
       );
     },

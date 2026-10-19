@@ -297,8 +297,7 @@ const OnboardingWizard = ({
     setDraftReady(false);
 
     const cleanedPrior = (priorGoals || [])
-      .map(g => (typeof g === 'string' ? g.trim() : ''))
-      .filter(Boolean);
+      .filter(g => typeof g === 'string' && g.trim().length > 0);
     // One-click mode goes straight to generation after goals are resolved.
     const effectiveStart: WizardStep =
       startStep === 'generate'

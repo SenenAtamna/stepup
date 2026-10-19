@@ -19,7 +19,7 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
  * Responsive checks must be repeatable and must never depend on production
  * accounts, RLS policies, or live clinical data.
  */
-const { fixture, organizationContext } = vi.hoisted(() => ({
+const { fixture, organizationContext, profileReports, wizardProps } = vi.hoisted(() => ({
   fixture: {
     role: "therapist" as "therapist" | "admin",
     organizationState: "unconnected" as "unconnected" | "pending" | "connected" | "manager",
@@ -34,6 +34,8 @@ const { fixture, organizationContext } = vi.hoisted(() => ({
     organization_role: null as string | null,
     error: null as string | null,
   },
+  profileReports: { current: [] as any[] },
+  wizardProps: { current: null as any },
 }));
 
 vi.mock("@/components/AuthProvider", () => ({
@@ -158,26 +160,7 @@ vi.mock("@/hooks/use-sessions", () => ({
 vi.mock("@/hooks/use-ai-reports", () => ({
   useTherapistIeps: () => ({ data: [] }),
   useAIReports: () => ({
-    reports: [
-      {
-        id: "current-iep",
-        type: "iep",
-        title: "תוכנית נוכחית",
-        therapist_id: "responsive-fixture-user",
-        created_at: "2026-09-01T00:00:00.000Z",
-        content: {},
-        is_read: true,
-      },
-      {
-        id: "older-summary",
-        type: "summary",
-        title: "סיכום קודם",
-        therapist_id: "responsive-fixture-user",
-        created_at: "2026-06-01T00:00:00.000Z",
-        content: {},
-        is_read: true,
-      },
-    ],
+    reports: profileReports.current,
     insights: [],
     loading: false,
     refetchReports: vi.fn(),
@@ -310,7 +293,10 @@ vi.mock("@/components/AIAgentPanel", () => ({
 }));
 
 vi.mock("@/components/OnboardingWizard", () => ({
-  default: () => null,
+  default: (props: any) => {
+    wizardProps.current = props;
+    return null;
+  },
 }));
 
 vi.mock("@/components/EditChildDialog", () => ({
@@ -532,6 +518,28 @@ beforeEach(() => {
   organizationContext.pending_request = null;
   organizationContext.organization_role = null;
   organizationContext.error = null;
+  profileReports.current = [
+    {
+      id: "current-iep",
+      type: "iep",
+      title: "תוכנית נוכחית",
+      therapist_id: "responsive-fixture-user",
+      created_at: "2026-09-01T00:00:00.000Z",
+      content: {},
+      is_read: true,
+    },
+    {
+      id: "older-summary",
+      type: "summary",
+      title: "סיכום קודם",
+      therapist_id: "responsive-fixture-user",
+      created_at: "2026-06-01T00:00:00.000Z",
+      content: {},
+      is_read: true,
+    },
+  ];
+  wizardProps.current = null;
+  child.yearlyGoals = [];
   setViewport(390);
 });
 
@@ -663,6 +671,82 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(screen.getByRole("button", { name: /עדכון להורים/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /סיכום טיפול/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: 'תל"א חדש' })).toBeTruthy();
+  });
+
+  it("passes prior IEP goal descriptions verbatim into the renewal wizard", async () => {
+    const priorGoals = [
+      "  מטרה קודמת בדיוק  ",
+      "   ",
+      { description: "מטרה נוספת בדיוק " },
+    ];
+    profileReports.current = [
+      {
+        id: "current-iep",
+        type: "iep",
+        title: "תוכנית נוכחית",
+        therapist_id: therapist.id,
+        created_at: "2026-09-01T00:00:00.000Z",
+        content: { goals: priorGoals },
+        is_read: true,
+      },
+    ];
+
+    renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
+    fireEvent.click(screen.getByTestId("child-section-reports"));
+    fireEvent.click(await screen.findByRole("button", { name: 'תל"א חדש' }));
+
+    expect(wizardProps.current).toEqual(
+      expect.objectContaining({
+        startStep: "generate",
+        priorGoals: ["  מטרה קודמת בדיוק  ", "מטרה נוספת בדיוק "],
+        renewal: true,
+      }),
+    );
+  });
+
+  it("preserves saved child goal descriptions when no IEP goals are available", async () => {
+    child.yearlyGoals = [
+      {
+        id: "saved-goal-1",
+        description: "  מטרה שנשמרה בדיוק  ",
+        status: "not_started",
+        category: "מאושר",
+      },
+      {
+        id: "saved-goal-2",
+        description: "   ",
+        status: "not_started",
+        category: "מאושר",
+      },
+    ];
+    profileReports.current = [
+      {
+        id: "older-summary",
+        type: "summary",
+        title: "סיכום קודם",
+        therapist_id: therapist.id,
+        created_at: "2026-06-01T00:00:00.000Z",
+        content: {},
+        is_read: true,
+      },
+    ];
+
+    renderRoute(
+      `/child/${child.id}?action=iep`,
+      "/child/:id",
+      <ChildProfile />,
+    );
+
+    await waitFor(() => {
+      expect(wizardProps.current).toEqual(
+        expect.objectContaining({
+          open: true,
+          startStep: "generate",
+          priorGoals: ["  מטרה שנשמרה בדיוק  "],
+          renewal: false,
+        }),
+      );
+    });
   });
 
   it.each(VIEWPORTS)(
