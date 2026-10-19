@@ -20,3 +20,9 @@ Clinical-engine goals copied into `goal_bank` must use only the approved source 
 **Why:** Goal recommendations must remain clinically sourced, profession-scoped, and age-appropriate; AI-generated or loosely inferred goal-bank content is not approved.
 
 **How to apply:** Add or correct goal-bank rows through a forward-only, idempotent Supabase migration, then verify each sourced row and its inclusive age eligibility.
+
+The goal bank is a curated subset of clinical-engine activities, not an automatic copy of every activity. Keep approved domain scope explicit in regression checks, and map source profession labels to canonical goal-bank labels explicitly; related source files can use different labels for the same profession.
+
+**Why:** Automatically treating every source activity as approved would silently expand clinical scope, while comparing source labels directly with bank labels would reject valid canonical mappings.
+
+**How to apply:** When changing the approved set, make the clinical scope decision explicit, then check exact goal text, profession mapping, and parsed age bounds against the migration seed and any later correction migrations.
