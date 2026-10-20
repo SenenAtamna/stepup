@@ -409,6 +409,7 @@ const Dashboard = () => {
         {therapist && therapist.organizationRole !== "manager" ? (
           <GettingStartedChecklist
             children={children}
+            loading={childrenLoading}
             addChildDisabled={isLimitReached}
             onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
             onOpenChild={(childId) => navigate(`/child/${childId}`)}

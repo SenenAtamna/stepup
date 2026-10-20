@@ -7,6 +7,7 @@ import { getGettingStartedSteps } from "@/lib/getting-started";
 
 type Props = {
   children: Child[];
+  loading?: boolean;
   addChildDisabled?: boolean;
   onChildAdded: (childId: string) => void | Promise<void>;
   onOpenChild: (childId: string) => void;
@@ -32,10 +33,14 @@ const COPY = {
 
 export default function GettingStartedChecklist({
   children,
+  loading = false,
   addChildDisabled = false,
   onChildAdded,
   onOpenChild,
 }: Props) {
+  // Avoid briefly showing an empty checklist before the saved child records load.
+  if (loading) return null;
+
   const steps = getGettingStartedSteps(children);
   const completed = steps.filter((step) => step.complete).length;
   const nextStep = steps.find((step) => !step.complete);

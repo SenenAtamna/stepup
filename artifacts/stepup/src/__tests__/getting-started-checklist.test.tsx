@@ -18,6 +18,19 @@ function makeChild(): Child {
 }
 
 describe("GettingStartedChecklist", () => {
+  it("does not flash before saved patient data finishes loading", () => {
+    const { container } = render(
+      <GettingStartedChecklist
+        children={[]}
+        loading
+        onChildAdded={vi.fn()}
+        onOpenChild={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('[data-testid="getting-started-checklist"]')).toBeNull();
+  });
+
   it("shows saved progress and opens the patient profile for the next step", () => {
     const onOpenChild = vi.fn();
     render(
