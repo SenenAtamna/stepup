@@ -109,6 +109,11 @@ describe("authenticated admin signup verification alert route", () => {
                 verification_status: fixture.verificationStatus,
               },
             ],
+            summary: {
+              total: 24,
+              last30Days: 8,
+              last24Hours: 2,
+            },
           },
           error: null,
         };
@@ -127,6 +132,9 @@ describe("authenticated admin signup verification alert route", () => {
 
     expect(await screen.findByText("ממתין/ה לאימות")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "התראות מערכת" })).toBeTruthy();
+    expect(screen.getByText("24")).toBeTruthy();
+    expect(screen.getByText("8")).toBeTruthy();
+    expect(screen.getByText("2")).toBeTruthy();
 
     fixture.verificationStatus = "verified";
     fireEvent.click(screen.getByRole("button", { name: "רענן" }));

@@ -18,6 +18,39 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
+ * @summary List recent signup alerts and signup totals for system administrators
+ */
+export const getAdminSignupAlertsResponseSummaryTotalMin = 0;
+export const getAdminSignupAlertsResponseSummaryTotalMultipleOf = 1;
+
+export const getAdminSignupAlertsResponseSummaryLast30DaysMin = 0;
+export const getAdminSignupAlertsResponseSummaryLast30DaysMultipleOf = 1;
+
+export const getAdminSignupAlertsResponseSummaryLast24HoursMin = 0;
+export const getAdminSignupAlertsResponseSummaryLast24HoursMultipleOf = 1;
+
+
+
+export const GetAdminSignupAlertsResponse = zod.object({
+  "requests": zod.array(zod.object({
+  "id": zod.string(),
+  "user_id": zod.string(),
+  "full_name": zod.string().nullable(),
+  "profession": zod.string().nullable(),
+  "status": zod.string(),
+  "created_at": zod.coerce.date(),
+  "alert_state": zod.union([zod.literal('reviewed'),zod.literal('dismissed'),zod.literal(null)]).nullable(),
+  "verification_status": zod.enum(['verified', 'awaiting_verification', 'unavailable'])
+})),
+  "summary": zod.object({
+  "total": zod.number().min(getAdminSignupAlertsResponseSummaryTotalMin).multipleOf(getAdminSignupAlertsResponseSummaryTotalMultipleOf),
+  "last30Days": zod.number().min(getAdminSignupAlertsResponseSummaryLast30DaysMin).multipleOf(getAdminSignupAlertsResponseSummaryLast30DaysMultipleOf),
+  "last24Hours": zod.number().min(getAdminSignupAlertsResponseSummaryLast24HoursMin).multipleOf(getAdminSignupAlertsResponseSummaryLast24HoursMultipleOf)
+})
+})
+
+
+/**
  * Drafts an IEP using only the selected organization's child record and clinical records. The response is not persisted.
  * @summary Generate an unsaved organization IEP draft
  */

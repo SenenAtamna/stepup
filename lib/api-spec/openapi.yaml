@@ -26,6 +26,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /admin/signup-alerts:
+    get:
+      operationId: getAdminSignupAlerts
+      summary: List recent signup alerts and signup totals for system administrators
+      responses:
+        "200":
+          description: Recent signup alerts and aggregate signup counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSignupAlertsResponse"
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: System administrator access required
+        "500":
+          description: Signup data is temporarily unavailable
   /school-clinic/children/{childId}/iep-draft:
     post:
       operationId: createOrganizationIepDraft
@@ -412,6 +429,47 @@ components:
           type: string
       required:
         - status
+    AdminSignupAlertsResponse:
+      type: object
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminSignupAlert"
+        summary:
+          $ref: "#/components/schemas/AdminSignupSummary"
+      required: [requests, summary]
+    AdminSignupAlert:
+      type: object
+      properties:
+        id: { type: string }
+        user_id: { type: string }
+        full_name: { type: ["string", "null"] }
+        profession: { type: ["string", "null"] }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        alert_state:
+          type: ["string", "null"]
+          enum: [reviewed, dismissed, null]
+        verification_status:
+          type: string
+          enum: [verified, awaiting_verification, unavailable]
+      required:
+        - id
+        - user_id
+        - full_name
+        - profession
+        - status
+        - created_at
+        - alert_state
+        - verification_status
+    AdminSignupSummary:
+      type: object
+      properties:
+        total: { type: number, minimum: 0, multipleOf: 1 }
+        last30Days: { type: number, minimum: 0, multipleOf: 1 }
+        last24Hours: { type: number, minimum: 0, multipleOf: 1 }
+      required: [total, last30Days, last24Hours]
     OrganizationIepDraftInput:
       type: object
       properties:

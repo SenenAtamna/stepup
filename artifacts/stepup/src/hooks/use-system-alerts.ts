@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import type { AdminSignupSummary } from "@workspace/api-client-react";
 import { supabase } from "@/lib/supabase";
 import { invokeApi } from "@/lib/apiClient";
 
@@ -66,6 +67,7 @@ export function useSystemAlerts({
   refreshIntervalMs?: number;
 } = {}) {
   const [alerts, setAlerts] = useState<SystemAlert[]>([]);
+  const [signupSummary, setSignupSummary] = useState<AdminSignupSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,6 +83,21 @@ export function useSystemAlerts({
         { method: "GET" },
       );
       if (signupAlertError) throw signupAlertError;
+      const summary = signupAlertData?.summary;
+      if (
+        summary &&
+        Number.isFinite(summary.total) &&
+        Number.isFinite(summary.last30Days) &&
+        Number.isFinite(summary.last24Hours)
+      ) {
+        setSignupSummary({
+          total: summary.total,
+          last30Days: summary.last30Days,
+          last24Hours: summary.last24Hours,
+        });
+      } else {
+        setSignupSummary(null);
+      }
       alertsList.push(
         ...buildNewUserAlerts((signupAlertData?.requests || []) as NewUserRecord[]),
       );
@@ -224,5 +241,12 @@ export function useSystemAlerts({
     };
   }, [fetchAlerts, refreshIntervalMs]);
 
-  return { alerts, loading, error, refetch: fetchAlerts, updateSignupAlert };
+  return {
+    alerts,
+    signupSummary,
+    loading,
+    error,
+    refetch: fetchAlerts,
+    updateSignupAlert,
+  };
 }

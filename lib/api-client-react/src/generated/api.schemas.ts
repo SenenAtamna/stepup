@@ -9,6 +9,54 @@ export interface HealthStatus {
   status: string;
 }
 
+/**
+ * @nullable
+ */
+export type AdminSignupAlertAlertState = typeof AdminSignupAlertAlertState[keyof typeof AdminSignupAlertAlertState] | null;
+
+
+export const AdminSignupAlertAlertState = {
+  reviewed: 'reviewed',
+  dismissed: 'dismissed',
+} as const;
+
+export type AdminSignupAlertVerificationStatus = typeof AdminSignupAlertVerificationStatus[keyof typeof AdminSignupAlertVerificationStatus];
+
+
+export const AdminSignupAlertVerificationStatus = {
+  verified: 'verified',
+  awaiting_verification: 'awaiting_verification',
+  unavailable: 'unavailable',
+} as const;
+
+export interface AdminSignupAlert {
+  id: string;
+  user_id: string;
+  /** @nullable */
+  full_name: string | null;
+  /** @nullable */
+  profession: string | null;
+  status: string;
+  created_at: string;
+  /** @nullable */
+  alert_state: AdminSignupAlertAlertState;
+  verification_status: AdminSignupAlertVerificationStatus;
+}
+
+export interface AdminSignupSummary {
+  /** @minimum 0 */
+  total: number;
+  /** @minimum 0 */
+  last30Days: number;
+  /** @minimum 0 */
+  last24Hours: number;
+}
+
+export interface AdminSignupAlertsResponse {
+  requests: AdminSignupAlert[];
+  summary: AdminSignupSummary;
+}
+
 export type OrganizationIepDraftInputPeriod = typeof OrganizationIepDraftInputPeriod[keyof typeof OrganizationIepDraftInputPeriod];
 
 

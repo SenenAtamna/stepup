@@ -15,6 +15,12 @@ For StepUp marketing analytics, retain only sanitized campaign labels such as so
 
 **How to apply:** When adding acquisition or signup analytics, attach only the approved campaign dimensions and fixed event metadata; do not add names, contact details, passwords, clinical inputs, or search keywords.
 
+Keep StepUp's own signup totals separate from Meta-attributed conversions. The in-app total represents successful account signups regardless of whether the person consented to ad tracking; it may include accounts still waiting for email verification.
+
+**Why:** The user chose the app's actual signup count as the business metric after Meta's attributed result count differed from observed registrations.
+
+**How to apply:** Label app-side signup totals distinctly from Meta results, and never make the app's internal count depend on Meta Pixel consent.
+
 Meta Pixel must be opt-in and limited to public marketing routes. It may record PageView and a data-free completed-signup event only after consent; revoke consent when the user leaves those routes, and keep all patient, organization, and admin screens excluded.
 
 **Why:** StepUp handles sensitive clinical data, while third-party ad tracking can expose browser identifiers and page context even when no form fields are attached.

@@ -88,7 +88,33 @@ function fakeSupabase(
       }
       if (table === "join_requests") {
         return {
-          select() {
+          select(_columns?: string, options?: { head?: boolean }) {
+            if (options?.head) {
+              let createdAfter: string | undefined;
+              const query: any = {
+                eq() {
+                  return query;
+                },
+                not() {
+                  return query;
+                },
+                gte(_column: string, value: string) {
+                  createdAfter = value;
+                  return query;
+                },
+                then(
+                  resolve: (value: { count: number; error: null }) => unknown,
+                  reject?: (reason: unknown) => unknown,
+                ) {
+                  const days = createdAfter
+                    ? (Date.now() - Date.parse(createdAfter)) / 86_400_000
+                    : null;
+                  const count = days === null ? 24 : days < 2 ? 2 : 8;
+                  return Promise.resolve({ count, error: null }).then(resolve, reject);
+                },
+              };
+              return query;
+            }
             return {
               order() {
                 return this;
@@ -669,6 +695,11 @@ describe("GET /admin/signup-alerts", () => {
       id: request.id,
       user_id: request.user_id,
       verification_status: expected,
+    });
+    expect(body.summary).toEqual({
+      total: 24,
+      last30Days: 8,
+      last24Hours: 2,
     });
     expect(JSON.stringify(body)).not.toContain(request.email);
   });

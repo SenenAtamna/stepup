@@ -35,7 +35,7 @@ function formatAlertDate(value: string): string {
 }
 
 const AdminAlerts = () => {
-  const { alerts, loading, error, refetch, updateSignupAlert } = useSystemAlerts({
+  const { alerts, signupSummary, loading, error, refetch, updateSignupAlert } = useSystemAlerts({
     refreshIntervalMs: 60_000,
   });
   const [savingAlertId, setSavingAlertId] = useState<string | null>(null);
@@ -59,6 +59,12 @@ const AdminAlerts = () => {
     }
   };
 
+  const signupMetrics = [
+    { label: "סה״כ הרשמות", value: signupSummary?.total },
+    { label: "נרשמו ב־30 הימים האחרונים", value: signupSummary?.last30Days },
+    { label: "נרשמו ב־24 השעות האחרונות", value: signupSummary?.last24Hours },
+  ];
+
   return (
     <div className="space-y-4" dir="rtl">
       <div className="flex items-center justify-between">
@@ -70,6 +76,28 @@ const AdminAlerts = () => {
           רענן
         </Button>
       </div>
+
+      <section
+        aria-label="סיכום הרשמות"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+        data-testid="signup-summary"
+      >
+        {signupMetrics.map((metric) => (
+          <Card key={metric.label} className="border-none">
+            <CardContent className="p-4">
+              <p className="text-sm text-slate-500">{metric.label}</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900" dir="ltr">
+                {metric.value === undefined
+                  ? "—"
+                  : metric.value.toLocaleString("he-IL")}
+              </p>
+            </CardContent>
+          </Card>
+        ))}
+      </section>
+      <p className="text-xs text-slate-500">
+        הספירה מבוססת על בקשות הצטרפות שאושרו ונקשרו לחשבון, כולל חשבונות שממתינים לאימות אימייל. היא אינה ספירת המרות שמטא מייחסת למודעות.
+      </p>
 
       <Card className="border-none overflow-hidden">
         <CardContent className="p-0">

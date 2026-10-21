@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminSignupAlertsResponse,
   HealthStatus,
   OrganizationClinicalProfileInput,
   OrganizationClinicalProfileResponse,
@@ -135,6 +136,83 @@ export function useHealthCheck<TData = Awaited<ReturnType<typeof healthCheck>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getHealthCheckQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminSignupAlertsUrl = () => {
+
+
+
+
+  return `/api/admin/signup-alerts`
+}
+
+/**
+ * @summary List recent signup alerts and signup totals for system administrators
+ */
+export const getAdminSignupAlerts = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminSignupAlertsResponse> => {
+
+  return customFetch<AdminSignupAlertsResponse>(getGetAdminSignupAlertsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSignupAlertsQueryKey = () => {
+    return [
+    `/api/admin/signup-alerts`
+    ] as const;
+    }
+
+
+export const getGetAdminSignupAlertsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSignupAlerts>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSignupAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSignupAlertsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSignupAlerts>>> = ({ signal }) => getAdminSignupAlerts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSignupAlerts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminSignupAlertsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSignupAlerts>>>
+export type GetAdminSignupAlertsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List recent signup alerts and signup totals for system administrators
+ */
+
+export function useGetAdminSignupAlerts<TData = Awaited<ReturnType<typeof getAdminSignupAlerts>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSignupAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminSignupAlertsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -309,6 +309,38 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
     const cutoff = new Date(
       Date.now() - SIGNUP_ALERT_WINDOW_DAYS * 24 * 60 * 60 * 1000,
     ).toISOString();
+    const last24HoursCutoff = new Date(
+      Date.now() - 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const countSignupRequests = async (createdAfter?: string) => {
+      let query = admin
+        .from("join_requests")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "approved")
+        .not("user_id", "is", null);
+      if (createdAfter) query = query.gte("created_at", createdAfter);
+      return query;
+    };
+    const [totalCount, last30DaysCount, last24HoursCount] = await Promise.all([
+      countSignupRequests(),
+      countSignupRequests(cutoff),
+      countSignupRequests(last24HoursCutoff),
+    ]);
+    if (totalCount.error || last30DaysCount.error || last24HoursCount.error) {
+      req.log?.error(
+        {
+          errors: [
+            totalCount.error,
+            last30DaysCount.error,
+            last24HoursCount.error,
+          ].filter(Boolean),
+        },
+        "Could not load signup totals",
+      );
+      res.status(500).json({ error: "לא ניתן לטעון את ספירת ההרשמות כרגע" });
+      return;
+    }
+
     const { data: requests, error } = await admin
       .from("join_requests")
       .select("id, user_id, full_name, profession, status, created_at")
@@ -403,6 +435,11 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
 
     res.status(200).json({
       requests: signupAlerts.filter((request) => request !== null),
+      summary: {
+        total: totalCount.count ?? 0,
+        last30Days: last30DaysCount.count ?? 0,
+        last24Hours: last24HoursCount.count ?? 0,
+      },
     });
   } catch (err: any) {
     req.log?.error({ err }, "Could not load admin signup alerts");
