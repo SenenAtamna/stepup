@@ -32,3 +32,9 @@ For Meta deduplication, verify the active Conversions API Gateway's website orig
 **Why:** Meta's Gateway can generate and propagate matching event IDs only when browser events use its configured endpoint; a second direct server sender can create unmatched or duplicate events. Restricting a replacement to the known-missing PageView avoids duplicating the existing registration stream.
 
 **How to apply:** Inspect the Gateway's own setup/admin configuration for its endpoint and allowed website domain. Do not infer that endpoint from the separate Business Manager CAPI dataset-connection page.
+
+In Meta Events Manager, the Event Deduplication table's overlap rate is distinct from key presence: 100% per source means that source includes the key, while overlap measures the events with that key received across both Pixel and CAPI. Event coverage (CAPI volume compared with unique browser events) is a separate metric.
+
+**Why:** The adjacent percentages can be mistaken for proof that browser and server event IDs match, leading to unnecessary or harmful tracking changes.
+
+**How to apply:** Compare recent sampled browser and server event IDs for exact equality. Interpret the overlap with its shown rolling window in mind, and check for legacy sources if current sample IDs differ.
