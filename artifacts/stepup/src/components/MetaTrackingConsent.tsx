@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { CircleCheck, CircleX, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   getMetaTrackingConsent,
@@ -10,6 +11,8 @@ import {
 } from "@/lib/meta-pixel";
 
 const CONSENT_PROMPT_ROUTES = new Set(["/", "/join", "/pricing", "/privacy"]);
+const consentChoiceButtonClasses =
+  "h-11 w-full rounded-xl border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-teal-300 hover:bg-teal-50 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2";
 
 function useMetaConsentChoice() {
   const [consent, setConsent] = useState<ConsentValue>(getMetaTrackingConsent);
@@ -52,38 +55,55 @@ export function MetaTrackingConsentBanner() {
       dir="rtl"
       aria-labelledby="meta-consent-heading"
       aria-describedby="meta-consent-description"
-      className={`${positionClasses} z-[80] max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_16px_60px_rgba(15,23,42,0.2)] sm:p-5`}
+      className={`${positionClasses} z-[80] max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto rounded-3xl border border-teal-100 bg-white p-0 shadow-[0_18px_60px_rgba(15,55,68,0.18)]`}
     >
-      <h2 id="meta-consent-heading" className="text-base font-bold text-slate-900 sm:text-lg">
-        בחירת העדפות מדידה
-      </h2>
-      <p id="meta-consent-description" className="mt-1.5 text-sm leading-5 text-slate-600">
-        Meta מודדת ביקורים והרשמות בעמודים ציבוריים בלבד. פרטי הטופס ותיקי המטופלים לא נשלחים אליה.
-      </p>
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Link
-          to="/privacy"
-          className="w-fit text-sm font-semibold text-primary underline-offset-4 hover:underline"
-        >
-          פרטים נוספים ושינוי הבחירה
-        </Link>
-        <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[280px]">
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 w-full rounded-xl border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-none hover:bg-slate-50"
-            onClick={() => choose("rejected", "banner", pathname)}
+      <div className="h-1.5 bg-gradient-to-l from-teal-600 via-emerald-400 to-sky-400" />
+      <div className="bg-gradient-to-br from-white via-white to-teal-50/70 p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-100">
+            <ShieldCheck aria-hidden="true" className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h2 id="meta-consent-heading" className="text-base font-bold text-slate-900 sm:text-lg">
+                בחירת העדפות מדידה
+              </h2>
+              <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 ring-1 ring-inset ring-teal-100">
+                הבחירה שלך
+              </span>
+            </div>
+            <p id="meta-consent-description" className="mt-2 text-sm leading-6 text-slate-600">
+              אפשר לבחור אם לאפשר ל‑Meta למדוד ביקורים בעמודים ציבוריים. הבחירה לא משפיעה על השימוש באתר או על ההרשמה, ופרטי טופס ומידע טיפולי לא נשלחים אליה.
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-col gap-3 border-t border-teal-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <Link
+            to="/privacy"
+            className="w-fit text-sm font-semibold text-teal-800 underline decoration-teal-300 underline-offset-4 hover:text-teal-950"
           >
-            לדחות מדידה
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 w-full rounded-xl border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-none hover:bg-slate-50"
-            onClick={() => choose("accepted", "banner", pathname)}
-          >
-            לאשר מדידה
-          </Button>
+            פרטים נוספים ושינוי הבחירה
+          </Link>
+          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[288px]">
+            <Button
+              type="button"
+              variant="outline"
+              className={consentChoiceButtonClasses}
+              onClick={() => choose("rejected", "banner", pathname)}
+            >
+              <CircleX aria-hidden="true" className="ms-1.5 h-4 w-4 text-slate-500" />
+              לדחות מדידה
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className={consentChoiceButtonClasses}
+              onClick={() => choose("accepted", "banner", pathname)}
+            >
+              <CircleCheck aria-hidden="true" className="ms-1.5 h-4 w-4 text-teal-700" />
+              לאשר מדידה
+            </Button>
+          </div>
         </div>
       </div>
     </aside>
