@@ -50,34 +50,36 @@ export function MetaTrackingConsentBanner() {
   return (
     <aside
       dir="rtl"
-      aria-label="בחירת העדפות מדידה"
-      className={`${positionClasses} z-[80] max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-[0_16px_60px_rgba(15,23,42,0.2)] sm:p-4`}
+      aria-labelledby="meta-consent-heading"
+      aria-describedby="meta-consent-description"
+      className={`${positionClasses} z-[80] max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_16px_60px_rgba(15,23,42,0.2)] sm:p-5`}
     >
-      <h2 className="text-sm font-bold text-slate-900 sm:text-base">
-        בחירה בנושא מדידה
+      <h2 id="meta-consent-heading" className="text-base font-bold text-slate-900 sm:text-lg">
+        בחירת העדפות מדידה
       </h2>
-      <p className="mt-1 text-xs leading-4 text-slate-600 sm:text-sm sm:leading-5">
+      <p id="meta-consent-description" className="mt-1.5 text-sm leading-5 text-slate-600">
         Meta מודדת ביקורים והרשמות בעמודים ציבוריים בלבד. פרטי הטופס ותיקי המטופלים לא נשלחים אליה.
       </p>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Link
           to="/privacy"
-          className="text-xs font-semibold text-primary underline-offset-4 hover:underline sm:text-sm"
+          className="w-fit text-sm font-semibold text-primary underline-offset-4 hover:underline"
         >
           פרטים נוספים ושינוי הבחירה
         </Link>
-        <div className="flex gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[280px]">
           <Button
             type="button"
             variant="outline"
-            className="h-9 rounded-xl px-4 text-xs sm:text-sm"
+            className="h-11 w-full rounded-xl border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-none hover:bg-slate-50"
             onClick={() => choose("rejected", "banner", pathname)}
           >
-            לדחות
+            לדחות מדידה
           </Button>
           <Button
             type="button"
-            className="h-9 rounded-xl px-4 text-xs sm:text-sm"
+            variant="outline"
+            className="h-11 w-full rounded-xl border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-none hover:bg-slate-50"
             onClick={() => choose("accepted", "banner", pathname)}
           >
             לאשר מדידה

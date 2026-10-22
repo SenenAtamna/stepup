@@ -25,19 +25,35 @@ describe("Meta tracking consent controls", () => {
       </MemoryRouter>,
     );
 
-    const banner = screen.getByRole("complementary", { name: "בחירת העדפות מדידה" });
+    const banner = screen.getByRole("complementary");
     expect(banner).toBeTruthy();
     expect(banner.className).toContain("relative");
     expect(banner.className).not.toContain("sm:fixed");
     expect(banner.className).toContain("sm:mx-auto");
-    fireEvent.click(screen.getByRole("button", { name: "לאשר מדידה" }));
+    const accept = screen.getByRole("button", { name: "לאשר מדידה" });
+    const decline = screen.getByRole("button", { name: "לדחות מדידה" });
+    expect(accept.className).toBe(decline.className);
+    fireEvent.click(accept);
 
     expect(getMetaTrackingConsent()).toBe("accepted");
-    expect(screen.queryByRole("complementary", { name: "בחירת העדפות מדידה" })).toBeNull();
+    expect(screen.queryByRole("complementary")).toBeNull();
     expect(track).toHaveBeenCalledWith("marketing_tracking_consent", {
       choice: "accepted",
       surface: "banner",
     });
+  });
+
+  it("keeps declining measurement just as visible and does not block signup", () => {
+    render(
+      <MemoryRouter initialEntries={["/join"]}>
+        <MetaTrackingConsentBanner />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "לדחות מדידה" }));
+
+    expect(getMetaTrackingConsent()).toBe("rejected");
+    expect(screen.queryByRole("complementary")).toBeNull();
   });
 
   it("lets visitors change the preference from the privacy center", () => {
