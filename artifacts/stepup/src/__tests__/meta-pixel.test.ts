@@ -19,11 +19,12 @@ afterEach(() => {
 
 describe("Meta Pixel consent and route guard", () => {
   it("requires explicit consent and limits PageView to public marketing routes", () => {
-    expect(canTrackMetaPage("/join", null)).toBe(false);
-    expect(canTrackMetaPage("/join", "rejected")).toBe(false);
-    expect(canTrackMetaPage("/dashboard", "accepted")).toBe(false);
-    expect(canTrackMetaPage("/child/123", "accepted")).toBe(false);
-    expect(canTrackMetaPage("/join", "accepted")).toBe(true);
+    expect(canTrackMetaPage("/join", null, "stepupapp.co")).toBe(false);
+    expect(canTrackMetaPage("/join", "rejected", "stepupapp.co")).toBe(false);
+    expect(canTrackMetaPage("/dashboard", "accepted", "stepupapp.co")).toBe(false);
+    expect(canTrackMetaPage("/child/123", "accepted", "stepupapp.co")).toBe(false);
+    expect(canTrackMetaPage("/join", "accepted", "stepupapp.co")).toBe(true);
+    expect(canTrackMetaPage("/join", "accepted", "preview.pike.replit.dev")).toBe(false);
 
     syncMetaPixelForRoute("/join", null);
     syncMetaPixelForRoute("/dashboard", "accepted");
@@ -33,7 +34,7 @@ describe("Meta Pixel consent and route guard", () => {
   it("loads the browser pixel and tracks a public page only after consent", () => {
     setMetaTrackingConsent("accepted");
 
-    syncMetaPixelForRoute("/pricing", "accepted");
+    syncMetaPixelForRoute("/pricing", "accepted", "stepupapp.co");
 
     expect(document.getElementById("stepup-meta-pixel-script")).not.toBeNull();
     expect(document.getElementById("stepup-meta-pixel-script")).toHaveProperty(
@@ -54,8 +55,8 @@ describe("Meta Pixel consent and route guard", () => {
     window.fbq = track;
     window.__stepupMetaPixelInitialized = true;
 
-    trackMetaRegistration("/dashboard");
-    trackMetaRegistration("/join");
+    trackMetaRegistration("/dashboard", "stepupapp.co");
+    trackMetaRegistration("/join", "stepupapp.co");
 
     expect(track).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledWith("track", "CompleteRegistration");
@@ -67,7 +68,7 @@ describe("Meta Pixel consent and route guard", () => {
     window.fbq = track;
     window.__stepupMetaPixelInitialized = true;
 
-    trackMetaRegistration("/join");
+    trackMetaRegistration("/join", "stepupapp.co");
 
     expect(track).not.toHaveBeenCalled();
   });

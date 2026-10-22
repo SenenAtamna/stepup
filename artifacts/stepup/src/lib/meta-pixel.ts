@@ -6,6 +6,7 @@ const META_PIXEL_ID = "2079210152718617";
 const CONSENT_STORAGE_KEY = "stepup_meta_tracking_consent_v1";
 export const META_CONSENT_CHANGE_EVENT = "stepup:meta-consent-change";
 
+const META_TRACKING_HOSTS = new Set(["stepupapp.co", "www.stepupapp.co"]);
 const META_TRACKING_ROUTES = new Set(["/", "/join", "/pricing"]);
 const META_CONSENT_ANALYTICS_ROUTES = new Set([
   ...META_TRACKING_ROUTES,
@@ -70,8 +71,17 @@ export function isMetaTrackingRoute(pathname: string): boolean {
 export function canTrackMetaPage(
   pathname: string,
   consent: MetaTrackingConsent,
+  hostname: string = currentHostname(),
 ): boolean {
-  return consent === "accepted" && isMetaTrackingRoute(pathname);
+  return (
+    consent === "accepted" &&
+    isMetaTrackingRoute(pathname) &&
+    META_TRACKING_HOSTS.has(hostname.toLowerCase())
+  );
+}
+
+function currentHostname(): string {
+  return typeof window === "undefined" ? "" : window.location.hostname;
 }
 
 /**
@@ -136,10 +146,11 @@ function initializeMetaPixel(): void {
 export function syncMetaPixelForRoute(
   pathname: string,
   consent: MetaTrackingConsent = getMetaTrackingConsent(),
+  hostname: string = currentHostname(),
 ): void {
   if (typeof window === "undefined") return;
 
-  if (!canTrackMetaPage(pathname, consent)) {
+  if (!canTrackMetaPage(pathname, consent, hostname)) {
     try {
       window.fbq?.("consent", "revoke");
     } catch {
@@ -157,11 +168,14 @@ export function syncMetaPixelForRoute(
   }
 }
 
-export function trackMetaRegistration(pathname: string): void {
+export function trackMetaRegistration(
+  pathname: string,
+  hostname: string = currentHostname(),
+): void {
   if (
     typeof window === "undefined" ||
     pathname !== COMPLETE_REGISTRATION_ROUTE ||
-    !canTrackMetaPage(pathname, getMetaTrackingConsent()) ||
+    !canTrackMetaPage(pathname, getMetaTrackingConsent(), hostname) ||
     !window.fbq ||
     !window.__stepupMetaPixelInitialized
   ) {
