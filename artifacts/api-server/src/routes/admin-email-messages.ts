@@ -281,11 +281,18 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     const templateOperation = templateAction(action);
     if (templateOperation) {
       if (templateOperation === "list") {
-        const { data, error } = await admin
-          .from("admin_email_templates")
-          .select("id, name, subject, content, created_at, updated_at")
-          .eq("admin_id", gate.userId)
-          .order("updated_at", { ascending: false });
+      const { data, error } = await admin
+        .from("admin_email_templates")
+        .update({
+          name,
+          subject,
+          content,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", templateId)
+        .eq("admin_id", gate.userId)
+        .select("id, name, subject, content, created_at, updated_at")
+        .maybeSingle();
         if (error) throw error;
         res.status(200).set("Cache-Control", "no-store").json({
           templates: data ?? [],
@@ -299,13 +306,18 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           res.status(400).json({ error: "תבנית לא תקינה" });
           return;
         }
-        const { data, error } = await admin
-          .from("admin_email_templates")
-          .delete()
-          .eq("id", templateId)
-          .eq("admin_id", gate.userId)
-          .select("id")
-          .maybeSingle();
+      const { data, error } = await admin
+        .from("admin_email_templates")
+        .update({
+          name,
+          subject,
+          content,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", templateId)
+        .eq("admin_id", gate.userId)
+        .select("id, name, subject, content, created_at, updated_at")
+        .maybeSingle();
         if (error) throw error;
         if (!data) {
           res.status(404).json({ error: "התבנית לא נמצאה" });
@@ -316,24 +328,26 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       }
 
       const name = parseText(req.body?.name, MAX_TEMPLATE_NAME_LENGTH);
-      const subject = parseText(req.body?.subject, MAX_SUBJECT_LENGTH);
-      const content = parseText(req.body?.content, MAX_CONTENT_LENGTH);
+    const subject = parseText(req.body?.subject, MAX_SUBJECT_LENGTH);
+    const content = parseText(req.body?.content, MAX_CONTENT_LENGTH);
       if (!name || !subject || !content) {
         res.status(400).json({ error: "יש למלא שם, נושא ותוכן לתבנית" });
         return;
       }
 
       if (templateOperation === "create") {
-        const { data, error } = await admin
-          .from("admin_email_templates")
-          .insert({
-            admin_id: gate.userId,
-            name,
-            subject,
-            content,
-          })
-          .select("id, name, subject, content, created_at, updated_at")
-          .single();
+      const { data, error } = await admin
+        .from("admin_email_templates")
+        .update({
+          name,
+          subject,
+          content,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", templateId)
+        .eq("admin_id", gate.userId)
+        .select("id, name, subject, content, created_at, updated_at")
+        .maybeSingle();
         if (error) {
           if (error.code === "23505") {
             res.status(409).json({ error: "כבר קיימת תבנית בשם הזה" });
@@ -384,7 +398,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     }
 
     if (action === "marketing_recipients") {
-      const recipients = await loadMarketingRecipients(admin);
+    const recipients = await loadSelectedRecipients(admin, recipientIds);
       res.status(200).set("Cache-Control", "no-store").json({
         recipients,
         subscribed_count: recipients.length,
@@ -510,6 +524,8 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       const subscribedIds = new Set(
         (subscribedRows ?? []).map((preference) => preference.user_id),
       );
+
+      const appOrigin = publicAppOrigin().replace(/\/$/, "");
       if (recipientIds.some((id) => !subscribedIds.has(id))) {
         res.status(403).json({
           error: "עדכון שיווקי ניתן לשלוח רק למשתמשים שבחרו לקבל עדכונים במייל",
@@ -622,3 +638,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
 });
 
 export default router;
+
+      const supportWhatsAppUrl =
+        "https://wa.me/972549397798?text=" +
+        encodeURIComponent("שלום, אשמח לקבל מידע נוסף על StepUp");

@@ -14,12 +14,21 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { invokeApi } from "@/lib/apiClient";
-import { adminWhatsAppUrl } from "@/lib/admin-help";
 import { showSuccess } from "@/utils/toast";
 
 type EmailRecipient = {
@@ -43,6 +52,14 @@ type SendResult = {
 type EmailDraft = {
   subject: string;
   body: string;
+};
+
+type CampaignPreview = {
+  key: string;
+  html: string;
+  eligibleCount: number;
+  loading: boolean;
+  error: string | null;
 };
 
 type PreviewContentBlock =
@@ -123,12 +140,16 @@ export function AdminEmailDialog() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
+  const [campaignConfirmationOpen, setCampaignConfirmationOpen] = useState(false);
+  const [campaignPreview, setCampaignPreview] = useState<CampaignPreview | null>(null);
   const draftRequestRef = useRef(0);
   const recipientsRequestRef = useRef(0);
+  const previewRequestRef = useRef(0);
 
   const resetForm = () => {
     draftRequestRef.current += 1;
     recipientsRequestRef.current += 1;
+    previewRequestRef.current += 1;
     setMarketingMode(false);
     setSelectedIds(new Set());
     setSearch("");
@@ -142,6 +163,8 @@ export function AdminEmailDialog() {
     setAiError(null);
     setError(null);
     setSendResult(null);
+    setCampaignConfirmationOpen(false);
+    setCampaignPreview(null);
   };
 
   const loadRecipients = async (
@@ -195,6 +218,88 @@ export function AdminEmailDialog() {
   }, [recipients, search]);
 
   const previewBlocks = useMemo(() => previewContentBlocks(content), [content]);
+  const campaignPreviewKey = useMemo(
+    () =>
+      JSON.stringify({
+        recipientIds: [...selectedIds].sort(),
+        subject: subject.trim(),
+        content: content.trim(),
+      }),
+    [selectedIds, subject, content],
+  );
+
+  useEffect(() => {
+    const requestId = ++previewRequestRef.current;
+    if (!marketingMode) {
+      setCampaignPreview(null);
+      return;
+    }
+    if (selectedIds.size === 0 || !subject.trim() || !content.trim()) {
+      setCampaignPreview({
+        key: campaignPreviewKey,
+        html: "",
+        eligibleCount: 0,
+        loading: false,
+        error: null,
+      });
+      return;
+    }
+
+    setCampaignPreview({
+      key: campaignPreviewKey,
+      html: "",
+      eligibleCount: 0,
+      loading: true,
+      error: null,
+    });
+    let active = true;
+    const timeout = window.setTimeout(async () => {
+      const { data, error: apiError } = await invokeApi("admin/email-messages", {
+        action: "preview",
+        campaign_type: "marketing",
+        recipient_ids: [...selectedIds],
+        subject: subject.trim(),
+        content: content.trim(),
+      });
+      if (!active || requestId !== previewRequestRef.current) return;
+      if (
+        apiError ||
+        typeof data?.html !== "string" ||
+        typeof data?.eligible_count !== "number"
+      ) {
+        setCampaignPreview({
+          key: campaignPreviewKey,
+          html: "",
+          eligibleCount: 0,
+          loading: false,
+          error:
+            apiError?.message ||
+            "לא ניתן להציג את האימייל הסופי. נסו לרענן את רשימת הנמענים.",
+        });
+        return;
+      }
+      setCampaignPreview({
+        key: campaignPreviewKey,
+        html: data.html,
+        eligibleCount: data.eligible_count,
+        loading: false,
+        error: null,
+      });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [marketingMode, selectedIds, subject, content, campaignPreviewKey]);
+
+  const campaignPreviewIsCurrent =
+    marketingMode &&
+    campaignPreview?.key === campaignPreviewKey &&
+    !campaignPreview.loading &&
+    !campaignPreview.error &&
+    campaignPreview.eligibleCount === selectedIds.size &&
+    campaignPreview.eligibleCount > 0;
 
   const toggleRecipient = (id: string) => {
     setSelectedIds((current) => {
@@ -268,8 +373,7 @@ export function AdminEmailDialog() {
     setAiError(null);
   };
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const sendEmail = async () => {
     const trimmedSubject = subject.trim();
     const trimmedContent = content.trim();
     if (selectedIds.size === 0) {
@@ -281,7 +385,13 @@ export function AdminEmailDialog() {
       return;
     }
 
+    if (marketingMode && !campaignPreviewIsCurrent) {
+      setError("יש להמתין לאימות מספר הנמענים לפני השליחה.");
+      return;
+    }
+
     setSending(true);
+    setCampaignConfirmationOpen(false);
     setError(null);
     setSendResult(null);
     const { data, error: apiError } = await invokeApi("admin/email-messages", {
@@ -313,7 +423,30 @@ export function AdminEmailDialog() {
     resetForm();
   };
 
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (selectedIds.size === 0) {
+      setError("יש לבחור לפחות מטפל אחד.");
+      return;
+    }
+    if (!subject.trim() || !content.trim()) {
+      setError("יש למלא נושא ותוכן לפני השליחה.");
+      return;
+    }
+    setError(null);
+    if (marketingMode) {
+      if (!campaignPreviewIsCurrent) {
+        setError("יש להמתין לאימות מספר הנמענים לפני השליחה.");
+        return;
+      }
+      setCampaignConfirmationOpen(true);
+      return;
+    }
+    void sendEmail();
+  };
+
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
@@ -606,6 +739,33 @@ export function AdminEmailDialog() {
               <Label id="admin-email-preview-title">תצוגה מקדימה</Label>
               <span className="text-xs text-slate-500">כך האימייל ייראה לנמענים</span>
             </div>
+            {marketingMode ? (
+              <div className="space-y-3">
+                <div className="rounded-2xl border border-slate-200 bg-[#eef4f7] p-3 shadow-sm sm:p-4">
+                  <iframe
+                    title="תצוגה מקדימה של האימייל השיווקי"
+                    data-testid="admin-email-preview-frame"
+                    srcDoc={campaignPreview?.html || "<!doctype html><html><body></body></html>"}
+                    sandbox=""
+                    className="h-[480px] w-full rounded-xl border-0 bg-white sm:h-[560px]"
+                  />
+                </div>
+                <p className="text-xs text-slate-500">
+                  קישור ההסרה בתצוגה הוא להמחשה בלבד; בעת השליחה ייווצר קישור אישי לכל נמען.
+                </p>
+                <div
+                  data-testid="campaign-recipient-count"
+                  aria-live="polite"
+                  className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900"
+                >
+                  {campaignPreview?.loading || campaignPreview?.key !== campaignPreviewKey
+                    ? "בודק את מספר הנמענים שנרשמו לעדכונים..."
+                    : campaignPreview.error
+                      ? campaignPreview.error
+                      : `האימייל יישלח ל־${campaignPreview.eligibleCount} משתמשים שנרשמו לעדכונים.`}
+                </div>
+              </div>
+            ) : (
             <div
               data-testid="admin-email-preview"
               className="border border-slate-200 bg-[#eef4f7] p-3 shadow-sm sm:p-4"
@@ -616,15 +776,6 @@ export function AdminEmailDialog() {
                   className="px-5 py-6 text-right sm:px-8"
                   style={{ backgroundColor: "#102a43", borderRadius: "16px 16px 0 0" }}
                 >
-                  {marketingMode ? (
-                    <img
-                      src={`${import.meta.env.BASE_URL}favicon.png`}
-                      alt="לוגו StepUp"
-                      width="48"
-                      height="48"
-                      className="mb-3 h-12 w-12 rounded-xl"
-                    />
-                  ) : null}
                   <div
                     className="text-sm font-bold"
                     style={{ color: "#55d6c2", letterSpacing: "1px" }}
@@ -678,34 +829,10 @@ export function AdminEmailDialog() {
                       כניסה ל-StepUp
                     </a>
                   </div>
-                  {marketingMode ? (
-                    <>
-                      <p className="mb-3 text-[13px] leading-relaxed" style={{ color: "#627d98" }}>
-                        קיבלתם את העדכון כי בחרתם לקבל הודעות מ-StepUp. אפשר להסיר את עצמכם בכל עת.
-                      </p>
-                      <a
-                        href="#unsubscribe-preview"
-                        onClick={(event) => event.preventDefault()}
-                        className="text-sm font-semibold text-teal-700 underline"
-                      >
-                        להסרה מרשימת העדכונים
-                      </a>
-                      <p className="mt-3 text-sm">
-                        <a
-                          href={adminWhatsAppUrl("שלום, אשמח לקבל מידע נוסף על StepUp")}
-                          onClick={(event) => event.preventDefault()}
-                          className="font-semibold text-emerald-700 underline"
-                        >
-                          לשאלות או להצעות לשיפור — דברו איתנו ב-WhatsApp
-                        </a>
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-[13px] leading-relaxed" style={{ color: "#627d98" }}>
-                      הכפתור יוביל אתכם לאפליקציית StepUp. אם לא ביקשתם לקבל את ההודעה, אפשר
-                      להתעלם ממנה.
-                    </p>
-                  )}
+                  <p className="text-[13px] leading-relaxed" style={{ color: "#627d98" }}>
+                    הכפתור יוביל אתכם לאפליקציית StepUp. אם לא ביקשתם לקבל את ההודעה, אפשר
+                    להתעלם ממנה.
+                  </p>
                 </div>
                 <div
                   className="px-5 py-[18px] text-center text-xs"
@@ -719,6 +846,7 @@ export function AdminEmailDialog() {
                 </div>
               </div>
             </div>
+            )}
           </section>
 
           {error && (
@@ -757,7 +885,12 @@ export function AdminEmailDialog() {
             </Button>
             <Button
               type="submit"
-              disabled={sending || loadingRecipients || selectedIds.size === 0}
+              disabled={
+                sending ||
+                loadingRecipients ||
+                selectedIds.size === 0 ||
+                (marketingMode && !campaignPreviewIsCurrent)
+              }
               className="w-full sm:w-auto"
             >
               {sending ? (
@@ -778,5 +911,32 @@ export function AdminEmailDialog() {
         </form>
       </DialogContent>
     </Dialog>
+    <AlertDialog
+      open={campaignConfirmationOpen}
+      onOpenChange={setCampaignConfirmationOpen}
+    >
+      <AlertDialogContent dir="rtl">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="text-right">לאשר שליחת עדכון שיווקי?</AlertDialogTitle>
+          <AlertDialogDescription className="text-right">
+            האימייל „{subject.trim()}” יישלח ל־{campaignPreview?.eligibleCount ?? 0} משתמשים
+            שנרשמו לקבלת עדכונים. בדקו את התוכן ואת התצוגה המקדימה לפני האישור.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={sending}>חזרה לעריכה</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={(event) => {
+              event.preventDefault();
+              void sendEmail();
+            }}
+            disabled={sending || !campaignPreviewIsCurrent}
+          >
+            {sending ? "שולח..." : "אישור ושליחה"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

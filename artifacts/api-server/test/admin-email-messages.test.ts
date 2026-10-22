@@ -99,6 +99,7 @@ const profiles: Profile[] = [
   },
 ];
 const emailTemplates: EmailTemplate[] = [];
+const subscribedProfileIds = new Set<string>();
 
 function queryResult<T>(value: T) {
   const chain: Record<string, any> = {
@@ -155,6 +156,30 @@ function fakeSupabase() {
         return {
           insert: async () => ({ error: null }),
         };
+      }
+
+      if (table === "email_marketing_preferences") {
+        let subscribedOnly = false;
+        let selectedIds: string[] | null = null;
+        const chain = queryResult<Array<{ user_id: string }>>([]);
+        chain.eq = (column: string, value: unknown) => {
+          if (column === "is_subscribed") subscribedOnly = value === true;
+          return chain;
+        };
+        chain.in = (column: string, ids: string[]) => {
+          if (column === "user_id") selectedIds = ids;
+          chain.then = (resolve: (result: { data: Array<{ user_id: string }>; error: null }) => unknown) =>
+            Promise.resolve({
+              data: subscribedOnly
+                ? [...subscribedProfileIds]
+                    .filter((id) => selectedIds?.includes(id))
+                    .map((user_id) => ({ user_id }))
+                : [],
+              error: null,
+            }).then(resolve);
+          return chain;
+        };
+        return chain;
       }
 
       if (table === "admin_email_templates") {
@@ -289,6 +314,9 @@ describe("POST /admin/email-messages", () => {
     mocks.providerResponses.length = 0;
     mocks.providerRequests.length = 0;
     emailTemplates.length = 0;
+    subscribedProfileIds.clear();
+    subscribedProfileIds.add(PROFILE_IDS.therapistA);
+    subscribedProfileIds.add(PROFILE_IDS.therapistB);
     mocks.callerId = PROFILE_IDS.admin;
     mocks.callOpenAIWithRetry.mockReset();
   });
@@ -599,6 +627,56 @@ describe("POST /admin/email-messages", () => {
         expect.objectContaining({ id: PROFILE_IDS.withoutEmail }),
       ]),
     );
+  });
+
+  it("renders the exact campaign template and returns the currently eligible recipient count", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "preview",
+        recipient_ids: [PROFILE_IDS.therapistA],
+        subject: "עדכון קמפיין",
+        content: "שלום,\n\n• נקודה חשובה",
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.eligible_count).toBe(1);
+    expectOneStepUpLogo(json.html);
+    expect(json.html).toContain(
+      'href="https://stepupapp.co/email-unsubscribe#token=preview"',
+    );
+    expect(json.html).toContain(
+      'href="https://wa.me/972549397798?text=%D7%A9%D7%9C%D7%95%D7%9D%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A7%D7%91%D7%9C%20%D7%9E%D7%99%D7%93%D7%A2%20%D7%A0%D7%95%D7%A1%D7%A3%20%D7%A2%D7%9C%20StepUp"',
+    );
+    expect(json.html).toContain("עדכון קמפיין");
+    expect(json.html).toContain("נקודה חשובה");
+  });
+
+  it("refuses a campaign preview if a selected recipient is no longer opted in", async () => {
+    subscribedProfileIds.delete(PROFILE_IDS.therapistA);
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "preview",
+        recipient_ids: [PROFILE_IDS.therapistA],
+        subject: "עדכון קמפיין",
+        content: "תוכן",
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(json.error).toContain("מצב ההרשמה");
   });
 
   it("resolves selected emails server-side and reports partial delivery", async () => {

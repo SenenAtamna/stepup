@@ -45,6 +45,15 @@ describe("AdminEmailDialog", () => {
           error: null,
         };
       }
+      if (body.action === "preview") {
+        return {
+          data: {
+            eligible_count: 1,
+            html: '<img src="https://stepupapp.co/favicon.png" alt="StepUp logo"><a href="https://wa.me/972549397798">WhatsApp</a><a href="https://stepupapp.co/email-unsubscribe#token=preview">להסרה מרשימת העדכונים</a>',
+          },
+          error: null,
+        };
+      }
       return {
         data: {
           success: true,
@@ -102,6 +111,15 @@ describe("AdminEmailDialog", () => {
       if (body.action === "marketing_recipients") {
         return { data: { recipients: [optedInRecipient], subscribed_count: 1 }, error: null };
       }
+      if (body.action === "preview") {
+        return {
+          data: {
+            eligible_count: 1,
+            html: '<img src="https://stepupapp.co/favicon.png" alt="StepUp logo"><a href="https://wa.me/972549397798">WhatsApp</a><a href="https://stepupapp.co/email-unsubscribe#token=preview">להסרה מרשימת העדכונים</a>',
+          },
+          error: null,
+        };
+      }
       return { data: { success: true, sent: 1, failed: 0, results: [] }, error: null };
     });
 
@@ -124,11 +142,21 @@ describe("AdminEmailDialog", () => {
     expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe(
       "StepUp — מכל מקום, בכל זמן",
     );
-    expect(screen.getByText("להסרה מרשימת העדכונים")).toBeTruthy();
-    expect(screen.getAllByText(/WhatsApp/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("admin-email-preview-frame")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "בחר תוצאות" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("campaign-recipient-count").textContent).toContain(
+        "יישלח ל־1 משתמשים",
+      );
+      expect(screen.getByTestId("admin-email-preview-frame").getAttribute("srcdoc")).toContain(
+        "StepUp logo",
+      );
+    });
     fireEvent.click(screen.getByRole("button", { name: "שליחת עדכון ל־1" }));
+    expect(screen.getByText("לאשר שליחת עדכון שיווקי?")).toBeTruthy();
+    expect(screen.getByText(/בדקו את התוכן ואת התצוגה המקדימה/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "אישור ושליחה" }));
 
     await waitFor(() => {
       expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
