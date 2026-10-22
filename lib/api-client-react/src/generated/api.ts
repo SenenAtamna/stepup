@@ -21,6 +21,10 @@ import type {
 
 import type {
   AdminSignupAlertsResponse,
+  EmailMarketingPreferenceInput,
+  EmailMarketingPreferenceResponse,
+  EmailMarketingUnsubscribeInput,
+  EmailMarketingUnsubscribeResponse,
   HealthStatus,
   MetaPageViewInput,
   MetaPageViewResponse,
@@ -237,6 +241,259 @@ export const useSendConsentedMetaPageView = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getSendConsentedMetaPageViewMutationOptions(options));
+    }
+
+export const getGetEmailMarketingPreferencesUrl = () => {
+
+
+
+
+  return `/api/email-marketing-preferences`
+}
+
+/**
+ * @summary Get the authenticated user's optional StepUp email-update preference
+ */
+export const getEmailMarketingPreferences = async ( options?: Parameters<typeof customFetch>[1]): Promise<EmailMarketingPreferenceResponse> => {
+
+  return customFetch<EmailMarketingPreferenceResponse>(getGetEmailMarketingPreferencesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEmailMarketingPreferencesQueryKey = () => {
+    return [
+    `/api/email-marketing-preferences`
+    ] as const;
+    }
+
+
+export const getGetEmailMarketingPreferencesQueryOptions = <TData = Awaited<ReturnType<typeof getEmailMarketingPreferences>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEmailMarketingPreferences>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEmailMarketingPreferencesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEmailMarketingPreferences>>> = ({ signal }) => getEmailMarketingPreferences({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEmailMarketingPreferences>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetEmailMarketingPreferencesQueryResult = NonNullable<Awaited<ReturnType<typeof getEmailMarketingPreferences>>>
+export type GetEmailMarketingPreferencesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the authenticated user's optional StepUp email-update preference
+ */
+
+export function useGetEmailMarketingPreferences<TData = Awaited<ReturnType<typeof getEmailMarketingPreferences>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEmailMarketingPreferences>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetEmailMarketingPreferencesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateEmailMarketingPreferencesUrl = () => {
+
+
+
+
+  return `/api/email-marketing-preferences`
+}
+
+/**
+ * @summary Save the authenticated user's explicit email-update choice
+ */
+export const updateEmailMarketingPreferences = async (emailMarketingPreferenceInput: EmailMarketingPreferenceInput, options?: Parameters<typeof customFetch>[1]): Promise<EmailMarketingPreferenceResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailMarketingPreferenceResponse>(getUpdateEmailMarketingPreferencesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailMarketingPreferenceInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateEmailMarketingPreferencesMutationKey = () => ['updateEmailMarketingPreferences'] as const;
+
+export const getUpdateEmailMarketingPreferencesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEmailMarketingPreferences>>, TError,UpdateEmailMarketingPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateEmailMarketingPreferences>>, TError,UpdateEmailMarketingPreferencesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateEmailMarketingPreferencesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateEmailMarketingPreferences>>, UpdateEmailMarketingPreferencesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateEmailMarketingPreferences(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateEmailMarketingPreferencesMutationResult = NonNullable<Awaited<ReturnType<typeof updateEmailMarketingPreferences>>>
+    export type UpdateEmailMarketingPreferencesMutationBody = BodyType<EmailMarketingPreferenceInput>
+    export type UpdateEmailMarketingPreferencesMutationError = ErrorType<void>
+    export type UpdateEmailMarketingPreferencesMutationVariables = {data: BodyType<EmailMarketingPreferenceInput>}
+
+    /**
+ * @summary Save the authenticated user's explicit email-update choice
+ */
+export const useUpdateEmailMarketingPreferences = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEmailMarketingPreferences>>, TError,UpdateEmailMarketingPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateEmailMarketingPreferences>>,
+        TError,
+        UpdateEmailMarketingPreferencesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateEmailMarketingPreferencesMutationOptions(options));
+    }
+
+export const getUnsubscribeEmailMarketingUrl = () => {
+
+
+
+
+  return `/api/email-marketing-unsubscribe`
+}
+
+/**
+ * @summary Unsubscribe using the token in an email's unsubscribe link
+ */
+export const unsubscribeEmailMarketing = async (emailMarketingUnsubscribeInput: EmailMarketingUnsubscribeInput, options?: Parameters<typeof customFetch>[1]): Promise<EmailMarketingUnsubscribeResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailMarketingUnsubscribeResponse>(getUnsubscribeEmailMarketingUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailMarketingUnsubscribeInput)
+  }
+);}
+
+
+
+
+
+export const getUnsubscribeEmailMarketingMutationKey = () => ['unsubscribeEmailMarketing'] as const;
+
+export const getUnsubscribeEmailMarketingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unsubscribeEmailMarketing>>, TError,UnsubscribeEmailMarketingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unsubscribeEmailMarketing>>, TError,UnsubscribeEmailMarketingMutationVariables, TContext> => {
+
+const mutationKey = getUnsubscribeEmailMarketingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unsubscribeEmailMarketing>>, UnsubscribeEmailMarketingMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  unsubscribeEmailMarketing(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnsubscribeEmailMarketingMutationResult = NonNullable<Awaited<ReturnType<typeof unsubscribeEmailMarketing>>>
+    export type UnsubscribeEmailMarketingMutationBody = BodyType<EmailMarketingUnsubscribeInput>
+    export type UnsubscribeEmailMarketingMutationError = ErrorType<void>
+    export type UnsubscribeEmailMarketingMutationVariables = {data: BodyType<EmailMarketingUnsubscribeInput>}
+
+    /**
+ * @summary Unsubscribe using the token in an email's unsubscribe link
+ */
+export const useUnsubscribeEmailMarketing = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unsubscribeEmailMarketing>>, TError,UnsubscribeEmailMarketingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof unsubscribeEmailMarketing>>,
+        TError,
+        UnsubscribeEmailMarketingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnsubscribeEmailMarketingMutationOptions(options));
     }
 
 export const getGetAdminSignupAlertsUrl = () => {

@@ -35,10 +35,27 @@ function renderContent(content: string): string {
     .join("");
 }
 
-export function buildAdminEmailHtml(subject: string, content: string): string {
+export function buildAdminEmailHtml(
+  subject: string,
+  content: string,
+  options: { unsubscribeUrl?: string; supportWhatsAppUrl?: string } = {},
+): string {
   const safeSubject = escapeHtml(subject);
   const renderedContent = renderContent(content);
   const appOrigin = publicAppOrigin();
+  const unsubscribeFooter = options.unsubscribeUrl
+    ? `<p style="margin:0;color:#627d98;font-size:13px;line-height:1.7;">
+        קיבלתם את העדכון כי בחרתם לקבל הודעות מ-StepUp.
+        <a href="${escapeHtml(options.unsubscribeUrl)}" style="color:#0f766e;">להסרה מרשימת העדכונים</a>
+      </p>`
+    : `<p style="margin:0;color:#627d98;font-size:13px;line-height:1.7;">
+        הכפתור יוביל אתכם לאפליקציית StepUp. אם לא ביקשתם לקבל את ההודעה, אפשר להתעלם ממנה.
+      </p>`;
+  const supportLink = options.supportWhatsAppUrl
+    ? `<p style="margin:0 0 22px;color:#334e68;font-size:14px;line-height:1.7;">
+        <a href="${escapeHtml(options.supportWhatsAppUrl)}" style="color:#0f766e;font-weight:bold;">לשאלות או להצעות לשיפור — דברו איתנו ב-WhatsApp</a>
+      </p>`
+    : "";
 
   return `<!doctype html>
 <html lang="he" dir="rtl">
@@ -66,6 +83,7 @@ export function buildAdminEmailHtml(subject: string, content: string): string {
                 ${buildEmailBrandHeader(appOrigin)}
                 <h1 style="margin:0 0 24px;color:#102a43;font-size:26px;line-height:1.35;">${safeSubject}</h1>
                 <div style="color:#334e68;font-size:16px;">${renderedContent}</div>
+                ${supportLink}
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 26px;">
                   <tr>
                     <td align="center" bgcolor="#13b8a6" style="padding:14px 28px;border-radius:10px;background:#13b8a6;">
@@ -73,9 +91,7 @@ export function buildAdminEmailHtml(subject: string, content: string): string {
                     </td>
                   </tr>
                 </table>
-                <p style="margin:0;color:#627d98;font-size:13px;line-height:1.7;">
-                  הכפתור יוביל אתכם לאפליקציית StepUp. אם לא ביקשתם לקבל את ההודעה, אפשר להתעלם ממנה.
-                </p>
+                ${unsubscribeFooter}
               </td>
             </tr>
             <tr>

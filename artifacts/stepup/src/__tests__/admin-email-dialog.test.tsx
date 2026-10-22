@@ -72,7 +72,7 @@ describe("AdminEmailDialog", () => {
       expect(screen.getByText("מטפל ב")).toBeTruthy();
     });
 
-    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    fireEvent.click(screen.getByRole("checkbox", { name: /a@example\.com/ }));
     fireEvent.change(screen.getByLabelText("נושא"), {
       target: { value: "עדכון למטפלים" },
     });
@@ -84,12 +84,61 @@ describe("AdminEmailDialog", () => {
     await waitFor(() => {
       expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
         action: "send",
+        campaign_type: "direct",
         recipient_ids: ["recipient-a"],
         subject: "עדכון למטפלים",
         content: "זהו תוכן טקסטואלי.",
       });
     });
     expect(showSuccess).toHaveBeenCalledWith("האימייל נשלח בהצלחה ל־1 מטפלים.");
+  });
+
+  it("loads only opted-in recipients and marks the send as a marketing campaign", async () => {
+    const optedInRecipient = recipients[0];
+    invokeApi.mockImplementation(async (_route: string, body: { action: string }) => {
+      if (body.action === "recipients") {
+        return { data: { recipients }, error: null };
+      }
+      if (body.action === "marketing_recipients") {
+        return { data: { recipients: [optedInRecipient], subscribed_count: 1 }, error: null };
+      }
+      return { data: { success: true, sent: 1, failed: 0, results: [] }, error: null };
+    });
+
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /שליחת עדכון שיווקי — רק למי שבחרו לקבל עדכונים/,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+        action: "marketing_recipients",
+      });
+      expect(screen.getByText("מטפלת א")).toBeTruthy();
+      expect(screen.queryByText("מטפל ב")).toBeNull();
+    });
+    expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe(
+      "StepUp — מכל מקום, בכל זמן",
+    );
+    expect(screen.getByText("להסרה מרשימת העדכונים")).toBeTruthy();
+    expect(screen.getAllByText(/WhatsApp/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "בחר תוצאות" }));
+    fireEvent.click(screen.getByRole("button", { name: "שליחת עדכון ל־1" }));
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+        action: "send",
+        campaign_type: "marketing",
+        recipient_ids: ["recipient-a"],
+        subject: "StepUp — מכל מקום, בכל זמן",
+        content: expect.stringContaining("להוסיף את StepUp למסך הבית"),
+      });
+    });
   });
 
   it("keeps the composer open and lists failed recipients after a partial send", async () => {

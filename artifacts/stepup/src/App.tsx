@@ -32,6 +32,7 @@ const Auth = lazyWithRetry(() => import("./pages/Auth"), "auth");
 const PricingPage = lazyWithRetry(() => import("./pages/Pricing"), "pricing");
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"), "not-found");
 const DocumentDownload = lazyWithRetry(() => import("./pages/DocumentDownload"), "document-download");
+const EmailUnsubscribe = lazyWithRetry(() => import("./pages/EmailUnsubscribe"), "email-unsubscribe");
 const ChildShare = lazyWithRetry(() => import("./pages/ChildShare"), "child-share");
 const ReportShare = lazyWithRetry(() => import("./pages/ReportShare"), "report-share");
 const SharedWithMe = lazyWithRetry(() => import("./pages/SharedWithMe"), "shared-with-me");
@@ -144,6 +145,7 @@ const App = () => (
                 <Route path="/join" element={<Join />} />
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/privacy" element={<PrivacyCenter />} />
+                <Route path="/email-unsubscribe" element={<EmailUnsubscribe />} />
                 <Route path="/document-download" element={<DocumentDownload />} />
                 <Route path="/organization-document-download" element={<DocumentDownload organization />} />
                 <Route path="/child-share" element={<ChildShare />} />

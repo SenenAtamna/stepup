@@ -1,19 +1,42 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /**
  * End-to-end coverage for administrator-owned email templates.
  *
- * The schema-sync workflow applies the repository migrations to the designated
- * test project before this suite runs. This test then uses the real API server
- * and Supabase Auth, so migration, service-role permissions, and the
- * authenticated-admin check are all exercised together.
+ * The schema-sync workflow applies repository migrations to the designated
+ * test project before this suite runs. This test uses only SUPABASE_TEST_*
+ * credentials and skips unless that target is verified as distinct from the
+ * StepUp application project, so direct test runs cannot write to production.
  */
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
-const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+const SUPABASE_URL = process.env.SUPABASE_TEST_URL ?? "";
+const ANON_KEY = process.env.SUPABASE_TEST_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY ?? "";
+const TEST_PROJECT_REF = process.env.SUPABASE_TEST_PROJECT_REF ?? "";
+const APPLICATION_URL =
+  process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL ?? "";
+
+function projectRefFromUrl(value: string): string | null {
+  try {
+    return new URL(value).hostname.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const testProjectRef = projectRefFromUrl(SUPABASE_URL);
+const applicationProjectRef = projectRefFromUrl(APPLICATION_URL);
+const hasEnv = Boolean(
+  SUPABASE_URL &&
+    ANON_KEY &&
+    SERVICE_KEY &&
+    TEST_PROJECT_REF &&
+    testProjectRef === TEST_PROJECT_REF &&
+    applicationProjectRef &&
+    applicationProjectRef !== testProjectRef,
+);
 const RUN_TAG = `emailtemplates_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const TEMPLATE_NAME = `תבנית בדיקה ${RUN_TAG}`;
 
@@ -154,6 +177,23 @@ async function callTemplates(
   return { status: response.status, json: await response.json() };
 }
 
+async function callJson(
+  endpoint: string,
+  method: "GET" | "PUT" | "POST",
+  token?: string,
+  body?: Record<string, unknown>,
+): Promise<{ status: number; json: any }> {
+  const response = await fetch(endpoint, {
+    method,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(method === "GET" ? {} : { body: JSON.stringify(body ?? {}) }),
+  });
+  return { status: response.status, json: await response.json() };
+}
+
 const describeIf = hasEnv ? describe : describe.skip;
 
 describeIf("admin email templates end-to-end", () => {
@@ -162,6 +202,8 @@ describeIf("admin email templates end-to-end", () => {
   let therapist: TestUser | undefined;
   let admin: TestUser | undefined;
   let templateId = "";
+  let preferencesEndpoint = "";
+  let unsubscribeEndpoint = "";
 
   beforeAll(async () => {
     therapist = await createConfirmedTherapist();
@@ -171,7 +213,10 @@ describeIf("admin email templates end-to-end", () => {
     server = await new Promise<Server>((resolve) => {
       const listeningServer = app.listen(0, () => resolve(listeningServer));
     });
-    endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/admin/email-messages`;
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+    endpoint = `${baseUrl}/admin/email-messages`;
+    preferencesEndpoint = `${baseUrl}/email-marketing-preferences`;
+    unsubscribeEndpoint = `${baseUrl}/email-marketing-unsubscribe`;
   }, 60_000);
 
   afterAll(async () => {
@@ -322,5 +367,75 @@ describeIf("admin email templates end-to-end", () => {
         }),
       ]),
     );
+  });
+
+  it("defaults marketing mail to off, records opt-in, supports unsubscribe, and blocks non-subscribers", async () => {
+    const initial = await callJson(preferencesEndpoint, "GET", therapist!.token);
+    expect(initial.status).toBe(200);
+    expect(initial.json.subscribed).toBe(false);
+
+    const optedIn = await callJson(preferencesEndpoint, "PUT", therapist!.token, {
+      subscribed: true,
+    });
+    expect(optedIn.status).toBe(200);
+    expect(optedIn.json.subscribed).toBe(true);
+
+    const listed = await callTemplates(endpoint, admin!.token, {
+      action: "marketing_recipients",
+    });
+    expect(listed.status).toBe(200);
+    expect(listed.json.recipients).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: therapist!.id })]),
+    );
+
+    const unsubscribeToken = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(unsubscribeToken).digest("hex");
+    const tokenSaved = await fetch(
+      `${SUPABASE_URL}/rest/v1/email_marketing_unsubscribe_tokens`,
+      {
+        method: "POST",
+        headers: { ...serviceHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ token_hash: tokenHash, user_id: therapist!.id }),
+      },
+    );
+    expect(tokenSaved.ok).toBe(true);
+
+    const unsubscribed = await callJson(
+      unsubscribeEndpoint,
+      "POST",
+      undefined,
+      { token: unsubscribeToken },
+    );
+    expect(unsubscribed.status).toBe(200);
+    expect(unsubscribed.json.success).toBe(true);
+
+    const afterUnsubscribe = await callJson(
+      preferencesEndpoint,
+      "GET",
+      therapist!.token,
+    );
+    expect(afterUnsubscribe.status).toBe(200);
+    expect(afterUnsubscribe.json.subscribed).toBe(false);
+
+    const oldMailFrom = process.env.MAIL_FROM;
+    const oldDeliveryDisabled = process.env.EMAIL_DELIVERY_DISABLED;
+    process.env.MAIL_FROM = oldMailFrom || "test@stepupapp.co";
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
+    try {
+      const blockedCampaign = await callTemplates(endpoint, admin!.token, {
+        action: "send",
+        campaign_type: "marketing",
+        recipient_ids: [therapist!.id],
+        subject: "בדיקת הסכמה",
+        content: "הודעת בדיקה",
+      });
+      expect(blockedCampaign.status).toBe(403);
+      expect(blockedCampaign.json.error).toContain("בחרו לקבל עדכונים");
+    } finally {
+      if (oldMailFrom === undefined) delete process.env.MAIL_FROM;
+      else process.env.MAIL_FROM = oldMailFrom;
+      if (oldDeliveryDisabled === undefined) delete process.env.EMAIL_DELIVERY_DISABLED;
+      else process.env.EMAIL_DELIVERY_DISABLED = oldDeliveryDisabled;
+    }
   });
 });

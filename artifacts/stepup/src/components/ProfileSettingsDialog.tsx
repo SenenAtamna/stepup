@@ -13,6 +13,7 @@ import { Therapist } from '@/lib/models';
 import { invokeApi } from '@/lib/apiClient';
 import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
 import SubscriptionStatusCard from '@/components/SubscriptionStatusCard';
+import { EmailMarketingPreferencesCard } from '@/components/EmailMarketingPreferencesCard';
 
 interface ProfileSettingsDialogProps {
   therapist: Therapist | null;
@@ -111,6 +112,8 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
             <SubscriptionStatusCard therapist={therapist} />
           </div>
         ) : null}
+
+        <EmailMarketingPreferencesCard />
         
         <form onSubmit={handleSubmit} className="space-y-3 md:space-y-4 lg:space-y-5 pt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">

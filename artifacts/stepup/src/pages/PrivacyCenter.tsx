@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
 import { MetaTrackingPreferences } from "@/components/MetaTrackingConsent";
+import { EmailMarketingPreferencesCard } from "@/components/EmailMarketingPreferencesCard";
 
 type PrivacySection = {
   title: string;
@@ -234,6 +235,12 @@ export default function PrivacyCenter() {
               הבחירה בכל עת כאן.
             </p>
             <MetaTrackingPreferences />
+          </div>
+        </section>
+
+        <section className="bg-white px-4 pb-12 md:pb-16">
+          <div className="mx-auto max-w-5xl">
+            <EmailMarketingPreferencesCard />
           </div>
         </section>
 

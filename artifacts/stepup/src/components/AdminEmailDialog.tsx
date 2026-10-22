@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { invokeApi } from "@/lib/apiClient";
+import { adminWhatsAppUrl } from "@/lib/admin-help";
 import { showSuccess } from "@/utils/toast";
 
 type EmailRecipient = {
@@ -64,6 +65,18 @@ const DEFAULT_EMAIL_CONTENT = `שלום,
 
 בברכה,
 צוות StepUp`;
+const MARKETING_EMAIL_SUBJECT = "StepUp — מכל מקום, בכל זמן";
+const MARKETING_EMAIL_CONTENT = `שלום,
+
+רוצים לחסוך זמן ולהמשיך את העבודה המקצועית מכל מקום, בכל זמן?
+
+עם StepUp תוכלו:
+• לנהל מפגשים, מטרות ותיעוד במקום אחד
+• לגשת לחשבון מכל מקום ובכל זמן
+• להוסיף את StepUp למסך הבית ולפתוח אותה כמו אפליקציה
+• לשמור על עבודה מקצועית מסודרת ונגישה
+
+היכנסו ל-StepUp ונסו אותה בשגרת העבודה שלכם.`;
 
 function recipientLabel(recipient: EmailRecipient): string {
   return recipient.full_name?.trim() || recipient.email;
@@ -94,6 +107,7 @@ function previewContentBlocks(content: string): PreviewContentBlock[] {
 
 export function AdminEmailDialog() {
   const [open, setOpen] = useState(false);
+  const [marketingMode, setMarketingMode] = useState(false);
   const [recipients, setRecipients] = useState<EmailRecipient[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
@@ -110,9 +124,12 @@ export function AdminEmailDialog() {
   const [error, setError] = useState<string | null>(null);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
   const draftRequestRef = useRef(0);
+  const recipientsRequestRef = useRef(0);
 
   const resetForm = () => {
     draftRequestRef.current += 1;
+    recipientsRequestRef.current += 1;
+    setMarketingMode(false);
     setSelectedIds(new Set());
     setSearch("");
     setSubject(DEFAULT_EMAIL_SUBJECT);
@@ -127,12 +144,17 @@ export function AdminEmailDialog() {
     setSendResult(null);
   };
 
-  const loadRecipients = async () => {
+  const loadRecipients = async (
+    action: "recipients" | "marketing_recipients" = "recipients",
+  ) => {
+    const requestId = ++recipientsRequestRef.current;
     setLoadingRecipients(true);
+    setRecipients([]);
     setError(null);
     const { data, error: apiError } = await invokeApi("admin/email-messages", {
-      action: "recipients",
+      action,
     });
+    if (requestId !== recipientsRequestRef.current) return;
     if (apiError) {
       setError(apiError.message || "לא ניתן לטעון את רשימת המטפלים.");
     } else {
@@ -145,9 +167,22 @@ export function AdminEmailDialog() {
 
   useEffect(() => {
     if (open) {
-      void loadRecipients();
+      void loadRecipients("recipients");
     }
   }, [open]);
+
+  const changeCampaignMode = async (enabled: boolean) => {
+    setMarketingMode(enabled);
+    setSelectedIds(new Set());
+    setSearch("");
+    setSendResult(null);
+    setError(null);
+    setSubject(enabled ? MARKETING_EMAIL_SUBJECT : DEFAULT_EMAIL_SUBJECT);
+    setContent(enabled ? MARKETING_EMAIL_CONTENT : DEFAULT_EMAIL_CONTENT);
+    setAiDraft(null);
+    setAiPrompt("");
+    await loadRecipients(enabled ? "marketing_recipients" : "recipients");
+  };
 
   const filteredRecipients = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -251,6 +286,7 @@ export function AdminEmailDialog() {
     setSendResult(null);
     const { data, error: apiError } = await invokeApi("admin/email-messages", {
       action: "send",
+      campaign_type: marketingMode ? "marketing" : "direct",
       recipient_ids: [...selectedIds],
       subject: trimmedSubject,
       content: trimmedContent,
@@ -268,7 +304,11 @@ export function AdminEmailDialog() {
       return;
     }
 
-    showSuccess(`האימייל נשלח בהצלחה ל־${result.sent} מטפלים.`);
+    showSuccess(
+      marketingMode
+        ? `העדכון נשלח בהצלחה ל־${result.sent} משתמשים שנרשמו.`
+        : `האימייל נשלח בהצלחה ל־${result.sent} מטפלים.`,
+    );
     setOpen(false);
     resetForm();
   };
@@ -296,9 +336,43 @@ export function AdminEmailDialog() {
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="mt-1 space-y-4 sm:mt-2">
+          <section
+            className={`space-y-2 rounded-lg border p-3 ${
+              marketingMode
+                ? "border-teal-300 bg-teal-50"
+                : "border-slate-200 bg-slate-50"
+            }`}
+          >
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={marketingMode}
+                onChange={(event) => void changeCampaignMode(event.target.checked)}
+                disabled={loadingRecipients || sending}
+                className="mt-1 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-slate-800">
+                  שליחת עדכון שיווקי — רק למי שבחרו לקבל עדכונים
+                </span>
+                <span className="mt-1 block text-xs leading-5 text-slate-600">
+                  במצב זה יוצגו רק משתמשים שנרשמו במפורש. האימייל יכלול קישור להסרה.
+                  משתמשים קיימים אינם נרשמים אוטומטית.
+                </span>
+              </span>
+            </label>
+            {marketingMode ? (
+              <p className="border-t border-teal-200 pt-2 text-xs font-medium text-teal-900">
+                הנמענים המוצגים למטה הם היחידים שאפשר לבחור לעדכון הזה.
+              </p>
+            ) : null}
+          </section>
+
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="admin-email-recipients">נמענים</Label>
+              <Label htmlFor="admin-email-recipients">
+                {marketingMode ? "נמענים שנרשמו לעדכונים" : "נמענים"}
+              </Label>
               <span className="text-xs text-slate-500" aria-live="polite">
                 נבחרו {selectedIds.size}
               </span>
@@ -339,7 +413,9 @@ export function AdminEmailDialog() {
                   <div className="flex flex-col items-center gap-2 py-8 text-sm text-slate-500">
                     <Users className="w-5 h-5 text-slate-300" />
                     {recipients.length === 0
-                      ? "אין מטפלים עם כתובת אימייל זמינה."
+                      ? marketingMode
+                        ? "עדיין אין משתמשים שבחרו לקבל עדכונים במייל."
+                        : "אין מטפלים עם כתובת אימייל זמינה."
                       : "לא נמצאו מטפלים התואמים לחיפוש."}
                   </div>
                 ) : (
@@ -519,8 +595,9 @@ export function AdminEmailDialog() {
               placeholder="כתבו כאן הודעה מסודרת: פתיחה, גוף ההודעה, פרטים חשובים וסיום"
             />
             <p className="text-xs text-slate-500">
-              העיצוב הקבוע כולל RTL, מיתוג StepUp וכפתור כניסה. אפשר לערוך כאן רק את הנושא והתוכן;
+              העיצוב הקבוע כולל RTL, לוגו StepUp וכפתור כניסה. אפשר לערוך כאן רק את הנושא והתוכן;
               שורות ריקות ונקודות יישמרו בגוף האימייל.
+              {marketingMode ? " קישור ההסרה וקישור WhatsApp לתמיכה יצורפו אוטומטית." : ""}
             </p>
           </div>
 
@@ -539,6 +616,15 @@ export function AdminEmailDialog() {
                   className="px-5 py-6 text-right sm:px-8"
                   style={{ backgroundColor: "#102a43", borderRadius: "16px 16px 0 0" }}
                 >
+                  {marketingMode ? (
+                    <img
+                      src={`${import.meta.env.BASE_URL}favicon.png`}
+                      alt="לוגו StepUp"
+                      width="48"
+                      height="48"
+                      className="mb-3 h-12 w-12 rounded-xl"
+                    />
+                  ) : null}
                   <div
                     className="text-sm font-bold"
                     style={{ color: "#55d6c2", letterSpacing: "1px" }}
@@ -592,10 +678,34 @@ export function AdminEmailDialog() {
                       כניסה ל-StepUp
                     </a>
                   </div>
-                  <p className="text-[13px] leading-relaxed" style={{ color: "#627d98" }}>
-                    הכפתור יוביל אתכם לאפליקציית StepUp. אם לא ביקשתם לקבל את ההודעה, אפשר
-                    להתעלם ממנה.
-                  </p>
+                  {marketingMode ? (
+                    <>
+                      <p className="mb-3 text-[13px] leading-relaxed" style={{ color: "#627d98" }}>
+                        קיבלתם את העדכון כי בחרתם לקבל הודעות מ-StepUp. אפשר להסיר את עצמכם בכל עת.
+                      </p>
+                      <a
+                        href="#unsubscribe-preview"
+                        onClick={(event) => event.preventDefault()}
+                        className="text-sm font-semibold text-teal-700 underline"
+                      >
+                        להסרה מרשימת העדכונים
+                      </a>
+                      <p className="mt-3 text-sm">
+                        <a
+                          href={adminWhatsAppUrl("שלום, אשמח לקבל מידע נוסף על StepUp")}
+                          onClick={(event) => event.preventDefault()}
+                          className="font-semibold text-emerald-700 underline"
+                        >
+                          לשאלות או להצעות לשיפור — דברו איתנו ב-WhatsApp
+                        </a>
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-[13px] leading-relaxed" style={{ color: "#627d98" }}>
+                      הכפתור יוביל אתכם לאפליקציית StepUp. אם לא ביקשתם לקבל את ההודעה, אפשר
+                      להתעלם ממנה.
+                    </p>
+                  )}
                 </div>
                 <div
                   className="px-5 py-[18px] text-center text-xs"
@@ -658,7 +768,9 @@ export function AdminEmailDialog() {
               ) : (
                 <>
                   <Mail className="w-4 h-4 ml-2" />
-                  שליחה ל־{selectedIds.size || "מטפלים"}
+                  {marketingMode
+                    ? `שליחת עדכון ל־${selectedIds.size || "נרשמים"}`
+                    : `שליחה ל־${selectedIds.size || "מטפלים"}`}
                 </>
               )}
             </Button>

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
@@ -12,6 +12,7 @@ import {
   sendEmailViaProvider,
 } from "../lib/email-delivery";
 import { buildAdminEmailHtml } from "../lib/admin-email-template";
+import { publicAppOrigin } from "../lib/public-app-url";
 import { callOpenAIWithRetry } from "./smart-content/engine";
 
 const router: IRouter = Router();
@@ -218,6 +219,25 @@ async function loadRecipients(
     .filter((profile): profile is AdminEmailRecipient => profile !== null);
 }
 
+async function loadMarketingRecipients(
+  admin: SupabaseClient,
+): Promise<AdminEmailRecipient[]> {
+  const { data: preferences, error: preferenceError } = await admin
+    .from("email_marketing_preferences")
+    .select("user_id")
+    .eq("is_subscribed", true)
+    .order("user_id", { ascending: true })
+    .limit(MAX_RECIPIENTS);
+  if (preferenceError) throw preferenceError;
+
+  const ids = (preferences ?? []).map((preference) => preference.user_id);
+  if (ids.length === 0) return [];
+  const recipients = await loadSelectedRecipients(admin, ids);
+  return recipients.sort((left, right) =>
+    (left.full_name ?? left.email).localeCompare(right.full_name ?? right.email, "he"),
+  );
+}
+
 async function loadSelectedRecipients(
   admin: SupabaseClient,
   ids: string[],
@@ -363,6 +383,15 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
+    if (action === "marketing_recipients") {
+      const recipients = await loadMarketingRecipients(admin);
+      res.status(200).set("Cache-Control", "no-store").json({
+        recipients,
+        subscribed_count: recipients.length,
+      });
+      return;
+    }
+
     if (action === "draft") {
       const rawPrompt =
         typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
@@ -421,6 +450,17 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
+    const rawCampaignType = req.body?.campaign_type;
+    if (
+      rawCampaignType !== undefined &&
+      rawCampaignType !== "direct" &&
+      rawCampaignType !== "marketing"
+    ) {
+      res.status(400).json({ error: "סוג ההודעה אינו תקין" });
+      return;
+    }
+    const campaignType: "direct" | "marketing" =
+      rawCampaignType === "marketing" ? "marketing" : "direct";
     const subject = parseText(req.body?.subject, MAX_SUBJECT_LENGTH);
     const content = parseText(req.body?.content, MAX_CONTENT_LENGTH);
     const recipientIds = parseRecipientIds(req.body?.recipient_ids);
@@ -460,10 +500,57 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
+    if (campaignType === "marketing") {
+      const { data: subscribedRows, error: subscriptionError } = await admin
+        .from("email_marketing_preferences")
+        .select("user_id")
+        .eq("is_subscribed", true)
+        .in("user_id", recipientIds);
+      if (subscriptionError) throw subscriptionError;
+      const subscribedIds = new Set(
+        (subscribedRows ?? []).map((preference) => preference.user_id),
+      );
+      if (recipientIds.some((id) => !subscribedIds.has(id))) {
+        res.status(403).json({
+          error: "עדכון שיווקי ניתן לשלוח רק למשתמשים שבחרו לקבל עדכונים במייל",
+        });
+        return;
+      }
+    }
+
     const campaignId = randomUUID();
     const results = await Promise.all(
       recipients.map(async (recipient) => {
         try {
+          let unsubscribeUrl: string | undefined;
+          let supportWhatsAppUrl: string | undefined;
+          let text = content;
+
+          if (campaignType === "marketing") {
+            const { data: preference, error: preferenceError } = await admin
+              .from("email_marketing_preferences")
+              .select("is_subscribed")
+              .eq("user_id", recipient.id)
+              .maybeSingle();
+            if (preferenceError) throw preferenceError;
+            if (!preference?.is_subscribed) {
+              throw new Error("recipient_not_subscribed");
+            }
+
+            const token = randomBytes(32).toString("base64url");
+            const tokenHash = createHash("sha256").update(token).digest("hex");
+            const { error: tokenError } = await admin
+              .from("email_marketing_unsubscribe_tokens")
+              .insert({ token_hash: tokenHash, user_id: recipient.id });
+            if (tokenError) throw tokenError;
+
+            unsubscribeUrl = `${publicAppOrigin()}/email-unsubscribe#token=${token}`;
+            supportWhatsAppUrl =
+              "https://wa.me/972549397798?text=" +
+              encodeURIComponent("שלום, אשמח לקבל מידע נוסף על StepUp");
+            text += `\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-StepUp.\nלהסרה מרשימת העדכונים: ${unsubscribeUrl}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`;
+          }
+
           const response = await sendEmailViaProvider({
             method: "POST",
             headers: {
@@ -473,8 +560,11 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
               from: process.env.MAIL_FROM,
               to: [recipient.email],
               subject,
-              text: content,
-              html: buildAdminEmailHtml(subject, content),
+              text,
+              html: buildAdminEmailHtml(subject, content, {
+                unsubscribeUrl,
+                supportWhatsAppUrl,
+              }),
             },
           });
           if (!response.ok) {
@@ -495,6 +585,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     const failed = results.length - sent;
     const auditDetails = {
       subject,
+      campaign_type: campaignType,
       recipient_count: results.length,
       sent_count: sent,
       failed_count: failed,
@@ -515,6 +606,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
 
     res.status(200).json({
       success: failed === 0,
+      campaign_type: campaignType,
       sent,
       failed,
       results,

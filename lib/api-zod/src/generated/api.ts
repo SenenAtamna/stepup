@@ -36,6 +36,45 @@ export const SendConsentedMetaPageViewResponse = zod.object({
 
 
 /**
+ * @summary Get the authenticated user's optional StepUp email-update preference
+ */
+export const GetEmailMarketingPreferencesResponse = zod.object({
+  "subscribed": zod.boolean()
+})
+
+
+/**
+ * @summary Save the authenticated user's explicit email-update choice
+ */
+export const UpdateEmailMarketingPreferencesBody = zod.object({
+  "subscribed": zod.boolean()
+})
+
+export const UpdateEmailMarketingPreferencesResponse = zod.object({
+  "subscribed": zod.boolean()
+})
+
+
+/**
+ * @summary Unsubscribe using the token in an email's unsubscribe link
+ */
+export const unsubscribeEmailMarketingBodyTokenMin = 32;
+export const unsubscribeEmailMarketingBodyTokenMax = 128;
+
+
+export const unsubscribeEmailMarketingBodyTokenRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+
+export const UnsubscribeEmailMarketingBody = zod.object({
+  "token": zod.string().min(unsubscribeEmailMarketingBodyTokenMin).max(unsubscribeEmailMarketingBodyTokenMax).regex(unsubscribeEmailMarketingBodyTokenRegExp)
+})
+
+export const UnsubscribeEmailMarketingResponse = zod.object({
+  "success": zod.literal(true)
+})
+
+
+/**
  * @summary List recent signup alerts and signup totals for system administrators
  */
 export const getAdminSignupAlertsResponseSummaryTotalMin = 0;

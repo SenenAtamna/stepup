@@ -49,6 +49,58 @@ paths:
         "429": { description: Too many events }
         "502": { description: Meta could not accept the event }
         "503": { description: Meta Conversions API is not configured }
+  /email-marketing-preferences:
+    get:
+      operationId: getEmailMarketingPreferences
+      summary: Get the authenticated user's optional StepUp email-update preference
+      responses:
+        "200":
+          description: Current opt-in state; absent preferences are unsubscribed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailMarketingPreferenceResponse"
+        "401": { description: Missing or invalid session }
+        "503": { description: Database unavailable }
+    put:
+      operationId: updateEmailMarketingPreferences
+      summary: Save the authenticated user's explicit email-update choice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailMarketingPreferenceInput"
+      responses:
+        "200":
+          description: Preference saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailMarketingPreferenceResponse"
+        "400": { description: Invalid preference }
+        "401": { description: Missing or invalid session }
+        "403": { description: Email address must be confirmed before opting in }
+        "503": { description: Database unavailable }
+  /email-marketing-unsubscribe:
+    post:
+      operationId: unsubscribeEmailMarketing
+      summary: Unsubscribe using the token in an email's unsubscribe link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailMarketingUnsubscribeInput"
+      responses:
+        "200":
+          description: Request processed without revealing whether the token was valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailMarketingUnsubscribeResponse"
+        "400": { description: Invalid token format }
+        "503": { description: Database unavailable }
   /admin/signup-alerts:
     get:
       operationId: getAdminSignupAlerts
@@ -470,6 +522,28 @@ components:
       properties:
         accepted: { type: boolean, enum: [true] }
       required: [accepted]
+    EmailMarketingPreferenceInput:
+      type: object
+      properties:
+        subscribed: { type: boolean }
+      required: [subscribed]
+      additionalProperties: false
+    EmailMarketingPreferenceResponse:
+      type: object
+      properties:
+        subscribed: { type: boolean }
+      required: [subscribed]
+    EmailMarketingUnsubscribeInput:
+      type: object
+      properties:
+        token: { type: string, minLength: 32, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" }
+      required: [token]
+      additionalProperties: false
+    EmailMarketingUnsubscribeResponse:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+      required: [success]
     AdminSignupAlertsResponse:
       type: object
       properties:

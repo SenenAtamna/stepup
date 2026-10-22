@@ -29,6 +29,27 @@ export interface MetaPageViewResponse {
   accepted: true;
 }
 
+export interface EmailMarketingPreferenceInput {
+  subscribed: boolean;
+}
+
+export interface EmailMarketingPreferenceResponse {
+  subscribed: boolean;
+}
+
+export interface EmailMarketingUnsubscribeInput {
+  /**
+     * @minLength 32
+     * @maxLength 128
+     * @pattern ^[A-Za-z0-9_-]+$
+     */
+  token: string;
+}
+
+export interface EmailMarketingUnsubscribeResponse {
+  success: true;
+}
+
 /**
  * @nullable
  */
