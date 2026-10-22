@@ -26,3 +26,9 @@ Meta Pixel must be opt-in and limited to public marketing routes. It may record 
 **Why:** StepUp handles sensitive clinical data, while third-party ad tracking can expose browser identifiers and page context even when no form fields are attached.
 
 **How to apply:** Load the Pixel only after explicit consent, offer an accessible way to change that choice, and never install it globally in HTML or send form, identity, organization, or clinical fields.
+
+For Meta deduplication, verify the active Conversions API Gateway's website origin and domain alias before routing the Pixel through it or adding another server sender. An active Gateway or a Business Manager dataset connection alone does not prove the Pixel is sending through the Gateway endpoint.
+
+**Why:** Meta's Gateway can generate and propagate matching event IDs only when browser events use its configured endpoint; a second direct server sender can create unmatched or duplicate events.
+
+**How to apply:** Inspect the Gateway's own setup/admin configuration for its endpoint and allowed website domain. Do not infer that endpoint from the separate Business Manager CAPI dataset-connection page.
