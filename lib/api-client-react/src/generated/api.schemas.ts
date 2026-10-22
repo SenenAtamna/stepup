@@ -9,6 +9,26 @@ export interface HealthStatus {
   status: string;
 }
 
+export type MetaPageViewInputPath = typeof MetaPageViewInputPath[keyof typeof MetaPageViewInputPath];
+
+
+export const MetaPageViewInputPath = {
+  '/': '/',
+  '/join': '/join',
+  '/pricing': '/pricing',
+} as const;
+
+export interface MetaPageViewInput {
+  /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$ */
+  eventId: string;
+  path: MetaPageViewInputPath;
+  consentAccepted: true;
+}
+
+export interface MetaPageViewResponse {
+  accepted: true;
+}
+
 /**
  * @nullable
  */

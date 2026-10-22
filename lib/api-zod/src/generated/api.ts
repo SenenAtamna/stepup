@@ -18,6 +18,24 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
+ * Sends only allowlisted public PageViews after explicit Meta tracking consent. No signup, contact, or clinical data is accepted.
+ * @summary Send a consented public PageView to Meta Conversions API
+ */
+export const sendConsentedMetaPageViewBodyEventIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+
+
+export const SendConsentedMetaPageViewBody = zod.object({
+  "eventId": zod.string().regex(sendConsentedMetaPageViewBodyEventIdRegExp),
+  "path": zod.enum(['/', '/join', '/pricing']),
+  "consentAccepted": zod.literal(true)
+})
+
+export const SendConsentedMetaPageViewResponse = zod.object({
+  "accepted": zod.literal(true)
+})
+
+
+/**
  * @summary List recent signup alerts and signup totals for system administrators
  */
 export const getAdminSignupAlertsResponseSummaryTotalMin = 0;

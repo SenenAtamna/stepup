@@ -33,6 +33,9 @@ describe("Meta Pixel consent and route guard", () => {
 
   it("loads the browser pixel and tracks a public page only after consent", () => {
     setMetaTrackingConsent("accepted");
+    const serverPageView = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+    } as Response);
 
     syncMetaPixelForRoute("/pricing", "accepted", "stepupapp.co");
 
@@ -45,8 +48,25 @@ describe("Meta Pixel consent and route guard", () => {
       ["set", "autoConfig", false, "2079210152718617"],
       ["init", "2079210152718617"],
       ["consent", "grant"],
-      ["track", "PageView"],
+      expect.arrayContaining(["track", "PageView", {}, expect.objectContaining({ eventID: expect.any(String) })]),
     ]);
+    const pixelCall = window.fbq?.queue?.find((args) => args[0] === "track");
+    const eventId = (pixelCall?.[3] as { eventID?: string } | undefined)?.eventID;
+    expect(eventId).toEqual(expect.any(String));
+    expect(serverPageView).toHaveBeenCalledWith(
+      "/api/meta/page-view",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+        body: JSON.stringify({
+          eventId,
+          path: "/pricing",
+          consentAccepted: true,
+        }),
+      }),
+    );
+    serverPageView.mockRestore();
   });
 
   it("sends CompleteRegistration only on the join route and without user data", () => {
@@ -75,6 +95,7 @@ describe("Meta Pixel consent and route guard", () => {
 
   it("revokes Meta tracking when an accepted visitor enters a private route", () => {
     const track = vi.fn();
+    const serverPageView = vi.spyOn(globalThis, "fetch");
     window.fbq = track;
     window.__stepupMetaPixelInitialized = true;
 
@@ -82,6 +103,8 @@ describe("Meta Pixel consent and route guard", () => {
 
     expect(track).toHaveBeenCalledWith("consent", "revoke");
     expect(track).not.toHaveBeenCalledWith("track", "PageView");
+    expect(serverPageView).not.toHaveBeenCalled();
+    serverPageView.mockRestore();
   });
 
   it("records only fixed consent labels on public routes, never private routes", () => {

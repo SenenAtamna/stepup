@@ -21,14 +21,14 @@ Keep StepUp's own signup totals separate from Meta-attributed conversions. The i
 
 **How to apply:** Label app-side signup totals distinctly from Meta results, and never make the app's internal count depend on Meta Pixel consent.
 
-Meta Pixel must be opt-in and limited to public marketing routes. It may record PageView and a data-free completed-signup event only after consent; revoke consent when the user leaves those routes, and keep all patient, organization, and admin screens excluded.
+Meta tracking must be opt-in and limited to public marketing routes. PageView may be sent through both browser Pixel and CAPI with the same event ID after consent; the server may include only browser user-agent and `_fbp`/`_fbc` identifiers. Keep automatic advanced matching disabled, and keep the existing completed-signup sender unchanged unless its source is separately verified.
 
-**Why:** StepUp handles sensitive clinical data, while third-party ad tracking can expose browser identifiers and page context even when no form fields are attached.
+**Why:** StepUp handles sensitive clinical data. CAPI requires a `user_data` object and deduplication depends on the matching event name and ID, but sharing names, contact details, IP addresses, or clinical fields is unnecessary for PageView deduplication.
 
-**How to apply:** Load the Pixel only after explicit consent, offer an accessible way to change that choice, and never install it globally in HTML or send form, identity, organization, or clinical fields.
+**How to apply:** Load Pixel/CAPI only after explicit consent and only on public routes, share the same generated ID between browser `eventID` and server `event_id`, and never send form, identity, organization, IP, or clinical fields.
 
-For Meta deduplication, verify the active Conversions API Gateway's website origin and domain alias before routing the Pixel through it or adding another server sender. An active Gateway or a Business Manager dataset connection alone does not prove the Pixel is sending through the Gateway endpoint.
+For Meta deduplication, verify the active Conversions API Gateway's website origin and domain alias before routing the Pixel through it or adding another server sender. An active Gateway or a Business Manager dataset connection alone does not prove the Pixel is sending through the Gateway endpoint. Only add a direct PageView sender after confirming no Gateway endpoint is configured and Meta confirms PageView is browser-only; leave an existing server-side registration sender untouched.
 
-**Why:** Meta's Gateway can generate and propagate matching event IDs only when browser events use its configured endpoint; a second direct server sender can create unmatched or duplicate events.
+**Why:** Meta's Gateway can generate and propagate matching event IDs only when browser events use its configured endpoint; a second direct server sender can create unmatched or duplicate events. Restricting a replacement to the known-missing PageView avoids duplicating the existing registration stream.
 
 **How to apply:** Inspect the Gateway's own setup/admin configuration for its endpoint and allowed website domain. Do not infer that endpoint from the separate Business Manager CAPI dataset-connection page.

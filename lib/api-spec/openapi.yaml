@@ -26,6 +26,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /meta/page-view:
+    post:
+      operationId: sendConsentedMetaPageView
+      summary: Send a consented public PageView to Meta Conversions API
+      description: Sends only allowlisted public PageViews after explicit Meta tracking consent. No signup, contact, or clinical data is accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetaPageViewInput"
+      responses:
+        "202":
+          description: Event accepted by Meta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaPageViewResponse"
+        "400": { description: Invalid request }
+        "403": { description: Tracking consent or production origin is required }
+        "429": { description: Too many events }
+        "502": { description: Meta could not accept the event }
+        "503": { description: Meta Conversions API is not configured }
   /admin/signup-alerts:
     get:
       operationId: getAdminSignupAlerts
@@ -429,6 +452,24 @@ components:
           type: string
       required:
         - status
+    MetaPageViewInput:
+      type: object
+      properties:
+        eventId:
+          type: string
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+        path:
+          type: string
+          enum: [/, /join, /pricing]
+        consentAccepted:
+          type: boolean
+          enum: [true]
+      required: [eventId, path, consentAccepted]
+    MetaPageViewResponse:
+      type: object
+      properties:
+        accepted: { type: boolean, enum: [true] }
+      required: [accepted]
     AdminSignupAlertsResponse:
       type: object
       properties:

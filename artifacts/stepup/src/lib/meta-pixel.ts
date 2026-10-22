@@ -84,6 +84,26 @@ function currentHostname(): string {
   return typeof window === "undefined" ? "" : window.location.hostname;
 }
 
+function sendMetaServerPageView(eventId: string, pathname: string): void {
+  try {
+    void fetch(`${import.meta.env.BASE_URL}api/meta/page-view`, {
+      method: "POST",
+      credentials: "same-origin",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        eventId,
+        path: pathname,
+        consentAccepted: true,
+      }),
+    }).catch(() => {
+      // Server-side measurement is optional and never blocks the visitor flow.
+    });
+  } catch {
+    // Browser tracking must never affect the product flow.
+  }
+}
+
 /**
  * Count explicit marketing-tracking choices only on public consent surfaces.
  * The event contains fixed labels only; it never includes a URL, visitor data,
@@ -162,7 +182,9 @@ export function syncMetaPixelForRoute(
   try {
     initializeMetaPixel();
     window.fbq?.("consent", "grant");
-    window.fbq?.("track", "PageView");
+    const eventId = window.crypto.randomUUID();
+    window.fbq?.("track", "PageView", {}, { eventID: eventId });
+    sendMetaServerPageView(eventId, pathname);
   } catch {
     // Meta tracking is optional and must never affect the product flow.
   }

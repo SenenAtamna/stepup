@@ -73,7 +73,7 @@ export function MetaTrackingConsentBanner() {
               </span>
             </div>
             <p id="meta-consent-description" className="mt-2 text-sm leading-6 text-slate-600">
-              אפשר לבחור אם לאפשר ל‑Meta למדוד ביקורים בעמודים ציבוריים. הבחירה לא משפיעה על השימוש באתר או על ההרשמה, ופרטי טופס ומידע טיפולי לא נשלחים אליה.
+              אפשר לבחור אם לאפשר ל‑Meta למדוד ביקורים בעמודים ציבוריים באמצעות נתוני דפדפן טכניים, דרך הדפדפן והשרת. הבחירה לא משפיעה על השימוש באתר או על ההרשמה, ופרטי טופס ומידע טיפולי לא נשלחים אליה.
             </p>
           </div>
         </div>
@@ -125,7 +125,7 @@ export function MetaTrackingPreferences() {
         <div>
           <p className="font-semibold text-slate-900">{status}</p>
           <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm">
-            אפשר לאשר או לדחות מדידה של ביקורים והרשמות בעמודים הציבוריים.
+            אפשר לאשר או לדחות מדידה של ביקורים והרשמות בעמודים הציבוריים באמצעות הדפדפן והשרת.
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
