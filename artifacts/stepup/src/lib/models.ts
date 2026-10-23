@@ -15,6 +15,9 @@ export class Therapist {
   profession?: string;
   licenseNumber?: string;
   institution?: string;
+  phone?: string;
+  serviceUpdatesConsent: boolean;
+  serviceUpdatesConsentAt?: string;
   subscriptionStatus: SubscriptionTier;
   isAdmin: boolean;
   organizationId?: string;
@@ -41,6 +44,9 @@ export class Therapist {
     this.profession = data.profession;
     this.licenseNumber = data.license_number;
     this.institution = data.institution;
+    this.phone = data.phone || undefined;
+    this.serviceUpdatesConsent = data.service_updates_consent === true;
+    this.serviceUpdatesConsentAt = data.service_updates_consent_at || undefined;
     this.subscriptionStatus = (data.subscription_status || 'free') as SubscriptionTier;
     this.isAdmin = data.is_admin || false;
     this.organizationId = data.organization_id;

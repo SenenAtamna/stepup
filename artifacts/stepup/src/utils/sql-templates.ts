@@ -916,6 +916,23 @@ ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS payment_status TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS payment_notes TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS service_updates_consent BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS service_updates_consent_at TIMESTAMP WITH TIME ZONE;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'profiles_service_updates_consent_timestamp_check'
+      AND conrelid = 'public.profiles'::regclass
+  ) THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_service_updates_consent_timestamp_check
+      CHECK (
+        (service_updates_consent = FALSE AND service_updates_consent_at IS NULL)
+        OR (service_updates_consent = TRUE AND service_updates_consent_at IS NOT NULL)
+      );
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS public.join_requests (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,

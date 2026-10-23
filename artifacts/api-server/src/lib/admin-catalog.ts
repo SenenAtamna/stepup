@@ -75,11 +75,12 @@ export function isValidPhone(value: string): boolean {
 
 export function parseJoinRequestBody(
   body: Record<string, unknown> | null | undefined,
-): { ok: true; value: { full_name: string; email: string; phone: string; profession: string; notes: string; password: string } } | { ok: false; error: string } {
+): { ok: true; value: { full_name: string; email: string; phone: string; service_updates_consent: boolean; profession: string; notes: string; password: string } } | { ok: false; error: string } {
   const raw = body || {};
   const email = parseEmail(raw.email);
   const full_name = parseOptionalString(raw.full_name);
   const phone = normalizePhone(parseOptionalString(raw.phone));
+  const service_updates_consent = raw.service_updates_consent === true;
   const profession = parseOptionalString(raw.profession);
   const password = typeof raw.password === "string" ? raw.password : "";
   if (!email || !full_name || !profession || !password) {
@@ -90,6 +91,12 @@ export function parseJoinRequestBody(
   }
   if (phone && !isValidPhone(phone)) {
     return { ok: false, error: "מספר הטלפון אינו תקין. הזינו מספר ישראלי, למשל 050-1234567" };
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(raw, "service_updates_consent") &&
+    typeof raw.service_updates_consent !== "boolean"
+  ) {
+    return { ok: false, error: "בחירת עדכוני השירות אינה תקינה" };
   }
   if (!isAllowedProfession(profession)) {
     return { ok: false, error: "יש לבחור מקצוע מהרשימה" };
@@ -103,6 +110,7 @@ export function parseJoinRequestBody(
       full_name,
       email,
       phone,
+      service_updates_consent,
       profession,
       notes: parseOptionalString(raw.notes),
       password,
@@ -118,6 +126,7 @@ const THERAPIST_PROFILE_FIELDS = [
   "license_number",
   "institution",
 ] as const;
+const THERAPIST_CONTACT_FIELDS = ["phone", "service_updates_consent"] as const;
 
 const ADMIN_MANAGED_PROFILE_FIELDS = [
   "organization_id",
@@ -132,7 +141,9 @@ const ADMIN_MANAGED_PROFILE_FIELDS = [
   "is_admin",
 ] as const;
 
-export type TherapistProfileUpdate = Record<(typeof THERAPIST_PROFILE_FIELDS)[number], string>;
+export type TherapistProfileUpdate =
+  Record<(typeof THERAPIST_PROFILE_FIELDS)[number], string> &
+  Partial<{ phone: string | null; service_updates_consent: boolean }>;
 
 /**
  * Profile information a therapist is allowed to maintain for themself.
@@ -155,7 +166,10 @@ export function parseTherapistProfileUpdate(
       error: "שדות מנוי, תשלום וארגון מנוהלים על ידי מנהל המערכת בלבד",
     };
   }
-  if (Object.keys(raw).some((field) => !THERAPIST_PROFILE_FIELDS.includes(field as typeof THERAPIST_PROFILE_FIELDS[number]))) {
+  if (Object.keys(raw).some((field) =>
+    !THERAPIST_PROFILE_FIELDS.includes(field as typeof THERAPIST_PROFILE_FIELDS[number]) &&
+    !THERAPIST_CONTACT_FIELDS.includes(field as typeof THERAPIST_CONTACT_FIELDS[number])
+  )) {
     return { ok: false, status: 400, error: "נשלח שדה פרופיל שאינו נתמך" };
   }
 
@@ -189,5 +203,23 @@ export function parseTherapistProfileUpdate(
     }
   }
 
-  return { ok: true, value };
+  const result: TherapistProfileUpdate = { ...value };
+  if (Object.prototype.hasOwnProperty.call(raw, "phone")) {
+    if (typeof raw.phone !== "string" && raw.phone !== null) {
+      return { ok: false, status: 400, error: "מספר הטלפון אינו תקין" };
+    }
+    const phone = normalizePhone(typeof raw.phone === "string" ? raw.phone : "");
+    if (phone && !isValidPhone(phone)) {
+      return { ok: false, status: 400, error: "מספר הטלפון אינו תקין. הזינו מספר ישראלי, למשל 050-1234567" };
+    }
+    result.phone = phone || null;
+  }
+  if (Object.prototype.hasOwnProperty.call(raw, "service_updates_consent")) {
+    if (typeof raw.service_updates_consent !== "boolean") {
+      return { ok: false, status: 400, error: "בחירת עדכוני השירות אינה תקינה" };
+    }
+    result.service_updates_consent = raw.service_updates_consent;
+  }
+
+  return { ok: true, value: result };
 }

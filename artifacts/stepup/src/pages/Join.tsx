@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -37,17 +38,23 @@ import {
 } from "@/lib/analytics";
 import { trackMetaRegistration } from "@/lib/meta-pixel";
 
-type SignupField = "fullName" | "email" | "profession" | "password";
+type SignupField = "fullName" | "email" | "profession" | "password" | "phone";
 type SignupFieldErrors = Partial<Record<SignupField, string>>;
 
-const signupFieldOrder: SignupField[] = ["fullName", "email", "profession", "password"];
+const signupFieldOrder: SignupField[] = ["fullName", "email", "profession", "password", "phone"];
 const signupFieldAnalyticsNames: Record<SignupField, string> = {
   fullName: "full_name",
   email: "email",
   profession: "profession",
   password: "password",
+  phone: "phone",
 };
 const signupEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const normalizePhone = (value: string) => value.trim().replace(/[\s\-().]/g, "");
+const isValidPhone = (value: string) => {
+  const normalized = normalizePhone(value);
+  return /^\+972[1-9]\d{7,8}$/.test(normalized) || /^0[1-9]\d{7,8}$/.test(normalized);
+};
 const RESEND_COOLDOWN_SECONDS = 60;
 
 const Join = () => {
@@ -65,6 +72,8 @@ const Join = () => {
   const [email, setEmail] = useState("");
   const [profession, setProfession] = useState("");
   const [password, setPassword] = useState("");
+  const [phone, setPhone] = useState("");
+  const [serviceUpdatesConsent, setServiceUpdatesConsent] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
   const signupFormViewedAt = useRef<number | null>(null);
@@ -171,6 +180,9 @@ const Join = () => {
     } else if (password.length < 8) {
       nextErrors.password = "הסיסמה חייבת להכיל לפחות 8 תווים";
     }
+    if (phone.trim() && !isValidPhone(phone)) {
+      nextErrors.phone = "מספר הטלפון אינו תקין. הזינו מספר ישראלי, למשל 050-1234567";
+    }
 
     const invalidFields = signupFieldOrder.filter((field) => nextErrors[field]);
     if (invalidFields.length > 0) {
@@ -182,6 +194,8 @@ const Join = () => {
           ? "invalid_email"
           : firstInvalidField === "password" && password
             ? "short_password"
+            : firstInvalidField === "phone" && phone.trim()
+              ? "invalid_phone"
             : `missing_${signupFieldAnalyticsNames[firstInvalidField]}`;
       trackCampaignEvent("signup_failed", {
         stage: "validation",
@@ -202,7 +216,8 @@ const Join = () => {
         {
           full_name: trimmedName,
           email: trimmedEmail,
-          phone: "",
+          phone: phone.trim(),
+          service_updates_consent: serviceUpdatesConsent,
           profession,
           password,
         },
@@ -365,7 +380,7 @@ const Join = () => {
                     <div>
                       <p className="join-step-label">4 פרטים לפתיחת חשבון</p>
                       <h2 className="join-form-title">פתיחת חשבון</h2>
-                      <p className="join-card-subtitle">כל השדות נדרשים. בסיום נאמת את האימייל.</p>
+                      <p className="join-card-subtitle">שם, אימייל, מקצוע וסיסמה נדרשים. טלפון ועדכוני שירות הם רשות.</p>
                     </div>
                     <div className="join-lock-mark" aria-hidden="true"><LockKeyhole size={19} /></div>
                   </div>
@@ -428,6 +443,46 @@ const Join = () => {
                         </p>
                       )}
                     </div>
+
+                    <div className="join-field">
+                      <Label htmlFor="join-phone">מספר טלפון <span className="font-normal text-slate-500">(רשות)</span></Label>
+                      <Input
+                        id="join-phone"
+                        name="phone"
+                        data-testid="input-phone"
+                        type="tel"
+                        value={phone}
+                        onChange={(event) => {
+                          setPhone(event.target.value);
+                          clearFieldError("phone");
+                        }}
+                        autoComplete="tel"
+                        inputMode="tel"
+                        dir="ltr"
+                        className="join-input join-ltr-input"
+                        placeholder="050-1234567"
+                        aria-invalid={Boolean(fieldErrors.phone)}
+                        aria-describedby={fieldErrors.phone ? "join-phone-error" : "join-phone-hint"}
+                      />
+                      {fieldErrors.phone ? (
+                        <p id="join-phone-error" data-testid="error-phone" className="join-field-error" role="alert">
+                          {fieldErrors.phone}
+                        </p>
+                      ) : (
+                        <p id="join-phone-hint" className="join-field-hint">אפשר להוסיף מספר ישראלי או בינלאומי בפורמט ‎+972.</p>
+                      )}
+                    </div>
+
+                    <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-700">
+                      <Checkbox
+                        checked={serviceUpdatesConsent}
+                        onCheckedChange={(checked) => setServiceUpdatesConsent(checked === true)}
+                        data-testid="checkbox-service-updates-consent"
+                        aria-label="אני מסכים/ה לקבל עדכוני שירות מ-StepUp בוואטסאפ או ב-SMS"
+                        className="mt-1"
+                      />
+                      <span>אני מסכים/ה ש-StepUp תשלח לי הודעות שירות ועדכונים על האפליקציה בוואטסאפ או ב-SMS. אפשר לשנות או לבטל את ההסכמה בהגדרות הפרופיל.</span>
+                    </label>
 
                     <div className="join-field">
                       <Label id="join-profession-label">מקצוע</Label>

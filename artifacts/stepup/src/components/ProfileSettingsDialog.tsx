@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Settings, User, CreditCard, Save, Calendar, Briefcase, GraduationCap, ShieldCheck, Lock, Shield } from 'lucide-react';
@@ -30,7 +31,9 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
     birthDate: '',
     profession: '',
     licenseNumber: '',
-    institution: ''
+    institution: '',
+    phone: '',
+    serviceUpdatesConsent: false,
   });
 
   useEffect(() => {
@@ -47,7 +50,9 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
         birthDate: therapist.birthDate || '',
         profession: mappedProfession,
         licenseNumber: therapist.licenseNumber || '',
-        institution: therapist.institution || ''
+        institution: therapist.institution || '',
+        phone: therapist.phone || '',
+        serviceUpdatesConsent: therapist.serviceUpdatesConsent,
       });
     }
   }, [therapist, open]);
@@ -64,6 +69,8 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
         license_number: formData.licenseNumber,
         birth_date: formData.birthDate,
         institution: formData.institution,
+        phone: formData.phone,
+        service_updates_consent: formData.serviceUpdatesConsent,
       };
 
       const { data, error } = await invokeApi("profile", updatePayload);
@@ -229,6 +236,39 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
               </div>
             </div>
           </div>
+
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-labelledby="profile-service-updates-title">
+            <div>
+              <h2 id="profile-service-updates-title" className="text-sm font-semibold text-slate-800">טלפון ועדכוני שירות</h2>
+              <p className="mt-1 text-xs leading-5 text-slate-600">
+                מספר הטלפון וההסכמה נשמרים בנפרד מהעדכונים השיווקיים במייל. ההסכמה אינה חובה ואפשר לבטל אותה בכל עת.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="profile-phone">מספר טלפון (רשות)</Label>
+              <Input
+                id="profile-phone"
+                data-testid="input-profile-phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                dir="ltr"
+                value={formData.phone}
+                onChange={(event) => setFormData({ ...formData, phone: event.target.value })}
+                placeholder="050-1234567"
+              />
+            </div>
+            <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-700">
+              <Checkbox
+                checked={formData.serviceUpdatesConsent}
+                onCheckedChange={(checked) => setFormData({ ...formData, serviceUpdatesConsent: checked === true })}
+                data-testid="checkbox-profile-service-updates-consent"
+                aria-label="הסכמה לקבלת עדכוני שירות בוואטסאפ או ב-SMS"
+                className="mt-1"
+              />
+              <span>אני מסכים/ה לקבל הודעות שירות ועדכונים על StepUp בוואטסאפ או ב-SMS.</span>
+            </label>
+          </section>
 
           <div className="flex flex-col sm:flex-row gap-3 pt-4">
             <Button type="submit" className="flex-1 h-11 md:h-12 gap-2 order-1 sm:order-2 text-sm md:text-base" disabled={loading}>

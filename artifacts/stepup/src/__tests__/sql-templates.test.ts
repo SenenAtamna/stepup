@@ -73,6 +73,21 @@ describe("SQL setup entitlement definitions", () => {
     );
   });
 
+  it("keeps service-update phone consent separate and timestamped", () => {
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "ADD COLUMN IF NOT EXISTS service_updates_consent BOOLEAN NOT NULL DEFAULT FALSE",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "ADD COLUMN IF NOT EXISTS service_updates_consent_at TIMESTAMP WITH TIME ZONE",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "profiles_service_updates_consent_timestamp_check",
+    );
+    expect(SQL_SETUP_SCRIPT).not.toContain(
+      "service_updates_consent BOOLEAN NOT NULL DEFAULT TRUE",
+    );
+  });
+
   it("keeps multi-patient decisions in an admin-only atomic history", () => {
     expect(SQL_SETUP_SCRIPT).toContain(
       "CREATE TABLE IF NOT EXISTS public.multi_patient_upgrade_request_decision_history",

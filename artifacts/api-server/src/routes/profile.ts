@@ -38,14 +38,23 @@ router.post("/profile", async (req, res) => {
     const parsed = parseTherapistProfileUpdate(req.body);
     if (!parsed.ok) return res.status(parsed.status).json({ error: parsed.error });
 
+    const contactFields = Object.prototype.hasOwnProperty.call(parsed.value, "service_updates_consent")
+      ? {
+          service_updates_consent: parsed.value.service_updates_consent,
+          service_updates_consent_at: parsed.value.service_updates_consent
+            ? new Date().toISOString()
+            : null,
+        }
+      : {};
     const { data, error } = await admin
       .from("profiles")
       .update({
         ...parsed.value,
+        ...contactFields,
         updated_at: new Date().toISOString(),
       })
       .eq("id", user.id)
-      .select("id, full_name, id_number, birth_date, profession, license_number, institution")
+      .select("id, full_name, id_number, birth_date, profession, license_number, institution, phone, service_updates_consent, service_updates_consent_at")
       .maybeSingle();
 
     if (error) return res.status(500).json({ error: "שגיאה בעדכון הפרופיל" });

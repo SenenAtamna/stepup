@@ -258,6 +258,7 @@ async function stopServer(server: Server) {
 
 async function startPublicSignupRoute() {
   let insertedSignup: Record<string, unknown> | undefined;
+  let insertedContactUpdate: Record<string, unknown> | undefined;
   const admin = {
     auth: {
       admin: {
@@ -265,6 +266,22 @@ async function startPublicSignupRoute() {
       },
     },
     from(table: string) {
+      if (table === "profiles") {
+        return {
+          update(values: Record<string, unknown>) {
+            insertedContactUpdate = values;
+            const query = {
+              eq: () => query,
+              select: () => query,
+              maybeSingle: async () => ({
+                data: { id: "created-user-id" },
+                error: null,
+              }),
+            };
+            return query;
+          },
+        };
+      }
       if (table !== "join_requests") throw new Error(`unexpected table ${table}`);
       return {
         select() {
@@ -323,6 +340,7 @@ async function startPublicSignupRoute() {
     url: `http://127.0.0.1:${address.port}/join-request`,
     resendUrl: `http://127.0.0.1:${address.port}/resend-confirmation`,
     insertedSignup: () => insertedSignup,
+    insertedContactUpdate: () => insertedContactUpdate,
   };
 }
 
@@ -346,7 +364,7 @@ describe("POST /join-request public signup", () => {
     server = undefined;
   });
 
-  it("creates an account and stores no phone when the optional field is omitted", async () => {
+  it("creates an account with no phone and no service-update consent when both are omitted", async () => {
     const started = await startPublicSignupRoute();
     server = started.server;
     const response = await fetch(started.url, {
@@ -392,6 +410,11 @@ describe("POST /join-request public signup", () => {
       profession: "פיזיותרפיה",
       user_id: "created-user-id",
     });
+    expect(started.insertedContactUpdate()).toMatchObject({
+      phone: null,
+      service_updates_consent: false,
+      service_updates_consent_at: null,
+    });
     expect(mocks.sendSignupNotificationEmail).not.toHaveBeenCalled();
 
     const immediateResend = await fetch(started.resendUrl, {
@@ -404,6 +427,40 @@ describe("POST /join-request public signup", () => {
     });
     expect(immediateResend.status).toBe(429);
     expect(mocks.resendConfirmation).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores a supplied phone separately from the explicit service-update consent", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.33",
+      },
+      body: JSON.stringify({
+        full_name: "נועה כהן",
+        email: "noa-contact@example.com",
+        phone: "050-1234567",
+        service_updates_consent: true,
+        profession: "פיזיותרפיה",
+        password: "safe-password-123",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.inviteAndProvisionUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ phone: "0501234567" }),
+      { callerIsAdmin: false, sendWelcomeMessage: false },
+    );
+    expect(started.insertedSignup()).toMatchObject({ phone: "0501234567" });
+    expect(started.insertedContactUpdate()).toMatchObject({
+      phone: "0501234567",
+      service_updates_consent: true,
+      service_updates_consent_at: expect.any(String),
+    });
+    expect(Date.parse(String(started.insertedContactUpdate()?.service_updates_consent_at))).not.toBeNaN();
   });
 
   it("removes the unconfirmed account and reports an error if confirmation cannot be sent", async () => {

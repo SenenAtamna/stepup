@@ -132,7 +132,15 @@ router.post("/join-request", async (req, res) => {
     if (!parsed.ok) {
       return res.status(400).json({ error: parsed.error });
     }
-    const { email, full_name, phone, profession, notes, password } = parsed.value;
+    const {
+      email,
+      full_name,
+      phone,
+      service_updates_consent,
+      profession,
+      notes,
+      password,
+    } = parsed.value;
 
     const { admin, publicAuth } = envClients();
     const { data: existingPending } = await admin
@@ -173,6 +181,27 @@ router.post("/join-request", async (req, res) => {
       sendWelcomeMessage: false,
     });
     if ("error" in provisioned) return res.status(provisioned.status).json({ error: provisioned.error });
+
+    const consentAt = service_updates_consent ? new Date().toISOString() : null;
+    const { data: contactProfile, error: contactUpdateError } = await admin
+      .from("profiles")
+      .update({
+        phone: phone || null,
+        service_updates_consent,
+        service_updates_consent_at: consentAt,
+      })
+      .eq("id", provisioned.userId)
+      .select("id")
+      .maybeSingle();
+    if (contactUpdateError || !contactProfile) {
+      req.log?.error({ error: contactUpdateError }, "Could not persist signup contact preferences");
+      try {
+        await admin.auth.admin.deleteUser(provisioned.userId);
+      } catch {
+        // best-effort rollback; an unconfirmed account cannot sign in
+      }
+      return res.status(500).json({ error: "לא ניתן לשמור את פרטי הקשר כרגע. נסו שוב מאוחר יותר." });
+    }
 
     const { error: confirmationError } = await publicAuth.auth.resend({
       type: "signup",

@@ -18,6 +18,14 @@ const { invokeApi, showError, showSuccess } = vi.hoisted(() => ({
 vi.mock("@/lib/apiClient", () => ({ invokeApi }));
 vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
 
+class ResizeObserverMock {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+
 afterEach(() => {
   cleanup();
   delete window.umami;
@@ -391,7 +399,7 @@ describe("signup campaign analytics", () => {
     expect(invokeApi).not.toHaveBeenCalled();
   });
 
-  it("submits the simplified form with an empty phone value and no phone or confirmation fields", async () => {
+  it("submits optional phone and unchecked service consent separately", async () => {
     invokeApi.mockResolvedValue({
       data: { emailConfirmationRequired: true },
       error: null,
@@ -400,7 +408,9 @@ describe("signup campaign analytics", () => {
     const reassurance = screen.getByText("ללא כרטיס אשראי");
     expect(reassurance.closest(".join-form-card")).toBeTruthy();
     await fillValidSignupForm();
-    expect(screen.queryByLabelText(/טלפון/)).toBeNull();
+    const phoneInput = screen.getByLabelText(/מספר טלפון/);
+    expect(phoneInput).toBeTruthy();
+    expect((screen.getByTestId("checkbox-service-updates-consent") as HTMLButtonElement).getAttribute("aria-checked")).toBe("false");
     expect(screen.queryByLabelText(/אימות סיסמה/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "הצגת סיסמה" }));
     expect((screen.getByLabelText("סיסמה") as HTMLInputElement).type).toBe("text");
@@ -415,6 +425,7 @@ describe("signup campaign analytics", () => {
           full_name: "Example Person",
           email: "person@example.com",
           phone: "",
+          service_updates_consent: false,
           profession: "קלינאות תקשורת",
           password: "secure-password",
         }),
@@ -424,6 +435,27 @@ describe("signup campaign analytics", () => {
       expect(screen.getByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
       expect(screen.getByText(/person@example\.com/)).toBeTruthy();
     });
+  });
+
+  it("validates an optional phone before submitting and supports phone-only signup", async () => {
+    invokeApi.mockResolvedValue({ data: { emailConfirmationRequired: true }, error: null });
+    renderJoin();
+    await fillValidSignupForm();
+    fireEvent.change(screen.getByLabelText(/מספר טלפון/), { target: { value: "123" } });
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+    expect(screen.getByTestId("error-phone").textContent).toContain("מספר הטלפון אינו תקין");
+    expect(invokeApi).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/מספר טלפון/), { target: { value: "050-1234567" } });
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+    await waitFor(() => expect(invokeApi).toHaveBeenCalledWith(
+      "join-request",
+      expect.objectContaining({
+        phone: "050-1234567",
+        service_updates_consent: false,
+      }),
+      { allowAnon: true },
+    ));
   });
 
   it("prevents immediate duplicate verification emails, then allows one manual resend", async () => {

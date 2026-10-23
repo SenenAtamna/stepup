@@ -123,18 +123,21 @@ describe("parseJoinRequestBody", () => {
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       expect(parsed.value.phone).toBe("0501234567");
+      expect(parsed.value.service_updates_consent).toBe(false);
     }
   });
 
-  it("allows an omitted phone number but validates one when supplied", () => {
-    expect(
-      parseJoinRequestBody({
-        full_name: "נועה כהן",
-        email: "noa@example.com",
-        profession: "פיזיותרפיה",
-        password: "safe-password-123",
-      }).ok,
-    ).toBe(true);
+  it("allows an omitted phone and consent, while validating both independently", () => {
+    const omitted = parseJoinRequestBody({
+      full_name: "נועה כהן",
+      email: "noa@example.com",
+      profession: "פיזיותרפיה",
+      password: "safe-password-123",
+    });
+    expect(omitted).toMatchObject({
+      ok: true,
+      value: { phone: "", service_updates_consent: false },
+    });
     expect(
       parseJoinRequestBody({
         full_name: "נועה כהן",
@@ -144,6 +147,29 @@ describe("parseJoinRequestBody", () => {
         password: "safe-password-123",
       }).ok,
     ).toBe(false);
+    const phoneWithoutConsent = parseJoinRequestBody({
+      full_name: "נועה כהן",
+      email: "noa@example.com",
+      phone: "050 123-4567",
+      service_updates_consent: false,
+      profession: "פיזיותרפיה",
+      password: "safe-password-123",
+    });
+    expect(phoneWithoutConsent).toMatchObject({
+      ok: true,
+      value: { phone: "0501234567", service_updates_consent: false },
+    });
+    const consentWithoutPhone = parseJoinRequestBody({
+      full_name: "נועה כהן",
+      email: "noa@example.com",
+      service_updates_consent: true,
+      profession: "פיזיותרפיה",
+      password: "safe-password-123",
+    });
+    expect(consentWithoutPhone).toMatchObject({
+      ok: true,
+      value: { phone: "", service_updates_consent: true },
+    });
   });
 
   it("rejects a free-text profession", () => {
@@ -219,6 +245,29 @@ describe("parseTherapistProfileUpdate", () => {
   it("rejects an impossible birth date", () => {
     const parsed = parseTherapistProfileUpdate({ ...completeProfile, birth_date: "1990-02-30" });
     expect(parsed).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("normalizes and validates a therapist's contact phone and update consent", () => {
+    expect(parseTherapistProfileUpdate({
+      ...completeProfile,
+      phone: "050 123-4567",
+      service_updates_consent: true,
+    })).toMatchObject({
+      ok: true,
+      value: {
+        phone: "0501234567",
+        service_updates_consent: true,
+      },
+    });
+    expect(parseTherapistProfileUpdate({
+      ...completeProfile,
+      phone: "123",
+      service_updates_consent: false,
+    })).toMatchObject({ ok: false, status: 400 });
+    expect(parseTherapistProfileUpdate({
+      ...completeProfile,
+      service_updates_consent: "yes",
+    })).toMatchObject({ ok: false, status: 400 });
   });
 
   it("rejects admin-managed business fields rather than accepting them from a therapist", () => {

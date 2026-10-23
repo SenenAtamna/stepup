@@ -42,6 +42,7 @@ import { GenerationNotifier } from '@/components/GenerationNotifier';
 import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
 import SystemAlerts from '@/components/SystemAlerts';
 import { useSupportMessages } from '@/hooks/use-support-messages';
+import TherapistContactReminder from './TherapistContactReminder';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -306,6 +307,11 @@ const DashboardLayout = ({
           <SystemAlerts compact supportUnreadReplyCount={support.unreadReplyCount} />
         </div>
         <div className="max-w-full overflow-x-hidden space-y-4 md:space-y-5">
+          <TherapistContactReminder
+            therapist={therapist}
+            userId={user?.id}
+            onProfileUpdate={onProfileUpdate}
+          />
           {children}
         </div>
       </main>
