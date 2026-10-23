@@ -90,6 +90,13 @@ function renderAdminAlerts() {
   );
 }
 
+function setVisibilityState(state: "hidden" | "visible") {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: state,
+  });
+}
+
 describe("authenticated admin signup verification alert route", () => {
   beforeEach(() => {
     fixture.isAdmin = true;
@@ -123,6 +130,7 @@ describe("authenticated admin signup verification alert route", () => {
   });
 
   afterEach(() => {
+    setVisibilityState("visible");
     cleanup();
     vi.clearAllMocks();
   });
@@ -140,6 +148,38 @@ describe("authenticated admin signup verification alert route", () => {
     fireEvent.click(screen.getByRole("button", { name: "רענן" }));
 
     await waitFor(() => {
+      expect(screen.getAllByText("האימייל אומת").length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText("ממתין/ה לאימות")).toBeNull();
+  });
+
+  it.each([
+    ["window focus", () => fireEvent(window, new Event("focus"))],
+    ["document visibility", () => fireEvent(document, new Event("visibilitychange"))],
+  ])("refreshes verification status when an admin returns via %s", async (_eventName, returnToPage) => {
+    renderAdminAlerts();
+
+    expect(await screen.findByText("ממתין/ה לאימות")).toBeTruthy();
+    const initialSignupAlertCalls = apiCall.mock.calls.filter(
+      ([name]) => name === "admin/signup-alerts",
+    ).length;
+
+    setVisibilityState("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => {
+      expect(
+        apiCall.mock.calls.filter(([name]) => name === "admin/signup-alerts"),
+      ).toHaveLength(initialSignupAlertCalls);
+    });
+
+    fixture.verificationStatus = "verified";
+    setVisibilityState("visible");
+    returnToPage();
+
+    await waitFor(() => {
+      expect(
+        apiCall.mock.calls.filter(([name]) => name === "admin/signup-alerts").length,
+      ).toBeGreaterThan(initialSignupAlertCalls);
       expect(screen.getAllByText("האימייל אומת").length).toBeGreaterThan(0);
     });
     expect(screen.queryByText("ממתין/ה לאימות")).toBeNull();
