@@ -410,7 +410,16 @@ describe("signup campaign analytics", () => {
     await fillValidSignupForm();
     const phoneInput = screen.getByLabelText(/מספר טלפון/);
     expect(phoneInput).toBeTruthy();
-    expect((screen.getByTestId("checkbox-service-updates-consent") as HTMLButtonElement).getAttribute("aria-checked")).toBe("false");
+    const consentCheckbox = screen.getByTestId("checkbox-service-updates-consent") as HTMLButtonElement;
+    expect(consentCheckbox.getAttribute("aria-checked")).toBe("false");
+    const passwordInput = screen.getByLabelText("סיסמה");
+    const submitButton = screen.getByTestId("button-submit");
+    expect(
+      passwordInput.compareDocumentPosition(consentCheckbox) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    expect(
+      consentCheckbox.compareDocumentPosition(submitButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
     expect(screen.queryByLabelText(/אימות סיסמה/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "הצגת סיסמה" }));
     expect((screen.getByLabelText("סיסמה") as HTMLInputElement).type).toBe("text");

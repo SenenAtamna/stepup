@@ -473,17 +473,6 @@ const Join = () => {
                       )}
                     </div>
 
-                    <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-700">
-                      <Checkbox
-                        checked={serviceUpdatesConsent}
-                        onCheckedChange={(checked) => setServiceUpdatesConsent(checked === true)}
-                        data-testid="checkbox-service-updates-consent"
-                        aria-label="אני מסכים/ה לקבל עדכוני שירות מ-StepUp בוואטסאפ או ב-SMS"
-                        className="mt-1"
-                      />
-                      <span>אני מסכים/ה ש-StepUp תשלח לי הודעות שירות ועדכונים על האפליקציה בוואטסאפ או ב-SMS. אפשר לשנות או לבטל את ההסכמה בהגדרות הפרופיל.</span>
-                    </label>
-
                     <div className="join-field">
                       <Label id="join-profession-label">מקצוע</Label>
                       <Select
@@ -568,6 +557,17 @@ const Join = () => {
                         <span>חשבון חינמי קבוע לעד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים.</span>
                       </div>
                     </div>
+
+                    <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-700">
+                      <Checkbox
+                        checked={serviceUpdatesConsent}
+                        onCheckedChange={(checked) => setServiceUpdatesConsent(checked === true)}
+                        data-testid="checkbox-service-updates-consent"
+                        aria-label="אני מסכים/ה לקבל עדכוני שירות מ-StepUp בוואטסאפ או ב-SMS"
+                        className="mt-1"
+                      />
+                      <span>אני מסכים/ה ש-StepUp תשלח לי הודעות שירות ועדכונים על האפליקציה בוואטסאפ או ב-SMS. אפשר לשנות או לבטל את ההסכמה בהגדרות הפרופיל.</span>
+                    </label>
 
                     <Button
                       type="submit"
