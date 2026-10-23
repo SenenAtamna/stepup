@@ -15,6 +15,7 @@
 - [StepUp subscription gating](stepup-subscription-gating.md) — entitlement gates must fail closed on every tier; server tri-state 403/503, mobile Stack.Protected pattern; admins/payment_exempt exempt.
 - [StepUp intake provenance](stepup-intake-provenance.md) — shared legacy slots need profession-qualified markers; keep unqualified notes visible as neutral history, never current-role evidence.
 - [StepUp secure document delivery](stepup-secure-document-delivery.md) — email only generic authenticated links; tokens are hashed, single-use, access rechecked, and crash recovery fails safe to manual retry.
+- [Google Forms integration limits](google-forms-integration-limits.md) — Drive and Sheets connections alone do not provide the Forms API or response-sheet linking; verify Forms-capable access before promising an end-to-end form.
 - [Session preparation sheets](session-preparation.md) — future-session AI suggestions need historical regeneration, date-scoped dedupe, authoritative goal filtering, and worksheet separation.
 - [StepUp sharing concurrency](stepup-sharing-concurrency.md) — sharing lifecycle uses one child-first lock order; privileged PostgREST RPC arguments must be explicitly named.
 - [Organization leave concurrency](organization-leave-concurrency.md) — assignment replacement locks therapist profiles and rechecks membership after leave-sensitive serialization.
