@@ -53,6 +53,7 @@
 - [Authenticated organization browser smoke](organization-browser-smoke.md) — CDP selectors need boolean evaluation, and local proxy/service teardown must be explicit.
 - [StepUp email template design](email-template-design.md) — default user emails use RTL HTML, navy/teal StepUp branding, one CTA, and a plain-text fallback.
 - [StepUp dashboard factual copy](stepup-dashboard-facts.md) — dashboard activity claims must come from recorded schedule or session data, never invented greetings or clinical updates.
+- [StepUp availability messaging](stepup-availability-messaging.md) — describe access as available any time and place with internet, subject to service availability; do not imply guaranteed uptime.
 - [StepUp campaign goals & privacy](stepup-campaign-analytics-privacy.md) — optimize for customer outcomes, not visits; keep attribution sanitized and Meta opt-in/public-route-only.
 - [StepUp marketing email consent](stepup-marketing-consent.md) — promotional email requires explicit opt-in, defaults off, and stays separate from Meta tracking consent.
 - [StepUp Vitest JSX runtime](stepup-vitest-jsx-runtime.md) — import React in JSX components/tests; isolated Vitest can use classic JSX even when production build passes.
