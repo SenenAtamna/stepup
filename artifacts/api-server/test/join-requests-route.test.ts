@@ -413,8 +413,8 @@ describe("POST /join-request public signup", () => {
     expect(started.insertedContactUpdate()).toMatchObject({
       phone: null,
       service_updates_consent: false,
-      service_updates_consent_at: null,
     });
+    expect(started.insertedContactUpdate()).not.toHaveProperty("service_updates_consent_at");
     expect(mocks.sendSignupNotificationEmail).not.toHaveBeenCalled();
 
     const immediateResend = await fetch(started.resendUrl, {
@@ -458,9 +458,8 @@ describe("POST /join-request public signup", () => {
     expect(started.insertedContactUpdate()).toMatchObject({
       phone: "0501234567",
       service_updates_consent: true,
-      service_updates_consent_at: expect.any(String),
     });
-    expect(Date.parse(String(started.insertedContactUpdate()?.service_updates_consent_at))).not.toBeNaN();
+    expect(started.insertedContactUpdate()).not.toHaveProperty("service_updates_consent_at");
   });
 
   it("removes the unconfirmed account and reports an error if confirmation cannot be sent", async () => {

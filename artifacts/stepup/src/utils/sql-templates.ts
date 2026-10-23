@@ -918,21 +918,56 @@ ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH T
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS phone TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS service_updates_consent BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS service_updates_consent_at TIMESTAMP WITH TIME ZONE;
-DO $$
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS service_updates_consent_withdrawn_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_service_updates_consent_timestamp_check;
+ALTER TABLE public.profiles
+  ADD CONSTRAINT profiles_service_updates_consent_timestamp_check
+  CHECK (
+    (service_updates_consent = FALSE OR service_updates_consent_at IS NOT NULL)
+    AND (
+      service_updates_consent_withdrawn_at IS NULL
+      OR service_updates_consent_at IS NOT NULL
+    )
+  );
+
+CREATE OR REPLACE FUNCTION public.record_service_updates_consent_events()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conname = 'profiles_service_updates_consent_timestamp_check'
-      AND conrelid = 'public.profiles'::regclass
-  ) THEN
-    ALTER TABLE public.profiles
-      ADD CONSTRAINT profiles_service_updates_consent_timestamp_check
-      CHECK (
-        (service_updates_consent = FALSE AND service_updates_consent_at IS NULL)
-        OR (service_updates_consent = TRUE AND service_updates_consent_at IS NOT NULL)
-      );
+  IF TG_OP = 'INSERT' THEN
+    NEW.service_updates_consent_at := NULL;
+    NEW.service_updates_consent_withdrawn_at := NULL;
+    IF NEW.service_updates_consent THEN
+      NEW.service_updates_consent_at := clock_timestamp();
+    END IF;
+    RETURN NEW;
   END IF;
-END $$;
+  IF OLD.service_updates_consent IS DISTINCT FROM NEW.service_updates_consent THEN
+    IF NEW.service_updates_consent THEN
+      NEW.service_updates_consent_at := clock_timestamp();
+      NEW.service_updates_consent_withdrawn_at := OLD.service_updates_consent_withdrawn_at;
+    ELSE
+      NEW.service_updates_consent_at := OLD.service_updates_consent_at;
+      NEW.service_updates_consent_withdrawn_at := clock_timestamp();
+    END IF;
+  ELSE
+    NEW.service_updates_consent_at := OLD.service_updates_consent_at;
+    NEW.service_updates_consent_withdrawn_at := OLD.service_updates_consent_withdrawn_at;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS profiles_record_service_updates_consent_events ON public.profiles;
+CREATE TRIGGER profiles_record_service_updates_consent_events
+  BEFORE INSERT OR UPDATE OF service_updates_consent,
+    service_updates_consent_at,
+    service_updates_consent_withdrawn_at
+  ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.record_service_updates_consent_events();
 
 CREATE TABLE IF NOT EXISTS public.join_requests (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,

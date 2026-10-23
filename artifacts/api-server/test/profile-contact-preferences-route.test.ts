@@ -7,6 +7,9 @@ const { createClient, profileUpdate } = vi.hoisted(() => ({
   profileUpdate: vi.fn(),
 }));
 
+let savedProfile: Record<string, unknown>;
+let consentEventSequence = 0;
+
 vi.mock("@supabase/supabase-js", () => ({
   createClient,
 }));
@@ -34,11 +37,25 @@ async function startProfileRoute() {
     key === "service-role-key" ? admin : caller,
   );
   profileUpdate.mockImplementation((values: Record<string, unknown>) => {
+    const previousConsent = savedProfile.service_updates_consent;
+    const nextProfile = { ...savedProfile, ...values };
+    if (
+      Object.prototype.hasOwnProperty.call(values, "service_updates_consent") &&
+      values.service_updates_consent !== previousConsent
+    ) {
+      const eventTimestamp = new Date(Date.now() + ++consentEventSequence * 1000).toISOString();
+      if (values.service_updates_consent === true) {
+        nextProfile.service_updates_consent_at = eventTimestamp;
+      } else {
+        nextProfile.service_updates_consent_withdrawn_at = eventTimestamp;
+      }
+    }
+    savedProfile = nextProfile;
     const query = {
       eq: vi.fn(() => query),
       select: vi.fn(() => query),
       maybeSingle: vi.fn(async () => ({
-        data: { id: "therapist-user-id", ...values },
+        data: { id: "therapist-user-id", ...savedProfile },
         error: null,
       })),
     };
@@ -89,6 +106,12 @@ async function stopServer() {
 describe("POST /profile contact preferences", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    consentEventSequence = 0;
+    savedProfile = {
+      service_updates_consent: false,
+      service_updates_consent_at: null,
+      service_updates_consent_withdrawn_at: null,
+    };
   });
 
   afterEach(async () => {
@@ -108,7 +131,8 @@ describe("POST /profile contact preferences", () => {
       phone: "0501234567",
       service_updates_consent: true,
     });
-    expect(Date.parse(String(update.service_updates_consent_at))).not.toBeNaN();
+    expect(update).not.toHaveProperty("service_updates_consent_at");
+    expect(Date.parse(String(savedProfile.service_updates_consent_at))).not.toBeNaN();
     expect((await response.json()).profile).toMatchObject({
       phone: "0501234567",
       service_updates_consent: true,
@@ -126,8 +150,8 @@ describe("POST /profile contact preferences", () => {
     expect(profileUpdate.mock.calls[0][0]).toMatchObject({
       phone: "0501234567",
       service_updates_consent: false,
-      service_updates_consent_at: null,
     });
+    expect(savedProfile.service_updates_consent_withdrawn_at).toBeNull();
 
     const revoke = await updateProfile({
       phone: "0501234567",
@@ -136,8 +160,48 @@ describe("POST /profile contact preferences", () => {
     expect(revoke.status).toBe(200);
     expect(profileUpdate.mock.calls[1][0]).toMatchObject({
       service_updates_consent: false,
-      service_updates_consent_at: null,
     });
+    expect(savedProfile.service_updates_consent_withdrawn_at).toBeNull();
+  });
+
+  it("records grant, withdrawal, then a new grant without erasing the withdrawal time", async () => {
+    await startProfileRoute();
+
+    await updateProfile({ service_updates_consent: true });
+    const firstGrantAt = savedProfile.service_updates_consent_at;
+    expect(Date.parse(String(firstGrantAt))).not.toBeNaN();
+    expect(savedProfile.service_updates_consent_withdrawn_at).toBeNull();
+
+    await updateProfile({ service_updates_consent: false });
+    const withdrawnAt = savedProfile.service_updates_consent_withdrawn_at;
+    expect(Date.parse(String(withdrawnAt))).not.toBeNaN();
+    expect(savedProfile.service_updates_consent_at).toBe(firstGrantAt);
+
+    await updateProfile({ service_updates_consent: true });
+    expect(savedProfile.service_updates_consent).toBe(true);
+    expect(Date.parse(String(savedProfile.service_updates_consent_at))).not.toBeNaN();
+    expect(savedProfile.service_updates_consent_at).not.toBe(firstGrantAt);
+    expect(savedProfile.service_updates_consent_withdrawn_at).toBe(withdrawnAt);
+    expect(profileUpdate.mock.calls.map(([values]) => values.service_updates_consent)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(profileUpdate.mock.calls.every(([values]) =>
+      !Object.prototype.hasOwnProperty.call(values, "service_updates_consent_at") &&
+      !Object.prototype.hasOwnProperty.call(values, "service_updates_consent_withdrawn_at")
+    )).toBe(true);
+  });
+
+  it("does not allow therapists to supply consent event timestamps", async () => {
+    await startProfileRoute();
+    const response = await updateProfile({
+      service_updates_consent: true,
+      service_updates_consent_at: "2000-01-01T00:00:00.000Z",
+    });
+
+    expect(response.status).toBe(400);
+    expect(profileUpdate).not.toHaveBeenCalled();
   });
 
   it("rejects invalid phone numbers before persistence", async () => {

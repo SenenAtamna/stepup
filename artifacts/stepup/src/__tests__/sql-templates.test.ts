@@ -81,8 +81,16 @@ describe("SQL setup entitlement definitions", () => {
       "ADD COLUMN IF NOT EXISTS service_updates_consent_at TIMESTAMP WITH TIME ZONE",
     );
     expect(SQL_SETUP_SCRIPT).toContain(
+      "ADD COLUMN IF NOT EXISTS service_updates_consent_withdrawn_at TIMESTAMP WITH TIME ZONE",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
       "profiles_service_updates_consent_timestamp_check",
     );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "CREATE OR REPLACE FUNCTION public.record_service_updates_consent_events()",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain("OLD.service_updates_consent IS DISTINCT FROM NEW.service_updates_consent");
+    expect(SQL_SETUP_SCRIPT).toContain("NEW.service_updates_consent_withdrawn_at := clock_timestamp()");
     expect(SQL_SETUP_SCRIPT).not.toContain(
       "service_updates_consent BOOLEAN NOT NULL DEFAULT TRUE",
     );

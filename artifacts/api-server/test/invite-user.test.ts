@@ -230,6 +230,15 @@ describe("parseTherapistProfileUpdate", () => {
     });
   });
 
+  it("rejects client-supplied consent event timestamps", () => {
+    expect(parseTherapistProfileUpdate({
+      ...completeProfile,
+      service_updates_consent: false,
+      service_updates_consent_at: "2000-01-01T00:00:00.000Z",
+      service_updates_consent_withdrawn_at: "2000-01-01T00:00:00.000Z",
+    })).toMatchObject({ ok: false, status: 400 });
+  });
+
   it("requires profession but does not require optional profile details", () => {
     const parsed = parseTherapistProfileUpdate({
       ...completeProfile,

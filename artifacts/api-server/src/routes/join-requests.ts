@@ -182,13 +182,11 @@ router.post("/join-request", async (req, res) => {
     });
     if ("error" in provisioned) return res.status(provisioned.status).json({ error: provisioned.error });
 
-    const consentAt = service_updates_consent ? new Date().toISOString() : null;
     const { data: contactProfile, error: contactUpdateError } = await admin
       .from("profiles")
       .update({
         phone: phone || null,
         service_updates_consent,
-        service_updates_consent_at: consentAt,
       })
       .eq("id", provisioned.userId)
       .select("id")
