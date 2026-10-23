@@ -9,7 +9,8 @@ const { fixture, apiCall } = vi.hoisted(() => ({
     isAdmin: true,
     verificationStatus: "awaiting_verification" as
       | "verified"
-      | "awaiting_verification",
+      | "awaiting_verification"
+      | "unavailable",
   },
   apiCall: vi.fn(),
 }));
@@ -151,6 +152,16 @@ describe("authenticated admin signup verification alert route", () => {
       expect(screen.getAllByText("האימייל אומת").length).toBeGreaterThan(0);
     });
     expect(screen.queryByText("ממתין/ה לאימות")).toBeNull();
+  });
+
+  it("shows unavailable verification status without presenting it as pending or verified", async () => {
+    fixture.verificationStatus = "unavailable";
+
+    renderAdminAlerts();
+
+    expect(await screen.findByText("מצב האימות לא זמין")).toBeTruthy();
+    expect(screen.queryByText("ממתין/ה לאימות")).toBeNull();
+    expect(screen.queryByText("האימייל אומת")).toBeNull();
   });
 
   it.each([
