@@ -147,6 +147,27 @@ describe("session and template save error boundaries", () => {
     expect(mockShowSuccess).toHaveBeenCalledWith("המפגש תועד בהצלחה");
   });
 
+  it("uses the dated occurrence as an idempotency key when creating a calendar note", async () => {
+    render(
+      <SessionDialog
+        childId={CHILD_ID}
+        childName="ילד בדיקה"
+        defaultDate="2025-01-15"
+        defaultTime="10:30"
+        calendarOccurrenceId="occurrence-1"
+        onSuccess={mockOnSuccess}
+        trigger={<button type="button">פתח תיעוד בדיקה</button>}
+      />,
+    );
+    await submitSession();
+    const insertedRow = mockSessionInsert.mock.calls[0][0][0];
+    expect(insertedRow).toMatchObject({
+      id: "occurrence-1",
+      calendar_occurrence_id: "occurrence-1",
+      child_id: CHILD_ID,
+    });
+  });
+
   it.each(["PGRST116", "Success. No rows returned"])(
     "does not resolve a template save for %s",
     async (message) => {

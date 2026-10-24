@@ -49,6 +49,7 @@ interface SessionDialogProps {
   defaultDate?: string;
   defaultTime?: string;
   profession?: string | null;
+  calendarOccurrenceId?: string;
 }
 
 const metrics = [
@@ -84,6 +85,7 @@ const SessionDialog = ({
   defaultDate,
   defaultTime,
   profession,
+  calendarOccurrenceId,
 }: SessionDialogProps) => {
   const isEdit = !!session;
   const occupationalTherapyForm = getOccupationalTherapySessionForm(profession);
@@ -1113,7 +1115,9 @@ const SessionDialog = ({
         if (error) throw error;
         if (!updatedSession) throw new Error("Session was locked or no longer belongs to this child");
       } else {
-        sessionId = crypto.randomUUID();
+        // The occurrence ID provides an idempotency key for this calendar
+        // action. Concurrent tabs/retries cannot create a second clinical note.
+        sessionId = calendarOccurrenceId || crypto.randomUUID();
         const { error } = await supabase
           .from('sessions')
           .insert([{
@@ -1122,6 +1126,7 @@ const SessionDialog = ({
             observations: formattedObservations,
             worksheet_name: worksheet,
             date: combinedDateTime,
+            ...(calendarOccurrenceId ? { calendar_occurrence_id: calendarOccurrenceId } : {}),
           }]);
         // A successful insert may legitimately return no row data, but an
         // error is never a successful save (including PostgREST's empty

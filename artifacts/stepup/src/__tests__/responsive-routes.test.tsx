@@ -182,7 +182,13 @@ vi.mock("@/hooks/use-system-settings", () => ({
 }));
 
 vi.mock("@/hooks/use-calendar-events", () => ({
-  useCalendarEvents: () => ({ data: [], refetch: vi.fn() }),
+  useCalendarEvents: () => ({ data: [], isError: false, refetch: vi.fn() }),
+  useCalendarTreatmentOccurrences: () => ({
+    data: [],
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
 }));
 
 const therapistRows = [

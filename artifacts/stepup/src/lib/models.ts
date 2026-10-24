@@ -295,6 +295,8 @@ export interface ScheduleItem {
   day: string;
   startTime: string;
   endTime: string;
+  /** Stable identity for dated occurrences; legacy rows are backfilled by migration. */
+  occurrence_id?: string;
 }
 
 export interface YearlyGoal {
@@ -311,9 +313,24 @@ export interface Session {
   observations: string;
   is_locked: boolean;
   created_at: string;
+  calendar_occurrence_id?: string | null;
+  worksheet_name?: string | null;
   children?: {
     name: string;
   };
+}
+
+export type CalendarAttendanceStatus = "scheduled" | "held" | "cancelled" | "no_show";
+
+export interface CalendarTreatmentOccurrence {
+  id: string;
+  therapist_id: string;
+  child_id: string;
+  schedule_slot_id: string;
+  occurrence_date: string;
+  start_time: string;
+  end_time: string | null;
+  attendance_status: CalendarAttendanceStatus;
 }
 
 export type ParentConversationMethod = "in_person" | "phone";

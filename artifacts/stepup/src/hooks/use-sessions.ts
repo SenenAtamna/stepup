@@ -55,8 +55,9 @@ export function useTherapistSessions() {
         .from("sessions")
         .select("*, children!inner(name)");
       if (error) throw error;
-      return data || [];
+      return (data || []) as Session[];
     },
     enabled: !!user && !authLoading,
+    staleTime: 15_000,
   });
 }

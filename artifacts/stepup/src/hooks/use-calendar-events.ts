@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import type { CalendarTreatmentOccurrence } from "@/lib/models";
 
 export interface CalendarEvent {
   id: string;
@@ -27,5 +28,27 @@ export function useCalendarEvents() {
       return data || [];
     },
     enabled: !!user && !authLoading,
+  });
+}
+
+/** Dated attendance and documentation links for the visible calendar week. */
+export function useCalendarTreatmentOccurrences(startDate: string, endDate: string) {
+  const { user, loading: authLoading } = useAuth();
+
+  return useQuery<CalendarTreatmentOccurrence[]>({
+    queryKey: ["calendar-treatment-occurrences", user?.id, startDate, endDate],
+    queryFn: async () => {
+      if (!user) return [];
+      const { data, error } = await supabase
+        .from("calendar_treatment_occurrences")
+        .select("*")
+        .eq("therapist_id", user.id)
+        .gte("occurrence_date", startDate)
+        .lte("occurrence_date", endDate);
+      if (error) throw error;
+      return (data || []) as CalendarTreatmentOccurrence[];
+    },
+    enabled: !!user && !authLoading,
+    staleTime: 15_000,
   });
 }

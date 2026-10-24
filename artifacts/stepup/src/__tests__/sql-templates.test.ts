@@ -120,4 +120,28 @@ describe("SQL setup entitlement definitions", () => {
       "parent_conversation_method IN ('in_person', 'phone')",
     );
   });
+
+  it("sets up calendar occurrence policies only after the owner helper and includes safe linking RPCs", () => {
+    const ownerHelper = SQL_SETUP_SCRIPT.indexOf(
+      "CREATE OR REPLACE FUNCTION public.is_child_owner",
+    );
+    const occurrencePolicy = SQL_SETUP_SCRIPT.indexOf(
+      "CREATE POLICY calendar_treatment_occurrences_select",
+    );
+
+    expect(ownerHelper).toBeGreaterThanOrEqual(0);
+    expect(occurrencePolicy).toBeGreaterThan(ownerHelper);
+    expect(SQL_SETUP_SCRIPT).toContain("sessions_calendar_occurrence_unique");
+    expect(SQL_SETUP_SCRIPT).toContain("calendar occurrence identity is immutable");
+    expect(SQL_SETUP_SCRIPT).toContain("CREATE OR REPLACE FUNCTION public.set_calendar_treatment_attendance");
+    expect(SQL_SETUP_SCRIPT).toContain("CREATE OR REPLACE FUNCTION public.link_calendar_treatment_session");
+    expect(SQL_SETUP_SCRIPT).toContain("CREATE OR REPLACE FUNCTION public.unlink_calendar_treatment_session");
+    expect(SQL_SETUP_SCRIPT).toContain("locked session cannot be unlinked");
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "REVOKE ALL ON FUNCTION public.guard_calendar_treatment_occurrence() FROM PUBLIC, anon, authenticated, service_role",
+    );
+    expect(SQL_SETUP_SCRIPT).toContain(
+      "REVOKE ALL ON FUNCTION public.set_calendar_treatment_attendance(UUID, TEXT) FROM PUBLIC, anon, service_role",
+    );
+  });
 });

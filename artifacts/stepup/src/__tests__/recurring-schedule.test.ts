@@ -7,6 +7,7 @@ import {
   removeScheduleSlot,
   schedulesOverlap,
   upsertScheduleSlot,
+  withStableScheduleOccurrenceId,
 } from "@/lib/therapist-work";
 
 describe("recurring treatment schedule rules", () => {
@@ -43,6 +44,26 @@ describe("recurring treatment schedule rules", () => {
     expect(edited[0]).toEqual({ day: "שני", startTime: "09:30", endTime: "10:30" });
     expect(edited[1]).toEqual(created[1]);
     expect(removeScheduleSlot(edited, 0)).toEqual([created[1]]);
+  });
+
+  it("assigns a stable occurrence ID once and preserves it on schedule edits", () => {
+    const created = withStableScheduleOccurrenceId({
+      day: "שני",
+      startTime: "09:00",
+      endTime: "09:45",
+    }, undefined, () => "stable-slot-id");
+    const edited = withStableScheduleOccurrenceId({
+      day: "רביעי",
+      startTime: "11:00",
+      endTime: "11:45",
+    }, created, () => "should-not-be-used");
+
+    expect(created.occurrence_id).toBe("stable-slot-id");
+    expect(edited).toMatchObject({
+      day: "רביעי",
+      startTime: "11:00",
+      occurrence_id: "stable-slot-id",
+    });
   });
 
   it("detects recurring overlaps but allows the slot being edited", () => {

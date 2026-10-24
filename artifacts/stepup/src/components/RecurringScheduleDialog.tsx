@@ -26,6 +26,7 @@ import {
   scheduleRange,
   timeToMinutes,
   upsertScheduleSlot,
+  withStableScheduleOccurrenceId,
 } from "@/lib/therapist-work";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { showError, showSuccess } from "@/utils/toast";
@@ -100,11 +101,15 @@ const RecurringScheduleDialog = ({
     }
 
     setLoading(true);
-    const nextSlot: ScheduleItem = {
+    const scheduleSlot: ScheduleItem = {
       day: form.day,
       startTime: form.startTime,
       endTime: form.endTime,
     };
+    const previousSlot = isEditing && child && scheduleIndex !== undefined
+      ? child.schedule[scheduleIndex]
+      : undefined;
+    const nextSlot = withStableScheduleOccurrenceId(scheduleSlot, previousSlot);
     const nextSchedule = upsertScheduleSlot(
       currentChild.schedule,
       nextSlot,

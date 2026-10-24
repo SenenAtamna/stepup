@@ -8,3 +8,9 @@ PostgREST access with the project's service-role key can read and mutate applica
 **Why:** PostgREST service-role access cannot change schema. The repo's schema-sync may return 401 even while the connected Supabase MCP migration tool remains authorized; that is not a reason to bypass the supported migration path.
 
 **How to apply:** Confirm the target project and authorization, then prefer the connected Supabase MCP `applyMigration` tool when available; otherwise use a valid Management access token or the SQL editor. After DDL, issue `NOTIFY pgrst, 'reload schema'`, then verify the recorded migration, table/column presence, and effective grants/policies. Keep data-only updates separate from DDL so existing user records are not altered.
+
+For public `SECURITY DEFINER` functions, Supabase may grant `EXECUTE` directly to `anon` and `authenticated`. Revoking only from `PUBLIC` is not sufficient. Trigger-only functions should also be revoked from client roles; grant RPC execution only to the role that needs it, and verify with `has_function_privilege` after applying the migration. The live child-owner helper accepts an optional user ID defaulting to `auth.uid()`, so one-argument calls resolve correctly.
+
+**Why:** The security advisor exposed direct `anon` grants on newly added calendar functions even though the migration revoked `PUBLIC`; the live helper signature also differed from its one-argument call shape without being incompatible.
+
+**How to apply:** Add a forward-only ACL migration rather than editing an already-applied migration. Revoke `anon` explicitly, preserve only intended authenticated RPC grants, and inspect live function defaults before treating overloads as missing.

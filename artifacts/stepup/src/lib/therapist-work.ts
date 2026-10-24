@@ -21,6 +21,7 @@ export interface ScheduleLike {
   day: string;
   startTime?: string;
   endTime?: string;
+  occurrence_id?: string;
 }
 
 export interface CalendarEventLike {
@@ -82,6 +83,18 @@ export function upsertScheduleSlot(
   if (index === undefined) next.push(slot);
   else next[index] = slot;
   return next;
+}
+
+/** Keep a recurring slot's stable identity when editing; only new slots get new IDs. */
+export function withStableScheduleOccurrenceId<T extends ScheduleLike>(
+  slot: T,
+  previous?: ScheduleLike,
+  createId: () => string = () => crypto.randomUUID(),
+): T & { occurrence_id: string } {
+  return {
+    ...slot,
+    occurrence_id: previous?.occurrence_id || slot.occurrence_id || createId(),
+  };
 }
 
 export function removeScheduleSlot(
