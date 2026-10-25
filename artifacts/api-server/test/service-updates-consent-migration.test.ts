@@ -8,8 +8,34 @@ const migration = readFileSync(
   ),
   "utf8",
 );
+const repairMigration = readFileSync(
+  new URL(
+    "../../../supabase/migrations/20261025100000_repair_therapist_service_updates_schema.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 
 describe("service-update consent event migration", () => {
+  it("repairs consent columns and preserves server-recorded consent history", () => {
+    expect(repairMigration).toContain(
+      "ADD COLUMN IF NOT EXISTS service_updates_consent BOOLEAN NOT NULL DEFAULT FALSE",
+    );
+    expect(repairMigration).toContain(
+      "ADD COLUMN IF NOT EXISTS service_updates_consent_at TIMESTAMPTZ",
+    );
+    expect(repairMigration).toContain(
+      "ADD COLUMN IF NOT EXISTS service_updates_consent_withdrawn_at TIMESTAMPTZ",
+    );
+    expect(repairMigration).toContain(
+      "CREATE OR REPLACE FUNCTION public.record_service_updates_consent_events()",
+    );
+    expect(repairMigration).toContain(
+      "BEFORE INSERT OR UPDATE OF service_updates_consent",
+    );
+    expect(repairMigration).toContain("NOTIFY pgrst, 'reload schema'");
+  });
+
   it("keeps grant and withdrawal timestamps independently", () => {
     expect(migration).toContain(
       "ADD COLUMN IF NOT EXISTS service_updates_consent_withdrawn_at TIMESTAMPTZ",

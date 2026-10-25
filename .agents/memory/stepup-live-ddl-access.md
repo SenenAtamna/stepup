@@ -14,3 +14,9 @@ For public `SECURITY DEFINER` functions, Supabase may grant `EXECUTE` directly t
 **Why:** The security advisor exposed direct `anon` grants on newly added calendar functions even though the migration revoked `PUBLIC`; the live helper signature also differed from its one-argument call shape without being incompatible.
 
 **How to apply:** Add a forward-only ACL migration rather than editing an already-applied migration. Revoke `anon` explicitly, preserve only intended authenticated RPC grants, and inspect live function defaults before treating overloads as missing.
+
+Live migration history can contain newer feature migrations while an earlier related migration is still absent; the latest version alone does not prove that every required column exists.
+
+**Why:** Profile contact updates began returning 500 because the live database had the phone field but had never received the service-update consent fields, despite later migrations being recorded.
+
+**How to apply:** Before wiring a new profile field into an API update/select, verify the exact production columns and relevant migration records. When repairing drift, use a forward-only additive migration, then verify both the recorded migration and live schema.
