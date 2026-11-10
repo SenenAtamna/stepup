@@ -69,6 +69,10 @@ describe("private documents page", () => {
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      isFetchNextPageError: false,
+      fetchNextPage: vi.fn(),
     });
     mocks.openReportDocx.mockResolvedValue(true);
   });
@@ -116,6 +120,26 @@ describe("private documents page", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: "הורדת Word" })[0]);
     await waitFor(() => expect(mocks.openReportDocx).toHaveBeenCalledWith("iep-report"));
+  });
+
+  it("loads another page when more documents are available", () => {
+    const fetchNextPage = vi.fn();
+    mocks.usePrivateDocuments.mockReturnValue({
+      data: fixtures,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+      hasNextPage: true,
+      isFetchingNextPage: false,
+      isFetchNextPageError: false,
+      fetchNextPage,
+    });
+
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "טעינת מסמכים נוספים" }));
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("private-document-iep-report")).toBeTruthy();
+    expect(screen.getByTestId("private-document-summary-report")).toBeTruthy();
   });
 
   it("shows loading and access-error states clearly", () => {

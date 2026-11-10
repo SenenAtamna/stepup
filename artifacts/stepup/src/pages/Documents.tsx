@@ -38,7 +38,16 @@ function documentKind(document: { report: AIReport }): string {
 }
 
 export default function Documents() {
-  const { data: documents = [], isLoading, isError, refetch } = usePrivateDocuments();
+  const {
+    data: documents = [],
+    isLoading,
+    isError,
+    refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = usePrivateDocuments();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<ReportTypeFilter>("all");
   const [fromDate, setFromDate] = useState("");
@@ -143,7 +152,7 @@ export default function Documents() {
             טוען מסמכים...
           </CardContent>
         </Card>
-      ) : isError ? (
+      ) : isError && documents.length === 0 ? (
         <Card>
           <CardContent className="space-y-3 py-12 text-center" role="alert">
             <p className="font-semibold text-slate-800">לא ניתן לטעון את המסמכים כרגע.</p>
@@ -151,77 +160,109 @@ export default function Documents() {
             <Button variant="outline" onClick={() => void refetch()}>ניסיון חוזר</Button>
           </CardContent>
         </Card>
-      ) : filteredDocuments.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="py-14 text-center text-slate-500">
-            <FileText className="mx-auto mb-3 h-10 w-10 text-slate-300" />
-            <p className="font-medium text-slate-700">
-              {documents.length ? "לא נמצאו מסמכים שמתאימים לחיפוש ולסינון." : "עדיין לא נוצרו מסמכים בתיקים הפרטיים."}
-            </p>
-            {documents.length > 0 && (
-              <Button
-                variant="link"
-                className="mt-1"
-                onClick={() => {
-                  setSearch("");
-                  setTypeFilter("all");
-                  setFromDate("");
-                  setToDate("");
-                }}
-              >
-                ניקוי החיפוש והסינון
-              </Button>
-            )}
-          </CardContent>
-        </Card>
       ) : (
-        <section className="space-y-2" aria-label="רשימת מסמכים">
-          <p className="text-xs text-slate-500">{filteredDocuments.length} מסמכים</p>
-          {filteredDocuments.map(({ report, child }) => {
-            const kind = documentKind({ report });
-            return (
-              <Card key={report.id} data-testid={`private-document-${report.id}`}>
-                <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="break-words font-semibold text-slate-900">
-                        {report.title || "מסמך ללא כותרת"}
-                      </h2>
-                      <Badge variant="outline">{kind}</Badge>
+        filteredDocuments.length === 0 ? (
+          <Card className="border-dashed">
+            <CardContent className="py-14 text-center text-slate-500">
+              <FileText className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+              <p className="font-medium text-slate-700">
+                {documents.length
+                  ? "לא נמצאו מסמכים שמתאימים לחיפוש ולסינון."
+                  : hasNextPage
+                    ? "לא נמצאו מסמכים פרטיים בעמודים שנטענו."
+                    : "עדיין לא נוצרו מסמכים בתיקים הפרטיים."}
+              </p>
+              {documents.length > 0 && (
+                <Button
+                  variant="link"
+                  className="mt-1"
+                  onClick={() => {
+                    setSearch("");
+                    setTypeFilter("all");
+                    setFromDate("");
+                    setToDate("");
+                  }}
+                >
+                  ניקוי החיפוש והסינון
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          <section className="space-y-2" aria-label="רשימת מסמכים">
+            <p className="text-xs text-slate-500">{filteredDocuments.length} מסמכים</p>
+            {filteredDocuments.map(({ report, child }) => {
+              const kind = documentKind({ report });
+              return (
+                <Card key={report.id} data-testid={`private-document-${report.id}`}>
+                  <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="break-words font-semibold text-slate-900">
+                          {report.title || "מסמך ללא כותרת"}
+                        </h2>
+                        <Badge variant="outline">{kind}</Badge>
+                      </div>
+                      <p className="text-sm text-slate-600">
+                        <span className="font-medium">מטופל/ת:</span> {child.name}
+                      </p>
+                      <p className="flex items-center gap-1 text-xs text-slate-500">
+                        <CalendarDays className="h-3.5 w-3.5" />
+                        {formatAppDate(report.created_at)}
+                      </p>
                     </div>
-                    <p className="text-sm text-slate-600">
-                      <span className="font-medium">מטופל/ת:</span> {child.name}
-                    </p>
-                    <p className="flex items-center gap-1 text-xs text-slate-500">
-                      <CalendarDays className="h-3.5 w-3.5" />
-                      {formatAppDate(report.created_at)}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 flex-col gap-2 min-[420px]:flex-row">
-                    <Button asChild variant="outline" className="w-full min-[420px]:w-auto">
-                      <Link to={`/child/${encodeURIComponent(child.id)}?report=${encodeURIComponent(report.id)}`}>
-                        פתיחה בתיק
-                      </Link>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full min-[420px]:w-auto"
-                      onClick={() => void handleDownload(report.id)}
-                      disabled={downloadingId !== null}
-                    >
-                      {downloadingId === report.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Download className="h-4 w-4" />
-                      )}
-                      הורדת Word
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </section>
+                    <div className="flex shrink-0 flex-col gap-2 min-[420px]:flex-row">
+                      <Button asChild variant="outline" className="w-full min-[420px]:w-auto">
+                        <Link to={`/child/${encodeURIComponent(child.id)}?report=${encodeURIComponent(report.id)}`}>
+                          פתיחה בתיק
+                        </Link>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="w-full min-[420px]:w-auto"
+                        onClick={() => void handleDownload(report.id)}
+                        disabled={downloadingId !== null}
+                      >
+                        {downloadingId === report.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        הורדת Word
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </section>
+        )
+      )}
+
+      {isError && documents.length > 0 && (
+        <p className="text-center text-sm text-rose-700" role="alert">
+          לא ניתן לטעון מסמכים נוספים כרגע.
+        </p>
+      )}
+      {hasNextPage && (
+        <div className="flex justify-center">
+          <Button
+            variant="outline"
+            onClick={() => void fetchNextPage()}
+            disabled={isFetchingNextPage}
+          >
+            {isFetchingNextPage ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                טוען מסמכים...
+              </>
+            ) : isFetchNextPageError ? (
+              "ניסיון חוזר"
+            ) : (
+              "טעינת מסמכים נוספים"
+            )}
+          </Button>
+        </div>
       )}
     </div>
   );

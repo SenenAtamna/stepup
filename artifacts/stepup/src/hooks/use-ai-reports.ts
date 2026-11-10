@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 
@@ -33,6 +33,8 @@ export interface PrivateDocument {
   };
 }
 
+const PRIVATE_DOCUMENTS_PAGE_SIZE = 100;
+
 /**
  * Documents from private cases only. Both queries are RLS-scoped; matching
  * reports to readable, non-organization children also keeps clinic records
@@ -41,21 +43,25 @@ export interface PrivateDocument {
 export function usePrivateDocuments() {
   const { user, loading: authLoading } = useAuth();
 
-  return useQuery<PrivateDocument[]>({
+  const query = useInfiniteQuery({
     queryKey: ["private-documents", user?.id],
-    queryFn: async () => {
-      if (!user) return [];
+    queryFn: async ({ pageParam }) => {
+      if (!user) return { documents: [] as PrivateDocument[], reportCount: 0 };
 
+      const from = pageParam * PRIVATE_DOCUMENTS_PAGE_SIZE;
+      const to = from + PRIVATE_DOCUMENTS_PAGE_SIZE - 1;
       const { data: reports, error: reportsError } = await supabase
         .from("ai_reports")
         .select("id, child_id, therapist_id, type, title, content, ai_model, created_at, is_read")
         .in("type", ["iep", "iep_archive", "progress", "summary"])
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
       if (reportsError) throw reportsError;
-      if (!reports?.length) return [];
+      if (!reports?.length) return { documents: [] as PrivateDocument[], reportCount: 0 };
 
       const childIds = [...new Set(reports.map((report) => report.child_id).filter(Boolean))];
-      if (!childIds.length) return [];
+      if (!childIds.length) return { documents: [] as PrivateDocument[], reportCount: reports.length };
 
       const { data: children, error: childrenError } = await supabase
         .from("children")
@@ -65,20 +71,24 @@ export function usePrivateDocuments() {
       if (childrenError) throw childrenError;
 
       const readableChildren = new Map((children || []).map((child) => [child.id, child]));
-      return (reports as AIReport[])
+      const documents = (reports as AIReport[])
         .flatMap((report) => {
           const child = readableChildren.get(report.child_id);
           return child ? [{ report, child }] : [];
-        })
-        .sort(
-          (left, right) =>
-            new Date(right.report.created_at).getTime() -
-            new Date(left.report.created_at).getTime(),
-        );
+        });
+      return { documents, reportCount: reports.length };
     },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.reportCount === PRIVATE_DOCUMENTS_PAGE_SIZE ? allPages.length : undefined,
     enabled: Boolean(user) && !authLoading,
     staleTime: 30_000,
   });
+
+  return {
+    ...query,
+    data: query.data?.pages.flatMap((page) => page.documents) ?? [],
+  };
 }
 
 /** Active תל"א rows for the therapist's caseload (dashboard filters / badges). */
