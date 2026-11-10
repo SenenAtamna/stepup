@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   callOpenAIWithRetry: vi.fn(),
-  providerResponses: [] as Array<{ ok: boolean; status: number }>,
+  providerResponses: [] as Array<{
+    ok: boolean;
+    status: number;
+    json?: () => Promise<unknown>;
+  }>,
   providerRequests: [] as Array<Record<string, unknown>>,
   callerId: "44444444-4444-4444-8444-444444444444",
 }));
@@ -682,7 +686,11 @@ describe("POST /admin/email-messages", () => {
   it("resolves selected emails server-side and reports partial delivery", async () => {
     mocks.providerResponses.push(
       { ok: true, status: 200 },
-      { ok: false, status: 500 },
+      {
+        ok: false,
+        status: 429,
+        json: async () => ({ name: "rate_limit_exceeded" }),
+      },
     );
     const route = await startRoute();
     server = route.server;
@@ -704,7 +712,11 @@ describe("POST /admin/email-messages", () => {
     expect(json.results).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: PROFILE_IDS.therapistA, sent: true }),
-        expect.objectContaining({ id: PROFILE_IDS.therapistB, sent: false }),
+        expect.objectContaining({
+          id: PROFILE_IDS.therapistB,
+          sent: false,
+          error: "rate_limited",
+        }),
       ]),
     );
     expect(mocks.providerRequests).toEqual(

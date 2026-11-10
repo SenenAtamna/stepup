@@ -27,6 +27,8 @@ const DEFAULT_DRAFT_LANGUAGE = "hebrew";
 const DEFAULT_DRAFT_TONE = "professional";
 const DRAFT_LANGUAGES = ["hebrew", "english"] as const;
 const DRAFT_TONES = ["professional", "friendly", "concise"] as const;
+const EMAIL_SEND_BATCH_SIZE = 5;
+const EMAIL_SEND_BATCH_DELAY_MS = 1_000;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -266,6 +268,54 @@ function deliveryResult(
     sent,
     ...(error ? { error } : {}),
   };
+}
+
+function classifyProviderFailure(
+  status: number,
+  providerError: unknown,
+): string {
+  const details =
+    providerError && typeof providerError === "object"
+      ? (providerError as Record<string, unknown>)
+      : {};
+  const providerType = [details.name, details.type, details.code]
+    .find((value): value is string => typeof value === "string")
+    ?.toLowerCase();
+  const message =
+    typeof details.message === "string" ? details.message.toLowerCase() : "";
+
+  if (
+    providerType === "daily_quota_exceeded" ||
+    message.includes("daily quota")
+  ) {
+    return "daily_quota_exceeded";
+  }
+  if (
+    providerType === "monthly_quota_exceeded" ||
+    message.includes("monthly quota")
+  ) {
+    return "monthly_quota_exceeded";
+  }
+  if (
+    providerType === "rate_limit_exceeded" ||
+    status === 429
+  ) {
+    return "rate_limited";
+  }
+  if (
+    message.includes("domain is not verified") ||
+    message.includes("verify a domain")
+  ) {
+    return "sender_domain_unverified";
+  }
+  if (status === 401 || status === 403) return "sender_or_permission";
+  if (status === 400 || status === 422) return "request_rejected";
+  if (status >= 500) return "provider_unavailable";
+  return "provider_rejected";
+}
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
 router.post("/admin/email-messages", async (req, res): Promise<void> => {
@@ -535,8 +585,15 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     }
 
     const campaignId = randomUUID();
-    const results = await Promise.all(
-      recipients.map(async (recipient) => {
+    const results: ReturnType<typeof deliveryResult>[] = [];
+    for (
+      let offset = 0;
+      offset < recipients.length;
+      offset += EMAIL_SEND_BATCH_SIZE
+    ) {
+      const batch = recipients.slice(offset, offset + EMAIL_SEND_BATCH_SIZE);
+      const batchResults = await Promise.all(
+        batch.map(async (recipient) => {
         try {
           let unsubscribeUrl: string | undefined;
           let supportWhatsAppUrl: string | undefined;
@@ -584,18 +641,50 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             },
           });
           if (!response.ok) {
-            throw new Error(`provider status ${response.status}`);
+            let providerError: unknown;
+            try {
+              providerError =
+                typeof response.json === "function"
+                  ? await response.json()
+                  : null;
+            } catch {
+              providerError = null;
+            }
+            const failureCode = classifyProviderFailure(
+              response.status,
+              providerError,
+            );
+            req.log.warn(
+              {
+                recipientId: recipient.id,
+                providerStatus: response.status,
+                failureCode,
+              },
+              "[admin-email] delivery failed",
+            );
+            return deliveryResult(recipient, false, failureCode);
           }
           return deliveryResult(recipient, true);
         } catch (error: any) {
+          const failureCode =
+            error instanceof TypeError ? "network_error" : "delivery_error";
           req.log.warn(
-            { recipientId: recipient.id, error },
+            {
+              recipientId: recipient.id,
+              failureCode,
+              errorName: error instanceof Error ? error.name : "UnknownError",
+            },
             "[admin-email] delivery failed",
           );
-          return deliveryResult(recipient, false, "provider_error");
+          return deliveryResult(recipient, false, failureCode);
         }
-      }),
-    );
+        }),
+      );
+      results.push(...batchResults);
+      if (offset + EMAIL_SEND_BATCH_SIZE < recipients.length) {
+        await wait(EMAIL_SEND_BATCH_DELAY_MS);
+      }
+    }
 
     const sent = results.filter((result) => result.sent).length;
     const failed = results.length - sent;

@@ -41,11 +41,15 @@ type EmailRecipient = {
 type SendResult = {
   sent: number;
   failed: number;
+  campaign_type?: "direct" | "marketing";
+  subject?: string;
+  content?: string;
   results: Array<{
     id: string;
     full_name: string | null;
     email: string;
     sent: boolean;
+    error?: string;
   }>;
 };
 
@@ -97,6 +101,31 @@ const MARKETING_EMAIL_CONTENT = `שלום,
 
 function recipientLabel(recipient: EmailRecipient): string {
   return recipient.full_name?.trim() || recipient.email;
+}
+
+function deliveryFailureLabel(error?: string): string {
+  switch (error) {
+    case "rate_limited":
+      return "ספק המייל הגביל זמנית את קצב השליחה.";
+    case "daily_quota_exceeded":
+      return "מכסת השליחה היומית של ספק המייל הסתיימה.";
+    case "monthly_quota_exceeded":
+      return "מכסת השליחה החודשית של ספק המייל הסתיימה.";
+    case "sender_domain_unverified":
+      return "דומיין כתובת השולח אינו מאומת אצל ספק המייל.";
+    case "sender_or_permission":
+      return "ספק המייל דחה את כתובת השולח או את ההרשאה.";
+    case "request_rejected":
+      return "ספק המייל דחה את הבקשה; בדקו את כתובת הנמען או את תוכן ההודעה.";
+    case "provider_unavailable":
+      return "ספק המייל אינו זמין כרגע.";
+    case "network_error":
+      return "החיבור לספק המייל נכשל; בדקו את יומן השליחות לפני ניסיון חוזר.";
+    case "delivery_error":
+      return "אירעה שגיאה בזמן הכנת או שליחת ההודעה.";
+    default:
+      return "ספק המייל לא אישר את השליחה. אפשר לבדוק את יומן השליחות.";
+  }
 }
 
 function previewContentBlocks(content: string): PreviewContentBlock[] {
@@ -373,10 +402,15 @@ export function AdminEmailDialog() {
     setAiError(null);
   };
 
-  const sendEmail = async () => {
-    const trimmedSubject = subject.trim();
-    const trimmedContent = content.trim();
-    if (selectedIds.size === 0) {
+  const sendEmail = async (
+    recipientIds: string[] = [...selectedIds],
+    previousResult?: SendResult,
+  ) => {
+    const trimmedSubject = previousResult?.subject ?? subject.trim();
+    const trimmedContent = previousResult?.content ?? content.trim();
+    const campaignType =
+      previousResult?.campaign_type ?? (marketingMode ? "marketing" : "direct");
+    if (recipientIds.length === 0) {
       setError("יש לבחור לפחות מטפל אחד.");
       return;
     }
@@ -385,7 +419,7 @@ export function AdminEmailDialog() {
       return;
     }
 
-    if (marketingMode && !campaignPreviewIsCurrent) {
+    if (campaignType === "marketing" && !previousResult && !campaignPreviewIsCurrent) {
       setError("יש להמתין לאימות מספר הנמענים לפני השליחה.");
       return;
     }
@@ -393,11 +427,11 @@ export function AdminEmailDialog() {
     setSending(true);
     setCampaignConfirmationOpen(false);
     setError(null);
-    setSendResult(null);
+    if (!previousResult) setSendResult(null);
     const { data, error: apiError } = await invokeApi("admin/email-messages", {
       action: "send",
-      campaign_type: marketingMode ? "marketing" : "direct",
-      recipient_ids: [...selectedIds],
+      campaign_type: campaignType,
+      recipient_ids: recipientIds,
       subject: trimmedSubject,
       content: trimmedContent,
     });
@@ -409,13 +443,52 @@ export function AdminEmailDialog() {
     }
 
     const result = data as SendResult;
+    const resultWithContext: SendResult = {
+      ...result,
+      campaign_type: campaignType,
+      subject: trimmedSubject,
+      content: trimmedContent,
+    };
+    if (previousResult) {
+      const retryResults = new Map(result.results.map((recipient) => [recipient.id, recipient]));
+      const mergedResults = previousResult.results.map(
+        (recipient) => retryResults.get(recipient.id) ?? recipient,
+      );
+      const sent = mergedResults.filter((recipient) => recipient.sent).length;
+      const failed = mergedResults.length - sent;
+      const mergedResult: SendResult = {
+        ...previousResult,
+        campaign_type: campaignType,
+        subject: trimmedSubject,
+        content: trimmedContent,
+        sent,
+        failed,
+        results: mergedResults,
+      };
+      setSelectedIds(
+        new Set(mergedResults.filter((recipient) => !recipient.sent).map((recipient) => recipient.id)),
+      );
+      if (failed > 0) {
+        setSendResult(mergedResult);
+        return;
+      }
+      showSuccess(
+        `השליחה הושלמה: נשלחו מחדש ${result.sent} אימיילים, ובסך הכול ${sent} מתוך ${mergedResults.length}.`,
+      );
+      setOpen(false);
+      resetForm();
+      return;
+    }
     if (result.failed > 0) {
-      setSendResult(result);
+      setSendResult(resultWithContext);
+      setSelectedIds(
+        new Set(result.results.filter((recipient) => !recipient.sent).map((recipient) => recipient.id)),
+      );
       return;
     }
 
     showSuccess(
-      marketingMode
+      campaignType === "marketing"
         ? `העדכון נשלח בהצלחה ל־${result.sent} משתמשים שנרשמו.`
         : `האימייל נשלח בהצלחה ל־${result.sent} מטפלים.`,
     );
@@ -423,8 +496,20 @@ export function AdminEmailDialog() {
     resetForm();
   };
 
+  const retryFailedRecipients = () => {
+    if (!sendResult || sendResult.failed === 0) return;
+    const failedIds = sendResult.results
+      .filter((recipient) => !recipient.sent)
+      .map((recipient) => recipient.id);
+    void sendEmail(failedIds, sendResult);
+  };
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (sendResult?.failed) {
+      setError("כדי למנוע שליחה כפולה, השתמשו באפשרות השליחה מחדש לנכשלים בלבד.");
+      return;
+    }
     if (selectedIds.size === 0) {
       setError("יש לבחור לפחות מטפל אחד.");
       return;
@@ -860,16 +945,40 @@ export function AdminEmailDialog() {
               <p className="font-semibold">
                 נשלחו {sendResult.sent} מתוך {sendResult.sent + sendResult.failed} אימיילים.
               </p>
-              <p className="mt-1">השליחה נכשלה עבור:</p>
+              <p className="mt-1">השליחה נכשלה עבור המשתמשים הבאים:</p>
               <ul className="mt-1 list-disc pr-5">
                 {sendResult.results
                   .filter((recipient) => !recipient.sent)
                   .map((recipient) => (
                     <li key={recipient.id}>
-                      {recipient.full_name?.trim() || recipient.email}
+                      <span className="font-medium">
+                        {recipient.full_name?.trim() || recipient.email}
+                      </span>
+                      <span className="block text-xs text-amber-800">
+                        {deliveryFailureLabel(recipient.error)}
+                      </span>
                     </li>
                   ))}
               </ul>
+              <p className="mt-2 text-xs">
+                ניסיון חוזר ישלח רק לנכשלים, עם אותו נושא ותוכן. הנמענים שכבר נשלח אליהם לא יישלחו שוב.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                className="mt-3"
+                onClick={retryFailedRecipients}
+                disabled={sending}
+              >
+                {sending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin ml-2" />
+                    שולח לנכשלים בלבד...
+                  </>
+                ) : (
+                  `שליחה מחדש ל־${sendResult.failed} שנכשלו בלבד`
+                )}
+              </Button>
             </div>
           )}
 
@@ -889,6 +998,7 @@ export function AdminEmailDialog() {
                 sending ||
                 loadingRecipients ||
                 selectedIds.size === 0 ||
+                Boolean(sendResult?.failed) ||
                 (marketingMode && !campaignPreviewIsCurrent)
               }
               className="w-full sm:w-auto"

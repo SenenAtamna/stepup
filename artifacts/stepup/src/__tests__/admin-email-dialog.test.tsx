@@ -169,20 +169,54 @@ describe("AdminEmailDialog", () => {
     });
   });
 
-  it("keeps the composer open and lists failed recipients after a partial send", async () => {
+  it("shows provider failure reasons and retries only failed recipients", async () => {
+    let sendAttempts = 0;
     invokeApi.mockImplementation(async (_route: string, body: { action: string }) => {
       if (body.action === "recipients") {
         return { data: { recipients }, error: null };
       }
+      if (body.action === "send") {
+        sendAttempts += 1;
+        if (sendAttempts === 1) {
+          return {
+            data: {
+              success: false,
+              sent: 1,
+              failed: 1,
+              campaign_type: "direct",
+              results: [
+                { id: "recipient-a", full_name: "מטפלת א", email: "a@example.com", sent: true },
+                {
+                  id: "recipient-b",
+                  full_name: "מטפל ב",
+                  email: "b@example.com",
+                  sent: false,
+                  error: "rate_limited",
+                },
+              ],
+            },
+            error: null,
+          };
+        }
+        return {
+          data: {
+            success: true,
+            sent: 1,
+            failed: 0,
+            campaign_type: "direct",
+            results: [
+              { id: "recipient-b", full_name: "מטפל ב", email: "b@example.com", sent: true },
+            ],
+          },
+          error: null,
+        };
+      }
       return {
         data: {
-          success: false,
+          success: true,
           sent: 1,
-          failed: 1,
-          results: [
-            { id: "recipient-a", full_name: "מטפלת א", email: "a@example.com", sent: true },
-            { id: "recipient-b", full_name: "מטפל ב", email: "b@example.com", sent: false },
-          ],
+          failed: 0,
+          results: [],
         },
         error: null,
       };
@@ -198,8 +232,28 @@ describe("AdminEmailDialog", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toContain("מטפל ב");
+      expect(screen.getByRole("alert").textContent).toContain(
+        "ספק המייל הגביל זמנית את קצב השליחה",
+      );
     });
     expect(showSuccess).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "שליחה מחדש ל־1 שנכשלו בלבד" }),
+    );
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenLastCalledWith("admin/email-messages", {
+        action: "send",
+        campaign_type: "direct",
+        recipient_ids: ["recipient-b"],
+        subject: "עדכון",
+        content: "תוכן",
+      });
+      expect(showSuccess).toHaveBeenCalledWith(
+        "השליחה הושלמה: נשלחו מחדש 1 אימיילים, ובסך הכול 2 מתוך 2.",
+      );
+    });
+    expect(sendAttempts).toBe(2);
   });
 
   it("shows an editable AI draft and does not send until the admin applies it", async () => {
