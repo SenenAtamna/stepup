@@ -167,6 +167,10 @@ const Dashboard = () => {
 
   const handleBriefingFilter = (next: BriefingFilter) => {
     if (next === "today") {
+      if (todayQueue.length === 0) {
+        navigate("/calendar");
+        return;
+      }
       setFilter("all");
       document.getElementById("today-queue")?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
@@ -415,6 +419,14 @@ const Dashboard = () => {
             onOpenChild={(childId) => navigate(`/child/${childId}`)}
           />
         ) : null}
+
+        <MorningBriefing
+          todayPatients={todayQueue.map((item) => item.childName)}
+          unlockedSessionsCount={unlockedCount}
+          pendingIepReviewsCount={pendingIepCount}
+          activeFilter={filter === "all" ? undefined : filter}
+          onFilter={handleBriefingFilter}
+        />
 
         <DashboardQuickActions
           children={children}
@@ -739,13 +751,6 @@ const Dashboard = () => {
               </CardContent>
             </Card>
 
-            <MorningBriefing
-              todayPatients={todayQueue.map((item) => item.childName)}
-              unlockedSessionsCount={unlockedCount}
-              pendingIepReviewsCount={pendingIepCount}
-              activeFilter={filter === "all" ? undefined : filter}
-              onFilter={handleBriefingFilter}
-            />
           </div>
         </div>
       </div>
