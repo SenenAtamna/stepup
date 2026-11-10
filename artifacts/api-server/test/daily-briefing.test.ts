@@ -1,0 +1,110 @@
+import { readFile } from "node:fs/promises";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  buildDailyBriefingEmail,
+  calculateTodayMeetingCount,
+  getDailyBriefingLocalDate,
+  generateUnsubscribeToken,
+  hashUnsubscribeToken,
+  isDailyBriefingDue,
+} from "../src/lib/daily-briefing";
+
+const previousSessionSecret = process.env.SESSION_SECRET;
+
+afterEach(() => {
+  if (previousSessionSecret === undefined) delete process.env.SESSION_SECRET;
+  else process.env.SESSION_SECRET = previousSessionSecret;
+});
+
+describe("daily therapist briefings", () => {
+  it("schedules after the configured local hour and follows Jerusalem DST", () => {
+    expect(isDailyBriefingDue(new Date("2026-11-10T04:59:00.000Z"))).toBe(false);
+    expect(isDailyBriefingDue(new Date("2026-11-10T05:00:00.000Z"))).toBe(true);
+    expect(isDailyBriefingDue(new Date("2026-06-10T03:59:00.000Z"))).toBe(false);
+    expect(isDailyBriefingDue(new Date("2026-06-10T04:00:00.000Z"))).toBe(true);
+    expect(getDailyBriefingLocalDate(new Date("2026-11-09T22:30:00.000Z"))).toBe("2026-11-10");
+    expect(isDailyBriefingDue(new Date("2026-11-10T05:00:00.000Z"), "8")).toBe(false);
+  });
+
+  it("counts today's calendar items without exposing patient data", () => {
+    const meetings = calculateTodayMeetingCount(
+      [
+        {
+          id: "child-private-id",
+          schedule: [
+            { day: "שלישי", occurrence_id: "slot-cancelled" },
+            { day: "שלישי", occurrence_id: "slot-held" },
+            { day: "רביעי", occurrence_id: "slot-other-day" },
+          ],
+        },
+      ],
+      [
+        {
+          child_id: "child-private-id",
+          schedule_slot_id: "slot-cancelled",
+          attendance_status: "cancelled",
+        },
+        {
+          child_id: "child-private-id",
+          schedule_slot_id: "slot-held",
+          attendance_status: "held",
+        },
+        {
+          child_id: "another-child",
+          schedule_slot_id: "one-off",
+          attendance_status: "scheduled",
+        },
+      ],
+      2,
+      "שלישי",
+    );
+
+    expect(meetings).toBe(4);
+  });
+
+  it("builds a branded RTL email containing only aggregate, non-clinical data", () => {
+    const mail = buildDailyBriefingEmail({
+      snapshot: {
+        profileComplete: false,
+        todayMeetings: 2,
+        pendingDocumentation: 1,
+        serviceUpdatesThisWeek: 1,
+      },
+      unsubscribeUrl: "https://stepupapp.co/api/daily-briefing-unsubscribe?token=fake-token",
+      appUrl: "https://stepupapp.co/",
+      localDate: "2026-11-10",
+    });
+
+    expect(mail.subject).toContain("תקציר הבוקר");
+    expect(mail.html).toContain('<html lang="he" dir="rtl">');
+    expect(mail.html).toContain("סטטוס הפרופיל");
+    expect(mail.html).toContain("2 מפגשים");
+    expect(mail.html).toContain("1 תיעוד פתוח");
+    expect(mail.html).toContain("עדכוני שירות כלליים");
+    expect(mail.html).toContain("daily-briefing-unsubscribe");
+    expect(mail.html).toContain("כניסה מאובטחת ל-StepUp");
+    expect(mail.text).toContain("פרטים אישיים וקליניים זמינים רק לאחר כניסה מאובטחת");
+    expect(mail.html).not.toMatch(/שם מטופל|אבחנה|הערות טיפול|child-private-id/i);
+  });
+
+  it("uses a stable per-user unsubscribe token but stores only its hash", () => {
+    process.env.SESSION_SECRET = "test-session-secret-that-is-not-a-real-credential";
+    const token = generateUnsubscribeToken("therapist-a");
+
+    expect(token).toBe(generateUnsubscribeToken("therapist-a"));
+    expect(token).not.toBe(generateUnsubscribeToken("therapist-b"));
+    expect(hashUnsubscribeToken(token)).not.toBe(token);
+    expect(hashUnsubscribeToken(token)).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("keeps delivery status and recipient data service-role only", async () => {
+    const migration = await readFile(
+      new URL("../../../supabase/migrations/20261110100000_daily_therapist_briefings.sql", import.meta.url),
+      "utf8",
+    );
+    expect(migration).toContain("UNIQUE (user_id, local_date)");
+    expect(migration).toContain("daily_briefing_unsubscribe_tokens");
+    expect(migration).toContain("REVOKE ALL ON TABLE public.daily_briefing_deliveries FROM PUBLIC, anon, authenticated");
+    expect(migration).toContain("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.daily_briefing_deliveries TO service_role");
+  });
+});

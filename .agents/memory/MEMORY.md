@@ -52,6 +52,7 @@
 - [Live AI test cost](live-ai-test-cost.md) — live smart-content tests call the managed AI provider and consume billable model tokens.
 - [Authenticated organization browser smoke](organization-browser-smoke.md) — CDP selectors need boolean evaluation, and local proxy/service teardown must be explicit.
 - [StepUp email template design](email-template-design.md) — default user emails use RTL HTML, navy/teal StepUp branding, one CTA, and a plain-text fallback.
+- [Daily briefing privacy](daily-briefing-privacy.md) — include only recipient-scoped aggregate counts and safe status; never copy admin-authored global message text into email.
 - [StepUp dashboard factual copy](stepup-dashboard-facts.md) — dashboard activity claims must come from recorded schedule or session data, never invented greetings or clinical updates.
 - [StepUp availability messaging](stepup-availability-messaging.md) — describe access as available any time and place with internet, subject to service availability; do not imply guaranteed uptime.
 - [StepUp campaign goals & privacy](stepup-campaign-analytics-privacy.md) — optimize for customer outcomes, not visits; keep attribution sanitized and Meta opt-in/public-route-only.

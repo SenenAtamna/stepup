@@ -1,0 +1,201 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  sendEmailViaProvider: vi.fn(),
+}));
+
+vi.mock("../src/lib/email-delivery", () => ({
+  isEmailDeliveryDisabled: () => false,
+  sendEmailViaProvider: mocks.sendEmailViaProvider,
+}));
+
+import { runDailyTherapistBriefings } from "../src/lib/daily-briefing";
+
+const therapistId = "11111111-1111-4111-8111-111111111111";
+
+function makeDatabase() {
+  const preferences = new Map<string, Record<string, unknown>>();
+  const tokens = new Map<string, string>();
+  const deliveries = new Map<string, Record<string, any>>();
+  let nextId = 0;
+  const deliveryKey = (userId: string, date: string) => `${userId}:${date}`;
+  const therapist = {
+    id: therapistId,
+    email: "daily-briefing-test@example.test",
+    profession: "ריפוי בעיסוק",
+    subscription_status: "free",
+    organization_role: null,
+    is_admin: false,
+  };
+
+  const admin = {
+    from(table: string) {
+      const filters: Record<string, unknown> = {};
+      let operation: "select" | "insert" | "update" | "upsert" = "select";
+      let values: Record<string, unknown> = {};
+      const query: any = {
+        select: () => query,
+        eq: (column: string, value: unknown) => {
+          filters[column] = value;
+          return query;
+        },
+        in: (column: string, value: unknown[]) => {
+          filters[column] = value;
+          return query;
+        },
+        range: () => query,
+        gte: () => query,
+        lt: () => query,
+        insert: (insertValues: Record<string, unknown>) => {
+          operation = "insert";
+          values = insertValues;
+          return query;
+        },
+        update: (updateValues: Record<string, unknown>) => {
+          operation = "update";
+          values = updateValues;
+          return query;
+        },
+        upsert: async (upsertValues: Record<string, unknown>) => {
+          operation = "upsert";
+          values = upsertValues;
+          const userId = String(values.user_id);
+          if (!preferences.has(userId)) preferences.set(userId, { ...values });
+          return { error: null };
+        },
+        maybeSingle: async () => {
+          if (table === "profiles") return { data: { profession: therapist.profession }, error: null };
+          if (table === "daily_briefing_preferences") {
+            return { data: preferences.get(String(filters.user_id)) ?? null, error: null };
+          }
+          if (table === "daily_briefing_deliveries") {
+            const row = filters.id
+              ? [...deliveries.values()].find((candidate) => candidate.id === filters.id)
+              : deliveries.get(deliveryKey(String(filters.user_id), String(filters.local_date)));
+            if (operation === "insert") {
+              const key = deliveryKey(String(values.user_id), String(values.local_date));
+              const created = {
+                id: `delivery-${++nextId}`,
+                ...values,
+                attempt_count: 0,
+                next_attempt_at: "2020-01-01T00:00:00.000Z",
+                updated_at: new Date().toISOString(),
+              };
+              deliveries.set(key, created);
+              return { data: structuredClone(created), error: null };
+            }
+            if (operation === "update") {
+              const current = row;
+              if (!current || (filters.status && current.status !== filters.status)) {
+                return { data: null, error: null };
+              }
+              Object.assign(current, values);
+              return { data: { id: current.id }, error: null };
+            }
+            return { data: row ? structuredClone(row) : null, error: null };
+          }
+          throw new Error(`unexpected maybeSingle on ${table}`);
+        },
+        then: (resolve: (result: any) => unknown, reject: (error: unknown) => unknown) => {
+          let result: any = { data: [], count: 0, error: null };
+          if (table === "profiles") result = { data: [therapist], error: null };
+          else if (table === "children") result = { data: [], error: null };
+          else if (table === "child_collaborators") result = { data: [], error: null };
+          else if (table === "calendar_treatment_occurrences") result = { data: [], error: null };
+          else if (table === "calendar_events") result = { data: null, count: 0, error: null };
+          else if (table === "sessions") result = { data: null, count: 0, error: null };
+          else if (table === "system_messages") result = { data: null, count: 0, error: null };
+          else if (table === "daily_briefing_preferences") {
+            const userIds = Array.isArray(filters.user_id) ? filters.user_id : null;
+            result = {
+              data: [...preferences.entries()]
+                .filter(([id, preference]) =>
+                  (!userIds || userIds.includes(id)) &&
+                  (filters.enabled === undefined || preference.enabled === filters.enabled),
+                )
+                .map(([user_id]) => ({ user_id })),
+              error: null,
+            };
+          } else if (table === "daily_briefing_unsubscribe_tokens" && operation === "insert") {
+            tokens.set(String(values.token_hash), String(values.user_id));
+            result = { error: null };
+          } else if (table === "daily_briefing_deliveries" && operation === "update") {
+            const row = [...deliveries.values()].find((candidate) => candidate.id === filters.id);
+            if (row) Object.assign(row, values);
+            result = { error: null };
+          }
+          return Promise.resolve(result).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+  return { admin: admin as any, deliveries, preferences, tokens };
+}
+
+const originalEnv = {
+  mailFrom: process.env.MAIL_FROM,
+  sessionSecret: process.env.SESSION_SECRET,
+  deliveryDisabled: process.env.EMAIL_DELIVERY_DISABLED,
+  sendHour: process.env.DAILY_BRIEFING_SEND_HOUR,
+  appUrl: process.env.APP_PUBLIC_URL,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  process.env.MAIL_FROM = "stepup-test@example.test";
+  process.env.SESSION_SECRET = "test-session-secret-that-is-not-a-real-credential";
+  process.env.APP_PUBLIC_URL = "https://stepupapp.co";
+  delete process.env.EMAIL_DELIVERY_DISABLED;
+  delete process.env.DAILY_BRIEFING_SEND_HOUR;
+});
+
+afterEach(() => {
+  if (originalEnv.mailFrom === undefined) delete process.env.MAIL_FROM;
+  else process.env.MAIL_FROM = originalEnv.mailFrom;
+  if (originalEnv.sessionSecret === undefined) delete process.env.SESSION_SECRET;
+  else process.env.SESSION_SECRET = originalEnv.sessionSecret;
+  if (originalEnv.deliveryDisabled === undefined) delete process.env.EMAIL_DELIVERY_DISABLED;
+  else process.env.EMAIL_DELIVERY_DISABLED = originalEnv.deliveryDisabled;
+  if (originalEnv.sendHour === undefined) delete process.env.DAILY_BRIEFING_SEND_HOUR;
+  else process.env.DAILY_BRIEFING_SEND_HOUR = originalEnv.sendHour;
+  if (originalEnv.appUrl === undefined) delete process.env.APP_PUBLIC_URL;
+  else process.env.APP_PUBLIC_URL = originalEnv.appUrl;
+});
+
+describe("daily briefing scheduler", () => {
+  it("sends once for a local date and skips the already-sent delivery", async () => {
+    const database = makeDatabase();
+    mocks.sendEmailViaProvider.mockResolvedValue({ ok: true, status: 200 });
+    const now = new Date("2026-11-10T06:00:00.000Z");
+
+    await runDailyTherapistBriefings(database.admin, now);
+    await runDailyTherapistBriefings(database.admin, now);
+
+    expect(mocks.sendEmailViaProvider).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmailViaProvider.mock.calls[0][0].body.to).toEqual([
+      "daily-briefing-test@example.test",
+    ]);
+    expect(mocks.sendEmailViaProvider.mock.calls[0][0].headers["Idempotency-Key"])
+      .toBe(`daily-briefing/${therapistId}/2026-11-10`);
+    expect([...database.deliveries.values()][0]).toMatchObject({ status: "sent", attempt_count: 1 });
+  });
+
+  it("limits provider failures to three attempts and records a terminal failure", async () => {
+    const database = makeDatabase();
+    mocks.sendEmailViaProvider.mockResolvedValue({ ok: false, status: 503 });
+    const firstAttempt = new Date("2026-11-10T06:00:00.000Z");
+
+    await runDailyTherapistBriefings(database.admin, firstAttempt);
+    await runDailyTherapistBriefings(database.admin, new Date(firstAttempt.getTime() + 6 * 60_000));
+    await runDailyTherapistBriefings(database.admin, new Date(firstAttempt.getTime() + 37 * 60_000));
+    await runDailyTherapistBriefings(database.admin, new Date(firstAttempt.getTime() + 38 * 60_000));
+
+    expect(mocks.sendEmailViaProvider).toHaveBeenCalledTimes(3);
+    expect([...database.deliveries.values()][0]).toMatchObject({
+      status: "failed",
+      attempt_count: 3,
+      last_error: "provider_or_snapshot_failure",
+    });
+  });
+});

@@ -7,6 +7,7 @@ import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
 import { resumeDocumentDeliveries } from "./lib/document-deliveries";
 import { resumeOrganizationDocumentDeliveries } from "./lib/organization-document-deliveries";
 import { enforcePermanentFreePolicy, runStartupLegacyTrialMigration } from "./lib/invite-user";
+import { runDailyTherapistBriefings } from "./lib/daily-briefing";
 
 const rawPort = process.env["PORT"];
 
@@ -47,6 +48,19 @@ app.listen(port, (err) => {
       .catch((err) => {
         logger.warn({ err }, "startup permanent free policy enforcement failed (non-fatal)");
       });
+    if (process.env.NODE_ENV === "production") {
+      const runDailyBriefingTick = () => {
+        runDailyTherapistBriefings(admin)
+          .then((result) => {
+            if (result.processed > 0) {
+              logger.info(result, "[daily-briefing] scheduler run completed");
+            }
+          })
+          .catch((err) => logger.error({ err }, "[daily-briefing] scheduler run failed"));
+      };
+      runDailyBriefingTick();
+      setInterval(runDailyBriefingTick, 60_000).unref();
+    }
   }
 
   // On startup, sync auth-ban flags for all profiles so existing blocked
