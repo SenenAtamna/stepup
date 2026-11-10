@@ -25,6 +25,62 @@ export interface AIInsight {
   created_at: string;
 }
 
+export interface PrivateDocument {
+  report: AIReport;
+  child: {
+    id: string;
+    name: string;
+  };
+}
+
+/**
+ * Documents from private cases only. Both queries are RLS-scoped; matching
+ * reports to readable, non-organization children also keeps clinic records
+ * out of this private workspace.
+ */
+export function usePrivateDocuments() {
+  const { user, loading: authLoading } = useAuth();
+
+  return useQuery<PrivateDocument[]>({
+    queryKey: ["private-documents", user?.id],
+    queryFn: async () => {
+      if (!user) return [];
+
+      const { data: reports, error: reportsError } = await supabase
+        .from("ai_reports")
+        .select("id, child_id, therapist_id, type, title, content, ai_model, created_at, is_read")
+        .in("type", ["iep", "iep_archive", "progress", "summary"])
+        .order("created_at", { ascending: false });
+      if (reportsError) throw reportsError;
+      if (!reports?.length) return [];
+
+      const childIds = [...new Set(reports.map((report) => report.child_id).filter(Boolean))];
+      if (!childIds.length) return [];
+
+      const { data: children, error: childrenError } = await supabase
+        .from("children")
+        .select("id, name")
+        .in("id", childIds)
+        .is("organization_id", null);
+      if (childrenError) throw childrenError;
+
+      const readableChildren = new Map((children || []).map((child) => [child.id, child]));
+      return (reports as AIReport[])
+        .flatMap((report) => {
+          const child = readableChildren.get(report.child_id);
+          return child ? [{ report, child }] : [];
+        })
+        .sort(
+          (left, right) =>
+            new Date(right.report.created_at).getTime() -
+            new Date(left.report.created_at).getTime(),
+        );
+    },
+    enabled: Boolean(user) && !authLoading,
+    staleTime: 30_000,
+  });
+}
+
 /** Active תל"א rows for the therapist's caseload (dashboard filters / badges). */
 export function useTherapistIeps() {
   const { user, loading: authLoading } = useAuth();

@@ -24,6 +24,7 @@ import OrganizationChildProfile from "./pages/OrganizationChildProfile";
 import PreparationWorksheet from "./pages/PreparationWorksheet";
 import Index from "./pages/Index";
 import PrivacyCenter from "./pages/PrivacyCenter";
+import Documents from "./pages/Documents";
 import { publicRoutes } from "./public-routes";
 
 // Keep the public homepage eager so visitors see the hero instead of a
@@ -161,6 +162,7 @@ const App = () => (
                   }
                 >
                   <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/documents" element={<Documents />} />
                   <Route path="/child/:id" element={<ChildProfile />} />
                   <Route path="/child/:id/preparation/:preparationId/worksheet" element={<PreparationWorksheet />} />
                   <Route path="/helpers" element={<HelperPages />} />
