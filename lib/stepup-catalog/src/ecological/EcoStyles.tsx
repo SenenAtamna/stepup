@@ -61,7 +61,9 @@ const CSS = `
 .eco-blank{display:inline-block;min-width:160px;border-bottom:1px solid currentColor;color:var(--eco-m)}
 .eco-fade{animation:eco-in .28s ease both}
 @keyframes eco-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@media (max-width:640px){.eco-kv{grid-template-columns:1fr}.eco-card{padding:14px}}
+.eco-env-row{display:flex;align-items:center;gap:8px;min-width:0}.eco-env-row .eco-input{flex:1;min-width:0;min-height:44px}.eco-env-id{font-family:monospace;font-size:.72rem;white-space:nowrap}
+.eco-btn{min-height:40px}
+@media (max-width:640px){.eco-grid2{grid-template-columns:1fr}.eco-env-row{flex-wrap:wrap}.eco-btn{min-height:44px}.eco-head{flex-wrap:wrap}.eco-kv{grid-template-columns:1fr}.eco-card{padding:14px}}
 `;
 
 export function EcoStyles() {

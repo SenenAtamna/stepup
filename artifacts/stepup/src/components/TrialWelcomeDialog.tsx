@@ -13,6 +13,10 @@ import {
   DEFAULT_FREE_CHILD_LIMIT,
 } from "@/lib/admin-catalog";
 import { isSubscriptionBlocked } from "@/lib/subscription";
+import { supabase } from "@/lib/supabase";
+
+// Also covers storage-restricted browsers during this page session.
+const acknowledged = new Set<string>();
 
 interface TrialWelcomeDialogProps {
   therapist: Therapist;
@@ -21,9 +25,9 @@ interface TrialWelcomeDialogProps {
 export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProps) {
   const [open, setOpen] = React.useState(false);
   const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
-  const isFree = therapist.subscriptionStatus === "free";
-
   React.useEffect(() => {
+    let cancelled = false;
+    setOpen(false);
     if (
       therapist.subscriptionStatus !== "free" ||
       isSubscriptionBlocked(
@@ -35,13 +39,25 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
       return;
     }
     const key = `stepup-free-welcome-seen:${therapist.id}`;
-    try {
-      if (window.localStorage.getItem(key) !== "1") {
-        setOpen(true);
+    const check = async () => {
+      let locallySeen = acknowledged.has(therapist.id);
+      try { locallySeen ||= window.localStorage.getItem(key) === "1"; } catch { /* restricted browser */ }
+      // Account metadata prevents repeat welcomes across browsers and devices.
+      const { data, error } = await supabase.auth.getUser();
+      if (cancelled || error || data.user?.id !== therapist.id) return;
+      if (data.user.user_metadata?.stepup_welcome_seen === true) {
+        acknowledged.add(therapist.id);
+        try { window.localStorage.setItem(key, "1"); } catch { /* account is authoritative */ }
+        return;
       }
-    } catch {
+      if (locallySeen) {
+        void supabase.auth.updateUser({ data: { stepup_welcome_seen: true } });
+        return;
+      }
       setOpen(true);
-    }
+    };
+    void check().catch(() => { /* Do not interrupt work when the preference cannot be loaded. */ });
+    return () => { cancelled = true; };
   }, [
     therapist.id,
     therapist.subscriptionStatus,
@@ -50,12 +66,16 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
   ]);
 
   const dismiss = () => {
+    acknowledged.add(therapist.id);
     try {
       window.localStorage.setItem(`stepup-free-welcome-seen:${therapist.id}`, "1");
     } catch {
       // The dialog should still close when storage is unavailable.
     }
     setOpen(false);
+    void supabase.auth.updateUser({ data: { stepup_welcome_seen: true } }).catch(() => {
+      // Local acknowledgment survives a temporary network outage; next mount retries.
+    });
   };
 
   return (

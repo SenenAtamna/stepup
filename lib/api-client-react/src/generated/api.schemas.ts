@@ -5,6 +5,25 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+/**
+ * @nullable
+ */
+export type OrganizationMemberProfessionInputProfession = typeof OrganizationMemberProfessionInputProfession[keyof typeof OrganizationMemberProfessionInputProfession] | null;
+
+
+export const OrganizationMemberProfessionInputProfession = {
+  kindergarten_teacher: 'kindergarten_teacher',
+} as const;
+
+export interface OrganizationMemberProfessionInput {
+  /** @nullable */
+  profession: OrganizationMemberProfessionInputProfession;
+}
+
+export interface OrganizationMemberProfessionResult {
+  ok: boolean;
+}
+
 export interface EcologicalRecord {[key: string]: unknown}
 
 export type EcologicalMutationAction = typeof EcologicalMutationAction[keyof typeof EcologicalMutationAction];

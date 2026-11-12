@@ -4,7 +4,7 @@ import { EcoStyles } from "./EcoStyles";
 import { ContributionEditor } from "./ContributionEditor";
 import { PlanBuilder } from "./PlanBuilder";
 import { PlanHistory } from "./PlanHistory";
-import { TeamPermissions } from "./TeamPermissions";
+import { TeamPermissions, isTeacherProfession } from "./TeamPermissions";
 import { EnvironmentConfig } from "./EnvironmentConfig";
 import { defaultTerm, errorMessage, PERIODS, periodLabel, yearOptions } from "./util";
 import { UnsavedChanges, useEcoTransition, type EcoGuard } from "./UnsavedChanges";
@@ -39,13 +39,13 @@ function EcologicalContent({ organizationId, childId, transport, logoSrc }: Ecol
         </select>
       </div>
     </div>
-    <EcoWorkspaceView key={`${organizationId}:${childId}:${term.schoolYear}:${term.period}`} transport={transport} schoolYear={term.schoolYear} period={term.period} />
+    <EcoWorkspaceView key={`${organizationId}:${childId}:${term.schoolYear}:${term.period}`} organizationId={organizationId} transport={transport} schoolYear={term.schoolYear} period={term.period} />
   </section>;
 }
 
 type Tab = "mine" | "plan" | "history" | "settings";
 
-function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTransport; schoolYear: string; period: string }) {
+function EcoWorkspaceView({ organizationId, transport, schoolYear, period }: { organizationId: string; transport: EcoTransport; schoolYear: string; period: string }) {
   const transition = useEcoTransition();
   const transportRef = useRef(transport);
   transportRef.current = transport;
@@ -83,6 +83,12 @@ function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTra
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, [load]);
 
+  useEffect(() => {
+    const open = () => setTab("mine");
+    window.addEventListener("stepup:eco-open-mine", open);
+    return () => window.removeEventListener("stepup:eco-open-mine", open);
+  }, []);
+
   const mutate = useCallback(async (input: EcoInput) => {
     const res = await transportRef.current.mutate(schoolYear, period, input);
     if (!alive.current) throw new Error("ההקשר השתנה לפני סיום הפעולה");
@@ -102,9 +108,11 @@ function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTra
   </div>;
 
   const canEdit = ws.canContribute && Boolean(ws.questionnaire);
-  const own = ws.contributions.find((c) => c.author_id === ws.currentUserId);
+  const teacher = isTeacherProfession(ws.profession);
+  // Own answers are per author AND per current profession: never reuse another role's questionnaire.
+  const own = ws.contributions.find((c) => c.author_id === ws.currentUserId && (c.profession === ws.profession || (teacher && isTeacherProfession(c.profession))));
   const tabs: Array<{ id: Tab; label: string }> = [
-    ...(canEdit ? [{ id: "mine" as const, label: "התצפית שלי" }] : []),
+    ...(canEdit ? [{ id: "mine" as const, label: teacher ? "הפרופיל שלי · גננת" : "התצפית שלי" }] : []),
     ...(ws.manager ? [{ id: "plan" as const, label: "בניית תוכנית" }] : []),
     ...(ws.manager || ws.plans.length ? [{ id: "history" as const, label: `גרסאות (${ws.plans.length})` }] : []),
     ...(ws.manager ? [{ id: "settings" as const, label: "צוות והגדרות" }] : []),
@@ -115,7 +123,7 @@ function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTra
   if (!tabs.length) return <div className="eco-card" data-testid="eco-no-access">
     <p className="eco-h3">אין לך פעולות זמינות בתוכנית האקולוגית</p>
     <p className="eco-muted" style={{ margin: 0 }}>
-      {ws.canContribute && !ws.questionnaire ? "לא נמצא שאלון מאושר עבור המקצוע שבפרופיל שלך." : "תצפית נשמרת על ידי אנשי מקצוע משויכים או גננת עם הרשאה מפורשת. התוכנית המשותפת מורכבת על ידי מנהל/ת הארגון."}
+      {ws.canContribute && !ws.questionnaire ? "לא נמצא שאלון מאושר עבור המקצוע שבפרופיל שלך." : "תצפית נשמרת על ידי אנשי מקצוע משויכים או גננת שהוגדרה בעמוד הצוות ומשויכת לילד/ה. התוכנית המשותפת מורכבת על ידי מנהל/ת הארגון."}
     </p>
   </div>;
 
@@ -129,7 +137,8 @@ function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTra
     {refreshError && <div className="eco-alert eco-alert-err" role="alert" data-testid="error-eco-refresh"><span>רענון הנתונים נכשל: {refreshError}. הטפסים הפתוחים לא אופסו.</span>
       <button type="button" className="eco-btn eco-btn-sm" onClick={() => void refetch()}>ניסיון חוזר</button></div>}
 
-    <div hidden={active !== "mine"}>
+    <div hidden={active !== "mine"} id="eco-my-profile" data-testid="eco-my-profile">
+      {teacher && canEdit && <div className="eco-alert eco-alert-ok" role="note" data-testid="text-teacher-directions">כאן ממלאים את שאלון הגננת שלך עבור הילד/ה. התשובות נשמרות בנפרד תחת שמך ואינן משנות פרופיל של מטפל/ת אחר/ת. מנהל/ת הארגון ישלב/תשלב אותן בתוכנית המשותפת.</div>}
       {canEdit && ws.questionnaire && <ContributionEditor key={`${ws.currentUserId}:${ws.profession}`} questionnaire={ws.questionnaire} environments={ws.environments} domains={ws.domains} own={own}
         onSave={async (content, expectedVersion) => { await mutate({ action: "contribution", expectedVersion, content }); await refetch(); }} />}
     </div>
@@ -142,7 +151,7 @@ function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTra
       onReopen={(plan) => transition(() => { setReopen((r) => ({ plan, nonce: r.nonce + 1 })); setTab("plan"); }, undefined, ["plan"])}
       onDownload={(plan) => transportRef.current.download(plan.id, schoolYear, period)} />}
     {ws.manager && <div hidden={active !== "settings"} style={{ display: active === "settings" ? "grid" : undefined, gap: 16 }}>
-      <TeamPermissions team={ws.team} onToggle={async (userId, enabled) => { await mutate({ action: "teacher", userId, enabled }); await refetch(); }} />
+      <TeamPermissions team={ws.team} organizationId={organizationId || ws.organizationId} />
       <EnvironmentConfig environments={ws.environments} configVersion={ws.configVersion}
         onSave={async (environments, expectedVersion) => { await mutate({ action: "configuration", expectedVersion, environments }); await refetch(); }} />
     </div>}

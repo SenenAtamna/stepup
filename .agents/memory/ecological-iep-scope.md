@@ -6,6 +6,18 @@ The user wants ecological IEPs across schools/organizations, with each organizat
 
 Only the organization manager creates the shared ecological IEP. The user specified: "העבודה אך ורק json בית המשאבים".
 
+The user clarified that גננת is a distinct profession configured by the organization
+manager, not an extra permission granted to an existing therapist. A manager can
+also be the kindergarten teacher. The teacher uses her own account, assigned
+children, questionnaire and separately authored records.
+
+**Why:** The user requested: "תפקיד גננת אפשר להוסיף אותו כמקצוע בנפרד לא להעניק למטפל אתפקיד הזה ... הגדרת גננת ע״י המנהל ואפשר המנהל יהיה הגננת".
+
+**How to apply:** Keep organization profession distinct from management authority
+and private-practice profession. Configure it on the team page; require an explicit
+child assignment, including for a manager who contributes as a teacher. Never
+reuse another profession's answers or alter existing professional history.
+
 The user states each profession has its own relevant questions separately in JSON and requests a separate kindergarten-teacher questionnaire, like the therapists' questionnaires.
 
 **Why:** Each profession and the kindergarten teacher must retain their own contribution rather than mixing answers.

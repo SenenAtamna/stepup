@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OrganizationCapabilityBoundary } from "@workspace/stepup-catalog/capability-boundary";
-import type { CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
+import { capabilityAvailable, type CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
 import { ArrowRight, CalendarDays, Check, Eye, Loader2, MessageSquareText, Users } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -273,6 +273,19 @@ function OrganizationChildRecord() {
   const currentProfession = workspace?.currentUserProfession
     || careTeam.find((assignment) => assignment.therapistId === workspace?.currentUserId)?.profession;
   const currentSessionProfession = getProfessionSessionForm(currentProfession)?.profession;
+  const ecologicalAvailable = Boolean(organizationId) && capabilityAvailable(workspace?.capabilities, organizationId || "", "ecological_iep");
+  const isTeacherProfile = currentProfession === "גננת" && ecologicalAvailable;
+  const openEcologicalSection = () => {
+    setActiveTab("iep");
+    window.setTimeout(() => document.getElementById("organization-ecological-iep")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
+  const openEcologicalProfile = () => {
+    setActiveTab("iep");
+    window.setTimeout(() => {
+      window.dispatchEvent(new Event("stepup:eco-open-mine"));
+      (document.getElementById("eco-my-profile") || document.getElementById("organization-ecological-iep"))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  };
   const iepGoals = useMemo(() => {
     const active = (workspace?.ieps || []).find((iep) => iep.isActive) || workspace?.ieps?.[0];
     return (active?.content?.goals || []).filter((goal) => goal.description).map((goal, index) => ({
@@ -353,6 +366,9 @@ function OrganizationChildRecord() {
       <Card className="border-none bg-white shadow-sm" data-testid="organization-child-quick-actions">
         <CardContent className="space-y-3 p-4 md:p-5">
           <h2 className="text-sm font-bold text-slate-700">פעולות מהירות בתיק</h2>
+          {ecologicalAvailable && <Button type="button" size="lg" className="h-auto min-h-12 w-full whitespace-normal text-base font-bold" onClick={isTeacherProfile ? openEcologicalProfile : openEcologicalSection} data-testid="button-organization-open-ecological">
+            {isTeacherProfile ? "תל״א אקולוגי · הפרופיל שלי · גננת" : "מעבר לתל״א האקולוגי המשותף"}
+          </Button>}
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
               <Button
@@ -374,6 +390,7 @@ function OrganizationChildRecord() {
                 className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
                 disabled={!actions.canEditOwnProfile}
                 onClick={() => {
+                  if (isTeacherProfile) { openEcologicalProfile(); return; }
                   setMoreSection("profile");
                   setActiveTab("more");
                 }}
@@ -562,7 +579,13 @@ function OrganizationChildRecord() {
             onSaved={loadWorkspace}
           />
           {organizationId && <OrganizationCapabilityBoundary organizationId={organizationId} policy={workspace?.capabilities} capability="ecological_iep">
-            <OrganizationEcologicalPanel organizationId={organizationId} childId={id!} />
+            <section id="organization-ecological-iep" aria-labelledby="organization-ecological-iep-title" className="scroll-mt-4 space-y-3" data-testid="section-organization-ecological-iep">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="organization-ecological-iep-title" className="text-lg font-bold">תל״א אקולוגי</h2>
+                {isTeacherProfile && <Button type="button" className="min-h-11" onClick={openEcologicalProfile} data-testid="button-organization-teacher-profile">הפרופיל שלי · גננת</Button>}
+              </div>
+              <OrganizationEcologicalPanel organizationId={organizationId} childId={id!} />
+            </section>
           </OrganizationCapabilityBoundary>}
         </TabsContent>
 
@@ -574,7 +597,12 @@ function OrganizationChildRecord() {
                 הפרופיל המקצועי שלי{currentProfession ? ` · ${currentProfession}` : ""}
               </AccordionTrigger>
               <AccordionContent className="pb-4">
-                <OrganizationClinicalProfileEditor
+                {isTeacherProfile ? (
+                  <div className="space-y-3" data-testid="organization-teacher-profile-redirect">
+                    <p className="text-sm leading-6 text-slate-600">שאלון הגננת נמצא בתוכנית האקולוגית, תחת "הפרופיל שלי · גננת". התשובות נשמרות בנפרד תחת שמך.</p>
+                    <Button type="button" className="min-h-11 w-full sm:w-auto" onClick={openEcologicalProfile} data-testid="button-organization-open-teacher-profile">מעבר לפרופיל שלי · גננת</Button>
+                  </div>
+                ) : <OrganizationClinicalProfileEditor
                   childId={id!}
                   organizationId={organizationId}
                   currentUserId={workspace?.currentUserId}
@@ -583,7 +611,7 @@ function OrganizationChildRecord() {
                   schemaSetupRequired={workspace?.clinicalProfileSetupRequired}
                   profiles={clinicalProfiles}
                   onSaved={loadWorkspace}
-                />
+                />}
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="observations" className="rounded-xl border bg-white px-4 shadow-sm" data-testid="organization-more-observations">

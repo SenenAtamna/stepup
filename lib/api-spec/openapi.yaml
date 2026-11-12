@@ -13,6 +13,30 @@ tags:
   - name: school-clinic
     description: Organization-scoped school and clinic operations
 paths:
+  /school-clinic/team/{memberId}/profession:
+    parameters:
+      - name: memberId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+    put:
+      operationId: setSchoolClinicMemberProfession
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationMemberProfessionInput" }
+      responses:
+        "200":
+          description: Organization profession saved without changing private profession or manager role
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationMemberProfessionResult" }
+        "400": { description: Invalid profession }
+        "401": { description: Not authenticated }
+        "403": { description: Organization manager and approved member required }
+        "503": { description: Service unavailable }
   /school-clinic/children/{childId}/ecological:
     parameters:
       - name: childId
@@ -608,6 +632,19 @@ paths:
           description: Draft job is unavailable
 components:
   schemas:
+    OrganizationMemberProfessionInput:
+      type: object
+      additionalProperties: false
+      required: [profession]
+      properties:
+        profession:
+          type: [string, "null"]
+          enum: [kindergarten_teacher, null]
+    OrganizationMemberProfessionResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
     EcologicalRecord:
       type: object
       additionalProperties: {}

@@ -14,6 +14,7 @@ import {
 import { showError, showSuccess } from "@/utils/toast";
 
 export const ORGANIZATION_SESSION_TYPES = [
+  { value: "גננת", label: "גננת", profession: "גננת" },
   { value: "ריפוי בעיסוק", label: "ריפוי בעיסוק", profession: "ריפוי בעיסוק" },
   { value: "קלינאות תקשורת", label: "קלינאות תקשורת", profession: "קלינאות תקשורת" },
   { value: "פיזיותרפיה", label: "פיזיותרפיה", profession: "פיזיותרפיה" },

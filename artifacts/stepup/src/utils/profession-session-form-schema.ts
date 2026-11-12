@@ -74,6 +74,26 @@ const sharedAiContract = (rules: readonly string[]) => ({
 });
 
 export const PROFESSION_SESSION_FORMS: Readonly<Record<string, ProfessionSessionFormDefinition>> = {
+  kindergarten_teacher: {
+    professionKey: "kindergarten_teacher",
+    profession: "גננת",
+    aliases: ["גננת", "kindergarten_teacher"],
+    title: "תיעוד מפגש · גננת",
+    framework: "תיעוד תצפית בגן",
+    sections: [{
+      section_id: "observation",
+      section_title: "תיעוד במילים שלך",
+      fields: [
+        field("session_date", "תאריך", "date", true),
+        field("notes", "מה התרחש במפגש?", "long_text", false, undefined, {
+          placeholder: "אפשר לתאר את הפעילות, השתתפות הילד/ה ומה נצפה בפועל.",
+        }),
+      ],
+    }],
+    ai_generation_contract: sharedAiContract([
+      "לארגן רק את התצפיות שהגננת הזינה, בלי להוסיף אבחנות, המלצות או עובדות.",
+    ]),
+  },
   occupational_therapist: {
     professionKey: "occupational_therapist",
     profession: "ריפוי בעיסוק",

@@ -8,6 +8,22 @@
 import * as zod from 'zod';
 
 
+export const setSchoolClinicMemberProfessionPathMemberIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const SetSchoolClinicMemberProfessionParams = zod.object({
+  "memberId": zod.coerce.string().regex(setSchoolClinicMemberProfessionPathMemberIdRegExp)
+})
+
+export const SetSchoolClinicMemberProfessionBody = zod.object({
+  "profession": zod.union([zod.literal('kindergarten_teacher'),zod.literal(null)]).nullable()
+})
+
+export const SetSchoolClinicMemberProfessionResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
 export const getEcologicalWorkspacePathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
 
 

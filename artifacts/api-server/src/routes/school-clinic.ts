@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { SetSchoolClinicMemberProfessionBody, SetSchoolClinicMemberProfessionParams } from "@workspace/api-zod";
+import { organizationProfession } from "../lib/organization-profession";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -95,6 +97,12 @@ function normalizeOrganizationIepProfession(profession: unknown): string | null 
     return "טיפול רגשי";
   }
   return null;
+}
+
+// Teacher session notes are independent of the clinical IEP goal-bank professions.
+function normalizeOrganizationSessionProfession(profession: unknown): string | null {
+  if (typeof profession === "string" && ["גננת", "kindergarten_teacher"].includes(profession.trim())) return "גננת";
+  return normalizeOrganizationIepProfession(profession);
 }
 
 function normalizeOrganizationProfileContent(value: unknown) {
@@ -757,11 +765,17 @@ async function authenticate(req: Request, res: Response) {
     profile.organization_id = organizationId;
     profile.organization_role = selectedMembership?.organization_role || "therapist";
   }
+  // Resolve the profession for this organization only. Never persist it to
+  // profiles: that would change private practice and other organizations.
+  const { data: teacherDesignation, error: teacherDesignationError } = await admin
+    .from("organization_ecological_teacher_permissions")
+    .select("user_id").eq("organization_id", organizationId).eq("user_id", user.id).maybeSingle();
+  if (teacherDesignationError) throw teacherDesignationError;
   return {
     caller,
     admin,
     user,
-    profile,
+    profile: { ...profile, profession: organizationProfession(profile.profession, Boolean(teacherDesignation)) },
     memberships: approvedMemberships,
     organizationId,
     availableOrganizations,
@@ -972,7 +986,13 @@ async function workspace(
     : { data: [] as Array<{ id: string; full_name: string | null; email: string | null; profession: string | null; is_admin: boolean }>, error: null };
   if (profileError) throw profileError;
   const roleByMemberId = new Map(asArray(teamResult.data).map((member: any) => [member.user_id, member.organization_role]));
-  const profileByMemberId = new Map(asArray(profileRows).map((member: any) => [member.id, member]));
+  const { data: teacherRows, error: teacherError } = await admin
+    .from("organization_ecological_teacher_permissions").select("user_id").eq("organization_id", organizationId);
+  if (teacherError) throw teacherError;
+  const teacherIds = new Set(asArray(teacherRows).map((row: any) => row.user_id));
+  const profileByMemberId = new Map(asArray(profileRows).map((member: any) => [
+    member.id, { ...member, profession: organizationProfession(member.profession, teacherIds.has(member.id)) },
+  ]));
   const profiles = asArray(profileRows).map((member: any) => ({
     ...member,
     organization_role: roleByMemberId.get(member.id),
@@ -983,7 +1003,7 @@ async function workspace(
       organizationId: auth.organizationId!, verified: false, optional: {},
     })),
     currentUserName: auth.profile.full_name ?? auth.profile.email ?? auth.user.email ?? "",
-    currentUserProfession: auth.profile.profession ?? undefined,
+    currentUserProfession: organizationProfession(auth.profile.profession, teacherIds.has(auth.user.id)) ?? undefined,
     currentUserRole: selectedMembership?.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
     childActions: childId
       ? {
@@ -1005,7 +1025,9 @@ async function workspace(
         : member.is_admin
           ? "מנהל/ת מערכת"
           : "מטפל/ת",
-      focus: member.profession ?? "כללי",
+      focus: organizationProfession(member.profession, teacherIds.has(member.id)) ?? "כללי",
+      baseProfession: member.profession ?? "",
+      organizationProfession: teacherIds.has(member.id) ? "kindergarten_teacher" : null,
       status: "פעיל",
       email: member.email ?? "",
       initials: (member.full_name ?? member.email ?? "צוות").split(/\s+/).slice(0, 2).map((part: string) => part[0]).join(""),
@@ -1309,6 +1331,35 @@ router.delete("/school-clinic/children/:childId", async (req, res) => {
     console.error("[school-clinic] child delete failed", error);
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(400).json({ error: error.message || "שגיאה בהסרת הילד/ה" });
+  }
+});
+
+router.put("/school-clinic/team/:memberId/profession", async (req, res): Promise<void> => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    // Explicit organization management, not a global administrator override.
+    if (membershipForOrganization(auth)?.organization_role !== "manager") {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להגדיר מקצוע בצוות" }); return;
+    }
+    const params = SetSchoolClinicMemberProfessionParams.safeParse(req.params);
+    const body = SetSchoolClinicMemberProfessionBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      res.status(400).json({ error: "יש לבחור חבר/ת צוות ומקצוע תקינים" }); return;
+    }
+    const { error } = await auth.admin.rpc("set_organization_teacher_profession", {
+      p_actor: auth.user.id, p_org: auth.organizationId,
+      p_member: params.data.memberId, p_profession: body.data.profession,
+    });
+    if (error) {
+      if (error.code === "42501") {
+        res.status(403).json({ error: "ההרשאה או חברות הצוות השתנתה. יש לרענן ולנסות שוב." }); return;
+      }
+      throw error;
+    }
+    res.json({ ok: true });
+  } catch {
+    res.status(503).json({ error: "לא ניתן לשמור את מקצוע הגננת כרגע. נסו שוב." });
   }
 });
 
@@ -2062,15 +2113,15 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     if (!assignment || !documentingAssignmentRoles.has(assignment.role)) {
       return res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לתעד מפגש עבור הילד/ה" });
     }
-    const therapistProfession = normalizeOrganizationIepProfession(auth.profile.profession);
-    const requestedProfession = normalizeOrganizationIepProfession(req.body?.type);
+    const therapistProfession = normalizeOrganizationSessionProfession(auth.profile.profession);
+    const requestedProfession = normalizeOrganizationSessionProfession(req.body?.type);
     if (!therapistProfession || !requestedProfession || requestedProfession !== therapistProfession) {
       return res.status(403).json({ error: "אפשר לתעד מפגש רק תחת המקצוע שמוגדר בפרופיל המטפל/ת" });
     }
     const rawFormData = asPlainRecord(req.body?.formData);
     const formProfession = rawFormData.profession === undefined
       ? therapistProfession
-      : normalizeOrganizationIepProfession(rawFormData.profession);
+      : normalizeOrganizationSessionProfession(rawFormData.profession);
     if (formProfession !== therapistProfession) {
       return res.status(403).json({ error: "המקצוע בשאלון אינו תואם לפרופיל המטפל/ת" });
     }
