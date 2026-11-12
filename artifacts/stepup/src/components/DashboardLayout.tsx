@@ -89,7 +89,7 @@ const DashboardLayout = ({
     therapist?.organizationRole === "manager" && !therapist?.isAdmin;
   // Managers who also keep private patients retain the private navigation;
   // manager-only accounts keep the organization-only sidebar.
-  const { data: privateChildren = [] } = useChildren();
+  const { data: privateChildren = [] } = useChildren(isManagerRole);
   const isOrganizationManager = isManagerRole && privateChildren.length === 0;
 
   const openOrganizations = () => {

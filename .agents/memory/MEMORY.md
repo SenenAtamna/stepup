@@ -26,6 +26,7 @@
 - [Release gate runtime](release-gate-runtime.md) — isolate Expo Metro/build ports, verify artifact paths, and keep long browser smokes within their timeout without orphaned children.
 - [Release gate Supabase token](release-gate-supabase-token.md) — test-schema sync needs a project-scoped Management token with database SQL access, not only the service-role key.
 - [Supabase test data isolation](supabase-test-data-isolation.md) — database-writing browser and integration tests must use a separate Supabase project and fail closed without one.
+- [Fresh test database bootstrap](fresh-test-project-bootstrap.md) — current setup SQL is not a migration-zero baseline; resolve test-only legacy prerequisites without claiming production RLS parity.
 - [Expo mobile preview health](expo-mobile-preview-health.md) — restart the configured mobile workflow when a stale static preview fails while Metro starts normally.
 - [Responsive route smoke tests](responsive-route-testing.md) — keep authenticated viewport checks fixture-backed and assert native DOM state when jest-dom matchers are not loaded.
 - [Radix slider accessibility](radix-slider-accessibility.md) — label the focusable slider thumb, not only the Radix root wrapper, so screen readers receive the control name.

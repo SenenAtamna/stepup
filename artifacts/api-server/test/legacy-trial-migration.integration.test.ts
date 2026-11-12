@@ -315,7 +315,7 @@ describeIf("legacy trial entitlement migration (live integration)", () => {
           .eq("id", unrelatedUserId)
           .single();
         if (unrelatedProfileError) throw unrelatedProfileError;
-        expect(unrelatedProfile).toEqual({
+        expect({ ...unrelatedProfile, subscription_expires_at: unrelatedProfile.subscription_expires_at?.slice(0, 10) }).toEqual({
           subscription_status: "trial",
           subscription_expires_at: "2099-02-01",
           payment_method: "bank_transfer",

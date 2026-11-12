@@ -36,7 +36,7 @@ function transport(ws: EcoWorkspace): EcoTransport & { mutate: ReturnType<typeof
   } as any;
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("EcologicalPanel", () => {
   it("keeps failed progress text, retries once, refetches and shows the saved version attribution after remount", async () => {
@@ -142,12 +142,13 @@ describe("EcologicalPanel", () => {
 
   it("never adopts a newer contributor version while retaining old unsaved answers", async () => {
     const content = { answers: {}, notes: {}, domainEvidence: {}, environmentAnswers: {}, environmentNotes: {} };
-    const saved = { id: "v1", author_id: "u1", author_name: "גננת", profession: "teacher", version: 1, content, created_at: "2026-11-12" } as any;
+    const saved = { id: "v1", author_id: "u1", author_name: "גננת", profession: "גננת", version: 1, content, created_at: "2026-11-12" } as any;
     const t = transport(workspace({ contributions: [saved] }));
     render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
     await screen.findByTestId("eco-contribution-editor");
     fireEvent.click(screen.getByRole("checkbox", { name: "רגוע" }));
     (t.load as any).mockResolvedValue(workspace({ contributions: [{ ...saved, id: "v2", version: 2 }] }));
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     fireEvent.focus(window);
     await screen.findByText("טעינת הגרסה העדכנית");
     fireEvent.click(screen.getByTestId("button-save-contribution"));

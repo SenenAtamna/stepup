@@ -1413,12 +1413,10 @@ describeIsolatedTestSupabaseIf(
           const userPrompt = capturedAiRequests[index]?.messages?.find(
             (message) => message.role === "user",
           )?.content;
-          for (const goal of goals) {
-            expect(
-              userPrompt,
-              `${profession} prompt includes source goal`,
-            ).toContain(goal);
-          }
+          const encodedGoals = userPrompt?.match(/<approved_goals_json>\s*([\s\S]*?)\s*<\/approved_goals_json>/)?.[1];
+          expect(encodedGoals, `${profession} prompt includes approved goal payload`).toBeTruthy();
+          // Compare decoded data, not JSON escaping (e.g. LaTeX backslashes).
+          expect(JSON.parse(encodedGoals!), `${profession} exact prompt goals`).toEqual(goals);
 
           const savedResponse = await fetch(
             `${SUPABASE_URL}/rest/v1/ai_reports?id=eq.${json.reportId}` +

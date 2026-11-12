@@ -342,7 +342,10 @@ if (blockers.length === 0) {
       "Authenticated organization patient browser smoke",
       "pnpm",
       ["run", "organization:browser-smoke"],
-      { timeout: 5 * 60 * 1000, env: testSupabaseEnv() },
+      // The combined multi-profession flow includes retries, reloads, fresh
+      // browser sessions and remote fixture teardown. Leave time for cleanup
+      // after its assertions pass; retain a finite overall deadline.
+      { timeout: 10 * 60 * 1000, env: testSupabaseEnv() },
     );
     runCommand(
       "Secure document delivery browser smoke",

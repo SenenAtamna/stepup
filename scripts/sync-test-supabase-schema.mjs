@@ -472,6 +472,8 @@ COMMIT;`,
   console.log(
     `[test-schema] Complete (${applied} applied); PostgREST schema cache is ready`,
   );
+  const { provisionTestServices } = await import("./provision-test-services.mjs");
+  await provisionTestServices();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

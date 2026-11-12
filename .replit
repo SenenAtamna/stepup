@@ -113,6 +113,8 @@ APP_PUBLIC_URL = "https://stepupapp.co"
 
 [userenv.development]
 APP_PUBLIC_URL = "https://stepupapp.co"
+SUPABASE_TEST_PROJECT_REF = "ysvotyqqtyxjlmsoxutd"
+SUPABASE_TEST_URL = "https://ysvotyqqtyxjlmsoxutd.supabase.co"
 
 [nix]
 channel = "stable-25_05"

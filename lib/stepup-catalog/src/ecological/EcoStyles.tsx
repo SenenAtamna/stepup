@@ -2,6 +2,12 @@ const CSS = `
 .eco{--eco-p:hsl(var(--primary, 221 83% 53%));--eco-pf:hsl(var(--primary-foreground, 0 0% 100%));--eco-b:hsl(var(--border, 214 32% 91%));--eco-m:hsl(var(--muted-foreground, 215 16% 47%));--eco-card:hsl(var(--card, 0 0% 100%));--eco-soft:hsl(var(--primary, 221 83% 53%) / .07);--eco-warn:hsl(36 92% 42%);--eco-warn-bg:hsl(43 96% 95%);--eco-err:hsl(0 68% 46%);--eco-err-bg:hsl(0 86% 97%);--eco-ok:hsl(158 64% 32%);--eco-ok-bg:hsl(152 60% 95%);
   direction:rtl;text-align:right;color:hsl(var(--foreground, 222 47% 11%));font-size:14px;line-height:1.55;display:grid;gap:16px;min-width:0}
 .eco *{box-sizing:border-box}
+/* Nested grid items and native inputs must shrink inside narrow RTL cards. */
+.eco{grid-template-columns:minmax(0,1fr);max-width:100%;overflow-wrap:anywhere}
+.eco *{min-width:0}
+.eco input,.eco select,.eco textarea{max-width:100%}
+.eco-chip,.eco-btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.eco-section-body,.eco-field,.eco-source,.eco-goal,.eco-preview{grid-template-columns:minmax(0,1fr)}
 .eco-card{background:var(--eco-card);border:1px solid var(--eco-b);border-radius:16px;padding:18px;min-width:0}
 .eco-head{display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:space-between}
 .eco-brand{display:flex;align-items:center;gap:12px;min-width:0}

@@ -245,12 +245,12 @@ async function checkViewport(client, baseUrl, viewport) {
   await client.send("Page.navigate", { url: `${baseUrl}/join` });
   await waitForExpression(
     client,
-    'Boolean(document.querySelector("#join-full-name") && document.querySelector(\'aside[aria-label="בחירת העדפות מדידה"]\'))',
+    'Boolean(document.querySelector("#join-full-name") && document.querySelector(\'aside[aria-labelledby="meta-consent-heading"]\'))',
     `${viewport.name} signup page and consent notice`,
   );
 
   const initialLayout = await client.evaluate(`(() => {
-    const banner = document.querySelector('aside[aria-label="בחירת העדפות מדידה"]');
+    const banner = document.querySelector('aside[aria-labelledby="meta-consent-heading"]');
     const form = document.querySelector(".join-form-card");
     const bannerRect = banner.getBoundingClientRect();
     const formRect = form.getBoundingClientRect();
@@ -295,7 +295,7 @@ async function checkViewport(client, baseUrl, viewport) {
   assert(validation.focusedField === "join-full-name", `${viewport.name}: focus did not move to the first invalid field`);
   assert(validation.apiRequests === 0, `${viewport.name}: invalid submit unexpectedly reached the mocked signup API`);
   const validationLayout = await client.evaluate(`(() => {
-    const banner = document.querySelector('aside[aria-label="בחירת העדפות מדידה"]');
+    const banner = document.querySelector('aside[aria-labelledby="meta-consent-heading"]');
     const form = document.querySelector(".join-form-card");
     const bannerRect = banner.getBoundingClientRect();
     const formRect = form.getBoundingClientRect();

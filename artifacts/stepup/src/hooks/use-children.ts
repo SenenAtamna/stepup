@@ -49,7 +49,7 @@ export function useChildrenPaginated() {
 }
 
 /** All children for the current therapist (Calendar needs the full set). */
-export function useChildren() {
+export function useChildren(enabled = true) {
   const { user, loading: authLoading } = useAuth();
 
   return useQuery<Child[]>({
@@ -64,7 +64,7 @@ export function useChildren() {
       if (error) throw error;
       return (data || []).map((item) => new Child(item));
     },
-    enabled: !!user && !authLoading,
+    enabled: enabled && !!user && !authLoading,
   });
 }
 

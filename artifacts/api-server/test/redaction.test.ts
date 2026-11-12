@@ -91,6 +91,13 @@ describe("redactText — addresses", () => {
 });
 
 describe("redactText — relative names", () => {
+  it("does not treat a relationship substring inside a clinical word as a name", () => {
+    const goal = "עידוד אחיזת שלוש אצבעות דינמית וויסות עוצמת הלחיצה";
+    expect(redactText(goal)).toBe(goal);
+    expect(redactText("אמא דנה")).toContain(RELATIVE_TOKEN);
+    expect(redactText("לאמא דנה")).toBe(`לאמא ${RELATIVE_TOKEN}`);
+    expect(redactText("ולאבא יוסי")).toBe(`ולאבא ${RELATIVE_TOKEN}`);
+  });
   it("redacts a plausible given-name after a relationship keyword", () => {
     const out = redactText("אמא רותי הגיעה למפגש");
     expect(out).toContain(RELATIVE_TOKEN);

@@ -69,7 +69,7 @@ const ADDRESS_RE =
 // given-name token. Conservative on purpose — common follow-on words are skipped
 // to avoid eating clinical narrative (Hebrew has no casing to detect names).
 const RELATIVE_RE =
-  /(אימא|אמא|אבא|סבתא|סבא|דודה|דוד|אחות)\s+([\u0590-\u05FF]{2,12})/g;
+  /(?<![\u0590-\u05FF])([בלמשהו]{0,2}(?:אימא|אמא|אבא|סבתא|סבא|דודה|דוד|אחות))\s+([\u0590-\u05FF]{2,12})(?![\u0590-\u05FF])/g;
 const RELATIVE_STOPWORDS = new Set([
   "של", "שלה", "שלו", "שלהם", "היא", "הוא", "הם", "הן", "לא", "כן", "מאוד",
   "מספרת", "מספר", "מדווחת", "מדווח", "אמרה", "אמר", "ביקשה", "ביקש", "רוצה",

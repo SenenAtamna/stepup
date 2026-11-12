@@ -207,6 +207,12 @@ describeIf("admin email templates end-to-end", () => {
 
   beforeAll(async () => {
     therapist = await createConfirmedTherapist();
+    const profileUpdate = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${therapist.id}`, {
+      method: "PATCH",
+      headers: serviceHeaders,
+      body: JSON.stringify({ email: therapist.email, is_admin: false }),
+    });
+    if (!profileUpdate.ok) throw new Error("Could not configure test recipient email");
     admin = await createAdminSession();
 
     const { default: app } = await import("../src/app");

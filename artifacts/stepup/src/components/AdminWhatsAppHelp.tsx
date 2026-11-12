@@ -71,7 +71,7 @@ export function AdminWhatsAppHelp({
         rel="noopener noreferrer"
         data-testid="link-whatsapp-support-floating"
         aria-label="תמיכה 24/7 בוואטסאפ"
-        className="fixed left-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-white px-4 py-3 text-sm font-bold text-emerald-700 shadow-lg shadow-slate-900/10 transition hover:-translate-y-0.5 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+        className="relative m-4 sm:m-0 sm:fixed sm:left-4 sm:bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-white px-4 py-3 text-sm font-bold text-emerald-700 shadow-lg shadow-slate-900/10 transition hover:-translate-y-0.5 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
       >
         <MessageCircle className="w-5 h-5 text-[#25D366]" />
         <span>תמיכה 24/7</span>

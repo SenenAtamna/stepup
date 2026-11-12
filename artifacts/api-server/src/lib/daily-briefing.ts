@@ -612,7 +612,7 @@ export async function runDailyTherapistBriefings(
         await updateDelivery(admin, delivery.id, { status: "queued" });
         delivery.status = "queued";
       }
-      if (delivery.status === "queued") {
+      if (delivery.status === "queued" && delivery.attempt_count > 0) {
         const { data: retry, error: retryError } = await admin
           .from("daily_briefing_deliveries")
           .select("next_attempt_at")

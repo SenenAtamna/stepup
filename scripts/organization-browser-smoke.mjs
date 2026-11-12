@@ -182,6 +182,19 @@ function stopService(child) {
 function startProxy(vitePort, apiPort, iepAiMock) {
   const server = createServer(async (request, response) => {
     const requestUrl = new URL(request.url ?? "/", "http://localhost");
+    let bufferedRequest;
+    if (request.method === "POST" && requestUrl.pathname === "/api/generate-smart-content") {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      bufferedRequest = Buffer.concat(chunks);
+      const payload = JSON.parse(bufferedRequest.toString("utf8"));
+      if (payload.type === "session_note_improvement") {
+        // Exercise the two-step compose/review/save UI without provider calls.
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ success: true, data: { note: payload.sessionDraft.notes } }));
+        return;
+      }
+    }
     const isIepAiRoute = requestUrl.pathname.includes("/ieps/recommend-goals")
       || requestUrl.pathname.includes("/ieps/draft")
       || requestUrl.pathname.includes("/iep-draft-jobs/");
@@ -220,7 +233,7 @@ function startProxy(vitePort, apiPort, iepAiMock) {
         headers: request.headers,
         body: request.method === "GET" || request.method === "HEAD"
           ? undefined
-          : request,
+          : bufferedRequest ?? request,
         duplex: "half",
       });
       response.writeHead(upstreamResponse.status, Object.fromEntries(upstreamResponse.headers));
@@ -1743,6 +1756,10 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     await fillProfessionSessionDocumentation(browser, marker);
     await browser.evaluate(setInputExpression("#session-date", "2026-09-23"));
     await browser.evaluate(setInputExpression("#session-time", "09:17"));
+    await browser.evaluate(clickDialogButtonExpression("שלח ל-AI לסידור"));
+    await waitForExpression(browser,
+      `Boolean([...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.includes("שמור תיעוד מפגש")))`,
+      "the reviewed AI session before saving");
     const structuredSessionBeforeSave = await snapshotProfessionSessionForm(browser);
     const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
     await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
@@ -1817,7 +1834,11 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     if (JSON.stringify(structuredSessionAfterReopen) !== JSON.stringify(structuredSessionBeforeSave)) {
       throw new Error(`The ${profession} session editor did not restore all structured values after reopening`);
     }
-    await browser.evaluate(clickDialogButtonExpression("עדכן תיעוד"));
+    await browser.evaluate(clickDialogButtonExpression("שלח ל-AI לסידור"));
+    await waitForExpression(browser,
+      `Boolean([...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.includes("שמור עדכון")))`,
+      "the reviewed session update");
+    await browser.evaluate(clickDialogButtonExpression("שמור עדכון"));
     await waitForExpression(
       browser,
       'document.querySelector(\'[role="dialog"]\')?.innerText.includes("התיעוד נשמר") || document.querySelector(\'[role="dialog"]\')?.innerText.includes("המפגש עודכן בהצלחה")',
@@ -1881,6 +1902,10 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await fillProfessionSessionDocumentation(browser, childProfileMarker);
   await browser.evaluate(setInputExpression("#session-date", "2026-09-24"));
   await browser.evaluate(setInputExpression("#session-time", "10:23"));
+  await browser.evaluate(clickDialogButtonExpression("שלח ל-AI לסידור"));
+  await waitForExpression(browser,
+    `Boolean([...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.includes("שמור תיעוד מפגש")))`,
+    "the reviewed child-profile session before saving");
   const childProfileSessionBeforeSave = await snapshotProfessionSessionForm(browser);
   const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
   await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
