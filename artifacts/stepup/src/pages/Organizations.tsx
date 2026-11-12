@@ -23,6 +23,7 @@ import {
 } from "@/lib/organizationLeave";
 import { showError, showSuccess } from "@/utils/toast";
 import { useTherapist } from "@/hooks/use-therapist";
+import ManagerOrganizationDashboard, { type ManagerSummary } from "@/components/organization/ManagerOrganizationDashboard";
 
 type Organization = {
   id: string;
@@ -63,6 +64,7 @@ export default function Organizations() {
   const { organizationId: routeOrganizationId } = useParams();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [patients, setPatients] = useState<OrganizationPatient[]>([]);
+  const [managerSummary, setManagerSummary] = useState<ManagerSummary | null>(null);
   const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(true);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
@@ -79,6 +81,7 @@ export default function Organizations() {
     if (routeOrganizationId) {
       setOpenedOrganizationId(null);
       setPatients([]);
+      setManagerSummary(null);
     }
     const result = await invokeApi(
       "organization-context",
@@ -132,6 +135,7 @@ export default function Organizations() {
         ? result.data.organization_patients
         : [],
     );
+    setManagerSummary(selectedOrganizationId && result.data?.manager_summary ? result.data.manager_summary : null);
     setError(null);
     setLoading(false);
     setSwitchingId(null);
@@ -160,6 +164,7 @@ export default function Organizations() {
         ? result.data.organization_patients
         : [],
     );
+    setManagerSummary(result.data?.manager_summary ?? null);
     const activeOrganizationId = typeof result.data?.active_organization_id === "string"
       ? result.data.active_organization_id
       : organizationId;
@@ -175,6 +180,7 @@ export default function Organizations() {
   const returnToOrganizationList = () => {
     setOpenedOrganizationId(null);
     setPatients([]);
+    setManagerSummary(null);
     if (therapist?.id) {
       try {
         window.sessionStorage.removeItem(`stepup:selected-organization:${therapist.id}`);
@@ -234,6 +240,13 @@ export default function Organizations() {
   };
 
   const currentLeaveOutcome = leaveOutcome;
+  const isManagerView = Boolean(
+    openedOrganization
+    && (
+      openedOrganization.organization_role === "manager"
+      || (therapist?.isAdmin === true && !openedOrganization.organization_role)
+    ),
+  );
 
   const submitJoinRequest = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -256,10 +269,12 @@ export default function Organizations() {
     <div className="min-w-0 space-y-6" dir="rtl">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-semibold text-primary">מרחב המטפל</p>
+          <p className="text-sm font-semibold text-primary">{isManagerView ? "ניהול ארגון" : "מרחב המטפל"}</p>
           <h1 className="text-2xl font-bold text-slate-900">{openedOrganization?.name || "הארגונים שלי"}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {openedOrganization
+            {isManagerView
+              ? "תמונת מצב של הארגון, גישה מהירה לכלי הניהול וחיפוש בכל ילדי הארגון."
+              : openedOrganization
               ? "זהו מרחב הארגון שלך. כאן אפשר לראות את המטופלים שהוקצו לך."
               : "כאן מופיעים הארגונים שאליהם את/ה מחובר/ת. אפשר להיכנס לכל ארגון ולבדוק את המטופלים שהוקצו לך, בנפרד מהמסלול הפרטי שלך."}
           </p>
@@ -288,7 +303,16 @@ export default function Organizations() {
         </Card>
       ) : null}
 
-      {openedOrganization ? (
+      {isManagerView && openedOrganization ? (
+        <ManagerOrganizationDashboard
+          key={openedOrganization.id}
+          organization={openedOrganization}
+          isSystemAdmin={therapist?.isAdmin === true}
+          childrenList={patients}
+          summary={managerSummary}
+          onBack={returnToOrganizationList}
+        />
+      ) : openedOrganization ? (
         <Card className="border-none bg-white shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -395,7 +419,7 @@ export default function Organizations() {
       </Card>
       )}
 
-      <Card id="organization-patients" className="border-none bg-white shadow-sm">
+      {!isManagerView ? <Card id="organization-patients" className="border-none bg-white shadow-sm">
         <CardHeader>
           <CardTitle className="text-lg">מטופלים שהוקצו לי בארגון</CardTitle>
         </CardHeader>
@@ -437,7 +461,7 @@ export default function Organizations() {
             </div>
           )}
         </CardContent>
-      </Card>
+      </Card> : null}
 
       {!openedOrganization ? <Card className="border-none bg-white shadow-sm">
         <CardHeader>

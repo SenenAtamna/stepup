@@ -5,6 +5,12 @@ description: User preference for simplifying organization child screens using th
 
 Use the private child profile as the preferred visual reference when simplifying school/clinic child screens.
 
+Organization managers need their own easy, fast, attractive organization dashboard, not the therapist's assigned-patient dashboard.
+
+**Why:** The user explicitly said the therapist-focused organization dashboard is not relevant for an administrator.
+
+**How to apply:** Present organization-wide management information and scoped navigation for managers, while preserving the separate therapist experience and organization isolation.
+
 Use a calm, guided questionnaire for child profiles: show one functional domain at a time, group related questions, allow skipping areas that have not been observed, and save progress when moving between domains. Keep this flow consistent for private and organization profiles without adding points, streaks, or competitive game mechanics.
 
 **Why:** The user said the private child profile UI is better and asked for recommendations.

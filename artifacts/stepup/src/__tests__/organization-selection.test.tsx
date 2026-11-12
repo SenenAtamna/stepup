@@ -195,7 +195,7 @@ describe("organization selection after a forced deletion", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("תיקיית הארגון")).toBeTruthy();
+      expect(screen.getByTestId("manager-organization-dashboard")).toBeTruthy();
       expect(screen.getByTestId("link-open-organization-patient-organization-two-child")).toBeTruthy();
     });
     expect(screen.getByRole("heading", { name: "ארגון שני" })).toBeTruthy();
