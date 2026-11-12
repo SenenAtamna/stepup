@@ -195,6 +195,7 @@ function OrganizationChildRecord() {
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
   const initializedTabContext = useRef<string | null>(null);
   const requestGeneration = useRef(0);
+  const workspaceLoaded = useRef(false);
 
   const loadWorkspace = useCallback(async (options: { background?: boolean } = {}) => {
     const generation = ++requestGeneration.current;
@@ -205,7 +206,8 @@ function OrganizationChildRecord() {
       setError("יש לפתוח את התיק מתוך כתובת הארגון");
       return;
     }
-    const background = options.background === true;
+    // Saving a different tab must not unmount the hidden ecological editors.
+    const background = options.background === true || workspaceLoaded.current;
     if (!background) {
       setWorkspace(null);
       setLoading(true);
@@ -243,6 +245,7 @@ function OrganizationChildRecord() {
         formData: session.formData || session.form_data,
       })),
     });
+    workspaceLoaded.current = true;
     setError(null);
     setAuthorizationDenied(false);
     setSchemaSetupRequired(false);

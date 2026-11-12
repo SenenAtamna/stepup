@@ -7,11 +7,19 @@ import { PlanHistory } from "./PlanHistory";
 import { TeamPermissions } from "./TeamPermissions";
 import { EnvironmentConfig } from "./EnvironmentConfig";
 import { defaultTerm, errorMessage, PERIODS, periodLabel, yearOptions } from "./util";
+import { UnsavedChanges, useEcoTransition, type EcoGuard } from "./UnsavedChanges";
+export type { EcoGuard } from "./UnsavedChanges";
 
-export type EcologicalPanelProps = { organizationId: string; childId: string; transport: EcoTransport; logoSrc?: string };
+export type EcologicalPanelProps = { organizationId: string; childId: string; transport: EcoTransport; logoSrc?: string; userId?: string; guardBridge?: (guard: EcoGuard) => import("react").ReactNode };
 
-export function EcologicalPanel({ organizationId, childId, transport, logoSrc }: EcologicalPanelProps) {
+export function EcologicalPanel(props: EcologicalPanelProps) {
+  return <UnsavedChanges key={`${props.userId}:${props.organizationId}:${props.childId}`} bridge={props.guardBridge}>
+    <EcologicalContent {...props} />
+  </UnsavedChanges>;
+}
+function EcologicalContent({ organizationId, childId, transport, logoSrc }: EcologicalPanelProps) {
   const [term, setTerm] = useState(defaultTerm);
+  const transition = useEcoTransition();
   return <section className="eco" dir="rtl" data-testid="eco-panel">
     <EcoStyles />
     <div className="eco-card eco-head">
@@ -23,10 +31,10 @@ export function EcologicalPanel({ organizationId, childId, transport, logoSrc }:
         </div>
       </div>
       <div className="eco-row">
-        <select className="eco-select" style={{ width: "auto" }} aria-label="שנת לימודים" value={term.schoolYear} onChange={(e) => setTerm((t) => ({ ...t, schoolYear: e.target.value }))} data-testid="select-eco-year">
+        <select className="eco-select" style={{ width: "auto" }} aria-label="שנת לימודים" value={term.schoolYear} onChange={(e) => { const schoolYear = e.target.value; transition(() => setTerm((t) => ({ ...t, schoolYear }))); }} data-testid="select-eco-year">
           {yearOptions(defaultTerm().schoolYear).map((y) => <option key={y} value={y}>{y}</option>)}
         </select>
-        <select className="eco-select" style={{ width: "auto" }} aria-label="תקופה" value={term.period} onChange={(e) => setTerm((t) => ({ ...t, period: e.target.value }))} data-testid="select-eco-period">
+        <select className="eco-select" style={{ width: "auto" }} aria-label="תקופה" value={term.period} onChange={(e) => { const period = e.target.value; transition(() => setTerm((t) => ({ ...t, period }))); }} data-testid="select-eco-period">
           {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
       </div>
@@ -38,6 +46,7 @@ export function EcologicalPanel({ organizationId, childId, transport, logoSrc }:
 type Tab = "mine" | "plan" | "history" | "settings";
 
 function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTransport; schoolYear: string; period: string }) {
+  const transition = useEcoTransition();
   const transportRef = useRef(transport);
   transportRef.current = transport;
   const alive = useRef(true);
@@ -125,12 +134,12 @@ function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTra
         onSave={async (content, expectedVersion) => { await mutate({ action: "contribution", expectedVersion, content }); await refetch(); }} />}
     </div>
     {ws.manager && <div hidden={active !== "plan"}>
-      <PlanBuilder key={reopen.nonce} reopen={reopen.plan} latestVersion={latestVersion} contributions={ws.contributions}
+      <PlanBuilder key={`${ws.currentUserId}:${reopen.nonce}`} reopen={reopen.plan} latestVersion={latestVersion} contributions={ws.contributions}
         environments={ws.environments} domains={ws.domains} mutate={mutate} onSaved={refetch} />
     </div>}
     {active === "history" && <PlanHistory plans={ws.plans} domains={ws.domains} canReopen={ws.manager}
       progress={ws.progress} onProgress={async (input) => { await mutate(input); await refetch(); }}
-      onReopen={(plan) => { setReopen((r) => ({ plan, nonce: r.nonce + 1 })); setTab("plan"); }}
+      onReopen={(plan) => transition(() => { setReopen((r) => ({ plan, nonce: r.nonce + 1 })); setTab("plan"); }, undefined, ["plan"])}
       onDownload={(plan) => transportRef.current.download(plan.id, schoolYear, period)} />}
     {ws.manager && <div hidden={active !== "settings"} style={{ display: active === "settings" ? "grid" : undefined, gap: 16 }}>
       <TeamPermissions team={ws.team} onToggle={async (userId, enabled) => { await mutate({ action: "teacher", userId, enabled }); await refetch(); }} />

@@ -1,8 +1,24 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useEcoEditor, useEcoTransition } from "./UnsavedChanges";
 import type { EcoContribution, EcoContributionContent, EcoEnvironment, EcoQuestionnaire } from "../ecological-types";
 import { emptyEcoContribution } from "../ecological-types";
 import { QuestionField } from "./QuestionField";
 import { errorMessage, formatTime, hasAnswer, MAX_LONG } from "./util";
+
+// Optional blank answers/notes mean the same thing as absent fields. Domain
+// selections, even without evidence text yet, remain meaningful changes.
+function comparable(content: EcoContributionContent) {
+  const normalize = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.length ? [...value].sort() : undefined;
+    if (value && typeof value === "object") {
+      const entries = Object.entries(value).sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, item]) => [key, normalize(item)] as const).filter(([, item]) => item !== undefined);
+      return entries.length ? Object.fromEntries(entries) : undefined;
+    }
+    return value === "" || value == null ? undefined : value;
+  };
+  return JSON.stringify({ ...normalize(content) as object, domainEvidence: content.domainEvidence });
+}
 
 export function ContributionEditor({ questionnaire, environments, domains, own, onSave }: {
   questionnaire: EcoQuestionnaire;
@@ -13,14 +29,20 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
 }) {
   // Initialized once per mount; background refetches never overwrite in-progress edits.
   const [content, setContent] = useState<EcoContributionContent>(() => ({ ...emptyEcoContribution(), ...(own?.content || {}) }));
-  const [dirty, setDirty] = useState(false);
+  const baseline = useRef(JSON.stringify(content));
+  const isDirty = (value: EcoContributionContent) => comparable(value) !== comparable(JSON.parse(baseline.current));
+  const dirty = isDirty(content);
+  const currentContent = useRef(content);
+  currentContent.current = content;
+  const savingRef = useRef(false);
+  const transition = useEcoTransition();
   const [baseVersion, setBaseVersion] = useState(own?.version ?? 0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [envTab, setEnvTab] = useState<Record<string, string>>({});
 
-  const patch = (fn: (c: EcoContributionContent) => EcoContributionContent) => { setContent(fn); setDirty(true); setSavedAt(null); };
+  const patch = (fn: (c: EcoContributionContent) => EcoContributionContent) => { setContent(fn); setSavedAt(null); };
 
   const missingRequired = useMemo(() => {
     let count = 0;
@@ -34,15 +56,24 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
   }, [content, questionnaire, environments]);
 
   const save = async () => {
+    if (savingRef.current) throw new Error("שמירה כבר מתבצעת. יש להמתין ולנסות שוב.");
+    savingRef.current = true;
+    const snapshot = JSON.stringify(content);
     setSaving(true); setError(null);
     try {
       await onSave(content, baseVersion);
       setBaseVersion((version) => version + 1);
-      setDirty(false); setSavedAt(new Date().toISOString());
+      baseline.current = snapshot; setSavedAt(new Date().toISOString());
     } catch (e) {
       setError(errorMessage(e, "שמירת התצפית נכשלה"));
-    } finally { setSaving(false); }
+      throw e;
+    } finally { savingRef.current = false; setSaving(false); }
   };
+  useEcoEditor("contribution", {
+    dirty: () => isDirty(currentContent.current),
+    save,
+    discard: () => { setContent(JSON.parse(baseline.current)); currentContent.current = JSON.parse(baseline.current); },
+  }, JSON.stringify(content) + saving);
 
   return <div className="eco-card eco-fade" style={{ display: "grid", gap: 14 }} data-testid="eco-contribution-editor">
     <div className="eco-head">
@@ -62,8 +93,10 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
     {(own?.version ?? 0) > baseVersion && <div role="alert" className="eco-alert eco-alert-warn">
       התרומה עודכנה בחלון אחר. השמירה תיחסם כדי למנוע דריסה.
       <button type="button" className="eco-btn" onClick={() => {
-        if (dirty && !window.confirm("לטעון את הגרסה השמורה ולוותר על השינויים המקומיים?")) return;
-        setContent({ ...emptyEcoContribution(), ...own?.content }); setBaseVersion(own?.version ?? 0); setDirty(false);
+        transition(() => {
+          const next = { ...emptyEcoContribution(), ...own?.content };
+          baseline.current = JSON.stringify(next); setContent(next); setBaseVersion(own?.version ?? 0);
+        }, undefined, ["contribution"]);
       }}>טעינת הגרסה העדכנית</button>
     </div>}
 
@@ -132,7 +165,7 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
     {error && <div className="eco-alert eco-alert-err" role="alert" data-testid="error-contribution">{error}</div>}
     {savedAt && !dirty && <div className="eco-alert eco-alert-ok" role="status" data-testid="status-contribution-saved">התצפית נשמרה כגרסה חדשה.</div>}
     <div className="eco-row" style={{ justifyContent: "flex-end" }}>
-      <button type="button" className="eco-btn eco-btn-primary" disabled={saving || !dirty} onClick={() => void save()} data-testid="button-save-contribution">
+      <button type="button" className="eco-btn eco-btn-primary" disabled={saving || !dirty} onClick={() => void save().catch(() => {})} data-testid="button-save-contribution">
         {saving ? "שומר..." : "שמירת התצפית שלי"}
       </button>
     </div>

@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
 import type { EcoDraft, EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
+import { useAuth } from "./AuthProvider";
+import { EcologicalLeaveGuard } from "./EcologicalLeaveGuard";
 
 function fail(error: any, data: any): never {
   const err = new Error(data?.error || error?.message || "הבקשה נכשלה") as Error & { status?: number };
@@ -38,6 +40,8 @@ export function createStepUpEcoTransport(organizationId: string, childId: string
 }
 
 export function OrganizationEcologicalPanel({ organizationId, childId }: { organizationId: string; childId: string }) {
+  const { user } = useAuth();
   const transport = useMemo(() => createStepUpEcoTransport(organizationId, childId), [organizationId, childId]);
-  return <EcologicalPanel organizationId={organizationId} childId={childId} transport={transport} logoSrc={`${import.meta.env.BASE_URL}favicon.svg`} />;
+  return <EcologicalPanel userId={user?.id} organizationId={organizationId} childId={childId} transport={transport} logoSrc={`${import.meta.env.BASE_URL}favicon.svg`}
+    guardBridge={(guard) => <EcologicalLeaveGuard guard={guard} />} />;
 }

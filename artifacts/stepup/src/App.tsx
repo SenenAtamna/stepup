@@ -2,7 +2,7 @@ import React, { Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { createBrowserRouter, RouterProvider, Navigate, Routes, Route, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AuthProvider } from "./components/AuthProvider";
 import { AdminRouteGuard } from "./components/AdminRouteGuard";
 import AdminLayout from "./components/AdminLayout";
@@ -135,7 +135,15 @@ const App = () => (
         richColors
         visibleToasts={3}
       />
-          <BrowserRouter basename={getRouterBasename()}>
+          <RouterProvider router={appRouter} />
+        </div>
+      </TooltipProvider>
+    </AuthProvider>
+  </QueryClientProvider>
+);
+
+function AppRoutes() {
+  return <>
             <RouteRobots />
             <AuthCallbackErrorRedirect />
             <MetaPixelRouteTracker />
@@ -202,12 +210,12 @@ const App = () => (
               </Routes>
               <FloatingSupportHelp />
             </Suspense>
-          </BrowserRouter>
-        </div>
-      </TooltipProvider>
-    </AuthProvider>
-  </QueryClientProvider>
-);
+  </>;
+}
+
+// A data router supplies supported transition blocking; descendant routes stay
+// unchanged, including the basename and existing auth/subscription boundaries.
+const appRouter = createBrowserRouter([{ path: "*", element: <AppRoutes /> }], { basename: getRouterBasename() });
 
 function FloatingSupportHelp() {
   const { pathname } = useLocation();

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useEcoEditor } from "./UnsavedChanges";
 import type { EcoContext, EcoContribution, EcoDraft, EcoEnvironment, EcoInput, EcoPlan, EcoPlanContent } from "../ecological-types";
 import { emptyEcoContext } from "../ecological-types";
 import { SourceSelector } from "./SourceSelector";
@@ -28,6 +29,11 @@ export function PlanBuilder({ contributions, environments, domains, mutate, onSa
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [step, setStep] = useState<"sources" | "goals" | "context" | "preview">(reopen ? "goals" : "sources");
+  const snapshot = JSON.stringify({ sourceIds, draft, draftSourceIds, context, goals });
+  const baseline = useRef(snapshot);
+  const liveSnapshot = useRef(snapshot);
+  liveSnapshot.current = snapshot;
+  const operation = useRef(false);
 
   const selectionChanged = draft !== null && (sourceIds.length !== draftSourceIds.length || sourceIds.some((id) => !draftSourceIds.includes(id)));
   const staleSelection = draftSourceIds.some((id) => !contributions.some((entry) => entry.id === id));
@@ -35,6 +41,8 @@ export function PlanBuilder({ contributions, environments, domains, mutate, onSa
   const incompleteObjectives = goals.some((g) => (g.objectives || []).some((o) => !o.candidateId));
 
   const generate = async () => {
+    if (operation.current) return;
+    operation.current = true;
     setBusy("draft"); setError(null); setNotice(null);
     try {
       const res = await mutate({ action: "draft", sourceIds });
@@ -47,19 +55,35 @@ export function PlanBuilder({ contributions, environments, domains, mutate, onSa
       setExpectedVersion(res.expectedVersion);
       setStep("goals");
       setNotice(`נוצרה טיוטה עם ${res.content.candidates.length} המלצות מועמדות. שדות ההקשר נשמרו; מטרות ללא מקור תקף הוסרו. יש לבדוק את הבחירה לפני שמירה.`);
-    } catch (e) { setError(errorMessage(e, "יצירת הטיוטה נכשלה")); } finally { setBusy(null); }
+    } catch (e) { setError(errorMessage(e, "יצירת הטיוטה נכשלה")); } finally { operation.current = false; setBusy(null); }
   };
 
   const save = async (status: "draft" | "final") => {
+    if (operation.current) throw new Error("פעולה כבר מתבצעת. יש להמתין ולנסות שוב.");
+    if (!draft || selectionChanged || staleSelection || incompleteObjectives) {
+      throw new Error("יש ליצור טיוטה מהמקורות העדכניים ולבדוק את המטרות והיעדים לפני שמירה. ניתן להישאר בעריכה.");
+    }
     if (status === "final" && !window.confirm("לשמור כגרסה סופית? שדות חתימה ריקים יישארו ריקים לחתימה ידנית.")) return;
+    operation.current = true;
     setBusy(status === "final" ? "save-final" : "save-draft"); setError(null); setNotice(null);
     try {
       await mutate({ action: "plan", expectedVersion, configVersion: draft!.configVersion, sourceIds: draftSourceIds, context, goals, status });
       setExpectedVersion((v) => v + 1);
+      baseline.current = snapshot;
       setNotice(status === "final" ? "התוכנית נשמרה כגרסה סופית." : "הטיוטה נשמרה כגרסה חדשה.");
       await onSaved();
-    } catch (e) { setError(errorMessage(e, "שמירת התוכנית נכשלה")); } finally { setBusy(null); }
+    } catch (e) { setError(errorMessage(e, "שמירת התוכנית נכשלה")); throw e; } finally { operation.current = false; setBusy(null); }
   };
+  useEcoEditor("plan", {
+    dirty: () => liveSnapshot.current !== baseline.current,
+    save: () => save("draft"),
+    discard: () => {
+      const value = JSON.parse(baseline.current);
+      liveSnapshot.current = baseline.current;
+      setSourceIds(value.sourceIds); setDraft(value.draft); setDraftSourceIds(value.draftSourceIds);
+      setContext(value.context); setGoals(value.goals);
+    },
+  }, snapshot + busy);
 
   const steps = [
     { id: "sources", label: `1. בחירת תצפיות (${sourceIds.length})` },
@@ -106,10 +130,10 @@ export function PlanBuilder({ contributions, environments, domains, mutate, onSa
     {notice && <div className="eco-alert eco-alert-ok" role="status" data-testid="status-plan">{notice}</div>}
 
     {draft && <div className="eco-row" style={{ justifyContent: "flex-end", borderTop: "1px solid var(--eco-b)", paddingTop: 12 }}>
-      <button type="button" className="eco-btn" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives} onClick={() => void save("draft")} data-testid="button-save-plan-draft">
+      <button type="button" className="eco-btn" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives} onClick={() => void save("draft").catch(() => {})} data-testid="button-save-plan-draft">
         {busy === "save-draft" ? "שומר..." : "שמירה כטיוטה"}
       </button>
-      <button type="button" className="eco-btn eco-btn-primary" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives || goals.length === 0} onClick={() => void save("final")} data-testid="button-save-plan-final">
+      <button type="button" className="eco-btn eco-btn-primary" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives || goals.length === 0} onClick={() => void save("final").catch(() => {})} data-testid="button-save-plan-final">
         {busy === "save-final" ? "שומר..." : "שמירה כגרסה סופית"}
       </button>
     </div>}
