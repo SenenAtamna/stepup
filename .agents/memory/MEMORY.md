@@ -64,3 +64,4 @@
 - [Organization deletion audit triggers](organization-deletion-audit.md) — remove audited clinic records while the organization exists; then clear its audit rows and delete the organization atomically.
 - [Organization document deletion gate](organization-document-deletion-gate.md) — report and delivery work claims serialize with deletion before storage paths are listed; reopen the gate after a failed delete.
 - [Organization Storage upload limits](organization-storage-upload-limits.md) — the live school/clinic bucket rejects generic binary MIME types; use the DOCX MIME type for Word documents.
+- [OpenAPI Zod compatibility](openapi-zod-compatibility.md) — UUID format generation can target newer Zod helpers; use explicit patterns until generator and runtime are aligned.

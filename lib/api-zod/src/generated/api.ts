@@ -9,6 +9,44 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary System administrator capability configuration
+ */
+export const getOrganizationCapabilitiesPathOrganizationIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+
+export const GetOrganizationCapabilitiesParams = zod.object({
+  "organizationId": zod.coerce.string().regex(getOrganizationCapabilitiesPathOrganizationIdRegExp)
+})
+
+export const GetOrganizationCapabilitiesResponse = zod.object({
+  "organizationId": zod.string(),
+  "verified": zod.boolean(),
+  "optional": zod.record(zod.string(), zod.boolean())
+})
+
+
+/**
+ * @summary Set optional overrides atomically with audit history
+ */
+export const saveOrganizationCapabilitiesPathOrganizationIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+
+export const SaveOrganizationCapabilitiesParams = zod.object({
+  "organizationId": zod.coerce.string().regex(saveOrganizationCapabilitiesPathOrganizationIdRegExp)
+})
+
+export const SaveOrganizationCapabilitiesBody = zod.object({
+  "overrides": zod.record(zod.string(), zod.boolean())
+})
+
+export const SaveOrganizationCapabilitiesResponse = zod.object({
+  "organizationId": zod.string(),
+  "verified": zod.boolean(),
+  "optional": zod.record(zod.string(), zod.boolean())
+})
+
+
+/**
  * Returns server health status
  * @summary Health check
  */

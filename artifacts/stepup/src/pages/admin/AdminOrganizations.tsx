@@ -20,10 +20,12 @@ import { AdminDataError } from "@/components/AdminDataError";
 import { invokeApi } from "@/lib/apiClient";
 import ForceDeleteOrganizationDialog from "@/components/ForceDeleteOrganizationDialog";
 import { organizationShareUrl } from "@/lib/organization-paths";
+import { OrganizationFeaturesPanel } from "@/components/OrganizationFeaturesPanel";
 
 const AdminOrganizations = () => {
   const { organizations, loading, error, refetch } = useOrganizations();
   const [search, setSearch] = useState("");
+  const [featuresOrganization, setFeaturesOrganization] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [pendingForceDelete, setPendingForceDelete] = useState<{ id: string; name: string } | null>(null);
 
@@ -172,6 +174,7 @@ const AdminOrganizations = () => {
                       <TableCell>
                         <div className="flex items-center gap-1">
                           <EditOrganizationDialog organization={o} onSuccess={refetch} />
+                          <Button variant="outline" size="sm" onClick={() => setFeaturesOrganization(o)}>יכולות ותוספות</Button>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -198,6 +201,7 @@ const AdminOrganizations = () => {
         </CardContent>
       </Card>
 
+      {featuresOrganization && <OrganizationFeaturesPanel key={featuresOrganization.id} organization={featuresOrganization} onClose={() => setFeaturesOrganization(null)} />}
       <ForceDeleteOrganizationDialog
         open={!!pendingForceDelete}
         organizationName={pendingForceDelete?.name || ""}

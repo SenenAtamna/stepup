@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { OrganizationCapabilityBoundary } from "@workspace/stepup-catalog/capability-boundary";
+import type { CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
 import { Link as WouterLink, Route, Router as WouterRouter, Switch, useLocation, useParams } from 'wouter';
 import {
   Activity,
@@ -789,7 +791,7 @@ function OrganizationJoinForm({ onSubmitted }: { onSubmitted?: () => void }) {
 
 function NotFound() { return <div dir="rtl" className="card" style={{ margin:40, padding:50, textAlign:'center' }}><h1>העמוד לא נמצא</h1><p className="page-subtitle">נראה שהקישור הזה כבר לא פעיל.</p><OrgLink href="/" className="btn btn-primary" data-testid="link-not-found-home">חזרה לסקירה</OrgLink></div>; }
 
-function serverStore(value: any): Store {
+function serverStore(value: any): Store & { capabilities?: CapabilityPolicy } {
   const organization = value.organization;
   if (!organization?.id) throw new Error("לא נמצא ארגון פעיל למשתמש");
   const normalizeOrganization = (item: any): Organization => ({
@@ -818,6 +820,7 @@ function serverStore(value: any): Store {
   }
   const normalizedOrganization = normalizedOrganizations.find((item) => item.id === organization.id) || normalizedOrganizations[0];
   return {
+    capabilities: value.capabilities,
     children: Array.isArray(value.children) ? value.children.map(migrateLegacyChildAssignments) : [],
     team: value.team ?? [],
     sessions: value.sessions ?? [],
@@ -876,8 +879,9 @@ function AppContent() {
   const [location, navigate] = useLocation();
   const organizationId = organizationIdFromLocation(location);
   const organizationIdRef = useRef(organizationId);
+  const requestGeneration = useRef(0);
   organizationIdRef.current = organizationId;
-  const [store, setStore] = useState<Store | null>(null);
+  const [store, setStore] = useState<ReturnType<typeof serverStore> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | undefined>();
@@ -885,11 +889,13 @@ function AppContent() {
   const [organizationChoices, setOrganizationChoices] = useState<OrganizationChoice[]>([]);
   const [addOpen, setAddOpen] = useState(false);
   const refresh = async (requestedOrganizationId?: string) => {
+    const generation = ++requestGeneration.current;
     const selectedOrganizationId = requestedOrganizationId ?? organizationIdRef.current;
     setLoading(true);
     setSchoolClinicOrganizationId(selectedOrganizationId || undefined);
     try {
       const body = await getSchoolClinicWorkspace(selectedOrganizationId || undefined);
+      if (generation !== requestGeneration.current || selectedOrganizationId !== organizationIdRef.current) return;
       if (!selectedOrganizationId) {
         setStore(null);
         setOrganizationChoices(Array.isArray(body?.organizations) ? body.organizations : []);
@@ -904,6 +910,7 @@ function AppContent() {
       setErrorCode(undefined);
       setOrganizationChoices([]);
     } catch (err) {
+      if (generation !== requestGeneration.current || selectedOrganizationId !== organizationIdRef.current) return;
       setStore(null);
       setError(err instanceof Error ? err.message : "שגיאה בטעינת נתוני הארגון");
       setErrorStatus(err instanceof SchoolClinicApiError ? err.status : undefined);
@@ -914,7 +921,7 @@ function AppContent() {
           : [],
       );
     } finally {
-      setLoading(false);
+      if (generation === requestGeneration.current && selectedOrganizationId === organizationIdRef.current) setLoading(false);
     }
   };
   useEffect(() => {
@@ -924,6 +931,7 @@ function AppContent() {
       return;
     }
     setStore(null);
+    setAddOpen(false);
     void refresh(organizationId);
     if (!supabase) return;
     const { data: authState } = supabase.auth.onAuthStateChange((event) => {
@@ -934,7 +942,7 @@ function AppContent() {
       setStore(null);
       void refresh(organizationIdRef.current);
     });
-    return () => authState.subscription.unsubscribe();
+    return () => { ++requestGeneration.current; authState.subscription.unsubscribe(); };
   }, [organizationId, navigate]);
 
   const openOrganization = (nextOrganizationId: string) => {
@@ -988,7 +996,7 @@ function AppContent() {
     return <WorkspaceEntryPage error={error} status={errorStatus} code={errorCode} onRetry={() => void refresh(organizationId)} />;
   }
   const canCreateOrganizationChild = store.currentUserRole === "manager";
-  return <Shell store={store} onOrganizationChange={openOrganization}><>{error && <div role="alert" style={{ marginBottom:18, padding:'12px 16px', borderRadius:12, background:'hsl(var(--accent)/.14)', color:'hsl(19 59% 35%)', fontWeight:700 }}>{error}</div>}</><Switch>
+  return <OrganizationCapabilityBoundary organizationId={organizationId} policy={store.capabilities}><Shell store={store} onOrganizationChange={openOrganization}><>{error && <div role="alert" style={{ marginBottom:18, padding:'12px 16px', borderRadius:12, background:'hsl(var(--accent)/.14)', color:'hsl(19 59% 35%)', fontWeight:700 }}>{error}</div>}</><Switch>
     <Route path="/org/:organizationId/children/:id"><ChildDetail store={store} saveChild={saveChild} deleteChild={deleteChild} addGoal={addGoal} addSession={addSession} addNote={addNote} onRefresh={() => refresh(organizationId)} /></Route>
     <Route path="/org/:organizationId/children"><ChildrenPage store={store} openAddChild={() => setAddOpen(true)} saveChild={saveChild} /></Route>
     <Route path="/org/:organizationId/team"><TeamPage store={store} approveJoinRequest={approveJoinRequest} rejectJoinRequest={rejectJoinRequest} removeMember={removeMember} /></Route>
@@ -996,7 +1004,7 @@ function AppContent() {
     <Route path="/org/:organizationId/reports"><ReportsPage store={store} /></Route>
     <Route path="/org/:organizationId"><Overview store={store} openAddChild={() => setAddOpen(true)} /></Route>
     <Route><NotFound /></Route>
-  </Switch>{addOpen && canCreateOrganizationChild && <Modal title="הוספת ילד/ה לארגון" subtitle="הפרטים יישמרו במסד הנתונים של הארגון" onClose={() => setAddOpen(false)}><ChildForm team={store.team} onSave={addChild} onClose={() => setAddOpen(false)} /></Modal>}</Shell>;
+  </Switch>{addOpen && canCreateOrganizationChild && <Modal title="הוספת ילד/ה לארגון" subtitle="הפרטים יישמרו במסד הנתונים של הארגון" onClose={() => setAddOpen(false)}><ChildForm team={store.team} onSave={addChild} onClose={() => setAddOpen(false)} /></Modal>}</Shell></OrganizationCapabilityBoundary>;
 }
 
 function App() {

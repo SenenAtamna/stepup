@@ -30,6 +30,8 @@ export async function requestOrganizationJoin(joinCode: string) {
 }
 
 async function request(path: string, init: RequestInit = {}): Promise<ApiResult> {
+  // Capture context before awaiting auth so switching cannot retarget a pending write.
+  const requestedOrganizationId = activeOrganizationId;
   if (!supabase) {
     throw new SchoolClinicApiError("חיבור Supabase לא מוגדר עבור מרחב בית הספר/הארגון", undefined, "supabase_unconfigured");
   }
@@ -43,7 +45,7 @@ async function request(path: string, init: RequestInit = {}): Promise<ApiResult>
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
-      ...(activeOrganizationId ? { "X-Organization-Id": activeOrganizationId } : {}),
+      ...(requestedOrganizationId ? { "X-Organization-Id": requestedOrganizationId } : {}),
       ...(init.headers ?? {}),
     },
   });
@@ -60,6 +62,9 @@ async function request(path: string, init: RequestInit = {}): Promise<ApiResult>
       body?.code,
       body,
     );
+  }
+  if (requestedOrganizationId !== activeOrganizationId) {
+    throw new SchoolClinicApiError("הארגון הפעיל השתנה. יש לנסות שוב.", 409, "organization_context_changed");
   }
   return { response, body };
 }

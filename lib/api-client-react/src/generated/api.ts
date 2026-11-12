@@ -28,6 +28,8 @@ import type {
   HealthStatus,
   MetaPageViewInput,
   MetaPageViewResponse,
+  OrganizationCapabilityInput,
+  OrganizationCapabilityPolicy,
   OrganizationClinicalProfileInput,
   OrganizationClinicalProfileResponse,
   OrganizationDocumentDeliveryResponse,
@@ -75,6 +77,172 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetOrganizationCapabilitiesUrl = (organizationId: string,) => {
+
+
+
+
+  return `/api/admin/organizations/${organizationId}/capabilities`
+}
+
+/**
+ * @summary System administrator capability configuration
+ */
+export const getOrganizationCapabilities = async (organizationId: string, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationCapabilityPolicy> => {
+
+  return customFetch<OrganizationCapabilityPolicy>(getGetOrganizationCapabilitiesUrl(organizationId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOrganizationCapabilitiesQueryKey = (organizationId: string,) => {
+    return [
+    `/api/admin/organizations/${organizationId}/capabilities`
+    ] as const;
+    }
+
+
+export const getGetOrganizationCapabilitiesQueryOptions = <TData = Awaited<ReturnType<typeof getOrganizationCapabilities>>, TError = ErrorType<void>>(organizationId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrganizationCapabilities>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOrganizationCapabilitiesQueryKey(organizationId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrganizationCapabilities>>> = ({ signal }) => getOrganizationCapabilities(organizationId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: organizationId !== null && organizationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOrganizationCapabilities>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOrganizationCapabilitiesQueryResult = NonNullable<Awaited<ReturnType<typeof getOrganizationCapabilities>>>
+export type GetOrganizationCapabilitiesQueryError = ErrorType<void>
+
+
+/**
+ * @summary System administrator capability configuration
+ */
+
+export function useGetOrganizationCapabilities<TData = Awaited<ReturnType<typeof getOrganizationCapabilities>>, TError = ErrorType<void>>(
+ organizationId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrganizationCapabilities>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOrganizationCapabilitiesQueryOptions(organizationId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveOrganizationCapabilitiesUrl = (organizationId: string,) => {
+
+
+
+
+  return `/api/admin/organizations/${organizationId}/capabilities`
+}
+
+/**
+ * @summary Set optional overrides atomically with audit history
+ */
+export const saveOrganizationCapabilities = async (organizationId: string,
+    organizationCapabilityInput: OrganizationCapabilityInput, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationCapabilityPolicy> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OrganizationCapabilityPolicy>(getSaveOrganizationCapabilitiesUrl(organizationId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(organizationCapabilityInput)
+  }
+);}
+
+
+
+
+
+export const getSaveOrganizationCapabilitiesMutationKey = () => ['saveOrganizationCapabilities'] as const;
+
+export const getSaveOrganizationCapabilitiesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOrganizationCapabilities>>, TError,SaveOrganizationCapabilitiesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveOrganizationCapabilities>>, TError,SaveOrganizationCapabilitiesMutationVariables, TContext> => {
+
+const mutationKey = getSaveOrganizationCapabilitiesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveOrganizationCapabilities>>, SaveOrganizationCapabilitiesMutationVariables> = (props) => {
+          const {organizationId,data} = props ?? {};
+
+          return  saveOrganizationCapabilities(organizationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveOrganizationCapabilitiesMutationResult = NonNullable<Awaited<ReturnType<typeof saveOrganizationCapabilities>>>
+    export type SaveOrganizationCapabilitiesMutationBody = BodyType<OrganizationCapabilityInput>
+    export type SaveOrganizationCapabilitiesMutationError = ErrorType<void>
+    export type SaveOrganizationCapabilitiesMutationVariables = {organizationId: string;data: BodyType<OrganizationCapabilityInput>}
+
+    /**
+ * @summary Set optional overrides atomically with audit history
+ */
+export const useSaveOrganizationCapabilities = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOrganizationCapabilities>>, TError,SaveOrganizationCapabilitiesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveOrganizationCapabilities>>,
+        TError,
+        SaveOrganizationCapabilitiesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveOrganizationCapabilitiesMutationOptions(options));
+    }
 
 export const getHealthCheckUrl = () => {
 

@@ -4,6 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./organization-capabilities": "./src/organization-capabilities.ts",
+    "./capability-boundary": "./src/capability-boundary.tsx"
+  },
+  "peerDependencies": {
+    "react": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.1.17",
+    "react": "catalog:"
   }
 }

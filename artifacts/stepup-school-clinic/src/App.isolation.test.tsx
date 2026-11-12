@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
@@ -91,6 +91,22 @@ afterEach(() => {
 });
 
 describe("organization path isolation", () => {
+  it("ignores a late response from the previous organization", async () => {
+    window.history.replaceState({}, "", "/org/org-a");
+    let releaseA: (value: ReturnType<typeof organizationWorkspace>) => void = () => undefined;
+    fixture.getWorkspace.mockImplementation((id?: string) => id === "org-a"
+      ? new Promise((resolve) => { releaseA = resolve; })
+      : Promise.resolve(organizationWorkspace(id || "")));
+    render(<App />);
+    await act(async () => {
+      window.history.pushState({}, "", "/org/org-b");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(await screen.findByText("הנה תמונת המצב של ארגון ב.")).toBeTruthy();
+    await act(async () => { releaseA(organizationWorkspace("org-a")); });
+    expect(screen.queryByText("ילד של ארגון א")).toBeNull();
+    expect(screen.getByText("הנה תמונת המצב של ארגון ב.")).toBeTruthy();
+  });
   it("shows only the organization in the path, including after reload", async () => {
     window.history.replaceState({}, "", "/org/org-a");
     fixture.getWorkspace.mockImplementation(async (organizationId?: string) => organizationWorkspace(organizationId || ""));

@@ -25,6 +25,7 @@ import {
 import { getOpenAIFastModel, getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
+import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
 import { buildIepDocxBuffer } from "./smart-content/iep-docx";
 import {
   buildGoalRecommendationsPrompt,
@@ -978,6 +979,9 @@ async function workspace(
   }));
   return {
     currentUserId: auth.user.id,
+    capabilities: await loadOrganizationCapabilities(admin, auth.organizationId!).catch(() => ({
+      organizationId: auth.organizationId!, verified: false, optional: {},
+    })),
     currentUserName: auth.profile.full_name ?? auth.profile.email ?? auth.user.email ?? "",
     currentUserProfession: auth.profile.profession ?? undefined,
     currentUserRole: selectedMembership?.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
@@ -1191,6 +1195,7 @@ function normalizedOrganizationReportContent(value: unknown, type: "summary" | "
 }
 
 router.get("/school-clinic/workspace", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   try {
     const auth = await authenticate(req, res);
     if (!auth) return;

@@ -2,8 +2,10 @@ import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { removeOrganizationStorageFiles } from "../lib/organization-storage-cleanup";
+import organizationCapabilitiesRouter from "./organization-capabilities";
 
 const router: IRouter = Router();
+router.use(organizationCapabilitiesRouter);
 
 router.post("/admin/force-delete-organization", async (req, res): Promise<void> => {
   let deletionGuardActive = false;

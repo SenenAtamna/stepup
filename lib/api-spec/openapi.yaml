@@ -13,6 +13,44 @@ tags:
   - name: school-clinic
     description: Organization-scoped school and clinic operations
 paths:
+  /admin/organizations/{organizationId}/capabilities:
+    parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' }
+    get:
+      operationId: getOrganizationCapabilities
+      summary: System administrator capability configuration
+      responses:
+        "200":
+          description: Effective organization policy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationCapabilityPolicy" }
+        "401": { description: Invalid session }
+        "403": { description: System administrator required }
+        "404": { description: Organization not found }
+        "503": { description: Configuration unavailable }
+    put:
+      operationId: saveOrganizationCapabilities
+      summary: Set optional overrides atomically with audit history
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationCapabilityInput" }
+      responses:
+        "200":
+          description: Saved effective policy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationCapabilityPolicy" }
+        "400": { description: Unknown capability or invalid value }
+        "401": { description: Invalid session }
+        "403": { description: System administrator required }
+        "404": { description: Organization not found }
+        "503": { description: Configuration unavailable }
   /healthz:
     get:
       operationId: healthCheck
@@ -497,6 +535,23 @@ paths:
           description: Draft job is unavailable
 components:
   schemas:
+    OrganizationCapabilityInput:
+      type: object
+      additionalProperties: false
+      required: [overrides]
+      properties:
+        overrides:
+          type: object
+          additionalProperties: { type: boolean }
+    OrganizationCapabilityPolicy:
+      type: object
+      required: [organizationId, verified, optional]
+      properties:
+        organizationId: { type: string }
+        verified: { type: boolean }
+        optional:
+          type: object
+          additionalProperties: { type: boolean }
     HealthStatus:
       type: object
       properties:

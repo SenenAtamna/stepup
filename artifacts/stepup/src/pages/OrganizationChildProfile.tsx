@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { OrganizationCapabilityBoundary } from "@workspace/stepup-catalog/capability-boundary";
+import type { CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
 import { ArrowRight, CalendarDays, Check, Eye, Loader2, MessageSquareText, Users } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -70,6 +72,7 @@ type OrganizationGoal = {
   progress?: number;
 };
 type OrganizationWorkspace = {
+  capabilities?: CapabilityPolicy;
   currentUserId?: string;
   currentUserName?: string;
   currentUserProfession?: string;
@@ -169,6 +172,13 @@ function sessionQuestionnaire(formData?: Record<string, unknown>) {
 
 export default function OrganizationChildProfile() {
   const { organizationId, childId } = useParams();
+  return <OrganizationCapabilityBoundary organizationId={organizationId || ""}>
+    <OrganizationChildRecord key={`${organizationId}:${childId}`} />
+  </OrganizationCapabilityBoundary>;
+}
+
+function OrganizationChildRecord() {
+  const { organizationId, childId } = useParams();
   const id = childId;
   const navigate = useNavigate();
   const [workspace, setWorkspace] = useState<OrganizationWorkspace | null>(null);
@@ -183,8 +193,10 @@ export default function OrganizationChildProfile() {
   const [moreSection, setMoreSection] = useState("");
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
   const initializedTabContext = useRef<string | null>(null);
+  const requestGeneration = useRef(0);
 
   const loadWorkspace = useCallback(async (options: { background?: boolean } = {}) => {
+    const generation = ++requestGeneration.current;
     if (!id || !organizationId) {
       setWorkspace(null);
       setLoading(false);
@@ -201,6 +213,7 @@ export default function OrganizationChildProfile() {
       method: "GET",
       query: { organization_id: organizationId, child_id: id },
     });
+    if (generation !== requestGeneration.current) return;
     if (result.error || result.data?.error) {
       const errorCode = result.error?.code || result.data?.code;
       const status = result.error?.status;
@@ -235,7 +248,7 @@ export default function OrganizationChildProfile() {
     if (!background) setLoading(false);
   }, [id, organizationId]);
 
-  useEffect(() => { void loadWorkspace(); }, [loadWorkspace]);
+  useEffect(() => { void loadWorkspace(); return () => { ++requestGeneration.current; }; }, [loadWorkspace]);
 
   useEffect(() => {
     if (!id || workspace?.currentUserRole !== "manager") return;

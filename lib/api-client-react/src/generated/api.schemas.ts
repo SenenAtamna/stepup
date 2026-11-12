@@ -5,6 +5,20 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type OrganizationCapabilityInputOverrides = {[key: string]: boolean};
+
+export interface OrganizationCapabilityInput {
+  overrides: OrganizationCapabilityInputOverrides;
+}
+
+export type OrganizationCapabilityPolicyOptional = {[key: string]: boolean};
+
+export interface OrganizationCapabilityPolicy {
+  organizationId: string;
+  verified: boolean;
+  optional: OrganizationCapabilityPolicyOptional;
+}
+
 export interface HealthStatus {
   status: string;
 }
