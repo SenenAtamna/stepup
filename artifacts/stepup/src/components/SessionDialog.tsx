@@ -101,6 +101,7 @@ const SessionDialog = ({
   const isEmotionalTherapy = Boolean(emotionalTherapyForm);
   const isBehaviorAnalysis = Boolean(behaviorAnalysisForm);
   const isClassTeacher = Boolean(classTeacherForm);
+  const isFreeTextSessionMode = true;
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const setOpen = onOpenChange ?? setInternalOpen;
@@ -165,6 +166,7 @@ const SessionDialog = ({
 
   const [aiLoading, setAiLoading] = useState(false);
   const [originalNotes, setOriginalNotes] = useState<string | null>(null);
+  const [aiPrepared, setAiPrepared] = useState(false);
 
   const readObservationField = (observations: string, label: string): string => {
     const marker = `**${label}:**`;
@@ -179,6 +181,7 @@ const SessionDialog = ({
   useEffect(() => {
     if (open) {
       setOriginalNotes(null);
+      setAiPrepared(false);
       setAiLoading(false);
       setSavedSessionId(session?.id || null);
       setJustSaved(false);
@@ -514,6 +517,9 @@ const SessionDialog = ({
           }
         }
       }
+      // Keep older structured notes intact when they are opened in the new
+      // free-text editor. The therapist can then edit the complete original.
+      setNotes(obs);
 
       const fetchGoals = async () => {
         try {
@@ -605,14 +611,7 @@ const SessionDialog = ({
     );
   };
 
-  const hasAnyInput =
-    notes.trim().length > 0 ||
-    Object.values(selections).some(Boolean) ||
-    selectedGoals.length > 0 ||
-    success.trim().length > 0 ||
-    initiative.trim().length > 0 ||
-    helpfulSupport.trim().length > 0 ||
-    nextStep.trim().length > 0;
+  const hasAnyInput = notes.trim().length > 0;
 
   const hasOccupationalTherapyInput = Boolean(
     sessionSetting ||
@@ -719,105 +718,17 @@ const SessionDialog = ({
   };
 
   const handleComposeReport = async () => {
-    if (!hasInput) {
-      showError("מלא לפחות שדה אחד לפני ניסוח הדיווח");
+    const sourceNotes = notes.trim();
+    if (!sourceNotes) {
+      showError("כתוב/י בקצרה מה היה במפגש לפני שליחת התיעוד ל-AI");
       return;
     }
     setAiLoading(true);
     try {
-      const metricValues: Record<string, string> = {};
-      metrics.forEach(m => {
-        if (selections[m.id]) metricValues[m.label] = selections[m.id];
-      });
-      const goalDescriptions = childGoals
-        .filter(g => selectedGoals.includes(g.id))
-        .map(g => g.description)
-        .filter(Boolean);
-
-       const sourceNotes = originalNotes !== null
-         ? originalNotes
-         : professionSessionForm
-           ? String(professionAnswers.notes || "")
-           : notes;
-        const sessionFields = professionSessionForm
-          ? getProfessionSessionFields(professionSessionForm)
-          : isOccupationalTherapy
-         ? {
-           "פורמט המפגש": sessionSetting,
-           "מוקד העיסוק במפגש": focusDomains,
-           "רמת עוררות וויסות חושי": sensoryRegulation,
-           "איכות מוטורית וויסות כוח": motorQuality,
-           "רמת תיווך נדרשת": assistanceLevel,
-           "תיאור המפגש וההתערבות": notes,
-           "הנחיות ליישום בכיתה / בבית": nextStep,
-         }
-         : isSpeechLanguagePathology
-           ? {
-             "פורמט המפגש": sessionSetting,
-             "ערוץ תקשורת עיקרי במפגש": communicationMode,
-             "מוקד שפתי-תקשורתי": languageDomains,
-             "מובנות הדיבור / דיוק ההפקה": speechClarity,
-             "רמת וסוג הרמז שסייעו": cueType,
-             "תיאור המפגש וההתערבות": notes,
-             "הנחיות להכללה בכיתה / בבית": nextStep,
-           }
-           : isPhysicalTherapy
-             ? {
-               "מרחב הפעילות": activitySpace,
-               "מוקד מוטורי במפגש": motorDomains,
-               "שליטה תנועתית ויציבות": postureBalance,
-               "סיבולת ועמידות במאמץ": endurance,
-               "רמת תמיכה ובטיחות": supportSafety,
-               "מהלך המפגש והתרגול": notes,
-               "הנחיות בטיחות והתנהלות לצוות": nextStep,
-             }
-             : isEmotionalTherapy
-               ? {
-                 "פורמט המפגש": sessionSetting,
-                 "ערוץ הבעה ומשחק מרכזי": expressionMediums,
-                 "ויסות רגשי והתמודדות עם גבולות/תסכול": frustrationTolerance,
-                 "איכות הקשר והברית הטיפולית": therapeuticAlliance,
-                 "תמה מרכזית שעלתה במפגש": sessionTheme,
-                 "מהלך המפגש ותהליכי עיבוד": notes,
-                 "תובנות ודגשים לתיווך מול הצוות/הורים": nextStep,
-               }
-               : isBehaviorAnalysis
-                 ? {
-                   "סביבת ההתערבות": behaviorSetting,
-                   "תדירות הופעת התנהגות מאתגרת": targetBehaviorFrequency,
-                   "היענות להוראות הצוות": instructionCompliance,
-                   "שימוש בהתנהגות חילופית": replacementBehavior,
-                   "רמת תיווך נוכחית (Prompt Level)": promptLevel,
-                   "תיאור המפגש, אירועים ותגובות": notes,
-                   "הנחיות הפעלה למשלבת / צוות": nextStep,
-                 }
-                 : isClassTeacher
-                   ? {
-                     "מסגרת הלמידה": learningSetting,
-                     "התארגנות וניהול למידה": executiveFunctioning,
-                     "התאמות והנגשות שיושמו בשיעור": appliedAccommodations,
-                     "הבנת החומר והתקדמות": comprehensionLevel,
-                     "השתתפות והתנהלות קבוצתית": socialParticipation,
-                     "מהלך השיעור והתקדמות": notes,
-                     "משימה להמשך / דגש לשיעור הבא": nextStep,
-                   }
-           : undefined;
-
       const { data, error } = await invokeSmartContent({
         type: "session_note_improvement",
         childId,
         sessionDraft: {
-          metrics: metricValues,
-          engagement,
-          goals: goalDescriptions,
-          worksheet: worksheet || undefined,
-           sessionFields,
-           sessionPromptRules: professionSessionForm?.ai_generation_contract.prompt_structure_rules,
-          success: success.trim() || undefined,
-          initiative: initiative.trim() || undefined,
-          helpfulSupport: helpfulSupport.trim() || undefined,
-          nextStep: nextStep.trim() || undefined,
-          observationLocation: observationLocation.trim() || undefined,
           notes: sourceNotes,
         },
       });
@@ -825,16 +736,10 @@ const SessionDialog = ({
       if (error || !data?.data?.note) {
         showError(error?.message || "ניסוח הדיווח נכשל, אנא נסה שוב");
       } else {
-         if (originalNotes === null) setOriginalNotes(sourceNotes);
-         if (professionSessionForm) {
-           setProfessionAnswers((current) => ({
-             ...current,
-             notes: data.data.note,
-           }));
-         } else {
-           setNotes(data.data.note);
-         }
-        showSuccess("הדיווח סודר בניסוח מקצועי — ניתן לערוך אותו לפני השמירה");
+        if (originalNotes === null) setOriginalNotes(sourceNotes);
+        setNotes(data.data.note);
+        setAiPrepared(true);
+        showSuccess("ה-AI סידר את התיעוד. עברו עליו ולחצו שוב לשמירה");
       }
     } catch (e: any) {
       showError(e?.message || "ניסוח הדיווח נכשל");
@@ -845,19 +750,14 @@ const SessionDialog = ({
 
   const handleRevertNotes = () => {
     if (originalNotes !== null) {
-      if (professionSessionForm) {
-        setProfessionAnswers((current) => ({
-          ...current,
-          notes: originalNotes,
-        }));
-      } else {
-        setNotes(originalNotes);
-      }
+      setNotes(originalNotes);
       setOriginalNotes(null);
+      setAiPrepared(false);
     }
   };
 
   const buildObservations = () => {
+    if (isFreeTextSessionMode) return notes.trim();
     if (professionSessionForm) {
       const lines = Object.entries(getProfessionSessionFields(professionSessionForm)).map(
         ([label, value]) =>
@@ -979,6 +879,10 @@ const SessionDialog = ({
     e.preventDefault();
     setSaveError(null);
 
+    if (isFreeTextSessionMode && !notes.trim()) {
+      showError("כתוב/י בקצרה מה היה במפגש");
+      return;
+    }
     if (!sessionDate || !sessionTime) {
       showError("אנא הזן תאריך ושעה תקינים");
       return;
@@ -992,7 +896,11 @@ const SessionDialog = ({
       showError("המפגש נעול ולא ניתן לערוך אותו");
       return;
     }
-    if (professionSessionForm) {
+    if (!aiPrepared) {
+      await handleComposeReport();
+      return;
+    }
+    if (!isFreeTextSessionMode && professionSessionForm) {
       const missingRequiredField = getSessionFormFields(professionSessionForm).find(
         (field) => {
           if (!field.required || field.id === "session_date" || field.id === "session_time") {
@@ -1012,7 +920,7 @@ const SessionDialog = ({
         return;
       }
     }
-    if (!professionSessionForm && isOccupationalTherapy && !legacyOccupationalSession && (
+    if (!isFreeTextSessionMode && !professionSessionForm && isOccupationalTherapy && !legacyOccupationalSession && (
       !sessionSetting ||
       focusDomains.length === 0 ||
       !sensoryRegulation ||
@@ -1023,7 +931,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד ריפוי בעיסוק");
       return;
     }
-    if (!professionSessionForm && isSpeechLanguagePathology && !legacySpeechLanguageSession && (
+    if (!isFreeTextSessionMode && !professionSessionForm && isSpeechLanguagePathology && !legacySpeechLanguageSession && (
       !sessionSetting ||
       !communicationMode ||
       languageDomains.length === 0 ||
@@ -1034,7 +942,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד קלינאות תקשורת");
       return;
     }
-    if (!professionSessionForm && isPhysicalTherapy && !legacyPhysicalTherapySession && (
+    if (!isFreeTextSessionMode && !professionSessionForm && isPhysicalTherapy && !legacyPhysicalTherapySession && (
       !activitySpace ||
       motorDomains.length === 0 ||
       !postureBalance ||
@@ -1045,7 +953,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד פיזיותרפיה");
       return;
     }
-    if (!professionSessionForm && isEmotionalTherapy && !legacyEmotionalTherapySession && (
+    if (!isFreeTextSessionMode && !professionSessionForm && isEmotionalTherapy && !legacyEmotionalTherapySession && (
       !sessionSetting ||
       expressionMediums.length === 0 ||
       !frustrationTolerance ||
@@ -1055,7 +963,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד טיפול רגשי");
       return;
     }
-    if (!professionSessionForm && isBehaviorAnalysis && !legacyBehaviorAnalysisSession && (
+    if (!isFreeTextSessionMode && !professionSessionForm && isBehaviorAnalysis && !legacyBehaviorAnalysisSession && (
       !behaviorSetting ||
       !targetBehaviorFrequency ||
       !instructionCompliance ||
@@ -1066,7 +974,7 @@ const SessionDialog = ({
       showError("יש למלא את כל שדות החובה של תיעוד ניתוח התנהגות");
       return;
     }
-    if (!professionSessionForm && isClassTeacher && !legacyClassTeacherSession && (
+    if (!isFreeTextSessionMode && !professionSessionForm && isClassTeacher && !legacyClassTeacherSession && (
       !learningSetting ||
       !executiveFunctioning ||
       appliedAccommodations.length === 0 ||
@@ -1079,11 +987,9 @@ const SessionDialog = ({
     }
 
     const approvedGoals = normalizeApprovedGoals(childGoals);
-    const goalValidation = validateGoalProgressUpdates(
-      approvedGoals,
-      selectedGoals,
-      goalStatuses,
-    );
+    const goalValidation = isFreeTextSessionMode
+      ? { ok: true as const, updates: [] }
+      : validateGoalProgressUpdates(approvedGoals, selectedGoals, goalStatuses);
     if (!goalValidation.ok) {
       showError(goalValidation.error);
       return;
@@ -1248,7 +1154,49 @@ const SessionDialog = ({
               </div>
             </div>
 
-             {professionSessionForm ? (
+             {isFreeTextSessionMode ? (
+               <section className="space-y-3">
+                 <div className="space-y-1">
+                   <Label htmlFor="notes" className="font-bold text-slate-700 text-sm md:text-base">
+                     תיאור חופשי של המפגש
+                   </Label>
+                   <p className="text-xs leading-relaxed text-slate-500">
+                     כתבו במילים שלכם מה היה. אין צורך לבחור אפשרויות או למלא שאלון — בלחיצה על הכפתור ה-AI יארגן את הניסוח.
+                   </p>
+                 </div>
+                 <Textarea
+                   id="notes"
+                   placeholder="ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד..."
+                   value={notes}
+                   onChange={(event) => setNotes(event.target.value)}
+                   className="min-h-[180px] text-right bg-slate-50 border-slate-200 rounded-2xl text-sm"
+                 />
+                 <div className="flex flex-wrap items-center gap-2">
+                   {aiPrepared && (
+                     <span className="text-[10px] text-primary/70 bg-primary/5 border border-primary/10 rounded-full px-2 py-1">
+                       הניסוח נערך בעזרת AI — אפשר לערוך אותו ואז לשמור
+                     </span>
+                   )}
+                   {originalNotes !== null && !aiLoading && (
+                     <>
+                       <Button
+                         type="button"
+                         variant="ghost"
+                         size="sm"
+                         onClick={handleRevertNotes}
+                         className="gap-1.5 rounded-xl text-xs text-slate-500"
+                       >
+                         <Undo2 className="w-3.5 h-3.5" />
+                         שחזר את הטקסט המקורי
+                       </Button>
+                       <span className="text-[10px] text-primary/70 bg-primary/5 border border-primary/10 rounded-full px-2 py-0.5">
+                         מומלץ לעבור על הניסוח לפני השמירה
+                       </span>
+                     </>
+                   )}
+                 </div>
+               </section>
+             ) : professionSessionForm ? (
                <>
                  <ProfessionSessionForm
                    form={professionSessionForm}
@@ -2012,7 +1960,7 @@ const SessionDialog = ({
              </div>
              )}
 
-             {!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher && childGoals.length > 0 && (
+              {!isFreeTextSessionMode && !isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher && childGoals.length > 0 && (
               <div className="space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-xs md:text-sm">
                   <Target className="w-3 h-3 md:w-4 md:h-4 text-primary" />
@@ -2074,12 +2022,12 @@ const SessionDialog = ({
               </div>
             )}
 
-             {!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher && <div className="space-y-1.5">
+              {!isFreeTextSessionMode && !isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher && <div className="space-y-1.5">
               <Label className="text-xs md:text-sm font-semibold text-slate-700">הצעד הקטן הבא</Label>
               <Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="מיקוד למפגש הבא..." className="h-10 text-xs md:text-sm bg-slate-50" />
              </div>}
 
-             {!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher && <Collapsible open={extrasOpen} onOpenChange={setExtrasOpen}>
+              {!isFreeTextSessionMode && !isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher && <Collapsible open={extrasOpen} onOpenChange={setExtrasOpen}>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" className="w-full justify-between rounded-xl text-slate-600 h-10">
                   פרטים נוספים
@@ -2171,9 +2119,15 @@ const SessionDialog = ({
              )}
 
             <div className="flex flex-col-reverse gap-3 pt-2 sticky bottom-0 bg-white pb-2 sm:flex-row">
-              <Button type="submit" className="flex-1 h-11 md:h-12 text-base md:text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading}>
+              <Button type="submit" className="flex-1 h-11 md:h-12 text-base md:text-lg shadow-lg shadow-primary/20 rounded-2xl" disabled={loading || aiLoading}>
                 {loading ? <Loader2 className="w-4 h-4 md:w-5 md:h-5 animate-spin ml-2" /> : <Save className="w-4 h-4 md:w-5 md:h-5 ml-2" />}
-                {loading ? "שומר..." : savedSessionId ? "עדכן תיעוד" : "שמור תיעוד מפגש"}
+                {loading
+                  ? "שומר..."
+                  : !aiPrepared
+                    ? "שלח ל-AI לסידור"
+                    : savedSessionId
+                      ? "שמור עדכון"
+                      : "שמור תיעוד מפגש"}
               </Button>
               <Button type="button" variant="outline" onClick={() => closeDialog(false)} className="h-11 md:h-12 rounded-2xl text-sm md:text-base">
                 {savedSessionId ? "סגור" : "ביטול"}

@@ -972,7 +972,7 @@ describe("therapist responsive dialogs and navigation sheet", () => {
 
       expectNoOverlayOverflow(dialog, width);
       expect(dialog.className).toMatch(/max-h-\[90vh\]/);
-      expectUsableControlWithin(dialog, "שמור תיעוד מפגש");
+      expectUsableControlWithin(dialog, "שלח ל-AI לסידור");
       expectUsableControlWithin(dialog, "ביטול");
       expectOverlayCloseControl(dialog);
       const sessionTitle = within(dialog).getByRole("heading", {
@@ -982,11 +982,10 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       expect(sessionTitle.className).toMatch(/break-words/);
       expect(dialog.querySelector('input[type="date"]')).toBeTruthy();
       expect(dialog.querySelector('input[type="time"]')).toBeTruthy();
-      expect(within(dialog).getByPlaceholderText("תאר בקצרה מה היה במפגש...")).toBeTruthy();
-      const additionalDetails = expectUsableControlWithin(dialog, "פרטים נוספים");
-      fireEvent.click(additionalDetails);
-      expect(within(dialog).getByText("רמת מעורבות המטופל (1-5)")).toBeTruthy();
-      expectUsableControlWithin(dialog, "שמור תיעוד מפגש");
+      expect(within(dialog).getByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...")).toBeTruthy();
+      expect(within(dialog).getByText(/אין צורך לבחור אפשרויות או למלא שאלון/)).toBeTruthy();
+      expect(within(dialog).queryByRole("checkbox")).toBeNull();
+      expect(within(dialog).queryByRole("button", { name: "פרטים נוספים" })).toBeNull();
       expectUsableControlWithin(dialog, "ביטול");
 
       fireEvent.click(within(dialog).getByRole("button", { name: "ביטול" }));

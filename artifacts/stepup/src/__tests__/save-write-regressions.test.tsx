@@ -7,6 +7,7 @@ const {
   mockChildrenUpdate,
   mockFrom,
   mockSessionInsert,
+  mockInvokeSmartContent,
   mockShowError,
   mockShowSuccess,
   mockOnSuccess,
@@ -14,6 +15,7 @@ const {
   mockChildrenUpdate: vi.fn(),
   mockFrom: vi.fn(),
   mockSessionInsert: vi.fn(),
+  mockInvokeSmartContent: vi.fn(),
   mockShowError: vi.fn(),
   mockShowSuccess: vi.fn(),
   mockOnSuccess: vi.fn(),
@@ -26,7 +28,7 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 vi.mock("@/lib/smartContent", () => ({
-  invokeSmartContent: vi.fn(),
+  invokeSmartContent: mockInvokeSmartContent,
   getPendingJob: vi.fn(() => null),
   resumePendingJob: vi.fn(async () => ({ data: null, error: null })),
   startBackgroundGeneration: vi.fn(),
@@ -81,10 +83,11 @@ function renderSession() {
 
 async function submitSession() {
   fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
-  const notes = await screen.findByPlaceholderText("תאר בקצרה מה היה במפגש...");
+  const notes = await screen.findByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...");
   fireEvent.change(notes, { target: { value: "תיאור שנשאר בטופס במקרה של כשל" } });
-  const goal = await screen.findByRole("checkbox");
-  fireEvent.click(goal);
+  fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+  await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
+  fireEvent.change(notes, { target: { value: "תיאור שנשאר בטופס במקרה של כשל" } });
   fireEvent.click(screen.getByRole("button", { name: "שמור תיעוד מפגש" }));
   await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
 }
@@ -93,6 +96,10 @@ describe("session and template save error boundaries", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSessionInsert.mockResolvedValue({ data: null, error: null });
+    mockInvokeSmartContent.mockResolvedValue({
+      data: { data: { note: "תיעוד מקצועי מסודר" } },
+      error: null,
+    });
     mockChildrenUpdate.mockReturnValue({
       eq: vi.fn(async () => ({ error: null })),
     });
@@ -124,7 +131,7 @@ describe("session and template save error boundaries", () => {
       expect(mockOnSuccess).not.toHaveBeenCalled();
       expect(mockChildrenUpdate).not.toHaveBeenCalled();
       expect(
-        (screen.getByPlaceholderText("תאר בקצרה מה היה במפגש...") as HTMLTextAreaElement)
+        (screen.getByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...") as HTMLTextAreaElement)
           .value,
       ).toBe("תיאור שנשאר בטופס במקרה של כשל");
       expect(screen.getByRole("dialog")).toBeTruthy();
@@ -141,10 +148,35 @@ describe("session and template save error boundaries", () => {
 
     await waitFor(() => {
       expect(mockOnSuccess).toHaveBeenCalledTimes(1);
-      expect(mockChildrenUpdate).toHaveBeenCalledTimes(1);
+      expect(mockChildrenUpdate).not.toHaveBeenCalled();
     });
     expect(screen.getByText("התיעוד נשמר.")).toBeTruthy();
     expect(mockShowSuccess).toHaveBeenCalledWith("המפגש תועד בהצלחה");
+  });
+
+  it("sends the free-text note to AI before saving and allows review", async () => {
+    renderSession();
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+    const notes = await screen.findByPlaceholderText(
+      "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
+    );
+    fireEvent.change(notes, { target: { value: "שיחקנו במשחק התאמה והיא ביקשה עוד סיבוב" } });
+    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+
+    await waitFor(() => {
+      expect(mockInvokeSmartContent).toHaveBeenCalledWith({
+        type: "session_note_improvement",
+        childId: CHILD_ID,
+        sessionDraft: { notes: "שיחקנו במשחק התאמה והיא ביקשה עוד סיבוב" },
+      });
+    });
+    await waitFor(() => {
+      expect((screen.getByLabelText("תיאור חופשי של המפגש") as HTMLTextAreaElement).value)
+        .toBe("תיעוד מקצועי מסודר");
+    });
+    expect(screen.getByRole("button", { name: "שחזר את הטקסט המקורי" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "שמור תיעוד מפגש" })).toBeTruthy();
+    expect(mockSessionInsert).not.toHaveBeenCalled();
   });
 
   it("uses the dated occurrence as an idempotency key when creating a calendar note", async () => {
