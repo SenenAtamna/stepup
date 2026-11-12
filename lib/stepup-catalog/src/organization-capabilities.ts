@@ -6,8 +6,11 @@ export const baselineCapabilities = [
   { key: "clinical", label: "פרופילים, מטרות, מפגשים ותצפיות" },
   { key: "documents", label: "תל״א, דוחות, שיחות הורים ושליחת מסמכים" },
 ] as const;
-// Deliberately empty: existing functionality is baseline, not an invented extra.
-export const optionalCapabilities: readonly OptionalCapability[] = [];
+// Joint ecological plans are available to every organization by default;
+// explicit owner overrides still win. Legacy documents remain baseline.
+export const optionalCapabilities: readonly OptionalCapability[] = [
+  { key: "ecological_iep", label: "תל״א אקולוגית משותפת", defaultEnabled: true },
+];
 export type CapabilityPolicy = {
   organizationId: string;
   verified: boolean;

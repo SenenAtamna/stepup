@@ -5,6 +5,24 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface EcologicalRecord {[key: string]: unknown}
+
+export type EcologicalMutationAction = typeof EcologicalMutationAction[keyof typeof EcologicalMutationAction];
+
+
+export const EcologicalMutationAction = {
+  contribution: 'contribution',
+  draft: 'draft',
+  plan: 'plan',
+  configuration: 'configuration',
+  teacher: 'teacher',
+} as const;
+
+export interface EcologicalMutation {
+  action: EcologicalMutationAction;
+  [key: string]: unknown;
+}
+
 export type OrganizationCapabilityInputOverrides = {[key: string]: boolean};
 
 export interface OrganizationCapabilityInput {
@@ -390,4 +408,58 @@ export interface OrganizationIepDraftJobStatus {
 export interface OrganizationIepDraftResponse {
   draft: OrganizationIepDraft;
 }
+
+export type GetEcologicalWorkspaceParams = {
+/**
+ * @minLength 1
+ * @maxLength 30
+ */
+schoolYear: string;
+period: GetEcologicalWorkspacePeriod;
+};
+
+export type GetEcologicalWorkspacePeriod = typeof GetEcologicalWorkspacePeriod[keyof typeof GetEcologicalWorkspacePeriod];
+
+
+export const GetEcologicalWorkspacePeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export type UpdateEcologicalWorkspaceParams = {
+/**
+ * @minLength 1
+ * @maxLength 30
+ */
+schoolYear: string;
+period: UpdateEcologicalWorkspacePeriod;
+};
+
+export type UpdateEcologicalWorkspacePeriod = typeof UpdateEcologicalWorkspacePeriod[keyof typeof UpdateEcologicalWorkspacePeriod];
+
+
+export const UpdateEcologicalWorkspacePeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export type GetEcologicalDocxParams = {
+/**
+ * @minLength 1
+ * @maxLength 30
+ */
+schoolYear: string;
+period: GetEcologicalDocxPeriod;
+};
+
+export type GetEcologicalDocxPeriod = typeof GetEcologicalDocxPeriod[keyof typeof GetEcologicalDocxPeriod];
+
+
+export const GetEcologicalDocxPeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
 

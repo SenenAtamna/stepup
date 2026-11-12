@@ -10,6 +10,12 @@ The user states each profession has its own relevant questions separately in JSO
 
 **Why:** Each profession and the kindergarten teacher must retain their own contribution rather than mixing answers.
 
+The user authorized authoring the missing kindergarten-teacher questionnaire: "תסתכל איך שאר השאלונים ותייצר עוד אחד מתאים לגננת".
+
+**Why:** The user chose creation based on the existing questionnaires rather than supplying another source.
+
+**How to apply:** Author a distinct observational teacher questionnaire in the existing JSON style. This permission does not authorize expanding the clinical goal/intervention corpus or treating question options as observed child facts.
+
 **How to apply:** Locate the approved role-specific JSON sources, keep teacher answers separately authored, and include them as an attributed contribution to the manager-led shared plan. Do not equate teacher role with manager privileges.
 
 Use the user's StepUp logo, not the logo or institutional branding in the uploaded ecological PDF.
@@ -19,3 +25,13 @@ Use the user's StepUp logo, not the logo or institutional branding in the upload
 **Why:** The user explicitly required organization separation, manager-led creation and exclusive use of the resource-house JSON.
 
 **How to apply:** Use the uploaded ecological template for structure, organization-child records for observed facts, and approved resource JSON for professional knowledge. Do not supplement missing clinical knowledge from other libraries or general model knowledge. Do not silently replace the legacy single-professional IEP workflow.
+
+Professional suggestion editing is constrained to approved source selection; managers
+can edit contextual text, timeframes and evaluation without rewriting source knowledge.
+
+**Why:** Identifier-only AI selection and exact source text make the user's JSON-only
+boundary enforceable; checking an identifier beside freely invented prose would not.
+
+**How to apply:** Reject model-authored clinical prose even if it includes a real source
+ID. Treat missing teacher clinical-goal coverage as a gap, not permission to borrow
+therapist knowledge. Teacher observation questionnaires are not a clinical-goal corpus.

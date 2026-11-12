@@ -1,0 +1,112 @@
+import { createHash } from "node:crypto";
+import { PROFESSION_CLINICAL_DECISION_ENGINE as knowledge } from "../routes/smart-content/library/generated/profession-clinical-decision-engine";
+import type { EcoCandidate, EcoContribution, EcoPlanContent, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import { emptyEcoContext } from "@workspace/stepup-catalog/ecological-types";
+import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
+
+// Do not import library/index: it includes markdown knowledge for legacy flows.
+const sources = {
+  school: "attached_assets/Pasted--system-architecture-AI-Clinical-Decision-Engine-School_1788079749824.txt",
+  adolescent: "attached_assets/Pasted--profession-label-clinical-domains-domain-id-a-17898145_1789814507385.txt",
+};
+export function clinicalDomains(profession: string | null, age: number | null) {
+  if (age === null || !Number.isFinite(age) || age < 4 || age > 18 || !profession) return [];
+  const key = profession === "emotional_therapist" && age >= 13 ? "emotional_therapist_adolescent" : profession;
+  const entry = knowledge[key as keyof typeof knowledge];
+  return entry ? entry.clinical_domains.filter((domain) => domain.activities.some((activity) => {
+    const [min, max] = activity.age_group.split("-").map(Number);
+    return age >= min && age <= max;
+  })) : [];
+}
+
+export function candidatesFor(sourcesSelected: EcoContribution[], age: number | null): EcoCandidate[] {
+  const candidates = new Map<string, EcoCandidate>();
+  for (const contribution of sourcesSelected) {
+    for (const domain of clinicalDomains(contribution.profession, age)) {
+      if (!contribution.content.domainEvidence?.[domain.domain_id]?.trim()) continue;
+      for (const activity of domain.activities) {
+        const [min, max] = activity.age_group.split("-").map(Number);
+        if (age === null || age < min || age > max) continue;
+        // Content hash prevents a later corpus edit from silently reinterpreting an ID.
+        const hash = createHash("sha256").update(JSON.stringify({ activity, adaptations: domain.environmental_adaptations })).digest("hex").slice(0, 16);
+        const id = `${contribution.profession}:${domain.domain_id}:${hash}`;
+        const existing = candidates.get(id);
+        if (existing) existing.evidenceContributionIds.push(contribution.id);
+        else candidates.set(id, {
+          id, profession: contribution.profession, domainId: domain.domain_id, domainLabel: domain.domain_name,
+          goal: activity.goal, activity: activity.name, materials: activity.materials,
+          adaptations: [...domain.environmental_adaptations],
+          source: contribution.profession === "emotional_therapist" && age >= 13 ? sources.adolescent : sources.school,
+          ageMin: min, ageMax: max, evidenceContributionIds: [contribution.id],
+        });
+      }
+    }
+  }
+  return [...candidates.values()];
+}
+
+export class EcoError extends Error {
+  constructor(public status: number, public code: string, message: string) { super(message); }
+}
+export function selectedSources(workspace: EcoWorkspace, ids: unknown): EcoContribution[] {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some((id) => typeof id !== "string") || new Set(ids).size !== ids.length) {
+    throw new EcoError(400, "eco_sources_required", "יש לבחור במפורש תרומות שמורות לתוכנית.");
+  }
+  const selected = ids.map((id) => workspace.contributions.find((entry) => entry.id === id));
+  if (selected.some((source) => !source)) throw new EcoError(409, "eco_stale_sources", "התרומות השתנו או אינן זמינות עוד. יש לטעון מחדש ולבחור מקורות.");
+  return selected as EcoContribution[];
+}
+export function buildEcologicalDraft(workspace: EcoWorkspace, selected: EcoContribution[]): EcoPlanContent {
+  const candidates = candidatesFor(selected, workspace.child.age);
+  const gaps: string[] = [];
+  if (!candidates.length) gaps.push("אין כיסוי ידע JSON מתאים לגיל ולתחומים עם ראיות שנבחרו. לא נוספו מטרות מקצועיות.");
+  for (const contribution of selected) {
+    const answered = (value: unknown): boolean => typeof value === "string" ? Boolean(value.trim())
+      : Array.isArray(value) && value.some(answered);
+    const answers = Object.values(contribution.content.answers || {});
+    const environmental = Object.values(contribution.content.environmentAnswers || {}).flatMap((entry) => Object.values(entry));
+    if (![...answers, ...environmental].some(answered)) {
+      gaps.push(`${contribution.author_name}: השאלון חסר; יש להשלים תצפיות.`);
+    }
+    const questionnaire = ECO_QUESTIONNAIRES[contribution.profession];
+    let missing = 0;
+    for (const section of questionnaire?.sections || []) for (const field of section.fields) {
+      if (!field.required || field.dynamic_options) continue;
+      if (section.repeat_for_environments) missing += workspace.environments.filter((env) => !answered(contribution.content.environmentAnswers?.[env.id]?.[field.id])).length;
+      else if (!answered(contribution.content.answers?.[field.id])) missing++;
+    }
+    if (missing) gaps.push(`${contribution.author_name}: חסרים ${missing} שדות נדרשים בשאלון המקצועי.`);
+    if (contribution.profession !== "kindergarten_teacher" && !Object.values(contribution.content.domainEvidence || {}).some((text) => text.trim())) {
+      gaps.push(`${contribution.author_name}: לא תועדו ראיות לתחום מקצועי; לא הוצעו מטרות מתרומה זו.`);
+    }
+  }
+  for (const environment of workspace.environments) {
+    if (!selected.some((entry) => Object.entries(entry.content.environmentAnswers?.[environment.id] || {})
+      .some(([key, value]) => key === "participation_description" && typeof value === "string" && value.trim()))) {
+      gaps.push(`${environment.label}: חסרה תצפית מפורטת בסביבה.`);
+    }
+  }
+  const domainReports = new Map<string, Set<string>>();
+  for (const entry of selected) for (const [domain, text] of Object.entries(entry.content.domainEvidence || {})) {
+    if (!text.trim()) continue;
+    const values = domainReports.get(domain) || new Set<string>();
+    values.add(text.trim()); domainReports.set(domain, values);
+  }
+  if ([...domainReports.values()].some((values) => values.size > 1)) {
+    gaps.push("קיימים תיאורים שונים לאותו תחום. יש להשוות ביניהם ולתעד הסכמה או מחלוקת; אין להסיק סתירה אוטומטית.");
+  }
+  return { schemaVersion: 1, configVersion: workspace.configVersion, context: emptyEcoContext(), goals: [],
+    candidates, sources: selected, environments: workspace.environments, child: workspace.child, gaps };
+}
+
+/** Model is allowed to choose source IDs only, never write clinical prose. */
+export function validateModelSelection(output: unknown, candidates: EcoCandidate[]): string[] {
+  const obj = output as { candidateIds?: unknown };
+  if (!obj || typeof obj !== "object" || Array.isArray(obj) || Object.keys(obj).some((key) => key !== "candidateIds")
+    || !Array.isArray(obj.candidateIds) || obj.candidateIds.length > candidates.length
+    || obj.candidateIds.some((id) => typeof id !== "string" || !candidates.some((candidate) => candidate.id === id))
+    || new Set(obj.candidateIds).size !== obj.candidateIds.length) {
+    throw new EcoError(502, "eco_invalid_ai", "תשובת ה-AI לא תאמה את מקורות ה-JSON המאושרים. לא נשמרה תוכנית; אפשר לנסות שוב.");
+  }
+  return obj.candidateIds as string[];
+}

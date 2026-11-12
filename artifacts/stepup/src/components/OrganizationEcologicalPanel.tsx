@@ -1,0 +1,43 @@
+import { useMemo } from "react";
+import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
+import type { EcoDraft, EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
+
+function fail(error: any, data: any): never {
+  const err = new Error(data?.error || error?.message || "הבקשה נכשלה") as Error & { status?: number };
+  err.status = error?.status;
+  throw err;
+}
+
+export function createStepUpEcoTransport(organizationId: string, childId: string): EcoTransport {
+  const route = `school-clinic/children/${encodeURIComponent(childId)}/ecological`;
+  return {
+    async load(schoolYear, period) {
+      const { data, error } = await invokeApi(route, {}, { method: "GET", query: { schoolYear, period }, organizationId });
+      if (error || data?.error) fail(error, data);
+      return data as EcoWorkspace;
+    },
+    async mutate(schoolYear, period, input) {
+      const { data, error } = await invokeApi(route, input as unknown as Record<string, unknown>, { method: "POST", query: { schoolYear, period }, organizationId });
+      if (error || data?.error) fail(error, data);
+      return data as EcoDraft | { ok: true };
+    },
+    async download(planId, schoolYear, period) {
+      const { blob, fileName, error } = await downloadApiBlob(`${route}/${encodeURIComponent(planId)}/docx`, { query: { schoolYear, period }, organizationId });
+      if (error || !blob) fail(error, null);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName || `ecological-plan-${planId}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+  };
+}
+
+export function OrganizationEcologicalPanel({ organizationId, childId }: { organizationId: string; childId: string }) {
+  const transport = useMemo(() => createStepUpEcoTransport(organizationId, childId), [organizationId, childId]);
+  return <EcologicalPanel organizationId={organizationId} childId={childId} transport={transport} logoSrc={`${import.meta.env.BASE_URL}favicon.svg`} />;
+}

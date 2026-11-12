@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { EcoInput, EcoPlan, EcoTransport, EcoWorkspace } from "../ecological-types";
+import { EcoStyles } from "./EcoStyles";
+import { ContributionEditor } from "./ContributionEditor";
+import { PlanBuilder } from "./PlanBuilder";
+import { PlanHistory } from "./PlanHistory";
+import { TeamPermissions } from "./TeamPermissions";
+import { EnvironmentConfig } from "./EnvironmentConfig";
+import { defaultTerm, errorMessage, PERIODS, periodLabel, yearOptions } from "./util";
+
+export type EcologicalPanelProps = { organizationId: string; childId: string; transport: EcoTransport; logoSrc?: string };
+
+export function EcologicalPanel({ organizationId, childId, transport, logoSrc }: EcologicalPanelProps) {
+  const [term, setTerm] = useState(defaultTerm);
+  return <section className="eco" dir="rtl" data-testid="eco-panel">
+    <EcoStyles />
+    <div className="eco-card eco-head">
+      <div className="eco-brand">
+        {logoSrc && <img src={logoSrc} alt="StepUp" data-testid="img-eco-logo" />}
+        <div>
+          <h2 className="eco-title">תוכנית אקולוגית משותפת</h2>
+          <p className="eco-sub">תצפיות נפרדות של אנשי המקצוע והגננת, ותוכנית אחת לילד/ה שמרכיב/ה מנהל/ת הארגון.</p>
+        </div>
+      </div>
+      <div className="eco-row">
+        <select className="eco-select" style={{ width: "auto" }} aria-label="שנת לימודים" value={term.schoolYear} onChange={(e) => setTerm((t) => ({ ...t, schoolYear: e.target.value }))} data-testid="select-eco-year">
+          {yearOptions(defaultTerm().schoolYear).map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+        <select className="eco-select" style={{ width: "auto" }} aria-label="תקופה" value={term.period} onChange={(e) => setTerm((t) => ({ ...t, period: e.target.value }))} data-testid="select-eco-period">
+          {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
+      </div>
+    </div>
+    <EcoWorkspaceView key={`${organizationId}:${childId}:${term.schoolYear}:${term.period}`} transport={transport} schoolYear={term.schoolYear} period={term.period} />
+  </section>;
+}
+
+type Tab = "mine" | "plan" | "history" | "settings";
+
+function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTransport; schoolYear: string; period: string }) {
+  const transportRef = useRef(transport);
+  transportRef.current = transport;
+  const alive = useRef(true);
+  const generation = useRef(0);
+  const [ws, setWs] = useState<EcoWorkspace | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab | null>(null);
+  const [reopen, setReopen] = useState<{ plan: EcoPlan | null; nonce: number }>({ plan: null, nonce: 0 });
+
+  const load = useCallback(async (background: boolean) => {
+    const gen = ++generation.current;
+    if (!background) { setLoading(true); setLoadError(null); }
+    try {
+      const data = await transportRef.current.load(schoolYear, period);
+      if (!alive.current || gen !== generation.current) return;
+      setWs(data); setRefreshError(null); setLoadError(null);
+    } catch (e) {
+      if (!alive.current || gen !== generation.current) return;
+      const msg = errorMessage(e, "לא ניתן לטעון את התוכנית האקולוגית");
+      if ([401, 403].includes((e as { status?: number })?.status || 0)) { setWs(null); setLoadError(msg); return; }
+      if (background) setRefreshError(msg); else setLoadError(msg);
+    } finally {
+      if (alive.current && gen === generation.current && !background) setLoading(false);
+    }
+  }, [schoolYear, period]);
+
+  useEffect(() => { alive.current = true; void load(false); return () => { alive.current = false; }; }, [load]);
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") void load(true); };
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [load]);
+
+  const mutate = useCallback(async (input: EcoInput) => {
+    const res = await transportRef.current.mutate(schoolYear, period, input);
+    if (!alive.current) throw new Error("ההקשר השתנה לפני סיום הפעולה");
+    return res;
+  }, [schoolYear, period]);
+
+  const refetch = useCallback(async () => {
+    await load(true);
+  }, [load]);
+
+  if (loading) return <div className="eco-card" style={{ display: "grid", gap: 10 }} data-testid="eco-loading" aria-busy="true">
+    <div className="eco-skel" style={{ width: "40%" }} /><div className="eco-skel" /><div className="eco-skel" style={{ width: "75%" }} />
+  </div>;
+  if (loadError || !ws) return <div className="eco-card" data-testid="eco-load-error">
+    <div className="eco-alert eco-alert-err" role="alert"><span>{loadError || "לא ניתן לטעון את התוכנית האקולוגית"}</span>
+      <button type="button" className="eco-btn eco-btn-sm" onClick={() => void load(false)} data-testid="button-eco-retry">ניסיון חוזר</button></div>
+  </div>;
+
+  const canEdit = ws.canContribute && Boolean(ws.questionnaire);
+  const own = ws.contributions.find((c) => c.author_id === ws.currentUserId);
+  const tabs: Array<{ id: Tab; label: string }> = [
+    ...(canEdit ? [{ id: "mine" as const, label: "התצפית שלי" }] : []),
+    ...(ws.manager ? [{ id: "plan" as const, label: "בניית תוכנית" }] : []),
+    ...(ws.manager || ws.plans.length ? [{ id: "history" as const, label: `גרסאות (${ws.plans.length})` }] : []),
+    ...(ws.manager ? [{ id: "settings" as const, label: "צוות והגדרות" }] : []),
+  ];
+  const active = tab && tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
+  const latestVersion = ws.plans.reduce((m, p) => Math.max(m, p.version), 0);
+
+  if (!tabs.length) return <div className="eco-card" data-testid="eco-no-access">
+    <p className="eco-h3">אין לך פעולות זמינות בתוכנית האקולוגית</p>
+    <p className="eco-muted" style={{ margin: 0 }}>
+      {ws.canContribute && !ws.questionnaire ? "לא נמצא שאלון מאושר עבור המקצוע שבפרופיל שלך." : "תצפית נשמרת על ידי אנשי מקצוע משויכים או גננת עם הרשאה מפורשת. התוכנית המשותפת מורכבת על ידי מנהל/ת הארגון."}
+    </p>
+  </div>;
+
+  return <>
+    <div className="eco-row" style={{ justifyContent: "space-between" }}>
+      <div className="eco-tabs" role="tablist" style={{ flex: 1 }}>
+        {tabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={active === t.id} className="eco-tab" onClick={() => setTab(t.id)} data-testid={`tab-eco-${t.id}`}>{t.label}</button>)}
+      </div>
+      <span className="eco-muted" data-testid="text-eco-term">{ws.child.name} · {schoolYear} · {periodLabel(period)}</span>
+    </div>
+    {refreshError && <div className="eco-alert eco-alert-err" role="alert" data-testid="error-eco-refresh"><span>רענון הנתונים נכשל: {refreshError}. הטפסים הפתוחים לא אופסו.</span>
+      <button type="button" className="eco-btn eco-btn-sm" onClick={() => void refetch()}>ניסיון חוזר</button></div>}
+
+    <div hidden={active !== "mine"}>
+      {canEdit && ws.questionnaire && <ContributionEditor key={`${ws.currentUserId}:${ws.profession}`} questionnaire={ws.questionnaire} environments={ws.environments} domains={ws.domains} own={own}
+        onSave={async (content, expectedVersion) => { await mutate({ action: "contribution", expectedVersion, content }); await refetch(); }} />}
+    </div>
+    {ws.manager && <div hidden={active !== "plan"}>
+      <PlanBuilder key={reopen.nonce} reopen={reopen.plan} latestVersion={latestVersion} contributions={ws.contributions}
+        environments={ws.environments} domains={ws.domains} mutate={mutate} onSaved={refetch} />
+    </div>}
+    {active === "history" && <PlanHistory plans={ws.plans} domains={ws.domains} canReopen={ws.manager}
+      onReopen={(plan) => { setReopen((r) => ({ plan, nonce: r.nonce + 1 })); setTab("plan"); }}
+      onDownload={(plan) => transportRef.current.download(plan.id, schoolYear, period)} />}
+    {ws.manager && <div hidden={active !== "settings"} style={{ display: active === "settings" ? "grid" : undefined, gap: 16 }}>
+      <TeamPermissions team={ws.team} onToggle={async (userId, enabled) => { await mutate({ action: "teacher", userId, enabled }); await refetch(); }} />
+      <EnvironmentConfig environments={ws.environments} configVersion={ws.configVersion}
+        onSave={async (environments, expectedVersion) => { await mutate({ action: "configuration", expectedVersion, environments }); await refetch(); }} />
+    </div>}
+  </>;
+}
+
+export default EcologicalPanel;

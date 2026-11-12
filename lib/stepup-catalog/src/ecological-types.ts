@@ -1,0 +1,91 @@
+/** Independent from the legacy single-profession IEP contract. */
+export type EcoField = {
+  readonly [key: string]: unknown;
+  id: string; label: string; type: string; required: boolean;
+  options?: readonly string[]; exclusive_options?: readonly string[];
+  dynamic_options?: string; placeholder?: string;
+};
+export type EcoQuestionnaire = {
+  readonly [key: string]: unknown;
+  profession_key: string; profession: string; title: string; version: number;
+  sections: readonly {
+    section_id: string; section_title: string; repeat_for_environments?: boolean;
+    fields: readonly EcoField[];
+  }[];
+};
+export type EcoAnswers = Record<string, string | string[]>;
+export type EcoContributionContent = {
+  answers: EcoAnswers;
+  notes: Record<string, string>;
+  environmentAnswers: Record<string, EcoAnswers>;
+  environmentNotes: Record<string, Record<string, string>>;
+  /** Explicit professional domain selection with observed evidence; not inferred from options. */
+  domainEvidence: Record<string, string>;
+};
+export type EcoContribution = {
+  id: string; organization_id: string; child_id: string; school_year: string; period: string;
+  author_id: string; author_name: string; profession: string; version: number;
+  created_at: string; content: EcoContributionContent;
+};
+export type EcoEnvironment = { id: string; label: string };
+export type EcoContext = {
+  institution: string; meetingDate: string; meetingDetails: string;
+  documentsUsed: string; childWishes: string; parentRequests: string;
+  team: string; signOff: string; formativeEvaluation: string;
+  continuationRecommendations: string; disagreements: string;
+};
+export type EcoCandidate = {
+  id: string; profession: string; domainId: string; domainLabel: string;
+  goal: string; activity: string; materials: string; adaptations: string[];
+  source: string; ageMin: number; ageMax: number;
+  evidenceContributionIds: string[];
+};
+export type EcoObjective = { candidateId: string; timeline: string; evaluation: string };
+export type EcoGoal = EcoObjective & { objectives?: EcoObjective[] };
+export type EcoPlanContent = {
+  schemaVersion: 1;
+  configVersion: number;
+  context: EcoContext;
+  goals: EcoGoal[];
+  /** Server-built exact JSON source content. Not accepted from client. */
+  candidates: EcoCandidate[];
+  sources: EcoContribution[];
+  environments: EcoEnvironment[];
+  child: { name: string; age: number | null };
+  gaps: string[];
+};
+export type EcoPlan = {
+  id: string; version: number; school_year: string; period: string;
+  status: "draft" | "final"; created_at: string; author_name: string;
+  content: EcoPlanContent;
+};
+export type EcoWorkspace = {
+  manager: boolean; canContribute: boolean; profession: string | null;
+  currentUserId: string; organizationId: string;
+  child: { name: string; age: number | null };
+  questionnaire: EcoQuestionnaire | null;
+  domains: Array<{ id: string; label: string }>;
+  contributions: EcoContribution[]; plans: EcoPlan[];
+  environments: EcoEnvironment[]; configVersion: number;
+  team: Array<{ id: string; name: string; profession: string; teacher: boolean }>;
+};
+export type EcoInput =
+  | { action: "contribution"; expectedVersion: number; content: EcoContributionContent }
+  | { action: "draft"; sourceIds: string[] }
+  | { action: "plan"; expectedVersion: number; configVersion: number; sourceIds: string[]; context: EcoContext; goals: EcoGoal[]; status: "draft" | "final" }
+  | { action: "configuration"; expectedVersion: number; environments: EcoEnvironment[] }
+  | { action: "teacher"; userId: string; enabled: boolean };
+export type EcoDraft = { content: EcoPlanContent; expectedVersion: number };
+export type EcoTransport = {
+  load: (schoolYear: string, period: string) => Promise<EcoWorkspace>;
+  mutate: (schoolYear: string, period: string, input: EcoInput) => Promise<EcoDraft | { ok: true }>;
+  download: (planId: string, schoolYear: string, period: string) => Promise<void>;
+};
+export const emptyEcoContext = (): EcoContext => ({
+  institution: "", meetingDate: "", meetingDetails: "", documentsUsed: "",
+  childWishes: "", parentRequests: "", team: "", signOff: "",
+  formativeEvaluation: "", continuationRecommendations: "", disagreements: "",
+});
+export const emptyEcoContribution = (): EcoContributionContent => ({
+  answers: {}, notes: {}, environmentAnswers: {}, environmentNotes: {}, domainEvidence: {},
+});

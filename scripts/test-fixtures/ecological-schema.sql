@@ -1,0 +1,12 @@
+create role anon;
+create role authenticated;
+create role service_role;
+create schema auth;
+create table auth.users(id uuid primary key);
+create table public.organizations(id uuid primary key, clinic_deletion_in_progress boolean default false);
+create table public.profiles(id uuid primary key references auth.users(id), full_name text, profession text);
+create table public.organization_memberships(organization_id uuid references organizations(id), user_id uuid references auth.users(id), status text, organization_role text);
+create table public.school_clinic_children(id uuid primary key, organization_id uuid references organizations(id), name text, age integer);
+create table public.school_clinic_child_assignments(organization_id uuid references organizations(id), child_id uuid references school_clinic_children(id), therapist_id uuid references profiles(id), status text, role text);
+create table public.organization_capability_registry(key text primary key, default_enabled boolean);
+create table public.organization_capability_overrides(organization_id uuid, capability_key text, enabled boolean, primary key(organization_id,capability_key));

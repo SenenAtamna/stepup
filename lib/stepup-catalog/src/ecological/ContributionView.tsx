@@ -1,0 +1,59 @@
+import type { EcoContribution, EcoEnvironment, EcoQuestionnaire } from "../ecological-types";
+import { answerText, formatTime, questionnaireFor } from "./util";
+
+/** Read-only, complete rendering of one contributor's current version. */
+export function ContributionView({ contribution, environments, domains, fallbackQuestionnaire }: {
+  contribution: EcoContribution;
+  environments: EcoEnvironment[];
+  domains: Array<{ id: string; label: string }>;
+  fallbackQuestionnaire?: EcoQuestionnaire | null;
+}) {
+  const q = questionnaireFor(contribution, fallbackQuestionnaire);
+  const c = contribution.content;
+  const envLabel = (id: string) => environments.find((e) => e.id === id)?.label || id;
+  const domainLabel = (id: string) => domains.find((d) => d.id === id)?.label || id;
+  const val = (v: string | string[] | undefined) => answerText(v) || <span className="eco-empty">לא נענה</span>;
+  const note = (n?: string) => n?.trim() ? <div className="eco-muted" style={{ marginTop: 2 }}>הערה: {n}</div> : null;
+
+  const knownIds = new Set(q?.sections.flatMap((s) => s.fields.map((f) => f.id)) || []);
+  const extraNotes = Object.entries(c.notes || {}).filter(([k, n]) => q && !knownIds.has(k) && !q.sections.some((s) => s.section_id === k) && n?.trim());
+  const extraAnswers = Object.entries(c.answers || {}).filter(([k]) => !knownIds.has(k));
+  const envIds = Array.from(new Set([...environments.map((e) => e.id), ...Object.keys(c.environmentAnswers || {})]));
+
+  return <div style={{ display: "grid", gap: 10 }} data-testid={`view-contribution-${contribution.id}`}>
+    <p className="eco-muted" style={{ margin: 0 }}>
+      {contribution.author_name} · {contribution.profession} · גרסה {contribution.version} · {formatTime(contribution.created_at)}
+    </p>
+    {q ? q.sections.map((section) => <div key={section.section_id}>
+      <p className="eco-label">{section.section_title}</p>
+      {section.repeat_for_environments
+        ? envIds.map((envId) => <div key={envId} style={{ marginBottom: 8 }}>
+          <span className="eco-badge">{envLabel(envId)}</span>
+          <dl className="eco-kv" style={{ marginTop: 6 }}>
+            {section.fields.map((f) => <div key={f.id} style={{ display: "contents" }}>
+              <dt>{f.label}</dt><dd>{val(c.environmentAnswers?.[envId]?.[f.id])}{note(c.environmentNotes?.[envId]?.[f.id])}</dd>
+            </div>)}
+          </dl>
+        </div>)
+        : <dl className="eco-kv">
+          {section.fields.map((f) => <div key={f.id} style={{ display: "contents" }}>
+            <dt>{f.label}</dt><dd>{f.dynamic_options && !answerText(c.answers?.[f.id]) ? <span className="eco-empty">אין אפשרויות מאושרות</span> : val(c.answers?.[f.id])}{note(c.notes?.[f.id])}</dd>
+          </div>)}
+        </dl>}
+      {c.notes?.[section.section_id]?.trim() && <p className="eco-muted" style={{ margin: "4px 0 0" }}>הערת פרק: {c.notes[section.section_id]}</p>}
+    </div>) : <p className="eco-alert eco-alert-warn">לא נמצא שאלון מקור עבור המקצוע "{contribution.profession}". מוצגים מזהי שדות גולמיים.</p>}
+    {extraAnswers.length > 0 && <dl className="eco-kv">{extraAnswers.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{k}</dt><dd>{val(v)}{note(c.notes?.[k])}</dd></div>)}</dl>}
+    {!q && envIds.filter((id) => c.environmentAnswers?.[id]).map((envId) => <div key={envId}>
+      <span className="eco-badge">{envLabel(envId)}</span>
+      <dl className="eco-kv">{Object.entries(c.environmentAnswers[envId]).map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{k}</dt><dd>{val(v)}{note(c.environmentNotes?.[envId]?.[k])}</dd></div>)}</dl>
+    </div>)}
+    {extraNotes.length > 0 && <dl className="eco-kv">{extraNotes.map(([k, n]) => <div key={k} style={{ display: "contents" }}><dt>הערה ({k})</dt><dd>{n}</dd></div>)}</dl>}
+    <div>
+      <p className="eco-label">תחומים וראיות</p>
+      {Object.keys(c.domainEvidence || {}).length === 0 ? <p className="eco-empty" style={{ margin: 0 }}>לא נבחרו תחומים</p>
+        : <dl className="eco-kv">{Object.entries(c.domainEvidence).map(([d, ev]) => <div key={d} style={{ display: "contents" }}>
+          <dt>{domainLabel(d)}</dt><dd>{ev?.trim() || <span className="eco-empty" style={{ color: "var(--eco-warn)" }}>נבחר ללא ראיה</span>}</dd>
+        </div>)}</dl>}
+    </div>
+  </div>;
+}

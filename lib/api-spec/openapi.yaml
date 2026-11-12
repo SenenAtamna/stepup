@@ -13,6 +13,79 @@ tags:
   - name: school-clinic
     description: Organization-scoped school and clinic operations
 paths:
+  /school-clinic/children/{childId}/ecological:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+      - name: schoolYear
+        in: query
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 30 }
+      - name: period
+        in: query
+        required: true
+        schema: { type: string, enum: [beginning, mid, end] }
+    get:
+      operationId: getEcologicalWorkspace
+      tags: [school-clinic]
+      responses:
+        "200":
+          description: Role-scoped ecological workspace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EcologicalRecord" }
+        "403": { description: "Membership, assignment or capability denied" }
+        "503": { description: Schema or service unavailable }
+    post:
+      operationId: updateEcologicalWorkspace
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EcologicalMutation" }
+      responses:
+        "200":
+          description: Saved or generated an unapproved draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EcologicalRecord" }
+        "400": { description: Invalid input or insufficient evidence }
+        "403": { description: "Membership, assignment, billing or capability denied" }
+        "409": { description: Source or plan version changed }
+        "503": { description: Schema or service unavailable }
+  /school-clinic/children/{childId}/ecological/{planId}/docx:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+      - name: planId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+      - name: schoolYear
+        in: query
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 30 }
+      - name: period
+        in: query
+        required: true
+        schema: { type: string, enum: [beginning, mid, end] }
+    get:
+      operationId: getEcologicalDocx
+      tags: [school-clinic]
+      responses:
+        "200":
+          description: Complete StepUp branded RTL Word document
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "403": { description: Access denied }
+        "404": { description: Plan absent in requested scope }
+        "503": { description: Service unavailable }
   /admin/organizations/{organizationId}/capabilities:
     parameters:
       - name: organizationId
@@ -535,6 +608,17 @@ paths:
           description: Draft job is unavailable
 components:
   schemas:
+    EcologicalRecord:
+      type: object
+      additionalProperties: {}
+    EcologicalMutation:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [contribution, draft, plan, configuration, teacher]
+      additionalProperties: {}
     OrganizationCapabilityInput:
       type: object
       additionalProperties: false

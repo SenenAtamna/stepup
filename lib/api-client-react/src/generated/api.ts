@@ -21,10 +21,14 @@ import type {
 
 import type {
   AdminSignupAlertsResponse,
+  EcologicalMutation,
+  EcologicalRecord,
   EmailMarketingPreferenceInput,
   EmailMarketingPreferenceResponse,
   EmailMarketingUnsubscribeInput,
   EmailMarketingUnsubscribeResponse,
+  GetEcologicalDocxParams,
+  GetEcologicalWorkspaceParams,
   HealthStatus,
   MetaPageViewInput,
   MetaPageViewResponse,
@@ -48,7 +52,8 @@ import type {
   OrganizationReportDownloadResponse,
   OrganizationReportGenerateInput,
   OrganizationReportResponse,
-  OrganizationReportsResponse
+  OrganizationReportsResponse,
+  UpdateEcologicalWorkspaceParams
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -77,6 +82,269 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetEcologicalWorkspaceUrl = (childId: string,
+    params: GetEcologicalWorkspaceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/school-clinic/children/${childId}/ecological?${stringifiedParams}` : `/api/school-clinic/children/${childId}/ecological`
+}
+
+export const getEcologicalWorkspace = async (childId: string,
+    params: GetEcologicalWorkspaceParams, options?: Parameters<typeof customFetch>[1]): Promise<EcologicalRecord> => {
+
+  return customFetch<EcologicalRecord>(getGetEcologicalWorkspaceUrl(childId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEcologicalWorkspaceQueryKey = (childId: string,
+    params?: GetEcologicalWorkspaceParams,) => {
+    return [
+    `/api/school-clinic/children/${childId}/ecological`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetEcologicalWorkspaceQueryOptions = <TData = Awaited<ReturnType<typeof getEcologicalWorkspace>>, TError = ErrorType<void>>(childId: string,
+    params: GetEcologicalWorkspaceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEcologicalWorkspace>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEcologicalWorkspaceQueryKey(childId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEcologicalWorkspace>>> = ({ signal }) => getEcologicalWorkspace(childId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: childId !== null && childId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEcologicalWorkspace>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetEcologicalWorkspaceQueryResult = NonNullable<Awaited<ReturnType<typeof getEcologicalWorkspace>>>
+export type GetEcologicalWorkspaceQueryError = ErrorType<void>
+
+
+
+export function useGetEcologicalWorkspace<TData = Awaited<ReturnType<typeof getEcologicalWorkspace>>, TError = ErrorType<void>>(
+ childId: string,
+    params: GetEcologicalWorkspaceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEcologicalWorkspace>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetEcologicalWorkspaceQueryOptions(childId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateEcologicalWorkspaceUrl = (childId: string,
+    params: UpdateEcologicalWorkspaceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/school-clinic/children/${childId}/ecological?${stringifiedParams}` : `/api/school-clinic/children/${childId}/ecological`
+}
+
+export const updateEcologicalWorkspace = async (childId: string,
+    ecologicalMutation: EcologicalMutation,
+    params: UpdateEcologicalWorkspaceParams, options?: Parameters<typeof customFetch>[1]): Promise<EcologicalRecord> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EcologicalRecord>(getUpdateEcologicalWorkspaceUrl(childId,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(ecologicalMutation)
+  }
+);}
+
+
+
+
+
+export const getUpdateEcologicalWorkspaceMutationKey = () => ['updateEcologicalWorkspace'] as const;
+
+export const getUpdateEcologicalWorkspaceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEcologicalWorkspace>>, TError,UpdateEcologicalWorkspaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateEcologicalWorkspace>>, TError,UpdateEcologicalWorkspaceMutationVariables, TContext> => {
+
+const mutationKey = getUpdateEcologicalWorkspaceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateEcologicalWorkspace>>, UpdateEcologicalWorkspaceMutationVariables> = (props) => {
+          const {childId,data,params} = props ?? {};
+
+          return  updateEcologicalWorkspace(childId,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateEcologicalWorkspaceMutationResult = NonNullable<Awaited<ReturnType<typeof updateEcologicalWorkspace>>>
+    export type UpdateEcologicalWorkspaceMutationBody = BodyType<EcologicalMutation>
+    export type UpdateEcologicalWorkspaceMutationError = ErrorType<void>
+    export type UpdateEcologicalWorkspaceMutationVariables = {childId: string;data: BodyType<EcologicalMutation>;params: UpdateEcologicalWorkspaceParams}
+
+    export const useUpdateEcologicalWorkspace = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEcologicalWorkspace>>, TError,UpdateEcologicalWorkspaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateEcologicalWorkspace>>,
+        TError,
+        UpdateEcologicalWorkspaceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateEcologicalWorkspaceMutationOptions(options));
+    }
+
+export const getGetEcologicalDocxUrl = (childId: string,
+    planId: string,
+    params: GetEcologicalDocxParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/school-clinic/children/${childId}/ecological/${planId}/docx?${stringifiedParams}` : `/api/school-clinic/children/${childId}/ecological/${planId}/docx`
+}
+
+export const getEcologicalDocx = async (childId: string,
+    planId: string,
+    params: GetEcologicalDocxParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetEcologicalDocxUrl(childId,planId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEcologicalDocxQueryKey = (childId: string,
+    planId: string,
+    params?: GetEcologicalDocxParams,) => {
+    return [
+    `/api/school-clinic/children/${childId}/ecological/${planId}/docx`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetEcologicalDocxQueryOptions = <TData = Awaited<ReturnType<typeof getEcologicalDocx>>, TError = ErrorType<void>>(childId: string,
+    planId: string,
+    params: GetEcologicalDocxParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEcologicalDocx>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEcologicalDocxQueryKey(childId,planId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEcologicalDocx>>> = ({ signal }) => getEcologicalDocx(childId,planId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: childId !== null && childId !== undefined && planId !== null && planId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEcologicalDocx>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetEcologicalDocxQueryResult = NonNullable<Awaited<ReturnType<typeof getEcologicalDocx>>>
+export type GetEcologicalDocxQueryError = ErrorType<void>
+
+
+
+export function useGetEcologicalDocx<TData = Awaited<ReturnType<typeof getEcologicalDocx>>, TError = ErrorType<void>>(
+ childId: string,
+    planId: string,
+    params: GetEcologicalDocxParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEcologicalDocx>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetEcologicalDocxQueryOptions(childId,planId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetOrganizationCapabilitiesUrl = (organizationId: string,) => {
 

@@ -79,6 +79,7 @@ import {
 } from '@/lib/schoolClinicApi';
 import { migrateLegacyChildAssignments } from '@/lib/childAssignments';
 import { supabase } from '@/integrations/supabase/client';
+import { EcologicalPanelMount } from '@/components/EcologicalPanelMount';
 import { ClinicalRecord, type ClinicIep, type ClinicObservation, type ClinicProfile } from '@/components/ClinicalRecord';
 
 type ChildStatus = 'פעיל' | 'ממתין לשיבוץ' | 'בתהליך קליטה';
@@ -99,7 +100,7 @@ type ActivityItem = { id: string; text: string; time: string; tone: 'teal' | 'co
 type Organization = { id: string; name: string; type: OrgKind; connectionCode: string; createdAt?: string };
 type JoinRequest = { id: string; orgId?: string; name: string; email: string; profession: string; requestedRole: Role; status: 'ממתין לאישור' | 'אושר' | 'נדחה'; createdAt: string };
 type AuditEntry = { id: string; action?: string; entity_type?: string; entity_id?: string; created_at?: string };
-type Store = { children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; ieps: ClinicIep[]; observations: ClinicObservation[]; clinicalProfiles: ClinicProfile[]; audit: AuditEntry[]; currentUserId: string; currentUserName: string; currentUserProfession: string; currentUserRole: 'admin' | 'manager' | 'member'; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
+type Store = { capabilities?: CapabilityPolicy; children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; ieps: ClinicIep[]; observations: ClinicObservation[]; clinicalProfiles: ClinicProfile[]; audit: AuditEntry[]; currentUserId: string; currentUserName: string; currentUserProfession: string; currentUserRole: 'admin' | 'manager' | 'member'; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
 
 const navItems: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/', label: 'סקירה כללית', icon: LayoutDashboard },
@@ -528,6 +529,9 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
       </aside>
     </div>
     <ClinicalRecord key={child.id} childId={child.id} childName={child.name} canRecord={canRecordSession} canAddObservation={canAddObservation} currentUserId={store.currentUserId} ieps={store.ieps.filter((iep) => iep.childId === child.id)} observations={store.observations.filter((item) => item.childId === child.id)} profiles={store.clinicalProfiles.filter((profile) => profile.childId === child.id)} onWorkspaceRefresh={onRefresh} />
+    {store.activeOrganizationId && <OrganizationCapabilityBoundary organizationId={store.activeOrganizationId} policy={store.capabilities} capability="ecological_iep">
+      <EcologicalPanelMount organizationId={store.activeOrganizationId} childId={child.id} />
+    </OrganizationCapabilityBoundary>}
     {editOpen && <Modal title="עריכת רשומה ושיבוץ" subtitle={`עדכון הפרטים של ${child.name}`} onClose={() => setEditOpen(false)}><ChildForm team={store.team} initial={child} onSave={save} onClose={() => setEditOpen(false)} /></Modal>}
      {goalOpen && <Modal title="מטרה חדשה" subtitle={`הוספת יעד לתוכנית של ${child.name}`} onClose={() => setGoalOpen(false)}><GoalForm team={childTeam.map(({ member }) => member)} onSave={saveGoal} onClose={() => setGoalOpen(false)} /></Modal>}
      {sessionOpen && canRecordSession && <Modal title="תיעוד מפגש" subtitle={`שמירת סיכום חדש עבור ${child.name}`} onClose={() => setSessionOpen(false)}><SessionForm currentUserId={store.currentUserId} profession={profession} onSave={saveSession} onClose={() => setSessionOpen(false)} /></Modal>}

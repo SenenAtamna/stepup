@@ -8,6 +8,69 @@
 import * as zod from 'zod';
 
 
+export const getEcologicalWorkspacePathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const GetEcologicalWorkspaceParams = zod.object({
+  "childId": zod.coerce.string().regex(getEcologicalWorkspacePathChildIdRegExp)
+})
+
+export const getEcologicalWorkspaceQuerySchoolYearMax = 30;
+
+
+
+export const GetEcologicalWorkspaceQueryParams = zod.object({
+  "schoolYear": zod.coerce.string().min(1).max(getEcologicalWorkspaceQuerySchoolYearMax),
+  "period": zod.enum(['beginning', 'mid', 'end'])
+})
+
+export const GetEcologicalWorkspaceResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const updateEcologicalWorkspacePathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const UpdateEcologicalWorkspaceParams = zod.object({
+  "childId": zod.coerce.string().regex(updateEcologicalWorkspacePathChildIdRegExp)
+})
+
+export const updateEcologicalWorkspaceQuerySchoolYearMax = 30;
+
+
+
+export const UpdateEcologicalWorkspaceQueryParams = zod.object({
+  "schoolYear": zod.coerce.string().min(1).max(updateEcologicalWorkspaceQuerySchoolYearMax),
+  "period": zod.enum(['beginning', 'mid', 'end'])
+})
+
+export const UpdateEcologicalWorkspaceBody = zod.object({
+  "action": zod.enum(['contribution', 'draft', 'plan', 'configuration', 'teacher'])
+})
+
+export const UpdateEcologicalWorkspaceResponse = zod.record(zod.string(), zod.unknown())
+
+
+export const getEcologicalDocxPathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+export const getEcologicalDocxPathPlanIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const GetEcologicalDocxParams = zod.object({
+  "childId": zod.coerce.string().regex(getEcologicalDocxPathChildIdRegExp),
+  "planId": zod.coerce.string().regex(getEcologicalDocxPathPlanIdRegExp)
+})
+
+export const getEcologicalDocxQuerySchoolYearMax = 30;
+
+
+
+export const GetEcologicalDocxQueryParams = zod.object({
+  "schoolYear": zod.coerce.string().min(1).max(getEcologicalDocxQuerySchoolYearMax),
+  "period": zod.enum(['beginning', 'mid', 'end'])
+})
+
+export const GetEcologicalDocxResponse = zod.unknown()
+
+
 /**
  * @summary System administrator capability configuration
  */

@@ -29,9 +29,11 @@ function database(enabled = true, fail = false) {
 }
 afterEach(() => { (optionalCapabilities as any[]).splice(0); vi.restoreAllMocks(); });
 describe("effective capability enforcement", () => {
-  it("keeps an honest empty production registry and denies unknown keys", async () => {
+  it("supports an empty fixture registry and denies unknown keys", async () => {
     expect(optionalCapabilities).toEqual([]);
-    expect(resolveCapabilities("new", {}).optional).toEqual({});
+    expect(resolveCapabilities("new", {}, []).optional).toEqual({});
+    expect(resolveCapabilities("new", {}).optional.ecological_iep).toBe(true);
+    expect(resolveCapabilities("new", { ecological_iep: false }).optional.ecological_iep).toBe(false);
     await expect(requireOrganizationCapability(database(), "a", "unknown")).rejects.toMatchObject({ status: 403 });
     expect(capabilityAvailable(resolveCapabilities("a", { unknown: true }), "a", "unknown")).toBe(false);
   });

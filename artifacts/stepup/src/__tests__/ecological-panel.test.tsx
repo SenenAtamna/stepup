@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
+import type { EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+
+const questionnaire = {
+  profession_key: "teacher", profession: "גננת", title: "שאלון גננת", version: 1,
+  sections: [
+    { section_id: "s1", section_title: "כללי", fields: [
+      { id: "mood", label: "מצב רוח", type: "multi_select", required: true, options: ["רגוע", "נסער", "לא ידוע"], exclusive_options: ["לא ידוע"] },
+      { id: "worked_goals", label: "מטרות שעבדו עליהן", type: "multi_select", required: false, dynamic_options: "goals" },
+    ] },
+    { section_id: "env", section_title: "סביבות", repeat_for_environments: true, fields: [{ id: "part", label: "השתתפות", type: "text", required: false }] },
+  ],
+};
+
+function workspace(over: Partial<EcoWorkspace> = {}): EcoWorkspace {
+  return {
+    manager: false, canContribute: true, profession: "גננת", currentUserId: "u1", organizationId: "o1",
+    child: { name: "נועה", age: 5 }, questionnaire, domains: [{ id: "d1", label: "תקשורת" }],
+    contributions: [], plans: [], environments: [{ id: "yard", label: "חצר" }], configVersion: 1, team: [], ...over,
+  };
+}
+
+function transport(ws: EcoWorkspace): EcoTransport & { mutate: ReturnType<typeof vi.fn> } {
+  return {
+    load: vi.fn(async () => ws),
+    mutate: vi.fn(async (_y: string, _p: string, input: any) => input.action === "draft"
+      ? { expectedVersion: 0, content: { schemaVersion: 1, context: {} as any, goals: [], candidates: [{ id: "c1", profession: "גננת", domainId: "d1", domainLabel: "תקשורת", goal: "יוזמת פנייה לחבר", activity: "משחק תורות", materials: "קוביות", adaptations: ["תמיכה חזותית"], source: "catalog", ageMin: 4, ageMax: 6, evidenceContributionIds: ["k1"] }], sources: [], environments: [], child: { name: "נועה", age: 5 }, gaps: ["חסרה תצפית ריפוי בעיסוק"] } }
+      : { ok: true }),
+    download: vi.fn(async () => {}),
+  } as any;
+}
+
+afterEach(cleanup);
+
+describe("EcologicalPanel", () => {
+  it("lets a contributor edit only their own observation with exclusive options", async () => {
+    const t = transport(workspace());
+    render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+    await screen.findByTestId("eco-contribution-editor");
+    expect(screen.queryByTestId("eco-plan-builder")).toBeNull();
+    expect(screen.getByTestId("status-dynamic-q-worked_goals")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("option-q-mood-רגוע"));
+    fireEvent.click(screen.getByTestId("option-q-mood-לא ידוע"));
+    expect(screen.getByTestId("option-q-mood-רגוע").getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(screen.getByTestId("button-save-contribution"));
+    await waitFor(() => expect(t.mutate).toHaveBeenCalled());
+    const input = t.mutate.mock.calls[0][2];
+    expect(input).toMatchObject({ action: "contribution", expectedVersion: 0 });
+    expect(input.content.answers.mood).toEqual(["לא ידוע"]);
+  });
+
+  it("manager selects sources explicitly, drafts and saves", async () => {
+    const contribution = { id: "k1", organization_id: "o1", child_id: "c1", school_year: "2025-2026", period: "mid", author_id: "u2", author_name: "דנה", profession: "גננת", version: 2, created_at: "2025-01-01T10:00:00Z", content: { answers: { mood: ["רגוע"] }, notes: {}, environmentAnswers: {}, environmentNotes: {}, domainEvidence: { d1: "פנתה לחבר" } } };
+    const t = transport(workspace({ manager: true, canContribute: false, contributions: [contribution] }));
+    render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+    await screen.findByTestId("eco-plan-builder");
+    const box = screen.getByTestId("checkbox-source-k1") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect((screen.getByTestId("button-generate-draft") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByTestId("button-generate-draft"));
+    await screen.findByTestId("candidate-c1");
+    expect(screen.getByTestId("eco-gaps").textContent).toContain("חסרה תצפית");
+    fireEvent.click(screen.getByTestId("button-add-candidate-c1"));
+    fireEvent.change(screen.getByTestId("input-goal-timeline-0"), { target: { value: "עד פסח" } });
+    fireEvent.click(screen.getByTestId("button-add-objective-0"));
+    expect((screen.getByTestId("button-save-plan-draft") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByTestId("select-objective-0-0"), { target: { value: "c1" } });
+    fireEvent.click(screen.getByTestId("button-save-plan-draft"));
+    await waitFor(() => expect(t.mutate).toHaveBeenCalledTimes(2));
+    expect(t.mutate.mock.calls[1][2]).toMatchObject({ action: "plan", expectedVersion: 0, sourceIds: ["k1"], status: "draft", goals: [{ candidateId: "c1", timeline: "עד פסח", evaluation: "", objectives: [{ candidateId: "c1", timeline: "", evaluation: "" }] }] });
+  });
+
+  it("shows a readable error with retry when disabled", async () => {
+    const err = Object.assign(new Error("HTTP 403"), { status: 403 });
+    const t = { load: vi.fn().mockRejectedValueOnce(err).mockResolvedValue(workspace()), mutate: vi.fn(), download: vi.fn() };
+    render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+    expect((await screen.findByTestId("eco-load-error")).textContent).toContain("אין הרשאה");
+    fireEvent.click(screen.getByTestId("button-eco-retry"));
+    await screen.findByTestId("eco-contribution-editor");
+  });
+
+  it("clears unsaved editor state when the organization or child changes", async () => {
+    const first = transport(workspace());
+    const view = render(<EcologicalPanel organizationId="o1" childId="c1" transport={first} />);
+    await screen.findByTestId("eco-contribution-editor");
+    fireEvent.click(screen.getByRole("checkbox", { name: "רגוע" }));
+    expect(screen.getByRole("checkbox", { name: "רגוע" }).getAttribute("aria-checked")).toBe("true");
+    const second = transport(workspace({ organizationId: "o2", child: { name: "ילד אחר", age: 5 } }));
+    view.rerender(<EcologicalPanel organizationId="o2" childId="c2" transport={second} />);
+    await screen.findByTestId("eco-contribution-editor");
+    expect(screen.getByRole("checkbox", { name: "רגוע" }).getAttribute("aria-checked")).toBe("false");
+    expect(first.mutate).not.toHaveBeenCalled();
+    expect(second.mutate).not.toHaveBeenCalled();
+  });
+
+  it("never adopts a newer contributor version while retaining old unsaved answers", async () => {
+    const content = { answers: {}, notes: {}, domainEvidence: {}, environmentAnswers: {}, environmentNotes: {} };
+    const saved = { id: "v1", author_id: "u1", author_name: "גננת", profession: "teacher", version: 1, content, created_at: "2026-11-12" } as any;
+    const t = transport(workspace({ contributions: [saved] }));
+    render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+    await screen.findByTestId("eco-contribution-editor");
+    fireEvent.click(screen.getByRole("checkbox", { name: "רגוע" }));
+    (t.load as any).mockResolvedValue(workspace({ contributions: [{ ...saved, id: "v2", version: 2 }] }));
+    fireEvent.focus(window);
+    await screen.findByText("טעינת הגרסה העדכנית");
+    fireEvent.click(screen.getByTestId("button-save-contribution"));
+    await waitFor(() => expect(t.mutate).toHaveBeenCalledOnce());
+    expect(t.mutate.mock.calls[0][2]).toMatchObject({ expectedVersion: 1 });
+  });
+});

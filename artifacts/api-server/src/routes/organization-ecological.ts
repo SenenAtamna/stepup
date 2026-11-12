@@ -1,0 +1,173 @@
+import { Router, type IRouter, type Request, type Response } from "express";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  GetEcologicalWorkspaceParams, GetEcologicalWorkspaceQueryParams,
+  UpdateEcologicalWorkspaceBody, GetEcologicalWorkspaceResponse, GetEcologicalDocxParams,
+} from "@workspace/api-zod";
+import { ECO_QUESTIONNAIRES, KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
+import type { EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import { buildEcologicalDraft, clinicalDomains, EcoError, selectedSources, validateModelSelection } from "../lib/ecological-knowledge";
+import { expectedVersion, record, validateContext, validateContribution, validateEnvironments, validateGoals } from "../lib/ecological-validation";
+import { buildEcologicalDocx } from "../lib/ecological-docx";
+import { checkSubscriptionAccess } from "../lib/subscription";
+import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
+import { callOpenAIWithRetry } from "./smart-content/engine";
+import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
+import { logger } from "../lib/logger";
+
+const router: IRouter = Router();
+const path = "/school-clinic/children/:childId/ecological";
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type Scope = { admin: SupabaseClient; actor: string; org: string; child: string; year: string; period: string };
+
+async function authenticate(req: Request): Promise<Scope> {
+  const token = req.headers.authorization;
+  if (!token?.startsWith("Bearer ")) throw new EcoError(401, "unauthorized", "יש להתחבר מחדש.");
+  const org = req.headers["x-organization-id"];
+  const params = GetEcologicalWorkspaceParams.safeParse(req.params);
+  const query = GetEcologicalWorkspaceQueryParams.safeParse(req.query);
+  if (!params.success || !query.success || typeof org !== "string" || !uuid.test(org) || !uuid.test(params.data.childId)) {
+    throw new EcoError(400, "eco_invalid_scope", "יש לבחור ארגון, ילד, שנת לימודים ותקופה.");
+  }
+  const url = process.env.VITE_SUPABASE_URL;
+  const anon = process.env.VITE_SUPABASE_ANON_KEY;
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !anon || !service) throw new EcoError(503, "eco_unavailable", "החיבור לנתוני הארגון אינו זמין.");
+  const caller = createClient(url, anon, { global: { headers: { Authorization: token } }, auth: { persistSession: false } });
+  const { data, error } = await caller.auth.getUser();
+  if (error || !data.user) throw new EcoError(401, "unauthorized", "יש להתחבר מחדש.");
+  return { admin: createClient(url, service, { auth: { persistSession: false } }), actor: data.user.id,
+    org, child: params.data.childId, year: query.data.schoolYear.trim(), period: query.data.period };
+}
+async function rpc(scope: Scope, action = "read", payload: Record<string, unknown> = {}) {
+  const { data, error } = await scope.admin.rpc("organization_ecological_work", {
+    p_actor: scope.actor, p_org: scope.org, p_child: scope.child, p_year: scope.year,
+    p_period: scope.period, p_action: action, p_payload: payload,
+  });
+  if (error) {
+    if (error.code === "40001") throw new EcoError(409, "eco_stale", "התוכנית או מקורותיה השתנו. יש לרענן ולבחור מחדש; לא בוצעה דריסה.");
+    if (error.code === "42501") throw new EcoError(403, "eco_forbidden", "אין הרשאה לפעולה זו, או שהתל״א האקולוגית כבויה בארגון.");
+    if (error.code === "22023") throw new EcoError(400, "eco_invalid_input", "חסרים נתונים מתאימים לפעולה.");
+    throw new EcoError(503, "eco_setup_required", "התל״א האקולוגית אינה זמינה כרגע. נדרשת בדיקת הגדרת הנתונים.");
+  }
+  return data;
+}
+async function workspace(scope: Scope): Promise<EcoWorkspace> {
+  const raw = await rpc(scope);
+  if (!raw || !Array.isArray(raw.contributions) || !Array.isArray(raw.plans)) throw new EcoError(503, "eco_unavailable", "לא ניתן לטעון את התוכנית.");
+  return {
+    ...raw, questionnaire: raw.canContribute && raw.profession ? ECO_QUESTIONNAIRES[raw.profession] || null : null,
+    environments: raw.environments || KINDERGARTEN_ENVIRONMENTS,
+    domains: clinicalDomains(raw.profession, raw.child.age).map((domain) => ({ id: domain.domain_id, label: domain.domain_name })),
+  };
+}
+async function billing(scope: Scope) {
+  const result = await checkSubscriptionAccess(scope.admin, scope.actor);
+  if (!result.allowed) throw new EcoError(result.status, result.payload.error, result.payload.message);
+}
+function fail(res: Response, error: unknown) {
+  if (error instanceof EcoError) res.status(error.status).json({ error: error.message, code: error.code });
+  else res.status(503).json({ error: "הפעולה לא הושלמה. אפשר לנסות שוב.", code: "eco_unavailable" });
+}
+const managerRequired = (state: EcoWorkspace) => {
+  if (!state.manager) throw new EcoError(403, "eco_manager_required", "רק מנהלת הארגון יכולה ליצור ולאשר תל״א משותפת.");
+};
+
+router.get(path, async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try { res.json(GetEcologicalWorkspaceResponse.parse(await workspace(await authenticate(req)))); }
+  catch (error) { fail(res, error); }
+});
+router.post(path, async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  let release: (() => Promise<void>) | null = null;
+  try {
+    const auth = await authenticate(req);
+    const parsed = UpdateEcologicalWorkspaceBody.safeParse(req.body);
+    if (!parsed.success || JSON.stringify(req.body).length > 250_000) throw new EcoError(400, "eco_invalid_input", "נתונים לא תקינים.");
+    // Generated boundary verifies action; focused validators below reject forged data.
+    const body = record(req.body);
+    const state = await workspace(auth);
+    if (body.action !== "contribution") managerRequired(state);
+    if (body.action === "contribution") {
+      await rpc(auth, "contribution", { expectedVersion: expectedVersion(body.expectedVersion),
+        profession: state.profession, content: validateContribution(body.content, state) });
+      res.json({ ok: true }); return;
+    }
+    if (body.action === "teacher") {
+      if (typeof body.userId !== "string" || !uuid.test(body.userId) || typeof body.enabled !== "boolean") {
+        throw new EcoError(400, "eco_invalid_input", "יש לבחור חבר/ת צוות והרשאה.");
+      }
+      await rpc(auth, "teacher", { userId: body.userId, enabled: body.enabled });
+      res.json({ ok: true }); return;
+    }
+    if (body.action === "configuration") {
+      await rpc(auth, "configuration", { expectedVersion: expectedVersion(body.expectedVersion),
+        environments: validateEnvironments(body.environments, state.environments) });
+      res.json({ ok: true }); return;
+    }
+    await billing(auth);
+    release = await claimOrganizationDocumentWork(auth.admin, auth.org);
+    if (!release) throw new EcoError(409, "eco_deletion_pending", "הארגון נמצא בתהליך מחיקה; לא ניתן ליצור מסמך.");
+    const selected = selectedSources(state, body.sourceIds);
+    const draft = buildEcologicalDraft(state, selected);
+    if (body.action === "draft") {
+      if (draft.candidates.length) {
+        // AI sees approved knowledge only, with evidence eligibility already enforced.
+        // No names, child narratives, PDF examples or markdown library are sent.
+        const output = await callOpenAIWithRetry(
+          "Return JSON with candidateIds only. Select only identifiers from the supplied approved JSON candidates. Do not write any goals, clinical findings or recommendations. The evidence eligibility has been checked by the application. No external knowledge.",
+          JSON.stringify({ candidates: draft.candidates.map((item) => ({
+            id: item.id, domain: item.domainLabel, goal: item.goal, activity: item.activity,
+          })) }),
+          { model: getOpenAIFastModel(), temperature: 0, maxTokens: 4000 },
+          "initial_iep", undefined,
+          { maxAttempts: 1, overallTimeoutMs: 45_000, suppressClinicalContentLogs: true,
+            usageContext: { taskType: "organization_ecological_iep" } },
+        );
+        draft.goals = validateModelSelection(output, draft.candidates).map((candidateId) => ({ candidateId, timeline: "", evaluation: "" }));
+      }
+      // Recheck membership, assignment, source versions and config after async AI.
+      const fresh = await workspace(auth); managerRequired(fresh); await billing(auth);
+      selectedSources(fresh, body.sourceIds);
+      if (fresh.configVersion !== state.configVersion || JSON.stringify(fresh.child) !== JSON.stringify(state.child)) {
+        throw new EcoError(409, "eco_stale", "נתוני התיק השתנו במהלך הכנת הטיוטה. יש לנסות שוב.");
+      }
+      res.json({ content: draft, expectedVersion: fresh.plans[0]?.version || 0 }); return;
+    }
+    if (body.action === "plan") {
+      if (expectedVersion(body.configVersion) !== state.configVersion) throw new EcoError(409, "eco_stale", "הגדרות הסביבות השתנו. יש ליצור טיוטה מחדש.");
+      if (body.status !== "draft" && body.status !== "final") throw new EcoError(400, "eco_invalid_input", "סטטוס תוכנית לא תקין.");
+      draft.context = validateContext(body.context);
+      draft.goals = validateGoals(body.goals, draft.candidates.map((item) => item.id));
+      if (body.status === "final" && (!draft.context.meetingDate || !draft.context.team)) {
+        throw new EcoError(400, "eco_review_required", "לפני אישור יש לתעד תאריך ישיבה וצוות. אין צורך בחתימות מומצאות.");
+      }
+      await rpc(auth, "plan", { expectedVersion: expectedVersion(body.expectedVersion),
+        configVersion: body.configVersion, sourceIds: body.sourceIds, content: draft, status: body.status });
+      res.json({ ok: true }); return;
+    }
+  } catch (error) { fail(res, error); }
+  finally { if (release) await release().catch(() => { logger.warn("ecological_document_work_release_failed"); }); }
+});
+router.get(`${path}/:planId/docx`, async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const params = GetEcologicalDocxParams.safeParse(req.params);
+    if (!params.success || !uuid.test(params.data.planId)) throw new EcoError(400, "eco_invalid_input", "מזהה מסמך לא תקין.");
+    const auth = await authenticate(req);
+    const state = await workspace(auth);
+    await billing(auth);
+    const plan = state.plans.find((item) => item.id === params.data.planId);
+    if (!plan) throw new EcoError(404, "eco_not_found", "התוכנית לא נמצאה בתקופה שנבחרה.");
+    const buffer = await buildEcologicalDocx(plan);
+    // Recheck authorization after document construction; downloads are never public.
+    const fresh = await workspace(auth);
+    await billing(auth);
+    if (!fresh.plans.some((item) => item.id === plan.id)) throw new EcoError(403, "eco_forbidden", "ההרשאה השתנתה.");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("Content-Disposition", `attachment; filename="StepUp-ecological-v${plan.version}.docx"`);
+    res.send(buffer);
+  } catch (error) { fail(res, error); }
+});
+export default router;

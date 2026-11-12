@@ -24,6 +24,7 @@ import adminOrganizationsRouter from "./admin-organizations";
 import organizationJoinRequestsRouter from "./organization-join-requests";
 import schoolClinicRouter from "./school-clinic";
 import dailyBriefingRouter from "./daily-briefing";
+import organizationEcologicalRouter from "./organization-ecological";
 
 const router: IRouter = Router();
 
@@ -51,5 +52,6 @@ router.use(adminOrganizationManagerRouter);
 router.use(adminOrganizationsRouter);
 router.use(organizationJoinRequestsRouter);
 router.use(schoolClinicRouter);
+router.use(organizationEcologicalRouter);
 router.use(dailyBriefingRouter);
 export default router;

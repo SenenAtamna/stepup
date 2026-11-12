@@ -10,9 +10,10 @@ Private children and their workflows are unrelated and unchanged.
 
 All existing workspace, team, child, assignment, profile, goal, session, note,
 observation, IEP, report, parent conversation, download and delivery operations
-remain baseline. There are **no production optional capabilities** at present.
-The registry is intentionally empty; testing injects a representative extra only
-into fixtures. Do not relabel baseline functionality as optional.
+remain baseline. The distinct shared ecological workflow is registered as
+`ecological_iep`, default enabled for every organization as requested. Explicit
+organization overrides remain authoritative. Legacy single-profile IEPs stay
+baseline and are not relabeled or converted.
 
 ## Registering a real extra
 
@@ -45,8 +46,9 @@ into fixtures. Do not relabel baseline functionality as optional.
 6. Extras must refresh policy on mount/focus and periodically while open, fail
    closed on failed refresh, and clear their organization-scoped query caches on
    switch/sign-out or capability denial. Never persist clinical UI in a global
-   cache. Current baseline screens have no optional data to revoke; no extra
-   polling is added until an extra exists. Server guards always read fresh state.
+   cache. Ecological editors refresh on focus and every 30 seconds, without
+   replacing unsaved local edits; a denied request clears the workspace.
+   Server guards always read fresh state.
 7. Extend fixture tests for both organizations, multi-membership, disabled and
    failed configuration, direct API access and existing role restrictions.
 

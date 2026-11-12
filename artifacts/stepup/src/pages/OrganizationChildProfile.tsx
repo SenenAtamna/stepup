@@ -27,6 +27,7 @@ import { OrganizationObservationDialog, type OrganizationObservation } from "@/c
 import { OrganizationSessionForm } from "@/components/OrganizationSessionForm";
 import { OrganizationParentConversationDialog } from "@/components/OrganizationParentConversationDialog";
 import { OrganizationReportsPanel } from "@/components/OrganizationReportsPanel";
+import { OrganizationEcologicalPanel } from "@/components/OrganizationEcologicalPanel";
 import { getProfessionSessionForm } from "@/utils/profession-session-form-schema";
 
 type Assignment = {
@@ -557,6 +558,9 @@ function OrganizationChildRecord() {
             canManage={canManageIep}
             onSaved={loadWorkspace}
           />
+          {organizationId && <OrganizationCapabilityBoundary organizationId={organizationId} policy={workspace?.capabilities} capability="ecological_iep">
+            <OrganizationEcologicalPanel organizationId={organizationId} childId={id!} />
+          </OrganizationCapabilityBoundary>}
         </TabsContent>
 
         <TabsContent value="more" hidden={activeTab !== "more"} className="space-y-4 outline-none" forceMount>
