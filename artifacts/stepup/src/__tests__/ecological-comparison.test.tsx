@@ -58,7 +58,7 @@ describe("saved ecological plan comparison", () => {
     otherTerm.period = "end";
     after.content.context.team = "צוות חדש";
     const reopen = vi.fn(), download = vi.fn();
-    render(<PlanHistory plans={[before, after, otherTerm]} domains={[]} canReopen={false} onReopen={reopen} onDownload={download} />);
+    render(<PlanHistory plans={[before, after, otherTerm]} domains={[]} canReopen={false} onReopen={reopen} onDownload={download} onProgress={vi.fn(async () => {})} />);
     fireEvent.click(screen.getByRole("button", { name: "השוואת גרסאות" }));
     expect(screen.getByTestId("eco-plan-comparison").textContent).toContain("צוות חדש");
     const target = screen.getByLabelText("גרסה להשוואה") as HTMLSelectElement;
@@ -73,7 +73,7 @@ describe("saved ecological plan comparison", () => {
   });
 
   it("explains identical versions and disables comparison with fewer than two compatible versions", () => {
-    const props = { domains: [], canReopen: false, onReopen: vi.fn(), onDownload: vi.fn() };
+    const props = { domains: [], canReopen: false, onReopen: vi.fn(), onDownload: vi.fn(), onProgress: vi.fn(async () => {}) };
     const view = render(<PlanHistory {...props} plans={[plan("old", 1)]} />);
     expect((screen.getByRole("button", { name: "השוואת גרסאות" }) as HTMLButtonElement).disabled).toBe(true);
     view.rerender(<PlanHistory {...props} plans={[plan("old", 1), plan("new", 2)]} />);
