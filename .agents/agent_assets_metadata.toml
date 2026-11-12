@@ -278,3 +278,17 @@ mtime_ms = 1792570990773
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/e6d0dfa3-6dbe-437c-bd2f-681d40f04c31/5af0e213-b973-4c03-81a3-27d11b673261"
 storage_version_token = "1792570992541498"
 content_type = "text/csv"
+
+[[outputs]]
+id = "CZljvSQv-B0ilgkMoBmGd"
+uri = "file://lib/stepup-catalog/resources/kindergarten-teacher-profile.json"
+type = "unspecified"
+title = "שאלון גננת — JSON"
+description = "The original Hebrew kindergarten-teacher questionnaire used by StepUp, including five sections and environment-specific observations."
+logical_id = "5686c275-7b9c-4e3f-983f-8da17a68a54e"
+content_hash = "sha256:dc6b3cb950d0b435199b6c9824cd92af6c168074e93db34c63312c9a887546c1"
+size = 12552
+mtime_ms = 1794497876568
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/5686c275-7b9c-4e3f-983f-8da17a68a54e/531e9476-9d60-4018-b94a-132d771548e1"
+storage_version_token = "1794517695248385"
+content_type = "application/octet-stream"
