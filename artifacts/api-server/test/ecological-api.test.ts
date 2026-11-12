@@ -43,7 +43,8 @@ afterEach(async () => { server.closeAllConnections(); await new Promise<void>((r
 const post = (body: unknown) => fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
 describe("ecological HTTP boundary", () => {
   it("saves dated progress without AI, using server identity and a final plan only", async () => {
-    const plan = { id: "30000000-0000-4000-8000-000000000001", status: "final", content: { goals: [{ candidateId: "goal" }] } };
+    const plan = { id: "30000000-0000-4000-8000-000000000001", organization_id: org, child_id: child,
+      school_year: "2026", period: "beginning", status: "final", content: { goals: [{ candidateId: "goal" }] } };
     fixture.rpc.mockImplementation(async (_name, args) => ({ data: args.p_action === "read" ? { ...raw(), plans: [plan] } : { ok: true }, error: null }));
     const body = { action: "progress", entryId: "40000000-0000-4000-8000-000000000001", planId: plan.id,
       goalIndex: 0, objectiveIndex: null, observedOn: "2026-01-01", note: " observed ", author_id: "forged" };
@@ -57,7 +58,21 @@ describe("ecological HTTP boundary", () => {
       expect((await post({ ...body, ...invalid })).status).toBe(400);
     }
     plan.status = "draft";
+    // Managers can read drafts, but progress still requires a finalized plan.
+    fixture.manager = true;
     expect((await post(body)).status).toBe(400);
+  });
+  it("rejects history rows outside the authorized child, organization, year, period, or viewer visibility", async () => {
+    const saved = { organization_id: org, child_id: child, school_year: "2026", period: "beginning", status: "final" };
+    for (const override of [
+      { organization_id: "other" }, { child_id: "other" }, { school_year: "2025" },
+      { period: "end" }, { status: "draft" },
+    ]) {
+      fixture.rpc.mockResolvedValue({ data: { ...raw(), plans: [{ ...saved, ...override }] }, error: null });
+      const response = await fetch(url, { headers });
+      expect(response.status).toBe(403);
+      expect((await response.json()).code).toBe("eco_forbidden");
+    }
   });
   it("requires authentication and explicit organization/year/period, with no-cache results", async () => {
     expect((await fetch(url)).status).toBe(401);

@@ -56,6 +56,14 @@ async function rpc(scope: Scope, action = "read", payload: Record<string, unknow
 async function workspace(scope: Scope): Promise<EcoWorkspace> {
   const raw = await rpc(scope);
   if (!raw || !Array.isArray(raw.contributions) || !Array.isArray(raw.plans)) throw new EcoError(503, "eco_unavailable", "לא ניתן לטעון את התוכנית.");
+  // History comparisons reuse this authorized read; never fetch arbitrary plan IDs.
+  // Fail closed if a malformed RPC result escapes its organization/child/term scope.
+  if (raw.organizationId !== scope.org || raw.plans.some((plan: Record<string, unknown>) =>
+    !plan || plan.organization_id !== scope.org || plan.child_id !== scope.child ||
+    plan.school_year !== scope.year || plan.period !== scope.period ||
+    (!raw.manager && plan.status !== "final"))) {
+    throw new EcoError(403, "eco_forbidden", "אין הרשאה לצפות בגרסאות המבוקשות.");
+  }
   return {
     ...raw, questionnaire: raw.canContribute && raw.profession ? ECO_QUESTIONNAIRES[raw.profession] || null : null,
     environments: raw.environments || KINDERGARTEN_ENVIRONMENTS,

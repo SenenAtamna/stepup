@@ -2,6 +2,7 @@ import type { EcoContext, EcoGoal, EcoPlanContent } from "../ecological-types";
 import { CONTEXT_FIELDS, formatTime } from "./util";
 import type { EcoGoalRow } from "./GoalsEditor";
 import { ContributionView } from "./ContributionView";
+export { PlanComparison } from "./PlanComparison";
 
 export function PlanPreview({ content, context, goals, domains }: {
   content: EcoPlanContent;
