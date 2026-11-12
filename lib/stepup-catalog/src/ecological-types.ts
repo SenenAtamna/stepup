@@ -60,6 +60,7 @@ export type EcoPlan = {
   content: EcoPlanContent;
 };
 export type EcoWorkspace = {
+  progress?: EcoProgressEntry[];
   manager: boolean; canContribute: boolean; profession: string | null;
   currentUserId: string; organizationId: string;
   child: { name: string; age: number | null };
@@ -70,12 +71,19 @@ export type EcoWorkspace = {
   team: Array<{ id: string; name: string; profession: string; teacher: boolean }>;
 };
 export type EcoInput =
+  | { action: "progress"; entryId: string; planId: string; goalIndex: number; objectiveIndex: number | null; observedOn: string; note: string }
   | { action: "contribution"; expectedVersion: number; content: EcoContributionContent }
   | { action: "draft"; sourceIds: string[] }
   | { action: "plan"; expectedVersion: number; configVersion: number; sourceIds: string[]; context: EcoContext; goals: EcoGoal[]; status: "draft" | "final" }
   | { action: "configuration"; expectedVersion: number; environments: EcoEnvironment[] }
   | { action: "teacher"; userId: string; enabled: boolean };
 export type EcoDraft = { content: EcoPlanContent; expectedVersion: number };
+/** Append-only observations; indexes address the immutable approved snapshot. */
+export type EcoProgressEntry = {
+  id: string; organization_id: string; child_id: string; plan_id: string; plan_version: number;
+  goal_index: number; objective_index: number | null; candidate_id: string;
+  observed_on: string; note: string; author_id: string; author_name: string; created_at: string;
+};
 export type EcoTransport = {
   load: (schoolYear: string, period: string) => Promise<EcoWorkspace>;
   mutate: (schoolYear: string, period: string, input: EcoInput) => Promise<EcoDraft | { ok: true }>;

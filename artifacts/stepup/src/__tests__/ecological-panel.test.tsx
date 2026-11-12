@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
 import type { EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import { emptyEcoContext } from "@workspace/stepup-catalog/ecological-types";
 
 const questionnaire = {
   profession_key: "teacher", profession: "גננת", title: "שאלון גננת", version: 1,
@@ -38,6 +39,46 @@ function transport(ws: EcoWorkspace): EcoTransport & { mutate: ReturnType<typeof
 afterEach(cleanup);
 
 describe("EcologicalPanel", () => {
+  it("keeps failed progress text, retries once, refetches and shows the saved version attribution after remount", async () => {
+    const ws = workspace({ canContribute: false, plans: [{
+      id: "plan1", version: 2, status: "final", school_year: "2026", period: "beginning", author_name: "מנהלת", created_at: "2026-01-01",
+      content: { schemaVersion: 1, configVersion: 0, context: emptyEcoContext(), sources: [], environments: [],
+        child: { name: "ילד בדיקה", age: 5 }, gaps: [],
+        goals: [{ candidateId: "g1", timeline: "", evaluation: "", objectives: [{ candidateId: "g2", timeline: "", evaluation: "" }] }],
+        candidates: ["g1", "g2"].map((id) => ({ id, goal: id === "g1" ? "מטרת בדיקה" : "יעד בדיקה", profession: "teacher",
+          domainId: "d1", domainLabel: "תקשורת", activity: "", materials: "", adaptations: [], source: "catalog", ageMin: 4, ageMax: 6, evidenceContributionIds: [] })),
+      },
+    }] });
+    const t = transport(ws);
+    // A network load returns a fresh object, not the same mutable fixture reference.
+    (t.load as ReturnType<typeof vi.fn>).mockImplementation(async () => structuredClone(ws));
+    t.mutate.mockRejectedValueOnce(new Error("temporary failure")).mockImplementationOnce(async (_y, _p, input) => {
+      ws.progress = [{ id: input.entryId, organization_id: "o1", child_id: "c1", plan_id: input.planId, plan_version: 2,
+        goal_index: input.goalIndex, objective_index: input.objectiveIndex, candidate_id: "g2",
+        observed_on: input.observedOn, note: input.note, author_id: "u1", author_name: "מתעדת בדיקה", created_at: "2026-01-02" }];
+      return { ok: true };
+    });
+    const before = JSON.stringify(ws.plans);
+    const mount = () => render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+    const view = mount();
+    fireEvent.click(await screen.findByTestId("button-view-plan-plan1"));
+    fireEvent.change(screen.getByLabelText("מטרה או יעד"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("תאריך התצפית"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("תיאור המעקב"), { target: { value: "תצפית נפרדת" } });
+    fireEvent.click(screen.getByText("הוספת רישום מעקב"));
+    await screen.findByRole("alert");
+    expect((screen.getByLabelText("תיאור המעקב") as HTMLTextAreaElement).value).toBe("תצפית נפרדת");
+    fireEvent.click(screen.getByText("הוספת רישום מעקב"));
+    await screen.findByText("רישום המעקב נשמר.");
+    expect(t.mutate.mock.calls[0][2]).toEqual(t.mutate.mock.calls[1][2]);
+    expect(t.mutate.mock.calls[1][2]).toMatchObject({ action: "progress", planId: "plan1", goalIndex: 0, objectiveIndex: 0 });
+    expect(screen.getByText("תצפית נפרדת")).toBeTruthy();
+    expect(JSON.stringify(ws.plans)).toBe(before);
+    view.unmount(); mount();
+    fireEvent.click(await screen.findByTestId("button-view-plan-plan1"));
+    expect(screen.getByText("תצפית נפרדת")).toBeTruthy();
+    expect(screen.getByText(/מתעדת בדיקה/).textContent).toContain("גרסה 2");
+  });
   it("lets a contributor edit only their own observation with exclusive options", async () => {
     const t = transport(workspace());
     render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);

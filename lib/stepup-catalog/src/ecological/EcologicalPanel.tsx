@@ -129,6 +129,7 @@ function EcoWorkspaceView({ transport, schoolYear, period }: { transport: EcoTra
         environments={ws.environments} domains={ws.domains} mutate={mutate} onSaved={refetch} />
     </div>}
     {active === "history" && <PlanHistory plans={ws.plans} domains={ws.domains} canReopen={ws.manager}
+      progress={ws.progress} onProgress={async (input) => { await mutate(input); await refetch(); }}
       onReopen={(plan) => { setReopen((r) => ({ plan, nonce: r.nonce + 1 })); setTab("plan"); }}
       onDownload={(plan) => transportRef.current.download(plan.id, schoolYear, period)} />}
     {ws.manager && <div hidden={active !== "settings"} style={{ display: active === "settings" ? "grid" : undefined, gap: 16 }}>

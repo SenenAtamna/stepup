@@ -35,3 +35,14 @@ boundary enforceable; checking an identifier beside freely invented prose would 
 **How to apply:** Reject model-authored clinical prose even if it includes a real source
 ID. Treat missing teacher clinical-goal coverage as a gap, not permission to borrow
 therapist knowledge. Teacher observation questionnaires are not a clinical-goal corpus.
+
+Progress observations between team meetings must remain separate from the approved
+plan and must never imply an automatic clinical decision.
+
+**Why:** The user explicitly requested dated tracking tied to an approved version,
+without changing the original plan or its existing formative evaluation sections.
+
+**How to apply:** Attribute observations to their author and exact approved target.
+Do not transfer observations to a later plan by matching goal text; repeated source
+goals may represent different targets. Corrections are new attributed observations,
+not silent rewrites of the clinical history.

@@ -617,7 +617,7 @@ components:
       properties:
         action:
           type: string
-          enum: [contribution, draft, plan, configuration, teacher]
+          enum: [contribution, draft, plan, configuration, teacher, progress]
       additionalProperties: {}
     OrganizationCapabilityInput:
       type: object

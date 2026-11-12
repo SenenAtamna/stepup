@@ -44,7 +44,7 @@ export const UpdateEcologicalWorkspaceQueryParams = zod.object({
 })
 
 export const UpdateEcologicalWorkspaceBody = zod.object({
-  "action": zod.enum(['contribution', 'draft', 'plan', 'configuration', 'teacher'])
+  "action": zod.enum(['contribution', 'draft', 'plan', 'configuration', 'teacher', 'progress'])
 })
 
 export const UpdateEcologicalWorkspaceResponse = zod.record(zod.string(), zod.unknown())

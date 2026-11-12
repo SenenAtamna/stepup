@@ -42,6 +42,23 @@ beforeEach(() => {
 afterEach(async () => { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); vi.unstubAllEnvs(); });
 const post = (body: unknown) => fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
 describe("ecological HTTP boundary", () => {
+  it("saves dated progress without AI, using server identity and a final plan only", async () => {
+    const plan = { id: "30000000-0000-4000-8000-000000000001", status: "final", content: { goals: [{ candidateId: "goal" }] } };
+    fixture.rpc.mockImplementation(async (_name, args) => ({ data: args.p_action === "read" ? { ...raw(), plans: [plan] } : { ok: true }, error: null }));
+    const body = { action: "progress", entryId: "40000000-0000-4000-8000-000000000001", planId: plan.id,
+      goalIndex: 0, objectiveIndex: null, observedOn: "2026-01-01", note: " observed ", author_id: "forged" };
+    expect((await post(body)).status).toBe(200);
+    const args = fixture.rpc.mock.calls.find(([, args]) => args.p_action === "progress")![1];
+    expect(args.p_actor).toBe("verified-user");
+    expect(args.p_payload.note).toBe("observed");
+    expect(args.p_payload).not.toHaveProperty("author_id");
+    expect(fixture.model).not.toHaveBeenCalled();
+    for (const invalid of [{ goalIndex: -1 }, { goalIndex: 9 }, { objectiveIndex: 0 }, { note: " " }, { note: "x".repeat(4001) }, { observedOn: "2026-02-30" }, { observedOn: "2999-01-01" }, { planId: "other" }]) {
+      expect((await post({ ...body, ...invalid })).status).toBe(400);
+    }
+    plan.status = "draft";
+    expect((await post(body)).status).toBe(400);
+  });
   it("requires authentication and explicit organization/year/period, with no-cache results", async () => {
     expect((await fetch(url)).status).toBe(401);
     expect((await fetch(url.split("?")[0], { headers })).status).toBe(400);

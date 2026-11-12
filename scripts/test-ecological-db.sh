@@ -11,7 +11,9 @@ psql=(psql -X -v ON_ERROR_STOP=1 -h "$tmp" -p 55439 -U eco_test -d postgres)
 "${psql[@]}" -f scripts/test-fixtures/ecological-schema.sql >/dev/null
 "${psql[@]}" -f supabase/migrations/20261112120000_organization_ecological_ieps.sql >/dev/null
 "${psql[@]}" -f supabase/migrations/20261112160000_ecological_author_history.sql >/dev/null
+"${psql[@]}" -f supabase/migrations/20261112170000_ecological_goal_progress.sql >/dev/null
 "${psql[@]}" -f scripts/test-fixtures/ecological-isolation.sql
+"${psql[@]}" -f scripts/test-fixtures/ecological-progress.sql
 # Two simultaneous clients editing the same configuration from version zero:
 # exactly one commits and the other receives the explicit stale-version error.
 "${psql[@]}" -c "delete from organization_capability_overrides;" >/dev/null

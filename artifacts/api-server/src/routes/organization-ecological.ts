@@ -14,6 +14,7 @@ import { claimOrganizationDocumentWork } from "../lib/organization-document-work
 import { callOpenAIWithRetry } from "./smart-content/engine";
 import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
 import { logger } from "../lib/logger";
+import { validateProgress } from "../lib/ecological-progress";
 
 const router: IRouter = Router();
 const path = "/school-clinic/children/:childId/ecological";
@@ -88,6 +89,10 @@ router.post(path, async (req, res): Promise<void> => {
     // Generated boundary verifies action; focused validators below reject forged data.
     const body = record(req.body);
     const state = await workspace(auth);
+    if (body.action === "progress") {
+      await rpc(auth, "progress", validateProgress(body, state));
+      res.json({ ok: true }); return;
+    }
     if (body.action !== "contribution") managerRequired(state);
     if (body.action === "contribution") {
       await rpc(auth, "contribution", { expectedVersion: expectedVersion(body.expectedVersion),

@@ -2,8 +2,12 @@ import { useState } from "react";
 import type { EcoPlan } from "../ecological-types";
 import { PlanPreview } from "./PlanPreview";
 import { errorMessage, formatTime } from "./util";
+import type { EcoInput, EcoProgressEntry } from "../ecological-types";
+import { GoalProgress } from "./GoalProgress";
 
-export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload }: {
+export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, progress = [], onProgress }: {
+  progress?: EcoProgressEntry[];
+  onProgress: (input: Extract<EcoInput, { action: "progress" }>) => Promise<void>;
   plans: EcoPlan[];
   domains: Array<{ id: string; label: string }>;
   canReopen: boolean;
@@ -36,7 +40,10 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload }:
           </button>
         </div>
       </div>
-      {viewing === p.id && <PlanPreview content={p.content} domains={domains} />}
+      {viewing === p.id && <>
+        <PlanPreview content={p.content} domains={domains} />
+        {p.status === "final" && <GoalProgress plan={p} entries={progress.filter((e) => e.plan_id === p.id)} onSave={onProgress} />}
+      </>}
     </div>)}
   </div>;
 }
