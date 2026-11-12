@@ -109,12 +109,29 @@ describe("session preparation route safeguards", () => {
       child_id: "c1",
       session_date: "2026-09-03",
       status: "ready",
-      worksheet: { title: "פעילות" },
+      worksheet: {
+        title: "פעילות",
+        therapist_notes: "הערות פרטיות",
+        raw_html: "<b>לא להציג</b>",
+        visual: {
+          templateId: "coloring-garden",
+          activityType: "coloring",
+          skill: "צביעה",
+          difficulty: "easy",
+          ageRange: "3–6",
+          approvedGoalId: "goal-private-id",
+        },
+      },
       therapist_plan: { therapist_notes: "פרטי" },
       created_at: "2026-09-01",
       updated_at: "2026-09-01",
     }, true);
-    expect(worksheet).toEqual(expect.objectContaining({ worksheet: { title: "פעילות" } }));
+    expect(worksheet).toEqual(expect.objectContaining({
+      worksheet: expect.objectContaining({ title: "פעילות" }),
+    }));
+    expect(worksheet.worksheet).not.toHaveProperty("therapist_notes");
+    expect(worksheet.worksheet).not.toHaveProperty("raw_html");
+    expect((worksheet.worksheet as any).visual).not.toHaveProperty("approvedGoalId");
     expect(worksheet).not.toHaveProperty("therapist_plan");
   });
 });

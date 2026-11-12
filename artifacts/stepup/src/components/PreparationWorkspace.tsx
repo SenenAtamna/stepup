@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, Check, Edit3, Eye, FileText, Loader2, MessageCircle, Printer, Save, Sparkles, Wand2 } from "lucide-react";
+import { Calendar, Edit3, Eye, FileText, Loader2, Printer, Save, Search, Sparkles, Wand2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +10,17 @@ import { generateSessionPreparation, type SessionPreparation } from "@/lib/sessi
 import { nextScheduledSession, localDateInput } from "@/lib/therapist-work";
 import type { Child } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
+import {
+  ACTIVITY_TYPE_LABELS,
+  DIFFICULTY_LABELS,
+  isVisualWorksheetData,
+  VISUAL_WORKSHEET_TEMPLATES,
+  worksheetFromTemplate,
+  type VisualActivityType,
+  type VisualWorksheetData,
+  type WorksheetDifficulty,
+} from "@/lib/visual-worksheets";
+import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 
 interface PreparationWorkspaceProps {
   child: Child;
@@ -47,6 +58,15 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   const [worksheetChildMessage, setWorksheetChildMessage] = useState("");
   const [worksheetInstructions, setWorksheetInstructions] = useState("");
   const [worksheetPrompts, setWorksheetPrompts] = useState("");
+  const [worksheetVisual, setWorksheetVisual] = useState<VisualWorksheetData | null>(null);
+  const [templateSearch, setTemplateSearch] = useState("");
+  const [templateActivity, setTemplateActivity] = useState<VisualActivityType | "all">("all");
+  const [templateDifficulty, setTemplateDifficulty] = useState<WorksheetDifficulty | "all">("all");
+  const [templateAge, setTemplateAge] = useState("all");
+  const [builderActivity, setBuilderActivity] = useState<VisualActivityType>("coloring");
+  const [builderSkill, setBuilderSkill] = useState("מיומנות לתרגול");
+  const [builderDifficulty, setBuilderDifficulty] = useState<WorksheetDifficulty>("easy");
+  const [builderAge, setBuilderAge] = useState("5–8");
 
   const sorted = useMemo(
     () => [...preparations].sort((a, b) => {
@@ -99,7 +119,18 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     setWorksheetChildMessage(current.worksheet?.child_message || "");
     setWorksheetInstructions(current.worksheet?.instructions || "");
     setWorksheetPrompts(listText(current.worksheet?.prompts));
+    setWorksheetVisual(isVisualWorksheetData(current.worksheet?.visual) ? current.worksheet.visual : null);
   }, [current?.id]);
+
+  const filteredTemplates = useMemo(() => {
+    const query = templateSearch.trim().toLocaleLowerCase();
+    return VISUAL_WORKSHEET_TEMPLATES.filter((template) =>
+      (templateActivity === "all" || template.activityType === templateActivity) &&
+      (templateDifficulty === "all" || template.difficulty === templateDifficulty) &&
+      (templateAge === "all" || template.ageRange === templateAge) &&
+      (!query || `${template.title} ${template.skill}`.toLocaleLowerCase().includes(query)),
+    );
+  }, [templateActivity, templateAge, templateDifficulty, templateSearch]);
 
   useEffect(() => {
     if (isLoading || error || !next || attemptedAuto.current === next.date) return;
@@ -147,8 +178,12 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     }
   };
 
-  const save = async () => {
-    if (!current || saving) return;
+  const save = async (): Promise<boolean> => {
+    if (!current || saving) return false;
+    if (worksheetVisual && (!worksheetVisual.skill.trim() || !worksheetVisual.ageRange.trim())) {
+      showError("צריך למלא מיומנות וטווח גיל בדף העבודה");
+      return false;
+    }
     setSaving(true);
     try {
       const parsedStructure = structure
@@ -180,13 +215,50 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
           child_message: worksheetChildMessage,
           instructions: worksheetInstructions,
           prompts: worksheetPrompts.split("\n").map((item) => item.trim()).filter(Boolean),
+          ...(worksheetVisual ? { visual: worksheetVisual } : { visual: null }),
         },
       });
       showSuccess("ההכנה נשמרה");
+      return true;
     } catch (saveError: any) {
       showError(saveError?.message || "לא ניתן לשמור את ההכנה כרגע");
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const selectTemplate = (template: (typeof VISUAL_WORKSHEET_TEMPLATES)[number]) => {
+    const worksheet = worksheetFromTemplate(template);
+    setWorksheetTitle(worksheet.title);
+    setWorksheetChildMessage(worksheet.child_message);
+    setWorksheetInstructions(worksheet.instructions);
+    setWorksheetPrompts("");
+    setWorksheetVisual(worksheet.visual);
+  };
+
+  const createFromSelection = () => {
+    const template = VISUAL_WORKSHEET_TEMPLATES.find(
+      (item) => item.activityType === builderActivity && item.difficulty === builderDifficulty,
+    ) || VISUAL_WORKSHEET_TEMPLATES.find((item) => item.activityType === builderActivity);
+    if (!template) return;
+    const worksheet = worksheetFromTemplate(template);
+    const skill = builderSkill.trim() || template.skill;
+    setWorksheetTitle(`תרגול ${skill}`);
+    setWorksheetChildMessage("");
+    setWorksheetInstructions(worksheet.instructions);
+    setWorksheetPrompts("");
+    setWorksheetVisual({
+      ...worksheet.visual,
+      skill,
+      difficulty: builderDifficulty,
+      ageRange: builderAge.trim() || template.ageRange,
+    });
+  };
+
+  const openWorksheet = async () => {
+    if (await save()) {
+      navigate(`/child/${child.id}/preparation/${current!.id}/worksheet`);
     }
   };
 
@@ -254,6 +326,78 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 </Button>
               </div>
             </div>
+            <section className="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4" aria-labelledby="worksheet-library-heading">
+              <div>
+                <h3 id="worksheet-library-heading" className="font-bold text-sm">ספריית דפי עבודה מקוריים</h3>
+                <p className="mt-1 text-xs text-slate-600">בחירת דוגמה יוצרת עותק לעריכה בהכנה הזו; פריט הספרייה נשאר ללא שינוי.</p>
+              </div>
+              <div className="space-y-2 rounded-xl border border-indigo-100 bg-white p-3">
+                <p className="text-xs font-bold text-slate-700">יצירת דף לפי בחירה</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className="text-xs font-semibold text-slate-600">סוג פעילות
+                    <select data-testid="select-worksheet-builder-activity" value={builderActivity} onChange={(event) => setBuilderActivity(event.target.value as VisualActivityType)} className="mt-1 h-10 w-full rounded-md border bg-white px-3 text-sm">
+                      {Object.entries(ACTIVITY_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600">מיומנות
+                    <Input data-testid="input-worksheet-builder-skill" value={builderSkill} onChange={(event) => setBuilderSkill(event.target.value)} maxLength={120} className="mt-1 bg-white" />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600">רמת קושי
+                    <select data-testid="select-worksheet-builder-level" value={builderDifficulty} onChange={(event) => setBuilderDifficulty(event.target.value as WorksheetDifficulty)} className="mt-1 h-10 w-full rounded-md border bg-white px-3 text-sm">
+                      {Object.entries(DIFFICULTY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600">טווח גיל
+                    <Input data-testid="input-worksheet-builder-age" value={builderAge} onChange={(event) => setBuilderAge(event.target.value)} maxLength={30} className="mt-1 bg-white" />
+                  </label>
+                </div>
+                <Button data-testid="button-create-visual-worksheet" size="sm" onClick={createFromSelection}>
+                  יצירת דף ותצוגה מקדימה
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="relative">
+                  <span className="sr-only">חיפוש דפי עבודה</span>
+                  <Search className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                  <Input data-testid="input-worksheet-search" value={templateSearch} onChange={(event) => setTemplateSearch(event.target.value)} placeholder="חיפוש לפי מיומנות או שם" className="bg-white pr-9" />
+                </label>
+                <label>
+                  <span className="sr-only">סינון לפי פעילות</span>
+                  <select data-testid="select-worksheet-activity" value={templateActivity} onChange={(event) => setTemplateActivity(event.target.value as VisualActivityType | "all")} className="h-10 w-full rounded-md border bg-white px-3 text-sm">
+                    <option value="all">כל סוגי הפעילות</option>
+                    {Object.entries(ACTIVITY_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span className="sr-only">סינון לפי רמה</span>
+                  <select data-testid="select-worksheet-difficulty" value={templateDifficulty} onChange={(event) => setTemplateDifficulty(event.target.value as WorksheetDifficulty | "all")} className="h-10 w-full rounded-md border bg-white px-3 text-sm">
+                    <option value="all">כל הרמות</option>
+                    {Object.entries(DIFFICULTY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span className="sr-only">סינון לפי גיל</span>
+                  <select data-testid="select-worksheet-age-filter" value={templateAge} onChange={(event) => setTemplateAge(event.target.value)} className="h-10 w-full rounded-md border bg-white px-3 text-sm">
+                    <option value="all">כל טווחי הגיל</option>
+                    {[...new Set(VISUAL_WORKSHEET_TEMPLATES.map((template) => template.ageRange))].map((age) => <option key={age} value={age}>{age}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredTemplates.map((template) => (
+                  <article key={template.templateId} className="rounded-xl border bg-white p-3">
+                    <p className="font-bold text-sm">{template.title}</p>
+                    <p className="mt-1 text-xs text-slate-600">{ACTIVITY_TYPE_LABELS[template.activityType]} · {template.skill}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">רמה {DIFFICULTY_LABELS[template.difficulty]} · גיל {template.ageRange}</p>
+                    <p className="mt-1 text-[10px] text-slate-400">{template.source} · {template.license}</p>
+                    <Button data-testid={`button-worksheet-template-${template.templateId}`} size="sm" variant="outline" className="mt-2 w-full" onClick={() => selectTemplate(template)}>
+                      התאמה להכנה זו
+                    </Button>
+                  </article>
+                ))}
+                {!filteredTemplates.length && <p className="col-span-full py-3 text-center text-sm text-slate-500">לא נמצאו דוגמאות מתאימות לחיפוש.</p>}
+              </div>
+            </section>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-3">
                 <h3 className="font-bold text-sm flex items-center gap-2"><Edit3 className="w-4 h-4 text-primary" /> תכנית למטפל/ת</h3>
@@ -307,43 +451,68 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 <h3 className="font-bold text-sm flex items-center gap-2"><FileText className="w-4 h-4 text-primary" /> דף עבודה לילד/ה</h3>
                 <p className="text-[11px] text-slate-500">התוכן כאן יוצג בדף נפרד בלי ההערות למטפל/ת.</p>
                 <label className="block text-xs font-semibold text-slate-600">כותרת</label>
-                <Input value={worksheetTitle} onChange={(event) => setWorksheetTitle(event.target.value)} />
+                <Input data-testid="input-worksheet-title" value={worksheetTitle} onChange={(event) => setWorksheetTitle(event.target.value)} />
                  <label className="block text-xs font-semibold text-slate-600">הודעה לילד/ה</label>
                  <Input
-                   value={worksheetChildMessage}
+                    data-testid="input-worksheet-child-message"
+                    value={worksheetChildMessage}
                    onChange={(event) => setWorksheetChildMessage(event.target.value)}
                    placeholder="לדוגמה: היום נתרגל יחד צעד קטן וחשוב"
                  />
                 <label className="block text-xs font-semibold text-slate-600">הנחיות</label>
-                <Textarea value={worksheetInstructions} onChange={(event) => setWorksheetInstructions(event.target.value)} className="min-h-[120px]" />
+                <Textarea data-testid="input-worksheet-instructions" value={worksheetInstructions} onChange={(event) => setWorksheetInstructions(event.target.value)} className="min-h-[120px]" />
                 <label className="block text-xs font-semibold text-slate-600">משימות / שאלות (שורה בכל פריט)</label>
-                <Textarea value={worksheetPrompts} onChange={(event) => setWorksheetPrompts(event.target.value)} className="min-h-[140px]" />
-                 <div className="rounded-2xl border border-sky-100 bg-sky-50/60 p-4 space-y-2">
-                   <div className="flex items-center gap-2 text-xs font-bold text-sky-900">
-                     <Eye className="w-3.5 h-3.5" /> תצוגה מקדימה לילד/ה
-                   </div>
-                   <div className="rounded-xl bg-white p-3 shadow-sm space-y-2" dir="rtl">
-                     <p className="font-bold text-primary text-sm">{worksheetTitle || "דף פעילות למפגש"}</p>
-                     {worksheetChildMessage && (
-                       <p className="flex items-start gap-1.5 text-xs text-slate-700">
-                         <MessageCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-sky-500" />
-                         {worksheetChildMessage}
-                       </p>
-                     )}
-                     {worksheetInstructions && (
-                       <p className="text-[11px] text-slate-600 whitespace-pre-wrap line-clamp-3">{worksheetInstructions}</p>
-                     )}
-                     <div className="space-y-1.5">
-                       {worksheetPrompts.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 3).map((prompt, index) => (
-                         <div key={`${prompt}-${index}`} className="flex items-center gap-2 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-700">
-                           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-white">{index + 1}</span>
-                           <span className="min-w-0 truncate">{prompt}</span>
-                         </div>
-                       ))}
-                     </div>
-                   </div>
-                 </div>
-                <Button variant="outline" className="w-full gap-2" onClick={() => navigate(`/child/${child.id}/preparation/${current.id}/worksheet`)}>
+                <Textarea data-testid="input-worksheet-prompts" value={worksheetPrompts} onChange={(event) => setWorksheetPrompts(event.target.value)} className="min-h-[140px]" />
+                {worksheetVisual && (
+                  <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <label className="text-xs font-semibold text-slate-600">מיומנות / תחום
+                      <Input data-testid="input-worksheet-skill" value={worksheetVisual.skill} onChange={(event) => setWorksheetVisual({ ...worksheetVisual, skill: event.target.value })} maxLength={120} className="mt-1 bg-white" />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">רמת קושי
+                      <select data-testid="select-worksheet-level" value={worksheetVisual.difficulty} onChange={(event) => setWorksheetVisual({ ...worksheetVisual, difficulty: event.target.value as WorksheetDifficulty })} className="mt-1 h-10 w-full rounded-md border bg-white px-3 text-sm">
+                        {Object.entries(DIFFICULTY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">טווח גיל
+                      <Input data-testid="input-worksheet-age" value={worksheetVisual.ageRange} onChange={(event) => setWorksheetVisual({ ...worksheetVisual, ageRange: event.target.value })} maxLength={30} className="mt-1 bg-white" />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">מטרה מאושרת (רשות)
+                      <select
+                        data-testid="select-worksheet-goal"
+                        value={worksheetVisual.approvedGoalId || ""}
+                        onChange={(event) => setWorksheetVisual({
+                          ...worksheetVisual,
+                          approvedGoalId: event.target.value || undefined,
+                        })}
+                        className="mt-1 h-10 w-full rounded-md border bg-white px-3 text-sm"
+                      >
+                        <option value="">ללא קישור למטרה</option>
+                        {(current.goal_links || []).filter((goal) => goal.id).map((goal) => <option key={goal.id} value={goal.id}>{goal.description}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setWorksheetVisual(null)} data-testid="button-remove-visual-worksheet">
+                    הסרת הפעילות החזותית
+                  </Button>
+                  </div>
+                )}
+                <div className="rounded-2xl border border-sky-100 bg-sky-50/60 p-3">
+                  <div className="mb-2 flex items-center gap-2 text-xs font-bold text-sky-900">
+                    <Eye className="h-3.5 w-3.5" /> תצוגה מקדימה להדפסה
+                  </div>
+                  {worksheetChildMessage && <p className="mb-3 rounded-lg bg-white p-3 text-sm text-slate-700">{worksheetChildMessage}</p>}
+                  {worksheetVisual ? (
+                    <VisualWorksheetCanvas visual={worksheetVisual} title={worksheetTitle} />
+                  ) : (
+                    <div className="rounded-xl bg-white p-4 text-sm text-slate-500">
+                      <p className="font-bold text-primary">{worksheetTitle || "דף פעילות למפגש"}</p>
+                      {worksheetInstructions && <p className="mt-2 whitespace-pre-wrap">{worksheetInstructions}</p>}
+                      {worksheetPrompts.split("\n").filter((item) => item.trim()).map((prompt, index) => <p key={`${prompt}-${index}`} className="mt-3 border-b border-dashed py-3">{index + 1}. {prompt}</p>)}
+                    </div>
+                  )}
+                </div>
+                 <Button variant="outline" className="w-full gap-2" onClick={openWorksheet}>
                   <Printer className="w-4 h-4" /> צפייה והדפסה של דף העבודה
                 </Button>
               </div>

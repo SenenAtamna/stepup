@@ -1,0 +1,184 @@
+export type VisualActivityType = "coloring" | "cut-paste" | "maze" | "matching" | "tracing";
+export type WorksheetDifficulty = "easy" | "medium" | "challenge";
+
+export interface VisualWorksheetData {
+  templateId: string;
+  activityType: VisualActivityType;
+  skill: string;
+  difficulty: WorksheetDifficulty;
+  ageRange: string;
+  approvedGoalId?: string;
+}
+
+export interface VisualWorksheetTemplate extends VisualWorksheetData {
+  title: string;
+  instructions: string;
+  source: string;
+  license: string;
+}
+
+export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
+  {
+    templateId: "coloring-garden",
+    activityType: "coloring",
+    title: "בגינה שלי",
+    instructions: "צבעו את הפרחים, העלים והשמש. אפשר להוסיף ציור משלכם.",
+    skill: "מוטוריקה עדינה וצביעה",
+    difficulty: "easy",
+    ageRange: "3–6",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "coloring-weather",
+    activityType: "coloring",
+    title: "יום בשמש",
+    instructions: "צבעו את השמש והעננים. הוסיפו בשמיים צורה אחת משלכם.",
+    skill: "תיאום עין–יד וצביעה",
+    difficulty: "medium",
+    ageRange: "5–8",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "cut-paste-shapes",
+    activityType: "cut-paste",
+    title: "גוזרים וממיינים צורות",
+    instructions: "גזרו לאורך הקווים המקווקווים והדביקו כל צורה במקום המתאים.",
+    skill: "גזירה, התאמה ומיון",
+    difficulty: "easy",
+    ageRange: "4–7",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "cut-paste-pattern",
+    activityType: "cut-paste",
+    title: "משלימים רצף",
+    instructions: "גזרו את הצורות שבתחתית הדף והדביקו כל צורה במשבצת המתאימה.",
+    skill: "תכנון מוטורי ורצפים",
+    difficulty: "medium",
+    ageRange: "5–9",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "maze-garden",
+    activityType: "maze",
+    title: "מוצאים דרך לגינה",
+    instructions: "עקבו עם האצבע או עם העיפרון ועזרו לדבורה להגיע לפרח.",
+    skill: "תכנון חזותי ומעקב אחר מסלול",
+    difficulty: "easy",
+    ageRange: "4–7",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "maze-home",
+    activityType: "maze",
+    title: "הדרך הביתה",
+    instructions: "מצאו מסלול מהבית אל העץ בלי לעבור דרך המשבצות האפורות.",
+    skill: "פתרון בעיות ותכנון",
+    difficulty: "challenge",
+    ageRange: "6–10",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "matching-shapes",
+    activityType: "matching",
+    title: "מתאימים צורות",
+    instructions: "מתחו קו בין כל צורה לצורה הזהה לה.",
+    skill: "סריקה חזותית והתאמה",
+    difficulty: "easy",
+    ageRange: "3–6",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "matching-objects",
+    activityType: "matching",
+    title: "מתאימים פריטים",
+    instructions: "מצאו את הפריט הזהה בכל שורה ומתחו ביניהם קו.",
+    skill: "קשב חזותי ומיון",
+    difficulty: "medium",
+    ageRange: "5–9",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "tracing-curves",
+    activityType: "tracing",
+    title: "עוקבים אחרי הגלים",
+    instructions: "עברו על הקווים המקווקווים באיטיות, מהנקודה אל הכוכב.",
+    skill: "אחיזת כלי ותיאום עין–יד",
+    difficulty: "easy",
+    ageRange: "3–6",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "tracing-paths",
+    activityType: "tracing",
+    title: "עוקבים אחרי המסלול",
+    instructions: "עקבו אחר המסלולים בלי להרים את העיפרון.",
+    skill: "שליטה בקו ותכנון תנועה",
+    difficulty: "challenge",
+    ageRange: "5–9",
+    source: "יצירה מקורית של StepUp",
+    license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
+  },
+];
+
+export const ACTIVITY_TYPE_LABELS: Record<VisualActivityType, string> = {
+  coloring: "צביעה",
+  "cut-paste": "גזירה והדבקה",
+  maze: "מבוך",
+  matching: "התאמה",
+  tracing: "תרגול עקיבה",
+};
+
+export const DIFFICULTY_LABELS: Record<WorksheetDifficulty, string> = {
+  easy: "קל",
+  medium: "בינוני",
+  challenge: "מאתגר",
+};
+
+export function isVisualWorksheetData(value: unknown): value is VisualWorksheetData {
+  if (!value || typeof value !== "object") return false;
+  const data = value as Record<string, unknown>;
+  const template = VISUAL_WORKSHEET_TEMPLATES.find((item) => item.templateId === data.templateId);
+  return Boolean(
+    template &&
+      template.activityType === data.activityType &&
+      ["easy", "medium", "challenge"].includes(String(data.difficulty)) &&
+      typeof data.skill === "string" &&
+      data.skill.trim().length > 0 &&
+      data.skill.length <= 120 &&
+      typeof data.ageRange === "string" &&
+      data.ageRange.trim().length > 0 &&
+      data.ageRange.length <= 30 &&
+      (data.approvedGoalId === undefined ||
+        (typeof data.approvedGoalId === "string" && data.approvedGoalId.length <= 100)),
+  );
+}
+
+export function worksheetFromTemplate(
+  template: VisualWorksheetTemplate,
+  approvedGoalId?: string,
+) {
+  return {
+    title: template.title,
+    child_message: "",
+    instructions: template.instructions,
+    prompts: [],
+    visual: {
+      templateId: template.templateId,
+      activityType: template.activityType,
+      skill: template.skill,
+      difficulty: template.difficulty,
+      ageRange: template.ageRange,
+      ...(approvedGoalId ? { approvedGoalId } : {}),
+    } satisfies VisualWorksheetData,
+  };
+}

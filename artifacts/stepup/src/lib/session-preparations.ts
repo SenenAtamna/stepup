@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { invokeSmartContentAsync } from "@/lib/smartContent";
+import type { VisualWorksheetData } from "@/lib/visual-worksheets";
 
 export interface SessionPreparation {
   id: string;
@@ -34,6 +35,7 @@ export interface SessionPreparation {
     child_message?: string;
     instructions?: string;
     prompts?: string[];
+    visual?: VisualWorksheetData | null;
   };
   generation_metadata?: Record<string, unknown>;
   created_at: string;

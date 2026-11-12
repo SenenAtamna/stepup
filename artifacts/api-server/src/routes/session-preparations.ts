@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { checkSubscriptionAccess } from "../lib/subscription";
+import { normalizeWorksheetInput } from "../lib/visual-worksheets";
 
 const router: IRouter = Router();
 
@@ -35,6 +36,17 @@ async function authenticate(req: any, res: any) {
   return { supabase, user };
 }
 
+function publicWorksheet(value: unknown) {
+  const safe = normalizeWorksheetInput(value) || {};
+  const visual = safe.visual;
+  if (visual && typeof visual === "object" && !Array.isArray(visual)) {
+    const childVisual = { ...(visual as Record<string, unknown>) };
+    delete childVisual.approvedGoalId;
+    safe.visual = childVisual;
+  }
+  return safe;
+}
+
 export function publicPreparation(row: any, worksheetOnly = false) {
   if (worksheetOnly) {
     return {
@@ -42,7 +54,7 @@ export function publicPreparation(row: any, worksheetOnly = false) {
       child_id: row.child_id,
       session_date: row.session_date,
       status: row.status,
-      worksheet: row.worksheet,
+      worksheet: publicWorksheet(row.worksheet),
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
@@ -126,6 +138,28 @@ router.patch("/session-preparations/:id", async (req, res) => {
       "worksheet",
     ]) {
       if (Object.prototype.hasOwnProperty.call(body, field)) patch[field] = body[field];
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "worksheet")) {
+      const worksheet = normalizeWorksheetInput(patch.worksheet);
+      if (!worksheet) {
+        res.status(400).json({ error: "תוכן דף העבודה אינו תקין" });
+        return;
+      }
+      const visual = worksheet.visual as { approvedGoalId?: string } | undefined;
+      if (visual?.approvedGoalId) {
+        const { data: child } = await auth.supabase
+          .from("children")
+          .select("yearly_goals")
+          .eq("id", existing.child_id)
+          .maybeSingle();
+        const approved = Array.isArray(child?.yearly_goals) ? child.yearly_goals : [];
+        const isApproved = approved.some((goal: any) => String(goal?.id || "") === visual.approvedGoalId);
+        if (!isApproved) {
+          res.status(400).json({ error: "אפשר לקשר רק מטרה מאושרת" });
+          return;
+        }
+      }
+      patch.worksheet = worksheet;
     }
     if (Array.isArray(patch.goal_links)) {
       const { data: child } = await auth.supabase

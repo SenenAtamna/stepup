@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+import React from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
+import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
+
+afterEach(cleanup);
+
+describe("original visual worksheet templates", () => {
+  it.each(VISUAL_WORKSHEET_TEMPLATES)("$templateId renders a printable activity", (template) => {
+    const { container } = render(
+      <VisualWorksheetCanvas visual={template} title={template.title} instructions={template.instructions} />,
+    );
+    expect(screen.getByTestId("visual-worksheet")).toBeTruthy();
+    expect(screen.getByText(template.title)).toBeTruthy();
+    expect(screen.getByText(template.instructions)).toBeTruthy();
+    expect(container.querySelector("svg")).toBeTruthy();
+    expect(container.textContent).toContain("יצירה מקורית של StepUp");
+  });
+
+  it("increases the number of visual tasks when difficulty increases", () => {
+    const easy = render(
+      <VisualWorksheetCanvas
+        visual={{ templateId: "matching-shapes", activityType: "matching", skill: "התאמה", difficulty: "easy", ageRange: "3–6" }}
+      />,
+    );
+    const easyCards = easy.container.querySelectorAll('[data-testid="matching-activity-items"] > .contents');
+    easy.unmount();
+    const challenge = render(
+      <VisualWorksheetCanvas
+        visual={{ templateId: "matching-shapes", activityType: "matching", skill: "התאמה", difficulty: "challenge", ageRange: "6–10" }}
+      />,
+    );
+    const challengeCards = challenge.container.querySelectorAll('[data-testid="matching-activity-items"] > .contents');
+    expect(challengeCards.length).toBeGreaterThan(easyCards.length);
+  });
+});
