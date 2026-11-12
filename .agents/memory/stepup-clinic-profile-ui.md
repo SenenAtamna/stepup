@@ -7,6 +7,12 @@ Use the private child profile as the preferred visual reference when simplifying
 
 Organization managers need their own easy, fast, attractive organization dashboard, not the therapist's assigned-patient dashboard.
 
+The private therapist dashboard should share the organization dashboard's visual style, while preserving separate private and organization options for therapists who use both.
+
+**Why:** The user requested the same stronger style for private therapists and explicitly warned that therapists may have both private and organization workspaces.
+
+**How to apply:** Keep the active workspace clearly labelled, preserve access to each applicable workspace, and never combine their clinical lists or summary counts.
+
 **Why:** The user explicitly said the therapist-focused organization dashboard is not relevant for an administrator.
 
 **How to apply:** Present organization-wide management information and scoped navigation for managers, while preserving the separate therapist experience and organization isolation.

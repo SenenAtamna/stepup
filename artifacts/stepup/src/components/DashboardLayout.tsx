@@ -43,6 +43,7 @@ import { GenerationNotifier } from '@/components/GenerationNotifier';
 import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
 import SystemAlerts from '@/components/SystemAlerts';
 import { useSupportMessages } from '@/hooks/use-support-messages';
+import { useChildren } from '@/hooks/use-children';
 import TherapistContactReminder from './TherapistContactReminder';
 
 interface DashboardLayoutProps {
@@ -84,8 +85,12 @@ const DashboardLayout = ({
   // A platform admin can also work as a therapist. Keep the therapist
   // navigation and private-patient workspace available even when the admin
   // has an organization-manager role as well.
-  const isOrganizationManager =
+  const isManagerRole =
     therapist?.organizationRole === "manager" && !therapist?.isAdmin;
+  // Managers who also keep private patients retain the private navigation;
+  // manager-only accounts keep the organization-only sidebar.
+  const { data: privateChildren = [] } = useChildren();
+  const isOrganizationManager = isManagerRole && privateChildren.length === 0;
 
   const openOrganizations = () => {
     setIsMobileMenuOpen(false);

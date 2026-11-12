@@ -602,7 +602,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       setViewport(width);
       renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
-      expect(screen.getByRole("heading", { name: /שלום/ })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "לוח העבודה הפרטי" })).toBeTruthy();
       expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
       expectUsableControl(/הוספת מטופל/);
       expectUsableControl("פתיחת כרטיס חדש");

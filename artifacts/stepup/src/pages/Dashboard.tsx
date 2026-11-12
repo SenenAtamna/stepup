@@ -27,6 +27,7 @@ import AddChildDialog from '@/components/AddChildDialog';
 import DashboardQuickActions from '@/components/DashboardQuickActions';
 import GettingStartedChecklist from '@/components/GettingStartedChecklist';
 import SessionDialog from '@/components/SessionDialog';
+import PrivateWorkspaceHeader from '@/components/PrivateWorkspaceHeader';
 import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useChildren } from '@/hooks/use-children';
@@ -60,6 +61,7 @@ import {
   type NoteStatus,
 } from '@/lib/therapist-work';
 import type { BriefingFilter } from '@/components/MorningBriefing';
+import { scopeToPrivateChildren } from '@/lib/private-scope';
 import { trackEvent } from '@/lib/analytics';
 import { invokeApi } from '@/lib/apiClient';
 
@@ -93,9 +95,25 @@ const Dashboard = () => {
     error: childrenError,
     refetch: refetchChildren,
   } = useChildren();
-  const { data: recentSessions = [] } = useRecentSessions(5);
-  const { data: allSessions = [] } = useTherapistSessions();
-  const { data: iepReports = [] } = useTherapistIeps();
+  const { data: rawRecentSessions = [], isLoading: recentLoading } = useRecentSessions(5);
+  const { data: rawAllSessions = [], isLoading: sessionsLoading } = useTherapistSessions();
+  const { data: rawIepReports = [], isLoading: iepLoading } = useTherapistIeps();
+  // Private-only isolation: useChildren already excludes organization rows, but
+  // session/report hooks do not. Scope them to the loaded private child IDs.
+  const privateChildIds = useMemo(() => new Set(children.map((c) => c.id)), [children]);
+  const allSessions = useMemo(
+    () => scopeToPrivateChildren(rawAllSessions as any[], privateChildIds),
+    [rawAllSessions, privateChildIds],
+  );
+  const recentSessions = useMemo(
+    () => scopeToPrivateChildren(rawRecentSessions as any[], privateChildIds),
+    [rawRecentSessions, privateChildIds],
+  );
+  const iepReports = useMemo(
+    () => scopeToPrivateChildren(rawIepReports, privateChildIds),
+    [rawIepReports, privateChildIds],
+  );
+  const activityLoading = sessionsLoading || iepLoading || recentLoading;
 
   const loading = authLoading || childrenLoading;
   const isDatabaseMissing = isMissingDatabaseError(childrenError);
@@ -388,27 +406,30 @@ const Dashboard = () => {
   ];
 
   return (
-      <div className="min-w-0 space-y-6">
-        <header className="flex min-w-0 flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3">
-          <div className="min-w-0">
-            <h1 className="break-words text-2xl md:text-3xl font-bold text-slate-900">שלום, {therapist?.getFirstName() || "מטפל/ת"}</h1>
-            <p className="text-sm md:text-base text-slate-500">לוח העבודה היומי שלך.</p>
-          </div>
-          <div className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
+      <div className="min-w-0 space-y-5" data-testid="private-dashboard">
+        <PrivateWorkspaceHeader
+          hasOrganization={Boolean(therapist?.organizationId)}
+          patientCount={loading ? null : children.length}
+          todayCount={loading || activityLoading ? null : todayQueue.length}
+          unlockedCount={loading || activityLoading ? null : unlockedCount}
+          pendingIepCount={loading || activityLoading ? null : pendingIepCount}
+        />
+        <div className="flex w-full flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
             <AddChildDialog
               onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
               disabled={isLimitReached}
             />
-            <Button variant="ghost" size="sm" className="h-8 text-xs text-primary" onClick={() => navigate("/privacy")}>
-              מרכז הפרטיות
-            </Button>
             {isFreeLimitReached ? (
               <p className="text-xs text-amber-700">
                 החשבון החינמי כולל עד {freeChildLimit} מטופלים פעילים.
               </p>
             ) : null}
           </div>
-        </header>
+          <Button variant="ghost" size="sm" className="h-8 text-xs text-[#14324a]" onClick={() => navigate("/privacy")}>
+            מרכז הפרטיות
+          </Button>
+        </div>
 
         {therapist && therapist.organizationRole !== "manager" ? (
           <GettingStartedChecklist
@@ -447,155 +468,13 @@ const Dashboard = () => {
 
         <div className="space-y-4">
           <div className="flex flex-col gap-4">
-            <section id="patient-list" className="space-y-2 scroll-mt-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <h2 className="text-base md:text-lg font-bold flex items-center gap-2">
-                  <Users className="text-primary w-4 h-4" />
-                  <span>רשימת מטופלים</span>
-                </h2>
-                <div className="relative w-full sm:w-56">
-                  <Search className="absolute right-3 top-2 h-4 w-4 text-slate-400" />
-                  <input
-                    placeholder="חיפוש לפי שם..."
-                    className="w-full pr-9 h-8 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-2 focus:ring-primary/20 outline-none"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {filterChips.map((chip) => (
-                  <Button
-                    key={chip.id}
-                    size="sm"
-                    variant={filter === chip.id ? "default" : "outline"}
-                    className="h-7 rounded-full px-2.5 text-[10px]"
-                    onClick={() => setFilter(chip.id)}
-                  >
-                    {chip.label}
-                  </Button>
-                ))}
-                {filter === "iep_due" && (
-                  <Button size="sm" variant="default" className="h-7 rounded-full px-2.5 text-[10px]" onClick={() => setFilter("all")}>
-                    תל"א לבדיקה
-                  </Button>
-                )}
-              </div>
-
-              {loading ? (
-                <div className="space-y-2" data-testid="patient-list-items">
-                  {[1, 2, 3, 4].map((i) => (
-                    <Card key={i} className="border-slate-100 shadow-none">
-                      <CardContent className="flex items-center gap-3 p-2.5">
-                        <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <Skeleton className="h-4 w-28" />
-                          <Skeleton className="h-3 w-44 max-w-full" />
-                        </div>
-                        <div className="hidden gap-2 sm:flex">
-                          <Skeleton className="h-8 w-24" />
-                          <Skeleton className="h-8 w-24" />
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              ) : childrenError && !isMissingDatabaseError(childrenError) ? (
-                <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-red-200">
-                  <p className="text-sm md:text-base text-red-500 font-bold px-4 mb-2">
-                    שגיאה בטעינת נתונים
-                  </p>
-                  <p className="text-xs text-red-400 px-4 mb-4">
-                    לא הצלחנו לטעון את רשימת המטופלים.
-                  </p>
-                  <Button variant="outline" size="sm" onClick={() => queryClient.invalidateQueries({ queryKey: ["children"] })}>
-                    נסה שוב
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-2" data-testid="patient-list-items">
-                  {filteredChildren.length > 0 ? (
-                    filteredChildren.map((child) => {
-                      const last = latestSession(allSessions, child.id);
-                      const iepBadge = iepBadgeForChild(iepReports, child.id);
-                      const nextMeeting = nextMeetingLabel(child.schedule);
-                      const lastStatus: NoteStatus | null = last
-                        ? last.is_locked ? "locked" : "draft"
-                        : null;
-                      return (
-                        <Card key={child.id} className="min-w-0 border-slate-100 shadow-none transition-colors hover:bg-slate-50">
-                          <CardContent className="flex min-w-0 flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:justify-between">
-                            <button
-                              type="button"
-                              className="flex min-w-0 flex-1 items-center gap-2 text-right"
-                              onClick={() => navigate(`/child/${child.id}`)}
-                              aria-label={`פתיחת תיק מטופל: ${child.name}`}
-                            >
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100">
-                                <Users className="h-4 w-4 text-slate-400" />
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="flex min-w-0 items-center gap-2">
-                                  <span className="truncate text-sm font-semibold text-slate-800">{child.name}</span>
-                                  <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${iepClass(iepBadge)}`}>
-                                    {IEP_BADGE_LABEL[iepBadge]}
-                                  </span>
-                                </span>
-                                <span className="mt-0.5 block truncate text-[10px] text-slate-500">
-                                  {nextMeeting ? `המפגש הבא: ${nextMeeting}` : "אין לוח שבועי"}
-                                  {" · "}
-                                  {last
-                                    ? `תיעוד אחרון ${formatAppDate(last.date)}${lastStatus ? ` (${NOTE_STATUS_LABEL[lastStatus]})` : ""}`
-                                    : "אין תיעוד"}
-                                </span>
-                              </span>
-                            </button>
-                            <div className="grid grid-cols-2 gap-1.5 sm:w-56 sm:shrink-0">
-                              <Button variant="outline" size="sm" className="h-8 w-full whitespace-nowrap px-2 text-[11px]" onClick={() => navigate(`/child/${child.id}`)}>
-                                תיק מטופל
-                              </Button>
-                              {iepBadge === "none" || iepBadge === "due" ? (
-                                <Button size="sm" className="h-8 w-full whitespace-nowrap px-2 text-[11px]" onClick={() => navigate(`/child/${child.id}?report=1`)}>
-                                  {iepBadge === "none" ? 'השלם תל"א' : 'עדכן תל"א'}
-                                </Button>
-                              ) : (
-                                <SessionDialog
-                                  childId={child.id}
-                                  childName={child.name}
-                                  profession={therapist?.profession}
-                                  defaultDate={localDateInput()}
-                                  onSuccess={refreshAfterSession}
-                                  trigger={<Button size="sm" className="h-8 w-full whitespace-nowrap px-2 text-[11px]">מפגש</Button>}
-                                />
-                              )}
-                            </div>
-                          </CardContent>
-                        </Card>
-                      );
-                    })
-                  ) : (
-                    <div className="text-center py-8 bg-white rounded-xl border border-dashed border-slate-200 flex flex-col items-center justify-center gap-3">
-                      <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
-                        <Users className="w-6 h-6" />
-                      </div>
-                      <p className="text-sm md:text-base text-slate-400 px-4">
-                        {searchTerm || filter !== "all"
-                          ? "אין מטופלים שתואמים לסינון."
-                          : "לא נמצאו מטופלים. הוסף את המטופל הראשון שלך!"}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
-            {todayQueue.length > 0 && <section id="today-queue" className="space-y-3 scroll-mt-4">
+            {todayQueue.length > 0 && <section id="today-queue" aria-labelledby="today-queue-title" className="space-y-3 scroll-mt-4 rounded-3xl border border-[#5fb4a8]/30 bg-[#eef6f4] p-4 sm:p-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-                  <Clock className="text-primary w-4 h-4 md:w-5 md:h-5" />
-                  <span className="text-base md:text-xl">הלו"ז שלי להיום</span>
+                <h2 id="today-queue-title" className="text-lg font-bold flex items-center gap-2 text-[#14324a]">
+                  <Clock className="text-[#d9822b] w-5 h-5" aria-hidden="true" />
+                  <span>הלו"ז שלי להיום</span>
                 </h2>
-                <Button variant="ghost" size="sm" onClick={() => navigate('/calendar')} className="text-primary text-[10px] md:text-xs gap-1 h-8 md:h-9 px-2 md:px-3">
+                <Button variant="ghost" size="sm" onClick={() => navigate('/calendar')} className="text-[#14324a] text-xs font-semibold gap-1 h-9 px-3 hover:bg-[#14324a]/5">
                   ללוח המלא <ChevronLeft className="w-3 h-3" />
                 </Button>
               </div>
@@ -603,7 +482,7 @@ const Dashboard = () => {
                 {todayQueue.length > 0 ? (
                   todayQueue.map((item) => {
                     return (
-                      <Card key={item.childId} className="border-none shadow-sm bg-white">
+                      <Card key={item.childId} className="rounded-2xl border-[#14324a]/10 bg-white shadow-none">
                         <CardContent className="p-3 md:p-4 space-y-2">
                           <div className="flex items-start justify-between gap-3">
                             <button
@@ -611,11 +490,11 @@ const Dashboard = () => {
                               className="flex items-center gap-3 min-w-0 text-right"
                               onClick={() => navigate(`/child/${item.childId}`)}
                             >
-                              <div className="w-12 h-12 bg-primary/5 rounded-xl flex items-center justify-center text-primary font-bold shrink-0">
+                              <div className="w-14 h-12 bg-[#14324a] rounded-xl flex items-center justify-center font-mono text-sm text-[#f2a65a] font-bold tabular-nums shrink-0">
                                 {item.time || "—"}
                               </div>
                               <div className="min-w-0">
-                                <p className="text-sm font-bold text-slate-800 truncate">{item.childName}</p>
+                                <p className="text-sm font-bold text-[#14324a] truncate">{item.childName}</p>
                                 <p className="text-[11px] text-slate-400">
                                   {item.lastSession
                                     ? `מפגש אחרון: ${formatAppDate(item.lastSession.date)}`
@@ -714,6 +593,155 @@ const Dashboard = () => {
                 ) : null}
               </div>
             </section>}
+            <section id="patient-list" aria-labelledby="private-patients-title" className="space-y-3 scroll-mt-4 rounded-3xl border border-[#14324a]/10 bg-[#fbf8f2] p-4 sm:p-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                <h2 id="private-patients-title" className="text-lg font-bold flex items-center gap-2 text-[#14324a]">
+                  <Users className="text-[#5fb4a8] w-4 h-4" aria-hidden="true" />
+                  <span>רשימת מטופלים</span>
+                </h2>
+                <span className="rounded-full bg-[#5fb4a8]/20 px-2.5 py-1 text-xs font-semibold text-[#14324a]" data-testid="text-private-list-scope">פרטיים בלבד</span>
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                  <input
+                    placeholder="חיפוש לפי שם..."
+                    aria-label="חיפוש מטופל פרטי לפי שם"
+                    data-testid="input-search-private-patients"
+                    type="search"
+                    className="w-full pr-9 h-10 bg-white border border-[#14324a]/15 rounded-xl px-3 text-sm outline-none transition-colors focus:border-[#f2a65a] focus:ring-2 focus:ring-[#f2a65a]/30"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="סינון מטופלים">
+                {filterChips.map((chip) => (
+                  <Button
+                    key={chip.id}
+                    size="sm"
+                    variant="ghost"
+                    aria-pressed={filter === chip.id}
+                    className={`h-8 rounded-full px-3 text-xs font-semibold ${filter === chip.id ? "bg-[#14324a] text-[#f4efe6] hover:bg-[#14324a] hover:text-[#f4efe6]" : "bg-white text-[#14324a] ring-1 ring-[#14324a]/15 hover:ring-[#f2a65a]"}`}
+                    onClick={() => setFilter(chip.id)}
+                  >
+                    {chip.label}
+                  </Button>
+                ))}
+                {filter === "iep_due" && (
+                  <Button size="sm" variant="ghost" aria-pressed="true" className="h-8 rounded-full bg-[#14324a] px-3 text-xs font-semibold text-[#f4efe6] hover:bg-[#14324a] hover:text-[#f4efe6]" onClick={() => setFilter("all")}>
+                    תל"א לבדיקה
+                  </Button>
+                )}
+              </div>
+
+              {loading ? (
+                <div className="space-y-2" data-testid="patient-list-items">
+                  {[1, 2, 3, 4].map((i) => (
+                    <Card key={i} className="border-slate-100 shadow-none">
+                      <CardContent className="flex items-center gap-3 p-2.5">
+                        <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <Skeleton className="h-4 w-28" />
+                          <Skeleton className="h-3 w-44 max-w-full" />
+                        </div>
+                        <div className="hidden gap-2 sm:flex">
+                          <Skeleton className="h-8 w-24" />
+                          <Skeleton className="h-8 w-24" />
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : childrenError && !isMissingDatabaseError(childrenError) ? (
+                <div className="col-span-full text-center py-12 md:py-20 bg-white rounded-3xl border-2 border-dashed border-red-200">
+                  <p className="text-sm md:text-base text-red-500 font-bold px-4 mb-2">
+                    שגיאה בטעינת נתונים
+                  </p>
+                  <p className="text-xs text-red-400 px-4 mb-4">
+                    לא הצלחנו לטעון את רשימת המטופלים.
+                  </p>
+                  <Button variant="outline" size="sm" onClick={() => queryClient.invalidateQueries({ queryKey: ["children"] })}>
+                    נסה שוב
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2" data-testid="patient-list-items">
+                  {filteredChildren.length > 0 ? (
+                    filteredChildren.map((child) => {
+                      const last = latestSession(allSessions, child.id);
+                      const iepBadge = iepBadgeForChild(iepReports, child.id);
+                      const nextMeeting = nextMeetingLabel(child.schedule);
+                      const lastStatus: NoteStatus | null = last
+                        ? last.is_locked ? "locked" : "draft"
+                        : null;
+                      return (
+                        <Card key={child.id} className="min-w-0 rounded-2xl border-[#14324a]/10 bg-white shadow-none transition-colors hover:border-[#f2a65a]/60">
+                          <CardContent className="flex min-w-0 flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:justify-between">
+                            <button
+                              type="button"
+                              className="flex min-w-0 flex-1 items-center gap-2 text-right"
+                              onClick={() => navigate(`/child/${child.id}`)}
+                              aria-label={`פתיחת תיק מטופל: ${child.name}`}
+                            >
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5fb4a8]/20 text-sm font-bold text-[#14324a]" aria-hidden="true">
+                                {child.name.trim().charAt(0) || "?"}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span className="truncate text-sm font-semibold text-[#14324a]">{child.name}</span>
+                                  <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${iepClass(iepBadge)}`}>
+                                    {IEP_BADGE_LABEL[iepBadge]}
+                                  </span>
+                                </span>
+                                <span className="mt-0.5 block truncate text-[10px] text-slate-500">
+                                  {nextMeeting ? `המפגש הבא: ${nextMeeting}` : "אין לוח שבועי"}
+                                  {" · "}
+                                  {last
+                                    ? `תיעוד אחרון ${formatAppDate(last.date)}${lastStatus ? ` (${NOTE_STATUS_LABEL[lastStatus]})` : ""}`
+                                    : "אין תיעוד"}
+                                </span>
+                              </span>
+                            </button>
+                            <div className="grid grid-cols-2 gap-1.5 sm:w-56 sm:shrink-0">
+                              <Button variant="outline" size="sm" className="h-9 w-full whitespace-nowrap rounded-xl border-[#14324a]/15 px-2 text-xs text-[#14324a]" onClick={() => navigate(`/child/${child.id}`)}>
+                                תיק מטופל
+                              </Button>
+                              {iepBadge === "none" || iepBadge === "due" ? (
+                                <Button size="sm" className="h-9 w-full whitespace-nowrap rounded-xl bg-[#14324a] px-2 text-xs text-[#f4efe6] hover:bg-[#1d4462]" onClick={() => navigate(`/child/${child.id}?report=1`)}>
+                                  {iepBadge === "none" ? 'השלם תל"א' : 'עדכן תל"א'}
+                                </Button>
+                              ) : (
+                                <SessionDialog
+                                  childId={child.id}
+                                  childName={child.name}
+                                  profession={therapist?.profession}
+                                  defaultDate={localDateInput()}
+                                  onSuccess={refreshAfterSession}
+                                  trigger={<Button size="sm" className="h-9 w-full whitespace-nowrap rounded-xl bg-[#14324a] px-2 text-xs text-[#f4efe6] hover:bg-[#1d4462]">מפגש</Button>}
+                                />
+                              )}
+                            </div>
+                          </CardContent>
+                        </Card>
+                      );
+                    })
+                  ) : (
+                    <div className="text-center py-8 bg-white rounded-2xl border border-dashed border-[#14324a]/20 flex flex-col items-center justify-center gap-3">
+                      <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
+                        <Users className="w-6 h-6" />
+                      </div>
+                      <p className="text-sm md:text-base text-slate-400 px-4">
+                        {searchTerm || filter !== "all"
+                          ? "אין מטופלים שתואמים לסינון."
+                          : "לא נמצאו מטופלים. הוסף את המטופל הראשון שלך!"}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
           </div>
 
           <div className="space-y-6">
