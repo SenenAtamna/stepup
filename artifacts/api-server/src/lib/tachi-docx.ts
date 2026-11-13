@@ -15,15 +15,18 @@ import {
 import { ECO_STEPUP_LOGO_BASE64 } from "./ecological-brand.generated";
 
 type TachiDocxInput = {
+  documentType?: "individual_discipline_tala" | "tachi_inclusion_plan";
   childName: string;
   schoolYear: string;
   period: string;
   status: "draft" | "submitted";
   version: number;
   authorName: string;
+  professionLabel?: string;
   updatedAt: string;
   content: PlanDocumentContent;
   overarchingGoalLabels: Record<string, string>;
+  demoLabel?: string;
 };
 
 function safeText(value: unknown): string {
@@ -60,7 +63,11 @@ function fieldParagraph(field: PlanFieldSchema, values: Record<string, unknown>,
 }
 
 export async function buildTachiInclusionDocx(input: TachiDocxInput): Promise<Buffer> {
-  const schema = organizationPlanSchemas.tachi_inclusion_plan;
+  return buildOrganizationPlanDocx({ ...input, documentType: "tachi_inclusion_plan" });
+}
+
+export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<Buffer> {
+  const schema = organizationPlanSchemas[input.documentType ?? "tachi_inclusion_plan"];
   const content = input.content;
   const paragraphs: Paragraph[] = [
     new Paragraph({
@@ -75,8 +82,9 @@ export async function buildTachiInclusionDocx(input: TachiDocxInput): Promise<Bu
     paragraph("StepUp", true),
     paragraph(schema.title, true),
     paragraph(`תלמיד/ה: ${input.childName} · שנת לימודים: ${input.schoolYear} · תקופה: ${input.period}`),
-    paragraph(`גרסה ${input.version} · ${input.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"} · ${input.authorName} · עודכן: ${input.updatedAt}`),
+    paragraph(`גרסה ${input.version} · ${input.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"} · ${input.authorName}${input.professionLabel ? ` · ${input.professionLabel}` : ""} · עודכן: ${input.updatedAt}`),
   ];
+  if (input.demoLabel) paragraphs.push(paragraph(`דוגמה בדיונית — ${safeText(input.demoLabel)}`, true));
 
   for (const section of schema.sections) {
     paragraphs.push(paragraph(section.section_title, true));

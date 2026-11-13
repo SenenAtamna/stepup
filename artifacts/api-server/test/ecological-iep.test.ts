@@ -138,6 +138,7 @@ it("exports the ecological form structure, sources and unlimited objectives with
     formativeEvaluation: "תיעוד דוגמה בלבד",
     continuationRecommendations: "המלצות לדוגמה בלבד",
   };
+  Object.assign(content, { fictionalDemo: true });
   content.sources[0].content.environmentAnswers.yard = {
     participation_description: "השתתפות במשחק בחצר",
     environment_strengths: "ניגש/ת למתקנים מוכרים",
@@ -176,6 +177,8 @@ it("exports the ecological form structure, sources and unlimited objectives with
     expect(xml).toContain("תחילת שנה");
     expect(xml).toContain(process.env.ECO_BROWSER_FIXTURE === "1" ? "מטרה משותפת 1" : "מטרה משותפת 5");
     expect(xml).toContain("מרפאה בעיסוק לדוגמה");
+    expect(xml).toContain("דוגמה בדיונית");
+    expect(xml).toContain("כל השמות והפרטים במסמך בדיוניים");
     expect(xml).not.toContain(content.candidates[0].id);
     expect(xml).toContain("השתתפות ועצמאות");
     expect(xml).toContain("<w:bidi");

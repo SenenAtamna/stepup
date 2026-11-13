@@ -551,6 +551,7 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
     <OrganizationPlanDocumentsPanel
       childId={child.id}
       childName={child.name}
+      organizationId={store.activeOrganizationId ?? ""}
       profession={profession}
       currentUserId={store.currentUserId}
       isManager={store.currentUserRole === "manager" || store.currentUserRole === "admin"}

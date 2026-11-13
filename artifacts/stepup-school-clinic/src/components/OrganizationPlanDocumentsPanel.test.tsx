@@ -7,12 +7,22 @@ const api = vi.hoisted(() => ({
   list: vi.fn(),
   save: vi.fn(),
   download: vi.fn(),
+  loadShared: vi.fn(),
+  downloadShared: vi.fn(),
 }));
 
 vi.mock("@/lib/schoolClinicApi", () => ({
   listOrganizationPlanDocuments: api.list,
   saveOrganizationPlanDocument: api.save,
-  downloadOrganizationTachiDocx: api.download,
+  downloadOrganizationPlanDocx: api.download,
+}));
+
+vi.mock("@/components/EcologicalPanelMount", () => ({
+  createClinicEcoTransport: vi.fn(() => ({
+    load: api.loadShared,
+    download: api.downloadShared,
+  })),
+  EcologicalPanelMount: () => null,
 }));
 
 import { OrganizationPlanDocumentsPanel } from "./OrganizationPlanDocumentsPanel";
@@ -61,6 +71,8 @@ describe("organization plan goal alignment", () => {
       }],
     });
     api.save.mockResolvedValue({ document: { ...overarchingDocument, id: "individual-1" } });
+    api.loadShared.mockResolvedValue({ plans: [] });
+    api.downloadShared.mockResolvedValue(undefined);
   });
   afterEach(() => {
     cleanup();
@@ -188,6 +200,74 @@ describe("organization plan goal alignment", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /הורדת Word/ }));
     await waitFor(() => expect(api.download).toHaveBeenCalledWith("child-1", "tachi-1"));
+  });
+
+  it("shows role sources, draft and demo labels, and direct downloads to managers", async () => {
+    const now = new Date();
+    const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+    const schoolYear = `${start}-${start + 1}`;
+    const roleDocument = {
+      ...overarchingDocument,
+      id: "role-plan-1",
+      documentType: "individual_discipline_tala" as const,
+      schoolYear,
+      period: "beginning" as const,
+      disciplineKey: "speech_language_therapy",
+      authorId: "therapist-1",
+      authorName: "קלינאית הצוות",
+      content: { values: {}, fictionalDemo: true },
+      status: "draft" as const,
+    };
+    const sharedPlan = {
+      id: "shared-plan-1",
+      version: 2,
+      school_year: schoolYear,
+      period: "beginning",
+      status: "final",
+      created_at: "2026-11-13T00:00:00Z",
+      author_name: "מנהלת",
+      content: {
+        sources: [{ author_name: "קלינאית הצוות", profession: "קלינאות תקשורת" }],
+        fictionalDemo: true,
+      },
+    };
+    api.list.mockResolvedValue({
+      documents: [roleDocument],
+      professionKey: "kindergarten_teacher",
+      childSettings: [{
+        childId: "child-1",
+        schoolYear,
+        settingType: "special_ed_kindergarten",
+        updatedAt: "2026-11-13T00:00:00Z",
+      }],
+    });
+    api.loadShared.mockResolvedValue({ plans: [sharedPlan] });
+    render(<OrganizationPlanDocumentsPanel
+      childId="child-1"
+      childName="נועה"
+      organizationId="organization-1"
+      profession="גננת"
+      currentUserId="manager-1"
+      isManager
+      canCreate
+      ecologicalAvailable
+      initialEducationalSettingType="special_ed_kindergarten"
+      onOpenEcological={vi.fn()}
+    />);
+
+    expect(await screen.findByTestId("manager-role-plan-role-plan-1")).toBeTruthy();
+    expect(screen.getByText(/מקור: קלינאות תקשורת/)).toBeTruthy();
+    expect(within(screen.getByTestId("manager-role-plan-role-plan-1")).getByText("טיוטה")).toBeTruthy();
+    expect(screen.getByTestId("manager-role-plan-demo-role-plan-1").textContent).toContain("דוגמה בדיונית");
+    expect(await screen.findByTestId("manager-shared-plan-shared-plan-1")).toBeTruthy();
+    expect(screen.getByText(/מקורות: קלינאית הצוות · קלינאות תקשורת/)).toBeTruthy();
+    expect(screen.getByText("סופית ומאושרת")).toBeTruthy();
+    expect(screen.getByTestId("manager-shared-plan-demo-shared-plan-1").textContent).toContain("דוגמה בדיונית");
+
+    fireEvent.click(screen.getByTestId("button-download-manager-role-plan-role-plan-1"));
+    await waitFor(() => expect(api.download).toHaveBeenCalledWith("child-1", "role-plan-1"));
+    fireEvent.click(screen.getByTestId("button-download-manager-shared-plan-shared-plan-1"));
+    await waitFor(() => expect(api.downloadShared).toHaveBeenCalledWith("shared-plan-1", schoolYear, "beginning"));
   });
 
   it("keeps the daycare primary plan blocked when its setting-specific JSON is missing", async () => {

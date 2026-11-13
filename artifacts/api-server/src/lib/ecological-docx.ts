@@ -77,6 +77,10 @@ function contributorLabel(source: EcoContribution) {
 export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
   const content = plan.content;
   const context = content.context as EcoContext;
+  const demoMetadata = content as unknown as { demoLabel?: unknown; fictionalDemo?: unknown };
+  const demoLabel = typeof demoMetadata.demoLabel === "string" && demoMetadata.demoLabel.trim()
+    ? demoMetadata.demoLabel.trim()
+    : demoMetadata.fictionalDemo === true ? "כל השמות והפרטים במסמך בדיוניים" : "";
   const children: Array<Paragraph | Table> = [
     new Paragraph({ alignment: AlignmentType.CENTER, children: [
       new ImageRun({ type: "png", data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
@@ -91,6 +95,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       ["תקופת התוכנית", localizedPeriod(plan.period), "שנת לימודים", plan.school_year],
     ], [1600, 3900, 1600, 3900]),
   ];
+  if (demoLabel) children.push(p(`דוגמה בדיונית — ${demoLabel}`, { bold: true, color: COLORS.muted }));
   children.push(
     sectionTitle("קול הילד/ה והמשפחה"),
     grid(["נושא", "מידע שנמסר"], [

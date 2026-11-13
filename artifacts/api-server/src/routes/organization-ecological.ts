@@ -223,6 +223,15 @@ router.post(path, async (req, res): Promise<void> => {
       if (body.status !== "draft" && body.status !== "final") throw new EcoError(400, "eco_invalid_input", "סטטוס תוכנית לא תקין.");
       const fresh = await workspace(auth); managerRequired(fresh); await billing(auth);
       selectedSources(fresh, body.sourceIds);
+      const previousPlan = fresh.plans.find((plan) => plan.version === expectedVersion(body.expectedVersion));
+      const previousContent = record(previousPlan?.content ?? {});
+      const previousDemoLabel = typeof previousContent.demoLabel === "string"
+        ? previousContent.demoLabel.trim().slice(0, 300)
+        : "";
+      if (previousDemoLabel) (draft as unknown as Record<string, unknown>).demoLabel = previousDemoLabel;
+      if (previousContent.fictionalDemo === true) {
+        (draft as unknown as Record<string, unknown>).fictionalDemo = true;
+      }
       draft.context = validateContext(body.context);
       draft.goals = validateGoals(
         body.goals,

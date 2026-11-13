@@ -1,0 +1,120 @@
+import express from "express";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const fixture = vi.hoisted(() => ({
+  role: "manager",
+  createClient: vi.fn(),
+}));
+
+vi.mock("@supabase/supabase-js", () => ({ createClient: fixture.createClient }));
+
+import schoolClinicRouter from "../src/routes/school-clinic";
+
+const organizationId = "10000000-0000-4000-8000-000000000001";
+const childId = "20000000-0000-4000-8000-000000000001";
+const documentId = "30000000-0000-4000-8000-000000000001";
+let server: ReturnType<ReturnType<typeof express>["listen"]>;
+let url: string;
+
+beforeEach(() => {
+  vi.stubEnv("VITE_SUPABASE_URL", "https://supabase.test");
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon-key");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+  fixture.role = "manager";
+  fixture.createClient.mockImplementation((_url: string, key: string) => {
+    if (key === "anon-key") {
+      return {
+        auth: { getUser: async () => ({ data: { user: { id: "viewer-1" } }, error: null }) },
+      };
+    }
+    return {
+      from: (table: string) => {
+        const filters = new Map<string, unknown>();
+        const builder: any = {
+          select: () => builder,
+          eq: (column: string, value: unknown) => { filters.set(column, value); return builder; },
+          in: () => builder,
+          order: () => builder,
+          maybeSingle: async () => {
+            if (table === "profiles") {
+              const id = filters.get("id");
+              if (id === "author-1") return { data: { full_name: "מטפלת לדוגמה" }, error: null };
+              return { data: {
+                id: "viewer-1",
+                full_name: "מנהלת לדוגמה",
+                email: "manager@example.test",
+                profession: "קלינאות תקשורת",
+                organization_id: organizationId,
+                organization_role: fixture.role,
+                is_admin: false,
+              }, error: null };
+            }
+            if (table === "school_clinic_children") return { data: { id: childId, name: "ילד לדוגמה" }, error: null };
+            if (table === "school_clinic_child_assignments") return { data: { id: "assignment-1" }, error: null };
+            if (table === "organization_plan_documents") {
+              if (filters.get("document_type") === "child_overarching_goals") return { data: null, error: null };
+              return { data: {
+                id: documentId,
+                document_type: "individual_discipline_tala",
+                discipline_key: "speech_language_therapy",
+                school_year: "2026-2027",
+                period: "beginning",
+                content: { values: { discipline_role: "קלינאי/ת תקשורת" }, fictionalDemo: true },
+                status: "draft",
+                version: 1,
+                author_id: "author-1",
+                updated_at: "2026-11-13T00:00:00Z",
+              }, error: null };
+            }
+            return { data: null, error: null };
+          },
+          then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => {
+            const rows = table === "organization_memberships"
+              ? [{
+                  organization_id: organizationId,
+                  organization_role: fixture.role,
+                  status: "approved",
+                }]
+              : table === "organizations"
+                ? [{ id: organizationId, name: "ארגון לדוגמה", type: "school" }]
+                : [];
+            return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
+          },
+        };
+        return builder;
+      },
+    };
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use(schoolClinicRouter);
+  server = app.listen(0);
+  url = `http://127.0.0.1:${(server.address() as { port: number }).port}/school-clinic/children/${childId}/plan-documents/${documentId}/docx`;
+});
+
+afterEach(async () => {
+  server.closeAllConnections();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  vi.unstubAllEnvs();
+});
+
+describe("organization plan Word download authorization", () => {
+  it("lets a manager download a role plan as a labeled Word file", async () => {
+    const response = await fetch(url, {
+      headers: { Authorization: "Bearer fixture", "X-Organization-Id": organizationId },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(response.headers.get("content-disposition")).toContain("StepUp-speech_language_therapy-2026-2027-1.docx");
+    expect(Number(response.headers.get("content-length"))).toBeGreaterThan(0);
+  });
+
+  it("does not let a regular team member download another role's plan", async () => {
+    fixture.role = "therapist";
+    const response = await fetch(url, {
+      headers: { Authorization: "Bearer fixture", "X-Organization-Id": organizationId },
+    });
+    expect(response.status).toBe(403);
+  });
+});

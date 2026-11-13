@@ -262,7 +262,7 @@ export async function saveOrganizationPlanDocument(
   return body as { document: OrganizationPlanDocumentRecord };
 }
 
-export async function downloadOrganizationTachiDocx(childId: string, documentId: string) {
+export async function downloadOrganizationPlanDocx(childId: string, documentId: string) {
   const requestedOrganizationId = activeOrganizationId;
   if (!supabase) {
     throw new SchoolClinicApiError("חיבור Supabase לא מוגדר עבור מרחב הארגון", undefined, "supabase_unconfigured");
@@ -292,7 +292,7 @@ export async function downloadOrganizationTachiDocx(childId: string, documentId:
   const blob = await response.blob();
   if (!blob.size) throw new SchoolClinicApiError("קובץ ה־Word שהתקבל ריק", response.status, "empty_document");
   const disposition = response.headers.get("Content-Disposition") ?? "";
-  const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || `StepUp-tachi-${documentId}.docx`;
+  const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || `StepUp-plan-${documentId}.docx`;
   const url = URL.createObjectURL(blob);
   const link = window.document.createElement("a");
   link.href = url;
@@ -303,6 +303,8 @@ export async function downloadOrganizationTachiDocx(childId: string, documentId:
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
+
+export const downloadOrganizationTachiDocx = downloadOrganizationPlanDocx;
 
 export type OrganizationProfession = "kindergarten_teacher";
 

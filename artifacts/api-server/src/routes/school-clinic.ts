@@ -75,7 +75,7 @@ import {
   signOrganizationReportDocument,
 } from "../lib/organization-report-documents";
 import { sendOrganizationIepSavedEmail } from "../lib/organization-iep-email";
-import { buildTachiInclusionDocx } from "../lib/tachi-docx";
+import { buildOrganizationPlanDocx } from "../lib/tachi-docx";
 import {
   createOrganizationIepDraftJob,
   getOrganizationIepDraftJob,
@@ -2185,6 +2185,16 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
       return;
     }
 
+    const currentContent = asPlainRecord(current?.content);
+    const currentDemoLabel = stringValue(
+      currentContent.demoLabel ?? currentContent.demo_label,
+      300,
+    );
+    const savedContent = {
+      ...normalized.content,
+      ...(currentDemoLabel ? { demoLabel: currentDemoLabel } : {}),
+      ...(currentContent.fictionalDemo === true ? { fictionalDemo: true } : {}),
+    };
     const { data, error } = await auth.admin.rpc("save_organization_plan_document", {
       p_organization_id: auth.organizationId,
       p_child_id: childId,
@@ -2193,7 +2203,7 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
       p_period: body.period,
       p_discipline_key: professionKey,
       p_actor_id: auth.user.id,
-      p_content: normalized.content,
+      p_content: savedContent,
       p_status: body.status,
       p_expected_version: body.expectedVersion,
     });
@@ -2272,11 +2282,10 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
 
     const { data: document, error: documentError } = await auth.admin
       .from("organization_plan_documents")
-      .select("id, school_year, period, content, status, version, author_id, updated_at")
+      .select("id, document_type, discipline_key, school_year, period, content, status, version, author_id, updated_at")
       .eq("id", documentId)
       .eq("organization_id", auth.organizationId)
       .eq("child_id", childId)
-      .eq("document_type", "tachi_inclusion_plan")
       .maybeSingle();
     if (documentError) {
       if (isOrganizationPlanDocumentSchemaMissing(documentError)) {
@@ -2289,39 +2298,50 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
       throw documentError;
     }
     if (!document) {
-      res.status(404).json({ error: "מסמך התח״י לא נמצא" });
+      res.status(404).json({ error: "מסמך התוכנית לא נמצא" });
+      return;
+    }
+    if (!["individual_discipline_tala", "tachi_inclusion_plan"].includes(document.document_type)) {
+      res.status(404).json({ error: "מסמך התוכנית לא נמצא" });
+      return;
+    }
+    if (document.document_type === "individual_discipline_tala" && !canManageOrganization(auth)) {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להוריד תוכניות מקצועיות של הצוות" });
       return;
     }
 
-    const { data: setting, error: settingError } = await auth.admin
-      .from("school_clinic_child_educational_settings")
-      .select("setting_type")
-      .eq("organization_id", auth.organizationId)
-      .eq("child_id", childId)
-      .eq("school_year", document.school_year)
-      .maybeSingle();
-    if (settingError) {
-      if (ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(settingError.code ?? "").toUpperCase())) {
-        res.status(503).json({
-          error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
-          code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+    if (document.document_type === "tachi_inclusion_plan") {
+      const { data: setting, error: settingError } = await auth.admin
+        .from("school_clinic_child_educational_settings")
+        .select("setting_type")
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", childId)
+        .eq("school_year", document.school_year)
+        .maybeSingle();
+      if (settingError) {
+        if (ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(settingError.code ?? "").toUpperCase())) {
+          res.status(503).json({
+            error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+            code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+          });
+          return;
+        }
+        throw settingError;
+      }
+      const settingType = isEducationalSettingType(setting?.setting_type) ? setting.setting_type : null;
+      if (getEducationalPlanFamily(settingType) !== "tachi" || !isPrimaryPlanSchemaAvailable(settingType)) {
+        res.status(409).json({
+          error: "מסגרת הלימודים של הילד/ה אינה מוגדרת לתח״י.",
+          code: "primary_plan_type_mismatch",
         });
         return;
       }
-      throw settingError;
-    }
-    const settingType = isEducationalSettingType(setting?.setting_type) ? setting.setting_type : null;
-    if (getEducationalPlanFamily(settingType) !== "tachi" || !isPrimaryPlanSchemaAvailable(settingType)) {
-      res.status(409).json({
-        error: "מסגרת הלימודים של הילד/ה אינה מוגדרת לתח״י.",
-        code: "primary_plan_type_mismatch",
-      });
-      return;
     }
 
-    const normalized = validatePlanDocumentContent("tachi_inclusion_plan", document.content);
+    const documentType = document.document_type as "individual_discipline_tala" | "tachi_inclusion_plan";
+    const normalized = validatePlanDocumentContent(documentType, document.content);
     if (!normalized.ok) {
-      res.status(422).json({ error: "תוכן התח״י השמור אינו תקין", code: "invalid_plan_document" });
+      res.status(422).json({ error: "תוכן התוכנית השמור אינו תקין", code: "invalid_plan_document" });
       return;
     }
     const [{ data: child, error: childError }, { data: author, error: authorError }, { data: overarching, error: overarchingError }] =
@@ -2345,28 +2365,61 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
       const label = stringValue(row?.values?.overarching_goal, 1000);
       return id && label ? [[id, label]] : [];
     }));
-    const buffer = await buildTachiInclusionDocx({
+    const disciplineLabels: Record<string, string> = {
+      kindergarten_teacher: "גננת",
+      speech_language_therapy: "קלינאות תקשורת",
+      occupational_therapy: "ריפוי בעיסוק",
+      physiotherapy: "פיזיותרפיה",
+      special_education: "חינוך מיוחד",
+      behavior_analysis: "ניתוח התנהגות",
+      emotional_therapy: "טיפול רגשי",
+      psychology: "פסיכולוגיה",
+      arts_therapy: "טיפול באמצעות אומנויות",
+    };
+    const demoContent = asPlainRecord(document.content);
+    const demoValues = asPlainRecord(demoContent.values);
+    const rawDemoLabel = demoContent.demoLabel ?? demoContent.demo_label ?? demoValues.demoLabel ?? demoValues.demo_label;
+    const demoLabel = typeof rawDemoLabel === "string" && rawDemoLabel.trim()
+      ? rawDemoLabel.trim()
+      : demoContent.fictionalDemo === true || demoValues.fictionalDemo === true
+        ? "כל השמות והפרטים במסמך בדיוניים"
+        : undefined;
+    const buffer = await buildOrganizationPlanDocx({
+      documentType,
       childName: stringValue(child.name, 200) || "לא צוין",
       schoolYear: document.school_year,
-      period: document.period,
+      period: ({ beginning: "תחילת שנה", mid: "אמצע שנה", end: "סוף שנה" } as Record<string, string>)[document.period] ?? document.period,
       status: document.status,
       version: document.version,
       authorName: stringValue(author?.full_name, 200) || "צוות הארגון",
+      professionLabel: document.discipline_key ? disciplineLabels[document.discipline_key] ?? document.discipline_key : undefined,
       updatedAt: document.updated_at,
       content: normalized.content,
       overarchingGoalLabels,
+      demoLabel,
     });
+    const freshAuth = await authenticate(req, res);
+    if (!freshAuth) return;
+    if (!await ensureChild(freshAuth, childId)) {
+      res.status(404).json({ error: "הרשומה לא נמצאה" });
+      return;
+    }
+    if (documentType === "individual_discipline_tala" && !canManageOrganization(freshAuth)) {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להוריד תוכניות מקצועיות של הצוות" });
+      return;
+    }
     const safeSchoolYear = String(document.school_year).replace(/[^0-9A-Za-z_-]/g, "-").slice(0, 30);
+    const safeRole = String(document.discipline_key || "tachi").replace(/[^0-9A-Za-z_-]/g, "-").slice(0, 40);
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    res.setHeader("Content-Disposition", `attachment; filename="StepUp-tachi-${safeSchoolYear}-${document.version}.docx"`);
+    res.setHeader("Content-Disposition", `attachment; filename="StepUp-${safeRole}-${safeSchoolYear}-${document.version}.docx"`);
     res.send(buffer);
   } catch (error: any) {
     if (isDbConnectionError(error)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
     }
-    req.log.error({ err: error }, "tachi_docx_generation_failed");
-    res.status(500).json({ error: "לא ניתן להפיק את מסמך התח״י כרגע" });
+    req.log.error({ err: error }, "organization_plan_docx_generation_failed");
+    res.status(500).json({ error: "לא ניתן להפיק את מסמך התוכנית כרגע" });
   }
 });
 

@@ -14,12 +14,14 @@ import {
   isPrimaryPlanSchemaAvailable,
   type EducationalSettingType,
 } from "@workspace/stepup-catalog/educational-settings";
+import type { EcoPlan } from "@workspace/stepup-catalog/ecological-types";
 import {
   listOrganizationPlanDocuments,
   saveOrganizationPlanDocument,
-  downloadOrganizationTachiDocx,
+  downloadOrganizationPlanDocx,
   type OrganizationPlanDocumentRecord,
 } from "@/lib/schoolClinicApi";
+import { createClinicEcoTransport } from "@/components/EcologicalPanelMount";
 import { PlanDocumentPreview } from "./PlanDocumentPreview";
 
 type EditableDocumentType = Exclude<OrganizationPlanDocumentType, "shared_ecological_tala">;
@@ -32,6 +34,35 @@ const PERIODS: Array<{ value: Period; label: string }> = [
   { value: "mid", label: "אמצע שנה" },
   { value: "end", label: "סוף שנה" },
 ];
+const ROLE_DISCIPLINES = [
+  { key: "kindergarten_teacher", label: "גננת" },
+  { key: "special_education", label: "חינוך מיוחד" },
+  { key: "speech_language_therapy", label: "קלינאות תקשורת" },
+  { key: "occupational_therapy", label: "ריפוי בעיסוק" },
+  { key: "physiotherapy", label: "פיזיותרפיה" },
+  { key: "behavior_analysis", label: "ניתוח התנהגות" },
+  { key: "emotional_therapy", label: "טיפול רגשי" },
+] as const;
+
+function planDemoLabel(content: unknown): string | null {
+  if (!content || typeof content !== "object" || Array.isArray(content)) return null;
+  const value = content as Record<string, unknown>;
+  const values = value.values && typeof value.values === "object" && !Array.isArray(value.values)
+    ? value.values as Record<string, unknown>
+    : {};
+  const label = value.demoLabel ?? value.demo_label ?? values.demoLabel ?? values.demo_label;
+  if (typeof label === "string" && label.trim()) return label.trim();
+  return value.fictionalDemo === true || values.fictionalDemo === true ? "כל השמות והפרטים במסמך בדיוניים" : null;
+}
+
+function formatUpdatedAt(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("he-IL", { dateStyle: "medium" }).format(date);
+}
+
+function planPeriodLabel(value: string) {
+  return PERIODS.find((item) => item.value === value)?.label ?? value;
+}
 
 function defaultSchoolYear() {
   const current = new Date();
@@ -376,6 +407,7 @@ function PlanEditor({
 export function OrganizationPlanDocumentsPanel({
   childId,
   childName,
+  organizationId,
   profession,
   currentUserId,
   isManager,
@@ -386,6 +418,7 @@ export function OrganizationPlanDocumentsPanel({
 }: {
   childId: string;
   childName: string;
+  organizationId?: string;
   profession: string;
   currentUserId: string;
   isManager: boolean;
@@ -403,6 +436,10 @@ export function OrganizationPlanDocumentsPanel({
   const [selectedId, setSelectedId] = useState("");
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [sharedPlans, setSharedPlans] = useState<EcoPlan[]>([]);
+  const [sharedLoading, setSharedLoading] = useState(false);
+  const [downloadBusy, setDownloadBusy] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
@@ -422,12 +459,42 @@ export function OrganizationPlanDocumentsPanel({
 
   useEffect(() => { void load(); }, [childId, initialEducationalSettingType]);
 
+  const settingType = childSettings.find((setting) => setting.schoolYear === year)?.settingType
+    ?? (year === defaultSchoolYear() ? initialEducationalSettingType : null);
+  const settingDetails = getEducationalSetting(settingType);
+  const planFamily = getEducationalPlanFamily(settingType);
+  const sharedPlanAvailable = ecologicalAvailable
+    && Boolean(organizationId)
+    && planFamily === "tala_shared"
+    && isPrimaryPlanSchemaAvailable(settingType);
+
+  useEffect(() => {
+    if (!isManager || !sharedPlanAvailable) {
+      setSharedPlans([]);
+      setSharedLoading(false);
+      return;
+    }
+    let current = true;
+    setSharedLoading(true);
+    setDownloadError(null);
+    void createClinicEcoTransport(organizationId ?? "", childId).load(year, period)
+      .then((workspace) => { if (current) setSharedPlans(workspace.plans ?? []); })
+      .catch((failure: unknown) => {
+        if (current) {
+          setSharedPlans([]);
+          setDownloadError(failure instanceof Error ? failure.message : "לא ניתן לטעון את התל״א המשותפת");
+        }
+      })
+      .finally(() => { if (current) setSharedLoading(false); });
+    return () => { current = false; };
+  }, [childId, organizationId, isManager, sharedPlanAvailable, year, period]);
+
   const currentDocuments = useMemo(() => documents.filter((document) =>
     document.documentType === type
       && document.schoolYear === year
       && (type === "child_overarching_goals" || document.period === period)
-      && (type !== "individual_discipline_tala" || !professionKey || document.disciplineKey === professionKey),
-  ), [documents, type, year, period, professionKey]);
+      && (type !== "individual_discipline_tala" || isManager || !professionKey || document.disciplineKey === professionKey),
+  ), [documents, type, year, period, professionKey, isManager]);
 
   useEffect(() => {
     if (creating) return;
@@ -438,16 +505,30 @@ export function OrganizationPlanDocumentsPanel({
   }, [currentDocuments, selectedId, currentUserId, creating]);
 
   const selectedDocument = currentDocuments.find((document) => document.id === selectedId) ?? null;
-  const settingType = childSettings.find((setting) => setting.schoolYear === year)?.settingType
-    ?? (year === defaultSchoolYear() ? initialEducationalSettingType : null);
-  const settingDetails = getEducationalSetting(settingType);
-  const planFamily = getEducationalPlanFamily(settingType);
   const approvedGoalsDocument = documents.find((document) =>
     document.documentType === "child_overarching_goals"
       && document.schoolYear === year
       && document.status === "submitted",
   );
   const overarchingGoals = extractOverarchingGoals(approvedGoalsDocument);
+  const rolePlanDocuments = documents.filter((document) =>
+    document.documentType === "individual_discipline_tala"
+      && document.schoolYear === year
+      && document.period === period,
+  );
+  const roleGroups = [
+    ...ROLE_DISCIPLINES.map((role) => ({
+      ...role,
+      documents: rolePlanDocuments.filter((document) => document.disciplineKey === role.key),
+    })),
+    ...[...new Set(rolePlanDocuments.map((document) => document.disciplineKey).filter((key): key is string =>
+      Boolean(key) && !ROLE_DISCIPLINES.some((role) => role.key === key),
+    ))].map((key) => ({
+      key,
+      label: key.replace(/^custom:/, "").replace(/_/g, " "),
+      documents: rolePlanDocuments.filter((document) => document.disciplineKey === key),
+    })),
+  ];
   const currentUserHasProfession = Boolean(professionKey && profession.trim());
   const isTachiLead = isManager || /גננת|מחנכת|חינוך מיוחד|הוראה מותאמת|kindergarten_teacher/i.test(profession);
   const canStart = type === "child_overarching_goals"
@@ -471,7 +552,31 @@ export function OrganizationPlanDocumentsPanel({
   };
 
   const download = async (documentId: string) => {
-    await downloadOrganizationTachiDocx(childId, documentId);
+    await downloadOrganizationPlanDocx(childId, documentId);
+  };
+
+  const downloadRolePlan = async (document: OrganizationPlanDocumentRecord) => {
+    setDownloadBusy(document.id);
+    setDownloadError(null);
+    try {
+      await downloadOrganizationPlanDocx(childId, document.id);
+    } catch (failure) {
+      setDownloadError(failure instanceof Error ? failure.message : "הורדת מסמך ה־Word נכשלה");
+    } finally {
+      setDownloadBusy(null);
+    }
+  };
+
+  const downloadSharedPlan = async (plan: EcoPlan) => {
+    setDownloadBusy(plan.id);
+    setDownloadError(null);
+    try {
+      await createClinicEcoTransport(organizationId ?? "", childId).download(plan.id, year, period);
+    } catch (failure) {
+      setDownloadError(failure instanceof Error ? failure.message : "הורדת התל״א המשותפת נכשלה");
+    } finally {
+      setDownloadBusy(null);
+    }
   };
 
   const changeType = (next: EditableDocumentType) => {
@@ -502,6 +607,72 @@ export function OrganizationPlanDocumentsPanel({
         <BookOpenCheck size={17} /><span>תח״י</span><small>מסגרת חינוך רגילה</small>
       </button>}
     </div>
+    {isManager && <section className="plan-info" data-testid="manager-plan-downloads" aria-labelledby="manager-plan-downloads-title">
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div>
+          <h3 id="manager-plan-downloads-title" className="section-title" style={{ margin: 0, fontSize: "1rem" }}>הורדת תוכניות הצוות</h3>
+          <p className="page-subtitle" style={{ margin: "5px 0 0", fontSize: ".82rem" }}>תוכניות אישיות לכל אחד משבעת התפקידים והתל״א המשותפת לשנה ולתקופה שנבחרו.</p>
+        </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenEcological} disabled={!ecologicalAvailable} data-testid="button-open-shared-plan-downloads">
+          <ClipboardList size={15} />פתיחת התל״א המשותפת
+        </button>
+      </div>
+      <p className="page-subtitle" style={{ margin: "8px 0 0", fontSize: ".78rem" }}>מסמכים שסומנו כדוגמה בדיונית אינם מסמכי ילד/ה אמיתיים.</p>
+      {downloadError && <p role="alert" style={{ margin: "10px 0 0", color: "hsl(0 65% 48%)" }} data-testid="manager-plan-download-error">{downloadError}</p>}
+      <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
+        {roleGroups.map((group) => <section key={group.key} style={{ border: "1px solid hsl(var(--border))", borderRadius: 12, padding: 12 }} data-testid={`manager-role-plan-group-${group.key}`}>
+          <h4 style={{ margin: "0 0 8px", fontSize: ".94rem" }}>{group.label}</h4>
+          {group.documents.length ? <div style={{ display: "grid", gap: 8 }}>
+            {group.documents.map((document) => {
+              const fictionalDemo = planDemoLabel(document.content);
+              return <div key={document.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }} data-testid={`manager-role-plan-${document.id}`}>
+                <div>
+                  <strong>{document.authorName || group.label}</strong>
+                  <div className="page-subtitle" style={{ fontSize: ".78rem", marginTop: 2 }}>
+                    מקור: {group.label} · {document.schoolYear} · {planPeriodLabel(document.period)} · גרסה {document.version} · עודכן {formatUpdatedAt(document.updatedAt)}
+                  </div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
+                    <span className={`chip ${document.status === "submitted" ? "chip-teal" : "chip-sand"}`}>{document.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"}</span>
+                    {fictionalDemo && <span className="chip chip-slate" data-testid={`manager-role-plan-demo-${document.id}`}>דוגמה בדיונית · {fictionalDemo}</span>}
+                  </div>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => void downloadRolePlan(document)} disabled={downloadBusy === document.id} data-testid={`button-download-manager-role-plan-${document.id}`}>
+                  <Download size={15} />{downloadBusy === document.id ? "מכין Word…" : "הורדת Word"}
+                </button>
+              </div>;
+            })}
+          </div> : <p className="page-subtitle" style={{ margin: 0, fontSize: ".8rem" }}>טרם נשמרה תוכנית לתפקיד זה בתקופה שנבחרה.</p>}
+        </section>)}
+      </div>
+      <section style={{ border: "1px solid hsl(var(--border))", borderRadius: 12, padding: 12, marginTop: 12 }} data-testid="manager-shared-plan-downloads">
+        <h4 style={{ margin: "0 0 8px", fontSize: ".94rem" }}>תל״א משותפת</h4>
+        {!sharedPlanAvailable
+          ? <p className="page-subtitle" style={{ margin: 0, fontSize: ".8rem" }}>התל״א המשותפת אינה זמינה לשנת הלימודים או למסגרת שנבחרה.</p>
+          : sharedLoading
+            ? <p className="page-subtitle" role="status" style={{ margin: 0, fontSize: ".8rem" }}>טוען גרסאות שמורות…</p>
+            : sharedPlans.length
+              ? <div style={{ display: "grid", gap: 9 }}>{sharedPlans.map((plan) => {
+                const fictionalDemo = planDemoLabel(plan.content);
+                const sources = plan.content.sources.map((source) => `${source.author_name} · ${source.profession}`);
+                return <div key={plan.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }} data-testid={`manager-shared-plan-${plan.id}`}>
+                  <div>
+                    <strong>{plan.author_name} · גרסה {plan.version}</strong>
+                    <div className="page-subtitle" style={{ fontSize: ".78rem", marginTop: 2 }}>
+                      {plan.school_year} · {planPeriodLabel(plan.period)} · מקורות: {sources.length ? sources.join(" · ") : "לא צוינו מקורות"}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
+                      <span className={`chip ${plan.status === "final" ? "chip-teal" : "chip-sand"}`}>{plan.status === "final" ? "סופית ומאושרת" : "טיוטה · לא מאושרת"}</span>
+                      {fictionalDemo && <span className="chip chip-slate" data-testid={`manager-shared-plan-demo-${plan.id}`}>דוגמה בדיונית · {fictionalDemo}</span>}
+                    </div>
+                  </div>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => void downloadSharedPlan(plan)} disabled={downloadBusy === plan.id} data-testid={`button-download-manager-shared-plan-${plan.id}`}>
+                    <Download size={15} />{downloadBusy === plan.id ? "מכין Word…" : "הורדת Word"}
+                  </button>
+                </div>;
+              })}</div>
+              : <p className="page-subtitle" style={{ margin: 0, fontSize: ".8rem" }}>אין עדיין גרסה שמורה לשנה ולתקופה שנבחרו.</p>}
+      </section>
+    </section>}
 
     {!settingType && <div className="plan-info" role="status">לא הוגדרה מסגרת לילד/ה לשנה הזו. מנהל/ת הארגון צריך/ה לשייך מסגרת לפני יצירת תוכנית ראשית.</div>}
     {settingType && settingDetails && !isPrimaryPlanSchemaAvailable(settingType) && <div className="plan-info" role="status">
