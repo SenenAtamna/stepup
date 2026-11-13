@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import React, { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { BookOpenCheck, Check, ChevronDown, ClipboardList, FileText, LoaderCircle, Plus, Send, Trash2 } from "lucide-react";
 import {
   isRepeatSection,
@@ -308,6 +308,7 @@ export function OrganizationPlanDocumentsPanel({
 }) {
   const [documents, setDocuments] = useState<OrganizationPlanDocumentRecord[]>([]);
   const [professionKey, setProfessionKey] = useState<string | null>(null);
+  const [tachiAvailable, setTachiAvailable] = useState(isSchoolOrganization);
   const [year, setYear] = useState(defaultSchoolYear);
   const [period, setPeriod] = useState<Period>("beginning");
   const [type, setType] = useState<EditableDocumentType>("individual_discipline_tala");
@@ -322,6 +323,7 @@ export function OrganizationPlanDocumentsPanel({
       const result = await listOrganizationPlanDocuments(childId);
       setDocuments(result.documents ?? []);
       setProfessionKey(result.professionKey ?? null);
+      setTachiAvailable(Boolean(result.tachiAvailable));
       setError(null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "לא ניתן לטעון את התוכניות");
@@ -389,7 +391,7 @@ export function OrganizationPlanDocumentsPanel({
       <button type="button" aria-pressed={false} onClick={onOpenEcological} disabled={!ecologicalAvailable} data-testid="tab-ecological-plan">
         <ClipboardList size={17} /><span>תל״א אקולוגית</span><small>{ecologicalAvailable ? "תוכנית משותפת לצוות" : "לא הופעלה בארגון"}</small>
       </button>
-      {isSchoolOrganization && <button type="button" aria-pressed={type === "tachi_inclusion_plan"} onClick={() => changeType("tachi_inclusion_plan")} data-testid="tab-tachi-plan">
+      {tachiAvailable && <button type="button" aria-pressed={type === "tachi_inclusion_plan"} onClick={() => changeType("tachi_inclusion_plan")} data-testid="tab-tachi-plan">
         <BookOpenCheck size={17} /><span>תח״י</span><small>מסגרת חינוך רגילה</small>
       </button>}
     </div>

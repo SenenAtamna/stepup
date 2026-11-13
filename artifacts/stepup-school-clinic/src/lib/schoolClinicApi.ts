@@ -220,6 +220,7 @@ export async function listOrganizationPlanDocuments(childId: string) {
     documents: OrganizationPlanDocumentRecord[];
     professionKey: string | null;
     organizationType: string;
+    tachiAvailable: boolean;
   };
 }
 

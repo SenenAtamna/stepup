@@ -300,6 +300,7 @@ export interface OrganizationPlanDocumentsResponse {
   /** @nullable */
   professionKey: string | null;
   organizationType: string;
+  tachiAvailable: boolean;
 }
 
 export interface OrganizationPlanDocumentResponse {

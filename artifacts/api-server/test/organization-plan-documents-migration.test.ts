@@ -9,7 +9,7 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
   const data = join(root, "pg");
   const sql = (text: string) => execFileSync("psql",
     ["-h", root, "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-Atc", text],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim().split("\n").at(-1) ?? "";
   const orgA = "00000000-0000-0000-0000-000000000001";
   const orgB = "00000000-0000-0000-0000-000000000002";
   const childA = "00000000-0000-0000-0000-000000000011";
