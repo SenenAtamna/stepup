@@ -292,3 +292,17 @@ mtime_ms = 1794497876568
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/5686c275-7b9c-4e3f-983f-8da17a68a54e/531e9476-9d60-4018-b94a-132d771548e1"
 storage_version_token = "1794517695248385"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "tw0G0HCauXdAMQHZ3z87B"
+uri = "file://generated-artifacts/stepup-code.zip"
+type = "unspecified"
+title = "StepUp code.zip"
+description = "קוד StepUp והשרת, ללא node_modules, קבצי build או סודות."
+logical_id = "4cd91f47-3df8-4eb9-8aac-20956e6fda05"
+content_hash = "sha256:8976b3d059038c8771182f1e2e2c7d1355a7934dcfc6b585311820ec2aa0841a"
+size = 2334849
+mtime_ms = 1794583737121
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/4cd91f47-3df8-4eb9-8aac-20956e6fda05/a37f4b7c-7d24-48c2-858d-dcab2c8574d4"
+storage_version_token = "1794583752755097"
+content_type = "application/octet-stream"
