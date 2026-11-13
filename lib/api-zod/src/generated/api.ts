@@ -24,6 +24,60 @@ export const SetSchoolClinicMemberProfessionResponse = zod.object({
 })
 
 
+export const getSchoolClinicEducationalSettingsResponseEnabledSettingTypesMax = 6;
+
+
+
+export const GetSchoolClinicEducationalSettingsResponse = zod.object({
+  "organizationId": zod.string(),
+  "enabledSettingTypes": zod.array(zod.enum(['rehabilitative_daycare', 'special_ed_kindergarten', 'special_ed_class_in_regular_school', 'special_ed_school', 'mainstream_personal_eligibility', 'mainstream_institutional_inclusion'])).max(getSchoolClinicEducationalSettingsResponseEnabledSettingTypesMax),
+  "updatedAt": zod.coerce.date().nullable()
+})
+
+
+export const saveSchoolClinicEducationalSettingsBodyEnabledSettingTypesMax = 6;
+
+
+
+export const SaveSchoolClinicEducationalSettingsBody = zod.object({
+  "enabledSettingTypes": zod.array(zod.enum(['rehabilitative_daycare', 'special_ed_kindergarten', 'special_ed_class_in_regular_school', 'special_ed_school', 'mainstream_personal_eligibility', 'mainstream_institutional_inclusion'])).min(1).max(saveSchoolClinicEducationalSettingsBodyEnabledSettingTypesMax)
+})
+
+export const saveSchoolClinicEducationalSettingsResponseEnabledSettingTypesMax = 6;
+
+
+
+export const SaveSchoolClinicEducationalSettingsResponse = zod.object({
+  "organizationId": zod.string(),
+  "enabledSettingTypes": zod.array(zod.enum(['rehabilitative_daycare', 'special_ed_kindergarten', 'special_ed_class_in_regular_school', 'special_ed_school', 'mainstream_personal_eligibility', 'mainstream_institutional_inclusion'])).max(saveSchoolClinicEducationalSettingsResponseEnabledSettingTypesMax),
+  "updatedAt": zod.coerce.date().nullable()
+})
+
+
+export const saveSchoolClinicChildEducationalSettingPathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const SaveSchoolClinicChildEducationalSettingParams = zod.object({
+  "childId": zod.coerce.string().regex(saveSchoolClinicChildEducationalSettingPathChildIdRegExp)
+})
+
+export const saveSchoolClinicChildEducationalSettingBodySchoolYearMax = 30;
+
+
+
+export const SaveSchoolClinicChildEducationalSettingBody = zod.object({
+  "schoolYear": zod.string().min(1).max(saveSchoolClinicChildEducationalSettingBodySchoolYearMax),
+  "settingType": zod.enum(['rehabilitative_daycare', 'special_ed_kindergarten', 'special_ed_class_in_regular_school', 'special_ed_school', 'mainstream_personal_eligibility', 'mainstream_institutional_inclusion'])
+})
+
+export const SaveSchoolClinicChildEducationalSettingResponse = zod.object({
+  "childId": zod.string(),
+  "schoolYear": zod.string(),
+  "settingType": zod.enum(['rehabilitative_daycare', 'special_ed_kindergarten', 'special_ed_class_in_regular_school', 'special_ed_school', 'mainstream_personal_eligibility', 'mainstream_institutional_inclusion']),
+  "updatedAt": zod.coerce.date()
+})
+
+
 export const getEcologicalWorkspacePathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
 
 
@@ -117,8 +171,12 @@ export const ListOrganizationPlanDocumentsResponse = zod.object({
   "canEdit": zod.boolean()
 })),
   "professionKey": zod.string().nullable(),
-  "organizationType": zod.string(),
-  "tachiAvailable": zod.boolean()
+  "childSettings": zod.array(zod.object({
+  "childId": zod.string(),
+  "schoolYear": zod.string(),
+  "settingType": zod.enum(['rehabilitative_daycare', 'special_ed_kindergarten', 'special_ed_class_in_regular_school', 'special_ed_school', 'mainstream_personal_eligibility', 'mainstream_institutional_inclusion']),
+  "updatedAt": zod.coerce.date()
+}))
 })
 
 

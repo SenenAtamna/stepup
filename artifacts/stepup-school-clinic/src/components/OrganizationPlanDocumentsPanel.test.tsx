@@ -53,6 +53,12 @@ describe("organization plan goal alignment", () => {
       professionKey: "speech_language_pathology",
       organizationType: "school",
       tachiAvailable: true,
+      childSettings: [{
+        childId: "child-1",
+        schoolYear: "2026-2027",
+        settingType: "special_ed_kindergarten",
+        updatedAt: "2026-11-13T00:00:00Z",
+      }],
     });
     api.save.mockResolvedValue({ document: { ...overarchingDocument, id: "individual-1" } });
   });
@@ -68,9 +74,9 @@ describe("organization plan goal alignment", () => {
       profession="קלינאי תקשורת"
       currentUserId="therapist-1"
       isManager={false}
-      isSchoolOrganization
       canCreate
       ecologicalAvailable
+      initialEducationalSettingType="special_ed_kindergarten"
       onOpenEcological={vi.fn()}
     />);
 
@@ -88,5 +94,65 @@ describe("organization plan goal alignment", () => {
     const input = api.save.mock.calls[0][1];
     expect(input.documentType).toBe("individual_discipline_tala");
     expect(input.content.repeatSections.discipline_goals[0].linkedGoalIds).toEqual([goalId]);
+  });
+
+  it("shows only the primary plan selected by the child's educational setting", async () => {
+    api.list.mockResolvedValue({
+      documents: [],
+      professionKey: "speech_language_pathology",
+      organizationType: "organization",
+      tachiAvailable: false,
+      childSettings: [{
+        childId: "child-1",
+        schoolYear: "2026-2027",
+        settingType: "mainstream_personal_eligibility",
+        updatedAt: "2026-11-13T00:00:00Z",
+      }],
+    });
+    render(<OrganizationPlanDocumentsPanel
+      childId="child-1"
+      childName="נועה"
+      profession="קלינאי תקשורת"
+      currentUserId="therapist-1"
+      isManager={false}
+      canCreate
+      ecologicalAvailable={false}
+      initialEducationalSettingType="mainstream_personal_eligibility"
+      onOpenEcological={vi.fn()}
+    />);
+
+    expect(await screen.findByTestId("tab-tachi-plan")).toBeTruthy();
+    expect(screen.queryByTestId("tab-ecological-plan")).toBeNull();
+    expect(screen.getByTestId("tab-individual-plan")).toBeTruthy();
+  });
+
+  it("keeps the primary plan blocked when its setting-specific JSON is missing", async () => {
+    api.list.mockResolvedValue({
+      documents: [],
+      professionKey: null,
+      organizationType: "school",
+      tachiAvailable: false,
+      childSettings: [{
+        childId: "child-1",
+        schoolYear: "2026-2027",
+        settingType: "rehabilitative_daycare",
+        updatedAt: "2026-11-13T00:00:00Z",
+      }],
+    });
+    render(<OrganizationPlanDocumentsPanel
+      childId="child-1"
+      childName="נועה"
+      profession=""
+      currentUserId="manager-1"
+      isManager
+      canCreate
+      ecologicalAvailable={false}
+      initialEducationalSettingType="rehabilitative_daycare"
+      onOpenEcological={vi.fn()}
+    />);
+
+    expect(await screen.findByText(/TATA_ECOLOGICAL/)).toBeTruthy();
+    expect(screen.queryByTestId("tab-tachi-plan")).toBeNull();
+    expect(screen.queryByTestId("tab-ecological-plan")).toBeNull();
   });
 });

@@ -88,7 +88,7 @@ describe("organization teacher profession", () => {
 
   it("teacher shortcut mounts the ecological panel and switches to her profile tab", async () => {
     fx.profession = "גננת";
-    fx.children = [{ id: "c1", name: "נועה כהן", age: 5, className: "גן", status: "פעיל", assignments: [], updated: "היום", goals: 0, progress: 0 }];
+    fx.children = [{ id: "c1", name: "נועה כהן", age: 5, className: "גן", status: "פעיל", assignments: [], educationalSettingType: "special_ed_kindergarten", updated: "היום", goals: 0, progress: 0 }];
     window.history.replaceState({}, "", "/org/org-fixture/children/c1");
     render(<App />);
     const planTab = await screen.findByTestId("tab-eco-plan");

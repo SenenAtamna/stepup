@@ -83,6 +83,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { EcologicalPanelMount } from '@/components/EcologicalPanelMount';
 import { ClinicalRecord, type ClinicIep, type ClinicObservation, type ClinicProfile } from '@/components/ClinicalRecord';
 import { OrganizationPlanDocumentsPanel } from '@/components/OrganizationPlanDocumentsPanel';
+import { ChildEducationalSettingPanel, OrganizationEducationalSettingsPanel } from '@/components/EducationalSettingsPanels';
+import type { EducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
+import { getEducationalPlanFamily, isPrimaryPlanSchemaAvailable } from "@workspace/stepup-catalog/educational-settings";
 
 type ChildStatus = 'פעיל' | 'ממתין לשיבוץ' | 'בתהליך קליטה';
 type TeamStatus = 'פעיל' | 'מוזמן' | 'לא פעיל';
@@ -91,7 +94,7 @@ type OrgKind = 'בית ספר' | 'ארגון';
 type AssignmentRole = 'מובילה' | 'מטפלת נוספת' | 'יועצת' | 'צפייה בלבד';
 type AssignmentChoice = 'מטפל/ת' | 'יועצת' | 'צפייה בלבד';
 type ChildAssignment = { id: string; therapistId: string; role: AssignmentRole; status: 'פעילה' | 'לא פעילה'; startDate: string; endDate?: string };
-type Child = { id: string; name: string; age: number; className: string; status: ChildStatus; assignments: ChildAssignment[]; therapistId?: string; updated: string; goals: number; progress: number };
+type Child = { id: string; name: string; age: number; className: string; status: ChildStatus; assignments: ChildAssignment[]; therapistId?: string; educationalSettingType?: EducationalSettingType | null; updated: string; goals: number; progress: number };
 type TeamMember = { id: string; name: string; role: Role; focus: string; status: TeamStatus; email: string; initials: string; organizationProfession?: 'kindergarten_teacher' | null; baseProfession?: string | null };
 type Session = { id: string; childId: string; therapistId: string; date: string; type: string; note: string };
 type Goal = { id: string; childId: string; title: string; progress: number; category: string; ownerTherapistId?: string; shared?: boolean };
@@ -102,7 +105,7 @@ type ActivityItem = { id: string; text: string; time: string; tone: 'teal' | 'co
 type Organization = { id: string; name: string; type: OrgKind; connectionCode: string; createdAt?: string };
 type JoinRequest = { id: string; orgId?: string; name: string; email: string; profession: string; requestedRole: Role; status: 'ממתין לאישור' | 'אושר' | 'נדחה'; createdAt: string };
 type AuditEntry = { id: string; action?: string; entity_type?: string; entity_id?: string; created_at?: string };
-type Store = { capabilities?: CapabilityPolicy; children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; ieps: ClinicIep[]; observations: ClinicObservation[]; clinicalProfiles: ClinicProfile[]; audit: AuditEntry[]; currentUserId: string; currentUserName: string; currentUserProfession: string; currentUserRole: 'admin' | 'manager' | 'member'; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
+type Store = { capabilities?: CapabilityPolicy; educationalSettings: { enabledSettingTypes: EducationalSettingType[]; currentSchoolYear: string; setupRequired: boolean }; children: Child[]; team: TeamMember[]; sessions: Session[]; goals: Goal[]; notes: Note[]; ieps: ClinicIep[]; observations: ClinicObservation[]; clinicalProfiles: ClinicProfile[]; audit: AuditEntry[]; currentUserId: string; currentUserName: string; currentUserProfession: string; currentUserRole: 'admin' | 'manager' | 'member'; tasks: Task[]; activities: ActivityItem[]; org: OrgKind; organization: Organization; organizations: Organization[]; activeOrganizationId: string; joinRequests: JoinRequest[] };
 
 const navItems: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/', label: 'סקירה כללית', icon: LayoutDashboard },
@@ -517,7 +520,9 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
     }
   };
   const openTeacherProfile = () => openEcologicalProfile();
-  const ecologicalAvailable = capabilityAvailable(store.capabilities, store.activeOrganizationId, 'ecological_iep');
+  const ecologicalAvailable = capabilityAvailable(store.capabilities, store.activeOrganizationId, 'ecological_iep')
+    && getEducationalPlanFamily(child.educationalSettingType) === "tala_shared"
+    && isPrimaryPlanSchemaAvailable(child.educationalSettingType);
   return <main>
     <div className="child-topbar"><OrgLink href="/children" className="section-link" style={{ display:'inline-flex', alignItems:'center', gap:5 }} data-testid="link-back-to-children"><ChevronRightIcon />חזרה לרשימת הילדים</OrgLink>{ecologicalAvailable && <button type="button" className="btn btn-primary eco-entry-btn" onClick={() => document.getElementById('ecological-iep')?.scrollIntoView({ behavior:'smooth', block:'start' })} data-testid="button-open-ecological-iep"><ClipboardList size={18} />מעבר לתל״א האקולוגי</button>}{ecologicalAvailable && store.currentUserProfession === 'גננת' && <button type="button" className="btn btn-secondary eco-entry-btn" onClick={openTeacherProfile} data-testid="button-open-teacher-profile"><UserRoundCheck size={18} />הפרופיל שלי · גננת</button>}</div>
     <div className="page-header animate-in"><div style={{ display:'flex', gap:14, alignItems:'center' }}><div className="avatar avatar-lg">{initials(child.name)}</div><div><div className="eyebrow">רשומת ילד/ה · עדכון {child.updated}</div><h1 className="page-title" style={{ marginTop:4 }}>{child.name}</h1><p className="page-subtitle">{child.age} שנים · כיתה {child.className} <span style={{ margin:'0 8px', opacity:.4 }}>•</span><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></p></div></div><div style={{ display:'flex', gap:7 }}><button type="button" className="btn btn-secondary" onClick={() => setEditOpen(true)} data-testid="button-edit-child-detail"><Pencil size={16} />עריכת רשומה</button>{canDeleteChild && <IconButton label="הסרת ילד/ה" onClick={() => { void remove(); }} testId="button-delete-child"><Trash2 size={16} /></IconButton>}</div></div>
@@ -533,15 +538,25 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
         <section className="card animate-in delay-2" style={{ padding:21, background:'hsl(var(--sidebar))', color:'hsl(var(--sidebar-foreground))', border:0 }}><div style={{ display:'flex', alignItems:'center', gap:9, marginBottom:16 }}><Target size={19} style={{ color:'hsl(var(--sidebar-primary))' }} /><strong>תמונת התקדמות</strong></div><div style={{ fontFamily:'Heebo', fontSize:'2.2rem', fontWeight:800 }}>{child.progress}%</div><p style={{ margin:'0 0 14px', opacity:.65, fontSize:'.83rem' }}>התקדמות ממוצעת במטרות</p><div className="progress-track" style={{ background:'hsl(var(--sidebar-accent))' }}><div className="progress-fill" style={{ width:`${child.progress}%`, background:'hsl(var(--sidebar-primary))' }} /></div></section>
       </aside>
     </div>
+    <ChildEducationalSettingPanel
+      childId={child.id}
+      childName={child.name}
+      schoolYear={store.educationalSettings.currentSchoolYear}
+      settingType={child.educationalSettingType ?? null}
+      enabledSettingTypes={store.educationalSettings.enabledSettingTypes}
+      isManager={store.currentUserRole === "manager"}
+      setupRequired={store.educationalSettings.setupRequired}
+      onSaved={onRefresh}
+    />
     <OrganizationPlanDocumentsPanel
       childId={child.id}
       childName={child.name}
       profession={profession}
       currentUserId={store.currentUserId}
       isManager={store.currentUserRole === "manager" || store.currentUserRole === "admin"}
-      isSchoolOrganization={store.organization.type === "בית ספר"}
       canCreate={canChangeRecord || store.currentUserRole === "manager" || store.currentUserRole === "admin"}
       ecologicalAvailable={ecologicalAvailable}
+      initialEducationalSettingType={child.educationalSettingType ?? null}
       onOpenEcological={() => document.getElementById("ecological-iep")?.scrollIntoView({ behavior: "smooth", block: "start" })}
     />
     <ClinicalRecord key={child.id} childId={child.id} childName={child.name} canRecord={canRecordSession} canAddObservation={canAddObservation} currentUserId={store.currentUserId} ieps={store.ieps.filter((iep) => iep.childId === child.id)} observations={store.observations.filter((item) => item.childId === child.id)} profiles={store.clinicalProfiles.filter((profile) => profile.childId === child.id)} onWorkspaceRefresh={onRefresh} />
@@ -588,11 +603,17 @@ function ConnectionDetails({ organization }: { organization: Organization }) {
   </section>;
 }
 
-function OrganizationPage({ store }: { store: Store }) {
+function OrganizationPage({ store, onRefresh }: { store: Store; onRefresh: () => Promise<void> }) {
   const pending = store.joinRequests.filter((request) => request.status === 'ממתין לאישור');
   return <main>
     <div className="page-header animate-in"><div><div className="eyebrow">חיבור הצוות</div><h1 className="page-title">ארגון</h1><p className="page-subtitle">הצוות נרשם בעצמו באמצעות קוד או קישור, ואתם מאשרים את ההצטרפות.</p></div><OrgLink href="/team" className="btn btn-secondary" data-testid="link-organization-team"><Users size={17} />לניהול הצוות</OrgLink></div>
     <ConnectionDetails organization={store.organization} />
+    <OrganizationEducationalSettingsPanel
+      enabledSettingTypes={store.educationalSettings.enabledSettingTypes}
+      isManager={store.currentUserRole === "manager"}
+      setupRequired={store.educationalSettings.setupRequired}
+      onSaved={onRefresh}
+    />
     <div className="organization-help-grid">
       <section className="card" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">איך זה עובד?</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>תהליך הצטרפות מאובטח וברור</p></div><KeyRound size={21} style={{ color:'hsl(var(--primary))' }} /></div><ol className="steps-list"><li><span>1</span><div><strong>משתפים</strong><small>מעבירים את הקישור או הקוד לצוות.</small></div></li><li><span>2</span><div><strong>נרשמים</strong><small>המטפל/ת ממלא/ת את הפרטים ומבקש/ת להצטרף.</small></div></li><li><span>3</span><div><strong>מאשרים</strong><small>מנהל/ת הארגון מאשר/ת את הבקשה במסך הצוות.</small></div></li></ol></section>
       <section className="card" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">ממתינים לאישור</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>בקשות הצטרפות של הצוות</p></div><span className="chip chip-coral">{pending.length} חדשות</span></div>{pending.length ? <div style={{ display:'grid', gap:10 }}>{pending.slice(0,3).map((request) => <div key={request.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 0', borderBottom:'1px solid hsl(var(--border))' }}><div className="avatar">{initials(request.name)}</div><div><strong>{request.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{request.profession} · {request.createdAt}</small></div></div>)}<OrgLink href="/team" className="section-link" style={{ display:'inline-block', marginTop:12 }} data-testid="link-review-join-requests">לבדיקת הבקשות <ArrowLeft size={14} style={{ verticalAlign:'middle' }} /></OrgLink></div> : <p className="page-subtitle" style={{ lineHeight:1.7 }}>אין כרגע בקשות חדשות. שתפו את הקישור כדי לצרף את הצוות.</p>}</section>
@@ -880,6 +901,15 @@ function serverStore(value: any): Store & { capabilities?: CapabilityPolicy } {
   const normalizedOrganization = normalizedOrganizations.find((item) => item.id === organization.id) || normalizedOrganizations[0];
   return {
     capabilities: value.capabilities,
+    educationalSettings: {
+      enabledSettingTypes: Array.isArray(value.educationalSettings?.enabledSettingTypes)
+        ? value.educationalSettings.enabledSettingTypes
+        : [],
+      currentSchoolYear: typeof value.educationalSettings?.currentSchoolYear === "string"
+        ? value.educationalSettings.currentSchoolYear
+        : currentSchoolTerm().schoolYear,
+      setupRequired: value.educationalSettings?.setupRequired === true,
+    },
     children: Array.isArray(value.children) ? value.children.map(migrateLegacyChildAssignments) : [],
     team: value.team ?? [],
     sessions: value.sessions ?? [],
@@ -1060,7 +1090,7 @@ function AppContent() {
     <Route path="/org/:organizationId/children/:id"><ChildDetail store={store} saveChild={saveChild} deleteChild={deleteChild} addGoal={addGoal} addSession={addSession} addNote={addNote} onRefresh={() => refresh(organizationId)} /></Route>
     <Route path="/org/:organizationId/children"><ChildrenPage store={store} openAddChild={() => setAddOpen(true)} saveChild={saveChild} /></Route>
     <Route path="/org/:organizationId/team"><TeamPage store={store} approveJoinRequest={approveJoinRequest} rejectJoinRequest={rejectJoinRequest} removeMember={removeMember} setMemberProfession={setMemberProfession} /></Route>
-    <Route path="/org/:organizationId/organization"><OrganizationPage store={store} /></Route>
+    <Route path="/org/:organizationId/organization"><OrganizationPage store={store} onRefresh={() => refresh(organizationId)} /></Route>
     <Route path="/org/:organizationId/reports"><ReportsPage store={store} /></Route>
     <Route path="/org/:organizationId"><Overview store={store} openAddChild={() => setAddOpen(true)} /></Route>
     <Route><NotFound /></Route>

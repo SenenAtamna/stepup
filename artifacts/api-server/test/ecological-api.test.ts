@@ -2,10 +2,11 @@ import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyEcoContext, emptyEcoContribution } from "@workspace/stepup-catalog/ecological-types";
 const fixture = vi.hoisted(() => ({
-  rpc: vi.fn(), model: vi.fn(), subscription: vi.fn(), release: vi.fn(), claim: vi.fn(), manager: false,
+  rpc: vi.fn(), from: vi.fn(), model: vi.fn(), subscription: vi.fn(), release: vi.fn(), claim: vi.fn(), manager: false,
+  settingType: "special_ed_kindergarten",
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({
-  auth: { getUser: async () => ({ data: { user: { id: "verified-user" } }, error: null }) }, rpc: fixture.rpc,
+  auth: { getUser: async () => ({ data: { user: { id: "verified-user" } }, error: null }) }, rpc: fixture.rpc, from: fixture.from,
 }) }));
 vi.mock("../src/routes/smart-content/engine", () => ({ callOpenAIWithRetry: fixture.model }));
 vi.mock("../src/lib/subscription", () => ({ checkSubscriptionAccess: fixture.subscription }));
@@ -29,8 +30,22 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://fixture.invalid");
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "fixture");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture");
-  vi.clearAllMocks(); fixture.manager = false;
+  vi.clearAllMocks(); fixture.manager = false; fixture.settingType = "special_ed_kindergarten";
   fixture.rpc.mockImplementation(async () => ({ data: raw(), error: null }));
+  fixture.from.mockImplementation((table: string) => {
+    let query: any;
+    query = {
+      select: vi.fn(() => query),
+      eq: vi.fn(() => query),
+      maybeSingle: vi.fn(async () => ({
+        data: table === "school_clinic_child_educational_settings"
+          ? { setting_type: fixture.settingType }
+          : null,
+        error: null,
+      })),
+    };
+    return query;
+  });
   fixture.subscription.mockResolvedValue({ allowed: true });
   fixture.claim.mockResolvedValue(fixture.release);
   fixture.release.mockResolvedValue(undefined);
@@ -95,6 +110,12 @@ describe("ecological HTTP boundary", () => {
     expect((await fetch(url, { headers })).status).toBe(403);
     fixture.rpc.mockResolvedValue({ error: { code: "PGRST202" } });
     expect((await fetch(url, { headers })).status).toBe(503);
+  });
+  it("blocks ecological writes when the child is assigned to a different primary plan", async () => {
+    fixture.settingType = "mainstream_personal_eligibility";
+    const response = await post({ action: "progress" });
+    expect(response.status).toBe(409);
+    expect(fixture.rpc).not.toHaveBeenCalled();
   });
   it("preserves subscription and deletion gates", async () => {
     fixture.manager = true;

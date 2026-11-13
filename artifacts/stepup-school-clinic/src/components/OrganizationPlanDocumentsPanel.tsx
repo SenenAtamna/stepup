@@ -9,6 +9,12 @@ import {
   type PlanSectionSchema,
 } from "@workspace/stepup-catalog/plan-documents";
 import {
+  getEducationalPlanFamily,
+  getEducationalSetting,
+  isPrimaryPlanSchemaAvailable,
+  type EducationalSettingType,
+} from "@workspace/stepup-catalog/educational-settings";
+import {
   listOrganizationPlanDocuments,
   saveOrganizationPlanDocument,
   type OrganizationPlanDocumentRecord,
@@ -17,6 +23,7 @@ import {
 type EditableDocumentType = Exclude<OrganizationPlanDocumentType, "shared_ecological_tala">;
 type Period = "beginning" | "mid" | "end";
 type OverarchingGoalOption = { id: string; label: string; status: string };
+type ChildSettingRecord = { childId: string; schoolYear: string; settingType: EducationalSettingType; updatedAt: string };
 
 const PERIODS: Array<{ value: Period; label: string }> = [
   { value: "beginning", label: "תחילת שנה" },
@@ -26,7 +33,7 @@ const PERIODS: Array<{ value: Period; label: string }> = [
 
 function defaultSchoolYear() {
   const current = new Date();
-  const start = current.getMonth() >= 7 ? current.getFullYear() : current.getFullYear() - 1;
+  const start = current.getMonth() >= 8 ? current.getFullYear() : current.getFullYear() - 1;
   return `${start}-${start + 1}`;
 }
 
@@ -328,9 +335,9 @@ export function OrganizationPlanDocumentsPanel({
   profession,
   currentUserId,
   isManager,
-  isSchoolOrganization,
   canCreate,
   ecologicalAvailable,
+  initialEducationalSettingType = null,
   onOpenEcological,
 }: {
   childId: string;
@@ -338,14 +345,14 @@ export function OrganizationPlanDocumentsPanel({
   profession: string;
   currentUserId: string;
   isManager: boolean;
-  isSchoolOrganization: boolean;
   canCreate: boolean;
   ecologicalAvailable: boolean;
+  initialEducationalSettingType?: EducationalSettingType | null;
   onOpenEcological: () => void;
 }) {
   const [documents, setDocuments] = useState<OrganizationPlanDocumentRecord[]>([]);
   const [professionKey, setProfessionKey] = useState<string | null>(null);
-  const [tachiAvailable, setTachiAvailable] = useState(isSchoolOrganization);
+  const [childSettings, setChildSettings] = useState<ChildSettingRecord[]>([]);
   const [year, setYear] = useState(defaultSchoolYear);
   const [period, setPeriod] = useState<Period>("beginning");
   const [type, setType] = useState<EditableDocumentType>("individual_discipline_tala");
@@ -360,7 +367,7 @@ export function OrganizationPlanDocumentsPanel({
       const result = await listOrganizationPlanDocuments(childId);
       setDocuments(result.documents ?? []);
       setProfessionKey(result.professionKey ?? null);
-      setTachiAvailable(Boolean(result.tachiAvailable));
+      setChildSettings(result.childSettings ?? []);
       setError(null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "לא ניתן לטעון את התוכניות");
@@ -369,7 +376,7 @@ export function OrganizationPlanDocumentsPanel({
     }
   };
 
-  useEffect(() => { void load(); }, [childId]);
+  useEffect(() => { void load(); }, [childId, initialEducationalSettingType]);
 
   const currentDocuments = useMemo(() => documents.filter((document) =>
     document.documentType === type
@@ -387,6 +394,10 @@ export function OrganizationPlanDocumentsPanel({
   }, [currentDocuments, selectedId, currentUserId, creating]);
 
   const selectedDocument = currentDocuments.find((document) => document.id === selectedId) ?? null;
+  const settingType = childSettings.find((setting) => setting.schoolYear === year)?.settingType
+    ?? (year === defaultSchoolYear() ? initialEducationalSettingType : null);
+  const settingDetails = getEducationalSetting(settingType);
+  const planFamily = getEducationalPlanFamily(settingType);
   const approvedGoalsDocument = documents.find((document) =>
     document.documentType === "child_overarching_goals"
       && document.schoolYear === year
@@ -436,14 +447,18 @@ export function OrganizationPlanDocumentsPanel({
       <button type="button" aria-pressed={type === "child_overarching_goals"} onClick={() => changeType("child_overarching_goals")} data-testid="tab-overarching-goals">
         <Target size={17} /><span>מטרות־על</span><small>{isManager ? "ניסוח ואישור מנהלת" : "כיוונים שאושרו לילד/ה"}</small>
       </button>
-      <button type="button" aria-pressed={false} onClick={onOpenEcological} disabled={!ecologicalAvailable} data-testid="tab-ecological-plan">
-        <ClipboardList size={17} /><span>תל״א אקולוגית</span><small>{ecologicalAvailable ? "תוכנית משותפת לצוות" : "לא הופעלה בארגון"}</small>
-      </button>
-      {tachiAvailable && <button type="button" aria-pressed={type === "tachi_inclusion_plan"} onClick={() => changeType("tachi_inclusion_plan")} data-testid="tab-tachi-plan">
+      {planFamily === "tala_shared" && isPrimaryPlanSchemaAvailable(settingType) && <button type="button" aria-pressed={false} onClick={onOpenEcological} disabled={!ecologicalAvailable} data-testid="tab-ecological-plan">
+        <ClipboardList size={17} /><span>תל״א משותפת</span><small>{ecologicalAvailable ? "התוכנית הראשית של המסגרת" : "לא זמינה בארגון"}</small>
+      </button>}
+      {planFamily === "tachi" && <button type="button" aria-pressed={type === "tachi_inclusion_plan"} onClick={() => changeType("tachi_inclusion_plan")} data-testid="tab-tachi-plan">
         <BookOpenCheck size={17} /><span>תח״י</span><small>מסגרת חינוך רגילה</small>
       </button>}
     </div>
 
+    {!settingType && <div className="plan-info" role="status">לא הוגדרה מסגרת לילד/ה לשנה הזו. מנהל/ת הארגון צריך/ה לשייך מסגרת לפני יצירת תוכנית ראשית.</div>}
+    {settingType && settingDetails && !isPrimaryPlanSchemaAvailable(settingType) && <div className="plan-info" role="status">
+      המסגרת הוגדרה: {settingDetails.label}. התוכנית הראשית ({settingDetails.default_document_type}) דורשת שאלון או preset סביבתי ייעודי ב־JSON שעדיין לא הוגדר. אפשר להמשיך בתל״א האישית של כל מטפל/ת ובמטרות־העל.
+    </div>}
     {type === "individual_discipline_tala" && !currentUserHasProfession && <div className="plan-info" role="status">כדי ליצור תל״א אישית, מנהל/ת הארגון צריך/ה להגדיר לך מקצוע או תפקיד גננת בארגון.</div>}
     {type === "tachi_inclusion_plan" && !isTachiLead && <div className="plan-info" role="status">תח״י נכתבת בהובלת מנהל/ת הארגון או מחנכת/גננת שהוגדרה בארגון.</div>}
     {loading ? <p className="page-subtitle" style={{ display: "flex", gap: 8, alignItems: "center" }}><LoaderCircle size={16} className="spin" />טוען תוכניות…</p>

@@ -297,12 +297,91 @@ export interface OrganizationPlanDocument {
   canEdit: boolean;
 }
 
+export type ChildEducationalSettingSettingType = typeof ChildEducationalSettingSettingType[keyof typeof ChildEducationalSettingSettingType];
+
+
+export const ChildEducationalSettingSettingType = {
+  rehabilitative_daycare: 'rehabilitative_daycare',
+  special_ed_kindergarten: 'special_ed_kindergarten',
+  special_ed_class_in_regular_school: 'special_ed_class_in_regular_school',
+  special_ed_school: 'special_ed_school',
+  mainstream_personal_eligibility: 'mainstream_personal_eligibility',
+  mainstream_institutional_inclusion: 'mainstream_institutional_inclusion',
+} as const;
+
+export interface ChildEducationalSetting {
+  childId: string;
+  schoolYear: string;
+  settingType: ChildEducationalSettingSettingType;
+  updatedAt: string;
+}
+
 export interface OrganizationPlanDocumentsResponse {
   documents: OrganizationPlanDocument[];
   /** @nullable */
   professionKey: string | null;
-  organizationType: string;
-  tachiAvailable: boolean;
+  childSettings: ChildEducationalSetting[];
+}
+
+export type OrganizationEducationalSettingsEnabledSettingTypesItem = typeof OrganizationEducationalSettingsEnabledSettingTypesItem[keyof typeof OrganizationEducationalSettingsEnabledSettingTypesItem];
+
+
+export const OrganizationEducationalSettingsEnabledSettingTypesItem = {
+  rehabilitative_daycare: 'rehabilitative_daycare',
+  special_ed_kindergarten: 'special_ed_kindergarten',
+  special_ed_class_in_regular_school: 'special_ed_class_in_regular_school',
+  special_ed_school: 'special_ed_school',
+  mainstream_personal_eligibility: 'mainstream_personal_eligibility',
+  mainstream_institutional_inclusion: 'mainstream_institutional_inclusion',
+} as const;
+
+export interface OrganizationEducationalSettings {
+  organizationId: string;
+  /** @maxItems 6 */
+  enabledSettingTypes: OrganizationEducationalSettingsEnabledSettingTypesItem[];
+  /** @nullable */
+  updatedAt: string | null;
+}
+
+export type OrganizationEducationalSettingsInputEnabledSettingTypesItem = typeof OrganizationEducationalSettingsInputEnabledSettingTypesItem[keyof typeof OrganizationEducationalSettingsInputEnabledSettingTypesItem];
+
+
+export const OrganizationEducationalSettingsInputEnabledSettingTypesItem = {
+  rehabilitative_daycare: 'rehabilitative_daycare',
+  special_ed_kindergarten: 'special_ed_kindergarten',
+  special_ed_class_in_regular_school: 'special_ed_class_in_regular_school',
+  special_ed_school: 'special_ed_school',
+  mainstream_personal_eligibility: 'mainstream_personal_eligibility',
+  mainstream_institutional_inclusion: 'mainstream_institutional_inclusion',
+} as const;
+
+export interface OrganizationEducationalSettingsInput {
+  /**
+     * @minItems 1
+     * @maxItems 6
+     */
+  enabledSettingTypes: OrganizationEducationalSettingsInputEnabledSettingTypesItem[];
+}
+
+export type ChildEducationalSettingInputSettingType = typeof ChildEducationalSettingInputSettingType[keyof typeof ChildEducationalSettingInputSettingType];
+
+
+export const ChildEducationalSettingInputSettingType = {
+  rehabilitative_daycare: 'rehabilitative_daycare',
+  special_ed_kindergarten: 'special_ed_kindergarten',
+  special_ed_class_in_regular_school: 'special_ed_class_in_regular_school',
+  special_ed_school: 'special_ed_school',
+  mainstream_personal_eligibility: 'mainstream_personal_eligibility',
+  mainstream_institutional_inclusion: 'mainstream_institutional_inclusion',
+} as const;
+
+export interface ChildEducationalSettingInput {
+  /**
+     * @minLength 1
+     * @maxLength 30
+     */
+  schoolYear: string;
+  settingType: ChildEducationalSettingInputSettingType;
 }
 
 export interface OrganizationPlanDocumentResponse {

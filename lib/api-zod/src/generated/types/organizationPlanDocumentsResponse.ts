@@ -5,12 +5,12 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ChildEducationalSetting } from './childEducationalSetting';
 import type { OrganizationPlanDocument } from './organizationPlanDocument';
 
 export interface OrganizationPlanDocumentsResponse {
   documents: OrganizationPlanDocument[];
   /** @nullable */
   professionKey: string | null;
-  organizationType: string;
-  tachiAvailable: boolean;
+  childSettings: ChildEducationalSetting[];
 }

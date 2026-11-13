@@ -71,7 +71,7 @@ const AdminOrganizations = () => {
 
   const typeLabels: Record<string, string> = {
     clinic: "קליניקה",
-    school: "בית ספר",
+    school: "גן / בית ספר",
     private: "פרטי",
   };
 

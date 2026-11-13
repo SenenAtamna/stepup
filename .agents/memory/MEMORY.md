@@ -5,7 +5,7 @@
 - [@types/react version pin](types-react-version.md) — keep one @types/react ~19.1.x repo-wide (matches react 19.1.0); 19.2 breaks Expo JSX types; split versions cause the duplicate-React conflict.
 - [StepUp IEP versioning & wizard](stepup-iep-versioning.md) — annual תל"א: 5 fixed sections (backward-compat), DDL-free yearly archive via iep→iep_archive rename + content.school_year, wizard-gated, approvedGoals (AI never invents), NULL-child default templates.
 - [Organization IEP AI boundary](organization-iep-ai-boundary.md) — use org-only clinical inputs and user-scoped ephemeral jobs; API restarts must leave a retry path.
-- [Ecological IEP scope](ecological-iep-scope.md) — keep manager-authored overarching goals in their own child/year JSON document; link plans by approved IDs without mixing authorship or AI-generated clinical content.
+- [Ecological IEP scope](ecological-iep-scope.md) — school creation selects its educational settings; each child/year has one primary plan family, with individual TALA and overarching goals kept separate.
 - [StepUp md document library](stepup-md-library.md) — md/ grounding is embedded as generated TS modules (generate-library.mjs); ai-smoke takes ~10 min, run via the workflow, not shell.
 - [StepUp AI prompt lessons](stepup-ai-prompt-lessons.md) — numeric scales must become qualitative labels before prompts; free-text is untrusted data; reset AI state in dialogs on reopen.
 - [Clinical engine source workflow](clinical-engine-source.md) — profession-specific JSON files are authoritative; generated TypeScript is output and must pass validation.

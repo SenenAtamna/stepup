@@ -98,7 +98,7 @@ export const EditOrganizationDialog = ({ organization, onSuccess }: EditOrganiza
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="clinic">קליניקה</SelectItem>
-                <SelectItem value="school">בית ספר</SelectItem>
+                <SelectItem value="school">גן / בית ספר</SelectItem>
                 <SelectItem value="private">פרטי</SelectItem>
               </SelectContent>
             </Select>

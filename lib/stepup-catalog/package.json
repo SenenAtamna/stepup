@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./educational-settings": "./src/educational-settings.ts",
     "./organization-capabilities": "./src/organization-capabilities.ts",
     "./capability-boundary": "./src/capability-boundary.tsx",
     "./ecological-types": "./src/ecological-types.ts",

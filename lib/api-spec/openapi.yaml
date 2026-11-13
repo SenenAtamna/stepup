@@ -37,6 +37,62 @@ paths:
         "401": { description: Not authenticated }
         "403": { description: Organization manager and approved member required }
         "503": { description: Service unavailable }
+  /school-clinic/educational-settings:
+    get:
+      operationId: getSchoolClinicEducationalSettings
+      tags: [school-clinic]
+      responses:
+        "200":
+          description: Organization-enabled educational settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationEducationalSettings" }
+        "401": { description: Not authenticated }
+        "403": { description: Approved organization member required }
+        "503": { description: Settings schema unavailable }
+    put:
+      operationId: saveSchoolClinicEducationalSettings
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationEducationalSettingsInput" }
+      responses:
+        "200":
+          description: Saved organization-enabled setting types
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationEducationalSettings" }
+        "400": { description: Invalid setting type selection }
+        "403": { description: Organization manager required }
+        "409": { description: A setting type is assigned to a child }
+        "503": { description: Settings schema unavailable }
+  /school-clinic/children/{childId}/educational-setting:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+    put:
+      operationId: saveSchoolClinicChildEducationalSetting
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChildEducationalSettingInput" }
+      responses:
+        "200":
+          description: Saved child's educational setting for the school year
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChildEducationalSetting" }
+        "400": { description: Invalid setting or school year }
+        "403": { description: Organization manager required }
+        "404": { description: Child or setting not found }
+        "409": { description: Cannot change setting after a primary plan exists }
+        "503": { description: Settings schema unavailable }
   /school-clinic/children/{childId}/ecological:
     parameters:
       - name: childId
@@ -894,9 +950,54 @@ components:
           type: array
           items: { $ref: "#/components/schemas/OrganizationPlanDocument" }
         professionKey: { type: ["string", "null"] }
-        organizationType: { type: string }
-        tachiAvailable: { type: boolean }
-      required: [documents, professionKey, organizationType, tachiAvailable]
+        childSettings:
+          type: array
+          items: { $ref: "#/components/schemas/ChildEducationalSetting" }
+      required: [documents, professionKey, childSettings]
+    OrganizationEducationalSettings:
+      type: object
+      properties:
+        organizationId: { type: string }
+        enabledSettingTypes:
+          type: array
+          maxItems: 6
+          items:
+            type: string
+            enum: [rehabilitative_daycare, special_ed_kindergarten, special_ed_class_in_regular_school, special_ed_school, mainstream_personal_eligibility, mainstream_institutional_inclusion]
+        updatedAt: { type: ["string", "null"], format: date-time }
+      required: [organizationId, enabledSettingTypes, updatedAt]
+    OrganizationEducationalSettingsInput:
+      type: object
+      properties:
+        enabledSettingTypes:
+          type: array
+          minItems: 1
+          maxItems: 6
+          uniqueItems: true
+          items:
+            type: string
+            enum: [rehabilitative_daycare, special_ed_kindergarten, special_ed_class_in_regular_school, special_ed_school, mainstream_personal_eligibility, mainstream_institutional_inclusion]
+      required: [enabledSettingTypes]
+      additionalProperties: false
+    ChildEducationalSettingInput:
+      type: object
+      properties:
+        schoolYear: { type: string, minLength: 1, maxLength: 30 }
+        settingType:
+          type: string
+          enum: [rehabilitative_daycare, special_ed_kindergarten, special_ed_class_in_regular_school, special_ed_school, mainstream_personal_eligibility, mainstream_institutional_inclusion]
+      required: [schoolYear, settingType]
+      additionalProperties: false
+    ChildEducationalSetting:
+      type: object
+      properties:
+        childId: { type: string }
+        schoolYear: { type: string }
+        settingType:
+          type: string
+          enum: [rehabilitative_daycare, special_ed_kindergarten, special_ed_class_in_regular_school, special_ed_school, mainstream_personal_eligibility, mainstream_institutional_inclusion]
+        updatedAt: { type: string, format: date-time }
+      required: [childId, schoolYear, settingType, updatedAt]
     OrganizationPlanDocumentResponse:
       type: object
       properties:

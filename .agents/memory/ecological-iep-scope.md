@@ -79,3 +79,33 @@ each plan type aligned without mixing their purposes or authorship.
 against approved goals for the same child, organization, and year. For ecological
 clinical recommendations, continue using only approved resource-house JSON; the
 overarching goals are alignment context, not a source of clinical knowledge.
+
+The user confirmed that, in special-education settings, shared TALA is the primary
+organization plan; a therapist's individual TALA remains a separate additive
+document. TAHI is the alternative primary plan for the relevant mainstream settings,
+not a second primary plan beside shared TALA. The organization manager enables
+available settings, then assigns exactly one setting to each child for each school
+year. Overarching goals remain a separate alignment layer.
+
+**Why:** The user asked how the system should identify TALA, TAHI, or shared TALA
+from the supplied setting JSON, and confirmed shared TALA as primary for special
+education.
+
+**How to apply:** Route primary plans from the explicit manager-selected setting;
+never infer it from a child's profile or professional participation. Keep
+individual-discipline TALA and overarching goals available separately. Do not
+enable a primary form until its questionnaire and environment preset are present
+in approved JSON.
+
+When creating a kindergarten or school organization, the system administrator
+must choose one or more educational setting types. These seed the organization's
+enabled settings; managers can change them later, and a child still receives one
+explicit setting per school year.
+
+**Why:** The user explicitly asked to define the school or framework type while
+adding a kindergarten or school.
+
+**How to apply:** Require at least one setting when creating an organization of
+type `school`; keep clinic/private creation unchanged. A setting whose approved
+questionnaire or preset is missing may be recorded, but its primary plan remains
+blocked until that JSON is available.

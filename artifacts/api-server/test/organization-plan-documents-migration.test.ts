@@ -26,13 +26,22 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       create schema auth;
       create table auth.users (id uuid primary key);
       create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
-      create table public.organizations (id uuid primary key);
+      create table public.organizations (
+        id uuid primary key,
+        clinic_deletion_in_progress boolean not null default false
+      );
       create table public.school_clinic_children (
         id uuid primary key,
         organization_id uuid not null references public.organizations(id) on delete cascade
       );
       create table public.profiles (id uuid primary key references auth.users(id), is_admin boolean not null default false);
-      create table public.organization_memberships (user_id uuid, organization_id uuid, status text);
+      create table public.organization_memberships (user_id uuid, organization_id uuid, status text, organization_role text);
+      create table public.organization_ecological_plans (
+        id uuid, organization_id uuid, child_id uuid, school_year text
+      );
+      create table public.organization_ecological_contributions (
+        id uuid, organization_id uuid, child_id uuid, school_year text
+      );
       create table public.school_clinic_audit_log (
         organization_id uuid, actor_id uuid, action text, entity_type text, entity_id uuid,
         before_data jsonb, after_data jsonb
@@ -49,10 +58,32 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       insert into auth.users values ('${userA}'), ('${userB}');
       insert into profiles values ('${userA}', false), ('${userB}', false);
       insert into organization_memberships values
-        ('${userA}', '${orgA}', 'approved'), ('${userB}', '${orgA}', 'approved');`);
+        ('${userA}', '${orgA}', 'approved', 'manager'), ('${userB}', '${orgA}', 'approved', 'therapist');`);
 
     sql(readFileSync(new URL("../../../supabase/migrations/20261113100000_organization_plan_documents.sql", import.meta.url), "utf8"));
     sql(readFileSync(new URL("../../../supabase/migrations/20261113130000_child_overarching_goals.sql", import.meta.url), "utf8"));
+    sql(readFileSync(new URL("../../../supabase/migrations/20261113140000_organization_educational_settings.sql", import.meta.url), "utf8"));
+
+    expect(sql(`set role service_role;
+      select cardinality((public.set_organization_educational_settings(
+        '${orgA}', '${userA}', ARRAY['special_ed_kindergarten','mainstream_personal_eligibility']
+      )).enabled_setting_types);`)).toBe("2");
+    expect(sql(`set role service_role;
+      select setting_type from public.set_school_clinic_child_educational_setting(
+        '${orgA}', '${childA}', '2026-2027', 'special_ed_kindergarten', '${userA}'
+      );`)).toBe("special_ed_kindergarten");
+    expect(() => sql(`set role service_role;
+      select public.set_organization_educational_settings(
+        '${orgA}', '${userB}', ARRAY['special_ed_kindergarten']
+      );`)).toThrow();
+    expect(() => sql(`set role service_role;
+      select public.set_organization_educational_settings(
+        '${orgA}', '${userA}', ARRAY['mainstream_personal_eligibility']
+      );`)).toThrow();
+    expect(sql(`set role service_role;
+      select setting_type from public.set_school_clinic_child_educational_setting(
+        '${orgA}', '${childA}', '2026-2027', 'mainstream_personal_eligibility', '${userA}'
+      );`)).toBe("mainstream_personal_eligibility");
 
     const save = (args: {
       organization: string; child: string; type: string; discipline: string | null;
@@ -78,10 +109,30 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       discipline: "speech_language_therapy", actor: userA, expectedVersion: 1,
     }))).toThrow();
 
+    expect(sql(`set role service_role;
+      select setting_type from public.set_school_clinic_child_educational_setting(
+        '${orgA}', '${childA}', '2026-2027', 'special_ed_kindergarten', '${userA}'
+      );`)).toBe("special_ed_kindergarten");
+    expect(() => sql(save({
+      organization: orgA, child: childA, type: "tachi_inclusion_plan",
+      discipline: null, actor: userA, expectedVersion: 0,
+    }))).toThrow();
+    expect(sql(`set role service_role;
+      select setting_type from public.set_school_clinic_child_educational_setting(
+        '${orgA}', '${childA}', '2026-2027', 'mainstream_personal_eligibility', '${userA}'
+      );`)).toBe("mainstream_personal_eligibility");
+
     expect(sql(save({
       organization: orgA, child: childA, type: "tachi_inclusion_plan",
       discipline: null, actor: userA, expectedVersion: 0,
     }))).toBe("1");
+    expect(() => sql(`set role service_role;
+      insert into public.organization_ecological_plans(id, organization_id, child_id, school_year)
+      values ('${orgA}', '${orgA}', '${childA}', '2026-2027');`)).toThrow();
+    expect(() => sql(`set role service_role;
+      select setting_type from public.set_school_clinic_child_educational_setting(
+        '${orgA}', '${childA}', '2026-2027', 'special_ed_kindergarten', '${userA}'
+      );`)).toThrow();
     expect(sql(save({
       organization: orgA, child: childA, type: "child_overarching_goals",
       discipline: null, actor: userA, expectedVersion: 0,

@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "setting_types": [
+    {
+      "id": "rehabilitative_daycare",
+      "label": "מעון יום שיקומי (גילאי 0–3, רווחה/בריאות)",
+      "default_document_type": "TATA_ECOLOGICAL",
+      "display_title": "תוכנית טיפול אישית אקולוגית (מעון שיקומי)",
+      "default_environments_preset": "daycare_0_to_3"
+    },
+    {
+      "id": "special_ed_kindergarten",
+      "label": "גן חינוך מיוחד (תקשורת / שפתי / התפתחותי)",
+      "default_document_type": "TALA",
+      "display_title": "תל״א (תוכנית לימודים אישית — גן חנ״מ)",
+      "default_environments_preset": "kindergarten_3_to_6"
+    },
+    {
+      "id": "special_ed_class_in_regular_school",
+      "label": "כיתת חינוך מיוחד בבית ספר רגיל (מקדמת / תקשורת)",
+      "default_document_type": "TALA_WITH_INCLUSION",
+      "display_title": "תל״א (כולל תוכנית שילוב בכיתה רגילה)",
+      "default_environments_preset": "school_special_class"
+    },
+    {
+      "id": "special_ed_school",
+      "label": "בית ספר לחינוך מיוחד (כוללני)",
+      "default_document_type": "TALA",
+      "display_title": "תל״א (בית ספר לחינוך מיוחד)",
+      "default_environments_preset": "special_ed_school_full"
+    },
+    {
+      "id": "mainstream_personal_eligibility",
+      "label": "גן רגיל / כיתה רגילה — זכאות אישית (ועדת זכאות ואפיון)",
+      "default_document_type": "TACHI_STATUTORY",
+      "display_title": "תח״י (תוכנית חינוכית יחידנית — סל אישי)",
+      "default_environments_preset": "mainstream_k12"
+    },
+    {
+      "id": "mainstream_institutional_inclusion",
+      "label": "גן רגיל / כיתה רגילה — סל הכלה והשתלבות (מוסדי)",
+      "default_document_type": "TACHI_INCLUSION_BASKET",
+      "display_title": "תח״י / תוכנית התערבות (סל הכלה מוסדי)",
+      "default_environments_preset": "mainstream_k12"
+    }
+  ],
+  "note_for_product_logic": "בשלב ההקמה של ארגון (מתי״א, רשת גנים או בית ספר), המנהל בוחר אילו סוגי מסגרות קיימים אצלו, וכך המשתמש הקצה (גננת/מורה/מטפל) רואה רק את האפשרויות הרלוונטיות לו ולא מוצף במושגים לא רלוונטיים."
+}

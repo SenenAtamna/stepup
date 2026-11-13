@@ -27,8 +27,21 @@ import {
   SaveOrganizationPlanDocumentBody,
   SaveOrganizationPlanDocumentParams,
   SaveOrganizationPlanDocumentResponse,
+  GetSchoolClinicEducationalSettingsResponse,
+  SaveSchoolClinicEducationalSettingsBody,
+  SaveSchoolClinicEducationalSettingsResponse,
+  SaveSchoolClinicChildEducationalSettingParams,
+  SaveSchoolClinicChildEducationalSettingBody,
+  SaveSchoolClinicChildEducationalSettingResponse,
   StartOrganizationIepDraftBody,
 } from "@workspace/api-zod";
+import {
+  EDUCATIONAL_SETTINGS,
+  getEducationalPlanFamily,
+  isTachiBasisCompatible,
+  isEducationalSettingType,
+  type EducationalSettingType,
+} from "@workspace/stepup-catalog/educational-settings";
 import {
   validatePlanDocumentContent,
   type OrganizationPlanDocumentType,
@@ -194,19 +207,6 @@ function canLeadOrganizationTachi(profession: unknown): boolean {
     || normalized.includes("חינוך מיוחד")
     || normalized.includes("הוראה מותאמת")
     || normalized.includes("kindergarten_teacher");
-}
-
-async function hasOrganizationKindergartenTeacher(
-  auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
-) {
-  const { data, error } = await auth.admin
-    .from("organization_ecological_teacher_permissions")
-    .select("user_id")
-    .eq("organization_id", auth.organizationId)
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  return Boolean(data);
 }
 
 // Teacher session notes are independent of the clinical IEP goal-bank professions.
@@ -896,6 +896,11 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function currentSchoolYear(date = new Date()) {
+  const startYear = date.getMonth() >= 8 ? date.getFullYear() : date.getFullYear() - 1;
+  return `${startYear}-${startYear + 1}`;
+}
+
 function asArray<T>(value: T[] | null | undefined): T[] {
   return Array.isArray(value) ? value : [];
 }
@@ -922,6 +927,7 @@ function toChild(
   goals: any[],
   memberProfiles = new Map<string, any>(),
   memberRoles = new Map<string, string | null | undefined>(),
+  educationalSettingType: EducationalSettingType | null = null,
 ) {
   const childGoals = goals.filter((goal) => goal.child_id === row.id);
   const childAssignments = assignments.filter((assignment) => assignment.child_id === row.id);
@@ -930,6 +936,7 @@ function toChild(
     name: row.name,
     age: row.age,
     className: row.class_name,
+    educationalSettingType,
     status: row.status,
     updated: row.updated_at,
     goals: childGoals.length,
@@ -1040,6 +1047,30 @@ async function workspace(
 
   const allChildren = asArray(childrenResult.data);
   const allAssignments = asArray(assignmentsResult.data);
+  const activeSchoolYear = currentSchoolYear();
+  const [educationalSettingsResult, childEducationalSettingsResult] = await Promise.all([
+    admin.from("organization_educational_settings")
+      .select("enabled_setting_types, updated_at")
+      .eq("organization_id", organizationId)
+      .maybeSingle(),
+    admin.from("school_clinic_child_educational_settings")
+      .select("child_id, setting_type")
+      .eq("organization_id", organizationId)
+      .eq("school_year", activeSchoolYear),
+  ]);
+  const educationalSettingsSchemaMissing = [educationalSettingsResult.error, childEducationalSettingsResult.error]
+    .some((error) => error && ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error.code ?? "").toUpperCase()));
+  if (!educationalSettingsSchemaMissing && (educationalSettingsResult.error || childEducationalSettingsResult.error)) {
+    throw educationalSettingsResult.error || childEducationalSettingsResult.error;
+  }
+  const enabledSettingTypes = educationalSettingsSchemaMissing
+    ? []
+    : asArray<string>(educationalSettingsResult.data?.enabled_setting_types)
+        .filter(isEducationalSettingType);
+  const childEducationalSettingById = new Map(
+    (educationalSettingsSchemaMissing ? [] : asArray<any>(childEducationalSettingsResult.data))
+      .map((row: any) => [row.child_id, isEducationalSettingType(row.setting_type) ? row.setting_type : null]),
+  );
   const canViewAllChildren = canManageOrganization(auth);
   const visibleChildIds = canViewAllChildren
     ? new Set(allChildren.map((child: any) => child.id))
@@ -1142,7 +1173,16 @@ async function workspace(
       email: member.email ?? "",
       initials: (member.full_name ?? member.email ?? "צוות").split(/\s+/).slice(0, 2).map((part: string) => part[0]).join(""),
     })),
-    children: children.map((child) => toChild(child, assignments, goals, profileByMemberId, roleByMemberId)),
+    educationalSettings: {
+      enabledSettingTypes,
+      updatedAt: educationalSettingsSchemaMissing ? null : educationalSettingsResult.data?.updated_at ?? null,
+      currentSchoolYear: activeSchoolYear,
+      setupRequired: educationalSettingsSchemaMissing,
+    },
+    children: children.map((child) => toChild(
+      child, assignments, goals, profileByMemberId, roleByMemberId,
+      childEducationalSettingById.get(child.id) ?? null,
+    )),
     goals: goals.map((goal: any) => ({
       id: goal.id,
       childId: goal.child_id,
@@ -1325,6 +1365,129 @@ function normalizedOrganizationReportContent(value: unknown, type: "summary" | "
       };
   return restorePatientName(content, childName);
 }
+
+router.get("/school-clinic/educational-settings", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    const { data, error } = await auth.admin.from("organization_educational_settings")
+      .select("enabled_setting_types, updated_at")
+      .eq("organization_id", auth.organizationId)
+      .maybeSingle();
+    if (error) {
+      if (ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error.code ?? "").toUpperCase())) {
+        res.status(503).json({ error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW, code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE });
+        return;
+      }
+      throw error;
+    }
+    res.json(GetSchoolClinicEducationalSettingsResponse.parse({
+      organizationId: auth.organizationId,
+      enabledSettingTypes: asArray<string>(data?.enabled_setting_types).filter(isEducationalSettingType),
+      updatedAt: data?.updated_at ?? null,
+    }));
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(500).json({ error: "לא ניתן לטעון את סוגי המסגרות בארגון" });
+  }
+});
+
+router.put("/school-clinic/educational-settings", async (req, res): Promise<void> => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!canCreateOrganizationChild(auth)) {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להגדיר את סוגי המסגרות" });
+      return;
+    }
+    const body = SaveSchoolClinicEducationalSettingsBody.safeParse(req.body);
+    if (!body.success || body.data.enabledSettingTypes.some((type) => !isEducationalSettingType(type))) {
+      res.status(400).json({ error: "יש לבחור לפחות מסגרת אחת מוכרת" });
+      return;
+    }
+    const { data, error } = await auth.admin.rpc("set_organization_educational_settings", {
+      p_organization_id: auth.organizationId,
+      p_actor_id: auth.user.id,
+      p_enabled_setting_types: body.data.enabledSettingTypes,
+    });
+    if (error) {
+      if (error.code === "42501") { res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להגדיר מסגרות" }); return; }
+      if (error.code === "23503") { res.status(409).json({ error: "אי אפשר להסיר מסגרת שכבר משויכת לילד/ה" }); return; }
+      if (ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error.code ?? "").toUpperCase())) {
+        res.status(503).json({ error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW, code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE });
+        return;
+      }
+      throw error;
+    }
+    const saved = asArray<any>(data)[0] ?? data;
+    res.json(SaveSchoolClinicEducationalSettingsResponse.parse({
+      organizationId: auth.organizationId,
+      enabledSettingTypes: asArray<string>(saved?.enabled_setting_types).filter(isEducationalSettingType),
+      updatedAt: saved?.updated_at ?? null,
+    }));
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(500).json({ error: "לא ניתן לשמור את סוגי המסגרות" });
+  }
+});
+
+router.put("/school-clinic/children/:childId/educational-setting", async (req, res): Promise<void> => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    const params = SaveSchoolClinicChildEducationalSettingParams.safeParse(req.params);
+    const body = SaveSchoolClinicChildEducationalSettingBody.safeParse(req.body);
+    if (!params.success || !body.success || !isEducationalSettingType(body.data.settingType)) {
+      res.status(400).json({ error: "פרטי המסגרת אינם תקינים" });
+      return;
+    }
+    if (!canCreateOrganizationChild(auth)) {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לשייך מסגרת לילד/ה" });
+      return;
+    }
+    const { data, error } = await auth.admin.rpc("set_school_clinic_child_educational_setting", {
+      p_organization_id: auth.organizationId,
+      p_child_id: params.data.childId,
+      p_school_year: body.data.schoolYear.trim(),
+      p_setting_type: body.data.settingType,
+      p_actor_id: auth.user.id,
+    });
+    if (error) {
+      if (error.code === "42501") { res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לשייך מסגרת" }); return; }
+      if (error.code === "P0002") { res.status(404).json({ error: "הילד/ה או המסגרת לא נמצאו" }); return; }
+      if (error.code === "23505") {
+        res.status(409).json({ error: "כבר קיימת תוכנית ראשית לשנה הזו. כדי למנוע ערבוב, שינוי המסגרת חסום." });
+        return;
+      }
+      if (error.code === "22023") { res.status(400).json({ error: "המסגרת לא הופעלה בארגון" }); return; }
+      if (ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error.code ?? "").toUpperCase())) {
+        res.status(503).json({ error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW, code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE });
+        return;
+      }
+      throw error;
+    }
+    const saved = asArray<any>(data)[0] ?? data;
+    res.json(SaveSchoolClinicChildEducationalSettingResponse.parse({
+      childId: saved?.child_id,
+      schoolYear: saved?.school_year,
+      settingType: saved?.setting_type,
+      updatedAt: saved?.updated_at,
+    }));
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(500).json({ error: "לא ניתן לשמור את מסגרת הילד/ה" });
+  }
+});
 
 router.get("/school-clinic/workspace", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -1704,10 +1867,6 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
       return;
     }
 
-    const organization = auth.availableOrganizations.find((item) => item.id === auth.organizationId);
-    const organizationType = String(organization?.type ?? "organization");
-    const isSchoolOrganization = organizationType === "school" || organizationType === "בית ספר";
-    const tachiAvailable = isSchoolOrganization || await hasOrganizationKindergartenTeacher(auth);
     let individualQuery = auth.admin.from("organization_plan_documents")
       .select("*")
       .eq("organization_id", auth.organizationId)
@@ -1716,15 +1875,18 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
       .order("updated_at", { ascending: false })
       .limit(100);
     if (!canManageOrganization(auth)) individualQuery = individualQuery.eq("author_id", auth.user.id);
-    const ecologicalSchoolQuery = tachiAvailable
-      ? auth.admin.from("organization_plan_documents")
-          .select("*")
-          .eq("organization_id", auth.organizationId)
-          .eq("child_id", childId)
-          .eq("document_type", "tachi_inclusion_plan")
-          .order("updated_at", { ascending: false })
-          .limit(1)
-      : Promise.resolve({ data: [] as any[], error: null });
+    const ecologicalSchoolQuery = auth.admin.from("organization_plan_documents")
+      .select("*")
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", childId)
+      .eq("document_type", "tachi_inclusion_plan")
+      .order("updated_at", { ascending: false })
+      .limit(1);
+    const childSettingsQuery = auth.admin.from("school_clinic_child_educational_settings")
+      .select("child_id, school_year, setting_type, updated_at")
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", childId)
+      .order("school_year", { ascending: false });
     let overarchingQuery = auth.admin.from("organization_plan_documents")
       .select("*")
       .eq("organization_id", auth.organizationId)
@@ -1733,14 +1895,17 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
       .order("updated_at", { ascending: false })
       .limit(100);
     if (!canManageOrganization(auth)) overarchingQuery = overarchingQuery.eq("status", "submitted");
-    const [individualResult, tachiResult, overarchingResult] = await Promise.all([
+    const [individualResult, tachiResult, overarchingResult, childSettingsResult] = await Promise.all([
       individualQuery,
       ecologicalSchoolQuery,
       overarchingQuery,
+      childSettingsQuery,
     ]);
-    const queryError = individualResult.error || tachiResult.error || overarchingResult.error;
+    const queryError = individualResult.error || tachiResult.error || overarchingResult.error || childSettingsResult.error;
     if (queryError) {
-      if (isOrganizationPlanDocumentSchemaMissing(queryError)) {
+      if (isOrganizationPlanDocumentSchemaMissing(queryError)
+        || ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(queryError.code ?? "").toUpperCase())
+          && String(queryError.message ?? "").includes("school_clinic_child_educational_settings")) {
         res.status(503).json({
           error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
           code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
@@ -1797,8 +1962,14 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
     res.json(ListOrganizationPlanDocumentsResponse.parse({
       documents,
       professionKey: organizationPlanDisciplineKey(auth.profile.profession),
-      organizationType,
-      tachiAvailable,
+      childSettings: asArray<any>(childSettingsResult.data).flatMap((row: any) =>
+        isEducationalSettingType(row.setting_type) ? [{
+          childId: row.child_id,
+          schoolYear: row.school_year,
+          settingType: row.setting_type,
+          updatedAt: row.updated_at,
+        }] : [],
+      ),
     }));
   } catch (error: any) {
     if (isDbConnectionError(error)) {
@@ -1830,13 +2001,31 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
       return;
     }
 
-    const organization = auth.availableOrganizations.find((item) => item.id === auth.organizationId);
-    const organizationType = String(organization?.type ?? "organization");
-    const isSchoolOrganization = organizationType === "school" || organizationType === "בית ספר";
-    const tachiAvailable = isSchoolOrganization || await hasOrganizationKindergartenTeacher(auth);
-    if (body.documentType === "tachi_inclusion_plan" && !tachiAvailable) {
-      res.status(403).json({ error: "כדי לפתוח תח״י בארגון, מנהל/ת צריך/ה להגדיר בו גננת מובילה" });
-      return;
+    let childSettingType: EducationalSettingType | null = null;
+    if (body.documentType === "tachi_inclusion_plan") {
+      const { data: setting, error: settingError } = await auth.admin
+        .from("school_clinic_child_educational_settings")
+        .select("setting_type")
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", childId)
+        .eq("school_year", body.schoolYear.trim())
+        .maybeSingle();
+      if (settingError) {
+        if (ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(settingError.code ?? "").toUpperCase())) {
+          res.status(503).json({ error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW, code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE });
+          return;
+        }
+        throw settingError;
+      }
+      childSettingType = isEducationalSettingType(setting?.setting_type) ? setting.setting_type : null;
+      if (!childSettingType) {
+        res.status(409).json({ error: "מנהל/ת הארגון צריך/ה להגדיר מסגרת לימודית לילד/ה לפני יצירת תח״י.", code: "child_educational_setting_required" });
+        return;
+      }
+      if (getEducationalPlanFamily(childSettingType) !== "tachi") {
+        res.status(409).json({ error: "לפי המסגרת שהוגדרה, התוכנית הראשית אינה תח״י. אפשר להמשיך בתל״אות האישיות של המטפלים.", code: "primary_plan_type_mismatch" });
+        return;
+      }
     }
     if (body.documentType === "tachi_inclusion_plan"
       && !canManageOrganization(auth)
@@ -1886,6 +2075,16 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
     if (!normalized.ok) {
       res.status(400).json({ error: normalized.error });
       return;
+    }
+    if (body.documentType === "tachi_inclusion_plan" && childSettingType) {
+      const basis = normalized.content.values.committee_reference_type;
+      if (!isTachiBasisCompatible(childSettingType, basis)) {
+        res.status(400).json({
+          error: "מקור הזכאות בתח״י אינו תואם למסגרת שנבחרה לילד/ה. יש לבדוק את המסגרת או את מקור הזכאות.",
+          code: "tachi_basis_setting_mismatch",
+        });
+        return;
+      }
     }
     const linkedGoalIds = linkedOverarchingGoalIds(normalized.content);
     if (body.documentType !== "child_overarching_goals" && linkedGoalIds.length) {

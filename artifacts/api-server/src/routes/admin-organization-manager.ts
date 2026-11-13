@@ -6,6 +6,7 @@ import {
   inviteAndProvisionUser,
   parseInviteUserBody,
 } from "../lib/invite-user";
+import { isEducationalSettingTypeList } from "@workspace/stepup-catalog/educational-settings";
 
 const router: IRouter = Router();
 
@@ -52,12 +53,20 @@ router.post("/admin/create-organization-manager", async (req, res) => {
 
     const { data: organization, error: organizationError } = await adminClient
       .from("organizations")
-      .select("id, name, join_code")
+      .select("id, name, join_code, type")
       .eq("id", organizationId)
       .maybeSingle();
     if (organizationError) throw organizationError;
     if (!organization) {
       return res.status(404).json({ error: "הארגון לא נמצא" });
+    }
+
+    const enabledSettingTypes = req.body?.enabled_setting_types;
+    if (organization.type === "school" && !isEducationalSettingTypeList(enabledSettingTypes)) {
+      return res.status(400).json({
+        error: "יש לבחור לפחות מסגרת חינוכית אחת לגן או לבית הספר",
+        code: "educational_setting_required",
+      });
     }
 
     let joinCode = organization.join_code as string | null;
@@ -131,6 +140,24 @@ router.post("/admin/create-organization-manager", async (req, res) => {
         // Best-effort cleanup if the membership could not be stored.
       }
       return res.status(500).json({ error: "שגיאה בשיוך מנהל/ת הארגון לארגון" });
+    }
+
+    if (organization.type === "school") {
+      const { error: educationalSettingsError } = await adminClient.rpc(
+        "set_organization_educational_settings",
+        {
+          p_organization_id: organization.id,
+          p_actor_id: provisioned.userId,
+          p_enabled_setting_types: enabledSettingTypes,
+        },
+      );
+      if (educationalSettingsError) {
+        req.log.error({ err: educationalSettingsError }, "Failed to save initial organization educational settings");
+        return res.status(500).json({
+          error: "הארגון ומנהל/ת הארגון נוצרו, אך שמירת המסגרות נכשלה. יש להגדיר אותן לפני שיוך ילדים.",
+          code: "educational_settings_not_saved",
+        });
+      }
     }
 
     return res.status(200).json({

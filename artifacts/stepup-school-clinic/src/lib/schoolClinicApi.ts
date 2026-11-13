@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { OrganizationPlanDocumentType, PlanDocumentContent } from "@workspace/stepup-catalog/plan-documents";
+import type { EducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
 
 type ApiResult = { response: Response; body: any };
 let activeOrganizationId: string | undefined;
@@ -77,6 +78,26 @@ export async function getSchoolClinicWorkspace(organizationId?: string) {
     : "";
   const { body } = await request(`school-clinic/workspace${query}`);
   return body;
+}
+
+export async function saveOrganizationEducationalSettings(enabledSettingTypes: EducationalSettingType[]) {
+  const { body } = await request("school-clinic/educational-settings", {
+    method: "PUT",
+    body: JSON.stringify({ enabledSettingTypes }),
+  });
+  return body as { organizationId: string; enabledSettingTypes: EducationalSettingType[]; updatedAt: string | null };
+}
+
+export async function saveChildEducationalSetting(
+  childId: string,
+  schoolYear: string,
+  settingType: EducationalSettingType,
+) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/educational-setting`, {
+    method: "PUT",
+    body: JSON.stringify({ schoolYear, settingType }),
+  });
+  return body as { childId: string; schoolYear: string; settingType: EducationalSettingType; updatedAt: string };
 }
 
 export async function createSchoolClinicChild(value: Record<string, unknown>) {
@@ -219,8 +240,7 @@ export async function listOrganizationPlanDocuments(childId: string) {
   return body as {
     documents: OrganizationPlanDocumentRecord[];
     professionKey: string | null;
-    organizationType: string;
-    tachiAvailable: boolean;
+    childSettings: Array<{ childId: string; schoolYear: string; settingType: EducationalSettingType; updatedAt: string }>;
   };
 }
 

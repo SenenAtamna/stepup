@@ -15,6 +15,11 @@ import { callOpenAIWithRetry } from "./smart-content/engine";
 import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
 import { logger } from "../lib/logger";
 import { validateProgress } from "../lib/ecological-progress";
+import {
+  getEducationalPlanFamily,
+  isEducationalSettingType,
+  isPrimaryPlanSchemaAvailable,
+} from "@workspace/stepup-catalog/educational-settings";
 
 const router: IRouter = Router();
 const path = "/school-clinic/children/:childId/ecological";
@@ -122,6 +127,19 @@ router.post(path, async (req, res): Promise<void> => {
     const auth = await authenticate(req);
     const parsed = UpdateEcologicalWorkspaceBody.safeParse(req.body);
     if (!parsed.success || JSON.stringify(req.body).length > 250_000) throw new EcoError(400, "eco_invalid_input", "נתונים לא תקינים.");
+    const { data: setting, error: settingError } = await auth.admin
+      .from("school_clinic_child_educational_settings")
+      .select("setting_type")
+      .eq("organization_id", auth.org)
+      .eq("child_id", auth.child)
+      .eq("school_year", auth.year)
+      .maybeSingle();
+    if (settingError) throw new EcoError(503, "eco_setup_required", "לא ניתן לאמת את המסגרת הלימודית של הילד/ה.");
+    if (!isEducationalSettingType(setting?.setting_type)
+      || getEducationalPlanFamily(setting.setting_type) !== "tala_shared"
+      || !isPrimaryPlanSchemaAvailable(setting.setting_type)) {
+      throw new EcoError(409, "eco_setting_mismatch", "יש להגדיר לילד/ה מסגרת המתאימה לתל״א משותפת לפני יצירת תוכנית אקולוגית.");
+    }
     // Generated boundary verifies action; focused validators below reject forged data.
     const body = record(req.body);
     const state = await workspace(auth);
