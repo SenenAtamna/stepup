@@ -100,15 +100,32 @@ export function PlanBuilder({ contributions, environments, domains, mutate, onSa
       </div>
       {draft && <span className="eco-badge">גרסה צפויה {expectedVersion}</span>}
     </div>
-    <div className="eco-tabs" role="tablist">
+    <div className="eco-tabs eco-step-tabs" role="tablist" aria-label="שלבי בניית התוכנית">
       {steps.map((s) => <button key={s.id} type="button" role="tab" className="eco-tab" aria-selected={step === s.id}
         disabled={"disabled" in s && s.disabled} onClick={() => setStep(s.id)} data-testid={`tab-step-${s.id}`}>{s.label}</button>)}
     </div>
 
     {step === "sources" && <>
+      <section className="eco-criteria" aria-labelledby="eco-criteria-title" data-testid="eco-plan-criteria">
+        <h4 id="eco-criteria-title">מה צריך כדי לבנות תוכנית משותפת?</h4>
+        <ol>
+          <li>לפחות תצפית אחת שמורה לילד/ה, לשנת הלימודים ולתקופה שנבחרו.</li>
+          <li>מסמנים את התצפיות שרוצים לשלב. כל תצפית נשמרת בנפרד תחת המקצוע והאדם שתיעדו אותה.</li>
+          <li>המערכת מציעה התאמות מתוך מאגר ה־JSON המאושר בלבד, לפי גיל הילד/ה והתחומים שתועדו. פערים או מידע חסר מוצגים לבדיקה.</li>
+          <li>המנהל/ת בודק/ת ובוחר/ת מטרות. לשמירה כגרסה סופית נדרשים גם תאריך ישיבה וצוות.</li>
+        </ol>
+        <p>המערכת לא ממציאה תצפיות, מטרות או חתימות, ולא מאשרת תוכנית במקומך.</p>
+      </section>
       <SourceSelector contributions={contributions} selected={sourceIds} onChange={setSourceIds} environments={environments} domains={domains} />
-      <div className="eco-row" style={{ justifyContent: "flex-end" }}>
-        <button type="button" className="eco-btn eco-btn-primary" disabled={!sourceIds.length || busy !== null} onClick={() => void generate()} data-testid="button-generate-draft">
+      <div className="eco-generate-actions">
+        {!sourceIds.length && <p id="eco-draft-disabled-reason" className="eco-muted" role="status" data-testid="draft-disabled-reason">
+          {contributions.length === 0
+            ? "הכפתור יופעל אחרי שאיש/ת צוות משויך/ת או הגננת שהוגדרה ישמרו תצפית לתקופה הזו."
+            : "כדי להמשיך, סמנו לפחות תצפית שמורה אחת מהרשימה."}
+        </p>}
+        <button type="button" className="eco-btn eco-btn-primary" disabled={!sourceIds.length || busy !== null}
+          aria-describedby={!sourceIds.length ? "eco-draft-disabled-reason" : undefined}
+          onClick={() => void generate()} data-testid="button-generate-draft">
           {busy === "draft" ? "יוצר טיוטה..." : draft ? "יצירת טיוטה מחדש" : "יצירת טיוטת המלצות"}
         </button>
       </div>

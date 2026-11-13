@@ -117,6 +117,17 @@ describe("EcologicalPanel", () => {
     expect(t.mutate.mock.calls[1][2]).toMatchObject({ action: "plan", expectedVersion: 0, sourceIds: ["k1"], status: "draft", goals: [{ candidateId: "c1", timeline: "עד פסח", evaluation: "", objectives: [{ candidateId: "c1", timeline: "", evaluation: "" }] }] });
   });
 
+  it("explains why draft creation is blocked until a saved observation exists and is selected", async () => {
+    const t = transport(workspace({ manager: true, canContribute: false }));
+    render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+    await screen.findByTestId("eco-plan-builder");
+    expect(screen.getByTestId("eco-plan-criteria").textContent).toContain("מאגר ה־JSON המאושר בלבד");
+    expect(screen.getByTestId("empty-contributions").textContent).toContain("למלא ולשמור תצפית");
+    expect(screen.getByTestId("draft-disabled-reason").textContent).toContain("ישמרו תצפית");
+    expect((screen.getByTestId("button-generate-draft") as HTMLButtonElement).disabled).toBe(true);
+    expect(t.mutate).not.toHaveBeenCalled();
+  });
+
   it("shows a readable error with retry when disabled", async () => {
     const err = Object.assign(new Error("HTTP 403"), { status: 403 });
     const t = { load: vi.fn().mockRejectedValueOnce(err).mockResolvedValue(workspace()), mutate: vi.fn(), download: vi.fn() };

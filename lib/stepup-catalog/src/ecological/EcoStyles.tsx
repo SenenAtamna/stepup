@@ -40,6 +40,18 @@ const CSS = `
 .eco-tabs{display:flex;gap:4px;overflow-x:auto;padding:4px;background:var(--eco-soft);border-radius:14px}
 .eco-tab{border:0;background:transparent;font:inherit;font-weight:700;font-size:.84rem;padding:8px 14px;border-radius:10px;cursor:pointer;white-space:nowrap;color:inherit}
 .eco-tab[aria-selected="true"]{background:var(--eco-card);box-shadow:0 1px 3px hsl(var(--foreground, 222 47% 11%) / .08)}
+.eco-criteria{border:1px solid var(--eco-b);border-radius:12px;padding:12px 16px;background:hsl(var(--background, 210 40% 98%));font-size:.82rem}
+.eco-criteria h4{margin:0 0 6px;font-size:.9rem;font-weight:800}
+.eco-criteria ol{margin:0;padding-inline-start:20px;display:grid;gap:3px}
+.eco-criteria p{margin:6px 0 0;color:var(--eco-m)}
+.eco-generate-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.eco-generate-actions .eco-muted{margin:0}
+.eco-workspace-toolbar{align-items:flex-start}
+.eco-term{padding:7px 2px;white-space:normal}
+.eco-source-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.eco-source-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;font-weight:700}
+.eco-source-check input{width:20px;height:20px;accent-color:var(--eco-p);flex:none}
+.eco-source-meta{flex:none}
 .eco-alert{border-radius:12px;padding:11px 14px;font-size:.84rem;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
 .eco-alert-err{background:var(--eco-err-bg);color:var(--eco-err)}
 .eco-alert-warn{background:var(--eco-warn-bg);color:hsl(30 80% 28%)}
@@ -69,7 +81,20 @@ const CSS = `
 @keyframes eco-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .eco-env-row{display:flex;align-items:center;gap:8px;min-width:0}.eco-env-row .eco-input{flex:1;min-width:0;min-height:44px}.eco-env-id{font-family:monospace;font-size:.72rem;white-space:nowrap}
 .eco-btn{min-height:40px}
-@media (max-width:640px){.eco-grid2{grid-template-columns:1fr}.eco-env-row{flex-wrap:wrap}.eco-btn{min-height:44px}.eco-head{flex-wrap:wrap}.eco-kv{grid-template-columns:1fr}.eco-card{padding:14px}}
+@media (max-width:640px){
+  .eco-grid2{grid-template-columns:1fr}.eco-env-row{flex-wrap:wrap}.eco-btn{min-height:44px}
+  .eco-head{flex-wrap:wrap}.eco-kv{grid-template-columns:1fr}.eco-card{padding:14px}
+  .eco-workspace-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+  .eco-workspace-toolbar>.eco-tabs{width:100%;max-width:100%}
+  .eco-term{padding-inline:4px}
+  .eco-step-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;gap:6px}
+  .eco-step-tabs .eco-tab{min-height:44px;white-space:normal;line-height:1.25;padding:8px 7px}
+  .eco-source-head{align-items:flex-start;flex-direction:column}
+  .eco-source-meta{white-space:normal}
+  .eco-generate-actions{align-items:stretch;flex-direction:column}
+  .eco-generate-actions .eco-btn{width:100%}
+  .eco-criteria{padding:11px 12px}
+}
 `;
 
 export function EcoStyles() {

@@ -128,11 +128,11 @@ function EcoWorkspaceView({ organizationId, transport, schoolYear, period }: { o
   </div>;
 
   return <>
-    <div className="eco-row" style={{ justifyContent: "space-between" }}>
+    <div className="eco-row eco-workspace-toolbar" style={{ justifyContent: "space-between" }}>
       <div className="eco-tabs" role="tablist" style={{ flex: 1 }}>
         {tabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={active === t.id} className="eco-tab" onClick={() => setTab(t.id)} data-testid={`tab-eco-${t.id}`}>{t.label}</button>)}
       </div>
-      <span className="eco-muted" data-testid="text-eco-term">{ws.child.name} · {schoolYear} · {periodLabel(period)}</span>
+      <span className="eco-muted eco-term" data-testid="text-eco-term">{ws.child.name} · {schoolYear} · {periodLabel(period)}</span>
     </div>
     {refreshError && <div className="eco-alert eco-alert-err" role="alert" data-testid="error-eco-refresh"><span>רענון הנתונים נכשל: {refreshError}. הטפסים הפתוחים לא אופסו.</span>
       <button type="button" className="eco-btn eco-btn-sm" onClick={() => void refetch()}>ניסיון חוזר</button></div>}
