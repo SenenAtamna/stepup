@@ -99,6 +99,11 @@ function normalizeOrganizationIepProfession(profession: unknown): string | null 
   return null;
 }
 
+function normalizeOrganizationProfileProfession(profession: unknown): string | null {
+  if (typeof profession === "string" && ["גננת", "kindergarten_teacher"].includes(profession.trim())) return "גננת";
+  return normalizeOrganizationIepProfession(profession);
+}
+
 // Teacher session notes are independent of the clinical IEP goal-bank professions.
 function normalizeOrganizationSessionProfession(profession: unknown): string | null {
   if (typeof profession === "string" && ["גננת", "kindergarten_teacher"].includes(profession.trim())) return "גננת";
@@ -1452,7 +1457,7 @@ router.put("/school-clinic/children/:childId/professional-profile", async (req, 
     }
 
     const profession = typeof auth.profile.profession === "string" ? auth.profile.profession.trim() : "";
-    if (!normalizeOrganizationIepProfession(profession)) {
+    if (!normalizeOrganizationProfileProfession(profession)) {
       res.status(400).json({ error: "יש לעדכן בפרופיל המשתמש מקצוע נתמך לפני מילוי השאלון" });
       return;
     }

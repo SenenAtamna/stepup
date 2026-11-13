@@ -107,6 +107,7 @@ const childWorkspace = {
     createdAt: "2026-09-20",
   }],
 };
+const defaultClinicalProfiles = [...childWorkspace.clinicalProfiles];
 
 function organizationContext() {
   return {
@@ -125,6 +126,9 @@ beforeEach(() => {
   refetch.mockReset();
   showError.mockReset();
   showSuccess.mockReset();
+  childWorkspace.currentUserProfession = "ריפוי בעיסוק";
+  childWorkspace.children[0].assignments[0].profession = "ריפוי בעיסוק";
+  childWorkspace.clinicalProfiles = defaultClinicalProfiles;
 
   let sessions = [...childWorkspace.sessions];
   invokeApi.mockImplementation(async (name: string, body: Record<string, unknown>, options?: Record<string, unknown>) => {
@@ -492,6 +496,55 @@ describe("assigned organization patient browser flow", () => {
       `school-clinic/children/${patient.id}/ieps/recommend-goals`,
       { profileId: "organization-profile-1" },
       { organizationId: organization.id },
+    );
+  });
+
+  it("opens and saves the kindergarten teacher's own professional profile separately", async () => {
+    childWorkspace.currentUserProfession = "גננת";
+    childWorkspace.children[0].assignments[0].profession = "גננת";
+    childWorkspace.clinicalProfiles = [{
+      ...childWorkspace.clinicalProfiles[0],
+      profession: "גננת",
+      content: {
+        diagnosis: "",
+        background: "רקע מקצועי מעודכן",
+        answers: { ot_transitions: ["מתקשה במעבר בין פעילויות"] },
+        notes: {},
+        strengths: "יוזמה בפעילות מובנית",
+        adaptations: "",
+      },
+      isComplete: false,
+    }];
+    render(
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("organization-child-actions")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("button-organization-quick-profile"));
+    expect(await screen.findByTestId("organization-clinical-profile")).toBeTruthy();
+    expect(screen.getByText("שאלון תפקוד — גננת")).toBeTruthy();
+    expect(screen.queryByTestId("organization-teacher-profile-redirect")).toBeNull();
+
+    const question = getProfessionFormConfig("גננת");
+    expect(question.professionKey).toBe("generic");
+    fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
+
+    await waitFor(() => {
+      expect(showSuccess).toHaveBeenCalledWith("הפרופיל המקצועי נשמר בתיק הארגוני");
+    });
+    expect(invokeApi).toHaveBeenCalledWith(
+      `school-clinic/children/${patient.id}/professional-profile`,
+      expect.objectContaining({ content: expect.objectContaining({ background: "רקע מקצועי מעודכן" }) }),
+      { method: "PUT", organizationId: organization.id },
+    );
+    expect(invokeApi).not.toHaveBeenCalledWith(
+      `school-clinic/children/${patient.id}/ieps/recommend-goals`,
+      expect.anything(),
+      expect.anything(),
     );
   });
 

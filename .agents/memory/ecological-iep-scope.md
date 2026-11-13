@@ -30,6 +30,12 @@ The user authorized authoring the missing kindergarten-teacher questionnaire: "×
 
 **How to apply:** Locate the approved role-specific JSON sources, keep teacher answers separately authored, and include them as an attributed contribution to the manager-led shared plan. Do not equate teacher role with manager privileges.
 
+The user confirmed that the kindergarten teacher also needs a standard organization-scoped professional profile, in addition to her separate ecological questionnaire.
+
+**Why:** The user answered yes when asked whether to add a normal professional profile alongside the questionnaire.
+
+**How to apply:** Keep the teacher's standard profile separate from the ecological questionnaire and from private-practice records. It is organizational context only, not a source for clinical goal suggestions or a reason to add teacher content to a clinical goal bank.
+
 Use the user's StepUp logo, not the logo or institutional branding in the uploaded ecological PDF.
 
 **Why:** The user explicitly requested their own logo instead of the source document's logo.

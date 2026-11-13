@@ -1,0 +1,95 @@
+{
+  "key": "kindergarten_teacher",
+  "professionLabel": "גננת",
+  "aliases": ["גננת", "kindergarten_teacher"],
+  "domains": [
+    {
+      "id": "kindergarten_routines",
+      "label": "השתתפות בשגרות הגן",
+      "labelEn": "Kindergarten Routines",
+      "notesStorageKey": "adl",
+      "questions": [
+        {
+          "id": "kt_routine_participation",
+          "text": "כיצד הילד/ה משתתף/ת בשגרות היומיומיות בגן?",
+          "answerType": "multiple",
+          "storageKey": "adl",
+          "options": ["באופן עצמאי", "עם תזכורת או הכנה", "עם תיווך של מבוגר", "השתתפות משתנה לפי הפעילות", "לא נצפה בתקופה זו"]
+        },
+        {
+          "id": "kt_group_activity",
+          "text": "כיצד הילד/ה משתתף/ת בפעילות קבוצתית?",
+          "answerType": "multiple",
+          "storageKey": "social",
+          "options": ["מצטרף/ת ופעיל/ה", "מצטרף/ת לאחר הזמנה", "מעדיף/ה פעילות אישית או בקבוצה קטנה", "נשאר/ת לצפייה", "לא נצפה בתקופה זו"]
+        }
+      ]
+    },
+    {
+      "id": "kindergarten_communication",
+      "label": "תקשורת והבעת רצונות",
+      "labelEn": "Communication and Preferences",
+      "notesStorageKey": "social",
+      "questions": [
+        {
+          "id": "kt_express_needs",
+          "text": "כיצד הילד/ה מביע/ה רצונות, בחירה או צורך בעזרה?",
+          "answerType": "multiple",
+          "storageKey": "social",
+          "options": ["בדיבור", "במחווה או בהצבעה", "באמצעי תקשורת תומכת", "באמצעות בחירה בין אפשרויות", "נדרשת תמיכה כדי להבין את המסר"]
+        },
+        {
+          "id": "kt_understand_routine",
+          "text": "מה מסייע לילד/ה להבין הנחיות ושגרות מוכרות?",
+          "answerType": "multiple",
+          "storageKey": "cognitive",
+          "options": ["הנחיה מילולית קצרה", "הדגמה", "תמונה או לוח חזותי", "חלוקה לצעדים", "תזכורת אישית", "טרם זוהתה תמיכה קבועה"]
+        }
+      ]
+    },
+    {
+      "id": "kindergarten_play_social",
+      "label": "משחק והשתתפות חברתית",
+      "labelEn": "Play and Social Participation",
+      "notesStorageKey": "social",
+      "questions": [
+        {
+          "id": "kt_play_choices",
+          "text": "באילו סוגי משחק הילד/ה בוחר/ת או משתתף/ת?",
+          "answerType": "multiple",
+          "storageKey": "social",
+          "options": ["משחק חופשי", "משחק דמיון", "משחקי בנייה או הרכבה", "משחקי תנועה", "משחק לצד ילדים אחרים", "משחק משותף עם תורות"]
+        },
+        {
+          "id": "kt_peer_interaction",
+          "text": "מה נצפה באינטראקציה עם ילדים אחרים?",
+          "answerType": "multiple",
+          "storageKey": "social",
+          "options": ["יוזם/ת קשר", "מגיב/ה לפנייה", "משתתף/ת כשמבוגר מתווך", "מעדיף/ה לשחק לבד או לצפות", "התמונה משתנה בין מצבים"]
+        }
+      ]
+    },
+    {
+      "id": "kindergarten_transitions",
+      "label": "מעברים, שינוי ותמיכות",
+      "labelEn": "Transitions and Supports",
+      "notesStorageKey": "sensory",
+      "questions": [
+        {
+          "id": "kt_transition_response",
+          "text": "כיצד הילד/ה מגיב/ה למעבר בין פעילויות בגן?",
+          "answerType": "multiple",
+          "storageKey": "sensory",
+          "options": ["עובר/ת לאחר הודעה קצרה", "נעזר/ת בהכנה מראש", "נעזר/ת בסימן חזותי או שגרה קבועה", "זקוק/ה לליווי אישי", "התגובה משתנה בין פעילויות"]
+        },
+        {
+          "id": "kt_helpful_support",
+          "text": "אילו תמיכות נצפו כמסייעות להשתתפות הילד/ה?",
+          "answerType": "multiple",
+          "storageKey": "cognitive",
+          "options": ["בחירה בין אפשרויות", "הוראה קצרה וברורה", "הדגמה", "הפחתת עומס או גירויים", "תזכורת חזותית", "נוכחות של מבוגר מוכר"]
+        }
+      ]
+    }
+  ]
+}

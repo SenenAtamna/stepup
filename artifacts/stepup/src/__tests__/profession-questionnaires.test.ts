@@ -4,6 +4,7 @@ import {
   getClassTeacherSessionForm,
   getEmotionalTherapySessionForm,
   getOccupationalTherapySessionForm,
+  getOrganizationProfessionFormConfig,
   getPhysicalTherapySessionForm,
   getProfessionFormConfig,
   getSpeechLanguageSessionForm,
@@ -39,6 +40,20 @@ const REQUIRED_CATEGORIES = [
 ];
 
 describe("profession questionnaire form config", () => {
+  it("provides a separate kindergarten-teacher organization profile without changing private profession matching", () => {
+    const organizationForm = getOrganizationProfessionFormConfig("גננת");
+    expect(organizationForm.professionKey).toBe("kindergarten_teacher");
+    expect(organizationForm.professionLabel).toBe("גננת");
+    expect(organizationForm.domains.map((domain) => domain.id)).toEqual([
+      "kindergarten_routines",
+      "kindergarten_communication",
+      "kindergarten_play_social",
+      "kindergarten_transitions",
+    ]);
+    expect(organizationForm.domains.flatMap((domain) => domain.questions).length).toBe(8);
+    expect(getProfessionFormConfig("גננת").professionKey).toBe("generic");
+  });
+
   it("connects all six professional daily-session schemas", () => {
     const professions = [
       ["מרפאה בעיסוק", "occupational_therapist", "environmental_ergonomic_adaptations"],

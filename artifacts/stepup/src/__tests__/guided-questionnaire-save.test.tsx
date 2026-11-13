@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import EditChildDialog from "@/components/EditChildDialog";
 import { OrganizationClinicalProfileEditor } from "@/components/OrganizationClinicalProfileEditor";
 import { Child } from "@/lib/models";
-import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { getOrganizationProfessionFormConfig, getProfessionFormConfig } from "@/utils/profession-form-config";
 
 class ResizeObserverMock {
   observe() {}
@@ -288,6 +288,52 @@ describe("guided questionnaire draft saving", () => {
     expect(mocks.showSuccess).toHaveBeenCalledWith("הפרופיל המקצועי נשמר בתיק הארגוני");
     expect(mocks.showError).not.toHaveBeenCalled();
     expect(onSaved).toHaveBeenCalledOnce();
+  });
+
+  it("saves a separate kindergarten-teacher organization profile without requesting clinical goal suggestions", async () => {
+    const onSaved = vi.fn();
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-kindergarten-profile-child"
+        organizationId="org-kindergarten-profile"
+        currentUserId="org-kindergarten-teacher"
+        currentUserProfession="ריפוי בעיסוק"
+        organizationProfession="גננת"
+        canEdit
+        profiles={[]}
+        onSaved={onSaved}
+      />,
+    );
+
+    expect(screen.getByText("שאלון תפקוד — גננת")).toBeTruthy();
+    expect(screen.queryByTestId("input-organization-profile-diagnosis")).toBeNull();
+    expect(screen.getByText(/נוסף לשאלון התצפית האקולוגי/)).toBeTruthy();
+    const question = getOrganizationProfessionFormConfig("גננת").domains[0].questions[0];
+    fireEvent.click(screen.getByTestId(`guided-question-option-${question.id}-0`));
+    fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
+      target: { value: "משתתפת בשגרות הגן עם הכנה מראש" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
+
+    await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledWith("הפרופיל המקצועי נשמר בתיק הארגוני"));
+    expect(onSaved).toHaveBeenCalledOnce();
+    expect(mocks.invokeApi).toHaveBeenCalledWith(
+      "school-clinic/children/org-kindergarten-profile-child/professional-profile",
+      expect.objectContaining({
+        content: expect.objectContaining({
+          background: "משתתפת בשגרות הגן עם הכנה מראש",
+          answers: expect.objectContaining({
+            kt_routine_participation: ["באופן עצמאי"],
+          }),
+        }),
+      }),
+      { method: "PUT", organizationId: "org-kindergarten-profile" },
+    );
+    expect(mocks.invokeApi).not.toHaveBeenCalledWith(
+      "school-clinic/children/org-kindergarten-profile-child/ieps/recommend-goals",
+      expect.anything(),
+      expect.anything(),
+    );
   });
 
   it("announces standalone organization profile save failure", async () => {

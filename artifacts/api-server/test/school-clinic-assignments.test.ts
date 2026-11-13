@@ -491,6 +491,60 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
+  it("saves a separate organization-only kindergarten teacher profile without changing private profession", async () => {
+    teacherProfessions.push({ organization_id: organizationId, user_id: "tm-1" });
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+
+      const response = await request(baseUrl, `/school-clinic/children/${childId}/professional-profile`, {
+        method: "PUT",
+        body: JSON.stringify({
+          content: {
+            diagnosis: "",
+            background: "משתתפת בשגרות הגן עם הכנה מראש",
+            answers: { kt_routine_participation: ["עם תזכורת או הכנה"] },
+            notes: {},
+            strengths: "יוזמת משחק חופשי",
+            adaptations: "",
+          },
+        }),
+      });
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.profile).toMatchObject({
+        childId,
+        therapistId: "tm-1",
+        profession: "גננת",
+        isComplete: true,
+      });
+      expect(childProfiles).toHaveLength(1);
+      expect(childProfiles[0]).toMatchObject({
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-1",
+        profession: "גננת",
+      });
+      expect(childProfiles[0].content.answers).toEqual({
+        kt_routine_participation: ["עם תזכורת או הכנה"],
+      });
+      expect(teacherProfessions).toEqual([{ organization_id: organizationId, user_id: "tm-1" }]);
+
+      const profileId = "00000000-0000-4000-8000-000000000001";
+      childProfiles[0].id = profileId;
+      const recommendations = await request(baseUrl, `/school-clinic/children/${childId}/ieps/recommend-goals`, {
+        method: "POST",
+        body: JSON.stringify({ profileId }),
+      });
+      expect(recommendations.status).toBe(400);
+      expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+    });
+  });
+
   it("does not let a therapist without an active child assignment save a clinical profile", async () => {
     await withServer(async (baseUrl) => {
       const created = await request(baseUrl, "/school-clinic/children", {

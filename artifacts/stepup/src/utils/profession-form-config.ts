@@ -1,4 +1,5 @@
 import { PROFESSION_QUESTIONNAIRES } from "@/generated/profession-questionnaires";
+import kindergartenTeacherProfile from "./kindergarten-teacher-professional-profile.json";
 
 export type QuestionnaireStorageKey =
   | "sensory"
@@ -429,6 +430,26 @@ export function getProfessionFormConfig(
     }
   }
   return toFormConfig("generic");
+}
+
+/**
+ * Organization-only profile resolver. Kindergarten teacher is deliberately
+ * excluded from the private therapist profession list and uses its own JSON
+ * profile questionnaire in organization child records.
+ */
+export function getOrganizationProfessionFormConfig(
+  profession?: string | null,
+): ProfessionFormConfig {
+  const normalized = profession?.trim().toLocaleLowerCase("he-IL");
+  if (normalized === "גננת" || normalized === "kindergarten_teacher") {
+    return {
+      professionKey: kindergartenTeacherProfile.key,
+      professionLabel: kindergartenTeacherProfile.professionLabel,
+      aliases: kindergartenTeacherProfile.aliases,
+      domains: kindergartenTeacherProfile.domains as unknown as readonly DomainSection[],
+    };
+  }
+  return getProfessionFormConfig(profession);
 }
 
 export function getProfessionLabel(profession?: string | null): string {

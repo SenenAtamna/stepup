@@ -270,11 +270,14 @@ function OrganizationChildRecord() {
   const teamNotes = useMemo(() => (workspace?.notes || []).filter((note) => note.childId === id), [workspace, id]);
   const careTeam = useMemo(() => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"), [child]);
   const clinicalProfiles = workspace?.clinicalProfiles || [];
+  const clinicalIepProfiles = clinicalProfiles.filter((profile) =>
+    profile.profession !== "גננת" && profile.profession !== "kindergarten_teacher");
   const currentProfession = workspace?.currentUserProfession
     || careTeam.find((assignment) => assignment.therapistId === workspace?.currentUserId)?.profession;
   const currentSessionProfession = getProfessionSessionForm(currentProfession)?.profession;
   const ecologicalAvailable = Boolean(organizationId) && capabilityAvailable(workspace?.capabilities, organizationId || "", "ecological_iep");
-  const isTeacherProfile = currentProfession === "גננת" && ecologicalAvailable;
+  const isKindergartenTeacher = currentProfession === "גננת";
+  const isTeacherProfile = isKindergartenTeacher && ecologicalAvailable;
   const openEcologicalSection = () => {
     setActiveTab("iep");
     window.setTimeout(() => document.getElementById("organization-ecological-iep")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
@@ -285,6 +288,11 @@ function OrganizationChildRecord() {
       window.dispatchEvent(new Event("stepup:eco-open-mine"));
       (document.getElementById("eco-my-profile") || document.getElementById("organization-ecological-iep"))?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 60);
+  };
+  const openProfessionalProfile = () => {
+    setActiveTab("more");
+    setMoreSection("profile");
+    window.setTimeout(() => document.getElementById("organization-more-profile")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
   const iepGoals = useMemo(() => {
     const active = (workspace?.ieps || []).find((iep) => iep.isActive) || workspace?.ieps?.[0];
@@ -389,11 +397,7 @@ function OrganizationChildRecord() {
                 variant="outline"
                 className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
                 disabled={!actions.canEditOwnProfile}
-                onClick={() => {
-                  if (isTeacherProfile) { openEcologicalProfile(); return; }
-                  setMoreSection("profile");
-                  setActiveTab("more");
-                }}
+                onClick={openProfessionalProfile}
                 data-testid="button-organization-quick-profile"
               >
                 {currentProfession ? `הפרופיל המקצועי שלי · ${currentProfession}` : "הפרופיל המקצועי שלי"}
@@ -573,7 +577,7 @@ function OrganizationChildRecord() {
             ieps={workspace?.ieps || []}
             goalOptions={childGoals}
             currentUserId={workspace?.currentUserId}
-            clinicalProfiles={clinicalProfiles}
+            clinicalProfiles={clinicalIepProfiles}
             clinicalProfileSetupRequired={workspace?.clinicalProfileSetupRequired}
             canManage={canManageIep}
             onSaved={loadWorkspace}
@@ -597,21 +601,17 @@ function OrganizationChildRecord() {
                 הפרופיל המקצועי שלי{currentProfession ? ` · ${currentProfession}` : ""}
               </AccordionTrigger>
               <AccordionContent className="pb-4">
-                {isTeacherProfile ? (
-                  <div className="space-y-3" data-testid="organization-teacher-profile-redirect">
-                    <p className="text-sm leading-6 text-slate-600">שאלון הגננת נמצא בתוכנית האקולוגית, תחת "הפרופיל שלי · גננת". התשובות נשמרות בנפרד תחת שמך.</p>
-                    <Button type="button" className="min-h-11 w-full sm:w-auto" onClick={openEcologicalProfile} data-testid="button-organization-open-teacher-profile">מעבר לפרופיל שלי · גננת</Button>
-                  </div>
-                ) : <OrganizationClinicalProfileEditor
+                <OrganizationClinicalProfileEditor
                   childId={id!}
                   organizationId={organizationId}
                   currentUserId={workspace?.currentUserId}
                   currentUserProfession={currentProfession}
+                  organizationProfession={isKindergartenTeacher ? currentProfession : undefined}
                   canEdit={Boolean(actions.canEditOwnProfile)}
                   schemaSetupRequired={workspace?.clinicalProfileSetupRequired}
                   profiles={clinicalProfiles}
                   onSaved={loadWorkspace}
-                />}
+                />
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="observations" className="rounded-xl border bg-white px-4 shadow-sm" data-testid="organization-more-observations">

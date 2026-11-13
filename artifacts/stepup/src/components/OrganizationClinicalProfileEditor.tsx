@@ -9,7 +9,10 @@ import { invokeApi } from "@/lib/apiClient";
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
 import ProfileGoalSuggestions from "@/components/ProfileGoalSuggestions";
 import type { GoalRecommendation } from "@/lib/smartContent";
-import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import {
+  getOrganizationProfessionFormConfig,
+  getProfessionFormConfig,
+} from "@/utils/profession-form-config";
 import { displayClinicalText } from "@/utils/goal-bank";
 import {
   getQuestionNote,
@@ -31,6 +34,7 @@ type Props = {
   organizationId?: string;
   currentUserId?: string;
   currentUserProfession?: string;
+  organizationProfession?: string;
   canEdit: boolean;
   schemaSetupRequired?: boolean;
   profiles: OrganizationClinicalProfile[];
@@ -62,6 +66,7 @@ export function OrganizationClinicalProfileEditor({
   organizationId,
   currentUserId,
   currentUserProfession,
+  organizationProfession,
   canEdit,
   schemaSetupRequired = false,
   profiles,
@@ -69,10 +74,13 @@ export function OrganizationClinicalProfileEditor({
 }: Props) {
   const myProfile = profiles.find((profile) => profile.therapistId === currentUserId);
   const formConfig = useMemo(
-    () => getProfessionFormConfig(currentUserProfession),
-    [currentUserProfession],
+    () => organizationProfession
+      ? getOrganizationProfessionFormConfig(organizationProfession)
+      : getProfessionFormConfig(currentUserProfession),
+    [currentUserProfession, organizationProfession],
   );
   const supportedProfession = formConfig.professionKey !== "generic";
+  const isKindergartenTeacher = formConfig.professionKey === "kindergarten_teacher";
   const [content, setContent] = useState(emptyOrganizationClinicalProfile);
   const [saving, setSaving] = useState(false);
   const [goalSuggestions, setGoalSuggestions] = useState<GoalRecommendation[]>([]);
@@ -160,6 +168,12 @@ export function OrganizationClinicalProfileEditor({
     if (!canEdit || !supportedProfession || saving || !hasOrganizationClinicalProfileDetails(content)) return;
     const saved = await persistProfile(true);
     if (!saved) return;
+    if (isKindergartenTeacher) {
+      setGoalSuggestionsAttempted(false);
+      setGoalSuggestions([]);
+      setGoalSuggestionMessage(null);
+      return;
+    }
     setGoalSuggestionsAttempted(true);
     setGoalSuggestions([]);
     setGoalSuggestionMessage(null);
@@ -210,7 +224,9 @@ export function OrganizationClinicalProfileEditor({
             פרופיל מקצועי לתיק הארגוני
           </CardTitle>
           <p className="text-sm leading-6 text-slate-500">
-            הפרופיל נשמר בנפרד לכל מטפל/ת ומשמש כבסיס מקצועי להכנת טיוטת התל״א.
+            {isKindergartenTeacher
+              ? "זהו פרופיל מקצועי נפרד של הגננת בתיק הארגוני. הוא נוסף לשאלון התצפית האקולוגי, אינו מחליף אותו ואינו מייצר מטרות קליניות."
+              : "הפרופיל נשמר בנפרד לכל מטפל/ת ומשמש כבסיס מקצועי להכנת טיוטת התל״א."}
           </p>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -224,22 +240,26 @@ export function OrganizationClinicalProfileEditor({
                 <span className="font-semibold text-slate-800">{formConfig.professionLabel}</span>
                 {myProfile?.isComplete && <span className="mr-2 text-emerald-700">· הפרופיל הושלם ונשמר</span>}
                 {myProfile && !myProfile.isComplete && (
-                  <span className="mr-2 text-amber-700">· נדרשים מענה בתחום תפקודי ורקע, חוזקה או התאמה כדי להשתמש בפרופיל בתל״א</span>
+                  <span className="mr-2 text-amber-700">
+                    {isKindergartenTeacher
+                      ? "· הפרופיל עדיין חלקי"
+                      : "· נדרשים מענה בתחום תפקודי ורקע, חוזקה או התאמה כדי להשתמש בפרופיל בתל״א"}
+                  </span>
                 )}
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className={`grid gap-4 ${isKindergartenTeacher ? "" : "sm:grid-cols-2"}`}>
+                {!isKindergartenTeacher && <div className="space-y-2">
+                    <Label htmlFor="organization-profile-diagnosis">אבחנה פורמלית (אם ידועה)</Label>
+                    <Input
+                      id="organization-profile-diagnosis"
+                      value={content.diagnosis}
+                      onChange={(event) => updateText("diagnosis", event.target.value)}
+                      disabled={!canEdit}
+                      data-testid="input-organization-profile-diagnosis"
+                    />
+                  </div>}
                 <div className="space-y-2">
-                  <Label htmlFor="organization-profile-diagnosis">אבחנה פורמלית (אם ידועה)</Label>
-                  <Input
-                    id="organization-profile-diagnosis"
-                    value={content.diagnosis}
-                    onChange={(event) => updateText("diagnosis", event.target.value)}
-                    disabled={!canEdit}
-                    data-testid="input-organization-profile-diagnosis"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="organization-profile-background">רקע כללי</Label>
+                  <Label htmlFor="organization-profile-background">{isKindergartenTeacher ? "הקשר חינוכי" : "רקע כללי"}</Label>
                   <Textarea
                     id="organization-profile-background"
                     value={content.background}
@@ -333,23 +353,25 @@ export function OrganizationClinicalProfileEditor({
       {canEdit && (
                 <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-xs leading-5 text-slate-500">
-                    {isReadyForIepDraft
-                      ? "הפרופיל כולל מידע תפקודי והקשר. לאחר השמירה ניתן יהיה לבחור אותו לתל״א."
-                      : "אפשר לשמור טיוטה חלקית. לבחירת הפרופיל לתל״א נדרש לפחות מענה בתחום תפקודי וגם רקע, חוזקה או התאמה."}
+                      {isKindergartenTeacher
+                        ? "אפשר לשמור את הפרופיל בנפרד. שאלון הגננת האקולוגי נשאר בטופס הייעודי."
+                        : isReadyForIepDraft
+                          ? "הפרופיל כולל מידע תפקודי והקשר. לאחר השמירה ניתן יהיה לבחור אותו לתל״א."
+                          : "אפשר לשמור טיוטה חלקית. לבחירת הפרופיל לתל״א נדרש לפחות מענה בתחום תפקודי וגם רקע, חוזקה או התאמה."}
                   </p>
                   <Button
                     type="button"
                     onClick={() => void save()}
-                    disabled={saving || loadingGoalSuggestions || !hasOrganizationClinicalProfileDetails(content)}
+                    disabled={saving || (!isKindergartenTeacher && loadingGoalSuggestions) || !hasOrganizationClinicalProfileDetails(content)}
                     className="gap-2"
                     data-testid="button-save-organization-clinical-profile"
                   >
-                    {saving || loadingGoalSuggestions ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    {saving ? "שומר/ת..." : loadingGoalSuggestions ? "מציע/ה מטרות..." : goalSuggestionsAttempted ? "שמירה והצעות מעודכנות" : "שמירה והצעת מטרות"}
+                    {saving || (!isKindergartenTeacher && loadingGoalSuggestions) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                    {saving ? "שומר/ת..." : !isKindergartenTeacher && loadingGoalSuggestions ? "מציע/ה מטרות..." : isKindergartenTeacher ? "שמירת הפרופיל" : goalSuggestionsAttempted ? "שמירה והצעות מעודכנות" : "שמירה והצעת מטרות"}
                   </Button>
                 </div>
               )}
-              {goalSuggestionsAttempted && (
+              {!isKindergartenTeacher && goalSuggestionsAttempted && (
                 <ProfileGoalSuggestions
                   suggestions={goalSuggestions}
                   loading={loadingGoalSuggestions}
