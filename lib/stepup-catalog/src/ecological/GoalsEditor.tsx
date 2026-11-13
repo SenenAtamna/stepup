@@ -1,4 +1,5 @@
-import type { EcoCandidate, EcoGoal } from "../ecological-types";
+import type { EcoCandidate, EcoEnvironment, EcoGoal } from "../ecological-types";
+import { ECO_QUESTIONNAIRES } from "../ecological-questionnaires.generated";
 import { MAX_GOALS, MAX_SHORT } from "./util";
 
 export type EcoObjective = { candidateId: string; timeline: string; evaluation: string };
@@ -6,14 +7,15 @@ export type EcoObjective = { candidateId: string; timeline: string; evaluation: 
 export type EcoGoalRow = EcoGoal & { objectives?: EcoObjective[] };
 const MAX_OBJECTIVES = 30;
 
-export function GoalsEditor({ candidates, goals, overarchingGoals, onChange }: {
+export function GoalsEditor({ candidates, goals, environments, overarchingGoals, onChange }: {
   candidates: EcoCandidate[];
   goals: EcoGoalRow[];
+  environments: EcoEnvironment[];
   overarchingGoals: Array<{ id: string; label: string; status: string }>;
   onChange: (goals: EcoGoalRow[]) => void;
 }) {
   const byId = new Map(candidates.map((c) => [c.id, c]));
-  const add = (candidateId: string) => { if (goals.length < MAX_GOALS) onChange([...goals, { candidateId, timeline: "", evaluation: "" }]); };
+  const add = (candidateId: string) => { if (goals.length < MAX_GOALS) onChange([...goals, { candidateId, timeline: "", evaluation: "", environmentIds: [] }]); };
   const update = (i: number, p: Partial<EcoGoalRow>) => onChange(goals.map((g, j) => (j === i ? { ...g, ...p } : g)));
   const grouped = candidates.reduce<Record<string, EcoCandidate[]>>((acc, c) => { (acc[c.domainLabel] ||= []).push(c); return acc; }, {});
 
@@ -34,7 +36,7 @@ export function GoalsEditor({ candidates, goals, overarchingGoals, onChange }: {
                 <dt>פעילות</dt><dd>{c.activity}</dd>
                 <dt>חומרים</dt><dd>{c.materials || "—"}</dd>
                 <dt>התאמות</dt><dd>{c.adaptations.join(" · ") || "—"}</dd>
-                <dt>מקור</dt><dd className="eco-muted">{c.profession} · {c.source} · גילאי {c.ageMin}-{c.ageMax}</dd>
+                 <dt>תחום מקצועי</dt><dd className="eco-muted">{ECO_QUESTIONNAIRES[c.profession]?.profession || "איש/אשת צוות"} · גילאים {c.ageMin}-{c.ageMax}</dd>
               </dl>
             </div>;
           })}</div>
@@ -54,6 +56,20 @@ export function GoalsEditor({ candidates, goals, overarchingGoals, onChange }: {
               </div>
             </div>
             {c && <p className="eco-muted" style={{ margin: 0 }}>{c.domainLabel} · {c.activity}</p>}
+            <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 6 }}>
+              <legend className="eco-label">באילו סביבות תחול המטרה?</legend>
+              <div className="eco-row" style={{ justifyContent: "flex-start" }}>
+                {environments.map((environment) => <label key={environment.id} className="eco-row" style={{ justifyContent: "flex-start", gap: 5 }}>
+                  <input type="checkbox" checked={(g.environmentIds ?? []).includes(environment.id)} onChange={(event) => update(i, {
+                    environmentIds: event.target.checked
+                      ? [...new Set([...(g.environmentIds ?? []), environment.id])]
+                      : (g.environmentIds ?? []).filter((id) => id !== environment.id),
+                  })} data-testid={`checkbox-goal-environment-${i}-${environment.id}`} />
+                  <span>{environment.label}</span>
+                </label>)}
+              </div>
+              {!(g.environmentIds ?? []).length && <p className="eco-muted" style={{ color: "var(--eco-warn)", margin: 0 }}>יש לבחור לפחות סביבה אחת לפני שמירת התוכנית כגרסה סופית.</p>}
+            </fieldset>
             <div style={{ display: "grid", gap: 7 }}>
               <p className="eco-label" style={{ margin: 0 }}>קישור למטרות־על מאושרות</p>
               {overarchingGoals.length ? overarchingGoals.map((goal) => <label key={goal.id} className="eco-row" style={{ justifyContent: "flex-start", alignItems: "flex-start" }}>

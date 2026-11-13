@@ -1,5 +1,6 @@
 import type { EcoContribution, EcoEnvironment, EcoQuestionnaire } from "../ecological-types";
 import { answerText, formatTime, questionnaireFor } from "./util";
+import { ecologicalProfessionLabel } from "../ecological-plan-layout";
 
 /** Read-only, complete rendering of one contributor's current version. */
 export function ContributionView({ contribution, environments, domains, fallbackQuestionnaire }: {
@@ -22,7 +23,7 @@ export function ContributionView({ contribution, environments, domains, fallback
 
   return <div style={{ display: "grid", gap: 10 }} data-testid={`view-contribution-${contribution.id}`}>
     <p className="eco-muted" style={{ margin: 0 }}>
-      {contribution.author_name} · {contribution.profession} · גרסה {contribution.version} · {formatTime(contribution.created_at)}
+      {contribution.author_name} · {ecologicalProfessionLabel(contribution.profession)} · גרסה {contribution.version} · {formatTime(contribution.created_at)}
     </p>
     {q ? q.sections.map((section) => <div key={section.section_id}>
       <p className="eco-label">{section.section_title}</p>
@@ -41,7 +42,7 @@ export function ContributionView({ contribution, environments, domains, fallback
           </div>)}
         </dl>}
       {c.notes?.[section.section_id]?.trim() && <p className="eco-muted" style={{ margin: "4px 0 0" }}>הערת פרק: {c.notes[section.section_id]}</p>}
-    </div>) : <p className="eco-alert eco-alert-warn">לא נמצא שאלון מקור עבור המקצוע "{contribution.profession}". מוצגים מזהי שדות גולמיים.</p>}
+    </div>) : <p className="eco-alert eco-alert-warn">לא נמצא שאלון מאושר למקצוע זה. יש לפנות למנהלת הארגון.</p>}
     {extraAnswers.length > 0 && <dl className="eco-kv">{extraAnswers.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{k}</dt><dd>{val(v)}{note(c.notes?.[k])}</dd></div>)}</dl>}
     {!q && envIds.filter((id) => c.environmentAnswers?.[id]).map((envId) => <div key={envId}>
       <span className="eco-badge">{envLabel(envId)}</span>

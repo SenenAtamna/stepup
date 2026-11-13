@@ -217,7 +217,13 @@ router.post(path, async (req, res): Promise<void> => {
       const fresh = await workspace(auth); managerRequired(fresh); await billing(auth);
       selectedSources(fresh, body.sourceIds);
       draft.context = validateContext(body.context);
-      draft.goals = validateGoals(body.goals, draft.candidates.map((item) => item.id), fresh.overarchingGoals.map((goal) => goal.id));
+      draft.goals = validateGoals(
+        body.goals,
+        draft.candidates.map((item) => item.id),
+        fresh.overarchingGoals.map((goal) => goal.id),
+        fresh.environments.map((environment) => environment.id),
+        body.status === "final",
+      );
       draft.overarchingGoals = fresh.overarchingGoals;
       if (body.status === "final" && (!draft.context.meetingDate || !draft.context.team)) {
         throw new EcoError(400, "eco_review_required", "לפני אישור יש לתעד תאריך ישיבה וצוות. אין צורך בחתימות מומצאות.");
@@ -245,7 +251,8 @@ router.get(`${path}/:planId/docx`, async (req, res): Promise<void> => {
     await billing(auth);
     if (!fresh.plans.some((item) => item.id === plan.id)) throw new EcoError(403, "eco_forbidden", "ההרשאה השתנתה.");
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    res.setHeader("Content-Disposition", `attachment; filename="StepUp-ecological-v${plan.version}.docx"`);
+    const filename = `תלא-משותפת-${plan.school_year}-גרסה-${plan.version}.docx`;
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
     res.send(buffer);
   } catch (error) { fail(res, error); }
 });

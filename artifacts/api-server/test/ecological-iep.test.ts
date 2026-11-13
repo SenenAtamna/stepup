@@ -108,6 +108,9 @@ describe("ecological contribution validation", () => {
       objectives: Array.from({ length: 8 }, () => ({ candidateId: "valid", timeline: "", evaluation: "" })) }));
     expect(validateGoals(goals, ["valid"])).toHaveLength(6);
     expect(validateGoals([{ ...goals[0], overarchingGoalIds: [overarchingId] }], ["valid"], [overarchingId])[0].overarchingGoalIds).toEqual([overarchingId]);
+    expect(validateGoals([{ ...goals[0], environmentIds: ["yard"] }], ["valid"], [], ["yard"], true)[0].environmentIds).toEqual(["yard"]);
+    expect(() => validateGoals([goals[0]], ["valid"], [], ["yard"], true)).toThrow();
+    expect(() => validateGoals([{ ...goals[0], environmentIds: ["unknown"] }], ["valid"], [], ["yard"])).toThrow();
     expect(() => validateGoals([{ ...goals[0], overarchingGoalIds: ["unknown"] }], ["valid"], [overarchingId])).toThrow();
     expect(() => validateGoals([{ ...goals[0], overarchingGoalIds: [overarchingId] }], ["valid"], [])).toThrow();
     expect(() => validateGoals([{ ...goals[0], description: "invented" }], ["valid"])).toThrow();
@@ -135,8 +138,15 @@ it("exports the ecological form structure, sources and unlimited objectives with
     formativeEvaluation: "תיעוד דוגמה בלבד",
     continuationRecommendations: "המלצות לדוגמה בלבד",
   };
+  content.sources[0].content.environmentAnswers.yard = {
+    participation_description: "השתתפות במשחק בחצר",
+    environment_strengths: "ניגש/ת למתקנים מוכרים",
+    environment_barriers: "ההמולה מקשה על ההצטרפות",
+    supports_used: "הכנה מראש עם תמונה",
+  };
+  content.sources[0].content.environmentNotes.yard = { supports_used: "הערה נפרדת לדוגמה" };
   const fullGoalSet = Array.from({ length: 5 }, () => ({
-    candidateId: content.candidates[0].id, timeline: "שלושה חודשים", evaluation: "בדיקה מתועדת",
+    candidateId: content.candidates[0].id, environmentIds: ["yard"], timeline: "שלושה חודשים", evaluation: "בדיקה מתועדת",
     objectives: Array.from({ length: 6 }, () => ({ candidateId: content.candidates[0].id, timeline: "חודש", evaluation: "בדיקה" })),
   }));
   content.goals = process.env.ECO_BROWSER_FIXTURE === "1"
@@ -154,13 +164,17 @@ it("exports the ecological form structure, sources and unlimited objectives with
     const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
     expect(xml).toContain("פרטי הילד/ה והמסגרת");
     expect(xml).toContain("קול הילד/ה והמשפחה");
-    expect(xml).toContain("פרופיל הילד/ה לפי סביבות הגן");
-    expect(xml).toContain("הנגשה פיזית ומבנית");
-    expect(xml).toContain("מטרות תפקודיות בסביבות הגן");
-    expect(xml).toContain("חתימות צוות החינוך והטיפול");
-    expect(xml).toContain("הערכה מעצבת של הילד/ה");
+    expect(xml).toContain("סביבה: חצר");
+    expect(xml).toContain("חוזקות, השתתפות וצרכים לתמיכה");
+    expect(xml).toContain("המטרות והיעדים המשותפים בסביבה זו");
+    expect(xml).toContain("יעדים מדידים לטווח קצר");
+    expect(xml).toContain("דרכי למידה ופעולה לפי מקצוע");
+    expect(xml).toContain("חתימות");
+    expect(xml).toContain("מדד הצלחה והערכה");
+    expect(xml).toContain("השתתפות במשחק בחצר");
+    expect(xml).toContain("הערה — סיוע או שינוי שניתנו");
     expect(xml).toContain("תחילת שנה");
-    expect(xml).toContain(process.env.ECO_BROWSER_FIXTURE === "1" ? "יעדים קצרי טווח למטרה 1" : "יעדים קצרי טווח למטרה 5");
+    expect(xml).toContain(process.env.ECO_BROWSER_FIXTURE === "1" ? "מטרה משותפת 1" : "מטרה משותפת 5");
     expect(xml).toContain("מרפאה בעיסוק לדוגמה");
     expect(xml).not.toContain(content.candidates[0].id);
     expect(xml).toContain("השתתפות ועצמאות");

@@ -9,6 +9,7 @@
     "./organization-capabilities": "./src/organization-capabilities.ts",
     "./capability-boundary": "./src/capability-boundary.tsx",
     "./ecological-types": "./src/ecological-types.ts",
+    "./ecological-plan-layout": "./src/ecological-plan-layout.ts",
     "./ecological-questionnaires": "./src/ecological-questionnaires.generated.ts",
     "./ecological-panel": "./src/ecological/EcologicalPanel.tsx",
     "./plan-documents": "./src/plan-documents/index.ts"

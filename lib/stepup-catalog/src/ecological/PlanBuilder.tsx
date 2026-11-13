@@ -40,6 +40,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
   const staleSelection = draftSourceIds.some((id) => !contributions.some((entry) => entry.id === id));
 
   const incompleteObjectives = goals.some((g) => (g.objectives || []).some((o) => !o.candidateId));
+  const goalsMissingEnvironment = goals.some((goal) => !goal.environmentIds?.length);
 
   const generate = async () => {
     if (operation.current) return;
@@ -61,7 +62,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
 
   const save = async (status: "draft" | "final") => {
     if (operation.current) throw new Error("פעולה כבר מתבצעת. יש להמתין ולנסות שוב.");
-    if (!draft || selectionChanged || staleSelection || incompleteObjectives) {
+    if (!draft || selectionChanged || staleSelection || incompleteObjectives || (status === "final" && goalsMissingEnvironment)) {
       throw new Error("יש ליצור טיוטה מהמקורות העדכניים ולבדוק את המטרות והיעדים לפני שמירה. ניתן להישאר בעריכה.");
     }
     if (status === "final" && !window.confirm("לשמור כגרסה סופית? שדות חתימה ריקים יישארו ריקים לחתימה ידנית.")) return;
@@ -140,7 +141,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
       <div><strong>פערים ותצפיות סותרות</strong><ul style={{ margin: "4px 0 0", paddingInlineStart: 18 }}>{draft.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></div>
     </div>}
 
-    {step === "goals" && draft && <GoalsEditor candidates={draft.candidates} goals={goals} overarchingGoals={overarchingGoals} onChange={setGoals} />}
+    {step === "goals" && draft && <GoalsEditor candidates={draft.candidates} goals={goals} environments={draft.environments} overarchingGoals={overarchingGoals} onChange={setGoals} />}
     {step === "context" && <ContextEditor value={context} onChange={setContext} />}
     {step === "preview" && draft && <PlanPreview content={draft} context={context} goals={goals} domains={domains} overarchingGoals={overarchingGoals} />}
 
@@ -151,7 +152,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
       <button type="button" className="eco-btn" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives} onClick={() => void save("draft").catch(() => {})} data-testid="button-save-plan-draft">
         {busy === "save-draft" ? "שומר..." : "שמירה כטיוטה"}
       </button>
-      <button type="button" className="eco-btn eco-btn-primary" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives || goals.length === 0} onClick={() => void save("final").catch(() => {})} data-testid="button-save-plan-final">
+       <button type="button" className="eco-btn eco-btn-primary" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives || goalsMissingEnvironment || goals.length === 0} onClick={() => void save("final").catch(() => {})} data-testid="button-save-plan-final">
         {busy === "save-final" ? "שומר..." : "שמירה כגרסה סופית"}
       </button>
     </div>}

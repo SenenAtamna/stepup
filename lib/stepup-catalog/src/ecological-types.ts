@@ -45,7 +45,12 @@ export type EcoCandidate = {
   evidenceContributionIds: string[];
 };
 export type EcoObjective = { candidateId: string; timeline: string; evaluation: string };
-export type EcoGoal = EcoObjective & { objectives?: EcoObjective[]; overarchingGoalIds?: string[] };
+export type EcoGoal = EcoObjective & {
+  /** Explicit manager selection; old saved plans may not contain this field. */
+  environmentIds?: string[];
+  objectives?: EcoObjective[];
+  overarchingGoalIds?: string[];
+};
 export type EcoPlanContent = {
   schemaVersion: 1;
   configVersion: number;

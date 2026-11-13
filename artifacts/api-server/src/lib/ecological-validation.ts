@@ -77,12 +77,23 @@ export function validateContext(input: unknown) {
   if (Object.keys(data).some((key) => !(key in context))) return bad();
   return context;
 }
-export function validateGoals(value: unknown, allowedIds: string[], allowedOverarchingGoalIds: string[] = []): EcoGoal[] {
+export function validateGoals(
+  value: unknown,
+  allowedIds: string[],
+  allowedOverarchingGoalIds: string[] = [],
+  allowedEnvironmentIds: string[] = [],
+  requireEnvironment = false,
+): EcoGoal[] {
   if (!Array.isArray(value) || value.length > 250) return bad();
   return value.map((input) => {
     const row = record(input);
-    if (Object.keys(row).some((key) => !["candidateId", "timeline", "evaluation", "objectives", "overarchingGoalIds"].includes(key))
+    if (Object.keys(row).some((key) => !["candidateId", "timeline", "evaluation", "objectives", "overarchingGoalIds", "environmentIds"].includes(key))
       || !allowedIds.includes(row.candidateId)) return bad();
+    if (row.environmentIds !== undefined && (!Array.isArray(row.environmentIds)
+      || row.environmentIds.length > 40
+      || new Set(row.environmentIds).size !== row.environmentIds.length
+      || row.environmentIds.some((id: unknown) => typeof id !== "string" || !allowedEnvironmentIds.includes(id)))) return bad();
+    if (requireEnvironment && (!Array.isArray(row.environmentIds) || row.environmentIds.length === 0)) return bad();
     if (row.overarchingGoalIds !== undefined && (!Array.isArray(row.overarchingGoalIds)
       || row.overarchingGoalIds.length > 20
       || new Set(row.overarchingGoalIds).size !== row.overarchingGoalIds.length
@@ -98,6 +109,7 @@ export function validateGoals(value: unknown, allowedIds: string[], allowedOvera
       timeline: boundedText(row.timeline, 500),
       evaluation: boundedText(row.evaluation, 2000),
       objectives,
+      ...(row.environmentIds?.length ? { environmentIds: row.environmentIds as string[] } : {}),
       ...(row.overarchingGoalIds?.length ? { overarchingGoalIds: row.overarchingGoalIds as string[] } : {}),
     };
   });

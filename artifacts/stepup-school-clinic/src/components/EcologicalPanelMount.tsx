@@ -39,7 +39,7 @@ export function createClinicEcoTransport(organizationId: string, childId: string
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = name ? decodeURIComponent(name.replace(/"/g, "")) : `ecological-plan-${planId}.docx`;
+      a.download = name ? decodeURIComponent(name.replace(/"/g, "")) : `תלא-משותפת-${planId}.docx`;
       document.body.appendChild(a);
       a.click();
       a.remove();

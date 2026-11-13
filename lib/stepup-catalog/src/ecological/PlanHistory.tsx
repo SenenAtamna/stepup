@@ -64,7 +64,7 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, p
           {canReopen && <button type="button" className="eco-btn eco-btn-sm" onClick={() => onReopen(p)} data-testid={`button-reopen-plan-${p.id}`}>פתיחה לעריכה</button>}
           <button type="button" className="eco-btn eco-btn-sm" disabled={downloading === p.id} data-testid={`button-download-plan-${p.id}`}
             onClick={async () => { setDownloading(p.id); setError(null); try { await onDownload(p); } catch (e) { setError(errorMessage(e, "הורדת המסמך נכשלה")); } finally { setDownloading(null); } }}>
-            {downloading === p.id ? "מוריד..." : "הורדת Word"}
+             {downloading === p.id ? "מוריד..." : "הורדת מסמך"}
           </button>
         </div>
       </div>

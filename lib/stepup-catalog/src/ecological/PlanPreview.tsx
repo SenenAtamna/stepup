@@ -1,4 +1,7 @@
 import type { EcoContext, EcoGoal, EcoPlanContent } from "../ecological-types";
+import {
+  ecologicalProfessionLabel, goalsForEnvironment, observationsForEnvironment, unassignedEnvironmentGoals,
+} from "../ecological-plan-layout";
 import { CONTEXT_FIELDS, formatTime } from "./util";
 import type { EcoGoalRow } from "./GoalsEditor";
 import { ContributionView } from "./ContributionView";
@@ -13,9 +16,9 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
 }) {
   const ctx = context || content.context;
   const rows = (goals || content.goals) as EcoGoalRow[];
-  const byId = new Map(content.candidates.map((c) => [c.id, c]));
+  const byId = new Map(content.candidates.map((candidate) => [candidate.id, candidate]));
   const overarchingById = new Map([...overarchingGoals, ...(content.overarchingGoals || [])].map((goal) => [goal.id, goal]));
-  const sourceName = (id: string) => content.sources.find((s) => s.id === id);
+
   return <div className="eco-preview eco-fade" data-testid="eco-plan-preview">
     <div>
       <h4>פרטי הילד/ה</h4>
@@ -23,64 +26,96 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
     </div>
     <div>
       <h4>הקשר הישיבה</h4>
-      <dl className="eco-kv">{CONTEXT_FIELDS.map((f) => <div key={f.key} style={{ display: "contents" }}>
-        <dt>{f.label}</dt>
-        <dd data-testid={`preview-context-${f.key}`}>{ctx[f.key]?.trim() || (f.key === "signOff"
+      <dl className="eco-kv">{CONTEXT_FIELDS.map((field) => <div key={field.key} style={{ display: "contents" }}>
+        <dt>{field.label}</dt>
+        <dd data-testid={`preview-context-${field.key}`}>{ctx[field.key]?.trim() || (field.key === "signOff"
           ? <span className="eco-blank" aria-label="שדה חתימה ריק">&nbsp;</span>
           : <span className="eco-empty">ריק</span>)}</dd>
       </div>)}</dl>
     </div>
     <div>
-      <h4>סביבות הגן</h4>
-      <div className="eco-row">{content.environments.length ? content.environments.map((e) => <span key={e.id} className="eco-badge">{e.label}</span>) : <span className="eco-empty">לא הוגדרו</span>}</div>
-    </div>
-    <div>
-      <h4>מטרות ({rows.length})</h4>
-      {rows.length === 0 ? <p className="eco-empty" style={{ margin: 0 }}>לא נבחרו מטרות.</p> : <div style={{ overflowX: "auto" }}>
-        <table className="eco-table"><thead><tr>
-          <th>#</th><th>תחום</th><th>מטרה</th><th>מטרות־על מקושרות</th><th>פעילות</th><th>חומרים</th><th>התאמות</th><th>לוח זמנים</th><th>הערכה</th><th>מקור</th>
-        </tr></thead><tbody>{rows.map((g, i) => {
-          const c = byId.get(g.candidateId);
-          return <tr key={`${g.candidateId}-${i}`} data-testid={`preview-goal-${i}`}>
-              <td>{i + 1}</td>
-            {c ? <>
-              <td>{c.domainLabel}<div className="eco-muted">{c.profession}</div></td>
-              <td>{c.goal}</td>
-              <td>{(g.overarchingGoalIds || []).map((id) => overarchingById.get(id)?.label || "מטרת־על שאושרה").join(" · ") || <span className="eco-empty">ללא קישור</span>}</td>
-              <td>{c.activity}</td><td>{c.materials}</td>
-              <td>{c.adaptations.length ? <ul style={{ margin: 0, paddingInlineStart: 16 }}>{c.adaptations.map((a) => <li key={a}>{a}</li>)}</ul> : <span className="eco-empty">אין</span>}</td>
-            </> : <td colSpan={6} style={{ color: "var(--eco-err)" }}>מועמד/ת {g.candidateId} אינו/ה זמין/ה בטיוטה</td>}
-            <td>{g.timeline || <span className="eco-empty">ריק</span>}</td>
-            <td>{g.evaluation || <span className="eco-empty">ריק</span>}</td>
-            <td className="eco-muted">{c ? <>{c.source}<br />גילאי {c.ageMin}-{c.ageMax}<br />ראיות: {c.evidenceContributionIds.map((id) => sourceName(id)?.author_name || id).join(", ") || "אין"}</> : ""}</td>
-          </tr>;
-        }).flatMap((row, i) => [row, ...(rows[i].objectives || []).map((o, k) => {
-          const oc = byId.get(o.candidateId);
-          return <tr key={`obj-${i}-${k}`} data-testid={`preview-objective-${i}-${k}`} style={{ background: "var(--eco-soft)" }}>
-            <td>{i + 1}.{k + 1}</td>
-            {oc ? <>
-               <td>יעד קצר טווח<div className="eco-muted">{oc.domainLabel}</div></td>
-               <td>{oc.goal}</td><td>—</td><td>{oc.activity}</td><td>{oc.materials}</td><td>{oc.adaptations.join(" · ") || "אין"}</td>
-             </> : <td colSpan={6} style={{ color: "var(--eco-err)" }}>יעד ללא המלצה זמינה ({o.candidateId || "לא נבחר"})</td>}
-            <td>{o.timeline || <span className="eco-empty">ריק</span>}</td>
-            <td>{o.evaluation || <span className="eco-empty">ריק</span>}</td>
-            <td className="eco-muted">{oc ? oc.source : ""}</td>
-          </tr>;
-        })])}</tbody></table>
-      </div>}
+      <h4>תוכנית לפי סביבות השתתפות</h4>
+      {content.environments.map((environment) => {
+        const observations = observationsForEnvironment(content, environment);
+        const environmentGoals = goalsForEnvironment(rows, environment.id);
+        return <section key={environment.id} className="eco-source" data-testid={`preview-environment-${environment.id}`}>
+          <h4>{environment.label}</h4>
+          <h5>חוזקות, השתתפות וצרכים לתמיכה</h5>
+          {observations.length
+            ? observations.map(({ contribution, professionLabel, values }) => <div key={contribution.id} data-testid={`preview-observation-${environment.id}-${contribution.id}`}>
+              <p className="eco-muted" style={{ margin: "4px 0" }}>{contribution.author_name} · {professionLabel} · {formatTime(contribution.created_at)}</p>
+              <dl className="eco-kv">{values.map((item, index) => <div key={`${item.label}-${index}`} style={{ display: "contents" }}>
+                <dt>{item.label}</dt><dd>{item.value}</dd>
+              </div>)}</dl>
+            </div>)
+            : <p className="eco-empty">לא נאסף מידע מתועד בסביבה זו.</p>}
+
+          <h5>מטרות ויעדים משותפים</h5>
+          {!environmentGoals.length && <p className="eco-empty">לא נבחרה לסביבה זו מטרה משותפת.</p>}
+          {environmentGoals.map((goal, index) => {
+            const candidate = byId.get(goal.candidateId);
+            const objectives = (goal.objectives || []).map((objective) => ({
+              objective, candidate: byId.get(objective.candidateId),
+            }));
+            const linked = (goal.overarchingGoalIds || []).map((id) => overarchingById.get(id)?.label || "מטרת־על שאושרה");
+            const actions = [candidate, ...objectives.map((item) => item.candidate)]
+              .filter((item): item is NonNullable<typeof item> => Boolean(item))
+              .filter((item, itemIndex, all) => all.findIndex((other) => other.id === item.id) === itemIndex);
+            const actionsByProfession = new Map<string, typeof actions>();
+            for (const action of actions) {
+              const profession = ecologicalProfessionLabel(action.profession);
+              actionsByProfession.set(profession, [...(actionsByProfession.get(profession) || []), action]);
+            }
+            return <article key={`${goal.candidateId}-${index}`} data-testid={`preview-goal-${environment.id}-${index}`}>
+              <h5>מטרה משותפת {index + 1}</h5>
+              {candidate ? <>
+                <p><strong>{candidate.goal}</strong></p>
+                <p className="eco-muted">{ecologicalProfessionLabel(candidate.profession)} · {candidate.domainLabel}</p>
+                <dl className="eco-kv">
+                  <dt>קשר למטרות־על</dt><dd>{linked.join(" · ") || "ללא קישור"}</dd>
+                  <dt>פרק זמן</dt><dd>{goal.timeline || "לא צוין"}</dd>
+                  <dt>מדד הצלחה והערכה</dt><dd>{goal.evaluation || "טרם הוגדר"}</dd>
+                </dl>
+              </> : <p role="alert">לא נמצאה מטרה מאושרת עבור הבחירה ששמורה בתוכנית.</p>}
+
+              <h5>יעדים מדידים לטווח קצר</h5>
+              {objectives.length
+                ? <ol>{objectives.map(({ objective, candidate: objectiveCandidate }, objectiveIndex) => <li key={`${objective.candidateId}-${objectiveIndex}`}>
+                  {objectiveCandidate?.goal || "לא נבחר יעד מאושר"}
+                  <div className="eco-muted">מדד הצלחה: {objective.evaluation || "טרם הוגדר"} · פרק זמן: {objective.timeline || "לא צוין"}</div>
+                </li>)}</ol>
+                : <p className="eco-empty">לא נוספו יעדים קצרי טווח.</p>}
+
+              <h5>דרכי למידה ופעולה לפי מקצוע</h5>
+              {[...actionsByProfession].map(([profession, professionActions]) => <div key={profession}>
+                <strong>{profession}</strong>
+                <ul>{professionActions.map((action) => <li key={action.id}>
+                  {action.activity}
+                  {action.materials && <div className="eco-muted">אמצעים: {action.materials}</div>}
+                  {action.adaptations.length > 0 && <div className="eco-muted">התאמות: {action.adaptations.join(" · ")}</div>}
+                </li>)}</ul>
+              </div>)}
+            </article>;
+          })}
+        </section>;
+      })}
+      {unassignedEnvironmentGoals(rows).length > 0 && <section className="eco-alert eco-alert-warn" data-testid="preview-unassigned-goals">
+        <h5>מטרות שטרם שויכו לסביבה</h5>
+        <p>הן מוצגות בנפרד; לא הוסק לאיזו סביבה הן שייכות.</p>
+        <ul>{unassignedEnvironmentGoals(rows).map((goal, index) => <li key={`${goal.candidateId}-${index}`}>{byId.get(goal.candidateId)?.goal || "מטרה שלא נמצאה"}</li>)}</ul>
+      </section>}
     </div>
     <div>
       <h4>פערים ותצפיות סותרות</h4>
-      {content.gaps.length ? <ul style={{ margin: 0, paddingInlineStart: 18 }}>{content.gaps.map((g, i) => <li key={i} data-testid={`preview-gap-${i}`}>{g}</li>)}</ul> : <p className="eco-empty" style={{ margin: 0 }}>לא זוהו פערים.</p>}
+      {content.gaps.length ? <ul style={{ margin: 0, paddingInlineStart: 18 }}>{content.gaps.map((gap, i) => <li key={i} data-testid={`preview-gap-${i}`}>{gap}</li>)}</ul> : <p className="eco-empty" style={{ margin: 0 }}>לא זוהו פערים.</p>}
     </div>
     <div>
-      <h4>תצפיות מקור ({content.sources.length})</h4>
-      {content.sources.map((s) => <details key={s.id} className="eco-muted" data-testid={`preview-source-${s.id}`}>
-        <summary>{s.author_name} · {s.profession} · גרסה {s.version} · {formatTime(s.created_at)}</summary>
-        {Object.keys(s.content.domainEvidence || {}).length > 0 && <> · תחומים: {Object.keys(s.content.domainEvidence).map((d) => domains.find((x) => x.id === d)?.label || d).join(", ")}</>}
-        <ContributionView contribution={s} environments={content.environments} domains={domains} />
+      <h4>תצפיות המקור ({content.sources.length})</h4>
+      {content.sources.map((source) => <details key={source.id} className="eco-muted" data-testid={`preview-source-${source.id}`}>
+        <summary>{source.author_name} · {ecologicalProfessionLabel(source.profession)} · גרסה {source.version} · {formatTime(source.created_at)}</summary>
+        <ContributionView contribution={source} environments={content.environments} domains={domains} />
       </details>)}
     </div>
-    <p className="eco-muted" style={{ margin: 0 }}>מקור: המלצות נבחרו מתוך מאגר JSON מאושר בלבד, על סמך התצפיות שסומנו. המערכת אינה ממלאת חתימות.</p>
+    <p className="eco-muted" style={{ margin: 0 }}>ההמלצות נבחרו ממאגר המשאבים המאושר בלבד. המערכת אינה ממלאת חתימות.</p>
   </div>;
 }

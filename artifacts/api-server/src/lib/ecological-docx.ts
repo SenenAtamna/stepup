@@ -1,9 +1,12 @@
 import {
-  AlignmentType, BorderStyle, Document, ImageRun, PageBreak, PageOrientation, Packer,
+  AlignmentType, BorderStyle, Document, ImageRun, PageOrientation, Packer,
   Paragraph, Table, TableCell, TableLayoutType, TableRow, TextRun, VerticalAlign, WidthType,
 } from "docx";
-import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
 import type { EcoContext, EcoContribution, EcoPlan } from "@workspace/stepup-catalog/ecological-types";
+import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
+import {
+  ecologicalProfessionLabel, goalsForEnvironment, observationsForEnvironment, unassignedEnvironmentGoals,
+} from "@workspace/stepup-catalog/ecological-plan-layout";
 import { ECO_STEPUP_LOGO_BASE64 } from "./ecological-brand.generated";
 const PAGE_WIDTH = 16838;
 const PAGE_HEIGHT = 11906;
@@ -61,38 +64,25 @@ function grid(headers: string[], rows: string[][], widths: number[]) {
     borders: tableBorders,
   });
 }
-const pageBreak = () => new Paragraph({ children: [new PageBreak()] });
 const shown = (value: unknown) => typeof value === "string" ? value.trim() : "";
 const dateLabel = (value: string) => {
   if (!value) return "";
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat("he-IL").format(parsed);
 };
-function answerText(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value.join(" · ") : value || "";
-}
-function isKindergartenSource(source: EcoContribution) {
-  return source.profession === "kindergarten_teacher" || source.profession === "גננת";
-}
 function contributorLabel(source: EcoContribution) {
-  const questionnaire = ECO_QUESTIONNAIRES[source.profession];
-  return `${source.author_name} · ${questionnaire?.profession || "איש/אשת צוות"}`;
+  return `${source.author_name} · ${ecologicalProfessionLabel(source.profession)}`;
 }
-function cellTextForEnvironment(source: EcoContribution | undefined, envId: string, key: string) {
-  if (!source) return "";
-  return answerText(source.content.environmentAnswers[envId]?.[key]) || shown(source.content.environmentNotes[envId]?.[key]);
-}
-/** Builds the approved organizational plan in the supplied ecological form's section order. */
+/** Builds a shared ecological TALA with a separate, evidence-linked section for each environment. */
 export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
   const content = plan.content;
   const context = content.context as EcoContext;
-  const teacherSource = content.sources.find(isKindergartenSource);
   const children: Array<Paragraph | Table> = [
     new Paragraph({ alignment: AlignmentType.CENTER, children: [
       new ImageRun({ type: "png", data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
-        transformation: { width: 56, height: 56 }, altText: { title: "StepUp", description: "StepUp logo", name: "StepUp" } }),
+        transformation: { width: 56, height: 56 }, altText: { title: "סמל סטפאפ", description: "סמל סטפאפ", name: "סמל סטפאפ" } }),
     ] }),
-    title("תוכנית לימודים אקולוגית אישית בגן — תל״א"),
+    title("תל״א משותפת — תוכנית השתתפות בסביבות הגן"),
     p(`שנת לימודים ${plan.school_year} · ${localizedPeriod(plan.period)} · ${plan.status === "final" ? "מסמך שאושר בידי מנהלת" : "טיוטה — לא מאושרת"}`, { align: AlignmentType.CENTER }),
     sectionTitle("פרטי הילד/ה והמסגרת"),
     grid(["פרט", "מידע", "פרט", "מידע"], [
@@ -100,118 +90,157 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       ["גן / מסגרת חינוכית", shown(context.institution), "תאריך הישיבה", dateLabel(context.meetingDate)],
       ["תקופת התוכנית", localizedPeriod(plan.period), "שנת לימודים", plan.school_year],
     ], [1600, 3900, 1600, 3900]),
-    sectionTitle("מסמכים ומידע ששימשו להכנת התוכנית"),
-    p(shown(context.documentsUsed)),
-    sectionTitle("הצוות הרב־מקצועי המשתתף"),
-    p(shown(context.team)),
-    pageBreak(),
-    sectionTitle("קול הילד/ה והמשפחה"),
-    label("החלום שלי / מה חשוב לי השנה"),
-    p(shown(context.childWishes)),
-    label("בקשות והמלצות של ההורים"),
-    p(shown(context.parentRequests)),
-    label("פרטים נוספים על הישיבה"),
-    p(shown(context.meetingDetails)),
-    pageBreak(),
-    sectionTitle("פרופיל הילד/ה לפי סביבות הגן"),
-    p("התוכן להלן מבוסס על תרומות שנבחרו במפורש. מידע שלא נאסף נשאר ריק; תצפיות מקצועיות מיוחסות למקור שלהן."),
-    grid(["שם הסביבה ותיאור השתתפות", "חוזקות וגורמים תומכים", "מצבים לחיזוק או חסמים"], content.environments.map((env) => {
-      const participation = cellTextForEnvironment(teacherSource, env.id, "participation_description");
-      const strengths = cellTextForEnvironment(teacherSource, env.id, "environment_strengths");
-      const barriers = cellTextForEnvironment(teacherSource, env.id, "environment_barriers");
-      const provenance = teacherSource
-        ? `\nתצפית של ${contributorLabel(teacherSource)} · ${dateLabel(teacherSource.created_at)}`
-        : "";
-      return [
-        `${env.label}${participation ? `\n${participation}` : ""}${provenance}`,
-        strengths,
-        barriers,
-      ];
-    }), [3600, 3700, 3700]),
-    ...(content.sources.length ? [
-      sectionTitle("מידע שנמסר על ידי אנשי המקצוע"),
-      grid(["שם ותפקיד", "מידע רלוונטי שנמסר"], content.sources.map((source) => {
-        const form = ECO_QUESTIONNAIRES[source.profession];
-        const fields = Object.fromEntries((form?.sections || []).flatMap((section) => [
-          [section.section_id, section.section_title],
-          ...section.fields.map((field) => [field.id, field.label]),
-        ]));
-        const answers = Object.entries(source.content.answers).map(([key, value]) => `${fields[key] || "מידע נוסף"}: ${answerText(value)}`);
-        const notes = Object.entries(source.content.notes).map(([key, value]) => `הערה — ${fields[key] || "מידע נוסף"}: ${value}`);
-        const environmentNotes = Object.entries(source.content.environmentAnswers).flatMap(([envId, values]) => {
-          const envName = content.environments.find((env) => env.id === envId)?.label || "סביבה נוספת";
-          return Object.entries(values).map(([key, value]) => `${envName} — ${fields[key] || "מידע נוסף"}: ${answerText(value)}`);
-        });
-        const notesByEnvironment = Object.entries(source.content.environmentNotes).flatMap(([envId, values]) => {
-          const envName = content.environments.find((env) => env.id === envId)?.label || "סביבה נוספת";
-          return Object.entries(values).map(([key, value]) => `${envName} — הערה (${fields[key] || "מידע נוסף"}): ${value}`);
-        });
-        const domainLabels = new Map(content.candidates.map((candidate) => [candidate.domainId, candidate.domainLabel]));
-        const domains = Object.entries(source.content.domainEvidence).map(([domainId, value]) => `${domainLabels.get(domainId) || "תחום מקצועי"}: ${value}`);
-        return [
-          contributorLabel(source),
-          [...answers, ...notes, ...environmentNotes, ...notesByEnvironment, ...domains].join("\n"),
-        ];
-      }), [3000, 8000]),
-    ] : []),
-    ...(shown(context.disagreements) || content.gaps.length ? [
-      sectionTitle("פערים ועמדות שונות לדיון"),
-      p(shown(context.disagreements)),
-      ...content.gaps.map((gap) => p(`• ${gap}`, { color: COLORS.muted })),
-    ] : []),
-    pageBreak(),
-    sectionTitle("הנגשות והתאמות בסביבת הגן"),
-    grid(["תחום הנגשה", "מידע שנמסר / התאמה קיימת"], [
-      ["הנגשה פיזית ומבנית\nכניסה, חצר, שירותים", shown(context.accessibilityPhysical)],
-      ["הנגשת ריהוט וציוד\nכיסא, שולחן ואביזרי עזר", shown(context.accessibilityFurniture)],
-      ["הנגשת טיולים ופעילויות מחוץ לגן", shown(context.accessibilityTrips)],
-      ["טכנולוגיה מסייעת\nמכשיר, אפליקציה או כלי עזר", shown(context.accessibilityAssistiveTech)],
-    ], [3400, 7600]),
-    pageBreak(),
-    sectionTitle("מטרות תפקודיות בסביבות הגן"),
   ];
-  if (!content.goals.length) children.push(p("לא נבחרו מטרות מתאימות מהמקורות המאושרים.", { color: COLORS.muted }));
-  content.goals.forEach((goal, index) => {
-    const candidate = content.candidates.find((item) => item.id === goal.candidateId);
-    if (!candidate) throw new Error("Saved ecological plan contains an unresolved source identifier");
-    const linkedGoals = (goal.overarchingGoalIds || []).map((id) => content.overarchingGoals?.find((item) => item.id === id)?.label).filter(Boolean);
-    children.push(
-      sectionTitle(`מטרה תפקודית ${index + 1}`),
-      grid(["מטרה ארוכת טווח", "תחום / מטרת־על קשורה", "פרק זמן משוער", "הערכה"], [[
-        candidate.goal,
-        [candidate.domainLabel, ...linkedGoals].filter(Boolean).join("\n"),
-        shown(goal.timeline),
-        shown(goal.evaluation),
-      ]], [4300, 2600, 1900, 2200]),
-      sectionTitle(`יעדים קצרי טווח למטרה ${index + 1}`),
-      grid(["יעד קצר טווח", "דרכי פעולה / פעילות", "אמצעים והתאמות", "פרק זמן", "הערכה"], (goal.objectives || []).map((objective) => {
-      const item = content.candidates.find((entry) => entry.id === objective.candidateId);
-      if (!item) throw new Error("Saved ecological objective contains an unresolved source identifier");
-        return [item.goal, item.activity, [item.materials, ...item.adaptations].filter(Boolean).join("\n"), shown(objective.timeline), shown(objective.evaluation)];
-      }), [3000, 2300, 2600, 1500, 1600]),
-    );
-  });
   children.push(
-    pageBreak(),
-    sectionTitle("חתימות צוות החינוך והטיפול"),
-    p("החתימות מיועדות למילוי ידני. עצם הופעת שם המשתתף/ת אינה מהווה חתימה או אישור."),
-    grid(["שם", "תפקיד", "חתימה"], Array.from({ length: 8 }, () => ["", "", ""]), [3600, 3600, 3800]),
-    shown(context.signOff) ? p(`הערה לקראת חתימה: ${shown(context.signOff)}`, { color: COLORS.muted }) : p(""),
-    pageBreak(),
-    sectionTitle("הערכה מעצבת של הילד/ה"),
+    sectionTitle("קול הילד/ה והמשפחה"),
+    grid(["נושא", "מידע שנמסר"], [
+      ["רצונות ותחומי עניין של הילד/ה", shown(context.childWishes)],
+      ["בקשות ההורים", shown(context.parentRequests)],
+      ["מידע ומסמכים ששימשו לדיון", shown(context.documentsUsed)],
+      ["פרטים נוספים על הישיבה", shown(context.meetingDetails)],
+      ["הצוות המשתתף", shown(context.team)],
+    ], [3300, 7700]),
+    p("המידע בכל סביבה מוצג לפי התרומות שנבחרו לתוכנית. מידע שלא נאסף אינו מושלם, ותצפיות נשארות מיוחסות למי שתיעד/ה אותן."),
+  );
+
+  const generalContributions = content.sources.flatMap((source) => {
+    const questionnaire = ECO_QUESTIONNAIRES[source.profession];
+    const labels = new Map<string, string>();
+    for (const section of questionnaire?.sections || []) {
+      labels.set(section.section_id, section.section_title);
+      for (const field of section.fields) labels.set(field.id, field.label);
+    }
+    const rows = [
+      ...Object.entries(source.content.answers || {}).flatMap(([key, value]) => {
+        const text = Array.isArray(value) ? value.join(" · ") : value;
+        return text?.trim() ? [[labels.get(key) || "מידע נוסף", text.trim()]] : [];
+      }),
+      ...Object.entries(source.content.notes || {}).flatMap(([key, value]) => (
+        value?.trim() ? [[`הערה — ${labels.get(key) || "מידע נוסף"}`, value.trim()]] : []
+      )),
+      ...Object.entries(source.content.domainEvidence || {}).flatMap(([domainId, value]) => {
+        const domain = content.candidates.find((candidate) => candidate.domainId === domainId)?.domainLabel || "תחום מקצועי";
+        return value?.trim() ? [[`ראיות שתועדו — ${domain}`, value.trim()]] : [];
+      }),
+    ];
+    return rows.length ? [{ source, rows }] : [];
+  });
+  if (generalContributions.length) {
+    children.push(sectionTitle("מידע כללי מתרומות אנשי המקצוע"));
+    for (const { source, rows } of generalContributions) {
+      children.push(
+        label(contributorLabel(source)),
+        p(`מועד התרומה: ${dateLabel(source.created_at)}`),
+        grid(["נושא מקצועי", "מידע שתועד"], rows, [3400, 7600]),
+      );
+    }
+  }
+
+  for (const environment of content.environments) {
+    const observations = observationsForEnvironment(content, environment);
+    const goals = goalsForEnvironment(content.goals, environment.id);
+    children.push(sectionTitle(`סביבה: ${environment.label}`));
+    children.push(sectionTitle("חוזקות, השתתפות וצרכים לתמיכה"));
+    if (!observations.length) {
+      children.push(p("לא נאסף מידע מתועד בסביבה זו.", { color: COLORS.muted }));
+    } else {
+      for (const observation of observations) {
+        children.push(label(contributorLabel(observation.contribution)));
+        children.push(p(`מועד התרומה: ${dateLabel(observation.contribution.created_at)}`));
+        children.push(grid(["נושא", "מידע שתועד"], observation.values.map(({ label: field, value }) => [field, value]), [3400, 7600]));
+      }
+    }
+
+    children.push(sectionTitle("המטרות והיעדים המשותפים בסביבה זו"));
+    if (!goals.length) {
+      children.push(p("לא נבחרה לסביבה זו מטרה משותפת. לא הותאמו מטרות אוטומטית.", { color: COLORS.muted }));
+    }
+    goals.forEach((goal, index) => {
+      const candidate = content.candidates.find((item) => item.id === goal.candidateId);
+      if (!candidate) throw new Error("Saved ecological plan contains an unresolved source identifier");
+      const linkedGoals = (goal.overarchingGoalIds || [])
+        .map((id) => content.overarchingGoals?.find((item) => item.id === id)?.label).filter(Boolean);
+      children.push(
+        label(`מטרה משותפת ${index + 1}`),
+        p(candidate.goal),
+        grid(["תחום מקצועי", "מטרת־על מקושרת", "פרק זמן", "מדד הצלחה והערכה"], [[
+          `${ecologicalProfessionLabel(candidate.profession)} · ${candidate.domainLabel}`,
+          linkedGoals.join("\n"),
+          shown(goal.timeline) || "לא צוין",
+          shown(goal.evaluation) || "טרם הוגדר",
+        ]], [2500, 2800, 1800, 3700]),
+      );
+
+      const objectives = (goal.objectives || []).map((objective) => {
+        const item = content.candidates.find((entry) => entry.id === objective.candidateId);
+        if (!item) throw new Error("Saved ecological objective contains an unresolved source identifier");
+        return { objective, candidate: item };
+      });
+      children.push(label("יעדים מדידים לטווח קצר"));
+      children.push(objectives.length
+        ? grid(["יעד מתוך המאגר המאושר", "מדד הצלחה", "פרק זמן"], objectives.map(({ objective, candidate: item }) => [
+          item.goal,
+          shown(objective.evaluation) || "טרם הוגדר",
+          shown(objective.timeline) || "לא צוין",
+        ]), [5200, 3300, 2300])
+        : p("לא נוספו יעדים קצרי טווח.", { color: COLORS.muted }));
+
+      const opportunities = [candidate, ...objectives.map((item) => item.candidate)];
+      const byProfession = new Map<string, typeof opportunities>();
+      for (const item of opportunities) {
+        const role = ecologicalProfessionLabel(item.profession);
+        const group = byProfession.get(role) || [];
+        if (!group.some((existing) => existing.id === item.id)) group.push(item);
+        byProfession.set(role, group);
+      }
+      children.push(label("דרכי למידה ופעולה לפי מקצוע"));
+      for (const [profession, items] of byProfession) {
+        children.push(label(profession));
+        children.push(...items.map((item) => p([
+          item.activity,
+          item.materials ? `אמצעים: ${item.materials}` : "",
+          item.adaptations.length ? `התאמות: ${item.adaptations.join(" · ")}` : "",
+        ].filter(Boolean).join("\n"))));
+      }
+    });
+  }
+
+  const unassigned = unassignedEnvironmentGoals(content.goals);
+  if (unassigned.length) {
+    children.push(sectionTitle("מטרות שטרם שויכו לסביבה"));
+    children.push(p("המטרות מוצגות בנפרד; לא הוסק לאיזו סביבה הן שייכות.", { color: COLORS.muted }));
+    for (const goal of unassigned) {
+      const candidate = content.candidates.find((item) => item.id === goal.candidateId);
+      if (!candidate) throw new Error("Saved ecological plan contains an unresolved source identifier");
+      children.push(label("מטרה"), p(candidate.goal), p(`מקצוע: ${ecologicalProfessionLabel(candidate.profession)}`));
+    }
+  }
+
+  children.push(
+    sectionTitle("התאמות והנגשה כלליות"),
+    grid(["תחום", "מידע שנמסר"], [
+      ["הנגשה פיזית ומבנית", shown(context.accessibilityPhysical)],
+      ["ריהוט וציוד", shown(context.accessibilityFurniture)],
+      ["טיולים ופעילויות מחוץ לגן", shown(context.accessibilityTrips)],
+      ["טכנולוגיה מסייעת", shown(context.accessibilityAssistiveTech)],
+      ["המלצות להמשך והנגשה", shown(context.accessibilityRecommendations)],
+    ], [3400, 7600]),
+    sectionTitle("מעקב והערכה"),
     grid(["פרט", "מידע"], [
       ["תאריך הערכה", dateLabel(shown(context.evaluationDate))],
       ["חברי הצוות המשתתפים", shown(context.evaluationTeam)],
+      ["תיאור התפקוד ביחס למטרות", shown(context.formativeEvaluation)],
+      ["המלצות להמשך השנה", shown(context.continuationRecommendations)],
+      ["המלצות והפניות לגורמים בקהילה", shown(context.communityReferrals)],
+      ["פערים או עמדות שונות לבירור", shown(context.disagreements)],
     ], [3400, 7600]),
-    label("תיאור תהליך ההתערבות והתפקוד הנוכחי ביחס למטרות"),
-    p(shown(context.formativeEvaluation)),
-    label("המלצות להמשך שנת הלימודים"),
-    p(shown(context.continuationRecommendations)),
-    label("המלצה על מתן / שינוי הנגשה סביבתית או טכנולוגית"),
-    p(shown(context.accessibilityRecommendations)),
-    label("המלצות נוספות והפניות לגורמים בקהילה"),
-    p(shown(context.communityReferrals)),
-    ...(shown(context.disagreements) ? [label("עמדות שונות שחשוב לשמר"), p(shown(context.disagreements))] : []),
+    sectionTitle("חתימות"),
+    p("החתימות מיועדות למילוי ידני ואינן נוצרות אוטומטית."),
+    grid(["תפקיד", "שם", "חתימה", "תאריך"], [
+      ["גננת / מנהלת", "", "", ""],
+      ["הורה / אפוטרופוס", "", "", ""],
+      ["הורה / אפוטרופוס נוסף", "", "", ""],
+    ], [2500, 2700, 3300, 2500]),
     p(`התוכנית ${plan.status === "final" ? "אושרה בידי מנהלת הארגון" : "טיוטה — טרם אושרה"}. המידע שייך לתיק הילד/ה בארגון זה בלבד. אין במסמך חתימה דיגיטלית.`, { color: COLORS.muted }),
   );
   return Packer.toBuffer(new Document({
