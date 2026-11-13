@@ -53,6 +53,18 @@ flock -x /tmp/stepup-validation.lock -c 'pnpm run sync:test-schema'
 All repository migrations must finish and the PostgREST readiness probe must
 pass before creating browser fixtures.
 
+## Plan creation regression
+
+Run `pnpm run test:plan-creation` only with the isolated Supabase variables
+above. The API integration creates four disposable synthetic therapist accounts,
+one manager, three fictional children, and exactly one private IEP, one
+organization IEP, and one ecological IEP. It checks each therapist's read
+permissions, downloads the two organization documents, stubs AI and captures
+email attempts, then removes its rows, accounts, and any private-plan files.
+Without a complete isolated target, the database-writing suite is skipped;
+the unit tests still verify that missing or production-matching targets are
+rejected before setup writes.
+
 Schema synchronization also provisions a persistent **synthetic test admin**
 and private `child-documents` / `school-clinic-documents` buckets through
 `provision-test-services.mjs`. Several existing suites require an admin already

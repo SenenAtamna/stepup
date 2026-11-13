@@ -52,6 +52,8 @@ if (completeTestConfig) {
     );
   }
 
+  // Preserve the original application target before redirecting ordinary
+  // Supabase clients in integration tests to the isolated project.
   process.env.SUPABASE_PRODUCTION_URL = applicationUrl;
   process.env.VITE_SUPABASE_URL = testUrl;
   process.env.VITE_SUPABASE_ANON_KEY = testAnonKey;

@@ -11,6 +11,7 @@
     "check:types-react": "pnpm --filter @workspace/scripts run check:types-react",
     "check:ecological": "node scripts/generate-ecological-questionnaires.mjs --check && node --test scripts/kindergarten-teacher-questionnaire.test.mjs && bash scripts/test-ecological-db.sh && pnpm --filter @workspace/api-server exec vitest run test/ecological-iep.test.ts test/ecological-api.test.ts && pnpm --filter @workspace/stepup exec vitest run src/__tests__/ecological-panel.test.tsx",
     "sync:test-schema": "pnpm --filter @workspace/scripts run sync:test-schema",
+    "test:plan-creation": "pnpm --filter @workspace/api-server exec vitest run test/plan-creation.integration.test.ts",
     "check:daily-briefing-schema": "node scripts/check-daily-briefing-schema.mjs",
     "test:daily-briefing-schema": "node --test scripts/check-daily-briefing-schema.test.mjs",
     "organization:browser-smoke": "node scripts/organization-browser-smoke.mjs",

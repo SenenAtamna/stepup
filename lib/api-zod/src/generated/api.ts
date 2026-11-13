@@ -171,6 +171,8 @@ export const ListOrganizationPlanDocumentsResponse = zod.object({
   "canEdit": zod.boolean()
 })),
   "professionKey": zod.string().nullable(),
+  "organizationType": zod.string(),
+  "tachiAvailable": zod.boolean(),
   "childSettings": zod.array(zod.object({
   "childId": zod.string(),
   "schoolYear": zod.string(),

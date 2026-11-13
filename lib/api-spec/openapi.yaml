@@ -950,10 +950,12 @@ components:
           type: array
           items: { $ref: "#/components/schemas/OrganizationPlanDocument" }
         professionKey: { type: ["string", "null"] }
+        organizationType: { type: string }
+        tachiAvailable: { type: boolean }
         childSettings:
           type: array
           items: { $ref: "#/components/schemas/ChildEducationalSetting" }
-      required: [documents, professionKey, childSettings]
+      required: [documents, professionKey, organizationType, tachiAvailable, childSettings]
     OrganizationEducationalSettings:
       type: object
       properties:
