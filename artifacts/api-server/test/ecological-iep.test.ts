@@ -133,6 +133,7 @@ it("exports all sections, sources and unlimited objectives with the exact StepUp
     const file = join(dir, "plan.docx"); writeFileSync(file, buffer);
     const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
     for (const label of Object.values(ECO_CONTEXT_LABELS)) expect(xml).toContain(label);
+    expect(xml).toContain("תחילת שנה");
     expect(xml).toContain("יעד קצר טווח 5.6");
     expect(xml).toContain("Fixture therapist");
     expect(xml).toContain(content.candidates[0].id);

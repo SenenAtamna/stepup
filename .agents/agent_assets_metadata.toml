@@ -306,3 +306,17 @@ mtime_ms = 1794583737121
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/4cd91f47-3df8-4eb9-8aac-20956e6fda05/a37f4b7c-7d24-48c2-858d-dcab2c8574d4"
 storage_version_token = "1794583752755097"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "Qtr7QaNQJeRz0H1cIS2V2"
+uri = "file://generated-artifacts/shared-ecological-tala-demo.docx"
+type = "word_document"
+title = "דוגמה פיקטיבית לתל״א אקולוגית משותפת"
+description = "קובץ Word להמחשה בלבד, עם נתונים פיקטיביים והמלצת JSON מאושרת. אינו מסמך קליני לשימוש בילד/ה אמיתי/ת."
+logical_id = "4a4d8cd9-bfc0-44ca-ad33-8bf430504ab2"
+content_hash = "sha256:62a33685b77c56a60d63278e9e56df47552d1f2b657ce393b8bb2219d0627a67"
+size = 24087
+mtime_ms = 1794586947201
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/4a4d8cd9-bfc0-44ca-ad33-8bf430504ab2/fd8d17fc-c6c7-46b0-b0b9-137fd2082bfc"
+storage_version_token = "1794586992258317"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

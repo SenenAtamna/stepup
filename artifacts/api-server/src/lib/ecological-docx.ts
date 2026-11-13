@@ -10,6 +10,14 @@ export const ECO_CONTEXT_LABELS = {
   formativeEvaluation: "הערכה מעצבת", continuationRecommendations: "המלצות להמשך",
   disagreements: "פערים, חילוקי דעות וסיכום דיון המנהלת",
 } as const;
+const PERIOD_LABELS: Record<string, string> = {
+  beginning: "תחילת שנה",
+  mid: "אמצע שנה",
+  end: "סוף שנה",
+};
+function localizedPeriod(period: string) {
+  return PERIOD_LABELS[period] || period;
+}
 const p = (text: string, heading = false) => new Paragraph({
   bidirectional: true, spacing: { before: heading ? 200 : 0, after: 100 },
   children: [new TextRun({ text: text || "לא תועד", rightToLeft: true,
@@ -24,7 +32,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
         transformation: { width: 64, height: 64 }, altText: { title: "StepUp", description: "StepUp logo", name: "StepUp" } }),
     ] }),
     p("StepUp — תוכנית לימודים אקולוגית אישית", true),
-    p(`${content.child.name} · גיל: ${content.child.age ?? "לא צוין"} · ${plan.school_year} · ${plan.period}`),
+    p(`${content.child.name} · גיל: ${content.child.age ?? "לא צוין"} · ${plan.school_year} · ${localizedPeriod(plan.period)}`),
     p(`גרסה ${plan.version} · ${plan.status === "final" ? "אושרה בידי מנהלת" : "טיוטה — לא מאושרת"} · ${plan.author_name} · ${plan.created_at}`),
   ];
   for (const [key, label] of Object.entries(ECO_CONTEXT_LABELS)) {
