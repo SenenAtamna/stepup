@@ -432,3 +432,115 @@ mtime_ms = 1794602012858
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/c1577400-862d-4d5e-a02b-c4118931bf89/cb6998bf-7c80-4164-a99f-6617f9f99ef6"
 storage_version_token = "1794602070949603"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "DJnN7hV0xVrEjzPzPQrxo"
+uri = "file://generated-artifacts/01-%D7%AA%D7%9C%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%A7%D7%9C%D7%99%D7%A0%D7%90%D7%95%D7%AA-%D7%AA%D7%A7%D7%A9%D7%95%D7%A8%D7%AA.docx"
+type = "word_document"
+title = "תל״א אישית לדוגמה — קלינאות תקשורת"
+description = "מסמך הדגמה בעברית; כל הילד/ה, הצוות, התצפיות והמדדים בדויים. טיוטה לא מאושרת."
+logical_id = "baeda4ba-d5bf-4ec2-ae16-aedb1f3390a4"
+content_hash = "sha256:2c5865876daead735e91ec8ab1be0f3b66a859bb46c59d31fb256e64bd67f9d3"
+size = 22836
+mtime_ms = 1794605071780
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/baeda4ba-d5bf-4ec2-ae16-aedb1f3390a4/85b199a5-8153-438a-93da-a3b2679ae116"
+storage_version_token = "1794605206529246"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "JDzuXc90M-fKOTzf6ZQai"
+uri = "file://generated-artifacts/02-%D7%AA%D7%9C%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%A8%D7%99%D7%A4%D7%95%D7%99-%D7%91%D7%A2%D7%99%D7%A1%D7%95%D7%A7.docx"
+type = "word_document"
+title = "תל״א אישית לדוגמה — ריפוי בעיסוק"
+description = "מסמך הדגמה בעברית; כל הילד/ה, הצוות, התצפיות והמדדים בדויים. טיוטה לא מאושרת."
+logical_id = "b1016658-03fc-4699-9f42-adf5c904dfd1"
+content_hash = "sha256:1e6ec36be2cdfc57925616500dd117b72d600d6dd9f34942561851e8915def99"
+size = 22822
+mtime_ms = 1794605071816
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/b1016658-03fc-4699-9f42-adf5c904dfd1/2ee86999-0afc-4346-8d84-b56c372e421f"
+storage_version_token = "1794605207850995"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "x_4pwLSFOc-bxCts-5BPL"
+uri = "file://generated-artifacts/03-%D7%AA%D7%9C%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%A4%D7%99%D7%96%D7%99%D7%95%D7%AA%D7%A8%D7%A4%D7%99%D7%94.docx"
+type = "word_document"
+title = "תל״א אישית לדוגמה — פיזיותרפיה"
+description = "מסמך הדגמה בעברית; כל הילד/ה, הצוות, התצפיות והמדדים בדויים. טיוטה לא מאושרת."
+logical_id = "26b47c13-a557-487b-8c80-dd0bb869e616"
+content_hash = "sha256:c35ca0d5a01fb6148eba5283b949ac8944fb9ebbfd8e214a0cc3a9bdd551916e"
+size = 22807
+mtime_ms = 1794605071864
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/26b47c13-a557-487b-8c80-dd0bb869e616/892ae7b1-e580-4fe3-a772-7e40221e9dde"
+storage_version_token = "1794605209218833"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "Ms0W5MiBmSCSl7zYvCU1D"
+uri = "file://generated-artifacts/04-%D7%AA%D7%9C%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%98%D7%99%D7%A4%D7%95%D7%9C-%D7%A8%D7%92%D7%A9%D7%99.docx"
+type = "word_document"
+title = "תל״א אישית לדוגמה — טיפול רגשי"
+description = "מסמך הדגמה בעברית; כל הילד/ה, הצוות, התצפיות והמדדים בדויים. טיוטה לא מאושרת."
+logical_id = "6550bd98-c144-4d42-814a-2edf15e511d1"
+content_hash = "sha256:e076185a68faf242dc6a1d980387d982e57da9fa09815f07798a4a5267b62b11"
+size = 22820
+mtime_ms = 1794605071884
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/6550bd98-c144-4d42-814a-2edf15e511d1/beac2059-703f-463d-ac1d-0d9ea1ba67f0"
+storage_version_token = "1794605210513738"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "2mJzT6Lza6olUUK2NXxr_"
+uri = "file://generated-artifacts/05-%D7%AA%D7%9C%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%A0%D7%99%D7%AA%D7%95%D7%97-%D7%94%D7%AA%D7%A0%D7%94%D7%92%D7%95%D7%AA.docx"
+type = "word_document"
+title = "תל״א אישית לדוגמה — ניתוח התנהגות"
+description = "מסמך הדגמה בעברית; כל הילד/ה, הצוות, התצפיות והמדדים בדויים. טיוטה לא מאושרת."
+logical_id = "1eb0540d-c905-45d5-9dbe-781c303eef5d"
+content_hash = "sha256:4ca88c1298a85cec3a4e602a791b8584880fda6e77b7c45a056142afcd36254d"
+size = 22851
+mtime_ms = 1794605071908
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/1eb0540d-c905-45d5-9dbe-781c303eef5d/4461cc86-17e4-4e81-852a-8aa849328211"
+storage_version_token = "1794605211803302"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "VPNBV8w3P8OEkVdJ6945g"
+uri = "file://generated-artifacts/06-%D7%AA%D7%9C%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%97%D7%99%D7%A0%D7%95%D7%9A-%D7%9E%D7%99%D7%95%D7%97%D7%93.docx"
+type = "word_document"
+title = "תל״א אישית לדוגמה — חינוך מיוחד"
+description = "מסמך הדגמה בעברית; כל הילד/ה, הצוות, התצפיות והמדדים בדויים. טיוטה לא מאושרת."
+logical_id = "7ce63b14-f706-4eac-ad05-f5def3ef46de"
+content_hash = "sha256:d53ef389e288dcdf4b1b8d9df01deca53bbe95d02c7f4ecfe5bb92bee9699f16"
+size = 22852
+mtime_ms = 1794605071924
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/7ce63b14-f706-4eac-ad05-f5def3ef46de/c0fc8e75-878b-41fb-ab20-dc0f8adc404e"
+storage_version_token = "1794605213142258"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "bb1x83p3f5CRVMf-QRw9E"
+uri = "file://generated-artifacts/07-%D7%AA%D7%9C%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%92%D7%A0%D7%A0%D7%AA.docx"
+type = "word_document"
+title = "תל״א אישית לדוגמה — גננת"
+description = "מסמך הדגמה בעברית; כל הילד/ה, הצוות, התצפיות והמדדים בדויים. טיוטה לא מאושרת."
+logical_id = "42e16329-a0eb-4d2e-a5d3-54e78a2a3d7f"
+content_hash = "sha256:d544a5dec54b3243c1e9849a5ecb37a903caad5ddd88f8dcf12168743a69c224"
+size = 22759
+mtime_ms = 1794605071940
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/42e16329-a0eb-4d2e-a5d3-54e78a2a3d7f/089891c6-6af5-4d52-8d3b-1aad5d5f05a4"
+storage_version_token = "1794605214467947"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "g-idh6mrcY3cf7nW1i2hN"
+uri = "file://generated-artifacts/08-%D7%AA%D7%9C%D7%90-%D7%90%D7%A7%D7%95%D7%9C%D7%95%D7%92%D7%99%D7%AA-%D7%9E%D7%A9%D7%95%D7%AA%D7%A4%D7%AA.docx"
+type = "word_document"
+title = "תל״א אקולוגית משותפת לדוגמה"
+description = "מסמך הדגמה בעברית; כל הילד/ה, הצוות, התצפיות והמדדים בדויים. טיוטה לא מאושרת."
+logical_id = "7b14535a-f5af-4599-91a5-85b23693f5bd"
+content_hash = "sha256:2e256e56114eb7475273d211ebdecda683c7936651ee45fe0879f0a3c46dd729"
+size = 23998
+mtime_ms = 1794605071960
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/7b14535a-f5af-4599-91a5-85b23693f5bd/ee4ddd94-a313-4472-bef8-707553bcd960"
+storage_version_token = "1794605215786966"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
