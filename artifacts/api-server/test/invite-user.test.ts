@@ -87,6 +87,16 @@ describe("parseInviteUserBody", () => {
     expect(parsed.ok).toBe(false);
   });
 
+  it("keeps kindergarten teacher out of admin-created therapist accounts", () => {
+    expect(parseInviteUserBody({ ...valid, profession: "גננת" }).ok).toBe(false);
+    expect(
+      parseInviteUserBody(
+        { ...valid, profession: "גננת", password: "safe-password-123" },
+        { allowPassword: true, requirePassword: true, allowKindergartenTeacher: true },
+      ).ok,
+    ).toBe(true);
+  });
+
   it("accepts all six professional labels", () => {
     for (const profession of ALLOWED_PROFESSION_LABELS) {
       const parsed = parseInviteUserBody({ ...valid, profession });
@@ -112,6 +122,16 @@ describe("parseInviteUserBody", () => {
 });
 
 describe("parseJoinRequestBody", () => {
+  it("allows kindergarten teacher as a self-signup profession", () => {
+    const parsed = parseJoinRequestBody({
+      full_name: "נועה כהן",
+      email: "noa@example.com",
+      profession: "גננת",
+      password: "safe-password-123",
+    });
+    expect(parsed).toMatchObject({ ok: true, value: { profession: "גננת" } });
+  });
+
   it("accepts a therapist join request for a listed profession", () => {
     const parsed = parseJoinRequestBody({
       full_name: "נועה כהן",

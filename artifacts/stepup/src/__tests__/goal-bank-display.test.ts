@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   displayClinicalText,
   displayDomainLabel,
   displayGoalCategory,
   displayGoalText,
+  fetchGoalBankFromDB,
   getGoalBankForProfession,
   searchGoalBank,
 } from "@/utils/goal-bank";
@@ -55,5 +56,16 @@ describe("therapist-facing goal labels", () => {
       },
     ]);
     expect(results.every(({ category }) => category in bank)).toBe(true);
+  });
+
+  it("does not assign a clinician goal bank to the kindergarten teacher", () => {
+    expect(getGoalBankForProfession("גננת")).toEqual({});
+    expect(getGoalBankForProfession("kindergarten_teacher")).toEqual({});
+  });
+
+  it("does not query clinical goal-bank rows for the kindergarten teacher", async () => {
+    const from = vi.fn();
+    await expect(fetchGoalBankFromDB({ from } as any, "גננת")).resolves.toEqual({});
+    expect(from).not.toHaveBeenCalled();
   });
 });

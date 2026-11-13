@@ -343,6 +343,10 @@ function normalizeProfessionForGoalBank(profession: string): string {
  */
 export function getGoalBankForProfession(profession?: string | null): Record<string, string[]> {
   if (!profession) return GOAL_BANK;
+  const normalizedProfession = profession.trim().toLocaleLowerCase("he-IL");
+  if (normalizedProfession === "גננת" || normalizedProfession === "kindergarten_teacher") {
+    return {};
+  }
   const normalized = normalizeProfessionForGoalBank(profession);
   const categories = PROFESSION_GOAL_CATEGORIES[normalized];
   if (!categories) return GOAL_BANK;
@@ -357,6 +361,10 @@ export function getGoalBankForProfession(profession?: string | null): Record<str
 }
 
 export async function fetchGoalBankFromDB(supabase: SupabaseClient, profession: string) {
+  const normalizedProfession = profession.trim().toLocaleLowerCase("he-IL");
+  if (normalizedProfession === "גננת" || normalizedProfession === "kindergarten_teacher") {
+    return {};
+  }
   try {
     const { data, error } = await supabase
       .from('goal_bank')

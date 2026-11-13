@@ -5,6 +5,7 @@ import {
   isAllowedPaymentMethod,
   isAllowedPaymentStatus,
   isAllowedProfession,
+  isAllowedSelfSignupProfession,
   isAllowedSubscription,
   isValidPhone,
   normalizePhone,
@@ -36,7 +37,12 @@ export interface InviteUserInput {
 
 export function parseInviteUserBody(
   body: Record<string, unknown> | null | undefined,
-  options: { requireProfession?: boolean; allowPassword?: boolean; requirePassword?: boolean } = {},
+  options: {
+    requireProfession?: boolean;
+    allowPassword?: boolean;
+    requirePassword?: boolean;
+    allowKindergartenTeacher?: boolean;
+  } = {},
 ): { ok: true; value: InviteUserInput } | { ok: false; error: string; status: number } {
   const raw = body || {};
   const email = parseEmail(raw.email);
@@ -82,7 +88,11 @@ export function parseInviteUserBody(
     return { ok: false, status: 400, error: "מספר הטלפון אינו תקין. הזינו מספר ישראלי, למשל 050-1234567" };
   }
   if (options.requireProfession !== false) {
-    if (!profession || !isAllowedProfession(profession)) {
+    const professionAllowed = profession && (
+      isAllowedProfession(profession) ||
+      (options.allowKindergartenTeacher === true && isAllowedSelfSignupProfession(profession) && profession === "גננת")
+    );
+    if (!professionAllowed) {
       return {
         ok: false,
         status: 400,

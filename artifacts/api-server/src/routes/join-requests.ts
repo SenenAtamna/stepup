@@ -170,7 +170,11 @@ router.post("/join-request", async (req, res) => {
       payment_notes: null,
       is_admin: false,
       password,
-    }, { allowPassword: true, requirePassword: true });
+    }, {
+      allowPassword: true,
+      requirePassword: true,
+      allowKindergartenTeacher: true,
+    });
     if (!inviteParsed.ok) return res.status(inviteParsed.status).json({ error: inviteParsed.error });
 
     const emailRedirectTo = `${publicAppOrigin()}/auth?type=signup`;

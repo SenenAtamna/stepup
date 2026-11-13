@@ -29,7 +29,7 @@ import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { BrandMark } from "@/components/BrandMark";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
-import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
+import { SELF_SIGNUP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
 import {
   captureCampaignAttribution,
@@ -493,13 +493,18 @@ const Join = () => {
                           <SelectValue placeholder="בחירת תחום העיסוק" />
                         </SelectTrigger>
                         <SelectContent>
-                          {APP_PROFESSION_LABELS.map((label) => (
+                          {SELF_SIGNUP_PROFESSION_LABELS.map((label) => (
                             <SelectItem key={label} value={label}>
                               {label}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
+                      {profession === "גננת" && (
+                        <p className="join-field-hint" data-testid="kindergarten-signup-note">
+                          ההרשמה יוצרת חשבון אישי בלבד. שיוך לגן או לבית ספר והגדרת גננת נעשים בנפרד דרך מנהל/ת הארגון.
+                        </p>
+                      )}
                       {fieldErrors.profession && (
                         <p id="join-profession-error" data-testid="error-profession" className="join-field-error" role="alert">
                           {fieldErrors.profession}

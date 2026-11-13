@@ -11,7 +11,7 @@ import {
   paymentStatusLabel,
   subscriptionStatusLabel,
 } from "@/lib/admin-catalog";
-import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
+import { APP_PROFESSION_LABELS, SELF_SIGNUP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { Therapist } from "@/lib/models";
 
 describe("admin catalog and professions", () => {
@@ -32,6 +32,10 @@ describe("admin catalog and professions", () => {
       "חינוך מיוחד",
       "ניתוח התנהגות",
       "טיפול רגשי",
+    ]);
+    expect(SELF_SIGNUP_PROFESSION_LABELS).toEqual([
+      ...APP_PROFESSION_LABELS,
+      "גננת",
     ]);
   });
 

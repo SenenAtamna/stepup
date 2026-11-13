@@ -9,7 +9,7 @@
 - [StepUp md document library](stepup-md-library.md) — md/ grounding is embedded as generated TS modules (generate-library.mjs); ai-smoke takes ~10 min, run via the workflow, not shell.
 - [StepUp AI prompt lessons](stepup-ai-prompt-lessons.md) — numeric scales must become qualitative labels before prompts; free-text is untrusted data; reset AI state in dialogs on reopen.
 - [Clinical engine source workflow](clinical-engine-source.md) — profession-specific JSON files are authoritative; generated TypeScript is output and must pass validation.
-- [Profession module boundaries](profession-modules.md) — keep role data isolated by stable profession key; shared renderers and registries stay generic.
+- [Profession module boundaries](profession-modules.md) — keep role data isolated; kindergarten teachers may self-sign up, but organization access stays manager-controlled.
 - [StepUp goal-bank localization](stepup-goal-bank-localization.md) — keep canonical goal-bank values for validation and translate only at therapist-facing render points.
 - [StepUp live-schema drift](stepup-live-schema-drift.md) — live sessions/child_files are missing columns sql-templates.ts documents; verify columns before writes, encode extras into text fields.
 - [StepUp live DDL access](stepup-live-ddl-access.md) — use the authorized Supabase migration tool for DDL; reload PostgREST's schema cache and verify grants.

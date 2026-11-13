@@ -53,7 +53,7 @@ function renderJoin() {
   return track;
 }
 
-async function fillValidSignupForm() {
+async function fillValidSignupForm(profession = "קלינאות תקשורת") {
   fireEvent.change(screen.getByLabelText("שם מלא"), {
     target: { value: "Example Person" },
   });
@@ -65,7 +65,7 @@ async function fillValidSignupForm() {
   });
 
   fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
-  fireEvent.click(await screen.findByRole("option", { name: "קלינאות תקשורת" }));
+  fireEvent.click(await screen.findByRole("option", { name: profession }));
 }
 
 async function submitSignupAndWaitForConfirmation() {
@@ -89,6 +89,30 @@ async function submitSignupAndExpireResendCooldown() {
 }
 
 describe("signup campaign analytics", () => {
+  it("allows self-signup as a kindergarten teacher without implying organization membership", async () => {
+    invokeApi.mockResolvedValue({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
+    renderJoin();
+    await fillValidSignupForm("גננת");
+
+    expect(screen.getByTestId("kindergarten-signup-note").textContent).toContain(
+      "שיוך לגן או לבית ספר",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+    await screen.findByRole("heading", { name: "בדקו את תיבת הדואר" });
+
+    expect(invokeApi).toHaveBeenCalledWith(
+      "join-request",
+      expect.objectContaining({
+        profession: "גננת",
+        email: "person@example.com",
+      }),
+      { allowAnon: true },
+    );
+  });
+
   it("tracks form view, valid submission, and success by campaign without form data", async () => {
     invokeApi.mockResolvedValue({
       data: { emailConfirmationRequired: true },

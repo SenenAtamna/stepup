@@ -169,6 +169,13 @@ export const APP_PROFESSIONS = ROLE_MATCH_ORDER.map((key) => ({
 
 export const APP_PROFESSION_LABELS = APP_PROFESSIONS.map((item) => item.label);
 
+// Kindergarten teacher is available to self-signup, but stays separate from
+// clinician/admin profession selectors and is not a clinical goal-bank role.
+export const SELF_SIGNUP_PROFESSION_LABELS = [
+  ...APP_PROFESSION_LABELS,
+  kindergartenTeacherProfile.professionLabel,
+];
+
 /**
  * Private-practice resolver. Unknown roles deliberately receive only the
  * neutral questionnaire, never another profession's questions.

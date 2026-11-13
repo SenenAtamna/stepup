@@ -9,6 +9,11 @@ export const ALLOWED_PROFESSION_LABELS = [
   "פיזיותרפיה",
 ] as const;
 
+export const SELF_SIGNUP_PROFESSION_LABELS = [
+  ...ALLOWED_PROFESSION_LABELS,
+  "גננת",
+] as const;
+
 export const ALLOWED_SUBSCRIPTIONS = ["free", "active", "expired", "cancelled"] as const;
 export const ALLOWED_PAYMENT_METHODS = ["bit", "bank_transfer"] as const;
 export const ALLOWED_PAYMENT_STATUSES = ["unpaid", "pending", "paid"] as const;
@@ -24,6 +29,12 @@ export type ProfessionLabel = (typeof ALLOWED_PROFESSION_LABELS)[number];
 
 export function isAllowedProfession(value: string): value is ProfessionLabel {
   return (ALLOWED_PROFESSION_LABELS as readonly string[]).includes(value);
+}
+
+export function isAllowedSelfSignupProfession(
+  value: string,
+): value is (typeof SELF_SIGNUP_PROFESSION_LABELS)[number] {
+  return (SELF_SIGNUP_PROFESSION_LABELS as readonly string[]).includes(value);
 }
 
 export function isAllowedSubscription(value: string): boolean {
@@ -98,7 +109,7 @@ export function parseJoinRequestBody(
   ) {
     return { ok: false, error: "בחירת עדכוני השירות אינה תקינה" };
   }
-  if (!isAllowedProfession(profession)) {
+  if (!isAllowedSelfSignupProfession(profession)) {
     return { ok: false, error: "יש לבחור מקצוע מהרשימה" };
   }
   if (password.length < 8) {
