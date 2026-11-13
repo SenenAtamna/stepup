@@ -11,13 +11,13 @@ import { buildEcologicalDocx } from "../src/lib/ecological-docx";
 
 const contribution: EcoContribution = {
   id: "source", organization_id: "org", child_id: "child", school_year: "2026", period: "beginning",
-  author_id: "therapist", author_name: "Fixture therapist", profession: "occupational_therapist",
+  author_id: "therapist", author_name: "מרפאה בעיסוק לדוגמה", profession: "occupational_therapist",
   version: 2, created_at: "2026-11-12T00:00:00Z",
   content: { ...emptyEcoContribution(), domainEvidence: { ot_sensory_regulation: "תועדה תנועתיות בכיסא במפגש" } },
 };
 const state = (): EcoWorkspace => ({
   manager: true, canContribute: true, profession: "occupational_therapist", currentUserId: "therapist",
-  organizationId: "org", child: { name: "Fixture child", age: 6 },
+  organizationId: "org", child: { name: "ילד/ה לדוגמה", age: 6 },
   questionnaire: ECO_QUESTIONNAIRES.occupational_therapist, domains: [],
   contributions: [structuredClone(contribution)], plans: [], environments: [...KINDERGARTEN_ENVIRONMENTS],
   overarchingGoals: [], configVersion: 0, team: [],
@@ -121,16 +121,32 @@ describe("ecological contribution validation", () => {
 });
 it("exports the ecological form structure, sources and unlimited objectives with the StepUp logo and RTL", async () => {
   const s = state(); const content = buildEcologicalDraft(s, s.contributions);
-  content.context = Object.fromEntries(Object.keys(emptyEcoContext()).map((key) => [key, `fixture-${key}`])) as any;
-  content.goals = Array.from({ length: 5 }, () => ({
+  content.context = {
+    ...emptyEcoContext(),
+    institution: "גן לדוגמה",
+    meetingDate: "2026-11-13",
+    documentsUsed: "תצפית פדגוגית לדוגמה",
+    childWishes: "דוגמה בלבד — השתתפות במשחק",
+    parentRequests: "דוגמה בלבד — בקשת המשפחה",
+    team: "גננת לדוגמה — גננת; מטפלת לדוגמה — ריפוי בעיסוק",
+    accessibilityPhysical: "נבדק לצורך הדגמה בלבד",
+    evaluationDate: "2026-11-13",
+    evaluationTeam: "מנהלת לדוגמה; גננת לדוגמה",
+    formativeEvaluation: "תיעוד דוגמה בלבד",
+    continuationRecommendations: "המלצות לדוגמה בלבד",
+  };
+  const fullGoalSet = Array.from({ length: 5 }, () => ({
     candidateId: content.candidates[0].id, timeline: "שלושה חודשים", evaluation: "בדיקה מתועדת",
     objectives: Array.from({ length: 6 }, () => ({ candidateId: content.candidates[0].id, timeline: "חודש", evaluation: "בדיקה" })),
   }));
+  content.goals = process.env.ECO_BROWSER_FIXTURE === "1"
+    ? [{ ...fullGoalSet[0], objectives: fullGoalSet[0].objectives.slice(0, 2) }]
+    : fullGoalSet;
   const overarchingId = "2de8d9f7-48ad-4c58-a8fd-3d2b6e8243da";
   content.overarchingGoals = [{ id: overarchingId, label: "השתתפות ועצמאות · השתתפות בשגרת הגן", status: "פעילה" }];
   content.goals[0].overarchingGoalIds = [overarchingId];
   const buffer = await buildEcologicalDocx({ id: "plan", version: 3, status: "final", school_year: "2026",
-    period: "beginning", author_name: "Fixture manager", created_at: "2026-11-12", content });
+    period: "beginning", author_name: "מנהלת לדוגמה", created_at: "2026-11-12", content });
   if (process.env.ECO_BROWSER_FIXTURE === "1") writeFileSync(new URL("../../stepup/test/ecological-fixture.docx", import.meta.url), buffer);
   const dir = mkdtempSync(join(tmpdir(), "eco-docx-"));
   try {
@@ -144,12 +160,16 @@ it("exports the ecological form structure, sources and unlimited objectives with
     expect(xml).toContain("חתימות צוות החינוך והטיפול");
     expect(xml).toContain("הערכה מעצבת של הילד/ה");
     expect(xml).toContain("תחילת שנה");
-    expect(xml).toContain("יעדים קצרי טווח למטרה 5");
-    expect(xml).toContain("Fixture therapist");
-    expect(xml).toContain(content.candidates[0].id);
+    expect(xml).toContain(process.env.ECO_BROWSER_FIXTURE === "1" ? "יעדים קצרי טווח למטרה 1" : "יעדים קצרי טווח למטרה 5");
+    expect(xml).toContain("מרפאה בעיסוק לדוגמה");
+    expect(xml).not.toContain(content.candidates[0].id);
     expect(xml).toContain("השתתפות ועצמאות");
     expect(xml).toContain("<w:bidi");
     expect(xml).toContain('w:orient="landscape"');
+    const visibleText = [...xml.matchAll(/<w:t[^>]*>(.*?)<\/w:t>/g)].map((match) => match[1]).join(" ");
+    expect(visibleText).not.toMatch(/[A-Za-z]/);
+    expect(visibleText).not.toContain("source");
+    expect(visibleText).not.toContain("attached_assets");
     expect(xml).not.toContain("מתי&quot;א");
     expect(xml).not.toContain("שפתי");
     const names = execFileSync("unzip", ["-Z1", file], { encoding: "utf8" }).split("\n").filter((name) => /word\/media\/.+\.png$/.test(name));

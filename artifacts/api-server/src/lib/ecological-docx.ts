@@ -22,7 +22,7 @@ const PERIOD_LABELS: Record<string, string> = {
   end: "סוף שנה",
 };
 function localizedPeriod(period: string) {
-  return PERIOD_LABELS[period] || period;
+  return PERIOD_LABELS[period] || "תקופה לא צוינה";
 }
 const p = (text: string, options: { bold?: boolean; size?: number; color?: string; align?: (typeof AlignmentType)[keyof typeof AlignmentType]; before?: number; after?: number } = {}) => new Paragraph({
   bidirectional: true, alignment: options.align || AlignmentType.RIGHT,
@@ -74,9 +74,9 @@ function answerText(value: string | string[] | undefined) {
 function isKindergartenSource(source: EcoContribution) {
   return source.profession === "kindergarten_teacher" || source.profession === "גננת";
 }
-function sourceName(source: EcoContribution) {
+function contributorLabel(source: EcoContribution) {
   const questionnaire = ECO_QUESTIONNAIRES[source.profession];
-  return `${source.author_name} · ${questionnaire?.profession || source.profession}`;
+  return `${source.author_name} · ${questionnaire?.profession || "איש/אשת צוות"}`;
 }
 function cellTextForEnvironment(source: EcoContribution | undefined, envId: string, key: string) {
   if (!source) return "";
@@ -120,7 +120,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       const strengths = cellTextForEnvironment(teacherSource, env.id, "environment_strengths");
       const barriers = cellTextForEnvironment(teacherSource, env.id, "environment_barriers");
       const provenance = teacherSource
-        ? `\nתצפית: ${sourceName(teacherSource)} · ${dateLabel(teacherSource.created_at)}`
+        ? `\nתצפית של ${contributorLabel(teacherSource)} · ${dateLabel(teacherSource.created_at)}`
         : "";
       return [
         `${env.label}${participation ? `\n${participation}` : ""}${provenance}`,
@@ -129,31 +129,30 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       ];
     }), [3600, 3700, 3700]),
     ...(content.sources.length ? [
-      sectionTitle("תרומות מקצועיות שנבחרו — בנפרד לפי מקור"),
-      grid(["שם ותפקיד", "תצפיות / תשובות שנמסרו", "תחומים שתועדו"], content.sources.map((source) => {
+      sectionTitle("מידע שנמסר על ידי אנשי המקצוע"),
+      grid(["שם ותפקיד", "מידע רלוונטי שנמסר"], content.sources.map((source) => {
         const form = ECO_QUESTIONNAIRES[source.profession];
         const fields = Object.fromEntries((form?.sections || []).flatMap((section) => [
           [section.section_id, section.section_title],
           ...section.fields.map((field) => [field.id, field.label]),
         ]));
-        const answers = Object.entries(source.content.answers).map(([key, value]) => `${fields[key] || key}: ${answerText(value)}`);
-        const notes = Object.entries(source.content.notes).map(([key, value]) => `הערה — ${fields[key] || key}: ${value}`);
+        const answers = Object.entries(source.content.answers).map(([key, value]) => `${fields[key] || "מידע נוסף"}: ${answerText(value)}`);
+        const notes = Object.entries(source.content.notes).map(([key, value]) => `הערה — ${fields[key] || "מידע נוסף"}: ${value}`);
         const environmentNotes = Object.entries(source.content.environmentAnswers).flatMap(([envId, values]) => {
-          const envName = content.environments.find((env) => env.id === envId)?.label || envId;
-          return Object.entries(values).map(([key, value]) => `${envName} — ${fields[key] || key}: ${answerText(value)}`);
+          const envName = content.environments.find((env) => env.id === envId)?.label || "סביבה נוספת";
+          return Object.entries(values).map(([key, value]) => `${envName} — ${fields[key] || "מידע נוסף"}: ${answerText(value)}`);
         });
         const notesByEnvironment = Object.entries(source.content.environmentNotes).flatMap(([envId, values]) => {
-          const envName = content.environments.find((env) => env.id === envId)?.label || envId;
-          return Object.entries(values).map(([key, value]) => `${envName} — הערה (${fields[key] || key}): ${value}`);
+          const envName = content.environments.find((env) => env.id === envId)?.label || "סביבה נוספת";
+          return Object.entries(values).map(([key, value]) => `${envName} — הערה (${fields[key] || "מידע נוסף"}): ${value}`);
         });
-        const domains = Object.entries(source.content.domainEvidence).map(([key, value]) => `${key}: ${value}`);
-        const sourceDate = dateLabel(source.created_at);
+        const domainLabels = new Map(content.candidates.map((candidate) => [candidate.domainId, candidate.domainLabel]));
+        const domains = Object.entries(source.content.domainEvidence).map(([domainId, value]) => `${domainLabels.get(domainId) || "תחום מקצועי"}: ${value}`);
         return [
-          `${sourceName(source)} · גרסה ${source.version}${sourceDate ? ` · ${sourceDate}` : ""}`,
-          [...answers, ...notes, ...environmentNotes, ...notesByEnvironment].join("\n"),
-          domains.join("\n"),
+          contributorLabel(source),
+          [...answers, ...notes, ...environmentNotes, ...notesByEnvironment, ...domains].join("\n"),
         ];
-      }), [2500, 5600, 2900]),
+      }), [3000, 8000]),
     ] : []),
     ...(shown(context.disagreements) || content.gaps.length ? [
       sectionTitle("פערים ועמדות שונות לדיון"),
@@ -213,19 +212,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     label("המלצות נוספות והפניות לגורמים בקהילה"),
     p(shown(context.communityReferrals)),
     ...(shown(context.disagreements) ? [label("עמדות שונות שחשוב לשמר"), p(shown(context.disagreements))] : []),
-    pageBreak(),
-    sectionTitle("מקורות התוכנית"),
-    p("מטרות, יעדים ודרכי פעולה נבחרו מתוך מאגרי JSON מאושרים. לא נוצרו מטרות קליניות חדשות."),
-    grid(["סוג מקור", "מקור / מזהה", "מזהי תצפיות תומכות"], content.goals.flatMap((goal) => {
-      const rows = [goal, ...(goal.objectives || [])];
-      return rows.map((entry) => {
-        const item = content.candidates.find((candidate) => candidate.id === entry.candidateId);
-        if (!item) throw new Error("Saved ecological objective contains an unresolved source identifier");
-        return [item.domainLabel, `${item.source} · ${item.id}`, item.evidenceContributionIds.join("\n")];
-      });
-    }), [2500, 4000, 4500]),
-    p(`תוכנית בגרסה ${plan.version} · ${plan.status === "final" ? "אושרה בידי מנהלת" : "טיוטה — לא מאושרת"} · נוצרה על ידי ${plan.author_name} · ${dateLabel(plan.created_at)}`, { color: COLORS.muted }),
-    p("StepUp · מסמך ארגוני. התוכנית כוללת מידע שנבחר לתיק הילד/ה בארגון זה בלבד. אין במסמך חתימה דיגיטלית.", { color: COLORS.muted }),
+    p(`התוכנית ${plan.status === "final" ? "אושרה בידי מנהלת הארגון" : "טיוטה — טרם אושרה"}. המידע שייך לתיק הילד/ה בארגון זה בלבד. אין במסמך חתימה דיגיטלית.`, { color: COLORS.muted }),
   );
   return Packer.toBuffer(new Document({
     creator: "StepUp", title: "תל״א אקולוגית משותפת",
