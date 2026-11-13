@@ -166,7 +166,7 @@ it("exports the ecological form structure, sources and unlimited objectives with
     expect(xml).toContain("השתתפות ועצמאות");
     expect(xml).toContain("<w:bidi");
     expect(xml).toContain('w:orient="landscape"');
-    const visibleText = [...xml.matchAll(/<w:t[^>]*>(.*?)<\/w:t>/g)].map((match) => match[1]).join(" ");
+    const visibleText = [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)].map((match) => match[1]).join(" ");
     expect(visibleText).not.toMatch(/[A-Za-z]/);
     expect(visibleText).not.toContain("source");
     expect(visibleText).not.toContain("attached_assets");
