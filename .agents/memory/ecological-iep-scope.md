@@ -112,3 +112,16 @@ adding a kindergarten or school.
 type `school`; keep clinic/private creation unchanged. A setting whose approved
 questionnaire or preset is missing may be recorded, but its primary plan remains
 blocked until that JSON is available.
+
+Use the user's real shared TALA as the document-format reference: create one
+section per participation environment, with strengths, support needs, a goal,
+measurable objectives, learning opportunities grouped by profession, success
+criteria, and a timeframe. Include signature lines for the kindergarten teacher
+and parents. Anonymize identifying details in example files.
+
+**Why:** the user supplied a real shared TALA and asked for the example to match
+its structure, while choosing to hide identifying details.
+
+**How to apply:** Follow this environment-by-environment layout for shared-plan
+exports. Use organization data and approved resource JSON for actual plans; never
+copy a child's identifying details into demonstration documents.
