@@ -64,3 +64,18 @@ without changing the original plan or its existing formative evaluation sections
 Do not transfer observations to a later plan by matching goal text; repeated source
 goals may represent different targets. Corrections are new attributed observations,
 not silent rewrites of the clinical history.
+
+The organization has a manager-authored JSON layer of overarching goals, scoped to
+one child, organization, and school year. Individual TALA, shared ecological TALA,
+and TAHI remain separate documents; each links only to explicitly selected,
+approved overarching-goal IDs. Never derive clinical goals with AI or merge plan
+content into the overarching layer. Do not remove or unapprove an overarching goal
+while a plan still references it.
+
+**Why:** The user asked to add an overarching-goals layer using JSON and to keep
+each plan type aligned without mixing their purposes or authorship.
+
+**How to apply:** Keep goal ownership with the organization manager; validate links
+against approved goals for the same child, organization, and year. For ecological
+clinical recommendations, continue using only approved resource-house JSON; the
+overarching goals are alignment context, not a source of clinical knowledge.

@@ -52,7 +52,7 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
         ('${userA}', '${orgA}', 'approved'), ('${userB}', '${orgA}', 'approved');`);
 
     sql(readFileSync(new URL("../../../supabase/migrations/20261113100000_organization_plan_documents.sql", import.meta.url), "utf8"));
-    sql(readFileSync(new URL("../../../supabase/migrations/20261113120000_child_overarching_goals.sql", import.meta.url), "utf8"));
+    sql(readFileSync(new URL("../../../supabase/migrations/20261113130000_child_overarching_goals.sql", import.meta.url), "utf8"));
 
     const save = (args: {
       organization: string; child: string; type: string; discipline: string | null;
