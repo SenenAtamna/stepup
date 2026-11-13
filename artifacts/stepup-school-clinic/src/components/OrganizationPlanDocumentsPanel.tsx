@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { BookOpenCheck, Check, ChevronDown, ClipboardList, FileText, LoaderCircle, Plus, Send, Trash2 } from "lucide-react";
+import { BookOpenCheck, Check, ChevronDown, ClipboardList, FileText, LoaderCircle, Plus, Send, Target, Trash2 } from "lucide-react";
 import {
   isRepeatSection,
   organizationPlanSchemas,
@@ -16,6 +16,7 @@ import {
 
 type EditableDocumentType = Exclude<OrganizationPlanDocumentType, "shared_ecological_tala">;
 type Period = "beginning" | "mid" | "end";
+type OverarchingGoalOption = { id: string; label: string; status: string };
 
 const PERIODS: Array<{ value: Period; label: string }> = [
   { value: "beginning", label: "תחילת שנה" },
@@ -50,6 +51,18 @@ function emptyContent(type: EditableDocumentType, profession: string): PlanDocum
       ? { fieldNotes: { discipline_role: profession.trim() } }
       : {}),
   };
+}
+
+function extractOverarchingGoals(document?: OrganizationPlanDocumentRecord): OverarchingGoalOption[] {
+  if (!document || document.documentType !== "child_overarching_goals" || document.status !== "submitted") return [];
+  const rows = document.content.repeatSections?.overarching_goals ?? [];
+  return rows.flatMap((row) => {
+    const title = row.values.overarching_goal;
+    if (typeof title !== "string" || !title.trim()) return [];
+    const domain = typeof row.values.goal_domain === "string" ? row.values.goal_domain : "";
+    const status = typeof row.values.goal_status === "string" ? row.values.goal_status : "פעילה";
+    return [{ id: row.id, label: `${domain ? `${domain} · ` : ""}${title.trim()}`, status }];
+  });
 }
 
 function periodLabel(period: string) {
@@ -147,11 +160,13 @@ function PlanField({
 function PlanSection({
   section,
   content,
+  overarchingGoals,
   disabled,
   onChange,
 }: {
   section: PlanSectionSchema;
   content: PlanDocumentContent;
+  overarchingGoals: OverarchingGoalOption[];
   disabled: boolean;
   onChange: (value: PlanDocumentContent) => void;
 }) {
@@ -210,6 +225,24 @@ function PlanSection({
           else delete fieldNotes[field.id];
           return { ...current, fieldNotes };
         }))} />)}
+      {section.align_to_overarching_goals && <div style={{ display: "grid", gap: 7, borderTop: "1px solid hsl(var(--border))", paddingTop: 12 }}>
+        <strong style={{ fontSize: ".86rem" }}>קישור למטרות־על מאושרות</strong>
+        {overarchingGoals.length ? <div style={{ display: "grid", gap: 6 }}>
+          {overarchingGoals.map((goal) => {
+            const linked = row.linkedGoalIds ?? [];
+            const checked = linked.includes(goal.id);
+            return <label key={goal.id} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: ".85rem", opacity: goal.status === "פעילה" ? 1 : .74 }}>
+              <input type="checkbox" checked={checked} disabled={disabled} data-testid={`checkbox-overarching-goal-${goal.id}`} onChange={(event) => onChange(updateRepeatRow(content, section.section_id, row.id, (current) => ({
+                ...current,
+                linkedGoalIds: event.target.checked
+                  ? [...new Set([...(current.linkedGoalIds ?? []), goal.id])]
+                  : (current.linkedGoalIds ?? []).filter((id) => id !== goal.id),
+              })))} />
+              <span>{goal.label}{goal.status !== "פעילה" && <small style={{ display: "block", color: "hsl(var(--muted-foreground))" }}>מטרה {goal.status}</small>}</span>
+            </label>;
+          })}
+        </div> : <p className="page-subtitle" style={{ margin: 0, fontSize: ".82rem" }}>אין מטרות־על מאושרות לשנה הזו. מנהל/ת הארגון יכול/ה להגדיר ולאשר אותן בלשונית מטרות־על.</p>}
+      </div>}
     </div>)}
     <details>
       <summary style={{ color: "hsl(var(--muted-foreground))", fontSize: ".82rem", cursor: "pointer" }}>{content.sectionNotes?.[section.section_id]?.trim() ? "עריכת הערת הסעיף" : "הערה לסעיף (רשות)"}</summary>
@@ -225,6 +258,7 @@ function PlanEditor({
   childName,
   profession,
   document,
+  overarchingGoals,
   canCreate,
   onSave,
   onCancel,
@@ -233,6 +267,7 @@ function PlanEditor({
   childName: string;
   profession: string;
   document: OrganizationPlanDocumentRecord | null;
+  overarchingGoals: OverarchingGoalOption[];
   canCreate: boolean;
   onSave: (content: PlanDocumentContent, status: "draft" | "submitted", expectedVersion: number) => Promise<void>;
   onCancel: () => void;
@@ -269,18 +304,20 @@ function PlanEditor({
         <p className="page-subtitle" style={{ margin: "5px 0 0", maxWidth: 760 }}>{schema.purpose}</p>
         <p className="page-subtitle" style={{ margin: "6px 0 0", fontSize: ".8rem" }}>עבור {childName} · גרסה {document?.version ?? 0}</p>
       </div>
-      {document && <span className={`chip ${document.status === "submitted" ? "chip-teal" : "chip-sand"}`}>{document.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"}</span>}
+      {document && <span className={`chip ${document.status === "submitted" ? "chip-teal" : "chip-sand"}`}>{document.status === "submitted"
+        ? type === "child_overarching_goals" ? "מאושרות לצוות" : "הוגש לבדיקה"
+        : "טיוטה"}</span>}
     </div>
     <details className="plan-guidance">
       <summary><ChevronDown size={15} />עקרונות המילוי</summary>
       <ul>{schema.instructions.map((instruction) => <li key={instruction}>{instruction}</li>)}</ul>
     </details>
-    {schema.sections.map((section) => <PlanSection key={section.section_id} section={section} content={content} disabled={!editable} onChange={setContent} />)}
+    {schema.sections.map((section) => <PlanSection key={section.section_id} section={section} content={content} overarchingGoals={overarchingGoals} disabled={!editable} onChange={setContent} />)}
     {error && <p role="alert" style={{ color: "hsl(0 65% 48%)", margin: 0 }}>{error}</p>}
     {editable ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
       <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={busy}>ביטול</button>
       <button type="submit" className="btn btn-secondary" disabled={busy}><Check size={15} />{busy ? "שומר..." : "שמירת טיוטה"}</button>
-      {document?.status !== "submitted" && <button type="button" className="btn btn-primary" disabled={busy} onClick={(event) => void save(event, "submitted")}><Send size={15} />{busy ? "שומר..." : "שליחה לבדיקה"}</button>}
+      {document?.status !== "submitted" && <button type="button" className="btn btn-primary" disabled={busy} onClick={(event) => void save(event, "submitted")}><Send size={15} />{busy ? "שומר..." : type === "child_overarching_goals" ? "אישור ושיתוף עם הצוות" : "שליחה לבדיקה"}</button>}
     </div> : <p className="page-subtitle" style={{ margin: 0 }}>המסמך לקריאה בלבד. עריכה זמינה למחבר/ת בטיוטה או למנהל/ת הארגון בתח״י.</p>}
   </form>;
 }
@@ -337,7 +374,7 @@ export function OrganizationPlanDocumentsPanel({
   const currentDocuments = useMemo(() => documents.filter((document) =>
     document.documentType === type
       && document.schoolYear === year
-      && document.period === period
+      && (type === "child_overarching_goals" || document.period === period)
       && (type !== "individual_discipline_tala" || !professionKey || document.disciplineKey === professionKey),
   ), [documents, type, year, period, professionKey]);
 
@@ -350,17 +387,25 @@ export function OrganizationPlanDocumentsPanel({
   }, [currentDocuments, selectedId, currentUserId, creating]);
 
   const selectedDocument = currentDocuments.find((document) => document.id === selectedId) ?? null;
+  const approvedGoalsDocument = documents.find((document) =>
+    document.documentType === "child_overarching_goals"
+      && document.schoolYear === year
+      && document.status === "submitted",
+  );
+  const overarchingGoals = extractOverarchingGoals(approvedGoalsDocument);
   const currentUserHasProfession = Boolean(professionKey && profession.trim());
   const isTachiLead = isManager || /גננת|מחנכת|חינוך מיוחד|הוראה מותאמת|kindergarten_teacher/i.test(profession);
-  const canStart = type === "individual_discipline_tala"
-    ? canCreate && currentUserHasProfession
-    : canCreate && isTachiLead;
+  const canStart = type === "child_overarching_goals"
+    ? canCreate && isManager
+    : type === "individual_discipline_tala"
+      ? canCreate && currentUserHasProfession
+      : canCreate && isTachiLead;
 
   const save = async (content: PlanDocumentContent, status: "draft" | "submitted", expectedVersion: number) => {
     const result = await saveOrganizationPlanDocument(childId, {
       documentType: type,
       schoolYear: year,
-      period,
+      period: type === "child_overarching_goals" ? "beginning" : period,
       expectedVersion,
       status,
       content,
@@ -388,6 +433,9 @@ export function OrganizationPlanDocumentsPanel({
       <button type="button" aria-pressed={type === "individual_discipline_tala"} onClick={() => changeType("individual_discipline_tala")} data-testid="tab-individual-plan">
         <FileText size={17} /><span>תל״א אישית</span><small>מסמך נפרד לכל מקצוע</small>
       </button>
+      <button type="button" aria-pressed={type === "child_overarching_goals"} onClick={() => changeType("child_overarching_goals")} data-testid="tab-overarching-goals">
+        <Target size={17} /><span>מטרות־על</span><small>{isManager ? "ניסוח ואישור מנהלת" : "כיוונים שאושרו לילד/ה"}</small>
+      </button>
       <button type="button" aria-pressed={false} onClick={onOpenEcological} disabled={!ecologicalAvailable} data-testid="tab-ecological-plan">
         <ClipboardList size={17} /><span>תל״א אקולוגית</span><small>{ecologicalAvailable ? "תוכנית משותפת לצוות" : "לא הופעלה בארגון"}</small>
       </button>
@@ -403,23 +451,25 @@ export function OrganizationPlanDocumentsPanel({
       : <>
         <div className="organization-plan-period">
           <label>שנת לימודים<input className="input" value={year} onChange={(event) => { setYear(event.target.value); setCreating(false); }} maxLength={30} /></label>
-          <label>תקופה<select className="select" value={period} onChange={(event) => { setPeriod(event.target.value as Period); setCreating(false); }}>
-            {PERIODS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-          </select></label>
+          {type !== "child_overarching_goals" && <label>תקופה<select className="select" value={period} onChange={(event) => { setPeriod(event.target.value as Period); setCreating(false); }}>
+              {PERIODS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select></label>}
         </div>
-        {currentDocuments.length > 1 && <label className="organization-plan-doc-select">מסמך לשנת {year} · {periodLabel(period)}
+        {currentDocuments.length > 1 && <label className="organization-plan-doc-select">{type === "child_overarching_goals" ? `מטרות־על לשנת ${year}` : `מסמך לשנת ${year} · ${periodLabel(period)}`}
           <select className="select" value={selectedDocument?.id ?? ""} onChange={(event) => { setSelectedId(event.target.value); setCreating(false); }}>
             {currentDocuments.map((document) => <option key={document.id} value={document.id}>
               {document.authorName || (document.authorId === currentUserId ? "אני" : "איש/ת צוות")} · גרסה {document.version} · {document.status === "submitted" ? "נשלח לבדיקה" : "טיוטה"}
             </option>)}
           </select>
         </label>}
-        {!selectedDocument && !creating && currentDocuments.length === 0 && <div className="plan-info">אין עדיין מסמך לסוג ולתקופה שבחרת.</div>}
-        {!creating && selectedDocument && <PlanEditor key={`${selectedDocument.id}:${selectedDocument.version}`} type={type} childName={childName} profession={profession} document={selectedDocument} canCreate={canStart}
+        {!selectedDocument && !creating && currentDocuments.length === 0 && <div className="plan-info">{type === "child_overarching_goals"
+          ? isManager ? "עדיין לא הוגדרו מטרות־על לשנה הזו. אפשר לנסח אותן כאן ולאשר אותן לצוות." : "עדיין לא אושרו מטרות־על לשנה הזו."
+          : "אין עדיין מסמך לסוג ולתקופה שבחרת."}</div>}
+        {!creating && selectedDocument && <PlanEditor key={`${selectedDocument.id}:${selectedDocument.version}`} type={type} childName={childName} profession={profession} document={selectedDocument} overarchingGoals={overarchingGoals} canCreate={canStart}
           onSave={save} onCancel={() => setSelectedId("")} />}
-        {creating && <PlanEditor key={`new:${type}:${year}:${period}`} type={type} childName={childName} profession={profession} document={null} canCreate={canStart}
+        {creating && <PlanEditor key={`new:${type}:${year}:${period}`} type={type} childName={childName} profession={profession} document={null} overarchingGoals={overarchingGoals} canCreate={canStart}
           onSave={save} onCancel={() => setCreating(false)} />}
-        {canStart && !creating && (!selectedDocument || (type === "individual_discipline_tala" && !currentDocuments.some((document) => document.authorId === currentUserId))) && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreating(true); setSelectedId(""); }} data-testid="button-new-plan-document"><Plus size={15} />{type === "individual_discipline_tala" ? "יצירת תל״א אישית שלי" : "יצירת תח״י"}</button>}
+        {canStart && !creating && (!selectedDocument || (type === "individual_discipline_tala" && !currentDocuments.some((document) => document.authorId === currentUserId))) && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreating(true); setSelectedId(""); }} data-testid="button-new-plan-document"><Plus size={15} />{type === "individual_discipline_tala" ? "יצירת תל״א אישית שלי" : type === "child_overarching_goals" ? "הגדרת מטרות־על" : "יצירת תח״י"}</button>}
         {type === "individual_discipline_tala" && isManager && currentDocuments.length > 0 && currentDocuments.every((document) => document.authorId !== currentUserId) && <p className="page-subtitle" style={{ fontSize: ".8rem", margin: 0 }}>המסמכים של אנשי המקצוע נשארים נפרדים; המנהלת יכולה לעיין בהם אך לא לערוך בשם המחבר/ת.</p>}
       </>}
   </section>;

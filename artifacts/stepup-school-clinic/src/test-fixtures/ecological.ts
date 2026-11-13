@@ -13,7 +13,7 @@ export function ecoFixture(over: Partial<EcoWorkspace> = {}): EcoWorkspace {
     child: { name: "נועה", age: 5 },
     questionnaire: { profession_key: "kindergarten_teacher", profession: "גננת", title: "שאלון גננת", version: 1,
       sections: [{ section_id: "s1", section_title: "כללי", fields: [{ id: "f1", label: "תיאור", type: "textarea", required: false }] }] },
-    domains: [], environments: [{ id: "env_a", label: "חצר" }], configVersion: 1, plans: [], progress: [],
+    domains: [], environments: [{ id: "env_a", label: "חצר" }], configVersion: 1, plans: [], progress: [], overarchingGoals: [],
     contributions: [
       contribution("other-role", "u1", "ריפוי בעיסוק", 7),
       contribution("other-author", "u2", "גננת", 9),

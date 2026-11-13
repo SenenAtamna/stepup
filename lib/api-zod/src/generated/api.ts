@@ -102,7 +102,7 @@ export const ListOrganizationPlanDocumentsResponse = zod.object({
   "documents": zod.array(zod.object({
   "id": zod.string(),
   "childId": zod.string(),
-  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan']),
+  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan', 'child_overarching_goals']),
   "schoolYear": zod.string(),
   "period": zod.enum(['beginning', 'mid', 'end']),
   "disciplineKey": zod.string().nullable(),
@@ -137,7 +137,7 @@ export const saveOrganizationPlanDocumentBodyExpectedVersionMultipleOf = 1;
 
 
 export const SaveOrganizationPlanDocumentBody = zod.object({
-  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan']),
+  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan', 'child_overarching_goals']),
   "schoolYear": zod.string().min(1).max(saveOrganizationPlanDocumentBodySchoolYearMax),
   "period": zod.enum(['beginning', 'mid', 'end']),
   "expectedVersion": zod.number().min(saveOrganizationPlanDocumentBodyExpectedVersionMin).multipleOf(saveOrganizationPlanDocumentBodyExpectedVersionMultipleOf),
@@ -153,7 +153,7 @@ export const SaveOrganizationPlanDocumentResponse = zod.object({
   "document": zod.object({
   "id": zod.string(),
   "childId": zod.string(),
-  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan']),
+  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan', 'child_overarching_goals']),
   "schoolYear": zod.string(),
   "period": zod.enum(['beginning', 'mid', 'end']),
   "disciplineKey": zod.string().nullable(),

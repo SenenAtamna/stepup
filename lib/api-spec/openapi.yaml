@@ -856,7 +856,7 @@ components:
       properties:
         documentType:
           type: string
-          enum: [individual_discipline_tala, tachi_inclusion_plan]
+          enum: [individual_discipline_tala, tachi_inclusion_plan, child_overarching_goals]
         schoolYear: { type: string, minLength: 1, maxLength: 30 }
         period: { type: string, enum: [beginning, mid, end] }
         expectedVersion: { type: number, minimum: 0, multipleOf: 1 }
@@ -871,7 +871,7 @@ components:
       properties:
         id: { type: string }
         childId: { type: string }
-        documentType: { type: string, enum: [individual_discipline_tala, tachi_inclusion_plan] }
+        documentType: { type: string, enum: [individual_discipline_tala, tachi_inclusion_plan, child_overarching_goals] }
         schoolYear: { type: string }
         period: { type: string, enum: [beginning, mid, end] }
         disciplineKey: { type: ["string", "null"] }

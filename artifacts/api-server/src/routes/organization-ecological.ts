@@ -64,10 +64,38 @@ async function workspace(scope: Scope): Promise<EcoWorkspace> {
     (!raw.manager && plan.status !== "final"))) {
     throw new EcoError(403, "eco_forbidden", "אין הרשאה לצפות בגרסאות המבוקשות.");
   }
+  const { data: overarchingDocument, error: overarchingError } = await scope.admin
+    .from("organization_plan_documents")
+    .select("content")
+    .eq("organization_id", scope.org)
+    .eq("child_id", scope.child)
+    .eq("document_type", "child_overarching_goals")
+    .eq("school_year", scope.year)
+    .eq("period", "beginning")
+    .eq("status", "submitted")
+    .maybeSingle();
+  if (overarchingError) {
+    throw new EcoError(503, "eco_setup_required", "לא ניתן לטעון את מטרות־העל המאושרות.");
+  }
+  const repeatSections = record(overarchingDocument?.content ?? {}).repeatSections;
+  const goalRows = Array.isArray(record(repeatSections ?? {}).overarching_goals)
+    ? record(repeatSections).overarching_goals
+    : [];
+  const overarchingGoals = goalRows.flatMap((item: unknown) => {
+    const row = record(item);
+    const values = record(row.values);
+    if (typeof row.id !== "string" || typeof values.overarching_goal !== "string" || !values.overarching_goal.trim()) return [];
+    return [{
+      id: row.id,
+      label: `${typeof values.goal_domain === "string" && values.goal_domain ? `${values.goal_domain} · ` : ""}${values.overarching_goal.trim()}`,
+      status: typeof values.goal_status === "string" && values.goal_status ? values.goal_status : "פעילה",
+    }];
+  });
   return {
     ...raw, questionnaire: raw.canContribute && raw.profession ? ECO_QUESTIONNAIRES[raw.profession] || null : null,
     environments: raw.environments || KINDERGARTEN_ENVIRONMENTS,
     domains: clinicalDomains(raw.profession, raw.child.age).map((domain) => ({ id: domain.domain_id, label: domain.domain_name })),
+    overarchingGoals,
   };
 }
 async function billing(scope: Scope) {
@@ -146,13 +174,17 @@ router.post(path, async (req, res): Promise<void> => {
       if (fresh.configVersion !== state.configVersion || JSON.stringify(fresh.child) !== JSON.stringify(state.child)) {
         throw new EcoError(409, "eco_stale", "נתוני התיק השתנו במהלך הכנת הטיוטה. יש לנסות שוב.");
       }
+      draft.overarchingGoals = fresh.overarchingGoals;
       res.json({ content: draft, expectedVersion: fresh.plans[0]?.version || 0 }); return;
     }
     if (body.action === "plan") {
       if (expectedVersion(body.configVersion) !== state.configVersion) throw new EcoError(409, "eco_stale", "הגדרות הסביבות השתנו. יש ליצור טיוטה מחדש.");
       if (body.status !== "draft" && body.status !== "final") throw new EcoError(400, "eco_invalid_input", "סטטוס תוכנית לא תקין.");
+      const fresh = await workspace(auth); managerRequired(fresh); await billing(auth);
+      selectedSources(fresh, body.sourceIds);
       draft.context = validateContext(body.context);
-      draft.goals = validateGoals(body.goals, draft.candidates.map((item) => item.id));
+      draft.goals = validateGoals(body.goals, draft.candidates.map((item) => item.id), fresh.overarchingGoals.map((goal) => goal.id));
+      draft.overarchingGoals = fresh.overarchingGoals;
       if (body.status === "final" && (!draft.context.meetingDate || !draft.context.team)) {
         throw new EcoError(400, "eco_review_required", "לפני אישור יש לתעד תאריך ישיבה וצוות. אין צורך בחתימות מומצאות.");
       }

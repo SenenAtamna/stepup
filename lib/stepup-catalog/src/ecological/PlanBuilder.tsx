@@ -10,10 +10,11 @@ import { errorMessage } from "./util";
 
 type Mutate = (input: EcoInput) => Promise<EcoDraft | { ok: true }>;
 
-export function PlanBuilder({ contributions, environments, domains, mutate, onSaved, reopen, latestVersion }: {
+export function PlanBuilder({ contributions, environments, domains, overarchingGoals, mutate, onSaved, reopen, latestVersion }: {
   contributions: EcoContribution[];
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
+  overarchingGoals: Array<{ id: string; label: string; status: string }>;
   mutate: Mutate;
   onSaved: () => Promise<void>;
   reopen: EcoPlan | null;
@@ -139,9 +140,9 @@ export function PlanBuilder({ contributions, environments, domains, mutate, onSa
       <div><strong>פערים ותצפיות סותרות</strong><ul style={{ margin: "4px 0 0", paddingInlineStart: 18 }}>{draft.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></div>
     </div>}
 
-    {step === "goals" && draft && <GoalsEditor candidates={draft.candidates} goals={goals} onChange={setGoals} />}
+    {step === "goals" && draft && <GoalsEditor candidates={draft.candidates} goals={goals} overarchingGoals={overarchingGoals} onChange={setGoals} />}
     {step === "context" && <ContextEditor value={context} onChange={setContext} />}
-    {step === "preview" && draft && <PlanPreview content={draft} context={context} goals={goals} domains={domains} />}
+    {step === "preview" && draft && <PlanPreview content={draft} context={context} goals={goals} domains={domains} overarchingGoals={overarchingGoals} />}
 
     {error && <div className="eco-alert eco-alert-err" role="alert" data-testid="error-plan">{error}</div>}
     {notice && <div className="eco-alert eco-alert-ok" role="status" data-testid="status-plan">{notice}</div>}

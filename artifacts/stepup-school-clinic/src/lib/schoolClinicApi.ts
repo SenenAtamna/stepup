@@ -199,7 +199,7 @@ export async function saveSchoolClinicObservations(
 export type OrganizationPlanDocumentRecord = {
   id: string;
   childId: string;
-  documentType: "individual_discipline_tala" | "tachi_inclusion_plan";
+  documentType: "individual_discipline_tala" | "tachi_inclusion_plan" | "child_overarching_goals";
   schoolYear: string;
   period: "beginning" | "mid" | "end";
   disciplineKey: string | null;

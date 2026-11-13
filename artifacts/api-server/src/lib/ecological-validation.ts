@@ -75,19 +75,29 @@ export function validateContext(input: unknown) {
   if (Object.keys(data).some((key) => !(key in context))) return bad();
   return context;
 }
-export function validateGoals(value: unknown, allowedIds: string[]): EcoGoal[] {
+export function validateGoals(value: unknown, allowedIds: string[], allowedOverarchingGoalIds: string[] = []): EcoGoal[] {
   if (!Array.isArray(value) || value.length > 250) return bad();
   return value.map((input) => {
     const row = record(input);
-    if (Object.keys(row).some((key) => !["candidateId", "timeline", "evaluation", "objectives"].includes(key))
+    if (Object.keys(row).some((key) => !["candidateId", "timeline", "evaluation", "objectives", "overarchingGoalIds"].includes(key))
       || !allowedIds.includes(row.candidateId)) return bad();
+    if (row.overarchingGoalIds !== undefined && (!Array.isArray(row.overarchingGoalIds)
+      || row.overarchingGoalIds.length > 20
+      || new Set(row.overarchingGoalIds).size !== row.overarchingGoalIds.length
+      || row.overarchingGoalIds.some((id: unknown) => typeof id !== "string" || !allowedOverarchingGoalIds.includes(id)))) return bad();
     if (row.objectives !== undefined && (!Array.isArray(row.objectives) || row.objectives.length > 100)) return bad();
     const objectives = (row.objectives || []).map((obj: unknown) => {
       const item = record(obj);
       if (Object.keys(item).some((key) => !["candidateId", "timeline", "evaluation"].includes(key)) || !allowedIds.includes(item.candidateId)) return bad();
       return { candidateId: item.candidateId, timeline: boundedText(item.timeline, 500), evaluation: boundedText(item.evaluation, 2000) };
     });
-    return { candidateId: row.candidateId, timeline: boundedText(row.timeline, 500), evaluation: boundedText(row.evaluation, 2000), objectives };
+    return {
+      candidateId: row.candidateId,
+      timeline: boundedText(row.timeline, 500),
+      evaluation: boundedText(row.evaluation, 2000),
+      objectives,
+      ...(row.overarchingGoalIds?.length ? { overarchingGoalIds: row.overarchingGoalIds as string[] } : {}),
+    };
   });
 }
 export function validateEnvironments(input: unknown, current: EcoEnvironment[]): EcoEnvironment[] {

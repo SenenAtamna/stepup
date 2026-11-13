@@ -9,6 +9,7 @@ const files = [
   ["individual_discipline_tala", "individual-discipline-tala.v1.json"],
   ["shared_ecological_tala", "shared-ecological-tala.v1.json"],
   ["tachi_inclusion_plan", "tachi-inclusion-plan.v1.json"],
+  ["child_overarching_goals", "child-overarching-goals.v1.json"],
 ];
 
 const schemas = {};

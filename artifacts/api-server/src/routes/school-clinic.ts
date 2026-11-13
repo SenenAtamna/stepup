@@ -99,6 +99,34 @@ function asPlainRecord(value: unknown): Record<string, any> {
     : {};
 }
 
+function organizationOverarchingGoalIds(content: unknown): Set<string> {
+  const repeatSections = asPlainRecord(asPlainRecord(content).repeatSections);
+  const rows = Array.isArray(repeatSections.overarching_goals) ? repeatSections.overarching_goals : [];
+  return new Set(rows
+    .map((row: unknown) => asPlainRecord(row))
+    .filter((row: Record<string, any>) => {
+      const values = asPlainRecord(row.values);
+      return typeof values.overarching_goal === "string" && values.overarching_goal.trim();
+    })
+    .map((row: Record<string, any>) => String(row.id)));
+}
+
+function linkedOverarchingGoalIds(content: unknown): string[] {
+  const planContent = asPlainRecord(content);
+  const repeatSections = asPlainRecord(planContent.repeatSections);
+  const collect = (rows: unknown[]) => rows.flatMap((row: unknown) => {
+    const record = asPlainRecord(row);
+    const ids = record.linkedGoalIds ?? record.overarchingGoalIds;
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  });
+  return [
+    ...Object.values(repeatSections).flatMap((value: any) => Array.isArray(value)
+      ? collect(value)
+      : []),
+    ...(Array.isArray(planContent.goals) ? collect(planContent.goals) : []),
+  ];
+}
+
 function normalizeOrganizationIepProfession(profession: unknown): string | null {
   if (typeof profession !== "string") return null;
   const normalized = profession.trim().toLocaleLowerCase("he-IL");
@@ -1697,8 +1725,20 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
           .order("updated_at", { ascending: false })
           .limit(1)
       : Promise.resolve({ data: [] as any[], error: null });
-    const [individualResult, tachiResult] = await Promise.all([individualQuery, ecologicalSchoolQuery]);
-    const queryError = individualResult.error || tachiResult.error;
+    let overarchingQuery = auth.admin.from("organization_plan_documents")
+      .select("*")
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", childId)
+      .eq("document_type", "child_overarching_goals")
+      .order("updated_at", { ascending: false })
+      .limit(100);
+    if (!canManageOrganization(auth)) overarchingQuery = overarchingQuery.eq("status", "submitted");
+    const [individualResult, tachiResult, overarchingResult] = await Promise.all([
+      individualQuery,
+      ecologicalSchoolQuery,
+      overarchingQuery,
+    ]);
+    const queryError = individualResult.error || tachiResult.error || overarchingResult.error;
     if (queryError) {
       if (isOrganizationPlanDocumentSchemaMissing(queryError)) {
         res.status(503).json({
@@ -1710,7 +1750,11 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
       throw queryError;
     }
 
-    const rows = [...asArray<any>(individualResult.data), ...asArray<any>(tachiResult.data)]
+    const rows = [
+      ...asArray<any>(individualResult.data),
+      ...asArray<any>(tachiResult.data),
+      ...asArray<any>(overarchingResult.data),
+    ]
       .sort((a: any, b: any) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
     const profileIds = [...new Set(rows.flatMap((row: any) => [row.author_id, row.updated_by]).filter(Boolean))];
     const { data: profiles, error: profilesError } = profileIds.length
@@ -1725,6 +1769,8 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
       const isAuthor = row.author_id === auth.user.id;
       const canEdit = row.document_type === "individual_discipline_tala"
         ? isAuthor && row.status === "draft"
+        : row.document_type === "child_overarching_goals"
+          ? Boolean(canManageOrganization(auth))
         : Boolean(canManageOrganization(auth) || (
             canLeadOrganizationTachi(auth.profile.profession)
             && isAuthor
@@ -1798,6 +1844,14 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
       res.status(403).json({ error: "תח״י נכתבת בהובלת מנהל/ת או מחנכת/גננת שהוגדרה בארגון" });
       return;
     }
+    if (body.documentType === "child_overarching_goals" && !canManageOrganization(auth)) {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לערוך ולאשר את מטרות־העל" });
+      return;
+    }
+    if (body.documentType === "child_overarching_goals" && body.period !== "beginning") {
+      res.status(400).json({ error: "מטרות־העל נשמרות פעם אחת לכל שנת לימודים" });
+      return;
+    }
 
     const professionKey = body.documentType === "individual_discipline_tala"
       ? organizationPlanDisciplineKey(auth.profile.profession)
@@ -1833,9 +1887,37 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
       res.status(400).json({ error: normalized.error });
       return;
     }
+    const linkedGoalIds = linkedOverarchingGoalIds(normalized.content);
+    if (body.documentType !== "child_overarching_goals" && linkedGoalIds.length) {
+      const { data: overarchingDocument, error: overarchingError } = await auth.admin
+        .from("organization_plan_documents")
+        .select("content")
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", childId)
+        .eq("document_type", "child_overarching_goals")
+        .eq("school_year", body.schoolYear.trim())
+        .eq("period", "beginning")
+        .eq("status", "submitted")
+        .maybeSingle();
+      if (overarchingError) {
+        if (isOrganizationPlanDocumentSchemaMissing(overarchingError)) {
+          res.status(503).json({
+            error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+            code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+          });
+          return;
+        }
+        throw overarchingError;
+      }
+      const allowedGoalIds = organizationOverarchingGoalIds(overarchingDocument?.content);
+      if (linkedGoalIds.some((id) => !allowedGoalIds.has(id))) {
+        res.status(400).json({ error: "אפשר לקשר רק למטרת־על שאושרה לילד/ה ולאותה שנת לימודים" });
+        return;
+      }
+    }
 
     let currentQuery = auth.admin.from("organization_plan_documents")
-      .select("status, version")
+      .select("status, version, content")
       .eq("organization_id", auth.organizationId)
       .eq("child_id", childId)
       .eq("document_type", body.documentType)
@@ -1854,6 +1936,37 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
         code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
       });
       return;
+    }
+    if (body.documentType === "child_overarching_goals") {
+      const { data: planDocuments, error: planDocumentsError } = await auth.admin
+        .from("organization_plan_documents")
+        .select("content")
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", childId)
+        .eq("school_year", body.schoolYear.trim())
+        .neq("document_type", "child_overarching_goals")
+        .limit(500);
+      const { data: ecologicalPlans, error: ecologicalPlansError } = await auth.admin
+        .from("organization_ecological_plans")
+        .select("content")
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", childId)
+        .eq("school_year", body.schoolYear.trim())
+        .limit(500);
+      if (planDocumentsError || ecologicalPlansError) throw planDocumentsError || ecologicalPlansError;
+      const referenced = new Set([
+        ...asArray<any>(planDocuments).flatMap((document) => linkedOverarchingGoalIds(document.content)),
+        ...asArray<any>(ecologicalPlans).flatMap((document) => linkedOverarchingGoalIds(document.content)),
+      ]);
+      const previousGoalIds = organizationOverarchingGoalIds(current?.content);
+      const nextGoalIds = organizationOverarchingGoalIds(normalized.content);
+      const removedInUse = [...previousGoalIds].some((id) => !nextGoalIds.has(id) && referenced.has(id));
+      const unapprovingInUse = current?.status === "submitted" && body.status === "draft"
+        && [...previousGoalIds].some((id) => referenced.has(id));
+      if (removedInUse || unapprovingInUse) {
+        res.status(409).json({ error: "אי אפשר להסיר או לבטל אישור למטרת־על שכבר מקושרת לתוכנית. עדכנו קודם את הקישורים בתוכניות." });
+        return;
+      }
     }
     if (current?.status === "submitted" && !canManageOrganization(auth)) {
       res.status(403).json({ error: "התוכנית כבר הוגשה לבדיקה. פנו למנהל/ת הארגון כדי לפתוח אותה לעריכה." });
@@ -1911,6 +2024,8 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
       updatedAt: saved.updated_at,
       canEdit: saved.document_type === "individual_discipline_tala"
         ? saved.author_id === auth.user.id && saved.status === "draft"
+        : saved.document_type === "child_overarching_goals"
+          ? Boolean(canManageOrganization(auth))
         : Boolean(canManageOrganization(auth) || (
             canLeadOrganizationTachi(auth.profile.profession)
             && saved.author_id === auth.user.id

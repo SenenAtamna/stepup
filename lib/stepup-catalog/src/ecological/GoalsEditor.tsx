@@ -6,9 +6,10 @@ export type EcoObjective = { candidateId: string; timeline: string; evaluation: 
 export type EcoGoalRow = EcoGoal & { objectives?: EcoObjective[] };
 const MAX_OBJECTIVES = 30;
 
-export function GoalsEditor({ candidates, goals, onChange }: {
+export function GoalsEditor({ candidates, goals, overarchingGoals, onChange }: {
   candidates: EcoCandidate[];
   goals: EcoGoalRow[];
+  overarchingGoals: Array<{ id: string; label: string; status: string }>;
   onChange: (goals: EcoGoalRow[]) => void;
 }) {
   const byId = new Map(candidates.map((c) => [c.id, c]));
@@ -53,6 +54,17 @@ export function GoalsEditor({ candidates, goals, onChange }: {
               </div>
             </div>
             {c && <p className="eco-muted" style={{ margin: 0 }}>{c.domainLabel} · {c.activity}</p>}
+            <div style={{ display: "grid", gap: 7 }}>
+              <p className="eco-label" style={{ margin: 0 }}>קישור למטרות־על מאושרות</p>
+              {overarchingGoals.length ? overarchingGoals.map((goal) => <label key={goal.id} className="eco-row" style={{ justifyContent: "flex-start", alignItems: "flex-start" }}>
+                <input type="checkbox" checked={(g.overarchingGoalIds ?? []).includes(goal.id)} onChange={(event) => update(i, {
+                  overarchingGoalIds: event.target.checked
+                    ? [...new Set([...(g.overarchingGoalIds ?? []), goal.id])]
+                    : (g.overarchingGoalIds ?? []).filter((id) => id !== goal.id),
+                })} data-testid={`checkbox-eco-overarching-${i}-${goal.id}`} />
+                <span>{goal.label}{goal.status !== "פעילה" && <small className="eco-muted"> · {goal.status}</small>}</span>
+              </label>) : <p className="eco-muted" style={{ margin: 0 }}>אין מטרות־על מאושרות לשנה הזו. הקישור אופציונלי ולא משפיע על המלצות מאגר המשאבים.</p>}
+            </div>
             <div className="eco-grid2">
               <div><label className="eco-label" htmlFor={`timeline-${i}`}>לוח זמנים</label>
                 <input id={`timeline-${i}`} className="eco-input" maxLength={MAX_SHORT} value={g.timeline} onChange={(e) => update(i, { timeline: e.target.value })} data-testid={`input-goal-timeline-${i}`} /></div>

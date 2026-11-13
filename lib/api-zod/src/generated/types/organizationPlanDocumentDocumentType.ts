@@ -12,4 +12,5 @@ export type OrganizationPlanDocumentDocumentType = typeof OrganizationPlanDocume
 export const OrganizationPlanDocumentDocumentType = {
   individual_discipline_tala: 'individual_discipline_tala',
   tachi_inclusion_plan: 'tachi_inclusion_plan',
+  child_overarching_goals: 'child_overarching_goals',
 } as const;

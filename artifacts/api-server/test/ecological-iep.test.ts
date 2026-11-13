@@ -19,7 +19,8 @@ const state = (): EcoWorkspace => ({
   manager: true, canContribute: true, profession: "occupational_therapist", currentUserId: "therapist",
   organizationId: "org", child: { name: "Fixture child", age: 6 },
   questionnaire: ECO_QUESTIONNAIRES.occupational_therapist, domains: [],
-  contributions: [structuredClone(contribution)], plans: [], environments: [...KINDERGARTEN_ENVIRONMENTS], configVersion: 0, team: [],
+  contributions: [structuredClone(contribution)], plans: [], environments: [...KINDERGARTEN_ENVIRONMENTS],
+  overarchingGoals: [], configVersion: 0, team: [],
 });
 describe("ecological JSON-only source boundaries", () => {
   it("contains seven separate roles without markdown questionnaire fallback", () => {
@@ -102,9 +103,13 @@ describe("ecological contribution validation", () => {
     expect(() => validateEnvironments(envs.slice(1), envs)).toThrow();
   });
   it("validates goals and objectives against source IDs, without PDF row limits", () => {
+    const overarchingId = "2de8d9f7-48ad-4c58-a8fd-3d2b6e8243da";
     const goals = Array.from({ length: 6 }, () => ({ candidateId: "valid", timeline: "", evaluation: "",
       objectives: Array.from({ length: 8 }, () => ({ candidateId: "valid", timeline: "", evaluation: "" })) }));
     expect(validateGoals(goals, ["valid"])).toHaveLength(6);
+    expect(validateGoals([{ ...goals[0], overarchingGoalIds: [overarchingId] }], ["valid"], [overarchingId])[0].overarchingGoalIds).toEqual([overarchingId]);
+    expect(() => validateGoals([{ ...goals[0], overarchingGoalIds: ["unknown"] }], ["valid"], [overarchingId])).toThrow();
+    expect(() => validateGoals([{ ...goals[0], overarchingGoalIds: [overarchingId] }], ["valid"], [])).toThrow();
     expect(() => validateGoals([{ ...goals[0], description: "invented" }], ["valid"])).toThrow();
     expect(() => validateGoals([{ ...goals[0], objectives: [{ candidateId: "bad", timeline: "", evaluation: "" }] }], ["valid"])).toThrow();
     expect(validateContext(emptyEcoContext()).signOff).toBe("");
@@ -117,6 +122,9 @@ it("exports all sections, sources and unlimited objectives with the exact StepUp
     candidateId: content.candidates[0].id, timeline: "שלושה חודשים", evaluation: "בדיקה מתועדת",
     objectives: Array.from({ length: 6 }, () => ({ candidateId: content.candidates[0].id, timeline: "חודש", evaluation: "בדיקה" })),
   }));
+  const overarchingId = "2de8d9f7-48ad-4c58-a8fd-3d2b6e8243da";
+  content.overarchingGoals = [{ id: overarchingId, label: "השתתפות ועצמאות · השתתפות בשגרת הגן", status: "פעילה" }];
+  content.goals[0].overarchingGoalIds = [overarchingId];
   const buffer = await buildEcologicalDocx({ id: "plan", version: 3, status: "final", school_year: "2026",
     period: "beginning", author_name: "Fixture manager", created_at: "2026-11-12", content });
   if (process.env.ECO_BROWSER_FIXTURE === "1") writeFileSync(new URL("../../stepup/test/ecological-fixture.docx", import.meta.url), buffer);
@@ -128,6 +136,7 @@ it("exports all sections, sources and unlimited objectives with the exact StepUp
     expect(xml).toContain("יעד קצר טווח 5.6");
     expect(xml).toContain("Fixture therapist");
     expect(xml).toContain(content.candidates[0].id);
+    expect(xml).toContain("השתתפות ועצמאות");
     expect(xml).toContain("<w:bidi");
     expect(xml).not.toContain("מתי&quot;א");
     expect(xml).not.toContain("שפתי");

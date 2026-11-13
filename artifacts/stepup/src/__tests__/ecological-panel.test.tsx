@@ -22,7 +22,7 @@ function workspace(over: Partial<EcoWorkspace> = {}): EcoWorkspace {
   return {
     manager: false, canContribute: true, profession: "גננת", currentUserId: "u1", organizationId: "o1",
     child: { name: "נועה", age: 5 }, questionnaire, domains: [{ id: "d1", label: "תקשורת" }],
-    contributions: [], plans: [], environments: [{ id: "yard", label: "חצר" }], configVersion: 1, team: [], ...over,
+    contributions: [], plans: [], environments: [{ id: "yard", label: "חצר" }], overarchingGoals: [], configVersion: 1, team: [], ...over,
   };
 }
 

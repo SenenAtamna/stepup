@@ -52,6 +52,7 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
         ('${userA}', '${orgA}', 'approved'), ('${userB}', '${orgA}', 'approved');`);
 
     sql(readFileSync(new URL("../../../supabase/migrations/20261113100000_organization_plan_documents.sql", import.meta.url), "utf8"));
+    sql(readFileSync(new URL("../../../supabase/migrations/20261113120000_child_overarching_goals.sql", import.meta.url), "utf8"));
 
     const save = (args: {
       organization: string; child: string; type: string; discipline: string | null;
@@ -82,6 +83,14 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       discipline: null, actor: userA, expectedVersion: 0,
     }))).toBe("1");
     expect(sql(save({
+      organization: orgA, child: childA, type: "child_overarching_goals",
+      discipline: null, actor: userA, expectedVersion: 0,
+    }))).toBe("1");
+    expect(sql(save({
+      organization: orgA, child: childA, type: "child_overarching_goals",
+      discipline: null, actor: userA, expectedVersion: 1, status: "submitted",
+    }))).toBe("2");
+    expect(sql(save({
       organization: orgA, child: childA, type: "individual_discipline_tala",
       discipline: "speech_language_therapy", actor: userB, expectedVersion: 0,
     }))).toBe("1");
@@ -94,6 +103,8 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       where organization_id='${orgA}' and child_id='${childA}' and document_type='individual_discipline_tala'`)).toBe("2");
     expect(sql(`select count(*) from public.organization_plan_documents
       where organization_id='${orgB}'`)).toBe("0");
+    expect(sql(`select count(*) from public.organization_plan_documents
+      where organization_id='${orgA}' and child_id='${childA}' and document_type='child_overarching_goals'`)).toBe("1");
     expect(() => sql(`set role authenticated; select count(*) from public.organization_plan_documents`)).toThrow();
   } finally {
     if (started) execFileSync("pg_ctl", ["-D", data, "-m", "immediate", "-w", "stop"], { stdio: "pipe" });

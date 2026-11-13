@@ -144,7 +144,7 @@ function EcoWorkspaceView({ organizationId, transport, schoolYear, period }: { o
     </div>
     {ws.manager && <div hidden={active !== "plan"}>
       <PlanBuilder key={`${ws.currentUserId}:${reopen.nonce}`} reopen={reopen.plan} latestVersion={latestVersion} contributions={ws.contributions}
-        environments={ws.environments} domains={ws.domains} mutate={mutate} onSaved={refetch} />
+         environments={ws.environments} domains={ws.domains} overarchingGoals={ws.overarchingGoals} mutate={mutate} onSaved={refetch} />
     </div>}
     {active === "history" && <PlanHistory plans={ws.plans} domains={ws.domains} canReopen={ws.manager}
       progress={ws.progress} onProgress={async (input) => { await mutate(input); await refetch(); }}

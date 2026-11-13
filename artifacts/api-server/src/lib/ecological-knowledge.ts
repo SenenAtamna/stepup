@@ -96,7 +96,8 @@ export function buildEcologicalDraft(workspace: EcoWorkspace, selected: EcoContr
     gaps.push("קיימים תיאורים שונים לאותו תחום. יש להשוות ביניהם ולתעד הסכמה או מחלוקת; אין להסיק סתירה אוטומטית.");
   }
   return { schemaVersion: 1, configVersion: workspace.configVersion, context: emptyEcoContext(), goals: [],
-    candidates, sources: selected, environments: workspace.environments, child: workspace.child, gaps };
+    candidates, sources: selected, environments: workspace.environments, overarchingGoals: workspace.overarchingGoals,
+    child: workspace.child, gaps };
 }
 
 /** Model is allowed to choose source IDs only, never write clinical prose. */

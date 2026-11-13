@@ -107,6 +107,7 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
         "section_id": "discipline_goals",
         "section_title": "3. מטרות, יעדים ודרכי התערבות בתחום",
         "repeat_for_goals": true,
+        "align_to_overarching_goals": true,
         "fields": [
           {
             "id": "goal_domain_category",
@@ -290,6 +291,7 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
         "section_id": "shared_ecological_goals",
         "section_title": "3. מטרות השתתפות אקולוגיות משותפות ותוכנית פעולה רב-מקצועית",
         "repeat_for_shared_goals": true,
+        "align_to_overarching_goals": true,
         "fields": [
           {
             "id": "target_environments",
@@ -514,6 +516,7 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
         "section_id": "tachi_goals",
         "section_title": "4. מטרות ויעדים בתח״י (חינוך רגיל + צוות תומך)",
         "repeat_for_goals": true,
+        "align_to_overarching_goals": true,
         "fields": [
           {
             "id": "goal_area",
@@ -582,6 +585,118 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
         "רק מידע מתועד ומאושר על ידי המחנכת/הגננת, צוות המתי״א וההורים ישמש כקלט לתח״י.",
         "אין להסיק זכאות לשעות שילוב או לסייעת מתוך בחירת התאמות בשאלון.",
         "תמיכות מחוץ לכיתה חייבות להיות מקושרות למטרות ההשתתפות בכיתת האם."
+      ]
+    }
+  },
+  "child_overarching_goals": {
+    "schema_version": 1,
+    "document_type": "child_overarching_goals",
+    "version": 1,
+    "title": "מטרות־העל של הילד/ה",
+    "framework": "Child-Centered-Goal-Alignment",
+    "purpose": "שכבה שנתית משותפת שמגדירה את הכיוונים המרכזיים לילד/ה ומאפשרת לקשר אליהם יעדים בתל״א האישית, בתל״א האקולוגית ובתח״י.",
+    "instructions": [
+      "מנהל/ת הארגון מנסח/ת ומאשר/ת את מטרות־העל לשנת הלימודים.",
+      "מטרה נשענת על מידע מתועד בתיק הילד/ה, על שותפות המשפחה והצוות ועל שיקול דעת מקצועי.",
+      "מטרות־העל הן שכבת קישור בלבד; הן אינן מחליפות את התוכנית המקצועית, האקולוגית או התח״י.",
+      "כל איש מקצוע שומר על המטרות והיעדים המקצועיים שלו ומקשר רק את הרלוונטיים.",
+      "אין לייצר אבחנות, ממצאים או המלצות באמצעות AI. מזהי מטרות נשמרים כדי שקישורים קיימים יישארו יציבים."
+    ],
+    "scope": [
+      "organization_id",
+      "child_id",
+      "school_year",
+      "manager_author_id"
+    ],
+    "answer_policy": {
+      "allow_partial_save": true,
+      "manager_approval_required": true,
+      "optional_note_per_field": true,
+      "unknown_is_missing_evidence": true
+    },
+    "sections": [
+      {
+        "section_id": "overarching_goals",
+        "section_title": "מטרות־על שנתיות",
+        "repeat_for_goals": true,
+        "fields": [
+          {
+            "id": "goal_domain",
+            "label": "תחום מרכזי",
+            "type": "single_select",
+            "required": false,
+            "options": [
+              "השתתפות ועצמאות",
+              "תקשורת ושפה",
+              "חברתי ורגשי",
+              "למידה וקוגניציה",
+              "תפקוד והתארגנות",
+              "בריאות ותנועה",
+              "אחר"
+            ]
+          },
+          {
+            "id": "overarching_goal",
+            "label": "מטרת־העל",
+            "type": "long_text",
+            "required": true,
+            "placeholder": "מה חשוב לקדם בחיי הילד/ה במסגרת ובשגרה?"
+          },
+          {
+            "id": "evidence_basis",
+            "label": "על איזה מידע מתועד המטרה נשענת?",
+            "type": "long_text",
+            "required": false,
+            "placeholder": "צייני תצפית, פרופיל, שיחת משפחה או מקור אחר שכבר תועד."
+          },
+          {
+            "id": "success_indicators",
+            "label": "איך נדע שיש התקדמות?",
+            "type": "long_text",
+            "required": false,
+            "placeholder": "תארי סימן נצפה או מדד מתאים, בלי לקבוע מידע שלא נאסף."
+          },
+          {
+            "id": "goal_status",
+            "label": "מצב המטרה",
+            "type": "single_select",
+            "required": false,
+            "options": [
+              "פעילה",
+              "הושגה",
+              "מושהית"
+            ]
+          }
+        ]
+      },
+      {
+        "section_id": "team_alignment",
+        "section_title": "תיאום ושיתוף",
+        "fields": [
+          {
+            "id": "family_priority",
+            "label": "עדיפות המשפחה או הילד/ה",
+            "type": "long_text",
+            "required": false
+          },
+          {
+            "id": "team_review_date",
+            "label": "מועד בדיקה משותפת",
+            "type": "date",
+            "required": false
+          }
+        ]
+      }
+    ],
+    "generation_boundary": {
+      "ai_may_generate_goals": false,
+      "infer_findings_from_options": false,
+      "cross_organization_reuse": false,
+      "automatic_plan_merging": false,
+      "rules": [
+        "מטרת־על אינה נוצרת או מאושרת אוטומטית.",
+        "מסמכי המקצוע, התל״א האקולוגית והתח״י נשארים נפרדים.",
+        "קישור מטרה אינו משנה את הניסוח או את המחבר/ת של מסמך אחר."
       ]
     }
   }

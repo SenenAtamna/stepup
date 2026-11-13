@@ -105,6 +105,7 @@
       "section_id": "discipline_goals",
       "section_title": "3. מטרות, יעדים ודרכי התערבות בתחום",
       "repeat_for_goals": true,
+      "align_to_overarching_goals": true,
       "fields": [
         {
           "id": "goal_domain_category",

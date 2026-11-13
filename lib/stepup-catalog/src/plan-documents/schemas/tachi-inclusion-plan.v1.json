@@ -130,6 +130,7 @@
       "section_id": "tachi_goals",
       "section_title": "4. מטרות ויעדים בתח״י (חינוך רגיל + צוות תומך)",
       "repeat_for_goals": true,
+      "align_to_overarching_goals": true,
       "fields": [
         {
           "id": "goal_area",

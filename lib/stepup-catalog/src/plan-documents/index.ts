@@ -11,6 +11,7 @@ export type PlanDocumentContent = {
     id: string;
     values: Record<string, PlanFieldValue>;
     fieldNotes?: Record<string, string>;
+    linkedGoalIds?: string[];
   }>>;
 };
 
@@ -29,6 +30,7 @@ export type PlanSectionSchema = {
   repeat_for_goals?: boolean;
   repeat_for_shared_goals?: boolean;
   repeat_for_tachi_goals?: boolean;
+  align_to_overarching_goals?: boolean;
   fields: readonly PlanFieldSchema[];
 };
 
@@ -141,11 +143,21 @@ export function validatePlanDocumentContent(
       if (!row || typeof row !== "object" || Array.isArray(row)) return { ok: false, error: "שורת מטרה אינה תקינה" };
       const rawRow = row as Record<string, unknown>;
       const rowValues = rawRow.values;
+      const alignedGoalIds = rawRow.linkedGoalIds ?? [];
       if (!rawRow.id || typeof rawRow.id !== "string" || rawRow.id.length > 100
         || !rowValues || typeof rowValues !== "object" || Array.isArray(rowValues)
-        || Object.keys(rowValues as Record<string, unknown>).some((key) => !rowFields.has(key))) {
+        || Object.keys(rowValues as Record<string, unknown>).some((key) => !rowFields.has(key))
+        || (section.align_to_overarching_goals
+          ? !Array.isArray(alignedGoalIds) || alignedGoalIds.length > 20
+            || alignedGoalIds.some((id) => typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+            || new Set(alignedGoalIds).size !== alignedGoalIds.length
+          : !Array.isArray(alignedGoalIds) || alignedGoalIds.length > 0)) {
         return { ok: false, error: "שורת מטרה אינה תקינה" };
       }
+      if (type === "child_overarching_goals" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawRow.id)) {
+        return { ok: false, error: "מזהה מטרת־על אינו תקין" };
+      }
+      const safeLinkedGoalIds = section.align_to_overarching_goals ? alignedGoalIds as string[] : [];
       const normalizedRow: Record<string, PlanFieldValue> = {};
       for (const [id, value] of Object.entries(rowValues as Record<string, unknown>)) {
         const field = rowFields.get(id)!;
@@ -164,6 +176,9 @@ export function validatePlanDocumentContent(
         id: rawRow.id,
         values: normalizedRow,
         ...(Object.keys(normalizedNotes).length ? { fieldNotes: normalizedNotes } : {}),
+        ...(safeLinkedGoalIds.length
+          ? { linkedGoalIds: [...new Set(safeLinkedGoalIds)] }
+          : {}),
       });
     }
   }

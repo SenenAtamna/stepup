@@ -4,15 +4,17 @@ import type { EcoGoalRow } from "./GoalsEditor";
 import { ContributionView } from "./ContributionView";
 export { PlanComparison } from "./PlanComparison";
 
-export function PlanPreview({ content, context, goals, domains }: {
+export function PlanPreview({ content, context, goals, domains, overarchingGoals = [] }: {
   content: EcoPlanContent;
   context?: EcoContext;
   goals?: EcoGoal[];
   domains: Array<{ id: string; label: string }>;
+  overarchingGoals?: Array<{ id: string; label: string; status: string }>;
 }) {
   const ctx = context || content.context;
   const rows = (goals || content.goals) as EcoGoalRow[];
   const byId = new Map(content.candidates.map((c) => [c.id, c]));
+  const overarchingById = new Map([...overarchingGoals, ...(content.overarchingGoals || [])].map((goal) => [goal.id, goal]));
   const sourceName = (id: string) => content.sources.find((s) => s.id === id);
   return <div className="eco-preview eco-fade" data-testid="eco-plan-preview">
     <div>
@@ -36,16 +38,18 @@ export function PlanPreview({ content, context, goals, domains }: {
       <h4>מטרות ({rows.length})</h4>
       {rows.length === 0 ? <p className="eco-empty" style={{ margin: 0 }}>לא נבחרו מטרות.</p> : <div style={{ overflowX: "auto" }}>
         <table className="eco-table"><thead><tr>
-          <th>#</th><th>תחום</th><th>מטרה</th><th>פעילות</th><th>חומרים</th><th>התאמות</th><th>לוח זמנים</th><th>הערכה</th><th>מקור</th>
+          <th>#</th><th>תחום</th><th>מטרה</th><th>מטרות־על מקושרות</th><th>פעילות</th><th>חומרים</th><th>התאמות</th><th>לוח זמנים</th><th>הערכה</th><th>מקור</th>
         </tr></thead><tbody>{rows.map((g, i) => {
           const c = byId.get(g.candidateId);
           return <tr key={`${g.candidateId}-${i}`} data-testid={`preview-goal-${i}`}>
-            <td>{i + 1}</td>
+              <td>{i + 1}</td>
             {c ? <>
               <td>{c.domainLabel}<div className="eco-muted">{c.profession}</div></td>
-              <td>{c.goal}</td><td>{c.activity}</td><td>{c.materials}</td>
+              <td>{c.goal}</td>
+              <td>{(g.overarchingGoalIds || []).map((id) => overarchingById.get(id)?.label || "מטרת־על שאושרה").join(" · ") || <span className="eco-empty">ללא קישור</span>}</td>
+              <td>{c.activity}</td><td>{c.materials}</td>
               <td>{c.adaptations.length ? <ul style={{ margin: 0, paddingInlineStart: 16 }}>{c.adaptations.map((a) => <li key={a}>{a}</li>)}</ul> : <span className="eco-empty">אין</span>}</td>
-            </> : <td colSpan={5} style={{ color: "var(--eco-err)" }}>מועמד/ת {g.candidateId} אינו/ה זמין/ה בטיוטה</td>}
+            </> : <td colSpan={6} style={{ color: "var(--eco-err)" }}>מועמד/ת {g.candidateId} אינו/ה זמין/ה בטיוטה</td>}
             <td>{g.timeline || <span className="eco-empty">ריק</span>}</td>
             <td>{g.evaluation || <span className="eco-empty">ריק</span>}</td>
             <td className="eco-muted">{c ? <>{c.source}<br />גילאי {c.ageMin}-{c.ageMax}<br />ראיות: {c.evidenceContributionIds.map((id) => sourceName(id)?.author_name || id).join(", ") || "אין"}</> : ""}</td>
@@ -55,9 +59,9 @@ export function PlanPreview({ content, context, goals, domains }: {
           return <tr key={`obj-${i}-${k}`} data-testid={`preview-objective-${i}-${k}`} style={{ background: "var(--eco-soft)" }}>
             <td>{i + 1}.{k + 1}</td>
             {oc ? <>
-              <td>יעד קצר טווח<div className="eco-muted">{oc.domainLabel}</div></td>
-              <td>{oc.goal}</td><td>{oc.activity}</td><td>{oc.materials}</td><td>{oc.adaptations.join(" · ") || "אין"}</td>
-            </> : <td colSpan={5} style={{ color: "var(--eco-err)" }}>יעד ללא המלצה זמינה ({o.candidateId || "לא נבחר"})</td>}
+               <td>יעד קצר טווח<div className="eco-muted">{oc.domainLabel}</div></td>
+               <td>{oc.goal}</td><td>—</td><td>{oc.activity}</td><td>{oc.materials}</td><td>{oc.adaptations.join(" · ") || "אין"}</td>
+             </> : <td colSpan={6} style={{ color: "var(--eco-err)" }}>יעד ללא המלצה זמינה ({o.candidateId || "לא נבחר"})</td>}
             <td>{o.timeline || <span className="eco-empty">ריק</span>}</td>
             <td>{o.evaluation || <span className="eco-empty">ריק</span>}</td>
             <td className="eco-muted">{oc ? oc.source : ""}</td>

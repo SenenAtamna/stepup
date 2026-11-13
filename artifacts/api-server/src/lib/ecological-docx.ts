@@ -65,6 +65,8 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     const candidate = content.candidates.find((item) => item.id === goal.candidateId);
     if (!candidate) throw new Error("Saved ecological plan contains an unresolved source identifier");
     paragraphs.push(p(`${index + 1}. ${candidate.goal}`, true));
+    const linkedGoals = (goal.overarchingGoalIds || []).map((id) => content.overarchingGoals?.find((item) => item.id === id)?.label).filter(Boolean);
+    if (linkedGoals.length) paragraphs.push(p(`מטרות־על מקושרות: ${linkedGoals.join(" · ")}`));
     paragraphs.push(p(`תחום: ${candidate.domainLabel}`), p(`פעילות / התערבות: ${candidate.activity}`),
       p(`דרכי פעולה ואמצעים: ${candidate.materials}`), p(`מסגרת זמן: ${goal.timeline}`),
       p(`אמות מידה והערכה בתיעוד המנהלת: ${goal.evaluation}`));

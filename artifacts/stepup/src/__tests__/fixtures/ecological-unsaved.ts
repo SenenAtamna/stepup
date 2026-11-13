@@ -5,7 +5,7 @@ export function ecoFixture(): EcoWorkspace {
     currentUserId: "fixture-user", organizationId: "fixture-org", manager: true, canContribute: true, profession: "גננת",
     questionnaire: { profession_key: "teacher", profession: "גננת", title: "שאלון בדיקה", version: 1,
       sections: [{ section_id: "notes", section_title: "תצפית", fields: [] }] },
-    child: { name: "ילד בדיקה", age: 5 }, domains: [], environments: [], configVersion: 1, team: [],
+    child: { name: "ילד בדיקה", age: 5 }, domains: [], environments: [], overarchingGoals: [], configVersion: 1, team: [],
     contributions: [{ id: "source1", author_id: "other", author_name: "צוות בדיקה", profession: "גננת", version: 1,
       organization_id: "fixture-org", child_id: "fixture-child", school_year: "2026", period: "beginning", created_at: "2026-01-01",
       content: { answers: {}, notes: {}, environmentAnswers: {}, environmentNotes: {}, domainEvidence: {} } }],

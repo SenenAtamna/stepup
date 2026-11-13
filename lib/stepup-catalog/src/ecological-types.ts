@@ -41,7 +41,7 @@ export type EcoCandidate = {
   evidenceContributionIds: string[];
 };
 export type EcoObjective = { candidateId: string; timeline: string; evaluation: string };
-export type EcoGoal = EcoObjective & { objectives?: EcoObjective[] };
+export type EcoGoal = EcoObjective & { objectives?: EcoObjective[]; overarchingGoalIds?: string[] };
 export type EcoPlanContent = {
   schemaVersion: 1;
   configVersion: number;
@@ -51,6 +51,8 @@ export type EcoPlanContent = {
   candidates: EcoCandidate[];
   sources: EcoContribution[];
   environments: EcoEnvironment[];
+  /** Snapshot of manager-approved child-level goals used for explicit alignment. */
+  overarchingGoals?: Array<{ id: string; label: string; status: string }>;
   child: { name: string; age: number | null };
   gaps: string[];
 };
@@ -67,6 +69,7 @@ export type EcoWorkspace = {
   questionnaire: EcoQuestionnaire | null;
   domains: Array<{ id: string; label: string }>;
   contributions: EcoContribution[]; plans: EcoPlan[];
+  overarchingGoals: Array<{ id: string; label: string; status: string }>;
   environments: EcoEnvironment[]; configVersion: number;
   team: Array<{ id: string; name: string; profession: string; teacher: boolean }>;
 };
