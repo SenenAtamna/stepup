@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const questionnaire = JSON.parse(readFileSync(
-  new URL("../lib/stepup-catalog/resources/kindergarten-teacher-profile.json", import.meta.url),
+  new URL("../lib/stepup-catalog/resources/professions/kindergarten_teacher/ecological-questionnaire.json", import.meta.url),
   "utf8",
 ));
 

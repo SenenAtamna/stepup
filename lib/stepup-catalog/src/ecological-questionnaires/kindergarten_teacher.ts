@@ -1,4 +1,5 @@
-{
+// Generated from this profession's JSON source by scripts/generate-ecological-questionnaires.mjs; do not edit.
+export const ECO_QUESTIONNAIRE = {
   "schema_version": 1,
   "questionnaire_id": "kindergarten_teacher_ecological_profile",
   "version": 1,
@@ -16,7 +17,13 @@
     "השאלון אינו מעניק הרשאת ניהול: הגננת מתעדת את תרומתה בלבד; מנהלת הארגון בוחרת מקורות ויוצרת את התל״א המשותפת.",
     "האפשרויות הן תיאורים לבחירה רק אם נצפו; הן אינן ממצאים על הילד/ה ואינן בנק מטרות או התערבויות."
   ],
-  "scope": ["organization_id", "child_id", "school_year", "period", "author_id"],
+  "scope": [
+    "organization_id",
+    "child_id",
+    "school_year",
+    "period",
+    "author_id"
+  ],
   "answer_policy": {
     "default_answers": {},
     "allow_partial_save": true,
@@ -53,8 +60,18 @@
           "label": "מי נכח בפעילויות שתועדו?",
           "type": "multi_select",
           "required": false,
-          "options": ["הגננת", "צוות הגן", "ילדים מהגן", "הורה או בן משפחה", "איש/אשת מקצוע", "אחר — פירוט בהערה", "לא תועד"],
-          "exclusive_options": ["לא תועד"]
+          "options": [
+            "הגננת",
+            "צוות הגן",
+            "ילדים מהגן",
+            "הורה או בן משפחה",
+            "איש/אשת מקצוע",
+            "אחר — פירוט בהערה",
+            "לא תועד"
+          ],
+          "exclusive_options": [
+            "לא תועד"
+          ]
         }
       ]
     },
@@ -74,8 +91,17 @@
           "label": "כיצד הובעו הרצון או הבחירה שתיעדת?",
           "type": "multi_select",
           "required": false,
-          "options": ["במילים", "במחווה או בהצבעה", "באמצעות תמונה או אמצעי תקשורת", "בבחירה בפעילות או בחפץ", "בדיווח הורה או איש צוות — פירוט בהערה", "לא תועד"],
-          "exclusive_options": ["לא תועד"]
+          "options": [
+            "במילים",
+            "במחווה או בהצבעה",
+            "באמצעות תמונה או אמצעי תקשורת",
+            "בבחירה בפעילות או בחפץ",
+            "בדיווח הורה או איש צוות — פירוט בהערה",
+            "לא תועד"
+          ],
+          "exclusive_options": [
+            "לא תועד"
+          ]
         },
         {
           "id": "child_priorities",
@@ -109,8 +135,17 @@
           "label": "אילו דרכי השתתפות עם ילדים אחרים נצפו?",
           "type": "multi_select",
           "required": false,
-          "options": ["בחר/ה בפעילות לצד ילדים אחרים", "יזם/ה פנייה לילד/ה אחר/ת", "נענה/תה לפנייה של ילד/ה אחר/ת", "השתתף/ה בפעילות משותפת", "ביקש/ה להתרחק או לפעול בנפרד", "לא נאסף מידע"],
-          "exclusive_options": ["לא נאסף מידע"]
+          "options": [
+            "בחר/ה בפעילות לצד ילדים אחרים",
+            "יזם/ה פנייה לילד/ה אחר/ת",
+            "נענה/תה לפנייה של ילד/ה אחר/ת",
+            "השתתף/ה בפעילות משותפת",
+            "ביקש/ה להתרחק או לפעול בנפרד",
+            "לא נאסף מידע"
+          ],
+          "exclusive_options": [
+            "לא נאסף מידע"
+          ]
         },
         {
           "id": "communication_and_help",
@@ -145,7 +180,13 @@
           "label": "איזה מידע נאסף בסביבה זו?",
           "type": "single_select",
           "required": false,
-          "options": ["תצפית ישירה של הגננת", "דיווח בלבד — יש לציין מקור", "תצפית ישירה וגם דיווח", "טרם נאסף מידע", "הסביבה לא התקיימה בתקופה זו"]
+          "options": [
+            "תצפית ישירה של הגננת",
+            "דיווח בלבד — יש לציין מקור",
+            "תצפית ישירה וגם דיווח",
+            "טרם נאסף מידע",
+            "הסביבה לא התקיימה בתקופה זו"
+          ]
         },
         {
           "id": "evidence_date",
@@ -228,16 +269,46 @@
     }
   ],
   "environments": [
-    { "id": "table_games", "label": "משחקי שולחן" },
-    { "id": "yard", "label": "חצר" },
-    { "id": "group_meeting", "label": "מפגש קבוצתי" },
-    { "id": "meal", "label": "ארוחה" },
-    { "id": "workshop_art", "label": "סדנה ויצירה" },
-    { "id": "toilets", "label": "שירותים" },
-    { "id": "free_symbolic_play", "label": "משחק חופשי וסמלי" },
-    { "id": "transitions", "label": "מעברים" },
-    { "id": "therapy_adapted_teaching", "label": "טיפול והוראה מותאמת" },
-    { "id": "nonroutine_activities", "label": "פעילויות לא שגרתיות" }
+    {
+      "id": "table_games",
+      "label": "משחקי שולחן"
+    },
+    {
+      "id": "yard",
+      "label": "חצר"
+    },
+    {
+      "id": "group_meeting",
+      "label": "מפגש קבוצתי"
+    },
+    {
+      "id": "meal",
+      "label": "ארוחה"
+    },
+    {
+      "id": "workshop_art",
+      "label": "סדנה ויצירה"
+    },
+    {
+      "id": "toilets",
+      "label": "שירותים"
+    },
+    {
+      "id": "free_symbolic_play",
+      "label": "משחק חופשי וסמלי"
+    },
+    {
+      "id": "transitions",
+      "label": "מעברים"
+    },
+    {
+      "id": "therapy_adapted_teaching",
+      "label": "טיפול והוראה מותאמת"
+    },
+    {
+      "id": "nonroutine_activities",
+      "label": "פעילויות לא שגרתיות"
+    }
   ],
   "generation_boundary": {
     "clinical_knowledge_source": false,
@@ -252,4 +323,4 @@
       "דיווחים חסרים או סותרים יוצגו כפער לבדיקה ולא יושלמו באמצעות AI."
     ]
   }
-}
+} as const;

@@ -1,5 +1,11 @@
 import { PROFESSION_QUESTIONNAIRES } from "@/generated/profession-questionnaires";
-import kindergartenTeacherProfile from "./kindergarten-teacher-professional-profile.json";
+import kindergartenTeacherProfile from "@/professions/kindergarten_teacher/organization-profile.json";
+import occupationalTherapySession from "@/professions/occupational_therapist/session-summary.json";
+import speechLanguageSession from "@/professions/speech_language_pathologist/session-summary.json";
+import physicalTherapySession from "@/professions/physical_therapist/session-summary.json";
+import emotionalTherapySession from "@/professions/emotional_therapist/session-summary.json";
+import behaviorAnalysisSession from "@/professions/behavior_analyst/session-summary.json";
+import classTeacherSession from "@/professions/class_teacher/session-summary.json";
 
 export type QuestionnaireStorageKey =
   | "sensory"
@@ -105,272 +111,27 @@ export interface ClassTeacherSessionFormConfig {
   readonly quickTags: readonly string[];
 }
 
-const OCCUPATIONAL_THERAPY_SESSION_FORM: OccupationalTherapySessionFormConfig = {
-  professionKey: "occupational_therapist",
-  professionLabel: "ריפוי בעיסוק",
-  title: "תיעוד מפגש יומי - ריפוי בעיסוק",
-  sessionSettingOptions: [
-    "פרטני בחדר טיפול",
-    "פרטני בליווי סייעת/משלבת",
-    "התערבות בכיתה/גן",
-    "קבוצה",
-    "הדרכת צוות/הורים",
-  ],
-  focusDomainOptions: [
-    "גרפומוטוריקה, אחיזה ועיצוב אותיות",
-    "מוטוריקה עדינה ותיאום דו-ידני",
-    "התארגנות במרחב המחברת והשולחן",
-    "עצמאות ב-ADL (ילקוט, קלמר, כפתורים, אוכל)",
-    "ויסות תחושתי והתארגנות לישיבה",
-  ],
-  sensoryRegulationOptions: [
-    "מווסת ומאורגן למשימה",
-    "עוררות יתר / תנועתיות וחיפוש תחושתי",
-    "תת-עוררות / עייפות ונשמט על השולחן",
-    "מוסחות גבוהה מגירויים סביבתיים",
-  ],
-  motorQualityOptions: [
-    "שליטה ודיוק תואמי גיל",
-    "קושי בוויסות כוח (לחץ חלש/חזק מדי)",
-    "התעייפות שרירית מהירה / פיצוי תנוחתי",
-    "קושי בתכנון תנועה (פרקסיס) / חציית קו אמצע",
-  ],
-  assistanceLevelOptions: [
-    "עצמאי לחלוטין",
-    "תיווך מילולי / סימון חזותי",
-    "הדגמה (מודלינג)",
-    "תיווך פיזי (Hand over hand)",
-  ],
-  quickTags: [
-    "אחיזת עיפרון יעילה",
-    "שיפור בהתארגנות במחברת",
-    "זקוק לכרית תחושתית/פאוזת תנועה",
-    "התעייפות בכתיבה ממושכת",
-    "עצמאי במשימות שולחן",
-    "שימוש מוצלח בתוחם/דף מודגש",
-  ],
+type ProfessionSessionSummaryMap = {
+  occupational_therapist: OccupationalTherapySessionFormConfig;
+  speech_language_pathologist: SpeechLanguageSessionFormConfig;
+  physical_therapist: PhysicalTherapySessionFormConfig;
+  emotional_therapist: EmotionalTherapySessionFormConfig;
+  behavior_analyst: BehaviorAnalysisSessionFormConfig;
+  class_teacher: ClassTeacherSessionFormConfig;
 };
 
-const SPEECH_LANGUAGE_SESSION_FORM: SpeechLanguageSessionFormConfig = {
-  professionKey: "speech_language_pathologist",
-  professionLabel: "קלינאות תקשורת",
-  title: "תיעוד מפגש יומי - קלינאות תקשורת",
-  sessionSettingOptions: [
-    "פרטני בחדר טיפול",
-    "פרטני בליווי סייעת/משלבת",
-    "התערבות בכיתה/גן",
-    "קבוצה",
-    "הדרכת צוות/הורים",
-  ],
-  communicationModeOptions: [
-    "מילולי דבור בלבד",
-    "משולב (דיבור + ג'סטות)",
-    "תת\"ח (לוח תקשורת / פלט קולי / אפליקציה)",
-    "לא מילולי / קולי",
-  ],
-  languageDomainOptions: [
-    "היגוי ומובנות דיבור",
-    "אוצר מילים, שליפה והגדרות",
-    "תחביר ומבנה משפט מורכב",
-    "הבנת שפת הוראה והנחיות למידה",
-    "פרגמטיקה ותקשורת חברתית (שיח, תורות)",
-    "מודעות פונולוגית וטרום קריאה",
-    "שטף דיבור",
-  ],
-  speechClarityOptions: [
-    "מובן וברור לחלוטין",
-    "מובן בהקשר / למאזין מוכר",
-    "שיבושים מרובים / קושי בפענוח",
-    "לא רלוונטי (תקשורת באמצעות תת\"ח)",
-  ],
-  cueTypeOptions: [
-    "עצמאי (ללא רמז)",
-    "רמז פונמי / שפתי",
-    "רמז חזותי / סמל תת\"ח",
-    "מודלינג וחיקוי ישיר",
-  ],
-  quickTags: [
-    "יוזמה תקשורתית ספונטנית",
-    "דיוק בהפקת פונמה נלמדת",
-    "שימוש יעיל בתת\"ח בכיתה",
-    "שליפת מילים טובה",
-    "קושי בהבנת הוראה רב-שלבית",
-    "שמירה על תור בשיחה",
-  ],
-};
-
-const PHYSICAL_THERAPY_SESSION_FORM: PhysicalTherapySessionFormConfig = {
-  professionKey: "physical_therapist",
-  professionLabel: "פיזיותרפיה",
-  title: "תיעוד מפגש יומי - פיזיותרפיה",
-  activitySpaceOptions: [
-    "אולם ספורט / חדר טיפול",
-    "חצר המשחקים / מגרש",
-    "מסדרונות ומדרגות ביה\"ס",
-    "כיתה / גן",
-  ],
-  motorDomainOptions: [
-    "מעברים ותנועה במרחב בי\"ס / מדרגות",
-    "שיווי משקל דינמי וסטטי",
-    "חיזוק חגורת כתפיים ויציבה בישיבה",
-    "תיאום מוטוריקה גסה (ריצה, קפיצה, כדור)",
-    "שימוש ותרגול באביזרי עזר / אורתוטיקה",
-  ],
-  postureBalanceOptions: [
-    "שליטה ויציבה תקינה",
-    "איבוד שיווי משקל קל / מנח מפצה",
-    "חוסר יציבות / דורש תמיכה צמודה",
-    "טונוס מוגבר / מופחת המגביל תנועה",
-  ],
-  enduranceOptions: [
-    "סיבולת טובה לאורך כל המפגש",
-    "התעייפות מתונה לקראת הסוף",
-    "התעייפות מהירה / בקשת הפסקות מרובות",
-    "סירוב משימה עקב עומס גופני",
-  ],
-  supportSafetyOptions: [
-    "עצמאי ובטוח במרחב",
-    "השגחה למניעת נפילות",
-    "תמיכה במגע קל",
-    "סיוע ותמיכה פיזית מלאה",
-  ],
-  quickTags: [
-    "שיפור בשיווי משקל דינמי",
-    "עליה/ירידה עצמאית במדרגות",
-    "נעילת סדים/AFO תקינה",
-    "התעייפות מהירה במאמץ",
-    "ישיבה זקופה ללא תמיכה",
-    "השתתפות פעילה במשחקי חצר",
-  ],
-};
-
-const EMOTIONAL_THERAPY_SESSION_FORM: EmotionalTherapySessionFormConfig = {
-  professionKey: "emotional_therapist",
-  professionLabel: "טיפול רגשי",
-  title: "תיעוד מפגש יומי - טיפול רגשי",
-  sessionSettingOptions: [
-    "פרטני בחדר טיפול",
-    "דיאדי (הורה-ילד)",
-    "קבוצה רגשית/חברתית",
-    "הדרכת הורים / צוות",
-  ],
-  expressionMediumOptions: [
-    "משחק סוציו-דרמטי / בובות ודמויות",
-    "יצירה, חומרים ואומנות",
-    "משחק קופסה מובנה (כללים, תורות, הפסד)",
-    "שיח ועיבוד רגשי מילולי ישיר",
-    "תנועה / פריקה גופנית",
-  ],
-  frustrationToleranceOptions: [
-    "הכלה טובה ועמידה בכללים/הפסד",
-    "קושי קל בגמישות / חוסר שקט שחלף",
-    "הצפה רגשית / התפרצות כעס",
-    "הסתגרות / הימנעות מוחלטת מאתגר",
-  ],
-  therapeuticAllianceOptions: [
-    "קשר פתוח, משתף ונינוח",
-    "זהיר / שמור אך משתף פעולה",
-    "בדיקת גבולות אינטנסיבית",
-    "התנגדות / קושי ביצירת קשר",
-  ],
-  quickTags: [
-    "הבעת רגש מילולית ישירה",
-    "הכלה מוצלחת של הפסד במשחק",
-    "משחק סימבולי עשיר",
-    "גמישות בקבלת שינויים",
-    "הצפה רגשית בעת תסכול",
-    "חיזוק הברית הטיפולית",
-  ],
-};
-
-const BEHAVIOR_ANALYSIS_SESSION_FORM: BehaviorAnalysisSessionFormConfig = {
-  professionKey: "behavior_analyst",
-  professionLabel: "ניתוח התנהגות (ABA)",
-  title: "תיעוד מפגש יומי - ניתוח התנהגות",
-  interventionSettingOptions: [
-    "כיתה / חדר ספח",
-    "חצר ומרחב פתוח",
-    "חדר טיפולים פרטני",
-    "הדרכת משלבת / צוות",
-  ],
-  targetBehaviorFrequencyOptions: [
-    "לא הופיעה כלל (0 מקרים)",
-    "תדירות נמוכה (1-2 מקרים)",
-    "תדירות בינונית (3-5 מקרים)",
-    "תדירות גבוהה / חריגה (מעל 5)",
-  ],
-  instructionComplianceOptions: [
-    "היענות מהירה להוראה ראשונה",
-    "היענות לאחר תזכורת / ספירה",
-    "היענות רק בתיווך צמוד",
-    "סרבנות מתמשכת / בריחה ממשימה",
-  ],
-  replacementBehaviorOptions: [
-    "שימוש עצמאי (בקשת הפסקה / עזרה)",
-    "שימוש בהתנהגות חילופית בהזכרה",
-    "חזרה לדפוס ישן ללא שימוש בחילופית",
-    "לא נדרש במפגש",
-  ],
-  promptLevelOptions: [
-    "עצמאי (גמילה מלאה מתיווך)",
-    "רמז מילולי / מחווה חזותית",
-    "הדגמה (מודלינג)",
-    "תיווך פיזי חלקי / מלא",
-  ],
-  quickTags: [
-    "היענות להוראה ראשונה",
-    "דחיית סיפוקים מוצלחת",
-    "שימוש עצמאי בבקשת הפסקה",
-    "כלכלת אסימונים יעילה",
-    "הופעת התנהגות נמנעת",
-    "גמילה מתיווך פיזי",
-  ],
-};
-
-const CLASS_TEACHER_SESSION_FORM: ClassTeacherSessionFormConfig = {
-  professionKey: "class_teacher",
-  professionLabel: "חינוך מיוחד והוראה מותאמת",
-  title: "תיעוד מפגש יומי - חינוך מיוחד",
-  learningSettingOptions: [
-    "שיעור פרטני / מוקד הוראה",
-    "קבוצת למידה קטנה",
-    "מליאת הכיתה",
-    "מרחב גן",
-  ],
-  executiveFunctioningOptions: [
-    "התארגנות עצמאית והתחלת משימה מהירה",
-    "דרש תזכורת להוצאת ציוד והתחלה",
-    "קושי ניכר ביוזמת משימה (Initiation)",
-    "מוסחות גבוהה / איבוד ציוד",
-  ],
-  appliedAccommodationsOptions: [
-    "לוח זמנים חזותי ופירוק משימה לשלבים",
-    "הקראת שאלות והנגשה שפתית",
-    "צמצום כמות משימות / דף מותאם",
-    "הפסקת תנועה יזומה",
-    "תיווך צמוד של משלבת / מורה",
-  ],
-  comprehensionLevelOptions: [
-    "שליטה מלאה ויישום עצמאי",
-    "הבנה טובה לאחר תיווך והדגמה",
-    "הבנה חלקית / נדרש תרגול מרובה",
-    "פער משמעותי בהבנת המושג",
-  ],
-  socialParticipationOptions: [
-    "השתתפות פעילה ומכבדת",
-    "המתנה בתור והצבעה",
-    "התפרצות לשיח / קושי להמתין",
-    "פסיביות / הימנעות מהשתתפות",
-  ],
-  quickTags: [
-    "התמדה מלאה לאורך השיעור",
-    "עבודה עצמאית לפי שלבים",
-    "הבנה מהירה של הנושא החדש",
-    "סיום משימה בזמן",
-    "השתתפות יפה בדיון",
-    "נדרש צמצום גירויים",
-  ],
-};
+/**
+ * Each profession's session-summary.json owns its own fields and wording.
+ * This map is only the shared lookup index.
+ */
+export const PROFESSION_SESSION_SUMMARY_FORMS = {
+  occupational_therapist: occupationalTherapySession,
+  speech_language_pathologist: speechLanguageSession,
+  physical_therapist: physicalTherapySession,
+  emotional_therapist: emotionalTherapySession,
+  behavior_analyst: behaviorAnalysisSession,
+  class_teacher: classTeacherSession,
+} as unknown as ProfessionSessionSummaryMap;
 
 const ROLE_MATCH_ORDER = [
   "speech_language_pathologist",
@@ -409,9 +170,8 @@ export const APP_PROFESSIONS = ROLE_MATCH_ORDER.map((key) => ({
 export const APP_PROFESSION_LABELS = APP_PROFESSIONS.map((item) => item.label);
 
 /**
- * Resolves the therapist role against aliases stored in the reviewed Markdown
- * questionnaire. Missing or unknown roles deliberately receive the neutral
- * developmental questionnaire rather than another profession's questions.
+ * Private-practice resolver. Unknown roles deliberately receive only the
+ * neutral questionnaire, never another profession's questions.
  */
 export function getProfessionFormConfig(
   profession?: string | null,
@@ -433,9 +193,7 @@ export function getProfessionFormConfig(
 }
 
 /**
- * Organization-only profile resolver. Kindergarten teacher is deliberately
- * excluded from the private therapist profession list and uses its own JSON
- * profile questionnaire in organization child records.
+ * Organization-only resolver for roles such as the kindergarten teacher.
  */
 export function getOrganizationProfessionFormConfig(
   profession?: string | null,
@@ -460,7 +218,7 @@ export function getOccupationalTherapySessionForm(
   profession?: string | null,
 ): OccupationalTherapySessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "occupational_therapist"
-    ? OCCUPATIONAL_THERAPY_SESSION_FORM
+    ? PROFESSION_SESSION_SUMMARY_FORMS.occupational_therapist
     : null;
 }
 
@@ -468,7 +226,7 @@ export function getSpeechLanguageSessionForm(
   profession?: string | null,
 ): SpeechLanguageSessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "speech_language_pathologist"
-    ? SPEECH_LANGUAGE_SESSION_FORM
+    ? PROFESSION_SESSION_SUMMARY_FORMS.speech_language_pathologist
     : null;
 }
 
@@ -476,7 +234,7 @@ export function getPhysicalTherapySessionForm(
   profession?: string | null,
 ): PhysicalTherapySessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "physical_therapist"
-    ? PHYSICAL_THERAPY_SESSION_FORM
+    ? PROFESSION_SESSION_SUMMARY_FORMS.physical_therapist
     : null;
 }
 
@@ -484,7 +242,7 @@ export function getEmotionalTherapySessionForm(
   profession?: string | null,
 ): EmotionalTherapySessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "emotional_therapist"
-    ? EMOTIONAL_THERAPY_SESSION_FORM
+    ? PROFESSION_SESSION_SUMMARY_FORMS.emotional_therapist
     : null;
 }
 
@@ -492,7 +250,7 @@ export function getBehaviorAnalysisSessionForm(
   profession?: string | null,
 ): BehaviorAnalysisSessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "behavior_analyst"
-    ? BEHAVIOR_ANALYSIS_SESSION_FORM
+    ? PROFESSION_SESSION_SUMMARY_FORMS.behavior_analyst
     : null;
 }
 
@@ -500,7 +258,7 @@ export function getClassTeacherSessionForm(
   profession?: string | null,
 ): ClassTeacherSessionFormConfig | null {
   return getProfessionFormConfig(profession).professionKey === "class_teacher"
-    ? CLASS_TEACHER_SESSION_FORM
+    ? PROFESSION_SESSION_SUMMARY_FORMS.class_teacher
     : null;
 }
 

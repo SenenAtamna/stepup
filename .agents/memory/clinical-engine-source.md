@@ -3,11 +3,11 @@ name: Clinical engine source workflow
 description: Durable source and regeneration rule for the profession-specific clinical decision-engine library.
 ---
 
-The profession-specific clinical decision engine is sourced from the attached architecture JSON and consumed through the generated TypeScript library module. Generated knowledge is not a hand-edited source.
+Each clinical profession has its own JSON knowledge source; the emotional-therapy adolescent track remains separate. The attached architecture file is retained as an archive, while generated TypeScript is output only.
 
-**Why:** Keeping one structured source prevents profession/domain drift and makes validation of the six profession keys, activity age ranges, triggers, adaptations, scaffolding, and decision rules repeatable.
+**Why:** The user wants professions independently maintainable without mixing domains. The generator must still validate profession identity, activity age ranges, triggers, adaptations, scaffolding, and decision rules.
 
-**How to apply:** Change the source architecture data, run the library generator, and run its drift/structure check before changing prompt or preparation behavior.
+**How to apply:** Change only the relevant profession JSON, run the library generator, and run its drift/structure check before changing prompt or preparation behavior.
 
 The emotional-therapy engine has a separate adolescent knowledge track for ages 13–18; ages 4–12 continue using the original track.
 

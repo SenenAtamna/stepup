@@ -1,0 +1,38 @@
+{
+  "professionKey": "kindergarten_teacher",
+  "profession": "גננת",
+  "aliases": [
+    "גננת",
+    "kindergarten_teacher"
+  ],
+  "title": "תיעוד מפגש · גננת",
+  "framework": "תיעוד תצפית בגן",
+  "sections": [
+    {
+      "section_id": "observation",
+      "section_title": "תיעוד במילים שלך",
+      "fields": [
+        {
+          "id": "session_date",
+          "label": "תאריך",
+          "type": "date",
+          "required": true
+        },
+        {
+          "id": "notes",
+          "label": "מה התרחש במפגש?",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "אפשר לתאר את הפעילות, השתתפות הילד/ה ומה נצפה בפועל."
+        }
+      ]
+    }
+  ],
+  "ai_generation_contract": {
+    "trigger_id": "ai_report",
+    "trigger_label": "נסח דיווח מקצועי",
+    "prompt_structure_rules": [
+      "לארגן רק את התצפיות שהגננת הזינה, בלי להוסיף אבחנות, המלצות או עובדות."
+    ]
+  }
+}
