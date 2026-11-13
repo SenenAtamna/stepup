@@ -12,5 +12,7 @@ export interface OrganizationPlanDocumentsResponse {
   documents: OrganizationPlanDocument[];
   /** @nullable */
   professionKey: string | null;
+  organizationType: string;
+  tachiAvailable: boolean;
   childSettings: ChildEducationalSetting[];
 }

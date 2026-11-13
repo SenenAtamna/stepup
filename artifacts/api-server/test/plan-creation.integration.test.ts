@@ -204,9 +204,11 @@ let occupationalTherapist: TestUser | undefined;
 let privateChild: TestChild | undefined;
 let organizationIepChild: TestChild | undefined;
 let ecologicalChild: TestChild | undefined;
+let tachiChild: TestChild | undefined;
 let privateReportId: string | undefined;
 let organizationIepId: string | undefined;
 let ecologicalPlanId: string | undefined;
+let tachiDocumentId: string | undefined;
 
 async function createTestUser(
   label: string,
@@ -492,15 +494,22 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
       therapistId: physicalTherapist.id,
       managerId: manager.id,
     });
+    tachiChild = await seedOrganizationChild({
+      name: `יעל בדיקה ${RUN_TAG}`,
+      age: 7,
+      className: "כיתה א׳ – בדיקה",
+      therapistId: speechTherapist.id,
+      managerId: manager.id,
+    });
 
     const settings = await serviceRequest("rpc/set_organization_educational_settings", {
       method: "POST",
       body: JSON.stringify({
         p_organization_id: organization.id,
         p_actor_id: manager.id,
-        p_enabled_setting_types: ["special_ed_kindergarten"],
+        p_enabled_setting_types: ["special_ed_kindergarten", "mainstream_personal_eligibility"],
       }),
-    }, "Enable the synthetic kindergarten plan setting");
+    }, "Enable the synthetic kindergarten and mainstream plan settings");
     if (!settings) throw new Error("Synthetic organization plan settings were not saved.");
     await serviceRequest("rpc/set_school_clinic_child_educational_setting", {
       method: "POST",
@@ -512,6 +521,16 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
         p_actor_id: manager.id,
       }),
     }, "Set the synthetic ecological-plan child setting");
+    await serviceRequest("rpc/set_school_clinic_child_educational_setting", {
+      method: "POST",
+      body: JSON.stringify({
+        p_organization_id: organization.id,
+        p_child_id: tachiChild.id,
+        p_school_year: SCHOOL_YEAR,
+        p_setting_type: "mainstream_personal_eligibility",
+        p_actor_id: manager.id,
+      }),
+    }, "Set the synthetic TACHI child setting");
   }, 120_000);
 
   afterAll(async () => {
@@ -730,6 +749,45 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
     expect(savedPlan.response.status).toBe(200);
     expect(savedPlan.body?.ok).toBe(true);
 
+    if (!tachiChild) throw new Error("Synthetic TACHI child was not initialized.");
+    const tachiSaved = await authenticatedJson(
+      `/school-clinic/children/${tachiChild.id}/plan-documents`,
+      manager,
+      organization.id,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          documentType: "tachi_inclusion_plan",
+          schoolYear: SCHOOL_YEAR,
+          period: "beginning",
+          expectedVersion: 0,
+          status: "submitted",
+          content: {
+            values: {
+              committee_reference_type: "ועדת זכאות ואפיון",
+              student_strengths_and_interests: "חוזקה סינתטית: משתתפת במשחק תורות.",
+            },
+            repeatSections: {
+              tachi_goals: [{
+                id: randomUUID(),
+                values: {
+                  goal_area: "חברתי והשתתפות בקבוצת השווים",
+                  annual_goal: "תצטרף למשחק קצר עם בת כיתה.",
+                  measurable_benchmarks: "תשתתף בשלושה תורות בשתי הזדמנויות.",
+                  homeroom_teacher_actions: "הגננת תציע בחירה חזותית.",
+                  support_staff_actions: "הצוות יתאם תרגול במשחק.",
+                },
+                linkedGoalIds: [],
+              }],
+            },
+          },
+        }),
+      },
+    );
+    expect(tachiSaved.response.status).toBe(200);
+    expect(tachiSaved.body?.document?.documentType).toBe("tachi_inclusion_plan");
+    tachiDocumentId = tachiSaved.body.document.id;
+
     const [privateReports, organizationIeps, ecologicalPlans] = await Promise.all([
       serviceRequest(
         `ai_reports?child_id=eq.${encodeURIComponent(privateChild.id)}&therapist_id=eq.${encodeURIComponent(privateTherapist.id)}&type=eq.iep&select=id,content`,
@@ -783,6 +841,20 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
     expect(ecologicalBytes[0]).toBe(0x50);
     expect(ecologicalBytes[1]).toBe(0x4b);
 
+    const tachiDownload = await apiRequest(
+      `/school-clinic/children/${tachiChild.id}/plan-documents/${tachiDocumentId}/docx`,
+      manager,
+      { method: "GET" },
+      organization.id,
+    );
+    expect(tachiDownload.status).toBe(200);
+    expect(tachiDownload.headers.get("content-type") ?? "").toContain(DOCX_MIME);
+    expect(tachiDownload.headers.get("content-disposition") ?? "").toContain(".docx");
+    const tachiBytes = new Uint8Array(await tachiDownload.arrayBuffer());
+    expect(tachiBytes.length).toBeGreaterThan(1_000);
+    expect(tachiBytes[0]).toBe(0x50);
+    expect(tachiBytes[1]).toBe(0x4b);
+
     expect(mocks.callOpenAIWithRetry).toHaveBeenCalledTimes(2);
     expect(mocks.ensureIepDocx).toHaveBeenCalledTimes(1);
     expect(mocks.enqueueDocumentDelivery).not.toHaveBeenCalled();
@@ -803,8 +875,8 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
   it("limits every plan read to its authorized synthetic therapist accounts", async () => {
     if (!manager || !privateTherapist || !speechTherapist || !physicalTherapist
       || !occupationalTherapist || !organization || !privateChild
-      || !organizationIepChild || !ecologicalChild || !privateReportId
-      || !organizationIepId || !ecologicalPlanId) {
+      || !organizationIepChild || !ecologicalChild || !tachiChild || !privateReportId
+      || !organizationIepId || !ecologicalPlanId || !tachiDocumentId) {
       throw new Error("Plan-creation test documents were not saved by the preceding test.");
     }
     const therapistAccounts = [
@@ -832,6 +904,22 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
       );
       const shouldHaveAccess = user.id === manager.id || user.id === speechTherapist.id;
       expect(response.status, `organization plan access for ${user.label}`)
+        .toBe(shouldHaveAccess ? 200 : user.id === privateTherapist.id ? 403 : 404);
+      if (shouldHaveAccess) {
+        expect(response.headers.get("content-type") ?? "").toContain(DOCX_MIME);
+        expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(1_000);
+      }
+    }
+
+    for (const user of [manager, ...therapistAccounts]) {
+      const response = await apiRequest(
+        `/school-clinic/children/${tachiChild.id}/plan-documents/${tachiDocumentId}/docx`,
+        user,
+        { method: "GET" },
+        organization.id,
+      );
+      const shouldHaveAccess = user.id === manager.id || user.id === speechTherapist.id;
+      expect(response.status, `TACHI document access for ${user.label}`)
         .toBe(shouldHaveAccess ? 200 : user.id === privateTherapist.id ? 403 : 404);
       if (shouldHaveAccess) {
         expect(response.headers.get("content-type") ?? "").toContain(DOCX_MIME);

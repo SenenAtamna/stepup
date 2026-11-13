@@ -300,3 +300,48 @@
   .organization-plan-period { grid-template-columns:1fr; }
   .organization-plans-card { padding:16px 12px !important; }
 }
+.plan-document-actions { display:flex; align-items:center; justify-content:flex-start; gap:8px; flex-wrap:wrap; }
+.plan-preview-backdrop { position:fixed; inset:0; z-index:80; display:flex; justify-content:center; align-items:center; padding:18px; background:rgba(15,23,42,.58); }
+.plan-preview-dialog { width:min(980px, 100%); max-height:94dvh; overflow:auto; border-radius:18px; background:hsl(var(--background)); box-shadow:0 26px 90px rgba(15,23,42,.3); }
+.plan-preview-toolbar { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; border-bottom:1px solid hsl(var(--border)); background:hsl(var(--card)); }
+.plan-preview-toolbar h2 { margin:0; font-size:1.05rem; }
+.plan-preview-toolbar p { margin:3px 0 0; color:hsl(var(--muted-foreground)); font-size:.82rem; }
+.plan-preview-toolbar-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.plan-preview-paper { width:min(820px, calc(100% - 32px)); margin:16px auto 24px; padding:clamp(20px, 5vw, 56px); border:1px solid #dce4e7; background:#fff; color:#172033; box-shadow:0 8px 30px rgba(15,23,42,.08); line-height:1.7; }
+.plan-preview-document-header { display:flex; align-items:center; gap:10px; padding-bottom:14px; border-bottom:2px solid #0f766e; color:#0f172a; font-weight:800; }
+.plan-preview-document-header img { width:40px; height:40px; }
+.plan-preview-paper > h1 { margin:20px 0 5px; color:#0f766e; font-size:1.55rem; line-height:1.35; }
+.plan-preview-purpose { margin:0 0 18px; color:#52616b; }
+.plan-preview-metadata { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin:18px 0 24px; padding:14px; border-radius:12px; background:#f2f7f7; }
+.plan-preview-metadata > div { display:grid; gap:2px; }
+.plan-preview-metadata strong { color:#52616b; font-size:.76rem; }
+.plan-preview-section { margin:22px 0; break-inside:avoid; }
+.plan-preview-section > h2 { margin:0 0 11px; padding-bottom:7px; border-bottom:1px solid #dce4e7; color:#0f766e; font-size:1.08rem; }
+.plan-preview-fields { display:grid; gap:10px; }
+.plan-preview-field { padding:9px 11px; border-radius:9px; background:#f8fafb; break-inside:avoid; }
+.plan-preview-field strong { font-size:.86rem; }
+.plan-preview-field p { margin:3px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.plan-preview-field small, .plan-preview-note { display:block; margin:5px 0 0; color:#52616b; white-space:pre-wrap; overflow-wrap:anywhere; }
+.plan-preview-missing { color:#77848c; font-style:italic; }
+.plan-preview-repeat { margin:12px 0; padding:12px; border:1px solid #dce4e7; border-radius:12px; break-inside:avoid; }
+.plan-preview-repeat h3 { margin:0 0 8px; color:#0f766e; font-size:.95rem; }
+.plan-preview-footer { margin-top:26px; padding-top:10px; border-top:1px solid #dce4e7; color:#52616b; font-size:.78rem; }
+@media (max-width: 720px) {
+  .plan-document-actions > .btn { flex:1 1 145px; }
+  .plan-preview-backdrop { align-items:flex-end; padding:0; }
+  .plan-preview-dialog { width:100%; max-height:96dvh; border-radius:18px 18px 0 0; }
+  .plan-preview-toolbar { align-items:flex-start; flex-direction:column; }
+  .plan-preview-toolbar-actions { width:100%; }
+  .plan-preview-toolbar-actions .btn { flex:1 1 auto; }
+  .plan-preview-paper { width:calc(100% - 18px); margin:9px auto 16px; padding:22px 16px; }
+  .plan-preview-paper > h1 { font-size:1.28rem; }
+}
+@media print {
+  body * { visibility:hidden !important; }
+  .plan-preview-backdrop, .plan-preview-dialog, .plan-preview-paper, .plan-preview-paper * { visibility:visible !important; }
+  .plan-preview-backdrop { position:static !important; display:block !important; padding:0 !important; background:transparent !important; }
+  .plan-preview-dialog { position:absolute !important; inset:0 auto auto 0 !important; width:100% !important; max-height:none !important; overflow:visible !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; background:#fff !important; }
+  .plan-preview-toolbar { display:none !important; }
+  .plan-preview-paper { width:auto !important; margin:0 !important; padding:14mm !important; border:0 !important; box-shadow:none !important; }
+  .plan-preview-section, .plan-preview-field, .plan-preview-repeat { break-inside:avoid; }
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { BookOpenCheck, Check, ChevronDown, ClipboardList, FileText, LoaderCircle, Plus, Send, Target, Trash2 } from "lucide-react";
+import { BookOpenCheck, Check, ChevronDown, ClipboardList, Download, Eye, FileText, LoaderCircle, Plus, Send, Target, Trash2 } from "lucide-react";
 import {
   isRepeatSection,
   organizationPlanSchemas,
@@ -17,8 +17,10 @@ import {
 import {
   listOrganizationPlanDocuments,
   saveOrganizationPlanDocument,
+  downloadOrganizationTachiDocx,
   type OrganizationPlanDocumentRecord,
 } from "@/lib/schoolClinicApi";
+import { PlanDocumentPreview } from "./PlanDocumentPreview";
 
 type EditableDocumentType = Exclude<OrganizationPlanDocumentType, "shared_ecological_tala">;
 type Period = "beginning" | "mid" | "end";
@@ -263,24 +265,32 @@ function PlanSection({
 function PlanEditor({
   type,
   childName,
+  schoolYear,
+  periodLabel: currentPeriodLabel,
   profession,
   document,
   overarchingGoals,
   canCreate,
   onSave,
+  onDownload,
   onCancel,
 }: {
   type: EditableDocumentType;
   childName: string;
+  schoolYear: string;
+  periodLabel: string;
   profession: string;
   document: OrganizationPlanDocumentRecord | null;
   overarchingGoals: OverarchingGoalOption[];
   canCreate: boolean;
   onSave: (content: PlanDocumentContent, status: "draft" | "submitted", expectedVersion: number) => Promise<void>;
+  onDownload: (documentId: string) => Promise<void>;
   onCancel: () => void;
 }) {
   const [content, setContent] = useState<PlanDocumentContent>(() => document?.content ?? emptyContent(type, profession));
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const schema = organizationPlanSchemas[type];
   const editable = document ? document.canEdit : canCreate;
@@ -304,6 +314,19 @@ function PlanEditor({
     }
   };
 
+  const download = async () => {
+    if (!document || type !== "tachi_inclusion_plan" || downloading) return;
+    setDownloading(true);
+    setError(null);
+    try {
+      await onDownload(document.id);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "הורדת מסמך התח״י נכשלה");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   return <form onSubmit={(event) => void save(event, "draft")} style={{ display: "grid", gap: 13 }}>
     <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
       <div>
@@ -321,11 +344,32 @@ function PlanEditor({
     </details>
     {schema.sections.map((section) => <PlanSection key={section.section_id} section={section} content={content} overarchingGoals={overarchingGoals} disabled={!editable} onChange={setContent} />)}
     {error && <p role="alert" style={{ color: "hsl(0 65% 48%)", margin: 0 }}>{error}</p>}
-    {editable ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-      <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={busy}>ביטול</button>
-      <button type="submit" className="btn btn-secondary" disabled={busy}><Check size={15} />{busy ? "שומר..." : "שמירת טיוטה"}</button>
-      {document?.status !== "submitted" && <button type="button" className="btn btn-primary" disabled={busy} onClick={(event) => void save(event, "submitted")}><Send size={15} />{busy ? "שומר..." : type === "child_overarching_goals" ? "אישור ושיתוף עם הצוות" : "שליחה לבדיקה"}</button>}
-    </div> : <p className="page-subtitle" style={{ margin: 0 }}>המסמך לקריאה בלבד. עריכה זמינה למחבר/ת בטיוטה או למנהל/ת הארגון בתח״י.</p>}
+    <div className="plan-document-actions">
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreviewOpen(true)}>
+        <Eye size={15} /> תצוגה מקדימה
+      </button>
+      {type === "tachi_inclusion_plan" && document && <button type="button" className="btn btn-secondary btn-sm" disabled={downloading} onClick={() => void download()}>
+        <Download size={15} />{downloading ? "מכין Word..." : "הורדת Word"}
+      </button>}
+      {editable && <>
+        <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={busy}>ביטול</button>
+        <button type="submit" className="btn btn-secondary" disabled={busy}><Check size={15} />{busy ? "שומר..." : "שמירת טיוטה"}</button>
+        {document?.status !== "submitted" && <button type="button" className="btn btn-primary" disabled={busy} onClick={(event) => void save(event, "submitted")}><Send size={15} />{busy ? "שומר..." : type === "child_overarching_goals" ? "אישור ושיתוף עם הצוות" : "שליחה לבדיקה"}</button>}
+      </>}
+    </div>
+    {!editable && <p className="page-subtitle" style={{ margin: 0 }}>המסמך לקריאה בלבד. עריכה זמינה למחבר/ת בטיוטה או למנהל/ת הארגון בתח״י.</p>}
+    {previewOpen && <PlanDocumentPreview
+      type={type}
+      content={content}
+      childName={childName}
+      schoolYear={schoolYear}
+      period={currentPeriodLabel}
+      status={document?.status ?? "unsaved"}
+      version={document?.version}
+      authorName={document?.authorName ?? profession}
+      overarchingGoals={overarchingGoals}
+      onClose={() => setPreviewOpen(false)}
+    />}
   </form>;
 }
 
@@ -426,6 +470,10 @@ export function OrganizationPlanDocumentsPanel({
     await load();
   };
 
+  const download = async (documentId: string) => {
+    await downloadOrganizationTachiDocx(childId, documentId);
+  };
+
   const changeType = (next: EditableDocumentType) => {
     setType(next);
     setCreating(false);
@@ -481,9 +529,9 @@ export function OrganizationPlanDocumentsPanel({
           ? isManager ? "עדיין לא הוגדרו מטרות־על לשנה הזו. אפשר לנסח אותן כאן ולאשר אותן לצוות." : "עדיין לא אושרו מטרות־על לשנה הזו."
           : "אין עדיין מסמך לסוג ולתקופה שבחרת."}</div>}
         {!creating && selectedDocument && <PlanEditor key={`${selectedDocument.id}:${selectedDocument.version}`} type={type} childName={childName} profession={profession} document={selectedDocument} overarchingGoals={overarchingGoals} canCreate={canStart}
-          onSave={save} onCancel={() => setSelectedId("")} />}
+          schoolYear={year} periodLabel={periodLabel(period)} onSave={save} onDownload={download} onCancel={() => setSelectedId("")} />}
         {creating && <PlanEditor key={`new:${type}:${year}:${period}`} type={type} childName={childName} profession={profession} document={null} overarchingGoals={overarchingGoals} canCreate={canStart}
-          onSave={save} onCancel={() => setCreating(false)} />}
+          schoolYear={year} periodLabel={periodLabel(period)} onSave={save} onDownload={download} onCancel={() => setCreating(false)} />}
         {canStart && !creating && (!selectedDocument || (type === "individual_discipline_tala" && !currentDocuments.some((document) => document.authorId === currentUserId))) && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreating(true); setSelectedId(""); }} data-testid="button-new-plan-document"><Plus size={15} />{type === "individual_discipline_tala" ? "יצירת תל״א אישית שלי" : type === "child_overarching_goals" ? "הגדרת מטרות־על" : "יצירת תח״י"}</button>}
         {type === "individual_discipline_tala" && isManager && currentDocuments.length > 0 && currentDocuments.every((document) => document.authorId !== currentUserId) && <p className="page-subtitle" style={{ fontSize: ".8rem", margin: 0 }}>המסמכים של אנשי המקצוע נשארים נפרדים; המנהלת יכולה לעיין בהם אך לא לערוך בשם המחבר/ת.</p>}
       </>}

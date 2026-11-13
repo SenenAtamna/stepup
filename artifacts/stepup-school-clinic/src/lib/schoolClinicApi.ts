@@ -262,6 +262,48 @@ export async function saveOrganizationPlanDocument(
   return body as { document: OrganizationPlanDocumentRecord };
 }
 
+export async function downloadOrganizationTachiDocx(childId: string, documentId: string) {
+  const requestedOrganizationId = activeOrganizationId;
+  if (!supabase) {
+    throw new SchoolClinicApiError("חיבור Supabase לא מוגדר עבור מרחב הארגון", undefined, "supabase_unconfigured");
+  }
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new SchoolClinicApiError("יש להתחבר כדי להוריד את המסמך", 401, "not_authenticated");
+
+  const response = await fetch(
+    `/api/school-clinic/children/${encodeURIComponent(childId)}/plan-documents/${encodeURIComponent(documentId)}/docx`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(requestedOrganizationId ? { "X-Organization-Id": requestedOrganizationId } : {}),
+      },
+    },
+  );
+  if (!response.ok) {
+    let body: any = null;
+    try { body = await response.json(); } catch { /* preserve the HTTP status */ }
+    throw new SchoolClinicApiError(body?.error || `HTTP ${response.status}`, response.status, body?.code, body);
+  }
+  if (requestedOrganizationId !== activeOrganizationId) {
+    throw new SchoolClinicApiError("הארגון הפעיל השתנה. יש לנסות שוב.", 409, "organization_context_changed");
+  }
+
+  const blob = await response.blob();
+  if (!blob.size) throw new SchoolClinicApiError("קובץ ה־Word שהתקבל ריק", response.status, "empty_document");
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || `StepUp-tachi-${documentId}.docx`;
+  const url = URL.createObjectURL(blob);
+  const link = window.document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  window.document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
 export type OrganizationProfession = "kindergarten_teacher";
 
 /** Manager-only. Sets an organization-specific profession; null restores the member's own profile profession. */

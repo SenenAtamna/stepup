@@ -7,6 +7,7 @@ import {
   AddOrganizationParentConversationBody,
   AddOrganizationParentConversationParams,
   AddOrganizationParentConversationResponse,
+  DownloadOrganizationTachiDocxParams,
   GenerateOrganizationReportBody,
   GenerateOrganizationReportParams,
   GenerateOrganizationReportResponse,
@@ -74,6 +75,7 @@ import {
   signOrganizationReportDocument,
 } from "../lib/organization-report-documents";
 import { sendOrganizationIepSavedEmail } from "../lib/organization-iep-email";
+import { buildTachiInclusionDocx } from "../lib/tachi-docx";
 import {
   createOrganizationIepDraftJob,
   getOrganizationIepDraftJob,
@@ -2249,6 +2251,122 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
       return;
     }
     res.status(400).json({ error: "לא ניתן לשמור את התוכנית כרגע" });
+  }
+});
+
+router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    const params = DownloadOrganizationTachiDocxParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: "פרטי המסמך אינם תקינים" });
+      return;
+    }
+    const { childId, documentId } = params.data;
+    if (!await ensureChild(auth, childId)) {
+      res.status(404).json({ error: "הרשומה לא נמצאה" });
+      return;
+    }
+
+    const { data: document, error: documentError } = await auth.admin
+      .from("organization_plan_documents")
+      .select("id, school_year, period, content, status, version, author_id, updated_at")
+      .eq("id", documentId)
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", childId)
+      .eq("document_type", "tachi_inclusion_plan")
+      .maybeSingle();
+    if (documentError) {
+      if (isOrganizationPlanDocumentSchemaMissing(documentError)) {
+        res.status(503).json({
+          error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+          code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+        });
+        return;
+      }
+      throw documentError;
+    }
+    if (!document) {
+      res.status(404).json({ error: "מסמך התח״י לא נמצא" });
+      return;
+    }
+
+    const { data: setting, error: settingError } = await auth.admin
+      .from("school_clinic_child_educational_settings")
+      .select("setting_type")
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", childId)
+      .eq("school_year", document.school_year)
+      .maybeSingle();
+    if (settingError) {
+      if (ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(settingError.code ?? "").toUpperCase())) {
+        res.status(503).json({
+          error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+          code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+        });
+        return;
+      }
+      throw settingError;
+    }
+    const settingType = isEducationalSettingType(setting?.setting_type) ? setting.setting_type : null;
+    if (getEducationalPlanFamily(settingType) !== "tachi" || !isPrimaryPlanSchemaAvailable(settingType)) {
+      res.status(409).json({
+        error: "מסגרת הלימודים של הילד/ה אינה מוגדרת לתח״י.",
+        code: "primary_plan_type_mismatch",
+      });
+      return;
+    }
+
+    const normalized = validatePlanDocumentContent("tachi_inclusion_plan", document.content);
+    if (!normalized.ok) {
+      res.status(422).json({ error: "תוכן התח״י השמור אינו תקין", code: "invalid_plan_document" });
+      return;
+    }
+    const [{ data: child, error: childError }, { data: author, error: authorError }, { data: overarching, error: overarchingError }] =
+      await Promise.all([
+        auth.admin.from("school_clinic_children").select("name").eq("id", childId)
+          .eq("organization_id", auth.organizationId).maybeSingle(),
+        auth.admin.from("profiles").select("full_name").eq("id", document.author_id).maybeSingle(),
+        auth.admin.from("organization_plan_documents").select("content")
+          .eq("organization_id", auth.organizationId).eq("child_id", childId)
+          .eq("document_type", "child_overarching_goals").eq("school_year", document.school_year)
+          .eq("status", "submitted").maybeSingle(),
+      ]);
+    if (childError || authorError || overarchingError) throw childError || authorError || overarchingError;
+    if (!child) {
+      res.status(404).json({ error: "הרשומה לא נמצאה" });
+      return;
+    }
+    const rows = asArray<any>(asPlainRecord(asPlainRecord(overarching?.content).repeatSections).overarching_goals);
+    const overarchingGoalLabels = Object.fromEntries(rows.flatMap((row: any) => {
+      const id = typeof row?.id === "string" ? row.id : "";
+      const label = stringValue(row?.values?.overarching_goal, 1000);
+      return id && label ? [[id, label]] : [];
+    }));
+    const buffer = await buildTachiInclusionDocx({
+      childName: stringValue(child.name, 200) || "לא צוין",
+      schoolYear: document.school_year,
+      period: document.period,
+      status: document.status,
+      version: document.version,
+      authorName: stringValue(author?.full_name, 200) || "צוות הארגון",
+      updatedAt: document.updated_at,
+      content: normalized.content,
+      overarchingGoalLabels,
+    });
+    const safeSchoolYear = String(document.school_year).replace(/[^0-9A-Za-z_-]/g, "-").slice(0, 30);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("Content-Disposition", `attachment; filename="StepUp-tachi-${safeSchoolYear}-${document.version}.docx"`);
+    res.send(buffer);
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    req.log.error({ err: error }, "tachi_docx_generation_failed");
+    res.status(500).json({ error: "לא ניתן להפיק את מסמך התח״י כרגע" });
   }
 });
 

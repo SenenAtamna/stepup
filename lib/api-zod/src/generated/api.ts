@@ -230,6 +230,18 @@ export const SaveOrganizationPlanDocumentResponse = zod.object({
 })
 
 
+export const downloadOrganizationTachiDocxPathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+export const downloadOrganizationTachiDocxPathDocumentIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const DownloadOrganizationTachiDocxParams = zod.object({
+  "childId": zod.coerce.string().regex(downloadOrganizationTachiDocxPathChildIdRegExp),
+  "documentId": zod.coerce.string().regex(downloadOrganizationTachiDocxPathDocumentIdRegExp)
+})
+
+export const DownloadOrganizationTachiDocxResponse = zod.unknown()
+
+
 /**
  * @summary System administrator capability configuration
  */

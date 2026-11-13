@@ -828,6 +828,82 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getSaveOrganizationPlanDocumentMutationOptions(options));
     }
 
+export const getDownloadOrganizationTachiDocxUrl = (childId: string,
+    documentId: string,) => {
+
+
+
+
+  return `/api/school-clinic/children/${childId}/plan-documents/${documentId}/docx`
+}
+
+export const downloadOrganizationTachiDocx = async (childId: string,
+    documentId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadOrganizationTachiDocxUrl(childId,documentId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadOrganizationTachiDocxQueryKey = (childId: string,
+    documentId: string,) => {
+    return [
+    `/api/school-clinic/children/${childId}/plan-documents/${documentId}/docx`
+    ] as const;
+    }
+
+
+export const getDownloadOrganizationTachiDocxQueryOptions = <TData = Awaited<ReturnType<typeof downloadOrganizationTachiDocx>>, TError = ErrorType<void>>(childId: string,
+    documentId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadOrganizationTachiDocx>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadOrganizationTachiDocxQueryKey(childId,documentId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadOrganizationTachiDocx>>> = ({ signal }) => downloadOrganizationTachiDocx(childId,documentId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: childId !== null && childId !== undefined && documentId !== null && documentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadOrganizationTachiDocx>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadOrganizationTachiDocxQueryResult = NonNullable<Awaited<ReturnType<typeof downloadOrganizationTachiDocx>>>
+export type DownloadOrganizationTachiDocxQueryError = ErrorType<void>
+
+
+
+export function useDownloadOrganizationTachiDocx<TData = Awaited<ReturnType<typeof downloadOrganizationTachiDocx>>, TError = ErrorType<void>>(
+ childId: string,
+    documentId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadOrganizationTachiDocx>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadOrganizationTachiDocxQueryOptions(childId,documentId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetOrganizationCapabilitiesUrl = (organizationId: string,) => {
 
 

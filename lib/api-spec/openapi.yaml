@@ -201,6 +201,29 @@ paths:
         "403": { description: "Membership, assignment, role or organization type denied" }
         "409": { description: A newer plan version already exists }
         "503": { description: Schema or service unavailable }
+  /school-clinic/children/{childId}/plan-documents/{documentId}/docx:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+      - name: documentId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+    get:
+      operationId: downloadOrganizationTachiDocx
+      tags: [school-clinic]
+      responses:
+        "200":
+          description: Authenticated StepUp-branded TACHI Word document
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "403": { description: Access denied }
+        "404": { description: TACHI document not found }
+        "409": { description: The child's educational setting is not a TACHI setting }
+        "503": { description: Schema or service unavailable }
   /admin/organizations/{organizationId}/capabilities:
     parameters:
       - name: organizationId
