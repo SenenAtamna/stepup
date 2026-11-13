@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { OrganizationPlanDocumentType, PlanDocumentContent } from "@workspace/stepup-catalog/plan-documents";
 
 type ApiResult = { response: Response; body: any };
 let activeOrganizationId: string | undefined;
@@ -194,6 +195,52 @@ export async function saveSchoolClinicObservations(
   });
   return body;
 }
+
+export type OrganizationPlanDocumentRecord = {
+  id: string;
+  childId: string;
+  documentType: "individual_discipline_tala" | "tachi_inclusion_plan";
+  schoolYear: string;
+  period: "beginning" | "mid" | "end";
+  disciplineKey: string | null;
+  authorId: string;
+  authorName: string | null;
+  updatedBy: string;
+  updatedByName: string | null;
+  content: PlanDocumentContent;
+  status: "draft" | "submitted";
+  version: number;
+  updatedAt: string;
+  canEdit: boolean;
+};
+
+export async function listOrganizationPlanDocuments(childId: string) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/plan-documents`);
+  return body as {
+    documents: OrganizationPlanDocumentRecord[];
+    professionKey: string | null;
+    organizationType: string;
+  };
+}
+
+export async function saveOrganizationPlanDocument(
+  childId: string,
+  value: {
+    documentType: Exclude<OrganizationPlanDocumentType, "shared_ecological_tala">;
+    schoolYear: string;
+    period: "beginning" | "mid" | "end";
+    expectedVersion: number;
+    status: "draft" | "submitted";
+    content: PlanDocumentContent;
+  },
+) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/plan-documents`, {
+    method: "POST",
+    body: JSON.stringify(value),
+  });
+  return body as { document: OrganizationPlanDocumentRecord };
+}
+
 export type OrganizationProfession = "kindergarten_teacher";
 
 /** Manager-only. Sets an organization-specific profession; null restores the member's own profile profession. */

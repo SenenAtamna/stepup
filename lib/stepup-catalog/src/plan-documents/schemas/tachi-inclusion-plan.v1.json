@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "document_type": "tachi_inclusion_plan",
+  "version": 1,
+  "title": "תח״י — תוכנית חינוכית יחידנית לתלמיד/ה במסגרת חינוך רגילה",
+  "framework": "Inclusive-Education-Statutory-Plan",
+  "regulatory_context": "מסגרת חינוך רגילה (גן רגיל / כיתת אם) — זכאות לשירותי חינוך מיוחד (סל שילוב / הכלה)",
+  "purpose": "הסדרת מטרות הלימוד וההשתתפות, התאמות בדרכי ההוראה וההיבחנות, וניהול תמיכות סל השילוב/מתי״א בתוך המסגרת הרגילה",
+  "instructions": [
+    "התוכנית נבנית בהובלת הגננת/מחנכת הכיתה ובשיתוף צוות המתי״א, ההורים והתלמיד/ה.",
+    "יש להבחין בין תפקוד התלמיד/ה במליאת הכיתה/הגן לבין תפקוד בקבוצה קטנה או בתמיכה פרטנית.",
+    "יש לתעד במדויק את חלוקת שעות התמיכה והתאמות הנגישות המאושרות.",
+    "אין להסיק לקות, אבחנה או זכאות שלא עוגנו במסמכי הוועדה הרלוונטיים."
+  ],
+  "scope": [
+    "organization_id",
+    "child_id",
+    "school_year",
+    "period",
+    "homeroom_teacher_id",
+    "matya_coordinator_id"
+  ],
+  "answer_policy": {
+    "allow_partial_save": true,
+    "optional_note_per_field": true,
+    "unknown_is_missing_evidence": true
+  },
+  "sections": [
+    {
+      "section_id": "statutory_and_support_basket",
+      "section_title": "1. מסגרת הזכאות וניהול סל התמיכות (מתי״א / בית ספר / גן)",
+      "fields": [
+        {
+          "id": "committee_reference_type",
+          "label": "מקור הזכאות לשירותי חינוך מיוחד",
+          "type": "single_select",
+          "required": false,
+          "options": [
+            "ועדת זכאות ואפיון",
+            "צוות רב-מקצועי מוסדי (סל הכלה והשתלבות)",
+            "המשך זכאות משנה קודמת",
+            "לא תועד"
+          ]
+        },
+        {
+          "id": "support_services_allocated",
+          "label": "סוגי התמיכות הניתנות לתלמיד/ה במסגרת הרגילה",
+          "type": "multi_select",
+          "required": false,
+          "options": [
+            "הוראה מותאמת (גננת שילוב / מורה שילוב)",
+            "טיפול פרא-רפואי (קלינאות / ריפוי בעיסוק / פיזיותרפיה)",
+            "טיפול רגשי / באמצעות אומנויות",
+            "תמיכת סייע/ת (משלב/ת)",
+            "הדרכת צוות החינוך הרגיל על ידי מתי״א",
+            "טכנולוגיה מסייעת / הנגשה"
+          ]
+        },
+        {
+          "id": "support_schedule_summary",
+          "label": "פירוט שעות התמיכה והאופן שבו הן ניתנות (בתוך הכיתה/הגן או מחוצה לה)",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "צייני את היקף השעות לכל תחום והאם העבודה מתבצעת בתוך המליאה או בקבוצה."
+        }
+      ]
+    },
+    {
+      "section_id": "classroom_functioning_and_voice",
+      "section_title": "2. תפקוד בכיתה/בגן הרגיל, חוזקות וקול התלמיד/ה והמשפחה",
+      "fields": [
+        {
+          "id": "student_strengths_and_interests",
+          "label": "חוזקות, תחומי עניין ומוקדי הצלחה במסגרת הרגילה",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "student_and_family_voice",
+          "label": "עמדת התלמיד/ה ובקשות ההורים",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "הפרדה ברורה בין דברי התלמיד/ה לדיווח ההורים ומועד השיחה."
+        },
+        {
+          "id": "academic_social_emotional_functioning",
+          "label": "תמונת מצב תפקודית: לימודית/קוגניטיבית, שפתית-תקשורתית, חברתית ורגשית-התנהגותית",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "תארי תפקוד בפועל בשגרת הכיתה/הגן מול הדרישות השכבתיות, תוך ציון מקור המידע."
+        }
+      ]
+    },
+    {
+      "section_id": "classroom_accommodations",
+      "section_title": "3. התאמות בדרכי ההוראה, הלמידה, הסביבה וההיבחנות",
+      "fields": [
+        {
+          "id": "pedagogical_and_environmental_accommodations",
+          "label": "התאמות יומיומיות בכיתה/בגן הרגיל",
+          "type": "multi_select",
+          "required": false,
+          "options": [
+            "הושבה מותאמת (קרבה למורה/לוח, הפחתת מסיחים)",
+            "הנגשה חזותית / לוח סדר יום אישי / פירוק משימות לשלבים",
+            "מתן זמן נוסף בביצוע מטלות",
+            "התאמת דרכי הבעה (בעל פה, הקלדה, אמצעי תקשורת)",
+            "תיווך חברתי בהפסקות ובמשחק חופשי",
+            "הטרמה לפני שינויים ומעברים",
+            "אחר — פירוט בהערה"
+          ]
+        },
+        {
+          "id": "assessment_accommodations",
+          "label": "התאמות בדרכי הערכה והיבחנות (רלוונטי לבית ספר)",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "התאמות שאושרו על ידי הצוות המקצועי/הפדגוגי בהתאם לנוהלי משרד החינוך."
+        },
+        {
+          "id": "aide_role_definition",
+          "label": "הגדרת תפקיד המשלב/ת (במידה וקיימת זכאות)",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "כיצד המשלב/ת מקדם/ת עצמאות והשתתפות חברתית ומונע/ת תלות."
+        }
+      ]
+    },
+    {
+      "section_id": "tachi_goals",
+      "section_title": "4. מטרות ויעדים בתח״י (חינוך רגיל + צוות תומך)",
+      "repeat_for_goals": true,
+      "fields": [
+        {
+          "id": "goal_area",
+          "label": "תחום המטרה",
+          "type": "single_select",
+          "required": false,
+          "options": [
+            "לימודי / קוגניטיבי / מיומנויות יסוד",
+            "חברתי והשתתפות בקבוצת השווים",
+            "רגשי והתנהגותי",
+            "שפתי ותקשורתי",
+            "תפקודי / התארגנות ועצמאות"
+          ]
+        },
+        {
+          "id": "annual_goal",
+          "label": "מטרה שנתית / תקופתית",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "measurable_benchmarks",
+          "label": "יעדים מדידים ודרכי הערכה",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "homeroom_teacher_actions",
+          "label": "פעולות המחנכת/הגננת בכיתה/בגן",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "support_staff_actions",
+          "label": "פעולות צוות השילוב/מתי״א ותיאום עם המליאה",
+          "type": "long_text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "section_id": "tachi_review",
+      "section_title": "5. מעקב תקופתי וחתימת שותפים",
+      "fields": [
+        {
+          "id": "evaluation_date",
+          "label": "מועד הערכה תקופתית",
+          "type": "date",
+          "required": false
+        },
+        {
+          "id": "progress_and_adjustments_needed",
+          "label": "סיכום התקדמות ועדכון התאמות להמשך",
+          "type": "long_text",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "generation_boundary": {
+    "clinical_knowledge_source": false,
+    "infer_findings_from_options": false,
+    "infer_eligibility_from_participation": false,
+    "automatic_finalization": false,
+    "rules": [
+      "רק מידע מתועד ומאושר על ידי המחנכת/הגננת, צוות המתי״א וההורים ישמש כקלט לתח״י.",
+      "אין להסיק זכאות לשעות שילוב או לסייעת מתוך בחירת התאמות בשאלון.",
+      "תמיכות מחוץ לכיתה חייבות להיות מקושרות למטרות ההשתתפות בכיתת האם."
+    ]
+  }
+}

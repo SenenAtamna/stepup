@@ -223,13 +223,13 @@ export function ClinicalRecord({
     <div className="section-head">
       <div>
         <h2 className="section-title">התיק הקליני</h2>
-        <p className="page-subtitle" style={{ fontSize: ".84rem", marginTop: 3 }}>תל״א, תצפיות, פרופילים, דוחות ושיחות הורים של {childName}</p>
+        <p className="page-subtitle" style={{ fontSize: ".84rem", marginTop: 3 }}>תוכניות קודמות, תצפיות, פרופילים, דוחות ושיחות הורים של {childName}</p>
       </div>
       <FileText size={20} style={{ color: "hsl(var(--primary))" }} />
     </div>
     <div style={{ display: "grid", gap: 18 }}>
       <div>
-        <h3 className="section-title" style={{ fontSize: "1rem" }}>תל״א</h3>
+        <h3 className="section-title" style={{ fontSize: "1rem" }}>תל״א קודמות</h3>
         {ieps.length ? ieps.map((iep) => <div key={iep.id} style={{ padding: "12px 0", borderBottom: "1px solid hsl(var(--border))" }} data-testid={`clinical-iep-${iep.id}`}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
             <strong>{iep.schoolYear} · {periodLabel(iep.period)}</strong>

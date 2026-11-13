@@ -82,6 +82,7 @@ import { migrateLegacyChildAssignments } from '@/lib/childAssignments';
 import { supabase } from '@/integrations/supabase/client';
 import { EcologicalPanelMount } from '@/components/EcologicalPanelMount';
 import { ClinicalRecord, type ClinicIep, type ClinicObservation, type ClinicProfile } from '@/components/ClinicalRecord';
+import { OrganizationPlanDocumentsPanel } from '@/components/OrganizationPlanDocumentsPanel';
 
 type ChildStatus = 'פעיל' | 'ממתין לשיבוץ' | 'בתהליך קליטה';
 type TeamStatus = 'פעיל' | 'מוזמן' | 'לא פעיל';
@@ -532,6 +533,17 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
         <section className="card animate-in delay-2" style={{ padding:21, background:'hsl(var(--sidebar))', color:'hsl(var(--sidebar-foreground))', border:0 }}><div style={{ display:'flex', alignItems:'center', gap:9, marginBottom:16 }}><Target size={19} style={{ color:'hsl(var(--sidebar-primary))' }} /><strong>תמונת התקדמות</strong></div><div style={{ fontFamily:'Heebo', fontSize:'2.2rem', fontWeight:800 }}>{child.progress}%</div><p style={{ margin:'0 0 14px', opacity:.65, fontSize:'.83rem' }}>התקדמות ממוצעת במטרות</p><div className="progress-track" style={{ background:'hsl(var(--sidebar-accent))' }}><div className="progress-fill" style={{ width:`${child.progress}%`, background:'hsl(var(--sidebar-primary))' }} /></div></section>
       </aside>
     </div>
+    <OrganizationPlanDocumentsPanel
+      childId={child.id}
+      childName={child.name}
+      profession={profession}
+      currentUserId={store.currentUserId}
+      isManager={store.currentUserRole === "manager" || store.currentUserRole === "admin"}
+      isSchoolOrganization={store.organization.type === "בית ספר"}
+      canCreate={canChangeRecord || store.currentUserRole === "manager" || store.currentUserRole === "admin"}
+      ecologicalAvailable={ecologicalAvailable}
+      onOpenEcological={() => document.getElementById("ecological-iep")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+    />
     <ClinicalRecord key={child.id} childId={child.id} childName={child.name} canRecord={canRecordSession} canAddObservation={canAddObservation} currentUserId={store.currentUserId} ieps={store.ieps.filter((iep) => iep.childId === child.id)} observations={store.observations.filter((item) => item.childId === child.id)} profiles={store.clinicalProfiles.filter((profile) => profile.childId === child.id)} onWorkspaceRefresh={onRefresh} />
     {store.activeOrganizationId && <OrganizationCapabilityBoundary organizationId={store.activeOrganizationId} policy={store.capabilities} capability="ecological_iep">
       <section id="ecological-iep" className="eco-entry-section" aria-labelledby="ecological-iep-title" data-testid="section-ecological-iep"><div className="eco-entry-head"><ClipboardList size={20} /><div><h2 id="ecological-iep-title" className="section-title">תל״א אקולוגי</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>תרומות הצוות, תצפיות סביבתיות ובניית התוכנית המשותפת</p></div></div><EcologicalPanelMount organizationId={store.activeOrganizationId} childId={child.id} /></section>

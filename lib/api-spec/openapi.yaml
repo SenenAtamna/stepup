@@ -110,6 +110,41 @@ paths:
         "403": { description: Access denied }
         "404": { description: Plan absent in requested scope }
         "503": { description: Service unavailable }
+  /school-clinic/children/{childId}/plan-documents:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+    get:
+      operationId: listOrganizationPlanDocuments
+      tags: [school-clinic]
+      responses:
+        "200":
+          description: Child-scoped individual plans and TAHI documents
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationPlanDocumentsResponse" }
+        "403": { description: "Membership, assignment or organization type denied" }
+        "503": { description: Schema or service unavailable }
+    post:
+      operationId: saveOrganizationPlanDocument
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationPlanDocumentInput" }
+      responses:
+        "200":
+          description: Plan saved with optimistic version checks
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationPlanDocumentResponse" }
+        "400": { description: Invalid document content or workflow transition }
+        "403": { description: "Membership, assignment, role or organization type denied" }
+        "409": { description: A newer plan version already exists }
+        "503": { description: Schema or service unavailable }
   /admin/organizations/{organizationId}/capabilities:
     parameters:
       - name: organizationId
@@ -816,6 +851,57 @@ components:
         profile:
           $ref: "#/components/schemas/OrganizationClinicalProfile"
       required: [profile]
+    OrganizationPlanDocumentInput:
+      type: object
+      properties:
+        documentType:
+          type: string
+          enum: [individual_discipline_tala, tachi_inclusion_plan]
+        schoolYear: { type: string, minLength: 1, maxLength: 30 }
+        period: { type: string, enum: [beginning, mid, end] }
+        expectedVersion: { type: number, minimum: 0, multipleOf: 1 }
+        status: { type: string, enum: [draft, submitted] }
+        content:
+          type: object
+          additionalProperties: true
+      required: [documentType, schoolYear, period, expectedVersion, status, content]
+      additionalProperties: false
+    OrganizationPlanDocument:
+      type: object
+      properties:
+        id: { type: string }
+        childId: { type: string }
+        documentType: { type: string, enum: [individual_discipline_tala, tachi_inclusion_plan] }
+        schoolYear: { type: string }
+        period: { type: string, enum: [beginning, mid, end] }
+        disciplineKey: { type: ["string", "null"] }
+        authorId: { type: string }
+        authorName: { type: ["string", "null"] }
+        updatedBy: { type: string }
+        updatedByName: { type: ["string", "null"] }
+        content:
+          type: object
+          additionalProperties: true
+        status: { type: string, enum: [draft, submitted] }
+        version: { type: number, minimum: 1, multipleOf: 1 }
+        updatedAt: { type: string, format: date-time }
+        canEdit: { type: boolean }
+      required: [id, childId, documentType, schoolYear, period, disciplineKey, authorId, authorName, updatedBy, updatedByName, content, status, version, updatedAt, canEdit]
+    OrganizationPlanDocumentsResponse:
+      type: object
+      properties:
+        documents:
+          type: array
+          items: { $ref: "#/components/schemas/OrganizationPlanDocument" }
+        professionKey: { type: ["string", "null"] }
+        organizationType: { type: string }
+        tachiAvailable: { type: boolean }
+      required: [documents, professionKey, organizationType, tachiAvailable]
+    OrganizationPlanDocumentResponse:
+      type: object
+      properties:
+        document: { $ref: "#/components/schemas/OrganizationPlanDocument" }
+      required: [document]
     OrganizationParentConversationMethod:
       type: string
       enum: [in_person, phone]

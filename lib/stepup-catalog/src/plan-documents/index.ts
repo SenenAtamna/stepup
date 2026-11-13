@@ -1,0 +1,180 @@
+import { ORGANIZATION_PLAN_SCHEMAS } from "./schemas.generated";
+
+export type OrganizationPlanDocumentType = keyof typeof ORGANIZATION_PLAN_SCHEMAS;
+export type PlanFieldValue = string | number | string[];
+
+export type PlanDocumentContent = {
+  values: Record<string, PlanFieldValue>;
+  fieldNotes?: Record<string, string>;
+  sectionNotes?: Record<string, string>;
+  repeatSections?: Record<string, Array<{
+    id: string;
+    values: Record<string, PlanFieldValue>;
+    fieldNotes?: Record<string, string>;
+  }>>;
+};
+
+export type PlanFieldSchema = {
+  id: string;
+  label: string;
+  type: "single_select" | "multi_select" | "number" | "long_text" | "text" | "date";
+  required?: boolean;
+  options?: readonly string[];
+  placeholder?: string;
+};
+
+export type PlanSectionSchema = {
+  section_id: string;
+  section_title: string;
+  repeat_for_goals?: boolean;
+  repeat_for_shared_goals?: boolean;
+  repeat_for_tachi_goals?: boolean;
+  fields: readonly PlanFieldSchema[];
+};
+
+export type PlanDocumentSchema = {
+  schema_version: number;
+  document_type: OrganizationPlanDocumentType;
+  version: number;
+  title: string;
+  purpose: string;
+  instructions: readonly string[];
+  scope: readonly string[];
+  answer_policy: Record<string, boolean>;
+  sections: readonly PlanSectionSchema[];
+  generation_boundary: Record<string, unknown>;
+};
+
+export const organizationPlanSchemas = ORGANIZATION_PLAN_SCHEMAS as unknown as Record<
+  OrganizationPlanDocumentType,
+  PlanDocumentSchema
+>;
+
+export function isRepeatSection(section: PlanSectionSchema): boolean {
+  return Boolean(section.repeat_for_goals || section.repeat_for_shared_goals || section.repeat_for_tachi_goals);
+}
+
+export function validatePlanDocumentContent(
+  type: OrganizationPlanDocumentType,
+  input: unknown,
+): { ok: true; content: PlanDocumentContent } | { ok: false; error: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input) || JSON.stringify(input).length > 120_000) {
+    return { ok: false, error: "תוכן התוכנית אינו תקין או גדול מדי" };
+  }
+  const raw = input as Record<string, unknown>;
+  const values = raw.values;
+  const fieldNotes = raw.fieldNotes ?? {};
+  const sectionNotes = raw.sectionNotes ?? {};
+  const repeatSections = raw.repeatSections ?? {};
+  if (![values, fieldNotes, sectionNotes, repeatSections].every((part) => part && typeof part === "object" && !Array.isArray(part))) {
+    return { ok: false, error: "מבנה התשובות אינו תקין" };
+  }
+
+  const schema = organizationPlanSchemas[type];
+  const sections = new Map(schema.sections.map((section) => [section.section_id, section]));
+  const normalFields = new Map(
+    schema.sections.filter((section) => !isRepeatSection(section))
+      .flatMap((section) => section.fields.map((field) => [field.id, field] as const)),
+  );
+  const repeated = new Map(
+    schema.sections.filter(isRepeatSection).map((section) => [section.section_id, section]),
+  );
+  const safeValues: Record<string, PlanFieldValue> = {};
+  const safeFieldNotes: Record<string, string> = {};
+  const safeSectionNotes: Record<string, string> = {};
+  const safeRepeatSections: PlanDocumentContent["repeatSections"] = {};
+
+  const validateValue = (field: PlanFieldSchema, value: unknown): PlanFieldValue | null => {
+    if (value === "" || value === null || value === undefined) return "";
+    if (field.type === "multi_select") {
+      if (!Array.isArray(value) || value.length > 30 || value.some((item) => typeof item !== "string" || (field.options && !field.options.includes(item)))) return null;
+      return [...new Set(value as string[])];
+    }
+    if (field.type === "single_select") {
+      return typeof value === "string" && (!field.options || field.options.includes(value)) ? value : null;
+    }
+    if (field.type === "number") {
+      return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 168 ? value : null;
+    }
+    if (field.type === "date") {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+      const parsedDate = new Date(`${value}T00:00:00.000Z`);
+      return Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== value ? null : value;
+    }
+    return typeof value === "string" && value.length <= 10_000 ? value : null;
+  };
+  const validateNotes = (source: unknown, allowed: Set<string>, target: Record<string, string>) => {
+    if (!source || typeof source !== "object" || Array.isArray(source)) return false;
+    const entries = Object.entries(source as Record<string, unknown>);
+    if (entries.length > allowed.size) return false;
+    for (const [key, value] of entries) {
+      if (!allowed.has(key) || typeof value !== "string" || value.length > 2_000) return false;
+      if (value.trim()) target[key] = value.trim();
+    }
+    return true;
+  };
+
+  const rawValues = values as Record<string, unknown>;
+  if (Object.keys(rawValues).some((key) => !normalFields.has(key))) return { ok: false, error: "נשלח שדה שאינו קיים בתוכנית" };
+  for (const [id, field] of normalFields) {
+    const normalized = validateValue(field, rawValues[id]);
+    if (normalized === null) return { ok: false, error: `התשובה לשדה „${field.label}” אינה תקינה` };
+    if (field.required && (normalized === "" || (Array.isArray(normalized) && !normalized.length))) {
+      return { ok: false, error: `יש למלא את השדה „${field.label}”` };
+    }
+    if (normalized !== "") safeValues[id] = normalized;
+  }
+  if (!validateNotes(fieldNotes, new Set(normalFields.keys()), safeFieldNotes)) {
+    return { ok: false, error: "הערות השדות אינן תקינות" };
+  }
+  if (!validateNotes(sectionNotes, new Set(sections.keys()), safeSectionNotes)) {
+    return { ok: false, error: "הערות הסעיפים אינן תקינות" };
+  }
+  const rawRepeats = repeatSections as Record<string, unknown>;
+  if (Object.keys(rawRepeats).some((key) => !repeated.has(key))) return { ok: false, error: "נשלח סעיף חוזר שאינו קיים בתוכנית" };
+  for (const [sectionId, section] of repeated) {
+    const rows = rawRepeats[sectionId] ?? [];
+    if (!Array.isArray(rows) || rows.length > 20) return { ok: false, error: `מספר השורות בסעיף „${section.section_title}” אינו תקין` };
+    const rowFields = new Map(section.fields.map((field) => [field.id, field]));
+    safeRepeatSections![sectionId] = [];
+    for (const row of rows) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) return { ok: false, error: "שורת מטרה אינה תקינה" };
+      const rawRow = row as Record<string, unknown>;
+      const rowValues = rawRow.values;
+      if (!rawRow.id || typeof rawRow.id !== "string" || rawRow.id.length > 100
+        || !rowValues || typeof rowValues !== "object" || Array.isArray(rowValues)
+        || Object.keys(rowValues as Record<string, unknown>).some((key) => !rowFields.has(key))) {
+        return { ok: false, error: "שורת מטרה אינה תקינה" };
+      }
+      const normalizedRow: Record<string, PlanFieldValue> = {};
+      for (const [id, value] of Object.entries(rowValues as Record<string, unknown>)) {
+        const field = rowFields.get(id)!;
+        const normalized = validateValue(field, value);
+        if (normalized === null) return { ok: false, error: `התשובה לשדה „${field.label}” אינה תקינה` };
+        if (field.required && (normalized === "" || (Array.isArray(normalized) && !normalized.length))) {
+          return { ok: false, error: `יש למלא את השדה „${field.label}”` };
+        }
+        if (normalized !== "") normalizedRow[id] = normalized;
+      }
+      const normalizedNotes: Record<string, string> = {};
+      if (!validateNotes(rawRow.fieldNotes ?? {}, new Set(rowFields.keys()), normalizedNotes)) {
+        return { ok: false, error: "הערות שורת המטרה אינן תקינות" };
+      }
+      safeRepeatSections![sectionId].push({
+        id: rawRow.id,
+        values: normalizedRow,
+        ...(Object.keys(normalizedNotes).length ? { fieldNotes: normalizedNotes } : {}),
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    content: {
+      values: safeValues,
+      ...(Object.keys(safeFieldNotes).length ? { fieldNotes: safeFieldNotes } : {}),
+      ...(Object.keys(safeSectionNotes).length ? { sectionNotes: safeSectionNotes } : {}),
+      ...(Object.keys(safeRepeatSections!).length ? { repeatSections: safeRepeatSections } : {}),
+    },
+  };
+}

@@ -87,6 +87,88 @@ export const GetEcologicalDocxQueryParams = zod.object({
 export const GetEcologicalDocxResponse = zod.unknown()
 
 
+export const listOrganizationPlanDocumentsPathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const ListOrganizationPlanDocumentsParams = zod.object({
+  "childId": zod.coerce.string().regex(listOrganizationPlanDocumentsPathChildIdRegExp)
+})
+
+export const listOrganizationPlanDocumentsResponseDocumentsItemVersionMultipleOf = 1;
+
+
+
+export const ListOrganizationPlanDocumentsResponse = zod.object({
+  "documents": zod.array(zod.object({
+  "id": zod.string(),
+  "childId": zod.string(),
+  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan']),
+  "schoolYear": zod.string(),
+  "period": zod.enum(['beginning', 'mid', 'end']),
+  "disciplineKey": zod.string().nullable(),
+  "authorId": zod.string(),
+  "authorName": zod.string().nullable(),
+  "updatedBy": zod.string(),
+  "updatedByName": zod.string().nullable(),
+  "content": zod.record(zod.string(), zod.unknown()),
+  "status": zod.enum(['draft', 'submitted']),
+  "version": zod.number().min(1).multipleOf(listOrganizationPlanDocumentsResponseDocumentsItemVersionMultipleOf),
+  "updatedAt": zod.coerce.date(),
+  "canEdit": zod.boolean()
+})),
+  "professionKey": zod.string().nullable(),
+  "organizationType": zod.string()
+})
+
+
+export const saveOrganizationPlanDocumentPathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const SaveOrganizationPlanDocumentParams = zod.object({
+  "childId": zod.coerce.string().regex(saveOrganizationPlanDocumentPathChildIdRegExp)
+})
+
+export const saveOrganizationPlanDocumentBodySchoolYearMax = 30;
+
+export const saveOrganizationPlanDocumentBodyExpectedVersionMin = 0;
+export const saveOrganizationPlanDocumentBodyExpectedVersionMultipleOf = 1;
+
+
+
+export const SaveOrganizationPlanDocumentBody = zod.object({
+  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan']),
+  "schoolYear": zod.string().min(1).max(saveOrganizationPlanDocumentBodySchoolYearMax),
+  "period": zod.enum(['beginning', 'mid', 'end']),
+  "expectedVersion": zod.number().min(saveOrganizationPlanDocumentBodyExpectedVersionMin).multipleOf(saveOrganizationPlanDocumentBodyExpectedVersionMultipleOf),
+  "status": zod.enum(['draft', 'submitted']),
+  "content": zod.record(zod.string(), zod.unknown())
+})
+
+export const saveOrganizationPlanDocumentResponseDocumentVersionMultipleOf = 1;
+
+
+
+export const SaveOrganizationPlanDocumentResponse = zod.object({
+  "document": zod.object({
+  "id": zod.string(),
+  "childId": zod.string(),
+  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan']),
+  "schoolYear": zod.string(),
+  "period": zod.enum(['beginning', 'mid', 'end']),
+  "disciplineKey": zod.string().nullable(),
+  "authorId": zod.string(),
+  "authorName": zod.string().nullable(),
+  "updatedBy": zod.string(),
+  "updatedByName": zod.string().nullable(),
+  "content": zod.record(zod.string(), zod.unknown()),
+  "status": zod.enum(['draft', 'submitted']),
+  "version": zod.number().min(1).multipleOf(saveOrganizationPlanDocumentResponseDocumentVersionMultipleOf),
+  "updatedAt": zod.coerce.date(),
+  "canEdit": zod.boolean()
+})
+})
+
+
 /**
  * @summary System administrator capability configuration
  */

@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "document_type": "individual_discipline_tala",
+  "version": 1,
+  "title": "תל״א דיסציפלינרית נפרדת — תוכנית אישית לפי תחום מקצועי",
+  "framework": "Discipline-Specific-Clinical-Pedagogical",
+  "regulatory_context": "מסגרת חינוך מיוחד — פרק נפרד לכל איש מקצוע בצוות",
+  "purpose": "תיעוד הערכה, מטרות ודרכי התערבות בתחום הדעת הספציפי של איש המקצוע, בנפרד משאר הצוות",
+  "instructions": [
+    "כל איש צוות ממלא מסמך זה עבור תחום התמחותו בלבד.",
+    "יש להפריד בין ממצאי הערכה פורמלית, תצפית ישירה ודיווח של הורים או צוות אחר.",
+    "מטרות הטיפול חייבות להיות מדידות ונגזרות אך ורק מממצאים מתועדים.",
+    "אין להסיק מטרות או התערבויות מתוך תבניות או אפשרויות בחירה שלא אושרו במפורש."
+  ],
+  "scope": [
+    "organization_id",
+    "child_id",
+    "school_year",
+    "period",
+    "author_id",
+    "discipline_key",
+    "discipline_label"
+  ],
+  "answer_policy": {
+    "allow_partial_save": true,
+    "optional_note_per_field": true,
+    "optional_note_per_section": true,
+    "unknown_is_missing_evidence": true
+  },
+  "sections": [
+    {
+      "section_id": "author_and_setting",
+      "section_title": "1. פרטי התחום המקצועי ומסגרת העבודה",
+      "fields": [
+        {
+          "id": "discipline_role",
+          "label": "תפקיד איש המקצוע",
+          "type": "single_select",
+          "required": true,
+          "options": [
+            "גננת / מחנכת חנ״מ",
+            "קלינאי/ת תקשורת",
+            "מרפא/ה בעיסוק",
+            "פיזיותרפיסט/ית",
+            "מטפל/ת באמצעות אומנויות",
+            "פסיכולוג/ית",
+            "אחר — פירוט בהערה"
+          ]
+        },
+        {
+          "id": "service_delivery_model",
+          "label": "אופן מתן המענה",
+          "type": "multi_select",
+          "required": false,
+          "options": [
+            "טיפול פרטני בחדר טיפולים",
+            "טיפול זוגי או בקבוצה קטנה",
+            "התערבות בתוך מרחב הגן/הכיתה",
+            "הדרכת צוות",
+            "הדרכת הורים"
+          ]
+        },
+        {
+          "id": "weekly_allocation_hours",
+          "label": "היקף שעות שבועיות מתוכנן בתחום זה",
+          "type": "number",
+          "required": false
+        }
+      ]
+    },
+    {
+      "section_id": "discipline_assessment",
+      "section_title": "2. תמונת מצב ותפקוד בתחום המקצועי",
+      "fields": [
+        {
+          "id": "assessment_sources",
+          "label": "מקורות המידע שעליהם מבוססת ההערכה",
+          "type": "multi_select",
+          "required": false,
+          "options": [
+            "תצפית ישירה של איש המקצוע",
+            "הערכה מובנית / כלי אבחון מקצועי",
+            "דוח קודם / אבחון חיצוני",
+            "דיווח גננת / צוות חינוכי",
+            "דיווח הורים"
+          ]
+        },
+        {
+          "id": "domain_strengths",
+          "label": "חוזקות ויכולות שנצפו בתחום המקצועי",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "פרטי יכולות קיימות, תחומי עניין ודרכי למידה יעילות שנצפו."
+        },
+        {
+          "id": "domain_challenges",
+          "label": "מוקדי קושי וחסמים בתחום המקצועי",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "תארי קשיים ממוקדים תוך ציון מקור המידע והקשר התצפית."
+        }
+      ]
+    },
+    {
+      "section_id": "discipline_goals",
+      "section_title": "3. מטרות, יעדים ודרכי התערבות בתחום",
+      "repeat_for_goals": true,
+      "fields": [
+        {
+          "id": "goal_domain_category",
+          "label": "תת-תחום מקצועי",
+          "type": "text",
+          "required": false,
+          "placeholder": "לדוגמה: ויסות חושי, תקשורת פרגמטית, מוטוריקה עדינה, מיומנויות טרום-קריאה."
+        },
+        {
+          "id": "long_term_goal",
+          "label": "מטרת על בתחום המקצועי",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "measurable_objectives",
+          "label": "יעדים מדידים לטווח קצר",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "הגדירי התנהגות נצפית, תנאים, רמת סיוע וקריטריון הצלחה."
+        },
+        {
+          "id": "intervention_strategies",
+          "label": "דרכי התערבות וכלים מקצועיים",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "אילו אסטרטגיות, אביזרים או תיווך יופעלו בטיפול."
+        },
+        {
+          "id": "carryover_recommendations",
+          "label": "המלצות להעברה (Carryover) לשגרת הגן והבית",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "הצעות ליישום יומיומי — אינן מחייבות ללא תיאום בישיבת צוות."
+        }
+      ]
+    },
+    {
+      "section_id": "discipline_evaluation",
+      "section_title": "4. מעקב והערכת התקדמות בתחום",
+      "fields": [
+        {
+          "id": "review_date",
+          "label": "מועד הערכה מחודשת",
+          "type": "date",
+          "required": false
+        },
+        {
+          "id": "progress_status",
+          "label": "סטטוס התקדמות (למילוי בתקופת הערכה)",
+          "type": "single_select",
+          "required": false,
+          "options": [
+            "טרם הוערך (תוכנית התחלתית)",
+            "המטרה הושגה במלואה",
+            "התקדמות משמעותית — ממשיכים",
+            "התקדמות חלקית — נדרש דיוק התערבות",
+            "ללא שינוי נצפה — נדרש בירור צוות"
+          ]
+        },
+        {
+          "id": "evaluation_evidence",
+          "label": "ראיות ותיעוד להערכת ההתקדמות",
+          "type": "long_text",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "generation_boundary": {
+    "clinical_knowledge_source": false,
+    "infer_findings_from_options": false,
+    "cross_discipline_override": false,
+    "automatic_finalization": false,
+    "rules": [
+      "כל מסמך מייצג את נקודת המבט של מחברו בלבד ואינו מחליף תל״א מוסדית מאושרת.",
+      "אין למזג אוטומטית בין פרקים של מטפלים שונים ללא אישור מפורש של מנהלת המסגרת.",
+      "אין להשלים מטרות או אבחנות שלא נכתבו במפורש על ידי איש המקצוע."
+    ]
+  }
+}

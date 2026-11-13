@@ -9,7 +9,8 @@
     "./capability-boundary": "./src/capability-boundary.tsx",
     "./ecological-types": "./src/ecological-types.ts",
     "./ecological-questionnaires": "./src/ecological-questionnaires.generated.ts",
-    "./ecological-panel": "./src/ecological/EcologicalPanel.tsx"
+    "./ecological-panel": "./src/ecological/EcologicalPanel.tsx",
+    "./plan-documents": "./src/plan-documents/index.ts"
   },
   "peerDependencies": {
     "react": "^19.1.0"

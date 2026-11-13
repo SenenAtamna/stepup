@@ -205,6 +205,107 @@ export interface OrganizationClinicalProfileResponse {
   profile: OrganizationClinicalProfile;
 }
 
+export type OrganizationPlanDocumentInputDocumentType = typeof OrganizationPlanDocumentInputDocumentType[keyof typeof OrganizationPlanDocumentInputDocumentType];
+
+
+export const OrganizationPlanDocumentInputDocumentType = {
+  individual_discipline_tala: 'individual_discipline_tala',
+  tachi_inclusion_plan: 'tachi_inclusion_plan',
+} as const;
+
+export type OrganizationPlanDocumentInputPeriod = typeof OrganizationPlanDocumentInputPeriod[keyof typeof OrganizationPlanDocumentInputPeriod];
+
+
+export const OrganizationPlanDocumentInputPeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export type OrganizationPlanDocumentInputStatus = typeof OrganizationPlanDocumentInputStatus[keyof typeof OrganizationPlanDocumentInputStatus];
+
+
+export const OrganizationPlanDocumentInputStatus = {
+  draft: 'draft',
+  submitted: 'submitted',
+} as const;
+
+export type OrganizationPlanDocumentInputContent = { [key: string]: unknown };
+
+export interface OrganizationPlanDocumentInput {
+  documentType: OrganizationPlanDocumentInputDocumentType;
+  /**
+     * @minLength 1
+     * @maxLength 30
+     */
+  schoolYear: string;
+  period: OrganizationPlanDocumentInputPeriod;
+  /** @minimum 0 */
+  expectedVersion: number;
+  status: OrganizationPlanDocumentInputStatus;
+  content: OrganizationPlanDocumentInputContent;
+}
+
+export type OrganizationPlanDocumentDocumentType = typeof OrganizationPlanDocumentDocumentType[keyof typeof OrganizationPlanDocumentDocumentType];
+
+
+export const OrganizationPlanDocumentDocumentType = {
+  individual_discipline_tala: 'individual_discipline_tala',
+  tachi_inclusion_plan: 'tachi_inclusion_plan',
+} as const;
+
+export type OrganizationPlanDocumentPeriod = typeof OrganizationPlanDocumentPeriod[keyof typeof OrganizationPlanDocumentPeriod];
+
+
+export const OrganizationPlanDocumentPeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export type OrganizationPlanDocumentContent = { [key: string]: unknown };
+
+export type OrganizationPlanDocumentStatus = typeof OrganizationPlanDocumentStatus[keyof typeof OrganizationPlanDocumentStatus];
+
+
+export const OrganizationPlanDocumentStatus = {
+  draft: 'draft',
+  submitted: 'submitted',
+} as const;
+
+export interface OrganizationPlanDocument {
+  id: string;
+  childId: string;
+  documentType: OrganizationPlanDocumentDocumentType;
+  schoolYear: string;
+  period: OrganizationPlanDocumentPeriod;
+  /** @nullable */
+  disciplineKey: string | null;
+  authorId: string;
+  /** @nullable */
+  authorName: string | null;
+  updatedBy: string;
+  /** @nullable */
+  updatedByName: string | null;
+  content: OrganizationPlanDocumentContent;
+  status: OrganizationPlanDocumentStatus;
+  /** @minimum 1 */
+  version: number;
+  updatedAt: string;
+  canEdit: boolean;
+}
+
+export interface OrganizationPlanDocumentsResponse {
+  documents: OrganizationPlanDocument[];
+  /** @nullable */
+  professionKey: string | null;
+  organizationType: string;
+}
+
+export interface OrganizationPlanDocumentResponse {
+  document: OrganizationPlanDocument;
+}
+
 export type OrganizationParentConversationMethod = typeof OrganizationParentConversationMethod[keyof typeof OrganizationParentConversationMethod];
 
 

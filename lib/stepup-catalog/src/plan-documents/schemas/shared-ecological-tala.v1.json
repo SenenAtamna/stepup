@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "document_type": "shared_ecological_tala",
+  "version": 1,
+  "title": "תל״א אקולוגית משותפת — תוכנית השתתפות רב-מקצועית בגן",
+  "framework": "Ecological-Collaborative-Participation",
+  "regulatory_context": "מסגרת חינוך מיוחד — מסמך אחוד של הגננת והצוות הרב-מקצועי בשיתוף המשפחה",
+  "purpose": "גיבוש מטרות השתתפות משותפות בסביבות החיים הטבעיות של הגן, תוך איגום תרומות הגננת, המטפלים וההורים",
+  "instructions": [
+    "התוכנית נבנית מתוך פרופילים מאושרים בלבד (פרופיל גננת, פרופילי מטפלים ודיווח הורים).",
+    "כל מטרה חייבת להיות מנוסחת במונחי השתתפות ותפקוד בסביבה טבעית, ולא כמונח קליני מבודד.",
+    "יש לשמר את הייחוס למקור המידע (תצפית גננת, תצפית מטפל, דברי הילד/ה, דיווח הורים).",
+    "פערים או סתירות בין תצפיות של אנשי צוות שונים יוצגו בגלוי לבירור ולא יימחקו.",
+    "המנהלת והצוות הרב-מקצועי מאשרים את המטרות; AI אינו רשאי לקבוע מטרות או לסיים תוכנית אוטומטית."
+  ],
+  "scope": [
+    "organization_id",
+    "child_id",
+    "school_year",
+    "period",
+    "lead_manager_id",
+    "contributing_profile_ids"
+  ],
+  "answer_policy": {
+    "allow_partial_save": true,
+    "require_explicit_manager_selection": true,
+    "unknown_is_missing_evidence": true
+  },
+  "sections": [
+    {
+      "section_id": "team_and_family_partnership",
+      "section_title": "1. שותפים לתוכנית וקול הילד/ה והמשפחה",
+      "fields": [
+        {
+          "id": "meeting_date",
+          "label": "תאריך ישיבת הצוות והמשפחה לבניית התל״א",
+          "type": "date",
+          "required": false
+        },
+        {
+          "id": "participating_roles",
+          "label": "משתתפים שתרמו לגיבוש התוכנית",
+          "type": "multi_select",
+          "required": false,
+          "options": [
+            "מנהלת הגן / גננת מובילה",
+            "הורים / אפוטרופוסים",
+            "הילד/ה (באופן מותאם)",
+            "קלינאי/ת תקשורת",
+            "מרפא/ה בעיסוק",
+            "מטפל/ת רגשי/ת",
+            "פסיכולוג/ית הגן",
+            "סייע/ת / תומך/ת חינוך"
+          ]
+        },
+        {
+          "id": "child_voice_summary",
+          "label": "רצונות, תחומי עניין והעדפות של הילד/ה (מבוסס תיעוד)",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "איגום של תחומי העניין ודרכי הביטוי שתועדו, עם ציון המקור."
+        },
+        {
+          "id": "family_priorities_summary",
+          "label": "סדרי עדיפויות ובקשות של המשפחה",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "המטרות החשובות להורים בחיי היומיום בגן ובבית, כפי שנמסרו על ידם."
+        }
+      ]
+    },
+    {
+      "section_id": "ecological_participation_map",
+      "section_title": "2. מפת השתתפות אקולוגית — חוזקות, חסמים ותמיכות בסביבות הגן",
+      "fields": [
+        {
+          "id": "cross_environment_strengths",
+          "label": "עוגנים וחוזקות בהשתתפות (היכן ומתי הילד/ה פורח/ת)",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "סביבות, פעילויות וקשרים שבהם נצפתה השתתפות מוצלחת, כולל מה תמך בה."
+        },
+        {
+          "id": "priority_participation_barriers",
+          "label": "מוקדי חסם להשתתפות שנבחרו למיקוד הצוות",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "מצבים או סביבות שבהם נצפה קושי בהשתתפות, תוך הפרדה בין תצפיות שונות."
+        },
+        {
+          "id": "documented_discrepancies_for_review",
+          "label": "הבדלים שנצפו בין סביבות או בין מדווחים (לבירור מתמשך)",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "לדוגמה: השתתפות שונה בחדר טיפולים שקט לעומת חצר רועשת — ללא הכרעה חד-צדדית."
+        }
+      ]
+    },
+    {
+      "section_id": "shared_ecological_goals",
+      "section_title": "3. מטרות השתתפות אקולוגיות משותפות ותוכנית פעולה רב-מקצועית",
+      "repeat_for_shared_goals": true,
+      "fields": [
+        {
+          "id": "target_environments",
+          "label": "סביבות הגן שבהן המטרה מתממשת",
+          "type": "multi_select",
+          "required": false,
+          "options": [
+            "משחקי שולחן",
+            "חצר",
+            "מפגש קבוצתי",
+            "ארוחה",
+            "סדנה ויצירה",
+            "שירותים",
+            "משחק חופשי וסמלי",
+            "מעברים",
+            "טיפול והוראה מותאמת",
+            "פעילויות לא שגרתיות"
+          ]
+        },
+        {
+          "id": "shared_participation_goal",
+          "label": "מטרת ההשתתפות המשותפת (מנוסחת מנקודת מבט הילד/ה בסביבה)",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "לדוגמה: הילד/ה ישתתף/תשתתף במשחק משותף עם חבר בפינת הבנייה במשך 10 דקות בעזרת תיווך חזותי."
+        },
+        {
+          "id": "measurable_success_indicators",
+          "label": "מדדי הצלחה נצפים בשגרת הגן",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "environmental_adaptations",
+          "label": "התאמות בסביבה, בזמן, בחומרים ובשגרה",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "שינויים פיזיים, הטרמה, אביזרי תקשורת, ארגון קבוצה קטנה וכו׳."
+        },
+        {
+          "id": "teacher_and_aide_role",
+          "label": "חלקם של הגננת וצוות הגן בשגרה היומיומית",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "therapists_coordinated_role",
+          "label": "חלקם של המטפלים (בחדר הטיפולים ובמרחב הגן) לקידום מטרה זו",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "פירוט תרומת כל מטפל רלוונטי (קלינאות, ריפוי בעיסוק, רגשי) לאותה מטרה משותפת."
+        },
+        {
+          "id": "family_partnership_role",
+          "label": "חיבור לבית ושיתוף פעולה עם ההורים (בהסכמתם)",
+          "type": "long_text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "section_id": "formative_review",
+      "section_title": "4. מעקב משותף והערכת השפעת ההתאמות",
+      "fields": [
+        {
+          "id": "next_team_review_date",
+          "label": "מועד ישיבת מעקב רב-מקצועית",
+          "type": "date",
+          "required": false
+        },
+        {
+          "id": "participation_change_summary",
+          "label": "שינויים שנצפו בהשתתפות ויעילות ההתאמות הסביבתיות",
+          "type": "long_text",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "generation_boundary": {
+    "clinical_knowledge_source": false,
+    "infer_findings_from_options": false,
+    "infer_signature_from_participation": false,
+    "automatic_finalization": false,
+    "rules": [
+      "רק תשובות ופרופילים שאושרו במפורש על ידי מנהלת הגן ישמשו לבניית התוכנית.",
+      "יש לשמר את שמות המחברים, תפקידיהם ותאריכי התצפיות עבור כל נתון שמוזג לתל״א.",
+      "אין להמציא מטרות אקולוגיות שאינן נשענות על תצפית מתועדת או בקשת הורים/ילד.",
+      "סתירות בין דיווחי הצוות יוצגו כנקודה לבירור בצוות ולא ייושבו אוטומטית על ידי AI."
+    ]
+  }
+}

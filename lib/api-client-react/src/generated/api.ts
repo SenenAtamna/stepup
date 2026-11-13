@@ -51,6 +51,9 @@ import type {
   OrganizationParentConversationDraftResponse,
   OrganizationParentConversationInput,
   OrganizationParentConversationResponse,
+  OrganizationPlanDocumentInput,
+  OrganizationPlanDocumentResponse,
+  OrganizationPlanDocumentsResponse,
   OrganizationReportDownloadResponse,
   OrganizationReportGenerateInput,
   OrganizationReportResponse,
@@ -430,6 +433,160 @@ export function useGetEcologicalDocx<TData = Awaited<ReturnType<typeof getEcolog
 
 
 
+
+export const getListOrganizationPlanDocumentsUrl = (childId: string,) => {
+
+
+
+
+  return `/api/school-clinic/children/${childId}/plan-documents`
+}
+
+export const listOrganizationPlanDocuments = async (childId: string, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationPlanDocumentsResponse> => {
+
+  return customFetch<OrganizationPlanDocumentsResponse>(getListOrganizationPlanDocumentsUrl(childId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListOrganizationPlanDocumentsQueryKey = (childId: string,) => {
+    return [
+    `/api/school-clinic/children/${childId}/plan-documents`
+    ] as const;
+    }
+
+
+export const getListOrganizationPlanDocumentsQueryOptions = <TData = Awaited<ReturnType<typeof listOrganizationPlanDocuments>>, TError = ErrorType<void>>(childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrganizationPlanDocuments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOrganizationPlanDocumentsQueryKey(childId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrganizationPlanDocuments>>> = ({ signal }) => listOrganizationPlanDocuments(childId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: childId !== null && childId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOrganizationPlanDocuments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListOrganizationPlanDocumentsQueryResult = NonNullable<Awaited<ReturnType<typeof listOrganizationPlanDocuments>>>
+export type ListOrganizationPlanDocumentsQueryError = ErrorType<void>
+
+
+
+export function useListOrganizationPlanDocuments<TData = Awaited<ReturnType<typeof listOrganizationPlanDocuments>>, TError = ErrorType<void>>(
+ childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrganizationPlanDocuments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListOrganizationPlanDocumentsQueryOptions(childId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveOrganizationPlanDocumentUrl = (childId: string,) => {
+
+
+
+
+  return `/api/school-clinic/children/${childId}/plan-documents`
+}
+
+export const saveOrganizationPlanDocument = async (childId: string,
+    organizationPlanDocumentInput: OrganizationPlanDocumentInput, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationPlanDocumentResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OrganizationPlanDocumentResponse>(getSaveOrganizationPlanDocumentUrl(childId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(organizationPlanDocumentInput)
+  }
+);}
+
+
+
+
+
+export const getSaveOrganizationPlanDocumentMutationKey = () => ['saveOrganizationPlanDocument'] as const;
+
+export const getSaveOrganizationPlanDocumentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOrganizationPlanDocument>>, TError,SaveOrganizationPlanDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveOrganizationPlanDocument>>, TError,SaveOrganizationPlanDocumentMutationVariables, TContext> => {
+
+const mutationKey = getSaveOrganizationPlanDocumentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveOrganizationPlanDocument>>, SaveOrganizationPlanDocumentMutationVariables> = (props) => {
+          const {childId,data} = props ?? {};
+
+          return  saveOrganizationPlanDocument(childId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveOrganizationPlanDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof saveOrganizationPlanDocument>>>
+    export type SaveOrganizationPlanDocumentMutationBody = BodyType<OrganizationPlanDocumentInput>
+    export type SaveOrganizationPlanDocumentMutationError = ErrorType<void>
+    export type SaveOrganizationPlanDocumentMutationVariables = {childId: string;data: BodyType<OrganizationPlanDocumentInput>}
+
+    export const useSaveOrganizationPlanDocument = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOrganizationPlanDocument>>, TError,SaveOrganizationPlanDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveOrganizationPlanDocument>>,
+        TError,
+        SaveOrganizationPlanDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveOrganizationPlanDocumentMutationOptions(options));
+    }
 
 export const getGetOrganizationCapabilitiesUrl = (organizationId: string,) => {
 

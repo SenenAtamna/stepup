@@ -14,6 +14,8 @@ import {
   GetOrganizationParentConversationResponse,
   GetOrganizationReportDocxParams,
   GetOrganizationReportDocxResponse,
+  ListOrganizationPlanDocumentsParams,
+  ListOrganizationPlanDocumentsResponse,
   ListOrganizationReportsParams,
   ListOrganizationReportsResponse,
   RecommendOrganizationIepGoalsBody,
@@ -22,8 +24,15 @@ import {
   RedeemOrganizationDocumentDownloadResponse,
   RetryOrganizationReportEmailParams,
   RetryOrganizationReportEmailResponse,
+  SaveOrganizationPlanDocumentBody,
+  SaveOrganizationPlanDocumentParams,
+  SaveOrganizationPlanDocumentResponse,
   StartOrganizationIepDraftBody,
 } from "@workspace/api-zod";
+import {
+  validatePlanDocumentContent,
+  type OrganizationPlanDocumentType,
+} from "@workspace/stepup-catalog/plan-documents";
 import { getOpenAIFastModel, getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
@@ -79,6 +88,11 @@ function isOrganizationProfileSchemaMissing(error: any) {
     && String(error?.message ?? "").includes("school_clinic_child_profiles");
 }
 
+function isOrganizationPlanDocumentSchemaMissing(error: any) {
+  return ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error?.code ?? "").toUpperCase())
+    && String(error?.message ?? "").includes("organization_plan_documents");
+}
+
 function asPlainRecord(value: unknown): Record<string, any> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, any>
@@ -102,6 +116,69 @@ function normalizeOrganizationIepProfession(profession: unknown): string | null 
 function normalizeOrganizationProfileProfession(profession: unknown): string | null {
   if (typeof profession === "string" && ["גננת", "kindergarten_teacher"].includes(profession.trim())) return "גננת";
   return normalizeOrganizationIepProfession(profession);
+}
+
+function organizationPlanDisciplineKey(profession: unknown): string | null {
+  if (typeof profession !== "string" || !profession.trim()) return null;
+  const normalized = profession.trim().toLocaleLowerCase("he-IL");
+  const aliases: Record<string, string> = {
+    "גננת": "kindergarten_teacher",
+    "קלינאות תקשורת": "speech_language_therapy",
+    "ריפוי בעיסוק": "occupational_therapy",
+    "פיזיותרפיה": "physiotherapy",
+    "חינוך מיוחד": "special_education",
+    "ניתוח התנהגות": "behavior_analysis",
+    "טיפול רגשי": "emotional_therapy",
+    "פסיכולוגיה": "psychology",
+    "טיפול באמצעות אומנויות": "arts_therapy",
+  };
+  const canonical = Object.entries(aliases).find(([label]) => normalized.includes(label));
+  if (canonical) return canonical[1];
+  if (normalized.includes("קלינ") || normalized.includes("שפה ותקשורת")) return "speech_language_therapy";
+  if (normalized.includes("ריפוי בעיסוק") || normalized.includes("מרפא")) return "occupational_therapy";
+  if (normalized.includes("פיזיותרפ")) return "physiotherapy";
+  if (normalized.includes("חינוך מיוחד") || normalized.includes("הוראה מותאמת")) return "special_education";
+  if (normalized.includes("ניתוח התנהגות") || normalized.includes("aba")) return "behavior_analysis";
+  if (normalized.includes("טיפול רגשי") || normalized.includes("מטפל רגשי") || normalized.includes("מטפלת רגשית")) return "emotional_therapy";
+  if (normalized.includes("פסיכולוג")) return "psychology";
+  if (normalized.includes("אמנות") || normalized.includes("אומנות") || normalized.includes("arts")) return "arts_therapy";
+  return `custom:${normalized.replace(/\s+/g, "_").slice(0, 120)}`;
+}
+
+function organizationPlanDisciplineLabel(profession: unknown): string | null {
+  if (typeof profession !== "string" || !profession.trim()) return null;
+  const normalized = profession.trim().toLocaleLowerCase("he-IL");
+  if (normalized.includes("גננת") || normalized.includes("kindergarten_teacher")) return "גננת / מחנכת חנ״מ";
+  if (normalized.includes("קלינ") || normalized.includes("שפה ותקשורת")) return "קלינאי/ת תקשורת";
+  if (normalized.includes("ריפוי בעיסוק") || normalized.includes("מרפא")) return "מרפא/ה בעיסוק";
+  if (normalized.includes("פיזיותרפ")) return "פיזיותרפיסט/ית";
+  if (normalized.includes("אמנות") || normalized.includes("אומנות") || normalized.includes("arts")) return "מטפל/ת באמצעות אומנויות";
+  if (normalized.includes("פסיכולוג")) return "פסיכולוג/ית";
+  if (normalized.includes("חינוך מיוחד") || normalized.includes("הוראה מותאמת")) return "גננת / מחנכת חנ״מ";
+  return "אחר — פירוט בהערה";
+}
+
+function canLeadOrganizationTachi(profession: unknown): boolean {
+  if (typeof profession !== "string") return false;
+  const normalized = profession.trim().toLocaleLowerCase("he-IL");
+  return normalized.includes("גננת")
+    || normalized.includes("מחנכת")
+    || normalized.includes("חינוך מיוחד")
+    || normalized.includes("הוראה מותאמת")
+    || normalized.includes("kindergarten_teacher");
+}
+
+async function hasOrganizationKindergartenTeacher(
+  auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
+) {
+  const { data, error } = await auth.admin
+    .from("organization_ecological_teacher_permissions")
+    .select("user_id")
+    .eq("organization_id", auth.organizationId)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
 }
 
 // Teacher session notes are independent of the clinical IEP goal-bank professions.
@@ -1581,6 +1658,272 @@ router.post("/school-clinic/children/:childId/observations", async (req, res) =>
   } catch (error: any) {
     if (isDbConnectionError(error)) { res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return; }
     res.status(400).json({ error: error.message || "שגיאה בשמירת התצפיות" });
+  }
+});
+
+router.get("/school-clinic/children/:childId/plan-documents", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    const parsedParams = ListOrganizationPlanDocumentsParams.safeParse(req.params);
+    if (!parsedParams.success) {
+      res.status(400).json({ error: "מזהה הילד/ה אינו תקין" });
+      return;
+    }
+    const childId = parsedParams.data.childId;
+    if (!await ensureChild(auth, childId)) {
+      res.status(404).json({ error: "הרשומה לא נמצאה" });
+      return;
+    }
+
+    const organization = auth.availableOrganizations.find((item) => item.id === auth.organizationId);
+    const organizationType = String(organization?.type ?? "organization");
+    const isSchoolOrganization = organizationType === "school" || organizationType === "בית ספר";
+    const tachiAvailable = isSchoolOrganization || await hasOrganizationKindergartenTeacher(auth);
+    let individualQuery = auth.admin.from("organization_plan_documents")
+      .select("*")
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", childId)
+      .eq("document_type", "individual_discipline_tala")
+      .order("updated_at", { ascending: false })
+      .limit(100);
+    if (!canManageOrganization(auth)) individualQuery = individualQuery.eq("author_id", auth.user.id);
+    const ecologicalSchoolQuery = tachiAvailable
+      ? auth.admin.from("organization_plan_documents")
+          .select("*")
+          .eq("organization_id", auth.organizationId)
+          .eq("child_id", childId)
+          .eq("document_type", "tachi_inclusion_plan")
+          .order("updated_at", { ascending: false })
+          .limit(1)
+      : Promise.resolve({ data: [] as any[], error: null });
+    const [individualResult, tachiResult] = await Promise.all([individualQuery, ecologicalSchoolQuery]);
+    const queryError = individualResult.error || tachiResult.error;
+    if (queryError) {
+      if (isOrganizationPlanDocumentSchemaMissing(queryError)) {
+        res.status(503).json({
+          error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+          code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+        });
+        return;
+      }
+      throw queryError;
+    }
+
+    const rows = [...asArray<any>(individualResult.data), ...asArray<any>(tachiResult.data)]
+      .sort((a: any, b: any) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+    const profileIds = [...new Set(rows.flatMap((row: any) => [row.author_id, row.updated_by]).filter(Boolean))];
+    const { data: profiles, error: profilesError } = profileIds.length
+      ? await auth.admin.from("profiles").select("id, full_name, email").in("id", profileIds)
+      : { data: [], error: null };
+    if (profilesError) throw profilesError;
+    const names = new Map(asArray<any>(profiles).map((profile: any) => [
+      profile.id,
+      profile.full_name || profile.email || null,
+    ]));
+    const documents = rows.map((row: any) => {
+      const isAuthor = row.author_id === auth.user.id;
+      const canEdit = row.document_type === "individual_discipline_tala"
+        ? isAuthor && row.status === "draft"
+        : Boolean(canManageOrganization(auth) || (
+            canLeadOrganizationTachi(auth.profile.profession)
+            && isAuthor
+            && row.status === "draft"
+          ));
+      return {
+        id: row.id,
+        childId: row.child_id,
+        documentType: row.document_type,
+        schoolYear: row.school_year,
+        period: row.period,
+        disciplineKey: row.discipline_key ?? null,
+        authorId: row.author_id,
+        authorName: names.get(row.author_id) ?? null,
+        updatedBy: row.updated_by,
+        updatedByName: names.get(row.updated_by) ?? null,
+        content: row.content,
+        status: row.status,
+        version: row.version,
+        updatedAt: row.updated_at,
+        canEdit,
+      };
+    });
+    res.json(ListOrganizationPlanDocumentsResponse.parse({
+      documents,
+      professionKey: organizationPlanDisciplineKey(auth.profile.profession),
+      organizationType,
+      tachiAvailable,
+    }));
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(400).json({ error: "לא ניתן לטעון את התוכניות כרגע" });
+  }
+});
+
+router.post("/school-clinic/children/:childId/plan-documents", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    const parsedParams = SaveOrganizationPlanDocumentParams.safeParse(req.params);
+    const parsedBody = SaveOrganizationPlanDocumentBody.safeParse(req.body);
+    if (!parsedParams.success || !parsedBody.success) {
+      res.status(400).json({ error: "פרטי התוכנית אינם תקינים" });
+      return;
+    }
+    const childId = parsedParams.data.childId;
+    const body = parsedBody.data;
+    if (!await ensureChild(auth, childId)) {
+      res.status(404).json({ error: "הרשומה לא נמצאה" });
+      return;
+    }
+    if (!await ensureCanDocumentChild(auth, childId)) {
+      res.status(403).json({ error: "רק מנהל/ת או איש/ת צוות עם הרשאת תיעוד יכולים לשנות את התוכנית" });
+      return;
+    }
+
+    const organization = auth.availableOrganizations.find((item) => item.id === auth.organizationId);
+    const organizationType = String(organization?.type ?? "organization");
+    const isSchoolOrganization = organizationType === "school" || organizationType === "בית ספר";
+    const tachiAvailable = isSchoolOrganization || await hasOrganizationKindergartenTeacher(auth);
+    if (body.documentType === "tachi_inclusion_plan" && !tachiAvailable) {
+      res.status(403).json({ error: "כדי לפתוח תח״י בארגון, מנהל/ת צריך/ה להגדיר בו גננת מובילה" });
+      return;
+    }
+    if (body.documentType === "tachi_inclusion_plan"
+      && !canManageOrganization(auth)
+      && !canLeadOrganizationTachi(auth.profile.profession)) {
+      res.status(403).json({ error: "תח״י נכתבת בהובלת מנהל/ת או מחנכת/גננת שהוגדרה בארגון" });
+      return;
+    }
+
+    const professionKey = body.documentType === "individual_discipline_tala"
+      ? organizationPlanDisciplineKey(auth.profile.profession)
+      : null;
+    if (body.documentType === "individual_discipline_tala" && !professionKey) {
+      res.status(403).json({ error: "יש להגדיר לך מקצוע בארגון לפני יצירת תל״א אישית" });
+      return;
+    }
+
+    let contentInput = body.content;
+    if (body.documentType === "individual_discipline_tala") {
+      const roleLabel = organizationPlanDisciplineLabel(auth.profile.profession);
+      if (!roleLabel) {
+        res.status(403).json({ error: "לא ניתן לזהות את המקצוע שלך בארגון" });
+        return;
+      }
+      const rawContent = asPlainRecord(body.content);
+      const values = asPlainRecord(rawContent.values);
+      const fieldNotes = asPlainRecord(rawContent.fieldNotes);
+      contentInput = {
+        ...rawContent,
+        values: { ...values, discipline_role: roleLabel },
+        fieldNotes: roleLabel === "אחר — פירוט בהערה"
+          ? { ...fieldNotes, discipline_role: stringValue(auth.profile.profession, 120) }
+          : fieldNotes,
+      };
+    }
+    const normalized = validatePlanDocumentContent(
+      body.documentType as OrganizationPlanDocumentType,
+      contentInput,
+    );
+    if (!normalized.ok) {
+      res.status(400).json({ error: normalized.error });
+      return;
+    }
+
+    let currentQuery = auth.admin.from("organization_plan_documents")
+      .select("status, version")
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", childId)
+      .eq("document_type", body.documentType)
+      .eq("school_year", body.schoolYear.trim())
+      .eq("period", body.period);
+    if (body.documentType === "individual_discipline_tala") {
+      currentQuery = currentQuery
+        .eq("discipline_key", professionKey!)
+        .eq("author_id", auth.user.id);
+    }
+    const { data: current, error: currentError } = await currentQuery.maybeSingle();
+    if (currentError && !isOrganizationPlanDocumentSchemaMissing(currentError)) throw currentError;
+    if (currentError && isOrganizationPlanDocumentSchemaMissing(currentError)) {
+      res.status(503).json({
+        error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+        code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+      });
+      return;
+    }
+    if (current?.status === "submitted" && !canManageOrganization(auth)) {
+      res.status(403).json({ error: "התוכנית כבר הוגשה לבדיקה. פנו למנהל/ת הארגון כדי לפתוח אותה לעריכה." });
+      return;
+    }
+
+    const { data, error } = await auth.admin.rpc("save_organization_plan_document", {
+      p_organization_id: auth.organizationId,
+      p_child_id: childId,
+      p_document_type: body.documentType,
+      p_school_year: body.schoolYear.trim(),
+      p_period: body.period,
+      p_discipline_key: professionKey,
+      p_actor_id: auth.user.id,
+      p_content: normalized.content,
+      p_status: body.status,
+      p_expected_version: body.expectedVersion,
+    });
+    if (error) {
+      if (isOrganizationPlanDocumentSchemaMissing(error)) {
+        res.status(503).json({
+          error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+          code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+        });
+        return;
+      }
+      if (String(error.message ?? "").includes("organization_plan_document_version_conflict")) {
+        res.status(409).json({ error: "נשמרה גרסה חדשה יותר. רעננו את התוכנית לפני שמירה נוספת.", code: "version_conflict" });
+        return;
+      }
+      throw error;
+    }
+    const saved = asArray(data)[0] ?? data;
+    const { data: profiles, error: profilesError } = await auth.admin.from("profiles")
+      .select("id, full_name, email").in("id", [...new Set([saved.author_id, saved.updated_by])]);
+    if (profilesError) throw profilesError;
+    const names = new Map(asArray(profiles).map((profile: any) => [
+      profile.id,
+      profile.full_name || profile.email || null,
+    ]));
+    const document = {
+      id: saved.id,
+      childId: saved.child_id,
+      documentType: saved.document_type,
+      schoolYear: saved.school_year,
+      period: saved.period,
+      disciplineKey: saved.discipline_key ?? null,
+      authorId: saved.author_id,
+      authorName: names.get(saved.author_id) ?? null,
+      updatedBy: saved.updated_by,
+      updatedByName: names.get(saved.updated_by) ?? null,
+      content: saved.content,
+      status: saved.status,
+      version: saved.version,
+      updatedAt: saved.updated_at,
+      canEdit: saved.document_type === "individual_discipline_tala"
+        ? saved.author_id === auth.user.id && saved.status === "draft"
+        : Boolean(canManageOrganization(auth) || (
+            canLeadOrganizationTachi(auth.profile.profession)
+            && saved.author_id === auth.user.id
+            && saved.status === "draft"
+          )),
+    };
+    res.json(SaveOrganizationPlanDocumentResponse.parse({ document }));
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(400).json({ error: "לא ניתן לשמור את התוכנית כרגע" });
   }
 });
 
