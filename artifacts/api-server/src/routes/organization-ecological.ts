@@ -9,6 +9,13 @@ import type { EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { buildEcologicalDraft, clinicalDomains, EcoError, selectedSources, validateModelSelection } from "../lib/ecological-knowledge";
 import { expectedVersion, record, validateContext, validateContribution, validateEnvironments, validateGoals } from "../lib/ecological-validation";
 import { buildEcologicalDocx } from "../lib/ecological-docx";
+import { hashDeliveryToken } from "../lib/document-delivery-security";
+import {
+  enqueueOrganizationEcologicalDelivery,
+  findOrganizationEcologicalDeliveryByTokenHash,
+  organizationEcologicalDeliverySummary,
+  revokeOrganizationEcologicalDelivery,
+} from "../lib/organization-ecological-deliveries";
 import { checkSubscriptionAccess } from "../lib/subscription";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { callOpenAIWithRetry } from "./smart-content/engine";
@@ -256,4 +263,121 @@ router.get(`${path}/:planId/docx`, async (req, res): Promise<void> => {
     res.send(buffer);
   } catch (error) { fail(res, error); }
 });
+
+router.post(`${path}/:planId/delivery`, async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  let release: (() => Promise<void>) | null = null;
+  try {
+    const params = GetEcologicalDocxParams.safeParse(req.params);
+    if (!params.success || !uuid.test(params.data.planId)) throw new EcoError(400, "eco_invalid_input", "מזהה מסמך לא תקין.");
+    const auth = await authenticate(req);
+    const state = await workspace(auth);
+    managerRequired(state);
+    await billing(auth);
+    release = await claimOrganizationDocumentWork(auth.admin, auth.org);
+    if (!release) throw new EcoError(409, "eco_deletion_pending", "הארגון נמצא בתהליך מחיקה; לא ניתן לשלוח מסמך.");
+    const fresh = await workspace(auth);
+    managerRequired(fresh);
+    await billing(auth);
+    const plan = fresh.plans.find((item) => item.id === params.data.planId && item.status === "final");
+    if (!plan) throw new EcoError(404, "eco_not_found", "התוכנית הסופית לא נמצאה.");
+    const delivery = await enqueueOrganizationEcologicalDelivery({
+      organizationId: auth.org,
+      childId: auth.child,
+      planId: plan.id,
+      therapistId: auth.actor,
+    });
+    res.status(202).json({ delivery });
+  } catch (error) { fail(res, error); }
+  finally { if (release) await release().catch(() => logger.warn("ecological_document_work_release_failed")); }
+});
+
+router.delete(`${path}/:planId/delivery`, async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  let release: (() => Promise<void>) | null = null;
+  try {
+    const params = GetEcologicalDocxParams.safeParse(req.params);
+    if (!params.success || !uuid.test(params.data.planId)) throw new EcoError(400, "eco_invalid_input", "מזהה מסמך לא תקין.");
+    const auth = await authenticate(req);
+    const state = await workspace(auth);
+    managerRequired(state);
+    release = await claimOrganizationDocumentWork(auth.admin, auth.org);
+    if (!release) throw new EcoError(409, "eco_deletion_pending", "הארגון נמצא בתהליך מחיקה; לא ניתן לשנות שליחת מסמך.");
+    const fresh = await workspace(auth);
+    managerRequired(fresh);
+    const plan = fresh.plans.find((item) => item.id === params.data.planId);
+    if (!plan) throw new EcoError(404, "eco_not_found", "התוכנית לא נמצאה.");
+    const delivery = await revokeOrganizationEcologicalDelivery(auth.org, plan.id, auth.actor);
+    if (!delivery) throw new EcoError(404, "eco_delivery_not_found", "לא נמצא קישור פעיל לביטול.");
+    res.json({ delivery });
+  } catch (error) { fail(res, error); }
+  finally { if (release) await release().catch(() => logger.warn("ecological_document_work_release_failed")); }
+});
+
+router.post("/school-clinic/organization-ecological-document-download/redeem", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  const token = typeof req.body?.token === "string" ? req.body.token : "";
+  if (!token || token.length > 512) {
+    res.status(400).json({ error: "קישור לא תקין.", code: "eco_invalid_token" });
+    return;
+  }
+  const authorization = req.headers.authorization;
+  if (!authorization?.startsWith("Bearer ")) {
+    res.status(401).json({ error: "יש להתחבר כדי להוריד את המסמך.", code: "unauthorized" });
+    return;
+  }
+  try {
+    const url = process.env.VITE_SUPABASE_URL;
+    const anon = process.env.VITE_SUPABASE_ANON_KEY;
+    const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !anon || !service) throw new EcoError(503, "eco_unavailable", "המסמך אינו זמין כרגע.");
+    const caller = createClient(url, anon, {
+      global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: userData, error: userError } = await caller.auth.getUser();
+    if (userError || !userData.user?.email) {
+      res.status(401).json({ error: "יש להתחבר מחדש.", code: "unauthorized" });
+      return;
+    }
+    const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    const tokenHash = hashDeliveryToken(token);
+    const delivery = await findOrganizationEcologicalDeliveryByTokenHash(tokenHash);
+    if (!delivery) {
+      res.status(404).json({ error: "המסמך אינו זמין.", code: "eco_not_found" });
+      return;
+    }
+    const { data: plan, error: planError } = await admin.from("organization_ecological_plans")
+      .select("*")
+      .eq("id", delivery.plan_id)
+      .eq("organization_id", delivery.organization_id)
+      .eq("child_id", delivery.child_id)
+      .eq("status", "final")
+      .maybeSingle();
+    if (planError || !plan) {
+      res.status(404).json({ error: "המסמך אינו זמין.", code: "eco_not_found" });
+      return;
+    }
+    // Build before consuming: a transient DOCX failure leaves the token retryable.
+    const buffer = await buildEcologicalDocx(plan);
+    const { data: consumed, error: consumeError } = await admin.rpc("consume_organization_ecological_document_delivery", {
+      p_delivery_id: delivery.id,
+      p_token_hash: tokenHash,
+      p_user_id: userData.user.id,
+      p_user_email: userData.user.email,
+    });
+    if (consumeError) throw consumeError;
+    const savedPlan = Array.isArray(consumed) ? consumed[0]?.plan : null;
+    if (!savedPlan || savedPlan.id !== plan.id) {
+      res.status(404).json({ error: "המסמך אינו זמין.", code: "eco_not_found" });
+      return;
+    }
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("Content-Disposition", `attachment; filename="StepUp-ecological-v${plan.version}.docx"`);
+    res.send(buffer);
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
 export default router;

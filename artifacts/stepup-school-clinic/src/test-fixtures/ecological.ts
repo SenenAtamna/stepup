@@ -25,6 +25,10 @@ export function ecoFixture(over: Partial<EcoWorkspace> = {}): EcoWorkspace {
 }
 
 export function fixtureTransport(ws: EcoWorkspace): EcoTransport {
-  return { load: vi.fn(async () => ws), mutate: vi.fn(async () => ({ ok: true as const })), download: vi.fn(async () => {}) };
+  return {
+    load: vi.fn(async () => ws), mutate: vi.fn(async () => ({ ok: true as const })), download: vi.fn(async () => {}),
+    sendDelivery: vi.fn(async (planId) => ({ id: "delivery", planId, status: "sent" as const, sentAt: null, expiresAt: "", attemptCount: 1 })),
+    revokeDelivery: vi.fn(async (planId) => ({ id: "delivery", planId, status: "revoked" as const, sentAt: null, expiresAt: "", attemptCount: 1 })),
+  };
 }
 

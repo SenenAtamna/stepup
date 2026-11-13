@@ -26,5 +26,13 @@ export function ecoFixtureTransport(): EcoTransport {
       return { ok: true };
     },
     download: async () => {},
+    sendDelivery: async (planId) => ({
+      id: "delivery-fixture", planId, status: "sent", sentAt: "2026-11-13T00:00:00Z",
+      expiresAt: "2026-11-20T00:00:00Z", attemptCount: 1,
+    }),
+    revokeDelivery: async (planId) => ({
+      id: "delivery-fixture", planId, status: "revoked", sentAt: null,
+      expiresAt: "2026-11-20T00:00:00Z", attemptCount: 1,
+    }),
   };
 }

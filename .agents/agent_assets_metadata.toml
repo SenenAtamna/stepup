@@ -320,3 +320,115 @@ mtime_ms = 1794591524845
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/4a4d8cd9-bfc0-44ca-ad33-8bf430504ab2/6b3932a7-8e35-4d01-bd75-5edfcb9518d5"
 storage_version_token = "1794591569748129"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "tGtegqdpoaoU7VKIdhr3L"
+uri = "file://generated-artifacts/demo-iep-pack/01-individual-occupational-therapy-demo.docx"
+type = "word_document"
+title = "תל״א אישית — ריפוי בעיסוק"
+description = "דוגמה פיקטיבית לצורך הדגמה; לא תוכנית מאושרת."
+logical_id = "967fbae4-ed92-4233-97cf-85665183009a"
+content_hash = "sha256:831c4093713271922ed8a7c784b7905bf412a7432ff9a58c3a1626380ca7ac0f"
+size = 10297
+mtime_ms = 1794602012914
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/967fbae4-ed92-4233-97cf-85665183009a/345be2ae-b507-4953-9d2e-5278550dd749"
+storage_version_token = "1794602060911329"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "LJ-6iDv2_8QeNijpLevFj"
+uri = "file://generated-artifacts/demo-iep-pack/02-individual-speech-language-demo.docx"
+type = "word_document"
+title = "תל״א אישית — קלינאות תקשורת"
+description = "דוגמה פיקטיבית לצורך הדגמה; לא תוכנית מאושרת."
+logical_id = "f33c9cb5-b2be-4e9c-8597-6806faaa0940"
+content_hash = "sha256:c72c2eea650a849a9cbe2c6bdedca2fb200a63f3f326f4a67c0aa9c59253cdf8"
+size = 10234
+mtime_ms = 1794602012942
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/f33c9cb5-b2be-4e9c-8597-6806faaa0940/8e054fb2-49c9-42a5-a692-cbf522f6579d"
+storage_version_token = "1794602063149932"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "IuYWrXNXWX4XwSOj7UyIb"
+uri = "file://generated-artifacts/demo-iep-pack/03-individual-physical-therapy-demo.docx"
+type = "word_document"
+title = "תל״א אישית — פיזיותרפיה"
+description = "דוגמה פיקטיבית לצורך הדגמה; לא תוכנית מאושרת."
+logical_id = "d6446dfa-4769-4fbb-9f00-2734f518ab8a"
+content_hash = "sha256:1c182d4d76323cff01115ef01610b51e4c9b2f3605f7c55b0ff27c3e02f99c15"
+size = 10179
+mtime_ms = 1794602012954
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/d6446dfa-4769-4fbb-9f00-2734f518ab8a/0a27160c-2a43-4c27-805f-4519e2b1aae3"
+storage_version_token = "1794602064494282"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "EyzU1OXci7QHrE9tjsPTK"
+uri = "file://generated-artifacts/demo-iep-pack/04-individual-emotional-therapy-demo.docx"
+type = "word_document"
+title = "תל״א אישית — טיפול רגשי"
+description = "דוגמה פיקטיבית לצורך הדגמה; לא תוכנית מאושרת."
+logical_id = "7dffbdb1-f858-4cca-82a7-9977d43d5204"
+content_hash = "sha256:8344f3359cb1ce845ae33fd764d6a808b8b1eb9c3d08d092a86ea1a4fe553ab4"
+size = 10257
+mtime_ms = 1794602012974
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/7dffbdb1-f858-4cca-82a7-9977d43d5204/f609fef8-cd5b-4192-9375-06bf773b51be"
+storage_version_token = "1794602065818690"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "V_Gi3_jIP-WDp_Qe83-ZK"
+uri = "file://generated-artifacts/demo-iep-pack/05-individual-behavior-analysis-demo.docx"
+type = "word_document"
+title = "תל״א אישית — ניתוח התנהגות"
+description = "דוגמה פיקטיבית לצורך הדגמה; לא תוכנית מאושרת."
+logical_id = "adab72d7-cc1b-42ed-ab69-73d4e36e4842"
+content_hash = "sha256:15d8476d7560991fd70a306455836092123592bca9207c00646284681c11dc21"
+size = 10211
+mtime_ms = 1794602012982
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/adab72d7-cc1b-42ed-ab69-73d4e36e4842/cc243f54-b415-4a77-ac74-e8b85edce151"
+storage_version_token = "1794602067079668"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "33YnjiyXR13DBC7JTAF9r"
+uri = "file://generated-artifacts/demo-iep-pack/06-individual-class-teacher-demo.docx"
+type = "word_document"
+title = "תל״א אישית — חינוך מיוחד והוראה מותאמת"
+description = "דוגמה פיקטיבית לצורך הדגמה; מקור המטרות מופיע במסמך."
+logical_id = "a2e00190-4779-48c8-9549-543ea6382c95"
+content_hash = "sha256:359f4a8dc335b1c51933af02d38dea1b18ce345b020e7fd785d2c2418617f05d"
+size = 10227
+mtime_ms = 1794602013002
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/a2e00190-4779-48c8-9549-543ea6382c95/6d308830-8bf1-4588-8e0f-4d4c4c195e74"
+storage_version_token = "1794602068335517"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "pjHrspcUXhhp5tQJQdgoR"
+uri = "file://generated-artifacts/demo-iep-pack/07-individual-kindergarten-teacher-demo.docx"
+type = "word_document"
+title = "תל״א אישית — גננת"
+description = "דוגמת השתתפות חינוכית פיקטיבית; לא בנק מטרות קליני."
+logical_id = "51eef307-6603-435d-923a-ab2055fb34cb"
+content_hash = "sha256:8d22021dd5f6b7e4c9639acce9aceaa50d7f5795676368e8580fbfef7123909f"
+size = 10233
+mtime_ms = 1794602013010
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/51eef307-6603-435d-923a-ab2055fb34cb/4cf83e7d-52fc-4fea-9020-552686167924"
+storage_version_token = "1794602069604120"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "ScgTKk6Ds7_HrieRguarF"
+uri = "file://generated-artifacts/demo-iep-pack/08-shared-ecological-iep-demo.docx"
+type = "word_document"
+title = "תל״א אקולוגית משותפת — דוגמת הדגמה"
+description = "טיוטה פיקטיבית עם שבע תרומות נפרדות ומטרות ממקורות JSON מאושרים. אינה חתומה או מאושרת."
+logical_id = "c1577400-862d-4d5e-a02b-c4118931bf89"
+content_hash = "sha256:c5d0cb24beb4f61f28c8bcfc5a51f98deb2c9b603b7ed8038d3ad90b3cfae1d8"
+size = 31026
+mtime_ms = 1794602012858
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/c1577400-862d-4d5e-a02b-c4118931bf89/cb6998bf-7c80-4164-a99f-6617f9f99ef6"
+storage_version_token = "1794602070949603"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

@@ -7,21 +7,31 @@ import { useAuth } from "@/components/AuthProvider";
 import {
   DOCUMENT_DOWNLOAD_TOKEN_KEY,
   documentDownloadReturnPath,
+  ECOLOGICAL_DOCUMENT_DOWNLOAD_TOKEN_KEY,
+  ecologicalDocumentDownloadReturnPath,
   ORGANIZATION_DOCUMENT_DOWNLOAD_TOKEN_KEY,
   organizationDocumentDownloadReturnPath,
 } from "@/lib/document-delivery";
-import { redeemDocumentDownload, redeemOrganizationDocumentDownload } from "@/lib/smartContent";
+import {
+  redeemDocumentDownload,
+  redeemOrganizationDocumentDownload,
+  redeemOrganizationEcologicalDocumentDownload,
+} from "@/lib/smartContent";
 
-type DocumentDownloadProps = { organization?: boolean };
+type DocumentDownloadProps = { organization?: boolean; ecological?: boolean };
 
-const DocumentDownload = ({ organization = false }: DocumentDownloadProps) => {
+const DocumentDownload = ({ organization = false, ecological = false }: DocumentDownloadProps) => {
   const { session, loading } = useAuth();
   const navigate = useNavigate();
-  const tokenStorageKey = organization ? ORGANIZATION_DOCUMENT_DOWNLOAD_TOKEN_KEY : DOCUMENT_DOWNLOAD_TOKEN_KEY;
-  const returnPath = organization ? organizationDocumentDownloadReturnPath() : documentDownloadReturnPath();
-  const documentLabel = organization ? "הדוח הארגוני" : "המסמך";
-  const missingLinkTitle = organization ? "לא נמצא קישור לדוח הארגוני" : "לא נמצא קישור למסמך";
-  const preparingTarget = organization ? "לדוח הארגוני" : "למסמך";
+  const tokenStorageKey = ecological
+    ? ECOLOGICAL_DOCUMENT_DOWNLOAD_TOKEN_KEY
+    : organization ? ORGANIZATION_DOCUMENT_DOWNLOAD_TOKEN_KEY : DOCUMENT_DOWNLOAD_TOKEN_KEY;
+  const returnPath = ecological
+    ? ecologicalDocumentDownloadReturnPath()
+    : organization ? organizationDocumentDownloadReturnPath() : documentDownloadReturnPath();
+  const documentLabel = ecological ? "התל״א האקולוגית" : organization ? "הדוח הארגוני" : "המסמך";
+  const missingLinkTitle = ecological ? "לא נמצא קישור לתל״א האקולוגית" : organization ? "לא נמצא קישור לדוח הארגוני" : "לא נמצא קישור למסמך";
+  const preparingTarget = ecological ? "לתל״א האקולוגית" : organization ? "לדוח הארגוני" : "למסמך";
   const [token, setToken] = useState<string | null>(null);
   const [tokenReady, setTokenReady] = useState(false);
   const [error, setError] = useState("");
@@ -73,10 +83,15 @@ const DocumentDownload = ({ organization = false }: DocumentDownloadProps) => {
     setPreviewWarning("");
     setDocumentBlob(null);
     try {
-      const result = await (organization
-        ? redeemOrganizationDocumentDownload(token)
-        : redeemDocumentDownload(token));
-      setSignedUrl(result.signedUrl);
+      const result = ecological
+        ? await redeemOrganizationEcologicalDocumentDownload(token)
+        : await (organization
+          ? redeemOrganizationDocumentDownload(token)
+          : redeemDocumentDownload(token));
+      const blob = "blob" in result ? result.blob : null;
+      const secureUrl = "signedUrl" in result ? result.signedUrl : null;
+      setSignedUrl(secureUrl);
+      if (blob) setDocumentBlob(blob);
       setFileName(result.fileName || "מסמך.docx");
       try {
         sessionStorage.removeItem(tokenStorageKey);
@@ -85,12 +100,14 @@ const DocumentDownload = ({ organization = false }: DocumentDownloadProps) => {
       }
 
       try {
-        const response = await fetch(result.signedUrl);
-        if (!response.ok) throw new Error(`preview request failed: ${response.status}`);
-        const blob = await response.blob();
-        setDocumentBlob(blob);
+        const previewBlob = blob ?? await (async () => {
+          const response = await fetch(secureUrl!);
+          if (!response.ok) throw new Error(`preview request failed: ${response.status}`);
+          return response.blob();
+        })();
+        setDocumentBlob(previewBlob);
         const converted = await mammoth.convertToHtml(
-          { arrayBuffer: await blob.arrayBuffer() },
+          { arrayBuffer: await previewBlob.arrayBuffer() },
           { externalFileAccess: false },
         );
         setPreviewHtml(sanitizePreviewHtml(converted.value));
@@ -122,14 +139,14 @@ const DocumentDownload = ({ organization = false }: DocumentDownloadProps) => {
   if (!tokenReady) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
   if (!session) {
     const authReturnPath = token
-      ? `${organization ? organizationDocumentDownloadReturnPath() : documentDownloadReturnPath()}?token=${encodeURIComponent(token)}`
-      : organization ? organizationDocumentDownloadReturnPath() : documentDownloadReturnPath();
+      ? `${returnPath}?token=${encodeURIComponent(token)}`
+      : returnPath;
     return <Navigate to={`/auth?returnTo=${encodeURIComponent(authReturnPath)}`} replace />;
   }
 
   const download = () => {
-    if (!signedUrl) return;
-    const downloadUrl = documentBlob ? URL.createObjectURL(documentBlob) : signedUrl;
+    if (!signedUrl && !documentBlob) return;
+    const downloadUrl = documentBlob ? URL.createObjectURL(documentBlob) : signedUrl!;
     const anchor = document.createElement("a");
     anchor.href = downloadUrl;
     anchor.download = fileName;
@@ -159,7 +176,7 @@ const DocumentDownload = ({ organization = false }: DocumentDownloadProps) => {
               נסה שוב
             </Button>
           </div>
-        ) : signedUrl ? (
+        ) : signedUrl || documentBlob ? (
           <>
             <header className="border-b bg-white px-5 py-5 sm:px-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">

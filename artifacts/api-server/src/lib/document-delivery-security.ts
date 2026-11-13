@@ -30,6 +30,17 @@ export function deriveOrganizationDeliveryToken(
     .digest("base64url");
 }
 
+export function deriveOrganizationEcologicalDeliveryToken(
+  deliveryId: string,
+  version: number,
+  secret = process.env.SESSION_SECRET || "",
+): string {
+  if (!secret) throw new Error("SESSION_SECRET is required");
+  return createHmac("sha256", secret)
+    .update(`organization-ecological-document-delivery:${deliveryId}:${version}`)
+    .digest("base64url");
+}
+
 export function buildDocumentDeliveryEmail(token: string) {
   const url = `${documentDeliveryAppOrigin()}/document-download?token=${encodeURIComponent(token)}`;
   const subject = "מסמך חדש מוכן להורדה";
@@ -73,6 +84,30 @@ export function buildOrganizationDocumentDeliveryEmail(token: string) {
     "<p>מסמך ארגוני חדש מוכן להורדה באזור המאובטח.</p>",
     `<p><a href="${url}">להורדת המסמך</a></p>`,
     "<p>הקישור תקף למשך 7 ימים ודורש התחברות לחשבון המטפל/ת.</p>",
+    "<p>צוות StepUp</p>",
+  ].join(""));
+  return { subject, text, html };
+}
+
+export function buildOrganizationEcologicalDocumentDeliveryEmail(token: string) {
+  const url = `${documentDeliveryAppOrigin()}/organization-ecological-download?token=${encodeURIComponent(token)}`;
+  const subject = "מסמך ארגוני חדש מוכן להורדה";
+  const text = [
+    "שלום,",
+    "",
+    "מסמך ארגוני מוכן להורדה באזור המאובטח.",
+    `להורדה: ${url}`,
+    "",
+    "הקישור תקף למשך 7 ימים ודורש התחברות לחשבון מנהל/ת הארגון.",
+    "",
+    "צוות StepUp",
+  ].join("\n");
+  const html = buildEmailDocument([
+    buildEmailBrandHeader(),
+    "<p>שלום,</p>",
+    "<p>מסמך ארגוני מוכן להורדה באזור המאובטח.</p>",
+    `<p><a href="${url}">להורדת המסמך</a></p>`,
+    "<p>הקישור תקף למשך 7 ימים ודורש התחברות לחשבון מנהל/ת הארגון.</p>",
     "<p>צוות StepUp</p>",
   ].join(""));
   return { subject, text, html };

@@ -6,6 +6,7 @@ import { runSyncAllProfiles } from "./routes/admin-subscription";
 import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
 import { resumeDocumentDeliveries } from "./lib/document-deliveries";
 import { resumeOrganizationDocumentDeliveries } from "./lib/organization-document-deliveries";
+import { resumeOrganizationEcologicalDeliveries } from "./lib/organization-ecological-deliveries";
 import { enforcePermanentFreePolicy, runStartupLegacyTrialMigration } from "./lib/invite-user";
 import { runDailyTherapistBriefings } from "./lib/daily-briefing";
 
@@ -79,8 +80,14 @@ app.listen(port, (err) => {
   resumeOrganizationDocumentDeliveries().catch((err) => {
     logger.warn({ err }, "startup resume organization document deliveries failed (non-fatal)");
   });
+  resumeOrganizationEcologicalDeliveries().catch((err) => {
+    logger.warn({ err }, "startup resume ecological document deliveries failed (non-fatal)");
+  });
   setInterval(() => {
     resumeOrganizationDocumentDeliveries().catch((err) => logger.warn({ err }, "resume organization document deliveries failed"));
+  }, 60_000).unref();
+  setInterval(() => {
+    resumeOrganizationEcologicalDeliveries().catch((err) => logger.warn({ err }, "resume ecological document deliveries failed"));
   }, 60_000).unref();
   setInterval(() => {
     resumeDocumentDeliveries().catch((err) => logger.warn({ err }, "resume document deliveries failed"));

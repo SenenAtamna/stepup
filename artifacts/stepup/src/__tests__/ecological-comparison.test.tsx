@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyEcoContext, type EcoPlan } from "@workspace/stepup-catalog/ecological-types";
 import { PlanHistory } from "../../../../lib/stepup-catalog/src/ecological/PlanHistory";
@@ -17,7 +17,7 @@ function plan(id: string, version: number): EcoPlan {
       sources: [], environments: [], gaps: [],
     } };
 }
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("saved ecological plan comparison", () => {
   it("diffs context, goals, objectives, and selected sources without changing snapshots", () => {
@@ -58,7 +58,9 @@ describe("saved ecological plan comparison", () => {
     otherTerm.period = "end";
     after.content.context.team = "צוות חדש";
     const reopen = vi.fn(), download = vi.fn();
-    render(<PlanHistory plans={[before, after, otherTerm]} domains={[]} canReopen={false} onReopen={reopen} onDownload={download} onProgress={vi.fn(async () => {})} />);
+    render(<PlanHistory plans={[before, after, otherTerm]} domains={[]} canReopen={false} onReopen={reopen} onDownload={download} onProgress={vi.fn(async () => {})}
+      onSendDelivery={vi.fn(async () => ({ id: "", planId: "", status: "sent" as const, sentAt: null, expiresAt: "", attemptCount: 0 }))}
+      onRevokeDelivery={vi.fn(async () => ({ id: "", planId: "", status: "revoked" as const, sentAt: null, expiresAt: "", attemptCount: 0 }))} />);
     fireEvent.click(screen.getByRole("button", { name: "השוואת גרסאות" }));
     expect(screen.getByTestId("eco-plan-comparison").textContent).toContain("צוות חדש");
     const target = screen.getByLabelText("גרסה להשוואה") as HTMLSelectElement;
@@ -73,7 +75,9 @@ describe("saved ecological plan comparison", () => {
   });
 
   it("explains identical versions and disables comparison with fewer than two compatible versions", () => {
-    const props = { domains: [], canReopen: false, onReopen: vi.fn(), onDownload: vi.fn(), onProgress: vi.fn(async () => {}) };
+    const props = { domains: [], canReopen: false, onReopen: vi.fn(), onDownload: vi.fn(), onProgress: vi.fn(async () => {}),
+      onSendDelivery: vi.fn(async () => ({ id: "", planId: "", status: "sent" as const, sentAt: null, expiresAt: "", attemptCount: 0 })),
+      onRevokeDelivery: vi.fn(async () => ({ id: "", planId: "", status: "revoked" as const, sentAt: null, expiresAt: "", attemptCount: 0 })) };
     const view = render(<PlanHistory {...props} plans={[plan("old", 1)]} />);
     expect((screen.getByRole("button", { name: "השוואת גרסאות" }) as HTMLButtonElement).disabled).toBe(true);
     view.rerender(<PlanHistory {...props} plans={[plan("old", 1), plan("new", 2)]} />);
@@ -81,5 +85,31 @@ describe("saved ecological plan comparison", () => {
     expect(screen.getByRole("status").textContent).toContain("לא נמצאו שינויים");
     view.rerender(<PlanHistory {...props} plans={[plan("different-child", 1)]} />);
     expect(screen.queryByTestId("eco-plan-comparison")).toBeNull();
+  });
+
+  it("allows only the manager view to send or revoke a secure link for final plans", async () => {
+    const saved = plan("final-plan", 1);
+    const sendDelivery = vi.fn(async () => ({
+      id: "delivery", planId: saved.id, status: "sent" as const, sentAt: "2026-11-13T00:00:00Z",
+      expiresAt: "2026-11-20T00:00:00Z", attemptCount: 1,
+    }));
+    const revokeDelivery = vi.fn(async () => ({
+      id: "delivery", planId: saved.id, status: "revoked" as const, sentAt: null,
+      expiresAt: "2026-11-20T00:00:00Z", attemptCount: 1,
+    }));
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    const props = { plans: [saved], domains: [], onReopen: vi.fn(), onDownload: vi.fn(),
+      onProgress: vi.fn(async () => {}), onSendDelivery: sendDelivery, onRevokeDelivery: revokeDelivery };
+
+    const viewer = render(<PlanHistory {...props} canReopen={false} />);
+    expect(screen.queryByTestId(`button-send-eco-link-${saved.id}`)).toBeNull();
+    viewer.rerender(<PlanHistory {...props} canReopen />);
+
+    fireEvent.click(screen.getByTestId(`button-send-eco-link-${saved.id}`));
+    await waitFor(() => expect(screen.getByTestId(`status-eco-delivery-${saved.id}`).textContent).toContain("נשלח"));
+    expect(sendDelivery).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByTestId(`button-revoke-eco-link-${saved.id}`));
+    await waitFor(() => expect(screen.getByTestId(`status-eco-delivery-${saved.id}`).textContent).toContain("בוטל"));
+    expect(revokeDelivery).toHaveBeenCalledOnce();
   });
 });

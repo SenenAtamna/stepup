@@ -2,7 +2,7 @@ create role anon;
 create role authenticated;
 create role service_role;
 create schema auth;
-create table auth.users(id uuid primary key);
+create table auth.users(id uuid primary key, email text);
 create table public.organizations(id uuid primary key, clinic_deletion_in_progress boolean default false);
 create table public.profiles(id uuid primary key references auth.users(id), full_name text, profession text);
 create table public.organization_memberships(organization_id uuid references organizations(id), user_id uuid references auth.users(id), status text, organization_role text);

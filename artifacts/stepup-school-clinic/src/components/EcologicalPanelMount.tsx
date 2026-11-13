@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
-import type { EcoDraft, EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import type { EcoDelivery, EcoDraft, EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { supabase } from "@/integrations/supabase/client";
 import { SchoolClinicApiError } from "@/lib/schoolClinicApi";
 
@@ -44,6 +44,14 @@ export function createClinicEcoTransport(organizationId: string, childId: string
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    async sendDelivery(planId, schoolYear, period) {
+      const response = await call(organizationId, `${base}/${encodeURIComponent(planId)}/delivery${q(schoolYear, period)}`, { method: "POST", body: "{}" });
+      return ((await response.json()) as { delivery: EcoDelivery }).delivery;
+    },
+    async revokeDelivery(planId, schoolYear, period) {
+      const response = await call(organizationId, `${base}/${encodeURIComponent(planId)}/delivery${q(schoolYear, period)}`, { method: "DELETE" });
+      return ((await response.json()) as { delivery: EcoDelivery }).delivery;
     },
   };
 }

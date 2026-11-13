@@ -3,9 +3,10 @@ import type { EcoPlan } from "../ecological-types";
 import { PlanComparison, PlanPreview } from "./PlanPreview";
 import { errorMessage, formatTime } from "./util";
 import type { EcoInput, EcoProgressEntry } from "../ecological-types";
+import type { EcoDelivery } from "../ecological-types";
 import { GoalProgress } from "./GoalProgress";
 
-export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, progress = [], onProgress }: {
+export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, onSendDelivery, onRevokeDelivery, progress = [], onProgress }: {
   progress?: EcoProgressEntry[];
   onProgress: (input: Extract<EcoInput, { action: "progress" }>) => Promise<void>;
   plans: EcoPlan[];
@@ -13,9 +14,13 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, p
   canReopen: boolean;
   onReopen: (plan: EcoPlan) => void;
   onDownload: (plan: EcoPlan) => Promise<void>;
+  onSendDelivery: (plan: EcoPlan) => Promise<EcoDelivery>;
+  onRevokeDelivery: (plan: EcoPlan) => Promise<EcoDelivery>;
 }) {
   const [viewing, setViewing] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [deliveryBusy, setDeliveryBusy] = useState<string | null>(null);
+  const [deliveries, setDeliveries] = useState<Record<string, EcoDelivery>>({});
   const [error, setError] = useState<string | null>(null);
   const [comparing, setComparing] = useState(false);
   const [beforeId, setBeforeId] = useState("");
@@ -27,6 +32,34 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, p
   const first = sorted.find((p) => sorted.some((other) => compatible(p, other)));
   const second = first && sorted.find((p) => compatible(first, p));
   const pair = first && second ? [first, second] : undefined;
+  const deliver = async (plan: EcoPlan) => {
+    setDeliveryBusy(plan.id); setError(null);
+    try {
+      const delivery = await onSendDelivery(plan);
+      setDeliveries((current) => ({ ...current, [plan.id]: delivery }));
+    } catch (e) {
+      setError(errorMessage(e, "שליחת הקישור נכשלה"));
+    } finally { setDeliveryBusy(null); }
+  };
+  const revoke = async (plan: EcoPlan) => {
+    if (!window.confirm("לבטל את הקישור המאובטח למסמך?")) return;
+    setDeliveryBusy(plan.id); setError(null);
+    try {
+      const delivery = await onRevokeDelivery(plan);
+      setDeliveries((current) => ({ ...current, [plan.id]: delivery }));
+    } catch (e) {
+      setError(errorMessage(e, "ביטול הקישור נכשל"));
+    } finally { setDeliveryBusy(null); }
+  };
+  const deliveryLabel = (status: EcoDelivery["status"]) => {
+    if (status === "sent") return "הקישור נשלח";
+    if (status === "pending" || status === "processing") return "השליחה בתהליך";
+    if (status === "failed") return "השליחה נכשלה";
+    if (status === "expired") return "תוקף הקישור פג";
+    if (status === "revoked") return "הקישור בוטל";
+    if (status === "redeemed") return "הקישור נוצל";
+    return "";
+  };
 
   if (!plans.length) return <div className="eco-card" data-testid="empty-plans"><p className="eco-h3">עדיין אין גרסאות תוכנית</p><p className="eco-muted" style={{ margin: 0 }}>גרסאות שיישמרו (טיוטה או סופית) יופיעו כאן עם אפשרות הורדה.</p></div>;
 
@@ -62,12 +95,22 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, p
         <div className="eco-row">
           <button type="button" className="eco-btn eco-btn-sm" onClick={() => setViewing(viewing === p.id ? null : p.id)} data-testid={`button-view-plan-${p.id}`}>{viewing === p.id ? "סגירה" : "צפייה"}</button>
           {canReopen && <button type="button" className="eco-btn eco-btn-sm" onClick={() => onReopen(p)} data-testid={`button-reopen-plan-${p.id}`}>פתיחה לעריכה</button>}
+          {canReopen && p.status === "final" && <>
+            <button type="button" className="eco-btn eco-btn-sm" disabled={deliveryBusy === p.id}
+              onClick={() => void deliver(p)} data-testid={`button-send-eco-link-${p.id}`}>
+              {deliveryBusy === p.id ? "שולח..." : deliveries[p.id] && ["failed", "expired", "revoked", "redeemed"].includes(deliveries[p.id].status) ? "שליחת קישור מחדש" : "שליחת קישור מאובטח"}
+            </button>
+            {deliveries[p.id] && ["sent", "pending", "processing"].includes(deliveries[p.id].status) &&
+              <button type="button" className="eco-btn eco-btn-sm" disabled={deliveryBusy === p.id}
+                onClick={() => void revoke(p)} data-testid={`button-revoke-eco-link-${p.id}`}>ביטול קישור</button>}
+          </>}
           <button type="button" className="eco-btn eco-btn-sm" disabled={downloading === p.id} data-testid={`button-download-plan-${p.id}`}
             onClick={async () => { setDownloading(p.id); setError(null); try { await onDownload(p); } catch (e) { setError(errorMessage(e, "הורדת המסמך נכשלה")); } finally { setDownloading(null); } }}>
              {downloading === p.id ? "מוריד..." : "הורדת מסמך"}
           </button>
         </div>
       </div>
+      {deliveries[p.id] && <p className="eco-muted" role="status" data-testid={`status-eco-delivery-${p.id}`}>{deliveryLabel(deliveries[p.id].status)}</p>}
       {viewing === p.id && <>
         <PlanPreview content={p.content} domains={domains} />
         {p.status === "final" && <GoalProgress plan={p} entries={progress.filter((e) => e.plan_id === p.id)} onSave={onProgress} />}

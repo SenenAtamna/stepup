@@ -33,6 +33,14 @@ function transport(ws: EcoWorkspace): EcoTransport & { mutate: ReturnType<typeof
       ? { expectedVersion: 0, content: { schemaVersion: 1, context: {} as any, goals: [], candidates: [{ id: "c1", profession: "גננת", domainId: "d1", domainLabel: "תקשורת", goal: "יוזמת פנייה לחבר", activity: "משחק תורות", materials: "קוביות", adaptations: ["תמיכה חזותית"], source: "catalog", ageMin: 4, ageMax: 6, evidenceContributionIds: ["k1"] }], sources: [], environments: [], child: { name: "נועה", age: 5 }, gaps: ["חסרה תצפית ריפוי בעיסוק"] } }
       : { ok: true }),
     download: vi.fn(async () => {}),
+    sendDelivery: vi.fn(async (planId: string) => ({
+      id: "delivery-fixture", planId, status: "sent", sentAt: "2026-11-13T00:00:00Z",
+      expiresAt: "2026-11-20T00:00:00Z", attemptCount: 1,
+    })),
+    revokeDelivery: vi.fn(async (planId: string) => ({
+      id: "delivery-fixture", planId, status: "revoked", sentAt: null,
+      expiresAt: "2026-11-20T00:00:00Z", attemptCount: 1,
+    })),
   } as any;
 }
 
@@ -130,7 +138,8 @@ describe("EcologicalPanel", () => {
 
   it("shows a readable error with retry when disabled", async () => {
     const err = Object.assign(new Error("HTTP 403"), { status: 403 });
-    const t = { load: vi.fn().mockRejectedValueOnce(err).mockResolvedValue(workspace()), mutate: vi.fn(), download: vi.fn() };
+    const t = { load: vi.fn().mockRejectedValueOnce(err).mockResolvedValue(workspace()), mutate: vi.fn(), download: vi.fn(),
+      sendDelivery: vi.fn(), revokeDelivery: vi.fn() };
     render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
     expect((await screen.findByTestId("eco-load-error")).textContent).toContain("אין הרשאה");
     fireEvent.click(screen.getByTestId("button-eco-retry"));

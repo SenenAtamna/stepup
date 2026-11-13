@@ -3,14 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyEcoContext, emptyEcoContribution } from "@workspace/stepup-catalog/ecological-types";
 const fixture = vi.hoisted(() => ({
   rpc: vi.fn(), from: vi.fn(), model: vi.fn(), subscription: vi.fn(), release: vi.fn(), claim: vi.fn(), manager: false,
-  settingType: "special_ed_kindergarten" as string | null,
+  settingType: "special_ed_kindergarten" as string | null, enqueue: vi.fn(), revoke: vi.fn(),
+  findDelivery: vi.fn(), consume: vi.fn(),
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({
-  auth: { getUser: async () => ({ data: { user: { id: "verified-user" } }, error: null }) }, rpc: fixture.rpc, from: fixture.from,
+  auth: { getUser: async () => ({ data: { user: { id: "verified-user", email: "manager@example.test" } }, error: null }) }, rpc: fixture.rpc, from: fixture.from,
 }) }));
 vi.mock("../src/routes/smart-content/engine", () => ({ callOpenAIWithRetry: fixture.model }));
 vi.mock("../src/lib/subscription", () => ({ checkSubscriptionAccess: fixture.subscription }));
 vi.mock("../src/lib/organization-document-work", () => ({ claimOrganizationDocumentWork: fixture.claim }));
+vi.mock("../src/lib/organization-ecological-deliveries", () => ({
+  enqueueOrganizationEcologicalDelivery: fixture.enqueue,
+  revokeOrganizationEcologicalDelivery: fixture.revoke,
+  findOrganizationEcologicalDeliveryByTokenHash: fixture.findDelivery,
+  organizationEcologicalDeliverySummary: (row: any) => row,
+}));
 vi.mock("@workspace/integrations-openai-ai-server", () => ({ getOpenAIFastModel: () => "fixture" }));
 import router from "../src/routes/organization-ecological";
 const org = "10000000-0000-4000-8000-000000000001";
@@ -23,6 +30,15 @@ const raw = () => ({
     version: 1, organization_id: org, child_id: child, school_year: "2026", period: "beginning", created_at: "2026-11-12",
     content: { ...emptyEcoContribution(), domainEvidence: { ot_sensory_regulation: "Recorded observation" } } }],
 });
+const finalPlan = () => ({
+  id: "30000000-0000-4000-8000-000000000001", organization_id: org, child_id: child,
+  school_year: "2026", period: "beginning", status: "final", version: 1, author_name: "Synthetic manager",
+  created_at: "2026-11-13T00:00:00.000Z",
+  content: {
+    child: { name: "Synthetic demo child", age: 6 }, context: emptyEcoContext(), environments: [],
+    sources: [], goals: [], candidates: [], gaps: [], overarchingGoals: [],
+  },
+});
 let server: ReturnType<ReturnType<typeof express>["listen"]>;
 let url: string;
 const headers = { authorization: "Bearer fixture", "x-organization-id": org, "content-type": "application/json" };
@@ -31,7 +47,9 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "fixture");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture");
   vi.clearAllMocks(); fixture.manager = false; fixture.settingType = "special_ed_kindergarten";
-  fixture.rpc.mockImplementation(async () => ({ data: raw(), error: null }));
+  fixture.rpc.mockImplementation(async (name: string) => name === "consume_organization_ecological_document_delivery"
+    ? { data: fixture.consume(), error: null }
+    : { data: raw(), error: null });
   fixture.from.mockImplementation((table: string) => {
     let query: any;
     query = {
@@ -40,7 +58,7 @@ beforeEach(() => {
       maybeSingle: vi.fn(async () => ({
         data: table === "school_clinic_child_educational_settings"
           ? { setting_type: fixture.settingType }
-          : null,
+          : table === "organization_ecological_plans" ? finalPlan() : null,
         error: null,
       })),
     };
@@ -50,6 +68,10 @@ beforeEach(() => {
   fixture.claim.mockResolvedValue(fixture.release);
   fixture.release.mockResolvedValue(undefined);
   fixture.model.mockResolvedValue({ candidateIds: [] });
+  fixture.enqueue.mockResolvedValue({ id: "delivery", status: "pending" });
+  fixture.revoke.mockResolvedValue({ id: "delivery", status: "revoked" });
+  fixture.findDelivery.mockResolvedValue({ id: "delivery", plan_id: finalPlan().id, organization_id: org, child_id: child });
+  fixture.consume.mockReturnValue([{ plan: finalPlan() }]);
   const app = express(); app.use(express.json()); app.use(router);
   server = app.listen(0);
   url = `http://127.0.0.1:${(server.address() as any).port}/school-clinic/children/${child}/ecological?schoolYear=2026&period=beginning`;
@@ -96,6 +118,62 @@ describe("ecological HTTP boundary", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(fixture.rpc.mock.calls[0][1]).toMatchObject({ p_actor: "verified-user", p_org: org, p_child: child, p_year: "2026", p_period: "beginning" });
+  });
+  it("sends and revokes a secure link only for a manager and a final plan", async () => {
+    const plan = finalPlan();
+    const planUrl = `${url.split("?")[0]}/${plan.id}/delivery?schoolYear=2026&period=beginning`;
+    const request = () => fetch(planUrl, { method: "POST", headers, body: "{}" });
+
+    expect((await request()).status).toBe(403);
+    expect(fixture.enqueue).not.toHaveBeenCalled();
+
+    fixture.manager = true;
+    fixture.rpc.mockImplementation(async () => ({ data: { ...raw(), manager: true, plans: [plan] }, error: null }));
+    const response = await request();
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ delivery: { id: "delivery", status: "pending" } });
+    expect(fixture.enqueue).toHaveBeenCalledWith({
+      organizationId: org, childId: child, planId: plan.id, therapistId: "verified-user",
+    });
+
+    fixture.revoke.mockResolvedValueOnce({ id: "delivery", status: "revoked" });
+    const revoked = await fetch(planUrl, { method: "DELETE", headers });
+    expect(revoked.status).toBe(200);
+    expect(fixture.revoke).toHaveBeenCalledWith(org, plan.id, "verified-user");
+
+    fixture.rpc.mockImplementation(async () => ({ data: { ...raw(), manager: true, plans: [{ ...plan, status: "draft" }] }, error: null }));
+    expect((await request()).status).toBe(404);
+    expect(fixture.enqueue).toHaveBeenCalledOnce();
+  });
+  it("requires current authenticated access at redemption and consumes each link once", async () => {
+    const { hashDeliveryToken } = await import("../src/lib/document-delivery-security");
+    const token = "synthetic-single-use-token";
+    fixture.consume.mockReturnValueOnce([]).mockReturnValueOnce([{ plan: finalPlan() }]).mockReturnValueOnce([]);
+    const redeem = () => fetch("http://127.0.0.1:" + (server.address() as any).port
+      + "/school-clinic/organization-ecological-document-download/redeem", {
+      method: "POST",
+      headers: { authorization: "Bearer fixture", "content-type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+
+    const denied = await redeem();
+    expect(denied.status).toBe(404);
+    expect(denied.headers.get("cache-control")).toBe("no-store");
+
+    const success = await redeem();
+    expect(success.status).toBe(200);
+    expect(success.headers.get("content-type")).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(Number(success.headers.get("content-length"))).toBeGreaterThan(0);
+    expect(fixture.rpc.mock.calls.at(-1)?.[1]).toMatchObject({
+      p_delivery_id: "delivery",
+      p_token_hash: hashDeliveryToken(token),
+      p_user_id: "verified-user",
+      p_user_email: "manager@example.test",
+    });
+
+    const reused = await redeem();
+    expect(reused.status).toBe(404);
+    expect(fixture.consume).toHaveBeenCalledTimes(3);
   });
   it("denies therapist direct generation/finalization and teacher permission grants", async () => {
     for (const action of ["draft", "plan", "teacher", "configuration"]) {

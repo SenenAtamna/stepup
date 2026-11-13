@@ -36,6 +36,20 @@ export function createStepUpEcoTransport(organizationId: string, childId: string
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
+    async sendDelivery(planId, schoolYear, period) {
+      const { data, error } = await invokeApi(`${route}/${encodeURIComponent(planId)}/delivery`, {}, {
+        method: "POST", query: { schoolYear, period }, organizationId,
+      });
+      if (error || data?.error || !data?.delivery) fail(error, data);
+      return data.delivery;
+    },
+    async revokeDelivery(planId, schoolYear, period) {
+      const { data, error } = await invokeApi(`${route}/${encodeURIComponent(planId)}/delivery`, {}, {
+        method: "DELETE", query: { schoolYear, period }, organizationId,
+      });
+      if (error || data?.error || !data?.delivery) fail(error, data);
+      return data.delivery;
+    },
   };
 }
 

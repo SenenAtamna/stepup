@@ -64,6 +64,14 @@ function App() {
         const a = document.createElement("a"); a.href = url; a.download = "StepUp-ecological-fixture.docx"; a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
+      async sendDelivery(planId) {
+        return { id: "fixture-delivery", planId, status: "sent", sentAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), attemptCount: 1 };
+      },
+      async revokeDelivery(planId) {
+        return { id: "fixture-delivery", planId, status: "revoked", sentAt: null,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), attemptCount: 1 };
+      },
     };
   }, [actor]);
   return <main style={{ maxWidth: 1100, margin: "20px auto", fontFamily: "Arial" }}>

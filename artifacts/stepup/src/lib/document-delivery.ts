@@ -2,6 +2,7 @@ import type { DocumentDeliveryStatus } from "@/lib/smartContent";
 
 export const DOCUMENT_DOWNLOAD_TOKEN_KEY = "stepup_document_download_token";
 export const ORGANIZATION_DOCUMENT_DOWNLOAD_TOKEN_KEY = "stepup_organization_document_download_token";
+export const ECOLOGICAL_DOCUMENT_DOWNLOAD_TOKEN_KEY = "stepup_ecological_document_download_token";
 
 export function deliveryStatusLabel(status: DocumentDeliveryStatus | string): string {
   switch (status) {
@@ -31,4 +32,8 @@ export function documentDownloadReturnPath(): string {
 
 export function organizationDocumentDownloadReturnPath(): string {
   return "/organization-document-download";
+}
+
+export function ecologicalDocumentDownloadReturnPath(): string {
+  return "/organization-ecological-download";
 }

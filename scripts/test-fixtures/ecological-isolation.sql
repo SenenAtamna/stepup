@@ -1,5 +1,12 @@
 -- Synthetic identifiers only. Runs exclusively on the local disposable cluster.
 insert into auth.users select ('00000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid from generate_series(1,5) n;
+update auth.users set email = case right(id::text, 1)
+  when '1' then 'manager@example.test'
+  when '2' then 'therapist@example.test'
+  when '3' then 'teacher@example.test'
+  when '4' then 'other-manager@example.test'
+  else 'other-user@example.test'
+end;
 insert into profiles select id,'Fixture ' || right(id::text,1),case when right(id::text,1)='3' then 'גננת' else 'ריפוי בעיסוק' end from auth.users;
 insert into organizations values ('10000000-0000-4000-8000-000000000001',false),('10000000-0000-4000-8000-000000000002',false);
 insert into school_clinic_children values

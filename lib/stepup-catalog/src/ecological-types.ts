@@ -90,6 +90,14 @@ export type EcoInput =
   | { action: "configuration"; expectedVersion: number; environments: EcoEnvironment[] }
   | { action: "teacher"; userId: string; enabled: boolean };
 export type EcoDraft = { content: EcoPlanContent; expectedVersion: number };
+export type EcoDelivery = {
+  id: string;
+  planId: string;
+  status: "pending" | "processing" | "sent" | "failed" | "expired" | "revoked" | "redeemed";
+  sentAt: string | null;
+  expiresAt: string;
+  attemptCount: number;
+};
 /** Append-only observations; indexes address the immutable approved snapshot. */
 export type EcoProgressEntry = {
   id: string; organization_id: string; child_id: string; plan_id: string; plan_version: number;
@@ -100,6 +108,8 @@ export type EcoTransport = {
   load: (schoolYear: string, period: string) => Promise<EcoWorkspace>;
   mutate: (schoolYear: string, period: string, input: EcoInput) => Promise<EcoDraft | { ok: true }>;
   download: (planId: string, schoolYear: string, period: string) => Promise<void>;
+  sendDelivery: (planId: string, schoolYear: string, period: string) => Promise<EcoDelivery>;
+  revokeDelivery: (planId: string, schoolYear: string, period: string) => Promise<EcoDelivery>;
 };
 export const emptyEcoContext = (): EcoContext => ({
   institution: "", meetingDate: "", meetingDetails: "", documentsUsed: "",
