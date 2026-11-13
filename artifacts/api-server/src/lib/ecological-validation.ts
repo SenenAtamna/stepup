@@ -71,7 +71,9 @@ export function validateContribution(input: unknown, workspace: EcoWorkspace): E
 export function validateContext(input: unknown) {
   const data = record(input);
   const context = emptyEcoContext();
-  for (const key of Object.keys(context) as Array<keyof typeof context>) context[key] = boundedText(data[key]);
+  for (const key of Object.keys(context) as Array<keyof typeof context>) {
+    context[key] = boundedText(data[key] === undefined ? "" : data[key]);
+  }
   if (Object.keys(data).some((key) => !(key in context))) return bad();
   return context;
 }

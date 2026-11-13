@@ -7,7 +7,7 @@ import { ECO_QUESTIONNAIRES, KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup
 import { emptyEcoContext, emptyEcoContribution, type EcoContribution, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { buildEcologicalDraft, candidatesFor, clinicalDomains, selectedSources, validateModelSelection } from "../src/lib/ecological-knowledge";
 import { validateContribution, validateContext, validateEnvironments, validateGoals } from "../src/lib/ecological-validation";
-import { buildEcologicalDocx, ECO_CONTEXT_LABELS } from "../src/lib/ecological-docx";
+import { buildEcologicalDocx } from "../src/lib/ecological-docx";
 
 const contribution: EcoContribution = {
   id: "source", organization_id: "org", child_id: "child", school_year: "2026", period: "beginning",
@@ -113,9 +113,13 @@ describe("ecological contribution validation", () => {
     expect(() => validateGoals([{ ...goals[0], description: "invented" }], ["valid"])).toThrow();
     expect(() => validateGoals([{ ...goals[0], objectives: [{ candidateId: "bad", timeline: "", evaluation: "" }] }], ["valid"])).toThrow();
     expect(validateContext(emptyEcoContext()).signOff).toBe("");
+    const updatedContext = validateContext({ accessibilityPhysical: "כניסה נגישה", evaluationDate: "2026-11-13" });
+    expect(updatedContext.accessibilityPhysical).toBe("כניסה נגישה");
+    expect(updatedContext.evaluationDate).toBe("2026-11-13");
+    expect(updatedContext.accessibilityTrips).toBe("");
   });
 });
-it("exports all sections, sources and unlimited objectives with the exact StepUp logo and RTL", async () => {
+it("exports the ecological form structure, sources and unlimited objectives with the StepUp logo and RTL", async () => {
   const s = state(); const content = buildEcologicalDraft(s, s.contributions);
   content.context = Object.fromEntries(Object.keys(emptyEcoContext()).map((key) => [key, `fixture-${key}`])) as any;
   content.goals = Array.from({ length: 5 }, () => ({
@@ -132,13 +136,20 @@ it("exports all sections, sources and unlimited objectives with the exact StepUp
   try {
     const file = join(dir, "plan.docx"); writeFileSync(file, buffer);
     const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
-    for (const label of Object.values(ECO_CONTEXT_LABELS)) expect(xml).toContain(label);
+    expect(xml).toContain("פרטי הילד/ה והמסגרת");
+    expect(xml).toContain("קול הילד/ה והמשפחה");
+    expect(xml).toContain("פרופיל הילד/ה לפי סביבות הגן");
+    expect(xml).toContain("הנגשה פיזית ומבנית");
+    expect(xml).toContain("מטרות תפקודיות בסביבות הגן");
+    expect(xml).toContain("חתימות צוות החינוך והטיפול");
+    expect(xml).toContain("הערכה מעצבת של הילד/ה");
     expect(xml).toContain("תחילת שנה");
-    expect(xml).toContain("יעד קצר טווח 5.6");
+    expect(xml).toContain("יעדים קצרי טווח למטרה 5");
     expect(xml).toContain("Fixture therapist");
     expect(xml).toContain(content.candidates[0].id);
     expect(xml).toContain("השתתפות ועצמאות");
     expect(xml).toContain("<w:bidi");
+    expect(xml).toContain('w:orient="landscape"');
     expect(xml).not.toContain("מתי&quot;א");
     expect(xml).not.toContain("שפתי");
     const names = execFileSync("unzip", ["-Z1", file], { encoding: "utf8" }).split("\n").filter((name) => /word\/media\/.+\.png$/.test(name));

@@ -33,6 +33,10 @@ export type EcoContext = {
   documentsUsed: string; childWishes: string; parentRequests: string;
   team: string; signOff: string; formativeEvaluation: string;
   continuationRecommendations: string; disagreements: string;
+  accessibilityPhysical: string; accessibilityFurniture: string;
+  accessibilityTrips: string; accessibilityAssistiveTech: string;
+  evaluationDate: string; evaluationTeam: string;
+  accessibilityRecommendations: string; communityReferrals: string;
 };
 export type EcoCandidate = {
   id: string; profession: string; domainId: string; domainLabel: string;
@@ -96,6 +100,9 @@ export const emptyEcoContext = (): EcoContext => ({
   institution: "", meetingDate: "", meetingDetails: "", documentsUsed: "",
   childWishes: "", parentRequests: "", team: "", signOff: "",
   formativeEvaluation: "", continuationRecommendations: "", disagreements: "",
+  accessibilityPhysical: "", accessibilityFurniture: "", accessibilityTrips: "",
+  accessibilityAssistiveTech: "", evaluationDate: "", evaluationTeam: "",
+  accessibilityRecommendations: "", communityReferrals: "",
 });
 export const emptyEcoContribution = (): EcoContributionContent => ({
   answers: {}, notes: {}, environmentAnswers: {}, environmentNotes: {}, domainEvidence: {},
