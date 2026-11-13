@@ -51,8 +51,6 @@ describe("organization plan goal alignment", () => {
     api.list.mockResolvedValue({
       documents: [overarchingDocument],
       professionKey: "speech_language_pathology",
-      organizationType: "school",
-      tachiAvailable: true,
       childSettings: [{
         childId: "child-1",
         schoolYear: "2026-2027",
@@ -80,6 +78,8 @@ describe("organization plan goal alignment", () => {
       onOpenEcological={vi.fn()}
     />);
 
+    expect(await screen.findByTestId("tab-ecological-plan")).toBeTruthy();
+    expect(screen.queryByTestId("tab-tachi-plan")).toBeNull();
     await screen.findByTestId("tab-overarching-goals");
     fireEvent.click(screen.getByTestId("tab-individual-plan"));
     fireEvent.click(screen.getByTestId("button-new-plan-document"));
@@ -100,8 +100,6 @@ describe("organization plan goal alignment", () => {
     api.list.mockResolvedValue({
       documents: [],
       professionKey: "speech_language_pathology",
-      organizationType: "organization",
-      tachiAvailable: false,
       childSettings: [{
         childId: "child-1",
         schoolYear: "2026-2027",
@@ -126,12 +124,10 @@ describe("organization plan goal alignment", () => {
     expect(screen.getByTestId("tab-individual-plan")).toBeTruthy();
   });
 
-  it("keeps the primary plan blocked when its setting-specific JSON is missing", async () => {
+  it("keeps the daycare primary plan blocked when its setting-specific JSON is missing", async () => {
     api.list.mockResolvedValue({
       documents: [],
       professionKey: null,
-      organizationType: "school",
-      tachiAvailable: false,
       childSettings: [{
         childId: "child-1",
         schoolYear: "2026-2027",
@@ -154,5 +150,39 @@ describe("organization plan goal alignment", () => {
     expect(await screen.findByText(/TATA_ECOLOGICAL/)).toBeTruthy();
     expect(screen.queryByTestId("tab-tachi-plan")).toBeNull();
     expect(screen.queryByTestId("tab-ecological-plan")).toBeNull();
+    expect(screen.getByTestId("tab-individual-plan")).toBeTruthy();
+  });
+
+  it.each([
+    ["special_ed_class_in_regular_school", "TALA_WITH_INCLUSION"],
+    ["special_ed_school", "TALA"],
+  ] as const)("keeps %s blocked without hiding a therapist's separate TALA", async (settingType, primaryDocumentType) => {
+    api.list.mockResolvedValue({
+      documents: [],
+      professionKey: "speech_language_pathology",
+      childSettings: [{
+        childId: "child-1",
+        schoolYear: "2026-2027",
+        settingType,
+        updatedAt: "2026-11-13T00:00:00Z",
+      }],
+    });
+    render(<OrganizationPlanDocumentsPanel
+      childId="child-1"
+      childName="נועה"
+      profession="קלינאי תקשורת"
+      currentUserId="therapist-1"
+      isManager={false}
+      canCreate
+      ecologicalAvailable={false}
+      initialEducationalSettingType={settingType}
+      onOpenEcological={vi.fn()}
+    />);
+
+    expect(await screen.findByText(new RegExp(primaryDocumentType))).toBeTruthy();
+    expect(screen.queryByTestId("tab-tachi-plan")).toBeNull();
+    expect(screen.queryByTestId("tab-ecological-plan")).toBeNull();
+    expect(screen.getByTestId("tab-individual-plan")).toBeTruthy();
+    expect(screen.getByTestId("button-new-plan-document")).toBeTruthy();
   });
 });

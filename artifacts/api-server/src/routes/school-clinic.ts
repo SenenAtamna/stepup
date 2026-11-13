@@ -36,11 +36,12 @@ import {
   StartOrganizationIepDraftBody,
 } from "@workspace/api-zod";
 import {
-  EDUCATIONAL_SETTINGS,
   getEducationalPlanFamily,
   isTachiBasisCompatible,
   isEducationalSettingType,
+  isEducationalSettingTypeList,
   type EducationalSettingType,
+  isPrimaryPlanSchemaAvailable,
 } from "@workspace/stepup-catalog/educational-settings";
 import {
   validatePlanDocumentContent,
@@ -1405,7 +1406,7 @@ router.put("/school-clinic/educational-settings", async (req, res): Promise<void
       return;
     }
     const body = SaveSchoolClinicEducationalSettingsBody.safeParse(req.body);
-    if (!body.success || body.data.enabledSettingTypes.some((type) => !isEducationalSettingType(type))) {
+    if (!body.success || !isEducationalSettingTypeList(body.data.enabledSettingTypes)) {
       res.status(400).json({ error: "יש לבחור לפחות מסגרת אחת מוכרת" });
       return;
     }
@@ -1881,7 +1882,7 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
       .eq("child_id", childId)
       .eq("document_type", "tachi_inclusion_plan")
       .order("updated_at", { ascending: false })
-      .limit(1);
+      .limit(100);
     const childSettingsQuery = auth.admin.from("school_clinic_child_educational_settings")
       .select("child_id, school_year, setting_type, updated_at")
       .eq("organization_id", auth.organizationId)
@@ -1915,9 +1916,19 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
       throw queryError;
     }
 
+    const settingBySchoolYear = new Map(
+      asArray<any>(childSettingsResult.data).flatMap((row: any) =>
+        isEducationalSettingType(row.setting_type) ? [[row.school_year, row.setting_type] as const] : [],
+      ),
+    );
+    const availableTachiRows = asArray<any>(tachiResult.data).filter((row: any) => {
+      const settingType = settingBySchoolYear.get(row.school_year);
+      return getEducationalPlanFamily(settingType) === "tachi"
+        && isPrimaryPlanSchemaAvailable(settingType);
+    });
     const rows = [
       ...asArray<any>(individualResult.data),
-      ...asArray<any>(tachiResult.data),
+      ...availableTachiRows,
       ...asArray<any>(overarchingResult.data),
     ]
       .sort((a: any, b: any) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());

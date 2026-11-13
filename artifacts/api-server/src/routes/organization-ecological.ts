@@ -58,6 +58,21 @@ async function rpc(scope: Scope, action = "read", payload: Record<string, unknow
   }
   return data;
 }
+async function requireApprovedPrimarySetting(scope: Scope): Promise<void> {
+  const { data: setting, error } = await scope.admin
+    .from("school_clinic_child_educational_settings")
+    .select("setting_type")
+    .eq("organization_id", scope.org)
+    .eq("child_id", scope.child)
+    .eq("school_year", scope.year)
+    .maybeSingle();
+  if (error) throw new EcoError(503, "eco_setup_required", "לא ניתן לאמת את המסגרת הלימודית של הילד/ה.");
+  if (!isEducationalSettingType(setting?.setting_type)
+    || getEducationalPlanFamily(setting.setting_type) !== "tala_shared"
+    || !isPrimaryPlanSchemaAvailable(setting.setting_type)) {
+    throw new EcoError(409, "eco_setting_mismatch", "יש להגדיר לילד/ה מסגרת המתאימה לתל״א משותפת לפני יצירת תוכנית אקולוגית.");
+  }
+}
 async function workspace(scope: Scope): Promise<EcoWorkspace> {
   const raw = await rpc(scope);
   if (!raw || !Array.isArray(raw.contributions) || !Array.isArray(raw.plans)) throw new EcoError(503, "eco_unavailable", "לא ניתן לטעון את התוכנית.");
@@ -69,6 +84,7 @@ async function workspace(scope: Scope): Promise<EcoWorkspace> {
     (!raw.manager && plan.status !== "final"))) {
     throw new EcoError(403, "eco_forbidden", "אין הרשאה לצפות בגרסאות המבוקשות.");
   }
+  await requireApprovedPrimarySetting(scope);
   const { data: overarchingDocument, error: overarchingError } = await scope.admin
     .from("organization_plan_documents")
     .select("content")

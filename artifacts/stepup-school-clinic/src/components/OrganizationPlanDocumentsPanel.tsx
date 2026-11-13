@@ -410,7 +410,7 @@ export function OrganizationPlanDocumentsPanel({
     ? canCreate && isManager
     : type === "individual_discipline_tala"
       ? canCreate && currentUserHasProfession
-      : canCreate && isTachiLead;
+      : canCreate && isTachiLead && planFamily === "tachi" && Boolean(settingType);
 
   const save = async (content: PlanDocumentContent, status: "draft" | "submitted", expectedVersion: number) => {
     const result = await saveOrganizationPlanDocument(childId, {

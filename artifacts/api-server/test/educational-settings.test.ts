@@ -26,6 +26,14 @@ describe("organization educational setting registry", () => {
       "TACHI_STATUTORY",
       "TACHI_INCLUSION_BASKET",
     ]);
+    expect(EDUCATIONAL_SETTINGS.map((setting) => setting.default_environments_preset)).toEqual([
+      "daycare_0_to_3",
+      "kindergarten_3_to_6",
+      "school_special_class",
+      "special_ed_school_full",
+      "mainstream_k12",
+      "mainstream_k12",
+    ]);
   });
 
   it("routes only the approved kindergarten TALA and TAHI schemas to live forms", () => {

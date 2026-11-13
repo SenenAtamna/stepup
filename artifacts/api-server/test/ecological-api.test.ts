@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyEcoContext, emptyEcoContribution } from "@workspace/stepup-catalog/ecological-types";
 const fixture = vi.hoisted(() => ({
   rpc: vi.fn(), from: vi.fn(), model: vi.fn(), subscription: vi.fn(), release: vi.fn(), claim: vi.fn(), manager: false,
-  settingType: "special_ed_kindergarten",
+  settingType: "special_ed_kindergarten" as string | null,
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({
   auth: { getUser: async () => ({ data: { user: { id: "verified-user" } }, error: null }) }, rpc: fixture.rpc, from: fixture.from,
@@ -111,11 +111,34 @@ describe("ecological HTTP boundary", () => {
     fixture.rpc.mockResolvedValue({ error: { code: "PGRST202" } });
     expect((await fetch(url, { headers })).status).toBe(503);
   });
-  it("blocks ecological writes when the child is assigned to a different primary plan", async () => {
-    fixture.settingType = "mainstream_personal_eligibility";
-    const response = await post({ action: "progress" });
+  it("blocks ecological writes for every setting without the approved shared TALA", async () => {
+    for (const settingType of [
+      "rehabilitative_daycare",
+      "special_ed_class_in_regular_school",
+      "special_ed_school",
+      "mainstream_personal_eligibility",
+      "mainstream_institutional_inclusion",
+      null,
+    ]) {
+      fixture.settingType = settingType;
+      const response = await post({ action: "progress" });
+      expect(response.status).toBe(409);
+    }
+    expect(fixture.rpc.mock.calls.every(([, args]) => args.p_action === "read")).toBe(true);
+  });
+  it("blocks ecological reads and downloads when the child setting has no approved shared TALA", async () => {
+    fixture.settingType = "special_ed_class_in_regular_school";
+    const response = await fetch(url, { headers });
     expect(response.status).toBe(409);
-    expect(fixture.rpc).not.toHaveBeenCalled();
+    expect((await response.json()).code).toBe("eco_setting_mismatch");
+    expect(fixture.rpc).toHaveBeenCalledOnce();
+
+    fixture.rpc.mockClear();
+    const downloadUrl = `${url.split("?")[0]}/30000000-0000-4000-8000-000000000001/docx?schoolYear=2026&period=beginning`;
+    const download = await fetch(downloadUrl, { headers });
+    expect(download.status).toBe(409);
+    expect((await download.json()).code).toBe("eco_setting_mismatch");
+    expect(fixture.rpc).toHaveBeenCalledOnce();
   });
   it("preserves subscription and deletion gates", async () => {
     fixture.manager = true;
