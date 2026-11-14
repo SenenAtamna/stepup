@@ -2,7 +2,6 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
-  ImageRun,
   Packer,
   Paragraph,
   Table,
@@ -19,7 +18,6 @@ import {
   type PlanDocumentContent,
   type PlanFieldSchema,
 } from "@workspace/stepup-catalog/plan-documents";
-import { ECO_STEPUP_LOGO_BASE64 } from "./ecological-brand.generated";
 
 type TachiDocxInput = {
   documentType?: "individual_discipline_tala" | "tachi_inclusion_plan";
@@ -57,7 +55,7 @@ function paragraph(text: string, heading = false) {
       bold: heading,
       size: heading ? 25 : 21,
       font: "Arial",
-      color: heading ? "0F766E" : "172B4D",
+      color: heading ? "2563EB" : "1E3A8A",
     })],
   });
 }
@@ -73,7 +71,7 @@ function centeredParagraph(text: string, options: { bold?: boolean; size?: numbe
       bold: options.bold ?? false,
       size: options.size ?? 21,
       font: "Arial",
-      color: options.color ?? "172B4D",
+      color: options.color ?? "1E3A8A",
     })],
   });
 }
@@ -92,14 +90,14 @@ function gridCell(text: string, width: number, header = false) {
           bold: header,
           size: header ? 18 : 17,
           font: "Arial",
-          color: header ? "172B4D" : "172B4D",
+          color: "1E3A8A",
         }),
       ]),
     })],
     width: { size: width, type: WidthType.DXA },
     margins: { top: 90, bottom: 90, left: 100, right: 100 },
     verticalAlign: VerticalAlign.CENTER,
-    ...(header ? { shading: { fill: "EAF4F3" } } : {}),
+    ...(header ? { shading: { fill: "EFF6FF" } } : {}),
   });
 }
 
@@ -111,17 +109,17 @@ function grid(headers: string[], rows: string[][], widths: number[]) {
         gridCell(value, widths[columnIndex] ?? widths[widths.length - 1], rowIndex === 0)),
     })),
     width: { size: 100, type: WidthType.PERCENTAGE },
-    alignment: AlignmentType.LEFT,
+    alignment: AlignmentType.RIGHT,
     columnWidths: widths,
     layout: TableLayoutType.FIXED,
     visuallyRightToLeft: true,
     borders: {
-      top: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
-      bottom: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
-      left: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
-      right: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
-      insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: "82959A" },
-      insideVertical: { style: BorderStyle.SINGLE, size: 4, color: "82959A" },
+      top: { style: BorderStyle.SINGLE, size: 5, color: "BFDBFE" },
+      bottom: { style: BorderStyle.SINGLE, size: 5, color: "BFDBFE" },
+      left: { style: BorderStyle.SINGLE, size: 5, color: "BFDBFE" },
+      right: { style: BorderStyle.SINGLE, size: 5, color: "BFDBFE" },
+      insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: "BFDBFE" },
+      insideVertical: { style: BorderStyle.SINGLE, size: 4, color: "BFDBFE" },
     },
   });
 }
@@ -152,7 +150,7 @@ function listParagraphs(values: string[]) {
       alignment: AlignmentType.RIGHT,
       bullet: { level: 0 },
       spacing: { after: 70 },
-      children: [new TextRun({ text: value, rightToLeft: true, size: 21, font: "Arial", color: "172B4D" })],
+      children: [new TextRun({ text: value, rightToLeft: true, size: 21, font: "Arial", color: "1E3A8A" })],
     }))
     : [paragraph("לא תועד")];
 }
@@ -208,15 +206,6 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
   ]);
 
   const children: Array<Paragraph | Table> = [
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      children: [new ImageRun({
-        type: "png",
-        data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
-        transformation: { width: 64, height: 64 },
-        altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
-      })],
-    }),
     centeredParagraph(`תוכנית לימודים אישית (תל״א) — ${safeText(input.childName) || "לא צוין"}`, { bold: true, size: 30 }),
     centeredParagraph(`שנת לימודים: ${safeText(input.schoolYear)}`),
     ...(input.status === "draft" ? [centeredParagraph("טיוטה", { color: "65747B" })] : []),
@@ -243,7 +232,7 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
     ...(homeRecommendations.length
       ? listParagraphs(homeRecommendations)
       : [paragraph("לא תועדו המלצות נפרדות לבית.")]),
-    paragraph("הופק על ידי מערכת סטפאפ", false),
+    paragraph("הקובץ נוצר על ידי מערכת סטפאפ", false),
   ];
 
   return children;
@@ -273,15 +262,6 @@ export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<
   const schema = organizationPlanSchemas[input.documentType ?? "tachi_inclusion_plan"];
   const content = input.content;
   const paragraphs: Paragraph[] = [
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      children: [new ImageRun({
-        type: "png",
-        data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
-        transformation: { width: 64, height: 64 },
-        altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
-      })],
-    }),
     paragraph(schema.title, true),
     paragraph(`תלמיד/ה: ${input.childName} · שנת לימודים: ${input.schoolYear} · תקופה: ${input.period}`),
     paragraph(`גרסה ${input.version} · ${input.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"} · ${input.authorName}${input.professionLabel ? ` · ${input.professionLabel}` : ""} · עודכן: ${input.updatedAt}`),
@@ -312,7 +292,10 @@ export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<
     if (sectionNote) paragraphs.push(paragraph(`הערת סעיף: ${sectionNote}`));
   }
 
-  paragraphs.push(paragraph("המסמך נוצר מתוך המידע שנשמר במערכת. אין בו חתימה דיגיטלית או קביעה אוטומטית של זכאות."));
+  paragraphs.push(
+    paragraph("המסמך נוצר מתוך המידע שנשמר במערכת. אין בו חתימה דיגיטלית או קביעה אוטומטית של זכאות."),
+    paragraph("הקובץ נוצר על ידי מערכת סטפאפ"),
+  );
   return Packer.toBuffer(new Document({
     creator: "מערכת סטפאפ",
     title: schema.title,
