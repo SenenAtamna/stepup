@@ -400,7 +400,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
               <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base"><LayoutList className="w-4 h-4 md:w-5 md:h-5 text-primary" />מטרות שנתיות (תל"א)</h3>
                 <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
-                  <GoalBankDialog onSelect={(goal) => addGoal(goal)} profession={therapistProfession} />
+                  <GoalBankDialog onSelect={(goal) => addGoal(goal)} profession={therapistProfession} age={child.age} />
                   <Button type="button" variant="ghost" size="sm" onClick={() => addGoal()} className="text-primary gap-1 text-xs md:text-sm"><Plus className="w-4 h-4" />הוסף מטרה</Button>
                 </div>
               </div>

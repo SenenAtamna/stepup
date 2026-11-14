@@ -53,6 +53,7 @@ import { ensureIepDocx, ensureReportDocx, signIepDocxUrl } from "./iep-docx";
 import { enqueueDocumentDelivery } from "../../lib/document-deliveries";
 import type { AIUsageContext } from "../../lib/ai-usage";
 import { logger } from "../../lib/logger";
+import { getLibraryProfessionGoalBank } from "./library";
 import {
   FAST_FALLBACK_AFTER_MS,
   isBackgroundGenerationType,
@@ -695,28 +696,38 @@ async function executeSmartContent(
 
         // Parse goal bank from body or database
         let goalBank: any[] = [];
-        if (requestGoalBank) {
-          if (Array.isArray(requestGoalBank)) {
-            goalBank = requestGoalBank;
-          } else if (typeof requestGoalBank === "object") {
-            goalBank = Object.entries(requestGoalBank).flatMap(
-              ([category, goals]) => {
-                if (Array.isArray(goals)) {
-                  return goals.map((g) => ({
-                    profession: normalizeProfession(therapistProfession),
-                    category,
-                    base_goal: g,
-                    indicators: [],
-                    strategies: [],
-                  }));
-                }
-                return [];
-              },
-            );
+        const approvedLibraryGoalBank = getLibraryProfessionGoalBank(
+          therapistProfession,
+          childProfile.age,
+        );
+        if (approvedLibraryGoalBank !== null) {
+          // Kindergarten goals are loaded from the approved, versioned source;
+          // never trust a browser-supplied bank or mix in database rows.
+          goalBank = approvedLibraryGoalBank;
+        } else {
+          if (requestGoalBank) {
+            if (Array.isArray(requestGoalBank)) {
+              goalBank = requestGoalBank;
+            } else if (typeof requestGoalBank === "object") {
+              goalBank = Object.entries(requestGoalBank).flatMap(
+                ([category, goals]) => {
+                  if (Array.isArray(goals)) {
+                    return goals.map((g) => ({
+                      profession: normalizeProfession(therapistProfession),
+                      category,
+                      base_goal: g,
+                      indicators: [],
+                      strategies: [],
+                    }));
+                  }
+                  return [];
+                },
+              );
+            }
           }
         }
 
-        if (goalBank.length === 0) {
+        if (approvedLibraryGoalBank === null && goalBank.length === 0) {
           try {
             const { data: gbData } = await supabaseClient
               .from("goal_bank")
@@ -747,18 +758,18 @@ async function executeSmartContent(
         // contains a communication/social goal, at least one exact bank goal
         // from that domain must remain in the approved list.
         const hasAsd = /ASD|אוטיזם/i.test(childProfile.diagnosis || "");
-        const socialBankGoal = goalBank.find((goal: any) =>
+        const socialBankGoals = goalBank.filter((goal: any) =>
           isSocialCommunicationGoal({ category: goal.category }),
         );
         const cleanApprovedGoals = Array.isArray(approvedGoals)
           ? approvedGoals.map((goal: string) => goal.trim()).filter(Boolean)
           : [];
-        const hasApprovedSocialGoal =
-          socialBankGoal &&
-          cleanApprovedGoals.some((goal: string) => goal === socialBankGoal.base_goal);
+        const hasApprovedSocialGoal = socialBankGoals.some((socialGoal: any) =>
+          cleanApprovedGoals.some((goal: string) => goal === socialGoal.base_goal),
+        );
         if (
           hasAsd &&
-          socialBankGoal &&
+          socialBankGoals.length > 0 &&
           cleanApprovedGoals.length > 0 &&
           !hasApprovedSocialGoal
         ) {
@@ -2113,24 +2124,32 @@ router.post("/goal-recommendations", async (req, res) => {
       (typeof req.body?.profession === "string" && req.body.profession.trim()
         ? req.body.profession.trim()
         : "כללי");
-    const { data: bankRows, error: bankError } = await supabaseClient
-      .from("goal_bank")
-      .select("profession, category, base_goal, indicators, strategies, age_min, age_max")
-      .in("profession", getGoalBankProfessionLookupValues(therapistProfession));
-    if (bankError) {
-      console.warn("[goal-recommendations] goal bank unavailable:", bankError.message);
-      return res.status(200).json({
-        recommendations: [],
-        reason: "bank_unavailable",
-        message: "לא ניתן לטעון את בנק המטרות כרגע. אפשר לבחור מטרות ידנית.",
-      });
-    }
-
-    const goalBank = filterGoalBankForProfessionAndAge(
-      bankRows || [],
+    const approvedLibraryGoalBank = getLibraryProfessionGoalBank(
       therapistProfession,
       child.age,
     );
+    let goalBank: any[];
+    if (approvedLibraryGoalBank !== null) {
+      goalBank = approvedLibraryGoalBank;
+    } else {
+      const { data: bankRows, error: bankError } = await supabaseClient
+        .from("goal_bank")
+        .select("profession, category, base_goal, indicators, strategies, age_min, age_max")
+        .in("profession", getGoalBankProfessionLookupValues(therapistProfession));
+      if (bankError) {
+        console.warn("[goal-recommendations] goal bank unavailable:", bankError.message);
+        return res.status(200).json({
+          recommendations: [],
+          reason: "bank_unavailable",
+          message: "לא ניתן לטעון את בנק המטרות כרגע. אפשר לבחור מטרות ידנית.",
+        });
+      }
+      goalBank = filterGoalBankForProfessionAndAge(
+        bankRows || [],
+        therapistProfession,
+        child.age,
+      );
+    }
     if (goalBank.length === 0) {
       return res.status(200).json({
         recommendations: [],

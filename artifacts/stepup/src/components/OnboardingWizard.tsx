@@ -438,7 +438,7 @@ const OnboardingWizard = ({
     const load = async () => {
       setLoadingBank(true);
       try {
-        const bank = await fetchGoalBankFromDB(supabase, requestProfession || '');
+        const bank = await fetchGoalBankFromDB(supabase, requestProfession || '', child.age);
         if (isCurrentRequest()) setGoalBank(bank);
       } catch {
         if (isCurrentRequest()) setGoalBank({});

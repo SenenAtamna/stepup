@@ -58,14 +58,23 @@ describe("therapist-facing goal labels", () => {
     expect(results.every(({ category }) => category in bank)).toBe(true);
   });
 
-  it("does not assign a clinician goal bank to the kindergarten teacher", () => {
-    expect(getGoalBankForProfession("גננת")).toEqual({});
-    expect(getGoalBankForProfession("kindergarten_teacher")).toEqual({});
+  it("shows only the separate approved kindergarten goals", () => {
+    const kindergartenBank = getGoalBankForProfession("גננת", 5);
+    const goals = Object.values(kindergartenBank).flat();
+
+    expect(goals).toHaveLength(8);
+    expect(goals).toContain(
+      "ישתתף במפגש קבוצתי קצר בגן בעזרת תמיכה חזותית ובדרך השתתפות הנוחה לו, ויגיב לתוכן המפגש.",
+    );
+    expect(goals).not.toContain("שיפור מובנות הדיבור בשיח ספונטני");
+    expect(getGoalBankForProfession("kindergarten_teacher", 5)).toEqual(kindergartenBank);
+    expect(getGoalBankForProfession("גננת", 7)).toEqual({});
   });
 
-  it("does not query clinical goal-bank rows for the kindergarten teacher", async () => {
+  it("does not query database rows for the kindergarten teacher", async () => {
     const from = vi.fn();
-    await expect(fetchGoalBankFromDB({ from } as any, "גננת")).resolves.toEqual({});
+    const goals = await fetchGoalBankFromDB({ from } as any, "גננת", 5);
+    expect(Object.values(goals).flat()).toHaveLength(8);
     expect(from).not.toHaveBeenCalled();
   });
 });

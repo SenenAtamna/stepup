@@ -426,7 +426,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
       let activeGoalBank = GOAL_BANK;
       if (profession) {
         const { fetchGoalBankFromDB } = await import('@/utils/goal-bank');
-        activeGoalBank = await fetchGoalBankFromDB(supabase, profession);
+        activeGoalBank = await fetchGoalBankFromDB(supabase, profession, initialData.child.age);
       }
 
       let customTemplateContent: string | undefined = undefined;

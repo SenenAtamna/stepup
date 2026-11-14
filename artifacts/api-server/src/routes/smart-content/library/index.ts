@@ -21,6 +21,7 @@ import { REPORT_TEMPLATE_PHYSIO } from "./generated/report-physio";
 import { PROFESSION_QUESTIONNAIRES } from "./generated/profession-questionnaires";
 import { PROFESSION_SESSION_NOTE_TEMPLATES } from "./generated/profession-session-note-templates";
 import { PROFESSION_CLINICAL_DECISION_ENGINE } from "./generated/profession-clinical-decision-engine";
+import { KINDERGARTEN_TEACHER_GOAL_BANK } from "./generated/kindergarten-teacher-goal-bank";
 
 export {
   GOAL_DRAFTING_GUIDELINES,
@@ -33,7 +34,82 @@ export {
   PROFESSION_QUESTIONNAIRES,
   PROFESSION_SESSION_NOTE_TEMPLATES,
   PROFESSION_CLINICAL_DECISION_ENGINE,
+  KINDERGARTEN_TEACHER_GOAL_BANK,
 };
+
+export interface LibraryProfessionGoalBankItem {
+  readonly id: string;
+  readonly profession: string;
+  readonly category: string;
+  readonly base_goal: string;
+  readonly indicators: readonly string[];
+  readonly strategies: readonly string[];
+  readonly accommodations: readonly string[];
+  readonly objectives: readonly string[];
+  readonly age_min: number;
+  readonly age_max: number;
+  readonly timeline: string;
+  readonly goal_group_id: string;
+  readonly overarching_goal: string;
+}
+
+/**
+ * The kindergarten teacher bank is a separate, approved source, not a clinical
+ * decision-engine profession and not a database fallback. Age is required so
+ * an unknown or out-of-range child profile cannot receive these goals.
+ * `null` means this helper does not own the requested profession; an empty
+ * array means it is the kindergarten role but no age-eligible goals exist.
+ */
+export function getLibraryProfessionGoalBank(
+  profession: string,
+  age?: number | null,
+): LibraryProfessionGoalBankItem[] | null {
+  const normalized = profession.trim().toLocaleLowerCase("he-IL");
+  const isKindergartenTeacher =
+    normalized === "kindergarten_teacher" ||
+    normalized.includes("גננ") ||
+    normalized.includes("kindergarten teacher");
+  if (!isKindergartenTeacher) return null;
+  if (typeof age !== "number" || !Number.isFinite(age)) return [];
+
+  const bank = KINDERGARTEN_TEACHER_GOAL_BANK as unknown as {
+    goals: Array<{
+      id: string;
+      profession: string;
+      domain: string;
+      goal_group_id: string;
+      overarching_goal: string;
+      min_age: number;
+      max_age: number;
+      goal: string;
+      objectives: string[];
+      indicators: string[];
+      strategies: string[];
+      accommodations: string[];
+      timeline: string;
+    }>;
+  };
+  return bank.goals
+    .filter((goal) => age >= goal.min_age && age <= goal.max_age)
+    .map((goal) => ({
+      id: goal.id,
+      profession: "גננת",
+      category: goal.domain,
+      base_goal: goal.goal,
+      indicators: [...goal.objectives, ...goal.indicators],
+      strategies: [
+        ...goal.strategies,
+        ...goal.accommodations.map((accommodation) => `התאמה: ${accommodation}`),
+      ],
+      accommodations: [...goal.accommodations],
+      objectives: [...goal.objectives],
+      age_min: goal.min_age,
+      age_max: goal.max_age,
+      timeline: goal.timeline,
+      goal_group_id: goal.goal_group_id,
+      overarching_goal: goal.overarching_goal,
+    }));
+}
 
 export interface LibraryQuestionnaireQuestion {
   readonly id: string;

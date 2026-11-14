@@ -14,16 +14,22 @@ import {
   searchGoalBank,
 } from '@/utils/goal-bank';
 
+function isKindergartenTeacher(profession?: string | null) {
+  const normalized = profession?.trim().toLocaleLowerCase("he-IL") || "";
+  return normalized.includes("גננ") || normalized.includes("kindergarten_teacher");
+}
+
 interface GoalBankDialogProps {
   onSelect: (goal: string) => void;
   profession?: string | null;
+  age?: number | null;
 }
 
-const GoalBankDialog = ({ onSelect, profession }: GoalBankDialogProps) => {
+const GoalBankDialog = ({ onSelect, profession, age }: GoalBankDialogProps) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [open, setOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState("");
-  const goalBank = getGoalBankForProfession(profession);
+  const goalBank = getGoalBankForProfession(profession, age);
   const categories = Object.keys(goalBank);
   const selectedCategory = categories.includes(activeCategory)
     ? activeCategory
@@ -48,7 +54,7 @@ const GoalBankDialog = ({ onSelect, profession }: GoalBankDialogProps) => {
         <DialogHeader className="p-6 pb-2">
           <DialogTitle className="text-xl font-bold flex items-center gap-2">
             <BookOpen className="text-primary" />
-            בנק מטרות קליני
+            {isKindergartenTeacher(profession) ? "מאגר מטרות לגננת" : "בנק מטרות מקצועי"}
           </DialogTitle>
           <div className="relative mt-4">
             <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />

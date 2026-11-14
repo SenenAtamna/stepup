@@ -98,6 +98,7 @@ describe("safe goal recommendations", () => {
     expect(normalizeProfession("פיזיותרפיסטית")).toBe("פיזיותרפיה");
     expect(normalizeProfession("טיפול רגשי והבעתי")).toBe("טיפול רגשי");
     expect(normalizeProfession("מנתחת התנהגות (ABA)")).toBe("מנתח/ת התנהגות");
+    expect(normalizeProfession("kindergarten_teacher")).toBe("גננת");
   });
 
   it("filters approved bank entries by canonical profession and inclusive age range", () => {

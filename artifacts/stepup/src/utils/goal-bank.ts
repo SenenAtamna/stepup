@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
+import { KINDERGARTEN_TEACHER_GOAL_BANK } from '@/generated/kindergarten-teacher-goal-bank';
 
 export const GOAL_BANK: Record<string, string[]> = {
   // --- OT (Occupational Therapy) ---
@@ -328,6 +329,7 @@ const PROFESSION_GOAL_CATEGORIES: Record<string, string[]> = {
  * Normalizes a profession string to a canonical key using substring matching.
  */
 function normalizeProfessionForGoalBank(profession: string): string {
+  if (profession.includes('גננ') || profession.includes('kindergarten_teacher')) return 'גננת';
   if (profession.includes('קלינאי') || profession.includes('תקשורת')) return 'קלינאית תקשורת';
   if (profession.includes('פיזיו')) return 'פיזיותרפיה';
   if (profession.includes('ריפוי') || profession.includes('עיסוק')) return 'ריפוי בעיסוק';
@@ -341,11 +343,14 @@ function normalizeProfessionForGoalBank(profession: string): string {
  * Returns only the goal bank categories relevant to the given profession.
  * Falls back to the full GOAL_BANK if no profession is provided.
  */
-export function getGoalBankForProfession(profession?: string | null): Record<string, string[]> {
+export function getGoalBankForProfession(
+  profession?: string | null,
+  age?: number | null,
+): Record<string, string[]> {
   if (!profession) return GOAL_BANK;
   const normalizedProfession = profession.trim().toLocaleLowerCase("he-IL");
-  if (normalizedProfession === "גננת" || normalizedProfession === "kindergarten_teacher") {
-    return {};
+  if (normalizedProfession.includes("גננ") || normalizedProfession.includes("kindergarten_teacher")) {
+    return getKindergartenTeacherGoalBank(age);
   }
   const normalized = normalizeProfessionForGoalBank(profession);
   const categories = PROFESSION_GOAL_CATEGORIES[normalized];
@@ -360,10 +365,26 @@ export function getGoalBankForProfession(profession?: string | null): Record<str
   return Object.keys(filtered).length > 0 ? filtered : GOAL_BANK;
 }
 
-export async function fetchGoalBankFromDB(supabase: SupabaseClient, profession: string) {
+function getKindergartenTeacherGoalBank(age?: number | null): Record<string, string[]> {
+  const grouped: Record<string, string[]> = {};
+  if (typeof age !== "number" || age < 3 || age > 6) return grouped;
+  for (const goal of KINDERGARTEN_TEACHER_GOAL_BANK.goals.filter(
+    (candidate) => age >= candidate.min_age && age <= candidate.max_age,
+  )) {
+    if (!grouped[goal.domain]) grouped[goal.domain] = [];
+    grouped[goal.domain].push(goal.goal);
+  }
+  return grouped;
+}
+
+export async function fetchGoalBankFromDB(
+  supabase: SupabaseClient,
+  profession: string,
+  age?: number | null,
+) {
   const normalizedProfession = profession.trim().toLocaleLowerCase("he-IL");
-  if (normalizedProfession === "גננת" || normalizedProfession === "kindergarten_teacher") {
-    return {};
+  if (normalizedProfession.includes("גננ") || normalizedProfession.includes("kindergarten_teacher")) {
+    return getKindergartenTeacherGoalBank(age);
   }
   try {
     const { data, error } = await supabase

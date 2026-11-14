@@ -31,6 +31,8 @@ const CLINICAL_DECISION_ENGINE_SOURCE =
   "md/<profession>/clinical_decision_engine.json";
 const ADOLESCENT_CLINICAL_DECISION_ENGINE_SOURCE =
   "md/emotional_therapist/clinical_decision_engine_adolescent.json";
+const KINDERGARTEN_TEACHER_GOAL_BANK_SOURCE =
+  "md/kindergarten_teacher/approved_goal_bank.json";
 
 const MANIFEST = [
   // General תל"א guidance
@@ -547,6 +549,100 @@ function parseAdolescentClinicalDecisionEngine(rawText) {
   return profession;
 }
 
+function parseKindergartenTeacherGoalBank(rawText) {
+  let bank;
+  try {
+    bank = JSON.parse(rawText);
+  } catch (error) {
+    throw new Error(
+      `${KINDERGARTEN_TEACHER_GOAL_BANK_SOURCE}: invalid JSON (${error.message})`,
+    );
+  }
+
+  const fail = (message) => {
+    throw new Error(`${KINDERGARTEN_TEACHER_GOAL_BANK_SOURCE}: ${message}`);
+  };
+  if (
+    !bank ||
+    bank.schema_version !== 1 ||
+    bank.document_type !== "profession_goal_bank" ||
+    bank.bank_id !== "kindergarten_teacher_ages_3_6" ||
+    bank.approval?.approved !== true ||
+    bank.approval?.target_profession !== "kindergarten_teacher" ||
+    bank.approval?.target_profession_label !== "גננת" ||
+    bank.approval?.share_special_ed_goals_with_kindergarten_teacher !== true ||
+    bank.approval?.age_range?.min_age !== 3 ||
+    bank.approval?.age_range?.max_age !== 6 ||
+    !Array.isArray(bank.approval?.setting_types) ||
+    bank.approval.setting_types.length === 0 ||
+    !bank.use_policy ||
+    bank.use_policy.automatic_child_goal_linking !== false ||
+    bank.use_policy.automatic_overarching_goal_creation !== false ||
+    !Array.isArray(bank.goal_groups) ||
+    bank.goal_groups.length === 0 ||
+    !Array.isArray(bank.goals) ||
+    bank.goals.length === 0
+  ) {
+    fail("missing approved kindergarten scope, age range, or goal bank fields");
+  }
+
+  const groupIds = new Set();
+  for (const group of bank.goal_groups) {
+    if (
+      !group ||
+      !/^[a-z][a-z0-9_]+$/.test(group.id || "") ||
+      groupIds.has(group.id) ||
+      typeof group.label !== "string" ||
+      !group.label.trim()
+    ) {
+      fail("invalid or duplicate goal group");
+    }
+    groupIds.add(group.id);
+  }
+
+  const goalIds = new Set();
+  for (const goal of bank.goals) {
+    if (
+      !goal ||
+      !/^kt_goal_\d{2}$/.test(goal.id || "") ||
+      goalIds.has(goal.id) ||
+      goal.profession !== "kindergarten_teacher" ||
+      typeof goal.domain !== "string" ||
+      !goal.domain.trim() ||
+      !groupIds.has(goal.goal_group_id) ||
+      typeof goal.overarching_goal !== "string" ||
+      !goal.overarching_goal.trim() ||
+      goal.min_age !== 3 ||
+      goal.max_age !== 6 ||
+      typeof goal.goal !== "string" ||
+      !goal.goal.trim() ||
+      !Array.isArray(goal.objectives) ||
+      goal.objectives.length < 2 ||
+      !goal.objectives.every((value) => typeof value === "string" && value.trim()) ||
+      !Array.isArray(goal.indicators) ||
+      goal.indicators.length === 0 ||
+      !goal.indicators.every((value) => typeof value === "string" && value.trim()) ||
+      !Array.isArray(goal.strategies) ||
+      goal.strategies.length === 0 ||
+      !goal.strategies.every((value) => typeof value === "string" && value.trim()) ||
+      !Array.isArray(goal.accommodations) ||
+      goal.accommodations.length === 0 ||
+      !goal.accommodations.every((value) => typeof value === "string" && value.trim()) ||
+      typeof goal.timeline !== "string" ||
+      !goal.timeline.trim()
+    ) {
+      fail(`invalid or incomplete goal ${goal?.id || "(missing id)"}`);
+    }
+    goalIds.add(goal.id);
+  }
+
+  return bank;
+}
+
+function renderKindergartenTeacherGoalBankModule(bank) {
+  return `// AUTO-GENERATED from ${KINDERGARTEN_TEACHER_GOAL_BANK_SOURCE} by scripts/generate-library.mjs — DO NOT EDIT.\n\nexport const KINDERGARTEN_TEACHER_GOAL_BANK = ${JSON.stringify(bank, null, 2)} as const;\n`;
+}
+
 function renderClinicalProfessionModule(sourcePath, knowledge) {
   return `// AUTO-GENERATED from ${sourcePath} — DO NOT EDIT.\n\nexport const clinicalKnowledge = ${JSON.stringify(knowledge, null, 2)} as const;\n`;
 }
@@ -667,6 +763,23 @@ for (const [key, knowledge] of Object.entries(clinicalDecisionEngine)) {
 }
 console.log(
   `${checkOnly ? "checked" : "wrote"} profession-clinical-decision-engine.ts (${Object.keys(clinicalDecisionEngine).length} professions) for API`,
+);
+
+const kindergartenTeacherGoalBank = parseKindergartenTeacherGoalBank(
+  readFileSync(join(repoRoot, KINDERGARTEN_TEACHER_GOAL_BANK_SOURCE), "utf8"),
+);
+const kindergartenTeacherGoalBankModule =
+  renderKindergartenTeacherGoalBankModule(kindergartenTeacherGoalBank);
+writeGenerated(
+  join(outDir, "kindergarten-teacher-goal-bank.ts"),
+  kindergartenTeacherGoalBankModule,
+);
+writeGenerated(
+  join(webOutDir, "kindergarten-teacher-goal-bank.ts"),
+  kindergartenTeacherGoalBankModule,
+);
+console.log(
+  `${checkOnly ? "checked" : "wrote"} kindergarten teacher goal bank (${kindergartenTeacherGoalBank.goals.length} goals) for API and web`,
 );
 
 function extractQuestionnaireIntro(markdown) {
