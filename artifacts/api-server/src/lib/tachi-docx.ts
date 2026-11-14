@@ -149,7 +149,7 @@ function listParagraphs(values: string[]) {
     ? items.map((value) => new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
-      bullet: { indent: 360 },
+      bullet: { level: 0 },
       spacing: { after: 70 },
       children: [new TextRun({ text: value, rightToLeft: true, size: 21, font: "Arial", color: "172B4D" })],
     }))

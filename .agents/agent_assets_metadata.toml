@@ -544,3 +544,115 @@ mtime_ms = 1794605071960
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/7b14535a-f5af-4599-91a5-85b23693f5bd/ee4ddd94-a313-4472-bef8-707553bcd960"
 storage_version_token = "1794605215786966"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "Yu3_K1ECiTCvMMxxkmroq"
+uri = "file://generated-artifacts/01-%D7%AA%D7%9C%D7%B4%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%A7%D7%9C%D7%99%D7%A0%D7%90%D7%95%D7%AA-%D7%AA%D7%A7%D7%A9%D7%95%D7%A8%D7%AA.docx"
+type = "word_document"
+title = "תל״א אישית — קלינאות תקשורת"
+description = "מסמך דוגמה בדוי, שנועד להמחיש את מבנה התוכנית בלבד."
+logical_id = "e460f2d4-7919-4639-807f-31fcaa82c6e0"
+content_hash = "sha256:4b49566a44a0aa9879ffb4eec70d51ffba8d1e9bed7d8e2de03c2b277aec0f53"
+size = 22842
+mtime_ms = 1794630289834
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/e460f2d4-7919-4639-807f-31fcaa82c6e0/6eccda29-9aed-45dd-ab4e-d86e6c0ce566"
+storage_version_token = "1794630579044878"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "CXr1LDGP-Ux7sNR89XgZv"
+uri = "file://generated-artifacts/02-%D7%AA%D7%9C%D7%B4%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%A8%D7%99%D7%A4%D7%95%D7%99-%D7%91%D7%A2%D7%99%D7%A1%D7%95%D7%A7.docx"
+type = "word_document"
+title = "תל״א אישית — ריפוי בעיסוק"
+description = "מסמך דוגמה בדוי, שנועד להמחיש את מבנה התוכנית בלבד."
+logical_id = "cea584a2-9ad2-467a-8111-3a15a07710b9"
+content_hash = "sha256:a8308ef1cd43f72c4fd1f15165ee7267ebc31c552614c6db716d1091b4079b5b"
+size = 22845
+mtime_ms = 1794630289866
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/cea584a2-9ad2-467a-8111-3a15a07710b9/6675d941-9add-47c5-b7e4-24d7120af278"
+storage_version_token = "1794630580735254"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "SKsJNZzsfi5HyQtTUREvL"
+uri = "file://generated-artifacts/03-%D7%AA%D7%9C%D7%B4%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%A4%D7%99%D7%96%D7%99%D7%95%D7%AA%D7%A8%D7%A4%D7%99%D7%94.docx"
+type = "word_document"
+title = "תל״א אישית — פיזיותרפיה"
+description = "מסמך דוגמה בדוי, שנועד להמחיש את מבנה התוכנית בלבד."
+logical_id = "429baa98-d673-48df-a668-953527584dca"
+content_hash = "sha256:f5654ec232e48121c7da168bf51892d58459a6f29810984df966c9c5e84d0bea"
+size = 22854
+mtime_ms = 1794630289886
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/429baa98-d673-48df-a668-953527584dca/524912ff-a0ac-4d81-b841-5e7c40ca869e"
+storage_version_token = "1794630582280071"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "o4fxjBW13V7PysL22W_3R"
+uri = "file://generated-artifacts/04-%D7%AA%D7%9C%D7%B4%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%98%D7%99%D7%A4%D7%95%D7%9C-%D7%A8%D7%92%D7%A9%D7%99.docx"
+type = "word_document"
+title = "תל״א אישית — טיפול רגשי"
+description = "מסמך דוגמה בדוי, שנועד להמחיש את מבנה התוכנית בלבד."
+logical_id = "fe7ff3d4-6c70-45d3-8bfb-fb0165b8074c"
+content_hash = "sha256:531ea959635781ee491b634ae272d82fe7c3fe18d7ffe2cd2798867049608a08"
+size = 22889
+mtime_ms = 1794630289906
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/fe7ff3d4-6c70-45d3-8bfb-fb0165b8074c/a981dc0d-1b0e-4193-b2c8-2e52f168c7dc"
+storage_version_token = "1794630583657558"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "UDEXuy366adV47E50PsOS"
+uri = "file://generated-artifacts/05-%D7%AA%D7%9C%D7%B4%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%A0%D7%99%D7%AA%D7%95%D7%97-%D7%94%D7%AA%D7%A0%D7%94%D7%92%D7%95%D7%AA.docx"
+type = "word_document"
+title = "תל״א אישית — ניתוח התנהגות"
+description = "מסמך דוגמה בדוי, שנועד להמחיש את מבנה התוכנית בלבד."
+logical_id = "81c8d8f3-5c60-4ad4-ac4d-85921326460f"
+content_hash = "sha256:014b8d3f4c68ae2e1eb7ed3cd130eeaa3bc133fb99af106bc65b3e0ed51e8b3f"
+size = 22837
+mtime_ms = 1794630289930
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/81c8d8f3-5c60-4ad4-ac4d-85921326460f/0ca1800c-683f-4b1b-9f0f-3f96db0df55f"
+storage_version_token = "1794630585639267"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "9h-1cZ76SAPZtRWBZl2xx"
+uri = "file://generated-artifacts/06-%D7%AA%D7%9C%D7%B4%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%97%D7%99%D7%A0%D7%95%D7%9A-%D7%9E%D7%99%D7%95%D7%97%D7%93.docx"
+type = "word_document"
+title = "תל״א אישית — חינוך מיוחד"
+description = "מסמך דוגמה בדוי, שנועד להמחיש את מבנה התוכנית בלבד."
+logical_id = "487c4eba-11ca-4226-8e69-cbd3c41c088d"
+content_hash = "sha256:58cb51444823fa12d92e09bdc89899d5dc52429fa5d4d4e33dec246bbc34ad39"
+size = 22866
+mtime_ms = 1794630289946
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/487c4eba-11ca-4226-8e69-cbd3c41c088d/6f0f9d6e-776c-4528-9395-6e4bc1715ac4"
+storage_version_token = "1794630586985362"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "QAJ7GX23UpCsj0DmU0pvt"
+uri = "file://generated-artifacts/07-%D7%AA%D7%9C%D7%B4%D7%90-%D7%90%D7%99%D7%A9%D7%99%D7%AA-%D7%92%D7%A0%D7%A0%D7%AA.docx"
+type = "word_document"
+title = "תל״א אישית — גננת"
+description = "מסמך דוגמה בדוי, שנועד להמחיש את מבנה התוכנית בלבד."
+logical_id = "8bf67d43-07e7-4904-a7fe-df0db5d622a5"
+content_hash = "sha256:21712992969f1ad444e96943f0955f68a33f208fdde6da3bf65a706357ec6de8"
+size = 22549
+mtime_ms = 1794630289962
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/8bf67d43-07e7-4904-a7fe-df0db5d622a5/27c321d1-b271-474b-b078-17e929e9ed84"
+storage_version_token = "1794630588340165"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "3sNYmgf-1v1kb6YitzJyi"
+uri = "file://generated-artifacts/08-%D7%AA%D7%9C%D7%B4%D7%90-%D7%90%D7%A7%D7%95%D7%9C%D7%95%D7%92%D7%99%D7%AA-%D7%9E%D7%A9%D7%95%D7%AA%D7%A4%D7%AA.docx"
+type = "word_document"
+title = "תל״א אקולוגית משותפת"
+description = "מסמך דוגמה בדוי, שנועד להמחיש את מבנה התוכנית בלבד."
+logical_id = "fc59f053-6c66-4369-b3b8-7dd3a246312e"
+content_hash = "sha256:40e7e6d06c483aa4db3caba68b75c8486383d0880527149c4612849ef89c1103"
+size = 27746
+mtime_ms = 1794630290066
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/fc59f053-6c66-4369-b3b8-7dd3a246312e/027bb00d-5265-4b00-9cbb-fd84de495262"
+storage_version_token = "1794630589672977"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
