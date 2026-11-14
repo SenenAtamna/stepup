@@ -101,6 +101,7 @@ describe("private TALA Word layout", () => {
     }, {
       childName: "ילד לדוגמה",
       age: 6,
+      diagnosis: "אוטיזם",
       therapistProfession: "kindergarten_teacher",
     });
     const text = readVisibleDocxText(buffer);
@@ -112,6 +113,7 @@ describe("private TALA Word layout", () => {
     expect(text.match(/שנת לימודים 2026–2027/g)).toHaveLength(3);
     expect(text).not.toContain("לא צוין");
     expect(text).toContain("תחום חינוכי: גננת");
+    expect(text).toContain("אבחנה: עם הרצף האוטיסטי");
     expect(text).not.toContain("תחום טיפול: kindergarten_teacher");
   });
 

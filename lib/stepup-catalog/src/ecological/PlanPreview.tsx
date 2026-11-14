@@ -4,8 +4,10 @@ import {
   adaptEcologicalGoalForContext,
   adaptEcologicalTextForAge,
   adaptEcologicalTextTree,
+  duplicateGoalMeasurementIndexes,
   earlyChildhoodSupportLabels,
   measurementGuidanceForProfession,
+  requiresDistinctGoalMeasurements,
 } from "../ecological-output-guidance";
 import {
   ecologicalProfessionLabel, goalsForEnvironment, observationsForEnvironment, unassignedEnvironmentGoals,
@@ -25,6 +27,11 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
   const ctx = context || content.context;
   const displayContext = adaptEcologicalTextTree(ctx, content.child.age, content.educationalSettingType);
   const rows = (goals || content.goals) as EcoGoalRow[];
+  const displayedGoals = rows.map((goal) =>
+    adaptEcologicalGoalForContext(goal, content.child.age, content.educationalSettingType));
+  const repeatedGoalMeasures = requiresDistinctGoalMeasurements(content.child.age, content.educationalSettingType)
+    ? new Set(duplicateGoalMeasurementIndexes(displayedGoals))
+    : new Set<number>();
   const byId = new Map(content.candidates.map((candidate) => [candidate.id, candidate]));
   const overarchingById = new Map([...overarchingGoals, ...(content.overarchingGoals || [])].map((goal) => [goal.id, goal]));
 
@@ -68,9 +75,10 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
           <h5>מטרות ויעדים משותפים</h5>
           {!environmentGoals.length && <p className="eco-empty">לא נבחרה לסביבה זו מטרה משותפת.</p>}
           {environmentGoals.map((goal, index) => {
+            const sourceGoalIndex = rows.indexOf(goal);
             const sourceCandidate = byId.get(goal.candidateId);
             const candidate = sourceCandidate ? adaptEcologicalCandidateForAge(sourceCandidate, content.child.age, content.educationalSettingType) : undefined;
-            const shownGoal = adaptEcologicalGoalForContext(goal, content.child.age, content.educationalSettingType);
+            const shownGoal = displayedGoals[sourceGoalIndex] || adaptEcologicalGoalForContext(goal, content.child.age, content.educationalSettingType);
             const objectives = (shownGoal.objectives || []).map((objective) => {
               const source = byId.get(objective.candidateId);
               return { objective, candidate: source ? adaptEcologicalCandidateForAge(source, content.child.age, content.educationalSettingType) : undefined };
@@ -94,7 +102,9 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
                 <dl className="eco-kv">
                   <dt>קשר למטרות־על</dt><dd>{linked.join(" · ") || "ללא קישור"}</dd>
                   <dt>פרק זמן</dt><dd>{shownGoal.timeline || "לא צוין"}</dd>
-                  <dt>מדד הצלחה והערכה</dt><dd>{shownGoal.evaluation || "טרם הוגדר"}</dd>
+                  <dt>מדד הצלחה והערכה</dt><dd>{repeatedGoalMeasures.has(sourceGoalIndex)
+                    ? "נדרש מדד ייחודי על בסיס תיעוד המטרה"
+                    : shownGoal.evaluation || "טרם הוגדר"}</dd>
                   {measurementGuidanceForProfession(candidate.profession).length > 0
                     && <><dt>כיווני מדידה לפי המקצוע</dt><dd>{measurementGuidanceForProfession(candidate.profession).join(" · ")}</dd></>}
                 </dl>

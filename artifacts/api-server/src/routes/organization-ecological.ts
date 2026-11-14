@@ -256,6 +256,7 @@ router.post(path, async (req, res): Promise<void> => {
           ? EARLY_CHILDHOOD_OUTPUT.support_options.map((support) => support.id)
           : [],
         body.status === "final",
+        body.status === "final" && isEarlyChildhoodContext(fresh.child.age, fresh.educationalSettingType),
       ).map((goal) => adaptEcologicalGoalForContext(goal, fresh.child.age, fresh.educationalSettingType));
       draft.overarchingGoals = fresh.overarchingGoals;
       if (body.status === "final" && (!draft.context.meetingDate || !draft.context.team)) {

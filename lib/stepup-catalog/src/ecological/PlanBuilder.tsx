@@ -7,7 +7,11 @@ import { GoalsEditor, type EcoGoalRow } from "./GoalsEditor";
 import { ContextEditor } from "./ContextEditor";
 import { PlanPreview } from "./PlanPreview";
 import { errorMessage } from "./util";
-import { adaptEcologicalTextForAge } from "../ecological-output-guidance";
+import {
+  adaptEcologicalTextForAge,
+  duplicateGoalMeasurementIndexes,
+  requiresDistinctGoalMeasurements,
+} from "../ecological-output-guidance";
 
 type Mutate = (input: EcoInput) => Promise<EcoDraft | { ok: true }>;
 
@@ -46,6 +50,10 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
   const goalsMissingEnvironment = goals.some((goal) => !goal.environmentIds?.length);
   const goalsMissingEvaluation = goals.some((goal) =>
     !goal.evaluation.trim() || (goal.objectives || []).some((objective) => !objective.evaluation.trim()));
+  const duplicateGoalMeasures = requiresDistinctGoalMeasurements(childAge, settingType)
+    ? duplicateGoalMeasurementIndexes(goals)
+    : [];
+  const goalsHaveDuplicateMeasures = duplicateGoalMeasures.length > 0;
 
   const generate = async () => {
     if (operation.current) return;
@@ -67,7 +75,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
 
   const save = async (status: "draft" | "final") => {
     if (operation.current) throw new Error("פעולה כבר מתבצעת. יש להמתין ולנסות שוב.");
-    if (!draft || selectionChanged || staleSelection || incompleteObjectives || (status === "final" && (goalsMissingEnvironment || goalsMissingEvaluation))) {
+    if (!draft || selectionChanged || staleSelection || incompleteObjectives || (status === "final" && (goalsMissingEnvironment || goalsMissingEvaluation || goalsHaveDuplicateMeasures))) {
       throw new Error("יש ליצור טיוטה מהמקורות העדכניים ולבדוק את המטרות והיעדים לפני שמירה. ניתן להישאר בעריכה.");
     }
     if (status === "final" && !window.confirm("לשמור כגרסה סופית? שדות חתימה ריקים יישארו ריקים לחתימה ידנית.")) return;
@@ -155,12 +163,15 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
     {draft && step === "goals" && goals.length > 0 && goalsMissingEvaluation && <p className="eco-alert eco-alert-warn" role="status" data-testid="evaluation-required">
       לפני שמירה כגרסה סופית יש למלא מדד הערכה לכל מטרה ולכל יעד קצר שנוסף. אפשר לשמור טיוטה גם לפני השלמת המדדים.
     </p>}
+    {draft && step === "goals" && goalsHaveDuplicateMeasures && <p className="eco-alert eco-alert-warn" role="status" data-testid="duplicate-goal-evaluations">
+      לפני שמירה כגרסה סופית יש לנסח מדד הצלחה ייחודי לכל מטרה. אפשר לשמור טיוטה גם בזמן העריכה.
+    </p>}
 
     {draft && <div className="eco-row" style={{ justifyContent: "flex-end", borderTop: "1px solid var(--eco-b)", paddingTop: 12 }}>
       <button type="button" className="eco-btn" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives} onClick={() => void save("draft").catch(() => {})} data-testid="button-save-plan-draft">
         {busy === "save-draft" ? "שומר..." : "שמירה כטיוטה"}
       </button>
-       <button type="button" className="eco-btn eco-btn-primary" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives || goalsMissingEnvironment || goalsMissingEvaluation || goals.length === 0} onClick={() => void save("final").catch(() => {})} data-testid="button-save-plan-final">
+        <button type="button" className="eco-btn eco-btn-primary" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives || goalsMissingEnvironment || goalsMissingEvaluation || goalsHaveDuplicateMeasures || goals.length === 0} onClick={() => void save("final").catch(() => {})} data-testid="button-save-plan-final">
         {busy === "save-final" ? "שומר..." : "שמירה כגרסה סופית"}
       </button>
     </div>}

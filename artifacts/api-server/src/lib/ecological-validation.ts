@@ -1,6 +1,9 @@
 import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
 import { emptyEcoContext, type EcoAnswers, type EcoContributionContent, type EcoEnvironment, type EcoField, type EcoGoal, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
-import { EARLY_CHILDHOOD_OUTPUT } from "@workspace/stepup-catalog/ecological-output-guidance";
+import {
+  duplicateGoalMeasurementIndexes,
+  EARLY_CHILDHOOD_OUTPUT,
+} from "@workspace/stepup-catalog/ecological-output-guidance";
 import { clinicalDomains, EcoError } from "./ecological-knowledge";
 
 const bad = (): never => { throw new EcoError(400, "eco_invalid_input", "הנתונים אינם תואמים לשאלון או למקורות המורשים. יש לבדוק את השדות."); };
@@ -86,9 +89,10 @@ export function validateGoals(
   requireEnvironment = false,
   allowedEarlyChildhoodSupportIds: string[] = [],
   requireEvaluation = false,
+  requireDistinctGoalMeasurements = false,
 ): EcoGoal[] {
   if (!Array.isArray(value) || value.length > 250) return bad();
-  return value.map((input) => {
+  const validated = value.map((input) => {
     const row = record(input);
     if (Object.keys(row).some((key) => !["candidateId", "timeline", "evaluation", "objectives", "overarchingGoalIds", "environmentIds", "earlyChildhoodSupportIds"].includes(key))
       || !allowedIds.includes(row.candidateId)) return bad();
@@ -123,6 +127,14 @@ export function validateGoals(
       ...(row.earlyChildhoodSupportIds?.length ? { earlyChildhoodSupportIds: row.earlyChildhoodSupportIds as string[] } : {}),
     };
   });
+  if (requireDistinctGoalMeasurements && duplicateGoalMeasurementIndexes(validated).length) {
+    throw new EcoError(
+      400,
+      "eco_duplicate_goal_measurement",
+      "יש לנסח מדד הצלחה נפרד לכל מטרה, בהתאמה למקצוע ולתיעוד בפועל.",
+    );
+  }
+  return validated;
 }
 export function validateEnvironments(input: unknown, current: EcoEnvironment[]): EcoEnvironment[] {
   if (!Array.isArray(input) || input.length < current.length || input.length > 40) return bad();

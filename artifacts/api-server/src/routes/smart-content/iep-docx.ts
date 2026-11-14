@@ -24,7 +24,7 @@ import { ECO_STEPUP_LOGO_BASE64 } from "../../lib/ecological-brand.generated";
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const BUCKET = "child-documents";
-const IEP_DOCX_FORMAT_VERSION = 3;
+const IEP_DOCX_FORMAT_VERSION = 4;
 
 async function insertChildFileRow(
   supabaseClient: any,

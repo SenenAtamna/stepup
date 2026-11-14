@@ -4,6 +4,7 @@ import {
   adaptEcologicalCandidateForAge,
   adaptEcologicalTextForAge,
   EARLY_CHILDHOOD_OUTPUT,
+  duplicateGoalMeasurementIndexes,
   isEarlyChildhoodContext,
   measurementExampleNotice,
   measurementExamplesForProfession,
@@ -27,6 +28,9 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
 }) {
   const byId = new Map(candidates.map((c) => [c.id, c]));
   const earlyChildhood = isEarlyChildhoodContext(childAge, settingType);
+  const duplicateGoalIndexes = new Set(
+    earlyChildhood ? duplicateGoalMeasurementIndexes(goals) : [],
+  );
   const displayCandidate = (candidate: EcoCandidate) => adaptEcologicalCandidateForAge(candidate, childAge, settingType);
   const add = (candidateId: string) => { if (goals.length < MAX_GOALS) onChange([...goals, { candidateId, timeline: "", evaluation: "", environmentIds: [], earlyChildhoodSupportIds: [] }]); };
   const update = (i: number, p: Partial<EcoGoalRow>) => onChange(goals.map((g, j) => (j === i ? { ...g, ...p } : g)));
@@ -66,6 +70,11 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
     </div>
     <div>
       <p className="eco-label">מטרות בתוכנית ({goals.length})</p>
+      {earlyChildhood && <div className="eco-alert eco-alert-warn" data-testid="distinct-goal-measurements">
+        <strong>מדד הצלחה נפרד לכל מטרה</strong>
+        <p style={{ margin: "4px 0" }}>{EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules.notice}</p>
+        <p style={{ margin: 0 }}>כיוונים אפשריים: {EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules.dimensions.join(" · ")}. יש לבחור רק מדד שניתן לבסס על תיעוד בפועל.</p>
+      </div>}
       {goals.length === 0 ? <p className="eco-empty" style={{ margin: 0 }}>טרם נוספו מטרות. בחרו המלצות מהרשימה.</p>
         : <div style={{ display: "grid", gap: 10 }}>{goals.map((g, i) => {
           const c = byId.get(g.candidateId);
@@ -116,6 +125,9 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
                 {measurementGuidance.length > 0 && <p className="eco-muted" style={{ margin: "4px 0 0" }} data-testid={`measurement-guidance-${i}`}>
                   כיווני מדידה מתוך קובץ המקצוע: {measurementGuidance.join(" · ")}. יש להגדיר ערכים לפי תיעוד בפועל בלבד.
                 </p>}
+                 {duplicateGoalIndexes.has(i) && <p className="eco-alert eco-alert-err" role="alert" style={{ margin: "4px 0 0" }} data-testid={`duplicate-goal-measurement-${i}`}>
+                   מדד זהה כבר מופיע במטרה קודמת. יש להתאים מדד נפרד לתחום ולתיעוד של מטרה זו.
+                 </p>}
                 {earlyChildhood && c && measurementExamplesForProfession(c.profession).length > 0 && <details className="eco-section" style={{ marginTop: 6 }} data-testid={`measurement-examples-${i}`}>
                   <summary>דוגמאות לניסוח מדד — להמחשה בלבד</summary>
                   <div className="eco-section-body" style={{ display: "grid", gap: 6 }}>

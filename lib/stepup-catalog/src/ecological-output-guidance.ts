@@ -12,6 +12,30 @@ export function isEarlyChildhoodContext(age: number | null | undefined, settingT
     || Boolean(settingType && (EARLY_CHILDHOOD_OUTPUT.setting_types as readonly string[]).includes(settingType));
 }
 
+export function requiresDistinctGoalMeasurements(age: number | null | undefined, settingType?: string | null): boolean {
+  return isEarlyChildhoodContext(age, settingType)
+    && Boolean(EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules?.distinct_across_goals);
+}
+
+export function duplicateGoalMeasurementIndexes(
+  goals: ReadonlyArray<{ evaluation?: unknown }>,
+): number[] {
+  const firstIndexByMeasure = new Map<string, number>();
+  const duplicates: number[] = [];
+  goals.forEach((goal, index) => {
+    const normalized = String(goal.evaluation ?? "")
+      .normalize("NFKC")
+      .toLocaleLowerCase("he")
+      .replace(/[.,;:!?׳״"'“”()\-–—]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!normalized) return;
+    if (firstIndexByMeasure.has(normalized)) duplicates.push(index);
+    else firstIndexByMeasure.set(normalized, index);
+  });
+  return duplicates;
+}
+
 export function adaptEcologicalTextForAge(text: string, age: number | null | undefined, settingType?: string | null): string {
   if (!isEarlyChildhoodContext(age, settingType)) return text;
   return [...EARLY_CHILDHOOD_OUTPUT.terminology_replacements]

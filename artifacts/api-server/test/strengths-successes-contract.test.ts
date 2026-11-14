@@ -52,6 +52,7 @@ describe('strengths and successes contract', () => {
 
     expect(prompt).toContain('these six fixed sections');
     expect(prompt).toContain('מסגרת הגן');
+    expect(prompt).toContain('containing only the child\'s age, educational setting');
     expect(prompt).toContain('Do not repeat the strengths list');
     expect(prompt).toContain('daily functioning and the supports needed');
     expect(prompt).toContain('שנת לימודים 2026–2027');
@@ -74,6 +75,7 @@ describe('strengths and successes contract', () => {
     );
 
     expect(prompt).toContain('המסגרת והכיתה החינוכית כפי שנמסרו במידע');
+    expect(prompt).toContain('age, educational setting and supported plan purpose only');
     expect(prompt).toContain('Do not paste the full completed form into "summary"');
     expect(prompt).toContain('"present_level": "string (daily functioning and needed educational supports)"');
     expect(prompt).toContain('שנת לימודים 2026–2027');

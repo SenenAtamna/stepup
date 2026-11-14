@@ -35,6 +35,9 @@ assert.equal(earlyChildhood.max_age, 6);
 assert.ok(Array.isArray(earlyChildhood.setting_types) && earlyChildhood.setting_types.includes("special_ed_kindergarten"));
 assert.ok(Array.isArray(earlyChildhood.terminology_replacements));
 assert.ok(earlyChildhood.terminology_replacements.length >= 10);
+assert.equal(earlyChildhood.goal_measurement_rules?.distinct_across_goals, true);
+assert.ok(earlyChildhood.goal_measurement_rules?.notice?.trim());
+assert.ok(earlyChildhood.goal_measurement_rules?.dimensions?.length >= 3);
 assert.ok(typeof earlyChildhood.measurement_example_notice === "string" && earlyChildhood.measurement_example_notice.trim());
 const replacementSources = earlyChildhood.terminology_replacements.map((entry) => entry.from);
 assert.equal(new Set(replacementSources).size, replacementSources.length, "duplicate early-childhood term");
@@ -56,8 +59,9 @@ for (const professionKey of professionKeys) {
   assert.ok(Array.isArray(guidance.measurement_guidance));
   assert.ok(guidance.measurement_guidance.length >= 2, `missing measurement guidance for ${professionKey}`);
   assert.ok(guidance.measurement_guidance.every((item) => typeof item === "string" && item.trim()));
-  assert.ok(Array.isArray(guidance.measurement_examples) && guidance.measurement_examples.length > 0, `missing measurement examples for ${professionKey}`);
+  assert.ok(Array.isArray(guidance.measurement_examples) && guidance.measurement_examples.length >= 3, `missing varied measurement examples for ${professionKey}`);
   assert.ok(guidance.measurement_examples.every((item) => typeof item === "string" && item.trim()));
+  assert.equal(new Set(guidance.measurement_examples).size, guidance.measurement_examples.length, `duplicate measurement example for ${professionKey}`);
   professions[professionKey] = guidance;
 }
 

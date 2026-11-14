@@ -30,7 +30,7 @@ function transport(ws: EcoWorkspace): EcoTransport & { mutate: ReturnType<typeof
   return {
     load: vi.fn(async () => ws),
     mutate: vi.fn(async (_y: string, _p: string, input: any) => input.action === "draft"
-      ? { expectedVersion: 0, content: { schemaVersion: 1, context: {} as any, goals: [], candidates: [{ id: "c1", profession: "גננת", domainId: "d1", domainLabel: "תקשורת", goal: "יוזמת פנייה לחבר", activity: "משחק תורות", materials: "קוביות", adaptations: ["תמיכה חזותית"], source: "catalog", ageMin: 4, ageMax: 6, evidenceContributionIds: ["k1"] }], sources: [], environments: [], child: { name: "נועה", age: 5 }, gaps: ["חסרה תצפית ריפוי בעיסוק"] } }
+      ? { expectedVersion: 0, content: { schemaVersion: 1, context: {} as any, goals: [], candidates: [{ id: "c1", profession: "גננת", domainId: "d1", domainLabel: "תקשורת", goal: "יוזמת פנייה לחבר", activity: "משחק תורות", materials: "קוביות", adaptations: ["תמיכה חזותית"], source: "catalog", ageMin: 4, ageMax: 6, evidenceContributionIds: ["k1"] }], sources: [], environments: ws.environments, child: ws.child, gaps: ["חסרה תצפית ריפוי בעיסוק"] } }
       : { ok: true }),
     download: vi.fn(async () => {}),
     sendDelivery: vi.fn(async (planId: string) => ({
@@ -123,6 +123,26 @@ describe("EcologicalPanel", () => {
     fireEvent.click(screen.getByTestId("button-save-plan-draft"));
     await waitFor(() => expect(t.mutate).toHaveBeenCalledTimes(2));
     expect(t.mutate.mock.calls[1][2]).toMatchObject({ action: "plan", expectedVersion: 0, sourceIds: ["k1"], status: "draft", goals: [{ candidateId: "c1", timeline: "עד פסח", evaluation: "", objectives: [{ candidateId: "c1", timeline: "", evaluation: "" }] }] });
+  });
+
+  it("requires distinct success measures before finalizing early-childhood goals", async () => {
+    const contribution = { id: "k1", organization_id: "o1", child_id: "c1", school_year: "2025-2026", period: "mid", author_id: "u2", author_name: "דנה", profession: "גננת", version: 2, created_at: "2025-01-01T10:00:00Z", content: { answers: { mood: ["רגוע"] }, notes: {}, environmentAnswers: {}, environmentNotes: {}, domainEvidence: { d1: "פנתה לחבר" } } };
+    const t = transport(workspace({ manager: true, canContribute: false, contributions: [contribution] }));
+    render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+    await screen.findByTestId("eco-plan-builder");
+    fireEvent.click(screen.getByTestId("checkbox-source-k1"));
+    fireEvent.click(screen.getByTestId("button-generate-draft"));
+    await screen.findByTestId("candidate-c1");
+    fireEvent.click(screen.getByTestId("button-add-candidate-c1"));
+    fireEvent.click(screen.getByTestId("button-add-candidate-c1"));
+    for (const index of [0, 1]) {
+      fireEvent.click(screen.getByTestId(`checkbox-goal-environment-${index}-yard`));
+      fireEvent.change(screen.getByTestId(`input-goal-evaluation-${index}`), { target: { value: "משך השתתפות בפעילות" } });
+    }
+    expect(screen.getByTestId("distinct-goal-measurements").textContent).toContain("מדד הצלחה נפרד");
+    expect(screen.getByTestId("duplicate-goal-evaluations").textContent).toContain("מדד הצלחה ייחודי");
+    expect(screen.getByTestId("duplicate-goal-measurement-1").textContent).toContain("מדד זהה");
+    expect((screen.getByTestId("button-save-plan-final") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("explains why draft creation is blocked until a saved observation exists and is selected", async () => {

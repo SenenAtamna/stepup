@@ -9,7 +9,9 @@ import {
   adaptEcologicalGoalForContext,
   adaptEcologicalTextForAge,
   adaptEcologicalTextTree,
+  duplicateGoalMeasurementIndexes,
   earlyChildhoodSupportLabels,
+  requiresDistinctGoalMeasurements,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 const PAGE_WIDTH = 11906;
 const PAGE_HEIGHT = 16838;
@@ -82,11 +84,16 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
   const demoLabel = typeof demoMetadata.demoLabel === "string" && demoMetadata.demoLabel.trim()
     ? demoMetadata.demoLabel.trim()
     : demoMetadata.fictionalDemo === true ? "כל השמות והפרטים במסמך בדיוניים" : "";
+  const displayedGoals = content.goals.map((goal) =>
+    adaptEcologicalGoalForContext(goal, content.child.age, content.educationalSettingType));
+  const repeatedGoalMeasures = requiresDistinctGoalMeasurements(content.child.age, content.educationalSettingType)
+    ? new Set(duplicateGoalMeasurementIndexes(displayedGoals))
+    : new Set<number>();
   const goalRows = content.goals.map((goal, index) => {
     const sourceCandidate = content.candidates.find((item) => item.id === goal.candidateId);
     if (!sourceCandidate) throw new Error("Saved plan contains an unresolved source identifier");
     const candidate = adaptEcologicalCandidateForAge(sourceCandidate, content.child.age, content.educationalSettingType);
-    const shownGoal = adaptEcologicalGoalForContext(goal, content.child.age, content.educationalSettingType);
+    const shownGoal = displayedGoals[index];
     const linkedGoals = (goal.overarchingGoalIds || [])
       .map((id) => content.overarchingGoals?.find((item) => item.id === id)?.label)
       .filter((label): label is string => Boolean(label))
@@ -113,7 +120,9 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       strategiesByProfession.set(profession, entries);
     }
     const indicators = [
-      shown(shownGoal.evaluation) ? `מדד הצלחה: ${shown(shownGoal.evaluation)}` : "",
+      shown(shownGoal.evaluation)
+        ? `מדד הצלחה: ${repeatedGoalMeasures.has(index) ? "נדרש מדד ייחודי על בסיס תיעוד המטרה" : shown(shownGoal.evaluation)}`
+        : "",
       ...objectives.map(({ objective, candidate: item }, objectiveIndex) => [
         `יעד ${objectiveIndex + 1}: ${item.goal}`,
         `מדד הצלחה: ${shown(objective.evaluation) || "טרם הוגדר"}`,

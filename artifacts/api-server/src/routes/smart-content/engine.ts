@@ -2139,7 +2139,7 @@ ${customTemplateContent}
 
 INSTRUCTIONS FOR FILLING OUT THE CUSTOM FORM:
 - Use the custom template above as a source for the requested fields and content requirements, but map its content into the fixed IEP sections below. Do not paste the full completed form into "summary".
-- Keep the background summary concise: include relevant background, age, the educational setting (${settingGuidance}), and the purpose of the plan only when supported by supplied information. Do not repeat the strengths list in the summary or present-level description; put supported strengths only in "strengths_and_successes".
+- Keep "summary" limited to the child's age, educational setting (${settingGuidance}), and the plan's purpose when supported by supplied information. Do not add other background details or repeat the strengths list; put supported strengths only in "strengths_and_successes".
 - Focus "present_level" on daily functioning and needed supports in the educational setting. For a kindergarten teacher, describe kindergarten routines and environments.
 - Enforce clinical standards: Phrase all goals in the third-person future tense (גוף שלישי עתיד) matching the child's gender (e.g. "התלמיד יתקדם...", "התלמידה תצליח...").
 - Apply the CORE PEDAGOGICAL WRITING RULES above to all completed text: student-centered, strength-based, measurable, formal tone.
@@ -2151,7 +2151,7 @@ INSTRUCTIONS FOR FILLING OUT THE CUSTOM FORM:
 Return ONLY a valid JSON object in this exact shape:
 {
   "title": "תוכנית לימודים אישית (תל\"א)",
-  "summary": "string (concise background and summary only)",
+  "summary": "string (age, educational setting and supported plan purpose only)",
   "present_level": "string (daily functioning and needed educational supports)",
   "strengths_and_successes": ["string (evidence-based positive point; empty array when none)"],
   "goals": [ { "id": "string", "description": "string", "category": "string", "indicators": ["string"], "strategies": ["string"], "timeline": "string" } ],
@@ -2300,7 +2300,7 @@ The pedagogical core of the document maps to three parts:
 (1) מטרות מדידות (measurable objectives) → "goals"; (2) תיאור תפקודי ותצפיות (functional description / observations) → "present_level"; (3) המלצות לפעולה ותיווך (recommendations for action / mediation) → "recommendations" + "parent_recommendations".
 
 INSTRUCTIONS:
-- "summary": a concise factual paragraph (רקע ותקציר) covering relevant background, age, the educational setting (${settingGuidance}), and the purpose of the plan only when supported by supplied information. Do not repeat the strengths list, strengths bullets, interests, or support foci here.
+- "summary": one concise sentence (רקע ותקציר) containing only the child's age, educational setting (${settingGuidance}), and plan purpose when supported by supplied information. Omit other background details; do not repeat strengths, interests, support foci, or diagnosis here.
 - "strengths_and_successes": 2-5 concise positive points when supported, drawn ONLY from the child's stated strengths/interests, functional-domain notes, therapist notes, CURRENT therapist-approved goals or documented effective adaptations. Never use previous reports, previous goals, goal-bank examples, templates, reference documents or AI-authored chat as evidence for this field. Include no inferred success or generic praise. If evidence is sparse, return fewer items or [].
 - "present_level": a concise description of daily functioning and the supports needed in the educational setting, organized by relevant functional domains. For a kindergarten teacher, describe kindergarten routines and environments. Do not copy the strengths list or repeat the same strengths sentences from "summary" or "strengths_and_successes".
 ${cleanApprovedGoals.length > 0
@@ -2320,7 +2320,7 @@ ${cleanApprovedGoals.length > 0
 Return ONLY valid JSON in this exact shape:
 {
   "title": "string",
-  "summary": "string (רקע ותקציר — background & summary)",
+  "summary": "string (רקע ותקציר — גיל, מסגרת חינוכית ומטרת התוכנית בלבד)",
   "present_level": "string (תפקוד נוכחי לפי תחומים — present level of functioning by domain)",
   "strengths_and_successes": ["string (חוזקה, הצלחה או תמיכה יעילה שיש לה עדות בנתונים; otherwise empty)"],
   "goals": [ { "id": "string", "description": "string", "category": "string", "indicators": ["string"], "strategies": ["string"], "timeline": "string" } ],
