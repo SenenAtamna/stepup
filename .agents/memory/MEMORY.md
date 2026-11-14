@@ -60,6 +60,7 @@
 - [StepUp dashboard factual copy](stepup-dashboard-facts.md) — dashboard activity claims must come from recorded schedule or session data, never invented greetings or clinical updates.
 - [StepUp availability messaging](stepup-availability-messaging.md) — describe access as available any time and place with internet, subject to service availability; do not imply guaranteed uptime.
 - [Hebrew clinical documents](hebrew-clinical-documents.md) — preserve the user's individual TALA section order; keep the shared ecological document environment-based and Hebrew-only.
+- [Uploaded resource JSON](uploaded-resource-json.md) — structured JSON may arrive as a `.txt` attachment; inspect attachment contents before asking for a resend.
 - [StepUp campaign goals & privacy](stepup-campaign-analytics-privacy.md) — optimize for customer outcomes, not visits; keep attribution sanitized and Meta opt-in/public-route-only.
 - [StepUp marketing email consent](stepup-marketing-consent.md) — promotional email requires explicit opt-in, defaults off, and stays separate from Meta tracking consent.
 - [StepUp Vitest JSX runtime](stepup-vitest-jsx-runtime.md) — import React in JSX components/tests; isolated Vitest can use classic JSX even when production build passes.
