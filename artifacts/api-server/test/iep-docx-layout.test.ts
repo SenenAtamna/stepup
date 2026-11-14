@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -21,7 +21,7 @@ function readVisibleDocxText(buffer: Buffer): string {
 }
 
 describe("private TALA Word layout", () => {
-  it("uses the same Hebrew headings, footer logo, and left-positioned tables", async () => {
+  it("uses the same Hebrew headings, a text-only StepUp footer, and left-positioned tables", async () => {
     const buffer = await buildIepDocxBuffer({
       school_year: "2026-2027",
       summary: "רקע לדוגמה",
@@ -67,18 +67,15 @@ describe("private TALA Word layout", () => {
       expect(xml).toContain("המלצה מקצועית");
       expect(xml).toContain("המלצה לבית");
       expect(xml).toContain("<w:jc w:val=\"left\"/>");
-      expect(xml.indexOf("הופק על ידי מערכת סטפאפ")).toBeLessThan(xml.indexOf("<w:drawing"));
-      expect(xml).not.toContain("StepUp");
+      expect(xml).toContain("הופק ע״י STEPUP");
+      expect(xml).not.toContain("<w:drawing");
       const visibleText = [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)].map((match) => match[1]).join(" ");
-      expect(visibleText).not.toMatch(/[A-Za-z]/);
+      expect(visibleText).toMatch(/STEPUP/);
       expect(visibleText).toContain("נתוני סימולציה בלבד");
       const images = execFileSync("unzip", ["-Z1", file], { encoding: "utf8" })
         .split("\n")
         .filter((name) => /word\/media\/.+\.png$/.test(name));
-      expect(images).toHaveLength(1);
-      expect(execFileSync("unzip", ["-p", file, images[0]])).toEqual(
-        readFileSync(new URL("../../stepup/public/favicon-192.png", import.meta.url)),
-      );
+      expect(images).toHaveLength(0);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -194,7 +191,8 @@ describe("private child dossier Word export", () => {
       expect(xml.match(/<w:tbl>/g)?.length).toBeGreaterThanOrEqual(4);
       expect(xml).toContain("<w:bidi");
       expect(xml).toContain('<w:jc w:val="left"/>');
-      expect(xml.indexOf("המידע משקף את הרשומות")).toBeLessThan(xml.indexOf("<w:drawing"));
+      expect(xml).toContain("הופק ע״י STEPUP");
+      expect(xml).not.toContain("<w:drawing");
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -202,7 +200,7 @@ describe("private child dossier Word export", () => {
 });
 
 describe("private TALA PDF layout", () => {
-  it("uses the same headings, logo, and left-positioned goals table", () => {
+  it("uses the same headings and left-positioned goals table", () => {
     const html = renderIepPdfTemplate({
       childName: "ילד לדוגמה",
       school_year: "2026-2027",

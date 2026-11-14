@@ -7,7 +7,6 @@ import {
   BorderStyle,
   Document,
   HeadingLevel,
-  ImageRun,
   Packer,
   Paragraph,
   Table,
@@ -19,12 +18,11 @@ import {
 
 import { isEmptyReturningError } from "../../lib/generation-jobs";
 import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/diagnosis";
-import { ECO_STEPUP_LOGO_BASE64 } from "../../lib/ecological-brand.generated";
 
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const BUCKET = "child-documents";
-const IEP_DOCX_FORMAT_VERSION = 5;
+const IEP_DOCX_FORMAT_VERSION = 6;
 
 async function insertChildFileRow(
   supabaseClient: any,
@@ -121,18 +119,6 @@ const subsectionHeading = (text: string) =>
     bidirectional: true,
     spacing: { before: 220, after: 120 },
     children: [run(text, { bold: true, size: 25, color: "0F766E" })],
-  });
-
-const logoParagraph = () =>
-  new Paragraph({
-    alignment: AlignmentType.CENTER,
-    spacing: { before: 300 },
-    children: [new ImageRun({
-      type: "png",
-      data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
-      transformation: { width: 64, height: 64 },
-      altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
-    })],
   });
 
 const bulletList = (items: string[]): Paragraph[] =>
@@ -485,11 +471,10 @@ export async function buildIepDocxBuffer(
       alignment: AlignmentType.CENTER,
       spacing: { before: 400 },
       children: [
-        run("הופק על ידי מערכת סטפאפ", { size: 18, color: "65747B" }),
+        run("הופק ע״י STEPUP", { size: 18, color: "65747B" }),
       ],
     }),
   );
-  children.push(logoParagraph());
 
   const doc = new Document({
     styles: {
@@ -679,11 +664,10 @@ export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promi
     bidirectional: true,
     alignment: AlignmentType.CENTER,
     spacing: { before: 400 },
-    children: [run("הופק על ידי מערכת סטפאפ · המידע משקף את הרשומות שנשמרו בתיק במועד ההפקה.", {
+    children: [run("הופק ע״י STEPUP", {
       size: 18, color: "65747B",
     })],
   }));
-  children.push(logoParagraph());
 
   return Packer.toBuffer(new Document({
     styles: { default: { document: { run: { font: "Arial", size: 21, rightToLeft: true } } } },
@@ -1009,7 +993,7 @@ export function buildProgressDocxBuffer(
       alignment: AlignmentType.CENTER,
       spacing: { before: 400 },
       children: [
-        run("הופק על ידי StepUp - פלטפורמה לצוות פרא-רפואי", {
+        run("הופק ע״י STEPUP", {
           size: 18,
           color: "94A3B8",
         }),
