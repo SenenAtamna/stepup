@@ -6,6 +6,20 @@ import { execFileSync } from "node:child_process";
 import { buildIepDocxBuffer } from "../src/routes/smart-content/iep-docx";
 import { renderIepPdfTemplate } from "../src/routes/generate-pdf";
 
+function readVisibleDocxText(buffer: Buffer): string {
+  const directory = mkdtempSync(join(tmpdir(), "private-tala-docx-content-"));
+  try {
+    const file = join(directory, "plan.docx");
+    writeFileSync(file, buffer);
+    const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
+    return [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)]
+      .map((match) => match[1])
+      .join(" ");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 describe("private TALA Word layout", () => {
   it("uses the same Hebrew headings, brand, and left-positioned tables", async () => {
     const buffer = await buildIepDocxBuffer({
@@ -65,6 +79,49 @@ describe("private TALA Word layout", () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it("removes duplicated strengths, fills missing timelines, and labels educators correctly", async () => {
+    const buffer = await buildIepDocxBuffer({
+      school_year: "2026-2027",
+      summary: [
+        "רקע תמציתי על הילד והמטרה.",
+        "חוזקות, הצלחות ומשאבים תומכים:",
+        "- משתתף בפעילות מוכרת.",
+        "תפקוד נוכחי לפי תחומים:",
+        "תיאור תפקוד ישן שאינו חלק מהרקע.",
+      ].join("\n"),
+      strengths_and_successes: ["משתתף בפעילות מוכרת."],
+      present_level: "תפקוד נוכחי לפי תחומים:\nמשתתף בפעילות מוכרת.\nזקוק לתמיכה ברצף הפעילות.",
+      goals: [
+        { description: "מטרה ללא מועד", timeline: "" },
+        { description: "מטרה עם ערך ישן", timeline: "לא צוין" },
+        "מטרה ישנה ללא פרטי מועד",
+      ],
+    }, {
+      childName: "ילד לדוגמה",
+      age: 6,
+      therapistProfession: "kindergarten_teacher",
+    });
+    const text = readVisibleDocxText(buffer);
+
+    expect(text).toContain("רקע תמציתי על הילד והמטרה.");
+    expect(text).not.toContain("תיאור תפקוד ישן שאינו חלק מהרקע.");
+    expect(text.match(/משתתף בפעילות מוכרת/g)).toHaveLength(1);
+    expect(text).toContain("זקוק לתמיכה ברצף הפעילות.");
+    expect(text.match(/שנת לימודים 2026–2027/g)).toHaveLength(3);
+    expect(text).not.toContain("לא צוין");
+    expect(text).toContain("תחום חינוכי: גננת");
+    expect(text).not.toContain("תחום טיפול: kindergarten_teacher");
+  });
+
+  it("uses an educational field label for class teachers", async () => {
+    const buffer = await buildIepDocxBuffer({}, {
+      childName: "ילד לדוגמה",
+      therapistProfession: "class_teacher",
+    });
+
+    expect(readVisibleDocxText(buffer)).toContain("תחום חינוכי: מחנכת כיתה");
   });
 });
 

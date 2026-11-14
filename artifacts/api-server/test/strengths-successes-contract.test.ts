@@ -4,6 +4,7 @@ import {
   buildIEPPrompt,
   buildProgressPrompt,
   enforceApprovedGoals,
+  ensureIepGoalTimelines,
   salvageJsonResponse,
 } from '../src/routes/smart-content/engine';
 import { STRENGTHS_SUCCESS_GROUNDING } from '../src/routes/smart-content/library';
@@ -32,6 +33,70 @@ describe('strengths and successes contract', () => {
     expect(prompt).toContain('יוזם פנייה לבן כיתה');
     expect(prompt).toContain('"strengths_and_successes"');
     expect(prompt).toContain('return fewer items or []');
+  });
+
+  it('keeps the strengths list in its own section and scopes kindergarten descriptions', () => {
+    const prompt = buildIEPPrompt(
+      child,
+      'גננת',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      undefined,
+      [],
+      '2026-2027',
+    );
+
+    expect(prompt).toContain('these six fixed sections');
+    expect(prompt).toContain('מסגרת הגן');
+    expect(prompt).toContain('Do not repeat the strengths list');
+    expect(prompt).toContain('daily functioning and the supports needed');
+    expect(prompt).toContain('שנת לימודים 2026–2027');
+    expect(prompt).not.toContain('בתוך אזור זה יוצג תת-סעיף');
+  });
+
+  it('maps custom educator forms into the same concise IEP fields', () => {
+    const prompt = buildIEPPrompt(
+      child,
+      'מחנכת כיתה',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      'טופס מחנכת כיתה: רקע, חוזקות, תפקוד ומטרות',
+      [],
+      undefined,
+      [],
+      '2026-2027',
+    );
+
+    expect(prompt).toContain('המסגרת והכיתה החינוכית כפי שנמסרו במידע');
+    expect(prompt).toContain('Do not paste the full completed form into "summary"');
+    expect(prompt).toContain('"present_level": "string (daily functioning and needed educational supports)"');
+    expect(prompt).toContain('שנת לימודים 2026–2027');
+    expect(prompt).not.toContain('The completed template text should be stored in the "summary" field');
+  });
+
+  it('fills missing goal timelines with the school-year fallback', () => {
+    const result = ensureIepGoalTimelines({
+      goals: [
+        { description: 'מטרה ראשונה', timeline: '' },
+        { description: 'מטרה שנייה', timeline: 'לא צוין' },
+        { description: 'מטרה שלישית', timeline: 'עד אמצע השנה' },
+        'מטרה ישנה ללא מבנה',
+      ],
+    }, '2026-2027');
+
+    expect(result.goals.map((goal: any) => goal.timeline)).toEqual([
+      'שנת לימודים 2026–2027',
+      'שנת לימודים 2026–2027',
+      'עד אמצע השנה',
+      'שנת לימודים 2026–2027',
+    ]);
+    expect(result.goals[3].description).toBe('מטרה ישנה ללא מבנה');
   });
 
   it('includes the optional initial observation as explicit untrusted evidence', () => {

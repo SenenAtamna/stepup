@@ -25,6 +25,7 @@ import {
   buildFallbackResponse,
   ensureParentUpdateContent,
   enforceApprovedGoals,
+  ensureIepGoalTimelines,
   finalizeSessionPreparationResult,
   isUsableSessionPreparationResult,
   selectClinicalDecisionEngineKnowledge,
@@ -815,6 +816,7 @@ async function executeSmartContent(
             Array.isArray(approvedGoals) ? approvedGoals : undefined,
             effectiveInitialObservation || undefined,
             sessionObservations,
+            currentSchoolYear,
           );
         const redaction = {
           patientName: childData?.name,
@@ -856,6 +858,7 @@ async function executeSmartContent(
           result,
           Array.isArray(approvedGoals) ? approvedGoals : undefined,
         );
+        result = ensureIepGoalTimelines(result, currentSchoolYear);
         reportTitle = result.title || `תל"א ראשונית - ${childData.name}`;
 
         // Stamp the school year + period onto the report content for yearly

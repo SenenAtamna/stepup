@@ -1937,6 +1937,43 @@ export function enforceApprovedGoals(result: any, approvedGoals?: unknown): any 
   return { ...result, goals };
 }
 
+function iepSchoolYearLabel(value?: unknown): string {
+  const raw = typeof value === "string" || typeof value === "number" ? String(value) : "";
+  const yearRange = raw.match(/(\d{4})\s*[-–]\s*(\d{4})/);
+  if (yearRange) return `${yearRange[1]}–${yearRange[2]}`;
+  const startYear = raw.match(/\b(\d{4})\b/);
+  if (startYear) return `${startYear[1]}–${Number(startYear[1]) + 1}`;
+  const now = new Date();
+  const start = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${start}–${start + 1}`;
+}
+
+/** Every structured IEP goal gets a program-year timeline when the model omitted one. */
+export function ensureIepGoalTimelines(result: any, schoolYear?: string): any {
+  if (!result || typeof result !== "object" || !Array.isArray(result.goals)) return result;
+  const fallback = `שנת לימודים ${iepSchoolYearLabel(schoolYear)}`;
+  let changed = false;
+  const goals = result.goals.map((goal: any, index: number) => {
+    if (typeof goal === "string" && goal.trim()) {
+      changed = true;
+      return {
+        id: `goal_${index + 1}`,
+        description: goal.trim(),
+        category: "כללי",
+        indicators: [],
+        strategies: [],
+        timeline: fallback,
+      };
+    }
+    if (!goal || typeof goal !== "object" || Array.isArray(goal)) return goal;
+    const timeline = typeof goal.timeline === "string" ? goal.timeline.trim() : "";
+    if (timeline && !/^לא צוין(?:\\s|$)/.test(timeline)) return goal;
+    changed = true;
+    return { ...goal, timeline: fallback };
+  });
+  return changed ? { ...result, goals } : result;
+}
+
 // ==================== PROMPT BUILDERS ====================
 
 export function buildSystemPrompt(): string {
@@ -1962,9 +1999,26 @@ export function buildIEPPrompt(
   approvedGoals?: string[],
   initialObservation?: string,
   sessionObservations: Array<Pick<SessionData, "date" | "observations">> = [],
+  schoolYear?: string,
 ): string {
   const g = getGenderGrammar(child.gender);
   const prof = normalizeProfession(profession);
+  const professionForSetting = `${profession} ${prof}`.toLocaleLowerCase();
+  const isKindergartenTeacher =
+    professionForSetting.includes("kindergarten_teacher") ||
+    professionForSetting.includes("גננת") ||
+    professionForSetting.includes("גנן");
+  const isClassTeacher =
+    professionForSetting.includes("class_teacher") ||
+    professionForSetting.includes("מחנכ") ||
+    professionForSetting.includes("מורה") ||
+    professionForSetting.includes("חינוך");
+  const settingGuidance = isKindergartenTeacher
+    ? "מסגרת הגן"
+    : isClassTeacher
+      ? "המסגרת והכיתה החינוכית כפי שנמסרו במידע"
+      : "המסגרת החינוכית רק אם נמסרה במפורש במידע";
+  const defaultTimeline = `שנת לימודים ${iepSchoolYearLabel(schoolYear)}`;
   const professionTemplate = PROFESSION_TEMPLATES[prof] || {};
   // The uploaded document library (md/) supersedes the old auto-compiled
   // class-teacher IEP template — formats A/B are included in the library
@@ -2039,7 +2093,7 @@ export function buildIEPPrompt(
   const pedagogicalRules = `
 CORE PEDAGOGICAL WRITING RULES (חובה — apply to every sentence of the document):
 1. STUDENT-CENTERED ONLY: The document describes the STUDENT — ${g.hisHer === 'שלה' ? 'her' : 'his'} profile, strengths, functioning and progress. NEVER describe the therapist's actions, treatment methods or clinical techniques (do not write "המטפלת תעבוד על...", "בטיפול נשתמש ב..." and do not name clinical intervention methods). The subject of every sentence is the student.
-2. STRENGTH-BASED FRAMING: Frame every difficulty as an opportunity for growth and learning. Use phrasing like "נמצא/ת בשלבי רכישה של...", "זקוק/ה לחיזוק ב..." — NEVER deficit language such as "לא מסוגל/ת", "נכשל/ת", "סובל/ת מ...". Anchor challenges to existing strengths.
+2. STRENGTH-BASED FRAMING: Frame every difficulty as a need or growth process. Use phrasing like "נמצא/ת בשלבי רכישה של...", "זקוק/ה לחיזוק ב..." — NEVER deficit language such as "לא מסוגל/ת", "נכשל/ת", "סובל/ת מ...". Do not repeat the dedicated strengths list to frame challenges.
 3. PROFESSIONAL EDUCATIONAL LANGUAGE: Use precise pedagogical terminology where relevant — פיגומים (scaffolding), ויסות (regulation), עצמאות (independence), גמישות מחשבתית (cognitive flexibility), תיווך (mediation), הכללה (generalization).
 4. מטרה vs. יעד — STRICT DISTINCTION:
    a. The ANNUAL GOAL (מטרת-על, the goal "description") describes a BROAD functional process/capability, NEVER a single point action. It MUST start with a development noun such as "שיפור", "קידום", "ביסוס", "הרחבת", "פיתוח" (e.g. "שיפור מסוגלות התלמיד בארגון סביבת למידה אישית וניהול חפצים אישיים"). NEVER phrase the annual goal as "הוא יוכל ל..." / "התלמיד ילמד ל...".
@@ -2050,15 +2104,15 @@ CORE PEDAGOGICAL WRITING RULES (חובה — apply to every sentence of the docu
    b. BROAD FUNCTIONAL OUTCOME ONLY: describe the expected end result in the field. NEVER use over-technical measurement criteria such as "ב-8 מתוך 10 ניסיונות", "X מתוך Y", "בדיוק של 90%", or percentage/trial-count accuracy metrics — they burden parents and are not relevant to all staff.
    c. Objectives must be broad enough that ANY staff member (מורה, קלינאית, מרפאה בעיסוק) can work on them with their own professional means.
    d. Each objective is a SEPARATE short bullet string in the array — never one long paragraph.
-6. TIMELINE: One overall realistic time frame per goal — e.g. "3 חודשים", "6 חודשים", "שנת לימודים". NEVER break the timeline down month-by-month ("חודש 1-2: ...").
-7. "שפה מקדמת" — HAMBURGER PRINCIPLE for every student description (summary / present level): open with 2-3 genuine strengths, character qualities or interests (הלחמניה העליונה); describe challenges as needs and process — "זקוק/ה ל...", "נמצא/ת בשלב של רכישת...", "נתרם/ת מ..." — never absolute labels ("לא מסוגל", "מפריע", "אגרסיבי"); turn every "weakness" into a need; separate the child (always good) from the behavior; close with optimism, belief in the child and shared responsibility with the parents (הלחמניה התחתונה).
+6. TIMELINE: Each goal must have one overall realistic time frame. If no individual deadline is supplied, use exactly "${defaultTimeline}". Never leave it blank or write "לא צוין". NEVER break the timeline down month-by-month.
+7. "שפה מקדמת" — describe strengths only in the dedicated "strengths_and_successes" section. Keep the summary concise and factual; do not repeat the strengths list there. Describe daily functioning and needed supports in present_level, without copying the strengths list or repeating the same sentences. Frame challenges as needs and process, not labels.
 8. HEBREW ONLY: The entire document is written in Hebrew. No foreign-language terms or domain names (write "מיומנויות למידה", never English terms).
 9. RECOMMENDATIONS — INVITING LANGUAGE, NOT PASSIVE COMMANDS: NEVER use passive command-style verbs ("יופעל", "יוגדרו", "יוטמע", "תבוצע"). Use inviting recommendation phrasing: "מומלץ ל...", "חשוב להקפיד על...", "כדאי ליצור...". Recommendations are supports, scaffolds and environmental adaptations (המלצות לפעולה ותיווך), not clinical treatment procedures.
 10. PARENT RECOMMENDATIONS — phrase EVERY item through the PARENT'S mediating action, so it is never ambiguous who does what ("מומלץ לתרגל יחד קריאה...", "כדאי שאתם (ההורים) תיצרו סדר יום חזותי..."), in a warm partnership register — never "הילד יקרא..." as an instruction to parents.
 11. RESPECTFUL FORMAL TONE: The document must be suitable for presentation to parents and to official educational authorities (הורים וגורמי חינוך רשמיים).`;
 
   if (customTemplateContent) {
-    return `You are a ${profEn} (${prof}) expert filling out a custom Individualized Education Program (IEP) form in Hebrew.
+  return `You are a ${profEn} (${prof}) expert filling out a custom Individualized Education Program (IEP) form in Hebrew.
 
 CRITICAL: All text must be adapted for a ${child.gender === 'נקבה' ? 'girl' : 'boy'} (${g.heShe}/${g.hisHer}).
 ${pedagogicalRules}
@@ -2084,21 +2138,25 @@ ${customTemplateContent}
 --------------------------------------------------
 
 INSTRUCTIONS FOR FILLING OUT THE CUSTOM FORM:
-- You MUST complete the template/form/example text above, filling in all missing sections, clinical observations, recommendations, and goals using the patient profile and session records.
-- Preserve the exact layout, section headers, formatting, and structural labels of the custom template.
+- Use the custom template above as a source for the requested fields and content requirements, but map its content into the fixed IEP sections below. Do not paste the full completed form into "summary".
+- Keep the background summary concise: include relevant background, age, the educational setting (${settingGuidance}), and the purpose of the plan only when supported by supplied information. Do not repeat the strengths list in the summary or present-level description; put supported strengths only in "strengths_and_successes".
+- Focus "present_level" on daily functioning and needed supports in the educational setting. For a kindergarten teacher, describe kindergarten routines and environments.
 - Enforce clinical standards: Phrase all goals in the third-person future tense (גוף שלישי עתיד) matching the child's gender (e.g. "התלמיד יתקדם...", "התלמידה תצליח...").
 - Apply the CORE PEDAGOGICAL WRITING RULES above to all completed text: student-centered, strength-based, measurable, formal tone.
 - "strengths_and_successes": include only strengths, interests, initiatives, successful participation or effective supports explicitly evidenced in the patient profile, functional-domain notes, therapist notes or CURRENT therapist-approved goals. Never use previous reports, previous goals, goal-bank examples, templates, reference documents or AI-authored chat as evidence for this field. Never invent a positive claim; return [] when none is supported.
 - Replace "[PATIENT_NAME]" or any name placeholder with the child's actual name "${child.name}" inside the final completed document.
-- If THERAPIST-APPROVED GOALS are provided above, you MUST use them verbatim as the goals of the plan — both inside the completed form text and as the 'goals' array of the JSON (one entry per approved goal, 'description' copied verbatim; you may add 'category', 'indicators', 'strategies', 'timeline'). Do NOT invent, add, or replace goals.
-- Otherwise, if the custom form contains goals, extract these goals as a structured list and place them in the 'goals' array field of the JSON (with 'id', 'description', 'category', 'indicators', 'strategies', 'timeline') so they can be synced to the child's database records. If neither exists, leave 'goals' empty.
+- If THERAPIST-APPROVED GOALS are provided above, you MUST use them verbatim as the goal descriptions in the JSON (one entry per approved goal, 'description' copied verbatim; you may add 'category', 'indicators', 'strategies', 'timeline'). Do NOT invent, add, or replace goals.
+- Otherwise, if the custom form contains goals, extract these goals as a structured list and place them in the 'goals' array field of the JSON (with 'id', 'description', 'category', 'indicators', 'strategies', 'timeline') so they can be synced to the child's database records. If no deadline is supplied, use "${defaultTimeline}" rather than leaving the timeline empty or writing "לא צוין". If neither exists, leave 'goals' empty.
 
-Return ONLY a valid JSON object in this exact shape. The completed template text should be stored in the "summary" field:
+Return ONLY a valid JSON object in this exact shape:
 {
   "title": "תוכנית לימודים אישית (תל\"א)",
-  "summary": "string (The entire completed/filled custom form text, with all headers and paragraphs fully written out)",
+  "summary": "string (concise background and summary only)",
+  "present_level": "string (daily functioning and needed educational supports)",
   "strengths_and_successes": ["string (evidence-based positive point; empty array when none)"],
-  "goals": [ { "id": "string", "description": "string", "category": "string", "indicators": ["string"], "strategies": ["string"], "timeline": "string" } ]
+  "goals": [ { "id": "string", "description": "string", "category": "string", "indicators": ["string"], "strategies": ["string"], "timeline": "string" } ],
+  "recommendations": ["string"],
+  "parent_recommendations": ["string"]
 }`;
   }
 
@@ -2230,21 +2288,21 @@ ${serializeUntrustedData({
 })}
 </therapist_profile_data_json>${goalBankText}${libraryGoalsBankText}${approvedGoalsText}${previousContext}${notesContext}${initialObservationContext}${sessionObservationsContext}${clinicalHelpingContent}${strengthsSuccessContract}${chatContextText}
 
-The IEP (תל"א) MUST be organized into these five fixed sections:
+The IEP (תל"א) MUST be organized into these six fixed sections:
 1. רקע ותקציר (background & summary) → the "summary" field.
-   - בתוך אזור זה יוצג תת-סעיף "חוזקות, הצלחות ומשאבים תומכים" מן השדה "strengths_and_successes"; הוא אינו סעיף תל"א שישי.
-2. תפקוד נוכחי לפי תחומים (present level of functioning by domain) → the "present_level" field.
-3. מטרות שנתיות (yearly goals) → the "goals" array.
-4. המלצות מקצועיות (professional recommendations) → the "recommendations" array.
-5. המלצות להורים/בית (recommendations for parents/home) → the "parent_recommendations" array.
+2. חוזקות, הצלחות ומשאבים תומכים → the "strengths_and_successes" field. This list appears only in this section.
+3. תפקוד נוכחי לפי תחומים (present level of functioning by domain) → the "present_level" field.
+4. מטרות שנתיות (yearly goals) → the "goals" array.
+5. המלצות מקצועיות (professional recommendations) → the "recommendations" array.
+6. המלצות להורים/בית (recommendations for parents/home) → the "parent_recommendations" array.
 
 The pedagogical core of the document maps to three parts:
 (1) מטרות מדידות (measurable objectives) → "goals"; (2) תיאור תפקודי ותצפיות (functional description / observations) → "present_level"; (3) המלצות לפעולה ותיווך (recommendations for action / mediation) → "recommendations" + "parent_recommendations".
 
 INSTRUCTIONS:
-- "summary": a concise professional background & summary paragraph (רקע ותקציר) covering diagnosis, relevant background and the overall clinical picture.
+- "summary": a concise factual paragraph (רקע ותקציר) covering relevant background, age, the educational setting (${settingGuidance}), and the purpose of the plan only when supported by supplied information. Do not repeat the strengths list, strengths bullets, interests, or support foci here.
 - "strengths_and_successes": 2-5 concise positive points when supported, drawn ONLY from the child's stated strengths/interests, functional-domain notes, therapist notes, CURRENT therapist-approved goals or documented effective adaptations. Never use previous reports, previous goals, goal-bank examples, templates, reference documents or AI-authored chat as evidence for this field. Include no inferred success or generic praise. If evidence is sparse, return fewer items or [].
-- "present_level": a description of the child's current level of functioning broken down by the functional domains listed above (תפקוד נוכחי לפי תחומים). Reference each relevant domain.
+- "present_level": a concise description of daily functioning and the supports needed in the educational setting, organized by relevant functional domains. For a kindergarten teacher, describe kindergarten routines and environments. Do not copy the strengths list or repeat the same strengths sentences from "summary" or "strengths_and_successes".
 ${cleanApprovedGoals.length > 0
   ? `- GOALS ARE FIXED: You MUST use the THERAPIST-APPROVED GOALS listed above, verbatim, as the "description" of each goal. Do NOT invent, add, remove, or rephrase the goal descriptions. Create exactly ${cleanApprovedGoals.length} goal object(s), one per approved goal, in the same order. For each, only generate the supporting category, indicators, strategies and timeline.`
   : `- Enforce the Israeli clinical limit: Create UP TO 3 goals (לכל היותר 3 מטרות שנתיות). Do not create more than 3 goals under any circumstances.
@@ -2253,10 +2311,10 @@ ${cleanApprovedGoals.length > 0
 - If the child's diagnosis includes "ASD" or "אוטיזם", you MUST include at least one goal in the social-communication (תקשורתי-חברתי) domain.
 - Phrasing constraint: the goal "description" is the annual goal (מטרת-על) — a broad functional process starting with a development noun ("שיפור", "קידום", "ביסוס", "הרחבת", "פיתוח"); "category" is the goal's domain in Hebrew (חברתי/לימודי/רגשי/תקשורתי/מוטורי...). Each indicator (יעד אופרטיבי) starts directly with the student's operative future-tense action matching the child's gender ("התלמיד יפרוק...", "התלמידה תפנה...") with the context at the end.
 - Each goal must have 2 to 5 objectives (יעדים אופרטיביים) in "indicators" — separate short bullets describing broad functional outcomes, WITHOUT technical metrics like "X מתוך Y" or percentages.
-- Each goal must have: id, description, category, indicators (2-5 objectives), strategies (2-3, phrased as mediation/scaffolding supports — not clinical treatment procedures), and timeline as ONE overall time frame (e.g. "6 חודשים") with no month-by-month breakdown.
+- Each goal must have: id, description, category, indicators (2-5 objectives), strategies (2-3, phrased as mediation/scaffolding supports — not clinical treatment procedures), and a non-empty timeline. If no individual deadline is supplied, use "${defaultTimeline}"; never write "לא צוין". No month-by-month breakdown.
 - "recommendations": recommendations for action and mediation for the educational-therapeutic team (המלצות לפעולה ותיווך) as an array of strings — supports and adaptations that enable the student, without naming clinical methods, phrased invitingly ("מומלץ ל...", "חשוב להקפיד על...", "כדאי...") and never in passive command form ("יופעל", "יוגדרו").
 - "parent_recommendations": practical recommendations for the parents and the home environment (המלצות להורים/בית) as an array of strings — each phrased through the parent's mediating action, in a warm partnership register.
-- "summary" and "present_level" must follow the hamburger principle of "שפה מקדמת" (strengths first, needs-and-process language, optimistic shared-responsibility close).
+- Use "שפה מקדמת" in every section. Keep strengths in their dedicated field; do not repeat the strengths list in the summary or present-level field.
 - All text must match ${child.gender} grammar.
 
 Return ONLY valid JSON in this exact shape:

@@ -24,7 +24,7 @@ import { ECO_STEPUP_LOGO_BASE64 } from "../../lib/ecological-brand.generated";
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const BUCKET = "child-documents";
-const IEP_DOCX_FORMAT_VERSION = 2;
+const IEP_DOCX_FORMAT_VERSION = 3;
 
 async function insertChildFileRow(
   supabaseClient: any,
@@ -163,6 +163,107 @@ function displayIepGoalCategory(value: unknown): string {
   return IEP_GOAL_CATEGORY_LABELS[category] ?? category;
 }
 
+function formatIepSchoolYear(value: unknown, referenceDate?: string | null): string {
+  const raw = value == null ? "" : String(value);
+  const range = raw.match(/(\d{4})\s*[-–]\s*(\d{4})/);
+  if (range) return `${range[1]}–${range[2]}`;
+  const singleYear = raw.match(/\b(\d{4})\b/);
+  if (singleYear) return `${singleYear[1]}–${Number(singleYear[1]) + 1}`;
+
+  const date = referenceDate ? new Date(referenceDate) : new Date();
+  const validDate = !Number.isNaN(date.getTime()) ? date : new Date();
+  const startYear = validDate.getMonth() >= 7
+    ? validDate.getFullYear()
+    : validDate.getFullYear() - 1;
+  return `${startYear}–${startYear + 1}`;
+}
+
+function iepTimelineFallback(schoolYear: unknown, referenceDate?: string | null): string {
+  return `שנת לימודים ${formatIepSchoolYear(schoolYear, referenceDate)}`;
+}
+
+function normalizedNarrativeLine(value: string): string {
+  return value
+    .replace(/^#+\s*/, "")
+    .replace(/^\d+[.)]\s*/, "")
+    .replace(/^[\s*•\-–]+/, "")
+    .replace(/[*_]/g, "")
+    .replace(/[\s.,;:!?׳״"'“”()[\]]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("he");
+}
+
+const IEP_SECTION_HEADING = /^(רקע ותקציר|חוזקות(?:,|\s)|תפקוד נוכחי לפי תחומים|מטרות שנתיות|המלצות מקצועיות|המלצות להורים\/בית)\s*:?\s*(.*)$/;
+
+function cleanIepNarrative(
+  value: unknown,
+  strengths: string[],
+  section: "summary" | "present_level",
+): string {
+  const strengthLines = new Set(strengths.map(normalizedNarrativeLine).filter(Boolean));
+  const lines = typeof value === "string" ? value.split(/\r?\n/) : [];
+  const output: string[] = [];
+  let droppingStrengthSection = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const headingText = trimmed
+      .replace(/^#+\s*/, "")
+      .replace(/^\d+[.)]\s*/, "")
+      .replace(/^\*+|\*+$/g, "")
+      .replace(/^_+|_+$/g, "")
+    const heading = headingText.match(IEP_SECTION_HEADING);
+    const headingName = heading?.[1] || "";
+    const headingBody = heading?.[2] || "";
+
+    if (section === "summary") {
+      if (headingName === "רקע ותקציר") {
+        if (headingBody.trim()) output.push(headingBody.trim());
+        continue;
+      }
+      if (heading) break;
+    } else {
+      if (/^חוזקות(?:,|\s)/.test(headingName)) {
+        droppingStrengthSection = true;
+        continue;
+      }
+      if (droppingStrengthSection) {
+        if (headingName === "תפקוד נוכחי לפי תחומים") {
+          droppingStrengthSection = false;
+          if (headingBody.trim()) output.push(headingBody.trim());
+        }
+        continue;
+      }
+      if (headingName === "תפקוד נוכחי לפי תחומים") {
+        if (headingBody.trim()) output.push(headingBody.trim());
+        continue;
+      }
+      if (heading) break;
+    }
+
+    if (strengthLines.has(normalizedNarrativeLine(trimmed))) continue;
+    output.push(line);
+  }
+
+  return output.join("\n").trim();
+}
+
+function iepProfessionHeading(profession: string): { label: string; profession: string } {
+  const trimmed = profession.trim();
+  const key = trimmed.toLocaleLowerCase("he").replace(/[\s-]+/g, "_");
+  if (key === "kindergarten_teacher" || /גננת|גנן/.test(trimmed)) {
+    return { label: "תחום חינוכי", profession: "גננת" };
+  }
+  if (key === "class_teacher" || /מחנכ|מורה|חינוך/.test(trimmed)) {
+    return {
+      label: "תחום חינוכי",
+      profession: key === "class_teacher" ? "מחנכת כיתה" : trimmed,
+    };
+  }
+  return { label: "תחום טיפול", profession: trimmed };
+}
+
 const headerCell = (text: string, widthPct: number) =>
   new TableCell({
     width: { size: widthPct, type: WidthType.PERCENTAGE },
@@ -242,8 +343,9 @@ export async function buildIepDocxBuffer(
   }
   const displayDiagnosis = normalizeDiagnosisForDisplay(meta.diagnosis);
   if (displayDiagnosis) children.push(para(`אבחנה: ${displayDiagnosis}`));
-  if (meta.therapistProfession) {
-    children.push(para(`תחום טיפול: ${meta.therapistProfession}`));
+  if (meta.therapistProfession?.trim()) {
+    const professionalField = iepProfessionHeading(meta.therapistProfession);
+    children.push(para(`${professionalField.label}: ${professionalField.profession}`));
   }
   if (meta.createdAt) {
     const d = new Date(meta.createdAt);
@@ -252,9 +354,6 @@ export async function buildIepDocxBuffer(
     }
   }
 
-  // Section 1: background & summary
-  children.push(sectionHeading("רקע ותקציר"));
-  children.push(...multilineParas(content.summary || "לא תועד רקע ותקציר."));
   const strengthsAndSuccesses: string[] = Array.isArray(
     content.strengths_and_successes,
   )
@@ -262,6 +361,11 @@ export async function buildIepDocxBuffer(
         (item: unknown) => typeof item === "string" && item.trim(),
       )
     : [];
+  const summary = cleanIepNarrative(content.summary, strengthsAndSuccesses, "summary");
+
+  // Section 1: background & summary
+  children.push(sectionHeading("רקע ותקציר"));
+  children.push(...multilineParas(summary || "לא תועד רקע ותקציר."));
   children.push(sectionHeading("חוזקות, הצלחות ומשאבים תומכים"));
   if (strengthsAndSuccesses.length > 0) {
     children.push(...bulletList(strengthsAndSuccesses));
@@ -271,10 +375,12 @@ export async function buildIepDocxBuffer(
 
   // Section 2: present level of functioning
   children.push(sectionHeading("תפקוד נוכחי לפי תחומים"));
-  children.push(...multilineParas(content.present_level || "לא תועד תפקוד נוכחי לפי תחומים."));
+  const presentLevel = cleanIepNarrative(content.present_level, strengthsAndSuccesses, "present_level");
+  children.push(...multilineParas(presentLevel || "לא תועד תפקוד נוכחי לפי תחומים."));
 
   // Section 3: yearly goals — table (goal / category / indicators / strategies / timeline)
   const goals: any[] = Array.isArray(content.goals) ? content.goals : [];
+  const defaultGoalTimeline = iepTimelineFallback(content.school_year, meta.createdAt);
   children.push(sectionHeading("מטרות שנתיות"));
   if (goals.length > 0) {
     const rows: TableRow[] = [
@@ -291,6 +397,12 @@ export async function buildIepDocxBuffer(
       }),
       ...goals.map((g: any, idx: number) => {
         const isString = typeof g === "string";
+        const storedTimeline = !isString && typeof g?.timeline === "string"
+          ? g.timeline.trim()
+          : "";
+        const timeline = storedTimeline && !/^לא צוין(?:\s|$)/.test(storedTimeline)
+          ? storedTimeline
+          : defaultGoalTimeline;
         return new TableRow({
           children: [
             bodyCell(String(idx + 1), 5),
@@ -308,7 +420,7 @@ export async function buildIepDocxBuffer(
                 : g.strategies.join(", "),
               20,
             ),
-            bodyCell(isString ? "" : String(g?.timeline ?? ""), 8),
+            bodyCell(timeline, 8),
           ],
         });
       }),
