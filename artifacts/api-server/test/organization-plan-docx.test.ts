@@ -6,10 +6,11 @@ import { execFileSync } from "node:child_process";
 import { buildOrganizationPlanDocx } from "../src/lib/tachi-docx";
 
 describe("organization plan Word export", () => {
-  it("exports a role plan with author, status, role, content, and fictional demo label", async () => {
+  it("exports an individual TALA using the requested document structure", async () => {
     const buffer = await buildOrganizationPlanDocx({
       documentType: "individual_discipline_tala",
       childName: "ילד לדוגמה",
+      age: 5,
       schoolYear: "2026-2027",
       period: "תחילת שנה",
       status: "draft",
@@ -20,12 +21,25 @@ describe("organization plan Word export", () => {
       content: {
         values: {
           discipline_role: "מרפא/ה בעיסוק",
+          service_delivery_model: ["טיפול פרטני בחדר טיפולים"],
+          weekly_allocation_hours: 1,
+          assessment_sources: ["תצפית ישירה של איש המקצוע"],
           domain_strengths: "דוגמה בלבד: משתתף בפעילות יצירה.",
+          domain_challenges: "דוגמה בלבד: זקוק לתיווך במטלה חדשה.",
+          review_date: "2027-01-15",
+          progress_status: "טרם הוערך (תוכנית התחלתית)",
+          evaluation_evidence: "טרם נאספו נתונים.",
         },
         repeatSections: {
           discipline_goals: [{
             id: "goal-1",
-            values: { long_term_goal: "דוגמה בלבד: יבצע רצף קצר של פעולות." },
+            values: {
+              goal_domain_category: "מוטוריקה עדינה",
+              long_term_goal: "דוגמה בלבד: יבצע רצף קצר של פעולות.",
+              measurable_objectives: "בשלוש מתוך ארבע הזדמנויות.",
+              intervention_strategies: "תרגול במשחק יצירה.",
+              carryover_recommendations: "לתרגל פעילות קצרה בתיאום עם המשפחה.",
+            },
           }],
         },
       },
@@ -37,14 +51,35 @@ describe("organization plan Word export", () => {
       const file = join(directory, "plan.docx");
       writeFileSync(file, buffer);
       const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
-      expect(xml).toContain("תל״א דיסציפלינרית נפרדת");
+      const headings = [
+        "תוכנית לימודים אישית (תל״א)",
+        "שנת לימודים:",
+        "פרטי המטופל",
+        "רקע ותקציר",
+        "חוזקות, הצלחות ומשאבים תומכים",
+        "תפקוד נוכחי לפי תחומים",
+        "מטרות שנתיות",
+        "המלצות מקצועיות",
+        "המלצות להורים/בית",
+      ];
+      for (let index = 0; index < headings.length - 1; index += 1) {
+        expect(xml.indexOf(headings[index])).toBeGreaterThanOrEqual(0);
+        expect(xml.indexOf(headings[index])).toBeLessThan(xml.indexOf(headings[index + 1]));
+      }
+      expect(xml).toContain("מס׳");
+      expect(xml).toContain("אינדיקטורים");
+      expect(xml).toContain("אסטרטגיות");
+      expect(xml).toContain("לוח זמנים");
       expect(xml).toContain("מטפלת לדוגמה");
       expect(xml).toContain("ריפוי בעיסוק");
       expect(xml).toContain("טיוטה");
-      expect(xml).toContain("דוגמה בדיונית");
       expect(xml).toContain("כל השמות והפרטים במסמך בדיוניים");
       expect(xml).toContain("דוגמה בלבד: משתתף בפעילות יצירה.");
       expect(xml).toContain("דוגמה בלבד: יבצע רצף קצר של פעולות.");
+      expect(xml).toContain("גיל");
+      expect(xml).toContain("5");
+      expect(xml).not.toContain("תל״א דיסציפלינרית נפרדת");
+      expect(xml).not.toContain("StepUp");
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

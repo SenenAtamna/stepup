@@ -1,10 +1,17 @@
 import {
   AlignmentType,
+  BorderStyle,
   Document,
   ImageRun,
   Packer,
   Paragraph,
+  Table,
+  TableCell,
+  TableLayoutType,
+  TableRow,
   TextRun,
+  VerticalAlign,
+  WidthType,
 } from "docx";
 import {
   isRepeatSection,
@@ -17,6 +24,7 @@ import { ECO_STEPUP_LOGO_BASE64 } from "./ecological-brand.generated";
 type TachiDocxInput = {
   documentType?: "individual_discipline_tala" | "tachi_inclusion_plan";
   childName: string;
+  age?: number | null;
   schoolYear: string;
   period: string;
   status: "draft" | "submitted";
@@ -54,6 +62,100 @@ function paragraph(text: string, heading = false) {
   });
 }
 
+function centeredParagraph(text: string, options: { bold?: boolean; size?: number; color?: string } = {}) {
+  return new Paragraph({
+    bidirectional: true,
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 40, after: 100 },
+    children: [new TextRun({
+      text: text || " ",
+      rightToLeft: true,
+      bold: options.bold ?? false,
+      size: options.size ?? 21,
+      font: "Arial",
+      color: options.color ?? "172B4D",
+    })],
+  });
+}
+
+function gridCell(text: string, width: number, header = false) {
+  return new TableCell({
+    children: [new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.RIGHT,
+      spacing: { after: 35 },
+      children: (text || "לא תועד").split("\n").flatMap((line, index) => [
+        ...(index ? [new TextRun({ break: 1 })] : []),
+        new TextRun({
+          text: line || " ",
+          rightToLeft: true,
+          bold: header,
+          size: header ? 18 : 17,
+          font: "Arial",
+          color: header ? "172B4D" : "172B4D",
+        }),
+      ]),
+    })],
+    width: { size: width, type: WidthType.DXA },
+    margins: { top: 90, bottom: 90, left: 100, right: 100 },
+    verticalAlign: VerticalAlign.CENTER,
+    ...(header ? { shading: { fill: "EAF4F3" } } : {}),
+  });
+}
+
+function grid(headers: string[], rows: string[][], widths: number[]) {
+  return new Table({
+    rows: [headers, ...rows].map((row, rowIndex) => new TableRow({
+      tableHeader: rowIndex === 0,
+      children: row.map((value, columnIndex) =>
+        gridCell(value, widths[columnIndex] ?? widths[widths.length - 1], rowIndex === 0)),
+    })),
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    columnWidths: widths,
+    layout: TableLayoutType.FIXED,
+    visuallyRightToLeft: true,
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+      bottom: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+      left: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+      right: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+      insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: "82959A" },
+      insideVertical: { style: BorderStyle.SINGLE, size: 4, color: "82959A" },
+    },
+  });
+}
+
+function dateLabel(value: string) {
+  if (!value) return "לא צוין";
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? new Date(`${value}T00:00:00.000Z`)
+    : new Date(value);
+  if (Number.isNaN(parsed.getTime())) return safeText(value) || "לא צוין";
+  return new Intl.DateTimeFormat("he-IL", {
+    timeZone: "Asia/Jerusalem",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(parsed);
+}
+
+function uniqueNonempty(values: string[]) {
+  return [...new Set(values.map((value) => safeText(value)).filter(Boolean))];
+}
+
+function listParagraphs(values: string[]) {
+  const items = uniqueNonempty(values);
+  return items.length
+    ? items.map((value) => new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.RIGHT,
+      bullet: { indent: 360 },
+      spacing: { after: 70 },
+      children: [new TextRun({ text: value, rightToLeft: true, size: 21, font: "Arial", color: "172B4D" })],
+    }))
+    : [paragraph("לא תועד")];
+}
+
 function fieldParagraph(field: PlanFieldSchema, values: Record<string, unknown>, notes?: Record<string, unknown>) {
   const value = safeText(values[field.id]);
   const paragraphs = [paragraph(`${field.label}: ${value || "לא תועד"}`)];
@@ -62,11 +164,110 @@ function fieldParagraph(field: PlanFieldSchema, values: Record<string, unknown>,
   return paragraphs;
 }
 
+function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | Table> {
+  const values = input.content.values;
+  const goalRows = input.content.repeatSections?.discipline_goals ?? [];
+  const strengths = safeText(values.domain_strengths);
+  const challenges = safeText(values.domain_challenges);
+  const assessmentNote = safeText(input.content.sectionNotes?.discipline_assessment);
+  const ageSummary = input.age == null ? "" : `הילד/ה בגיל ${input.age}. `;
+  const background = assessmentNote || [
+    ageSummary,
+    strengths ? `חוזקות שתועדו: ${strengths}` : "",
+    challenges ? `מוקדי תמיכה שתועדו: ${challenges}` : "",
+  ].filter(Boolean).join(" ");
+  const profession = safeText(input.professionLabel) || safeText(values.discipline_role) || "לא צוין";
+  const goalLabels = input.overarchingGoalLabels;
+
+  const annualGoalRows = goalRows.length
+    ? goalRows.map((row, index) => {
+      const rowValues = row.values;
+      const linkedGoals = (row.linkedGoalIds ?? []).map((id) => goalLabels[id]).filter(Boolean);
+      const goalText = [
+        safeText(rowValues.long_term_goal) || "לא תועד",
+        ...linkedGoals.map((label) => `מטרת־על מקושרת: ${label}`),
+      ].join("\n");
+      const timeline = safeText(rowValues.timeline) || safeText(rowValues.timeframe) || "לא צוין";
+      return [
+        String(index + 1),
+        goalText,
+        safeText(rowValues.goal_domain_category) || "לא צוין",
+        safeText(rowValues.measurable_objectives) || "לא תועד",
+        safeText(rowValues.intervention_strategies) || "לא תועד",
+        timeline,
+      ];
+    })
+    : [["1", "לא הוגדרו מטרות", "לא צוין", "לא תועד", "לא תועד", "לא צוין"]];
+
+  const professionalRecommendations = uniqueNonempty(goalRows.map((row) =>
+    safeText(row.values.carryover_recommendations)));
+  const homeRecommendations = uniqueNonempty([
+    safeText(values.parent_home_recommendations),
+    safeText(input.content.sectionNotes?.parent_home_recommendations),
+  ]);
+
+  const children: Array<Paragraph | Table> = [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [new ImageRun({
+        type: "png",
+        data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
+        transformation: { width: 64, height: 64 },
+        altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
+      })],
+    }),
+    centeredParagraph(`תוכנית לימודים אישית (תל״א)${input.status === "draft" ? " — טיוטה" : ""}`, { bold: true, size: 30 }),
+    centeredParagraph(`שנת לימודים: ${safeText(input.schoolYear)}`),
+    ...(input.demoLabel ? [paragraph(`דוגמה בדיונית — ${safeText(input.demoLabel)}`)] : []),
+    paragraph("פרטי המטופל", true),
+    paragraph(`שם: ${safeText(input.childName) || "לא צוין"}`),
+    paragraph(`תחום טיפול: ${profession}`),
+    paragraph(`תאריך הפקה: ${dateLabel(input.updatedAt)}`),
+    paragraph("רקע ותקציר", true),
+    paragraph(background || "לא תועד רקע נוסף בתחום המקצועי."),
+    paragraph("חוזקות, הצלחות ומשאבים תומכים", true),
+    ...listParagraphs(strengths ? strengths.split(/\n+/) : []),
+    paragraph("תפקוד נוכחי לפי תחומים", true),
+    paragraph(`${profession}: ${[
+      strengths ? `חוזקות ויכולות: ${strengths}` : "",
+      challenges ? `מוקדי תמיכה: ${challenges}` : "",
+    ].filter(Boolean).join(" · ") || "לא תועד תפקוד בתחום המקצועי."}`),
+    paragraph("מטרות שנתיות", true),
+    grid(["מס׳", "מטרה", "תחום", "אינדיקטורים", "אסטרטגיות", "לוח זמנים"], annualGoalRows, [500, 2000, 1400, 2700, 2500, 1200]),
+    paragraph("כל המדדים ותאריכי היעד במסמכי הדגמה הם בדויים. בתוכנית אמיתית יש להשתמש במידע שתועד ואושר בלבד.", false),
+    paragraph("המלצות מקצועיות", true),
+    ...listParagraphs(professionalRecommendations),
+    paragraph("המלצות להורים/בית", true),
+    ...(homeRecommendations.length
+      ? listParagraphs(homeRecommendations)
+      : [paragraph("לא תועדו המלצות נפרדות לבית.")]),
+    paragraph("הופק על ידי מערכת סטפאפ", false),
+  ];
+
+  return children;
+}
+
+async function buildIndividualTalaDocx(input: TachiDocxInput): Promise<Buffer> {
+  const title = "תוכנית לימודים אישית (תל״א)";
+  return Packer.toBuffer(new Document({
+    creator: "מערכת סטפאפ",
+    title,
+    styles: { default: { document: { run: { font: "Arial", size: 21, rightToLeft: true } } } },
+    sections: [{
+      properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 600, right: 500, bottom: 600, left: 500 } } },
+      children: buildIndividualTalaChildren(input),
+    }],
+  }));
+}
+
 export async function buildTachiInclusionDocx(input: TachiDocxInput): Promise<Buffer> {
   return buildOrganizationPlanDocx({ ...input, documentType: "tachi_inclusion_plan" });
 }
 
 export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<Buffer> {
+  if (input.documentType === "individual_discipline_tala") {
+    return buildIndividualTalaDocx(input);
+  }
   const schema = organizationPlanSchemas[input.documentType ?? "tachi_inclusion_plan"];
   const content = input.content;
   const paragraphs: Paragraph[] = [
@@ -76,10 +277,9 @@ export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<
         type: "png",
         data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
         transformation: { width: 64, height: 64 },
-        altText: { title: "StepUp", description: "StepUp logo", name: "StepUp" },
+        altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
       })],
     }),
-    paragraph("StepUp", true),
     paragraph(schema.title, true),
     paragraph(`תלמיד/ה: ${input.childName} · שנת לימודים: ${input.schoolYear} · תקופה: ${input.period}`),
     paragraph(`גרסה ${input.version} · ${input.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"} · ${input.authorName}${input.professionLabel ? ` · ${input.professionLabel}` : ""} · עודכן: ${input.updatedAt}`),
@@ -112,7 +312,7 @@ export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<
 
   paragraphs.push(paragraph("המסמך נוצר מתוך המידע שנשמר במערכת. אין בו חתימה דיגיטלית או קביעה אוטומטית של זכאות."));
   return Packer.toBuffer(new Document({
-    creator: "StepUp",
+    creator: "מערכת סטפאפ",
     title: schema.title,
     styles: { default: { document: { run: { font: "Arial", size: 21, rightToLeft: true } } } },
     sections: [{ properties: {}, children: paragraphs }],

@@ -49,7 +49,7 @@ beforeEach(() => {
                 is_admin: false,
               }, error: null };
             }
-            if (table === "school_clinic_children") return { data: { id: childId, name: "ילד לדוגמה" }, error: null };
+            if (table === "school_clinic_children") return { data: { id: childId, name: "ילד לדוגמה", age: 5 }, error: null };
             if (table === "school_clinic_child_assignments") return { data: { id: "assignment-1" }, error: null };
             if (table === "organization_plan_documents") {
               if (filters.get("document_type") === "child_overarching_goals") return { data: null, error: null };
@@ -106,7 +106,7 @@ describe("organization plan Word download authorization", () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    expect(response.headers.get("content-disposition")).toContain("StepUp-speech_language_therapy-2026-2027-1.docx");
+    expect(response.headers.get("content-disposition")).toContain("filename*=UTF-8''%D7%A7%D7%9C%D7%99%D7%A0%D7%90%D7%95%D7%AA");
     expect(Number(response.headers.get("content-length"))).toBeGreaterThan(0);
   });
 

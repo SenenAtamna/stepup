@@ -2346,7 +2346,7 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
     }
     const [{ data: child, error: childError }, { data: author, error: authorError }, { data: overarching, error: overarchingError }] =
       await Promise.all([
-        auth.admin.from("school_clinic_children").select("name").eq("id", childId)
+        auth.admin.from("school_clinic_children").select("name, age").eq("id", childId)
           .eq("organization_id", auth.organizationId).maybeSingle(),
         auth.admin.from("profiles").select("full_name").eq("id", document.author_id).maybeSingle(),
         auth.admin.from("organization_plan_documents").select("content")
@@ -2387,6 +2387,7 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
     const buffer = await buildOrganizationPlanDocx({
       documentType,
       childName: stringValue(child.name, 200) || "לא צוין",
+      age: typeof child.age === "number" && Number.isFinite(child.age) ? child.age : null,
       schoolYear: document.school_year,
       period: ({ beginning: "תחילת שנה", mid: "אמצע שנה", end: "סוף שנה" } as Record<string, string>)[document.period] ?? document.period,
       status: document.status,
@@ -2408,10 +2409,13 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
       res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להוריד תוכניות מקצועיות של הצוות" });
       return;
     }
-    const safeSchoolYear = String(document.school_year).replace(/[^0-9A-Za-z_-]/g, "-").slice(0, 30);
-    const safeRole = String(document.discipline_key || "tachi").replace(/[^0-9A-Za-z_-]/g, "-").slice(0, 40);
+    const safeSchoolYear = String(document.school_year).replace(/[^0-9-]/g, "-").slice(0, 30);
+    const roleFileLabel = documentType === "tachi_inclusion_plan"
+      ? "תוכנית-תחי"
+      : disciplineLabels[document.discipline_key ?? ""] ?? "תוכנית-מקצועית";
+    const fileName = `${roleFileLabel}-${safeSchoolYear}-${document.version}.docx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    res.setHeader("Content-Disposition", `attachment; filename="StepUp-${safeRole}-${safeSchoolYear}-${document.version}.docx"`);
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
     res.send(buffer);
   } catch (error: any) {
     if (isDbConnectionError(error)) {
