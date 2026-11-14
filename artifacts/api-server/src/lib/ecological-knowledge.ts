@@ -3,6 +3,11 @@ import { PROFESSION_CLINICAL_DECISION_ENGINE as knowledge } from "../routes/smar
 import type { EcoCandidate, EcoContribution, EcoPlanContent, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { emptyEcoContext } from "@workspace/stepup-catalog/ecological-types";
 import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
+import {
+  adaptEcologicalCandidateForAge,
+  adaptEcologicalTextForAge,
+  ECOLOGICAL_PROFESSION_GUIDANCE,
+} from "@workspace/stepup-catalog/ecological-output-guidance";
 
 // Do not import library/index: it includes markdown knowledge for legacy flows.
 const sources = {
@@ -19,7 +24,7 @@ export function clinicalDomains(profession: string | null, age: number | null) {
   })) : [];
 }
 
-export function candidatesFor(sourcesSelected: EcoContribution[], age: number | null): EcoCandidate[] {
+export function candidatesFor(sourcesSelected: EcoContribution[], age: number | null, settingType?: string): EcoCandidate[] {
   const candidates = new Map<string, EcoCandidate>();
   for (const contribution of sourcesSelected) {
     for (const domain of clinicalDomains(contribution.profession, age)) {
@@ -32,13 +37,35 @@ export function candidatesFor(sourcesSelected: EcoContribution[], age: number | 
         const id = `${contribution.profession}:${domain.domain_id}:${hash}`;
         const existing = candidates.get(id);
         if (existing) existing.evidenceContributionIds.push(contribution.id);
-        else candidates.set(id, {
-          id, profession: contribution.profession, domainId: domain.domain_id, domainLabel: domain.domain_name,
-          goal: activity.goal, activity: activity.name, materials: activity.materials,
-          adaptations: [...domain.environmental_adaptations],
-          source: contribution.profession === "emotional_therapist" && age >= 13 ? sources.adolescent : sources.school,
-          ageMin: min, ageMax: max, evidenceContributionIds: [contribution.id],
-        });
+        else {
+          const variations = (activity as { variations?: Record<string, string> }).variations || {};
+          const ageVariation = Object.entries(variations)
+            .flatMap(([key, text]) => {
+              const match = /^ages_(\d+)_(\d+)$/.exec(key);
+              if (!match) return [];
+              const variationMin = Number(match[1]);
+              const variationMax = Number(match[2]);
+              return age >= variationMin && age <= variationMax
+                ? [{ text: String(text), min: variationMin, max: variationMax }]
+                : [];
+            })
+            .sort((left, right) => (left.max - left.min) - (right.max - right.min))[0];
+          const candidate = {
+            id, profession: contribution.profession, domainId: domain.domain_id,
+            domainLabel: adaptEcologicalTextForAge(domain.domain_name, age, settingType),
+            goal: activity.goal,
+            activity: [activity.name, ageVariation ? `התאמה לגיל ${ageVariation.min}–${ageVariation.max}: ${ageVariation.text}` : ""]
+              .filter(Boolean).join(" · "),
+            materials: activity.materials,
+            adaptations: [...domain.environmental_adaptations],
+            measurementGuidance: [...ECOLOGICAL_PROFESSION_GUIDANCE[contribution.profession as keyof typeof ECOLOGICAL_PROFESSION_GUIDANCE]
+              .measurement_guidance],
+            source: contribution.profession === "emotional_therapist" && age >= 13 ? sources.adolescent : sources.school,
+            ageMin: min, ageMax: max, evidenceContributionIds: [contribution.id],
+          } satisfies EcoCandidate;
+          const localized = adaptEcologicalCandidateForAge(candidate, age, settingType);
+          candidates.set(id, localized);
+        }
       }
     }
   }
@@ -57,7 +84,7 @@ export function selectedSources(workspace: EcoWorkspace, ids: unknown): EcoContr
   return selected as EcoContribution[];
 }
 export function buildEcologicalDraft(workspace: EcoWorkspace, selected: EcoContribution[]): EcoPlanContent {
-  const candidates = candidatesFor(selected, workspace.child.age);
+  const candidates = candidatesFor(selected, workspace.child.age, workspace.educationalSettingType);
   const gaps: string[] = [];
   if (!candidates.length) gaps.push("אין כיסוי ידע JSON מתאים לגיל ולתחומים עם ראיות שנבחרו. לא נוספו מטרות מקצועיות.");
   for (const contribution of selected) {
@@ -95,7 +122,8 @@ export function buildEcologicalDraft(workspace: EcoWorkspace, selected: EcoContr
   if ([...domainReports.values()].some((values) => values.size > 1)) {
     gaps.push("קיימים תיאורים שונים לאותו תחום. יש להשוות ביניהם ולתעד הסכמה או מחלוקת; אין להסיק סתירה אוטומטית.");
   }
-  return { schemaVersion: 1, configVersion: workspace.configVersion, context: emptyEcoContext(), goals: [],
+  return { schemaVersion: 1, configVersion: workspace.configVersion, educationalSettingType: workspace.educationalSettingType,
+    context: emptyEcoContext(), goals: [],
     candidates, sources: selected, environments: workspace.environments, overarchingGoals: workspace.overarchingGoals,
     child: workspace.child, gaps };
 }

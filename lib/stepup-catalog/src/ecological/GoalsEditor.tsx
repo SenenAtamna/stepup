@@ -1,5 +1,12 @@
 import type { EcoCandidate, EcoEnvironment, EcoGoal } from "../ecological-types";
 import { ECO_QUESTIONNAIRES } from "../ecological-questionnaires.generated";
+import {
+  adaptEcologicalCandidateForAge,
+  adaptEcologicalTextForAge,
+  EARLY_CHILDHOOD_OUTPUT,
+  isEarlyChildhoodContext,
+  measurementGuidanceForProfession,
+} from "../ecological-output-guidance";
 import { MAX_GOALS, MAX_SHORT } from "./util";
 
 export type EcoObjective = { candidateId: string; timeline: string; evaluation: string };
@@ -7,17 +14,25 @@ export type EcoObjective = { candidateId: string; timeline: string; evaluation: 
 export type EcoGoalRow = EcoGoal & { objectives?: EcoObjective[] };
 const MAX_OBJECTIVES = 30;
 
-export function GoalsEditor({ candidates, goals, environments, overarchingGoals, onChange }: {
+export function GoalsEditor({ candidates, goals, environments, overarchingGoals, childAge, settingType, onChange }: {
   candidates: EcoCandidate[];
   goals: EcoGoalRow[];
   environments: EcoEnvironment[];
   overarchingGoals: Array<{ id: string; label: string; status: string }>;
+  childAge: number | null;
+  settingType?: string;
   onChange: (goals: EcoGoalRow[]) => void;
 }) {
   const byId = new Map(candidates.map((c) => [c.id, c]));
-  const add = (candidateId: string) => { if (goals.length < MAX_GOALS) onChange([...goals, { candidateId, timeline: "", evaluation: "", environmentIds: [] }]); };
+  const earlyChildhood = isEarlyChildhoodContext(childAge, settingType);
+  const displayCandidate = (candidate: EcoCandidate) => adaptEcologicalCandidateForAge(candidate, childAge, settingType);
+  const add = (candidateId: string) => { if (goals.length < MAX_GOALS) onChange([...goals, { candidateId, timeline: "", evaluation: "", environmentIds: [], earlyChildhoodSupportIds: [] }]); };
   const update = (i: number, p: Partial<EcoGoalRow>) => onChange(goals.map((g, j) => (j === i ? { ...g, ...p } : g)));
-  const grouped = candidates.reduce<Record<string, EcoCandidate[]>>((acc, c) => { (acc[c.domainLabel] ||= []).push(c); return acc; }, {});
+  const grouped = candidates.reduce<Record<string, EcoCandidate[]>>((acc, c) => {
+    const domain = displayCandidate(c).domainLabel;
+    (acc[domain] ||= []).push(c);
+    return acc;
+  }, {});
 
   return <div style={{ display: "grid", gap: 14 }}>
     <div>
@@ -26,16 +41,21 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
         : Object.entries(grouped).map(([domain, list]) => <details key={domain} className="eco-section" open>
           <summary><span>{domain}</span><span className="eco-badge">{list.length}</span></summary>
           <div className="eco-section-body" style={{ gap: 10 }}>{list.map((c) => {
+            const shown = displayCandidate(c);
+            const measurementGuidance = c.measurementGuidance?.length
+              ? c.measurementGuidance
+              : measurementGuidanceForProfession(c.profession);
             const used = goals.filter((g) => g.candidateId === c.id).length;
             return <div key={c.id} className="eco-source" data-testid={`candidate-${c.id}`}>
               <div className="eco-row" style={{ justifyContent: "space-between" }}>
-                <strong>{c.goal}</strong>
+                <strong>{shown.goal}</strong>
                 <button type="button" className="eco-btn eco-btn-sm" disabled={goals.length >= MAX_GOALS} onClick={() => add(c.id)} data-testid={`button-add-candidate-${c.id}`}>{used ? `נוספה (${used}) · הוספה נוספת` : "הוספה לתוכנית"}</button>
               </div>
               <dl className="eco-kv">
-                <dt>פעילות</dt><dd>{c.activity}</dd>
-                <dt>חומרים</dt><dd>{c.materials || "—"}</dd>
-                <dt>התאמות</dt><dd>{c.adaptations.join(" · ") || "—"}</dd>
+                <dt>פעילות</dt><dd>{shown.activity}</dd>
+                <dt>חומרים</dt><dd>{shown.materials || "—"}</dd>
+                <dt>התאמות</dt><dd>{shown.adaptations.join(" · ") || "—"}</dd>
+                {measurementGuidance.length > 0 && <><dt>כיווני מדידה</dt><dd>{measurementGuidance.join(" · ")}</dd></>}
                  <dt>תחום מקצועי</dt><dd className="eco-muted">{ECO_QUESTIONNAIRES[c.profession]?.profession || "איש/אשת צוות"} · גילאים {c.ageMin}-{c.ageMax}</dd>
               </dl>
             </div>;
@@ -47,15 +67,20 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
       {goals.length === 0 ? <p className="eco-empty" style={{ margin: 0 }}>טרם נוספו מטרות. בחרו המלצות מהרשימה.</p>
         : <div style={{ display: "grid", gap: 10 }}>{goals.map((g, i) => {
           const c = byId.get(g.candidateId);
+          const shown = c ? displayCandidate(c) : null;
+          const measurementGuidance = c?.measurementGuidance?.length
+            ? c.measurementGuidance
+            : c ? measurementGuidanceForProfession(c.profession) : [];
+          const selectedSupportIds = g.earlyChildhoodSupportIds ?? [];
           return <div key={i} className="eco-goal" data-testid={`goal-row-${i}`}>
             <div className="eco-row" style={{ justifyContent: "space-between" }}>
-              <strong>{i + 1}. {c ? c.goal : <span style={{ color: "var(--eco-err)" }}>המלצה {g.candidateId} אינה בטיוטה הנוכחית</span>}</strong>
+              <strong>{i + 1}. {shown ? shown.goal : <span style={{ color: "var(--eco-err)" }}>המלצה {g.candidateId} אינה בטיוטה הנוכחית</span>}</strong>
               <div className="eco-row">
                 <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm" disabled={i === 0} aria-label="העברה למעלה" onClick={() => { const n = [...goals]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onChange(n); }} data-testid={`button-goal-up-${i}`}>למעלה</button>
                 <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm eco-btn-danger" onClick={() => onChange(goals.filter((_, j) => j !== i))} data-testid={`button-remove-goal-${i}`}>הסרה</button>
               </div>
             </div>
-            {c && <p className="eco-muted" style={{ margin: 0 }}>{c.domainLabel} · {c.activity}</p>}
+            {shown && <p className="eco-muted" style={{ margin: 0 }}>{shown.domainLabel} · {shown.activity}</p>}
             <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 6 }}>
               <legend className="eco-label">באילו סביבות תחול המטרה?</legend>
               <div className="eco-row" style={{ justifyContent: "flex-start" }}>
@@ -83,24 +108,51 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
             </div>
             <div className="eco-grid2">
               <div><label className="eco-label" htmlFor={`timeline-${i}`}>לוח זמנים</label>
-                <input id={`timeline-${i}`} className="eco-input" maxLength={MAX_SHORT} value={g.timeline} onChange={(e) => update(i, { timeline: e.target.value })} data-testid={`input-goal-timeline-${i}`} /></div>
+                <input id={`timeline-${i}`} className="eco-input" maxLength={MAX_SHORT} value={adaptEcologicalTextForAge(g.timeline, childAge, settingType)} onChange={(e) => update(i, { timeline: e.target.value })} data-testid={`input-goal-timeline-${i}`} /></div>
               <div><label className="eco-label" htmlFor={`evaluation-${i}`}>דרך הערכה</label>
-                <input id={`evaluation-${i}`} className="eco-input" maxLength={MAX_SHORT} value={g.evaluation} onChange={(e) => update(i, { evaluation: e.target.value })} data-testid={`input-goal-evaluation-${i}`} /></div>
+                <input id={`evaluation-${i}`} className="eco-input" maxLength={MAX_SHORT} value={adaptEcologicalTextForAge(g.evaluation, childAge, settingType)} onChange={(e) => update(i, { evaluation: e.target.value })} data-testid={`input-goal-evaluation-${i}`} />
+                {measurementGuidance.length > 0 && <p className="eco-muted" style={{ margin: "4px 0 0" }} data-testid={`measurement-guidance-${i}`}>
+                  כיווני מדידה מתוך קובץ המקצוע: {measurementGuidance.join(" · ")}. יש להגדיר ערכים לפי תיעוד בפועל בלבד.
+                </p>}
+              </div>
             </div>
+            {earlyChildhood && <details className="eco-section" data-testid={`early-childhood-supports-${i}`}>
+              <summary>התאמות אפשריות לגיל הרך</summary>
+              <div className="eco-section-body" style={{ display: "grid", gap: 8 }}>
+                <p className="eco-muted" style={{ margin: 0 }}>{EARLY_CHILDHOOD_OUTPUT.support_selection_note}</p>
+                {EARLY_CHILDHOOD_OUTPUT.support_options.map((support) => <label key={support.id} className="eco-row" style={{ justifyContent: "flex-start" }}>
+                  <input type="checkbox" checked={selectedSupportIds.includes(support.id)} onChange={(event) => update(i, {
+                    earlyChildhoodSupportIds: event.target.checked
+                      ? [...new Set([...selectedSupportIds, support.id])]
+                      : selectedSupportIds.filter((id) => id !== support.id),
+                  })} data-testid={`checkbox-early-support-${i}-${support.id}`} />
+                  <span>{support.label}</span>
+                </label>)}
+              </div>
+            </details>}
             <div style={{ borderTop: "1px dashed var(--eco-b)", paddingTop: 8, display: "grid", gap: 8 }} data-testid={`objectives-${i}`}>
               <p className="eco-label" style={{ margin: 0 }}>יעדים לטווח קצר ({(g.objectives || []).length})</p>
               {(g.objectives || []).map((o, k) => {
                 const setO = (p: Partial<EcoObjective>) => update(i, { objectives: (g.objectives || []).map((x, m) => m === k ? { ...x, ...p } : x) });
+                const objectiveCandidate = byId.get(o.candidateId);
+                const objectiveGuidance = objectiveCandidate?.measurementGuidance?.length
+                  ? objectiveCandidate.measurementGuidance
+                  : objectiveCandidate ? measurementGuidanceForProfession(objectiveCandidate.profession) : [];
                 return <div key={k} className="eco-grid2" style={{ alignItems: "end" }}>
                   <div style={{ gridColumn: "1 / -1" }}><label className="eco-label" htmlFor={`obj-${i}-${k}`}>יעד {k + 1} (מתוך ההמלצות המאושרות)</label>
                     <select id={`obj-${i}-${k}`} className="eco-select" value={o.candidateId} onChange={(e) => setO({ candidateId: e.target.value })} data-testid={`select-objective-${i}-${k}`}>
                       <option value="">בחירת המלצה</option>
-                      {candidates.map((c) => <option key={c.id} value={c.id}>{c.domainLabel} · {c.goal}</option>)}
+                       {candidates.map((c) => {
+                         const shownOption = displayCandidate(c);
+                         return <option key={c.id} value={c.id}>{shownOption.domainLabel} · {shownOption.goal}</option>;
+                       })}
                     </select></div>
                   <div><label className="eco-label" htmlFor={`obj-t-${i}-${k}`}>לוח זמנים</label>
-                    <input id={`obj-t-${i}-${k}`} className="eco-input" maxLength={MAX_SHORT} value={o.timeline} onChange={(e) => setO({ timeline: e.target.value })} data-testid={`input-objective-timeline-${i}-${k}`} /></div>
+                    <input id={`obj-t-${i}-${k}`} className="eco-input" maxLength={MAX_SHORT} value={adaptEcologicalTextForAge(o.timeline, childAge, settingType)} onChange={(e) => setO({ timeline: e.target.value })} data-testid={`input-objective-timeline-${i}-${k}`} /></div>
                   <div className="eco-row" style={{ flexWrap: "nowrap" }}><div style={{ flex: 1 }}><label className="eco-label" htmlFor={`obj-e-${i}-${k}`}>דרך הערכה</label>
-                    <input id={`obj-e-${i}-${k}`} className="eco-input" maxLength={MAX_SHORT} value={o.evaluation} onChange={(e) => setO({ evaluation: e.target.value })} data-testid={`input-objective-evaluation-${i}-${k}`} /></div>
+                    <input id={`obj-e-${i}-${k}`} className="eco-input" maxLength={MAX_SHORT} value={adaptEcologicalTextForAge(o.evaluation, childAge, settingType)} onChange={(e) => setO({ evaluation: e.target.value })} data-testid={`input-objective-evaluation-${i}-${k}`} />
+                    {objectiveGuidance.length > 0 && <p className="eco-muted" style={{ margin: "4px 0 0" }}>כיווני מדידה: {objectiveGuidance.join(" · ")}</p>}
+                  </div>
                     <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm eco-btn-danger" onClick={() => update(i, { objectives: (g.objectives || []).filter((_, m) => m !== k) })} data-testid={`button-remove-objective-${i}-${k}`}>הסרה</button></div>
                   {!o.candidateId && <p className="eco-muted" style={{ color: "var(--eco-warn)", margin: 0, gridColumn: "1 / -1" }}>יש לבחור המלצה מאושרת ליעד זה.</p>}
                 </div>;

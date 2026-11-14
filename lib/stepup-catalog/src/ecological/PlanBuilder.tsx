@@ -41,6 +41,8 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
 
   const incompleteObjectives = goals.some((g) => (g.objectives || []).some((o) => !o.candidateId));
   const goalsMissingEnvironment = goals.some((goal) => !goal.environmentIds?.length);
+  const goalsMissingEvaluation = goals.some((goal) =>
+    !goal.evaluation.trim() || (goal.objectives || []).some((objective) => !objective.evaluation.trim()));
 
   const generate = async () => {
     if (operation.current) return;
@@ -62,7 +64,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
 
   const save = async (status: "draft" | "final") => {
     if (operation.current) throw new Error("פעולה כבר מתבצעת. יש להמתין ולנסות שוב.");
-    if (!draft || selectionChanged || staleSelection || incompleteObjectives || (status === "final" && goalsMissingEnvironment)) {
+    if (!draft || selectionChanged || staleSelection || incompleteObjectives || (status === "final" && (goalsMissingEnvironment || goalsMissingEvaluation))) {
       throw new Error("יש ליצור טיוטה מהמקורות העדכניים ולבדוק את המטרות והיעדים לפני שמירה. ניתן להישאר בעריכה.");
     }
     if (status === "final" && !window.confirm("לשמור כגרסה סופית? שדות חתימה ריקים יישארו ריקים לחתימה ידנית.")) return;
@@ -141,18 +143,21 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
       <div><strong>פערים ותצפיות סותרות</strong><ul style={{ margin: "4px 0 0", paddingInlineStart: 18 }}>{draft.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></div>
     </div>}
 
-    {step === "goals" && draft && <GoalsEditor candidates={draft.candidates} goals={goals} environments={draft.environments} overarchingGoals={overarchingGoals} onChange={setGoals} />}
+    {step === "goals" && draft && <GoalsEditor candidates={draft.candidates} goals={goals} environments={draft.environments} overarchingGoals={overarchingGoals} childAge={draft.child.age} settingType={draft.educationalSettingType} onChange={setGoals} />}
     {step === "context" && <ContextEditor value={context} onChange={setContext} />}
     {step === "preview" && draft && <PlanPreview content={draft} context={context} goals={goals} domains={domains} overarchingGoals={overarchingGoals} />}
 
     {error && <div className="eco-alert eco-alert-err" role="alert" data-testid="error-plan">{error}</div>}
     {notice && <div className="eco-alert eco-alert-ok" role="status" data-testid="status-plan">{notice}</div>}
+    {draft && step === "goals" && goals.length > 0 && goalsMissingEvaluation && <p className="eco-alert eco-alert-warn" role="status" data-testid="evaluation-required">
+      לפני שמירה כגרסה סופית יש למלא מדד הערכה לכל מטרה ולכל יעד קצר שנוסף. אפשר לשמור טיוטה גם לפני השלמת המדדים.
+    </p>}
 
     {draft && <div className="eco-row" style={{ justifyContent: "flex-end", borderTop: "1px solid var(--eco-b)", paddingTop: 12 }}>
       <button type="button" className="eco-btn" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives} onClick={() => void save("draft").catch(() => {})} data-testid="button-save-plan-draft">
         {busy === "save-draft" ? "שומר..." : "שמירה כטיוטה"}
       </button>
-       <button type="button" className="eco-btn eco-btn-primary" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives || goalsMissingEnvironment || goals.length === 0} onClick={() => void save("final").catch(() => {})} data-testid="button-save-plan-final">
+       <button type="button" className="eco-btn eco-btn-primary" disabled={busy !== null || selectionChanged || staleSelection || incompleteObjectives || goalsMissingEnvironment || goalsMissingEvaluation || goals.length === 0} onClick={() => void save("final").catch(() => {})} data-testid="button-save-plan-final">
         {busy === "save-final" ? "שומר..." : "שמירה כגרסה סופית"}
       </button>
     </div>}

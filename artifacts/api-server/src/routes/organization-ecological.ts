@@ -5,6 +5,11 @@ import {
   UpdateEcologicalWorkspaceBody, GetEcologicalWorkspaceResponse, GetEcologicalDocxParams,
 } from "@workspace/api-zod";
 import { ECO_QUESTIONNAIRES, KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
+import {
+  adaptEcologicalGoalForContext,
+  EARLY_CHILDHOOD_OUTPUT,
+  isEarlyChildhoodContext,
+} from "@workspace/stepup-catalog/ecological-output-guidance";
 import type { EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { buildEcologicalDraft, clinicalDomains, EcoError, selectedSources, validateModelSelection } from "../lib/ecological-knowledge";
 import { expectedVersion, record, validateContext, validateContribution, validateEnvironments, validateGoals } from "../lib/ecological-validation";
@@ -65,7 +70,7 @@ async function rpc(scope: Scope, action = "read", payload: Record<string, unknow
   }
   return data;
 }
-async function requireApprovedPrimarySetting(scope: Scope): Promise<void> {
+async function requireApprovedPrimarySetting(scope: Scope): Promise<string> {
   const { data: setting, error } = await scope.admin
     .from("school_clinic_child_educational_settings")
     .select("setting_type")
@@ -74,11 +79,13 @@ async function requireApprovedPrimarySetting(scope: Scope): Promise<void> {
     .eq("school_year", scope.year)
     .maybeSingle();
   if (error) throw new EcoError(503, "eco_setup_required", "לא ניתן לאמת את המסגרת הלימודית של הילד/ה.");
-  if (!isEducationalSettingType(setting?.setting_type)
-    || getEducationalPlanFamily(setting.setting_type) !== "tala_shared"
-    || !isPrimaryPlanSchemaAvailable(setting.setting_type)) {
+  const settingType = setting?.setting_type;
+  if (!isEducationalSettingType(settingType)
+    || getEducationalPlanFamily(settingType) !== "tala_shared"
+    || !isPrimaryPlanSchemaAvailable(settingType)) {
     throw new EcoError(409, "eco_setting_mismatch", "יש להגדיר לילד/ה מסגרת המתאימה לתל״א משותפת לפני יצירת תוכנית אקולוגית.");
   }
+  return settingType;
 }
 async function workspace(scope: Scope): Promise<EcoWorkspace> {
   const raw = await rpc(scope);
@@ -91,7 +98,7 @@ async function workspace(scope: Scope): Promise<EcoWorkspace> {
     (!raw.manager && plan.status !== "final"))) {
     throw new EcoError(403, "eco_forbidden", "אין הרשאה לצפות בגרסאות המבוקשות.");
   }
-  await requireApprovedPrimarySetting(scope);
+  const educationalSettingType = await requireApprovedPrimarySetting(scope);
   const { data: overarchingDocument, error: overarchingError } = await scope.admin
     .from("organization_plan_documents")
     .select("content")
@@ -120,7 +127,8 @@ async function workspace(scope: Scope): Promise<EcoWorkspace> {
     }];
   });
   return {
-    ...raw, questionnaire: raw.canContribute && raw.profession ? ECO_QUESTIONNAIRES[raw.profession] || null : null,
+    ...raw, educationalSettingType,
+    questionnaire: raw.canContribute && raw.profession ? ECO_QUESTIONNAIRES[raw.profession] || null : null,
     environments: raw.environments || KINDERGARTEN_ENVIRONMENTS,
     domains: clinicalDomains(raw.profession, raw.child.age).map((domain) => ({ id: domain.domain_id, label: domain.domain_name })),
     overarchingGoals,
@@ -239,7 +247,11 @@ router.post(path, async (req, res): Promise<void> => {
         fresh.overarchingGoals.map((goal) => goal.id),
         fresh.environments.map((environment) => environment.id),
         body.status === "final",
-      );
+        isEarlyChildhoodContext(fresh.child.age, fresh.educationalSettingType)
+          ? EARLY_CHILDHOOD_OUTPUT.support_options.map((support) => support.id)
+          : [],
+        body.status === "final",
+      ).map((goal) => adaptEcologicalGoalForContext(goal, fresh.child.age, fresh.educationalSettingType));
       draft.overarchingGoals = fresh.overarchingGoals;
       if (body.status === "final" && (!draft.context.meetingDate || !draft.context.team)) {
         throw new EcoError(400, "eco_review_required", "לפני אישור יש לתעד תאריך ישיבה וצוות. אין צורך בחתימות מומצאות.");

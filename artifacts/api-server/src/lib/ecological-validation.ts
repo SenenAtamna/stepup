@@ -1,5 +1,6 @@
 import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
 import { emptyEcoContext, type EcoAnswers, type EcoContributionContent, type EcoEnvironment, type EcoField, type EcoGoal, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import { EARLY_CHILDHOOD_OUTPUT } from "@workspace/stepup-catalog/ecological-output-guidance";
 import { clinicalDomains, EcoError } from "./ecological-knowledge";
 
 const bad = (): never => { throw new EcoError(400, "eco_invalid_input", "הנתונים אינם תואמים לשאלון או למקורות המורשים. יש לבדוק את השדות."); };
@@ -83,11 +84,13 @@ export function validateGoals(
   allowedOverarchingGoalIds: string[] = [],
   allowedEnvironmentIds: string[] = [],
   requireEnvironment = false,
+  allowedEarlyChildhoodSupportIds: string[] = [],
+  requireEvaluation = false,
 ): EcoGoal[] {
   if (!Array.isArray(value) || value.length > 250) return bad();
   return value.map((input) => {
     const row = record(input);
-    if (Object.keys(row).some((key) => !["candidateId", "timeline", "evaluation", "objectives", "overarchingGoalIds", "environmentIds"].includes(key))
+    if (Object.keys(row).some((key) => !["candidateId", "timeline", "evaluation", "objectives", "overarchingGoalIds", "environmentIds", "earlyChildhoodSupportIds"].includes(key))
       || !allowedIds.includes(row.candidateId)) return bad();
     if (row.environmentIds !== undefined && (!Array.isArray(row.environmentIds)
       || row.environmentIds.length > 40
@@ -98,10 +101,16 @@ export function validateGoals(
       || row.overarchingGoalIds.length > 20
       || new Set(row.overarchingGoalIds).size !== row.overarchingGoalIds.length
       || row.overarchingGoalIds.some((id: unknown) => typeof id !== "string" || !allowedOverarchingGoalIds.includes(id)))) return bad();
+    if (row.earlyChildhoodSupportIds !== undefined && (!Array.isArray(row.earlyChildhoodSupportIds)
+      || row.earlyChildhoodSupportIds.length > EARLY_CHILDHOOD_OUTPUT.support_options.length
+      || new Set(row.earlyChildhoodSupportIds).size !== row.earlyChildhoodSupportIds.length
+      || row.earlyChildhoodSupportIds.some((id: unknown) => typeof id !== "string" || !allowedEarlyChildhoodSupportIds.includes(id)))) return bad();
+    if (requireEvaluation && !boundedText(row.evaluation, 2000)) return bad();
     if (row.objectives !== undefined && (!Array.isArray(row.objectives) || row.objectives.length > 100)) return bad();
     const objectives = (row.objectives || []).map((obj: unknown) => {
       const item = record(obj);
       if (Object.keys(item).some((key) => !["candidateId", "timeline", "evaluation"].includes(key)) || !allowedIds.includes(item.candidateId)) return bad();
+      if (requireEvaluation && !boundedText(item.evaluation, 2000)) return bad();
       return { candidateId: item.candidateId, timeline: boundedText(item.timeline, 500), evaluation: boundedText(item.evaluation, 2000) };
     });
     return {
@@ -111,6 +120,7 @@ export function validateGoals(
       objectives,
       ...(row.environmentIds?.length ? { environmentIds: row.environmentIds as string[] } : {}),
       ...(row.overarchingGoalIds?.length ? { overarchingGoalIds: row.overarchingGoalIds as string[] } : {}),
+      ...(row.earlyChildhoodSupportIds?.length ? { earlyChildhoodSupportIds: row.earlyChildhoodSupportIds as string[] } : {}),
     };
   });
 }

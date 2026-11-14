@@ -4,6 +4,11 @@ import {
 } from "docx";
 import type { EcoContext, EcoPlan } from "@workspace/stepup-catalog/ecological-types";
 import { ecologicalProfessionLabel } from "@workspace/stepup-catalog/ecological-plan-layout";
+import {
+  adaptEcologicalCandidateForAge,
+  adaptEcologicalGoalForContext,
+  earlyChildhoodSupportLabels,
+} from "@workspace/stepup-catalog/ecological-output-guidance";
 const PAGE_WIDTH = 11906;
 const PAGE_HEIGHT = 16838;
 const COLORS = { ink: "1E3A8A", blue: "2563EB", line: "BFDBFE", pale: "EFF6FF", muted: "475569" };
@@ -75,15 +80,17 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     ? demoMetadata.demoLabel.trim()
     : demoMetadata.fictionalDemo === true ? "כל השמות והפרטים במסמך בדיוניים" : "";
   const goalRows = content.goals.map((goal, index) => {
-    const candidate = content.candidates.find((item) => item.id === goal.candidateId);
-    if (!candidate) throw new Error("Saved plan contains an unresolved source identifier");
+    const sourceCandidate = content.candidates.find((item) => item.id === goal.candidateId);
+    if (!sourceCandidate) throw new Error("Saved plan contains an unresolved source identifier");
+    const candidate = adaptEcologicalCandidateForAge(sourceCandidate, content.child.age, content.educationalSettingType);
+    const shownGoal = adaptEcologicalGoalForContext(goal, content.child.age, content.educationalSettingType);
     const linkedGoals = (goal.overarchingGoalIds || [])
       .map((id) => content.overarchingGoals?.find((item) => item.id === id)?.label)
       .filter(Boolean);
-    const objectives = (goal.objectives || []).map((objective) => {
-      const item = content.candidates.find((entry) => entry.id === objective.candidateId);
-      if (!item) throw new Error("Saved objective contains an unresolved source identifier");
-      return { objective, candidate: item };
+    const objectives = (shownGoal.objectives || []).map((objective) => {
+      const sourceItem = content.candidates.find((entry) => entry.id === objective.candidateId);
+      if (!sourceItem) throw new Error("Saved objective contains an unresolved source identifier");
+      return { objective, candidate: adaptEcologicalCandidateForAge(sourceItem, content.child.age, content.educationalSettingType) };
     });
     const environmentLabels = content.environments
       .filter((environment) => goal.environmentIds?.includes(environment.id))
@@ -102,7 +109,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       strategiesByProfession.set(profession, entries);
     }
     const indicators = [
-      shown(goal.evaluation) ? `מדד הצלחה: ${shown(goal.evaluation)}` : "",
+      shown(shownGoal.evaluation) ? `מדד הצלחה: ${shown(shownGoal.evaluation)}` : "",
       ...objectives.map(({ objective, candidate: item }, objectiveIndex) => [
         `יעד ${objectiveIndex + 1}: ${item.goal}`,
         `מדד הצלחה: ${shown(objective.evaluation) || "טרם הוגדר"}`,
@@ -112,9 +119,14 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       candidate.goal,
       ...linkedGoals.map((label) => `מטרת־על מקושרת: ${label}`),
     ].join("\n");
-    const strategies = [...strategiesByProfession.entries()]
+    const professionalStrategies = [...strategiesByProfession.entries()]
       .map(([profession, entries]) => `${profession}: ${entries.join(" · ")}`)
       .join("\n");
+    const supports = earlyChildhoodSupportLabels(shownGoal.earlyChildhoodSupportIds, content.child.age, content.educationalSettingType);
+    const strategies = [
+      professionalStrategies,
+      ...(supports.length ? [`התאמות סביבתיות שנבחרו: ${supports.join(" · ")}`] : []),
+    ].filter(Boolean).join("\n");
     const domain = [
       environmentLabels.length ? environmentLabels.join(" · ") : "לא שויך למסגרת",
       ecologicalProfessionLabel(candidate.profession),
@@ -126,7 +138,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       domain,
       indicators.join("\n") || "טרם הוגדרו מדדים",
       strategies || "לא תועדו דרכי פעולה",
-      shown(goal.timeline) || "לא צוין",
+      shown(shownGoal.timeline) || "לא צוין",
     ];
   });
   const children: Array<Paragraph | Table> = [

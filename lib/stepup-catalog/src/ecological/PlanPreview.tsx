@@ -1,5 +1,11 @@
 import type { EcoContext, EcoGoal, EcoPlanContent } from "../ecological-types";
 import {
+  adaptEcologicalCandidateForAge,
+  adaptEcologicalGoalForContext,
+  earlyChildhoodSupportLabels,
+  measurementGuidanceForProfession,
+} from "../ecological-output-guidance";
+import {
   ecologicalProfessionLabel, goalsForEnvironment, observationsForEnvironment, unassignedEnvironmentGoals,
 } from "../ecological-plan-layout";
 import { CONTEXT_FIELDS, formatTime } from "./util";
@@ -53,13 +59,17 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
           <h5>מטרות ויעדים משותפים</h5>
           {!environmentGoals.length && <p className="eco-empty">לא נבחרה לסביבה זו מטרה משותפת.</p>}
           {environmentGoals.map((goal, index) => {
-            const candidate = byId.get(goal.candidateId);
-            const objectives = (goal.objectives || []).map((objective) => ({
-              objective, candidate: byId.get(objective.candidateId),
-            }));
+            const sourceCandidate = byId.get(goal.candidateId);
+            const candidate = sourceCandidate ? adaptEcologicalCandidateForAge(sourceCandidate, content.child.age, content.educationalSettingType) : undefined;
+            const shownGoal = adaptEcologicalGoalForContext(goal, content.child.age, content.educationalSettingType);
+            const objectives = (shownGoal.objectives || []).map((objective) => {
+              const source = byId.get(objective.candidateId);
+              return { objective, candidate: source ? adaptEcologicalCandidateForAge(source, content.child.age, content.educationalSettingType) : undefined };
+            });
             const linked = (goal.overarchingGoalIds || []).map((id) => overarchingById.get(id)?.label || "מטרת־על שאושרה");
             const actions = [candidate, ...objectives.map((item) => item.candidate)]
               .filter((item): item is NonNullable<typeof item> => Boolean(item))
+              .map((item) => adaptEcologicalCandidateForAge(item, content.child.age, content.educationalSettingType))
               .filter((item, itemIndex, all) => all.findIndex((other) => other.id === item.id) === itemIndex);
             const actionsByProfession = new Map<string, typeof actions>();
             for (const action of actions) {
@@ -73,8 +83,10 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
                 <p className="eco-muted">{ecologicalProfessionLabel(candidate.profession)} · {candidate.domainLabel}</p>
                 <dl className="eco-kv">
                   <dt>קשר למטרות־על</dt><dd>{linked.join(" · ") || "ללא קישור"}</dd>
-                  <dt>פרק זמן</dt><dd>{goal.timeline || "לא צוין"}</dd>
-                  <dt>מדד הצלחה והערכה</dt><dd>{goal.evaluation || "טרם הוגדר"}</dd>
+                  <dt>פרק זמן</dt><dd>{shownGoal.timeline || "לא צוין"}</dd>
+                  <dt>מדד הצלחה והערכה</dt><dd>{shownGoal.evaluation || "טרם הוגדר"}</dd>
+                  {measurementGuidanceForProfession(candidate.profession).length > 0
+                    && <><dt>כיווני מדידה לפי המקצוע</dt><dd>{measurementGuidanceForProfession(candidate.profession).join(" · ")}</dd></>}
                 </dl>
               </> : <p role="alert">לא נמצאה מטרה מאושרת עבור הבחירה ששמורה בתוכנית.</p>}
 
@@ -95,6 +107,10 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
                   {action.adaptations.length > 0 && <div className="eco-muted">התאמות: {action.adaptations.join(" · ")}</div>}
                 </li>)}</ul>
               </div>)}
+              {earlyChildhoodSupportLabels(goal.earlyChildhoodSupportIds, content.child.age, content.educationalSettingType).length > 0 && <div>
+                <strong>התאמות סביבתיות שנבחרו</strong>
+                <ul>{earlyChildhoodSupportLabels(goal.earlyChildhoodSupportIds, content.child.age, content.educationalSettingType).map((label) => <li key={label}>{label}</li>)}</ul>
+              </div>}
             </article>;
           })}
         </section>;
@@ -102,7 +118,10 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
       {unassignedEnvironmentGoals(rows).length > 0 && <section className="eco-alert eco-alert-warn" data-testid="preview-unassigned-goals">
         <h5>מטרות שטרם שויכו לסביבה</h5>
         <p>הן מוצגות בנפרד; לא הוסק לאיזו סביבה הן שייכות.</p>
-        <ul>{unassignedEnvironmentGoals(rows).map((goal, index) => <li key={`${goal.candidateId}-${index}`}>{byId.get(goal.candidateId)?.goal || "מטרה שלא נמצאה"}</li>)}</ul>
+        <ul>{unassignedEnvironmentGoals(rows).map((goal, index) => {
+          const candidate = byId.get(goal.candidateId);
+          return <li key={`${goal.candidateId}-${index}`}>{candidate ? adaptEcologicalCandidateForAge(candidate, content.child.age, content.educationalSettingType).goal : "מטרה שלא נמצאה"}</li>;
+        })}</ul>
       </section>}
     </div>
     <div>

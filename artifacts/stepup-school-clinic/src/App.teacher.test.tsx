@@ -17,8 +17,11 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { onAuthSta
 vi.mock("@/components/EcologicalPanelMount", async () => {
   const { EcologicalPanel } = await import("@workspace/stepup-catalog/ecological-panel");
   const { ecoFixture, fixtureTransport } = await import("./test-fixtures/ecological");
-  return { EcologicalPanelMount: ({ organizationId, childId }: { organizationId: string; childId: string }) =>
-    React.createElement(EcologicalPanel, { organizationId, childId, transport: fixtureTransport(ecoFixture({ manager: true })) }) };
+  return {
+    createClinicEcoTransport: () => ({ load: async () => ({ plans: [] }), download: async () => undefined }),
+    EcologicalPanelMount: ({ organizationId, childId }: { organizationId: string; childId: string }) =>
+      React.createElement(EcologicalPanel, { organizationId, childId, transport: fixtureTransport(ecoFixture({ manager: true })) }),
+  };
 });
 vi.mock("@/lib/schoolClinicApi", () => ({
   getSchoolClinicWorkspace: fx.getWorkspace,

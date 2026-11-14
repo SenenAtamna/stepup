@@ -41,6 +41,8 @@ export type EcoContext = {
 export type EcoCandidate = {
   id: string; profession: string; domainId: string; domainLabel: string;
   goal: string; activity: string; materials: string; adaptations: string[];
+  /** Profession-specific measurement prompts from approved JSON; older saved plans may omit them. */
+  measurementGuidance?: string[];
   source: string; ageMin: number; ageMax: number;
   evidenceContributionIds: string[];
 };
@@ -48,12 +50,16 @@ export type EcoObjective = { candidateId: string; timeline: string; evaluation: 
 export type EcoGoal = EcoObjective & {
   /** Explicit manager selection; old saved plans may not contain this field. */
   environmentIds?: string[];
+  /** Explicit selection of an approved early-childhood support option. */
+  earlyChildhoodSupportIds?: string[];
   objectives?: EcoObjective[];
   overarchingGoalIds?: string[];
 };
 export type EcoPlanContent = {
   schemaVersion: 1;
   configVersion: number;
+  /** Explicit organization setting; optional for older saved plans. */
+  educationalSettingType?: string;
   context: EcoContext;
   goals: EcoGoal[];
   /** Server-built exact JSON source content. Not accepted from client. */
@@ -75,6 +81,7 @@ export type EcoWorkspace = {
   manager: boolean; canContribute: boolean; profession: string | null;
   currentUserId: string; organizationId: string;
   child: { name: string; age: number | null };
+  educationalSettingType?: string;
   questionnaire: EcoQuestionnaire | null;
   domains: Array<{ id: string; label: string }>;
   contributions: EcoContribution[]; plans: EcoPlan[];

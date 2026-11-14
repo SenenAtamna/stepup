@@ -4,6 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { ECO_QUESTIONNAIRES, KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
+import {
+  adaptEcologicalGoalForContext,
+  EARLY_CHILDHOOD_OUTPUT,
+  ECOLOGICAL_PROFESSION_GUIDANCE,
+} from "@workspace/stepup-catalog/ecological-output-guidance";
 import { emptyEcoContext, emptyEcoContribution, type EcoContribution, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { buildEcologicalDraft, candidatesFor, clinicalDomains, selectedSources, validateModelSelection } from "../src/lib/ecological-knowledge";
 import { validateContribution, validateContext, validateEnvironments, validateGoals } from "../src/lib/ecological-validation";
@@ -13,7 +18,10 @@ const contribution: EcoContribution = {
   id: "source", organization_id: "org", child_id: "child", school_year: "2026", period: "beginning",
   author_id: "therapist", author_name: "מרפאה בעיסוק לדוגמה", profession: "occupational_therapist",
   version: 2, created_at: "2026-11-12T00:00:00Z",
-  content: { ...emptyEcoContribution(), domainEvidence: { ot_sensory_regulation: "תועדה תנועתיות בכיסא במפגש" } },
+  content: { ...emptyEcoContribution(), domainEvidence: {
+    ot_sensory_regulation: "תועדה תנועתיות בכיסא במפגש",
+    ot_graphomotor_writing: "תועדה השתתפות בפעילות שולחן",
+  } },
 };
 const state = (): EcoWorkspace => ({
   manager: true, canContribute: true, profession: "occupational_therapist", currentUserId: "therapist",
@@ -27,6 +35,12 @@ describe("ecological JSON-only source boundaries", () => {
     expect(Object.keys(ECO_QUESTIONNAIRES)).toHaveLength(7);
     expect(ECO_QUESTIONNAIRES.kindergarten_teacher.profession_key).toBe("kindergarten_teacher");
     expect(ECO_QUESTIONNAIRES.class_teacher.profession_key).not.toBe("kindergarten_teacher");
+    expect(Object.keys(ECOLOGICAL_PROFESSION_GUIDANCE)).toHaveLength(7);
+    expect(ECOLOGICAL_PROFESSION_GUIDANCE.speech_language_pathologist.measurement_guidance).not.toEqual(
+      ECOLOGICAL_PROFESSION_GUIDANCE.occupational_therapist.measurement_guidance,
+    );
+    expect(EARLY_CHILDHOOD_OUTPUT.max_age).toBe(6);
+    expect(EARLY_CHILDHOOD_OUTPUT.support_options.map((support) => support.id)).toContain("first_then_board");
     expect(clinicalDomains("kindergarten_teacher", 6)).toEqual([]);
     expect(clinicalDomains(null, 6)).toEqual([]);
     expect(clinicalDomains("occupational_therapist", null)).toEqual([]);
@@ -37,6 +51,31 @@ describe("ecological JSON-only source boundaries", () => {
     expect(candidatesFor([contribution], 18)).toEqual([]);
     expect(candidatesFor([{ ...contribution, content: emptyEcoContribution() }], 6)).toEqual([]);
     expect(candidatesFor([{ ...contribution, profession: "speech_language_pathologist" }], 6)).toEqual([]);
+  });
+  it("uses the early-childhood JSON for garden wording, age variants and profession-specific measures", () => {
+    const preschool = candidatesFor([contribution], 6);
+    const writing = preschool.find((candidate) => candidate.domainId === "ot_graphomotor_writing");
+    expect(writing).toBeDefined();
+    expect(writing?.activity).toContain("ציור קווים, מבוכים והדבקת מדבקות על קיר");
+    expect(writing?.measurementGuidance?.length).toBeGreaterThan(0);
+    const displayedText = [
+      writing?.goal, writing?.activity, writing?.materials, ...(writing?.adaptations || []),
+    ].join(" ");
+    for (const term of ["חצר בית הספר", "שולחן התלמיד", "העתקה ממושכת מהלוח", "צילומי סיכומים", "במבחנים", "בכיתה"]) {
+      expect(displayedText).not.toContain(term);
+    }
+    const schoolAge = candidatesFor([contribution], 7).find((candidate) => candidate.domainId === "ot_graphomotor_writing");
+    expect(schoolAge?.adaptations.join(" ")).toContain("שולחן התלמיד");
+    const kindergartenAge = candidatesFor([contribution], 7, "special_ed_kindergarten")
+      .find((candidate) => candidate.domainId === "ot_graphomotor_writing");
+    expect(kindergartenAge?.adaptations.join(" ")).not.toContain("שולחן התלמיד");
+    const adaptedGoal = adaptEcologicalGoalForContext({
+      candidateId: "approved", timeline: "במהלך השיעורים בכיתה", evaluation: "הצלחה במבחנים",
+      objectives: [{ candidateId: "approved", timeline: "שיעור אחד", evaluation: "המורה תבדוק בכיתה" }],
+    }, 5);
+    expect(adaptedGoal.timeline).toContain("פעילויות מובנות בגן");
+    expect(adaptedGoal.evaluation).toContain("פעילויות מובנות בגן");
+    expect(adaptedGoal.objectives?.[0].evaluation).toContain("איש/אשת צוות הגן");
   });
   it("uses adolescent emotional JSON only for its eligible ages", () => {
     expect(clinicalDomains("emotional_therapist", 15).every((domain) => domain.domain_id.startsWith("adolescent_"))).toBe(true);
@@ -107,6 +146,17 @@ describe("ecological contribution validation", () => {
     const goals = Array.from({ length: 6 }, () => ({ candidateId: "valid", timeline: "", evaluation: "",
       objectives: Array.from({ length: 8 }, () => ({ candidateId: "valid", timeline: "", evaluation: "" })) }));
     expect(validateGoals(goals, ["valid"])).toHaveLength(6);
+    const preschoolGoal = {
+      ...goals[0],
+      environmentIds: ["yard"],
+      evaluation: "תיעוד התנהגות נצפית",
+      objectives: goals[0].objectives.map((objective) => ({ ...objective, evaluation: "תיעוד יעד" })),
+      earlyChildhoodSupportIds: ["first_then_board"],
+    };
+    expect(validateGoals([preschoolGoal], ["valid"], [], ["yard"], true, ["first_then_board"], true)[0].earlyChildhoodSupportIds)
+      .toEqual(["first_then_board"]);
+    expect(() => validateGoals([preschoolGoal], ["valid"], [], ["yard"], true, [], true)).toThrow();
+    expect(() => validateGoals([{ ...preschoolGoal, evaluation: "" }], ["valid"], [], ["yard"], true, ["first_then_board"], true)).toThrow();
     expect(validateGoals([{ ...goals[0], overarchingGoalIds: [overarchingId] }], ["valid"], [overarchingId])[0].overarchingGoalIds).toEqual([overarchingId]);
     expect(validateGoals([{ ...goals[0], environmentIds: ["yard"] }], ["valid"], [], ["yard"], true)[0].environmentIds).toEqual(["yard"]);
     expect(() => validateGoals([goals[0]], ["valid"], [], ["yard"], true)).toThrow();
@@ -153,6 +203,9 @@ it("exports a general TALA in the shared format while preserving sources, enviro
   content.goals = process.env.ECO_BROWSER_FIXTURE === "1"
     ? [{ ...fullGoalSet[0], objectives: fullGoalSet[0].objectives.slice(0, 2) }]
     : fullGoalSet;
+  content.goals[0].evaluation = "הצלחה במבחנים";
+  content.goals[0].objectives[0].evaluation = "המורה תבדוק בכיתה";
+  content.goals[0].earlyChildhoodSupportIds = ["first_then_board"];
   const overarchingId = "2de8d9f7-48ad-4c58-a8fd-3d2b6e8243da";
   content.overarchingGoals = [{ id: overarchingId, label: "השתתפות ועצמאות · השתתפות בשגרת הגן", status: "פעילה" }];
   content.goals[0].overarchingGoalIds = [overarchingId];
@@ -178,6 +231,10 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect(xml).not.toContain("הערה — סיוע או שינוי שניתנו");
     expect(xml).toContain("תחילת שנה");
     expect(xml).toContain("בדיקה מתועדת");
+    expect(xml).toContain("הצלחה בפעילויות מובנות בגן");
+    expect(xml).toContain("איש/אשת צוות הגן תבדוק במרחב הגן");
+    expect(xml).toContain("לוח חזותי מסוג „קודם–אחר כך“");
+    expect(xml).not.toContain("שולחן התלמיד");
     expect(xml).not.toContain("מרפאה בעיסוק לדוגמה");
     expect(xml).toContain("נתוני בדיקה — כל השמות והפרטים במסמך בדיוניים");
     expect(xml).toContain("כל השמות והפרטים במסמך בדיוניים");
