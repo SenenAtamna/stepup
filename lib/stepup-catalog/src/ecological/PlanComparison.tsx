@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import type { EcoPlan } from "../ecological-types";
 import { comparePlans } from "./plan-comparison";
 import { formatTime, periodLabel } from "./util";
+import { adaptEcologicalTextForAge } from "../ecological-output-guidance";
 
 const labels = { added: "נוסף", removed: "הוסר", changed: "שונה", unchanged: "ללא שינוי" };
 
@@ -10,7 +11,15 @@ export function PlanComparison({ before, after }: { before: EcoPlan; after: EcoP
   if (before.id === after.id || before.school_year !== after.school_year || before.period !== after.period) {
     return <p role="alert">יש לבחור שתי גרסאות שונות מאותה שנה ותקופה.</p>;
   }
-  const rows = comparePlans(before.content, after.content);
+  const rows = comparePlans(before.content, after.content).map((row) => ({
+    ...row,
+    before: row.before === undefined
+      ? undefined
+      : adaptEcologicalTextForAge(row.before, before.content.child.age, before.content.educationalSettingType),
+    after: row.after === undefined
+      ? undefined
+      : adaptEcologicalTextForAge(row.after, after.content.child.age, after.content.educationalSettingType),
+  }));
   const changed = rows.filter((r) => r.status !== "unchanged");
   const heading = (plan: EcoPlan, label: string) => <><strong>{label} · גרסה {plan.version}</strong>
     <div>{plan.status === "final" ? "סופית" : "טיוטה"} · {plan.author_name} · {formatTime(plan.created_at)}</div></>;

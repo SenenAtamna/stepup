@@ -2,13 +2,17 @@ import { useState } from "react";
 import type { EcoContribution, EcoEnvironment } from "../ecological-types";
 import { ContributionView } from "./ContributionView";
 import { formatTime } from "./util";
+import { adaptEcologicalTextForAge } from "../ecological-output-guidance";
+import { ecologicalProfessionLabel } from "../ecological-plan-layout";
 
-export function SourceSelector({ contributions, selected, onChange, environments, domains }: {
+export function SourceSelector({ contributions, selected, onChange, environments, domains, childAge, settingType }: {
   contributions: EcoContribution[];
   selected: string[];
   onChange: (ids: string[]) => void;
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
+  childAge?: number | null;
+  settingType?: string;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (contributions.length === 0) {
@@ -25,14 +29,14 @@ export function SourceSelector({ contributions, selected, onChange, environments
         <div className="eco-source-head">
           <label className="eco-source-check">
             <input type="checkbox" checked={isOn} onChange={() => onChange(isOn ? selected.filter((id) => id !== c.id) : [...selected, c.id])} data-testid={`checkbox-source-${c.id}`} />
-            {c.author_name}<span className="eco-badge">{c.profession}</span>
+            {c.author_name}<span className="eco-badge">{adaptEcologicalTextForAge(ecologicalProfessionLabel(c.profession), childAge, settingType)}</span>
           </label>
           <span className="eco-muted eco-source-meta">גרסה {c.version} · {formatTime(c.created_at)}</span>
         </div>
         <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm" style={{ justifySelf: "start" }} onClick={() => setOpen((o) => ({ ...o, [c.id]: !o[c.id] }))} aria-expanded={Boolean(open[c.id])} data-testid={`button-expand-source-${c.id}`}>
           {open[c.id] ? "הסתרת התשובות" : "הצגת כל התשובות וההערות"}
         </button>
-        {open[c.id] && <ContributionView contribution={c} environments={environments} domains={domains} />}
+        {open[c.id] && <ContributionView contribution={c} environments={environments} domains={domains} childAge={childAge} settingType={settingType} />}
       </div>;
     })}
   </div>;

@@ -34,6 +34,7 @@ import { logAuditAction } from "@/lib/audit";
 import { showError, showSuccess } from "@/utils/toast";
 import { whatsAppUrlForNumber } from "@/lib/admin-help";
 import { AddBillingHistoryDialog } from "@/components/AddBillingHistoryDialog";
+import { normalizeDiagnosisForDisplay } from "@/utils/diagnosis";
 
 const formatDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString("he-IL") : "—";
@@ -272,7 +273,7 @@ const AdminTherapistFolder = () => {
                     <td className="p-3 font-medium text-slate-800">{child.name}</td>
                     <td className="p-3 text-slate-500">{child.age ?? "—"}</td>
                     <td className="p-3 text-slate-500">{child.gender || "—"}</td>
-                    <td className="p-3 text-slate-500">{child.diagnosis || "—"}</td>
+                    <td className="p-3 text-slate-500">{normalizeDiagnosisForDisplay(child.diagnosis) || "—"}</td>
                     <td className="p-3 text-slate-500">{formatDate(child.created_at)}</td>
                     <td className="p-3"><Badge variant="outline">{child.is_locked ? "נעול" : "פעיל"}</Badge></td>
                   </tr>

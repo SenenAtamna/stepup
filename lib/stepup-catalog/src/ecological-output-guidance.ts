@@ -19,6 +19,16 @@ export function adaptEcologicalTextForAge(text: string, age: number | null | und
     .reduce((value, replacement) => value.split(replacement.from).join(replacement.to), text);
 }
 
+export function adaptEcologicalTextTree<T>(value: T, age: number | null | undefined, settingType?: string | null): T {
+  if (typeof value === "string") return adaptEcologicalTextForAge(value, age, settingType) as T;
+  if (Array.isArray(value)) return value.map((item) => adaptEcologicalTextTree(item, age, settingType)) as T;
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+      .map(([key, item]) => [key, adaptEcologicalTextTree(item, age, settingType)])) as T;
+  }
+  return value;
+}
+
 export function adaptEcologicalCandidateForAge(candidate: EcoCandidate, age: number | null | undefined, settingType?: string | null): EcoCandidate {
   if (!isEarlyChildhoodContext(age, settingType)) return candidate;
   return {
@@ -47,6 +57,15 @@ export function adaptEcologicalGoalForContext(goal: EcoGoal, age: number | null 
 export function measurementGuidanceForProfession(profession: string): readonly string[] {
   return ECOLOGICAL_PROFESSION_GUIDANCE[profession as keyof typeof ECOLOGICAL_PROFESSION_GUIDANCE]
     ?.measurement_guidance ?? [];
+}
+
+export function measurementExamplesForProfession(profession: string): readonly string[] {
+  return ECOLOGICAL_PROFESSION_GUIDANCE[profession as keyof typeof ECOLOGICAL_PROFESSION_GUIDANCE]
+    ?.measurement_examples ?? [];
+}
+
+export function measurementExampleNotice(): string {
+  return EARLY_CHILDHOOD_OUTPUT.measurement_example_notice;
 }
 
 export function earlyChildhoodSupportLabels(ids: string[] | undefined, age: number | null | undefined, settingType?: string | null): string[] {

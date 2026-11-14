@@ -7,6 +7,7 @@ import {
 import { ECO_QUESTIONNAIRES, KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
 import {
   adaptEcologicalGoalForContext,
+  adaptEcologicalTextTree,
   EARLY_CHILDHOOD_OUTPUT,
   isEarlyChildhoodContext,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
@@ -240,7 +241,11 @@ router.post(path, async (req, res): Promise<void> => {
       if (previousContent.fictionalDemo === true) {
         (draft as unknown as Record<string, unknown>).fictionalDemo = true;
       }
-      draft.context = validateContext(body.context);
+      draft.context = adaptEcologicalTextTree(
+        validateContext(body.context),
+        fresh.child.age,
+        fresh.educationalSettingType,
+      );
       draft.goals = validateGoals(
         body.goals,
         draft.candidates.map((item) => item.id),

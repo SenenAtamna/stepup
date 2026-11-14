@@ -1,16 +1,19 @@
 import { useState, type ReactNode } from "react";
 import type { EcoField } from "../ecological-types";
 import { MAX_LONG, MAX_SHORT } from "./util";
+import { adaptEcologicalTextForAge } from "../ecological-output-guidance";
 
 type Value = string | string[] | undefined;
 
-export function QuestionField({ field, value, note, onChange, onNoteChange, testPrefix }: {
+export function QuestionField({ field, value, note, onChange, onNoteChange, testPrefix, childAge, settingType }: {
   field: EcoField;
   value: Value;
   note: string;
   onChange: (value: string | string[]) => void;
   onNoteChange: (note: string) => void;
   testPrefix: string;
+  childAge?: number | null;
+  settingType?: string;
 }) {
   const [noteOpen, setNoteOpen] = useState(Boolean(note));
   const id = `${testPrefix}-${field.id}`;
@@ -33,21 +36,21 @@ export function QuestionField({ field, value, note, onChange, onNoteChange, test
     control = <div className="eco-row" role="radiogroup" aria-labelledby={`${id}-label`}>
       {options.map((option) => <button key={option} type="button" role="radio" aria-checked={value === option}
         className={`eco-chip${exclusive.has(option) ? " eco-chip-excl" : ""}`}
-        onClick={() => onChange(value === option ? "" : option)} data-testid={`option-${id}-${option}`}>{option}</button>)}
+        onClick={() => onChange(value === option ? "" : option)} data-testid={`option-${id}-${option}`}>{adaptEcologicalTextForAge(option, childAge, settingType)}</button>)}
     </div>;
   } else if (field.type === "multi_select" && options.length) {
     control = <div className="eco-row" role="group" aria-labelledby={`${id}-label`}>
       {options.map((option) => <button key={option} type="button" role="checkbox" aria-checked={selected.includes(option)}
         className={`eco-chip${exclusive.has(option) ? " eco-chip-excl" : ""}`}
         title={exclusive.has(option) ? "אפשרות בלעדית: בחירתה מנקה את שאר הבחירות" : undefined}
-        onClick={() => toggleMulti(option)} data-testid={`option-${id}-${option}`}>{option}</button>)}
+        onClick={() => toggleMulti(option)} data-testid={`option-${id}-${option}`}>{adaptEcologicalTextForAge(option, childAge, settingType)}</button>)}
     </div>;
   } else if (field.type === "long_text") {
-    control = <textarea id={id} className="eco-textarea" maxLength={MAX_LONG} placeholder={field.placeholder}
+    control = <textarea id={id} className="eco-textarea" maxLength={MAX_LONG} placeholder={adaptEcologicalTextForAge(field.placeholder || "", childAge, settingType)}
       value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} data-testid={`input-${id}`} />;
   } else {
     const type = field.type === "date" ? "date" : field.type === "time" ? "time" : "text";
-    control = <input id={id} type={type} className="eco-input" maxLength={MAX_SHORT} placeholder={field.placeholder}
+    control = <input id={id} type={type} className="eco-input" maxLength={MAX_SHORT} placeholder={adaptEcologicalTextForAge(field.placeholder || "", childAge, settingType)}
       value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} data-testid={`input-${id}`} />;
   }
 
@@ -55,7 +58,7 @@ export function QuestionField({ field, value, note, onChange, onNoteChange, test
   return <div className="eco-field" data-testid={`field-${id}`}>
     <div className="eco-row" style={{ justifyContent: "space-between" }}>
       <label id={`${id}-label`} htmlFor={id} className="eco-label" style={{ margin: 0 }}>
-        {field.label}{field.required && <span className="eco-req" aria-label="שדה חובה">*</span>}
+        {adaptEcologicalTextForAge(field.label, childAge, settingType)}{field.required && <span className="eco-req" aria-label="שדה חובה">*</span>}
       </label>
       <span className={`eco-badge${answered ? " eco-badge-ok" : ""}`}>{answered ? "נענה" : "טרם נענה"}</span>
     </div>

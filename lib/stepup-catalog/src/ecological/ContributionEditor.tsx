@@ -4,6 +4,7 @@ import type { EcoContribution, EcoContributionContent, EcoEnvironment, EcoQuesti
 import { emptyEcoContribution } from "../ecological-types";
 import { QuestionField } from "./QuestionField";
 import { errorMessage, formatTime, hasAnswer, MAX_LONG } from "./util";
+import { adaptEcologicalTextForAge } from "../ecological-output-guidance";
 
 // Optional blank answers/notes mean the same thing as absent fields. Domain
 // selections, even without evidence text yet, remain meaningful changes.
@@ -20,12 +21,14 @@ function comparable(content: EcoContributionContent) {
   return JSON.stringify({ ...normalize(content) as object, domainEvidence: content.domainEvidence });
 }
 
-export function ContributionEditor({ questionnaire, environments, domains, own, onSave }: {
+export function ContributionEditor({ questionnaire, environments, domains, own, onSave, childAge, settingType }: {
   questionnaire: EcoQuestionnaire;
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
   own: EcoContribution | undefined;
   onSave: (content: EcoContributionContent, expectedVersion: number) => Promise<void>;
+  childAge?: number | null;
+  settingType?: string;
 }) {
   // Initialized once per mount; background refetches never overwrite in-progress edits.
   const [content, setContent] = useState<EcoContributionContent>(() => ({ ...emptyEcoContribution(), ...(own?.content || {}) }));
@@ -78,7 +81,7 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
   return <div className="eco-card eco-fade" style={{ display: "grid", gap: 14 }} data-testid="eco-contribution-editor">
     <div className="eco-head">
       <div>
-        <h3 className="eco-h3">{questionnaire.title}</h3>
+        <h3 className="eco-h3">{adaptEcologicalTextForAge(questionnaire.title, childAge, settingType)}</h3>
         <p className="eco-sub">
           {questionnaire.profession} · שאלון גרסה {questionnaire.version}
           {own ? ` · התצפית שלך, גרסה ${own.version}, נשמרה ${formatTime(own.created_at)}` : " · טרם נשמרה תצפית"}
@@ -104,7 +107,7 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
       const sectionNoteKey = section.section_id;
       const activeEnv = envTab[section.section_id] || environments[0]?.id || "";
       return <details key={section.section_id} className="eco-section" open data-testid={`section-${section.section_id}`}>
-        <summary><span>{section.section_title}</span>{section.repeat_for_environments && <span className="eco-badge">חוזר לכל סביבה</span>}</summary>
+         <summary><span>{adaptEcologicalTextForAge(section.section_title, childAge, settingType)}</span>{section.repeat_for_environments && <span className="eco-badge">חוזר לכל סביבה</span>}</summary>
         <div className="eco-section-body">
           {section.repeat_for_environments ? (environments.length === 0
             ? <p className="eco-alert eco-alert-warn">לא הוגדרו סביבות בגן. מנהל/ת הארגון יכול/ה להגדיר סביבות בלשונית ההגדרות.</p>
@@ -114,17 +117,19 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
                   const filled = section.fields.filter((f) => hasAnswer(content.environmentAnswers[env.id]?.[f.id])).length;
                   return <button key={env.id} type="button" role="tab" aria-selected={activeEnv === env.id} className="eco-tab"
                     onClick={() => setEnvTab((t) => ({ ...t, [section.section_id]: env.id }))} data-testid={`tab-env-${section.section_id}-${env.id}`}>
-                    {env.label} <span className="eco-muted">({filled}/{section.fields.length})</span>
+                     {adaptEcologicalTextForAge(env.label, childAge, settingType)} <span className="eco-muted">({filled}/{section.fields.length})</span>
                   </button>;
                 })}
               </div>
               {section.fields.map((field) => <QuestionField key={`${activeEnv}-${field.id}`} field={field} testPrefix={`env-${activeEnv}`}
+                childAge={childAge} settingType={settingType}
                 value={content.environmentAnswers[activeEnv]?.[field.id]}
                 note={content.environmentNotes[activeEnv]?.[field.id] || ""}
                 onChange={(v) => patch((c) => ({ ...c, environmentAnswers: { ...c.environmentAnswers, [activeEnv]: { ...(c.environmentAnswers[activeEnv] || {}), [field.id]: v } } }))}
                 onNoteChange={(n) => patch((c) => ({ ...c, environmentNotes: { ...c.environmentNotes, [activeEnv]: { ...(c.environmentNotes[activeEnv] || {}), [field.id]: n } } }))} />)}
             </>)
             : section.fields.map((field) => <QuestionField key={field.id} field={field} testPrefix="q"
+              childAge={childAge} settingType={settingType}
               value={content.answers[field.id]} note={content.notes[field.id] || ""}
               onChange={(v) => patch((c) => ({ ...c, answers: { ...c.answers, [field.id]: v } }))}
               onNoteChange={(n) => patch((c) => ({ ...c, notes: { ...c.notes, [field.id]: n } }))} />)}
@@ -150,11 +155,11 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
                 const next = { ...c.domainEvidence };
                 if (on) delete next[d.id]; else next[d.id] = "";
                 return { ...c, domainEvidence: next };
-              })}>{d.label}</button>;
+              })}>{adaptEcologicalTextForAge(d.label, childAge, settingType)}</button>;
           })}
         </div>
         {domains.filter((d) => d.id in content.domainEvidence).map((d) => <div key={d.id}>
-          <label className="eco-label" htmlFor={`evidence-${d.id}`}>ראיה שנצפתה: {d.label}<span className="eco-req">*</span></label>
+           <label className="eco-label" htmlFor={`evidence-${d.id}`}>ראיה שנצפתה: {adaptEcologicalTextForAge(d.label, childAge, settingType)}<span className="eco-req">*</span></label>
           <textarea id={`evidence-${d.id}`} className="eco-textarea" maxLength={MAX_LONG} value={content.domainEvidence[d.id]}
             onChange={(e) => patch((c) => ({ ...c, domainEvidence: { ...c.domainEvidence, [d.id]: e.target.value } }))} data-testid={`input-evidence-${d.id}`} />
           {!content.domainEvidence[d.id]?.trim() && <p className="eco-muted" style={{ color: "var(--eco-warn)", margin: "4px 0 0" }}>תחום ללא ראיה לא ישמש בסיס להמלצות.</p>}

@@ -7,10 +7,11 @@ import { GoalsEditor, type EcoGoalRow } from "./GoalsEditor";
 import { ContextEditor } from "./ContextEditor";
 import { PlanPreview } from "./PlanPreview";
 import { errorMessage } from "./util";
+import { adaptEcologicalTextForAge } from "../ecological-output-guidance";
 
 type Mutate = (input: EcoInput) => Promise<EcoDraft | { ok: true }>;
 
-export function PlanBuilder({ contributions, environments, domains, overarchingGoals, mutate, onSaved, reopen, latestVersion }: {
+export function PlanBuilder({ contributions, environments, domains, overarchingGoals, mutate, onSaved, reopen, latestVersion, childAge, settingType }: {
   contributions: EcoContribution[];
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
@@ -19,6 +20,8 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
   onSaved: () => Promise<void>;
   reopen: EcoPlan | null;
   latestVersion: number;
+  childAge: number | null;
+  settingType?: string;
 }) {
   const [sourceIds, setSourceIds] = useState<string[]>(() => reopen ? reopen.content.sources.map((s) => s.id) : []);
   const [draft, setDraft] = useState<EcoPlanContent | null>(() => reopen?.content || null);
@@ -120,7 +123,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
         </ol>
         <p>המערכת לא ממציאה תצפיות, מטרות או חתימות, ולא מאשרת תוכנית במקומך.</p>
       </section>
-      <SourceSelector contributions={contributions} selected={sourceIds} onChange={setSourceIds} environments={environments} domains={domains} />
+       <SourceSelector contributions={contributions} selected={sourceIds} onChange={setSourceIds} environments={environments} domains={domains} childAge={childAge} settingType={settingType} />
       <div className="eco-generate-actions">
         {!sourceIds.length && <p id="eco-draft-disabled-reason" className="eco-muted" role="status" data-testid="draft-disabled-reason">
           {contributions.length === 0
@@ -140,11 +143,11 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
       <button type="button" className="eco-btn eco-btn-sm" onClick={() => { setSourceIds([]); setStep("sources"); }}>בחירת מקורות מחדש</button>
     </div>}
     {draft && draft.gaps.length > 0 && step !== "preview" && <div className="eco-alert eco-alert-warn" data-testid="eco-gaps">
-      <div><strong>פערים ותצפיות סותרות</strong><ul style={{ margin: "4px 0 0", paddingInlineStart: 18 }}>{draft.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></div>
+       <div><strong>פערים ותצפיות סותרות</strong><ul style={{ margin: "4px 0 0", paddingInlineStart: 18 }}>{draft.gaps.map((g, i) => <li key={i}>{adaptEcologicalTextForAge(g, draft.child.age, draft.educationalSettingType)}</li>)}</ul></div>
     </div>}
 
     {step === "goals" && draft && <GoalsEditor candidates={draft.candidates} goals={goals} environments={draft.environments} overarchingGoals={overarchingGoals} childAge={draft.child.age} settingType={draft.educationalSettingType} onChange={setGoals} />}
-    {step === "context" && <ContextEditor value={context} onChange={setContext} />}
+     {step === "context" && <ContextEditor value={context} onChange={setContext} childAge={draft?.child.age ?? childAge} settingType={draft?.educationalSettingType ?? settingType} />}
     {step === "preview" && draft && <PlanPreview content={draft} context={context} goals={goals} domains={domains} overarchingGoals={overarchingGoals} />}
 
     {error && <div className="eco-alert eco-alert-err" role="alert" data-testid="error-plan">{error}</div>}

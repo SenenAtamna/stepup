@@ -139,12 +139,13 @@ function EcoWorkspaceView({ organizationId, transport, schoolYear, period }: { o
 
     <div hidden={active !== "mine"} id="eco-my-profile" data-testid="eco-my-profile">
       {teacher && canEdit && <div className="eco-alert eco-alert-ok" role="note" data-testid="text-teacher-directions">כאן ממלאים את שאלון הגננת שלך עבור הילד/ה. התשובות נשמרות בנפרד תחת שמך ואינן משנות פרופיל של מטפל/ת אחר/ת. מנהל/ת הארגון ישלב/תשלב אותן בתוכנית המשותפת.</div>}
-      {canEdit && ws.questionnaire && <ContributionEditor key={`${ws.currentUserId}:${ws.profession}`} questionnaire={ws.questionnaire} environments={ws.environments} domains={ws.domains} own={own}
+       {canEdit && ws.questionnaire && <ContributionEditor key={`${ws.currentUserId}:${ws.profession}`} questionnaire={ws.questionnaire} environments={ws.environments} domains={ws.domains} own={own}
+         childAge={ws.child.age} settingType={ws.educationalSettingType}
         onSave={async (content, expectedVersion) => { await mutate({ action: "contribution", expectedVersion, content }); await refetch(); }} />}
     </div>
     {ws.manager && <div hidden={active !== "plan"}>
       <PlanBuilder key={`${ws.currentUserId}:${reopen.nonce}`} reopen={reopen.plan} latestVersion={latestVersion} contributions={ws.contributions}
-         environments={ws.environments} domains={ws.domains} overarchingGoals={ws.overarchingGoals} mutate={mutate} onSaved={refetch} />
+          environments={ws.environments} domains={ws.domains} overarchingGoals={ws.overarchingGoals} childAge={ws.child.age} settingType={ws.educationalSettingType} mutate={mutate} onSaved={refetch} />
     </div>}
     {active === "history" && <PlanHistory plans={ws.plans} domains={ws.domains} canReopen={ws.manager}
       progress={ws.progress} onProgress={async (input) => { await mutate(input); await refetch(); }}

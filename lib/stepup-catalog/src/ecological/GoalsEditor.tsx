@@ -5,6 +5,8 @@ import {
   adaptEcologicalTextForAge,
   EARLY_CHILDHOOD_OUTPUT,
   isEarlyChildhoodContext,
+  measurementExampleNotice,
+  measurementExamplesForProfession,
   measurementGuidanceForProfession,
 } from "../ecological-output-guidance";
 import { MAX_GOALS, MAX_SHORT } from "./util";
@@ -114,6 +116,15 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
                 {measurementGuidance.length > 0 && <p className="eco-muted" style={{ margin: "4px 0 0" }} data-testid={`measurement-guidance-${i}`}>
                   כיווני מדידה מתוך קובץ המקצוע: {measurementGuidance.join(" · ")}. יש להגדיר ערכים לפי תיעוד בפועל בלבד.
                 </p>}
+                {earlyChildhood && c && measurementExamplesForProfession(c.profession).length > 0 && <details className="eco-section" style={{ marginTop: 6 }} data-testid={`measurement-examples-${i}`}>
+                  <summary>דוגמאות לניסוח מדד — להמחשה בלבד</summary>
+                  <div className="eco-section-body" style={{ display: "grid", gap: 6 }}>
+                    <p className="eco-muted" style={{ margin: 0 }}>{measurementExampleNotice()}</p>
+                    <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+                      {measurementExamplesForProfession(c.profession).map((example) => <li key={example}>{adaptEcologicalTextForAge(example, childAge, settingType)}</li>)}
+                    </ul>
+                  </div>
+                </details>}
               </div>
             </div>
             {earlyChildhood && <details className="eco-section" data-testid={`early-childhood-supports-${i}`}>
@@ -152,6 +163,15 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
                   <div className="eco-row" style={{ flexWrap: "nowrap" }}><div style={{ flex: 1 }}><label className="eco-label" htmlFor={`obj-e-${i}-${k}`}>דרך הערכה</label>
                     <input id={`obj-e-${i}-${k}`} className="eco-input" maxLength={MAX_SHORT} value={adaptEcologicalTextForAge(o.evaluation, childAge, settingType)} onChange={(e) => setO({ evaluation: e.target.value })} data-testid={`input-objective-evaluation-${i}-${k}`} />
                     {objectiveGuidance.length > 0 && <p className="eco-muted" style={{ margin: "4px 0 0" }}>כיווני מדידה: {objectiveGuidance.join(" · ")}</p>}
+                     {earlyChildhood && objectiveCandidate && measurementExamplesForProfession(objectiveCandidate.profession).length > 0 && <details className="eco-section" style={{ marginTop: 6 }}>
+                       <summary>דוגמאות לניסוח מדד — להמחשה בלבד</summary>
+                       <div className="eco-section-body" style={{ display: "grid", gap: 6 }}>
+                         <p className="eco-muted" style={{ margin: 0 }}>{measurementExampleNotice()}</p>
+                         <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+                           {measurementExamplesForProfession(objectiveCandidate.profession).map((example) => <li key={example}>{adaptEcologicalTextForAge(example, childAge, settingType)}</li>)}
+                         </ul>
+                       </div>
+                     </details>}
                   </div>
                     <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm eco-btn-danger" onClick={() => update(i, { objectives: (g.objectives || []).filter((_, m) => m !== k) })} data-testid={`button-remove-objective-${i}-${k}`}>הסרה</button></div>
                   {!o.candidateId && <p className="eco-muted" style={{ color: "var(--eco-warn)", margin: 0, gridColumn: "1 / -1" }}>יש לבחור המלצה מאושרת ליעד זה.</p>}

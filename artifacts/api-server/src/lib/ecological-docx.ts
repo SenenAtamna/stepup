@@ -7,6 +7,8 @@ import { ecologicalProfessionLabel } from "@workspace/stepup-catalog/ecological-
 import {
   adaptEcologicalCandidateForAge,
   adaptEcologicalGoalForContext,
+  adaptEcologicalTextForAge,
+  adaptEcologicalTextTree,
   earlyChildhoodSupportLabels,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 const PAGE_WIDTH = 11906;
@@ -75,6 +77,7 @@ const dateLabel = (value: string) => {
 export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
   const content = plan.content;
   const context = content.context as EcoContext;
+  const displayedContext = adaptEcologicalTextTree(context, content.child.age, content.educationalSettingType);
   const demoMetadata = content as unknown as { demoLabel?: unknown; fictionalDemo?: unknown };
   const demoLabel = typeof demoMetadata.demoLabel === "string" && demoMetadata.demoLabel.trim()
     ? demoMetadata.demoLabel.trim()
@@ -86,7 +89,8 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     const shownGoal = adaptEcologicalGoalForContext(goal, content.child.age, content.educationalSettingType);
     const linkedGoals = (goal.overarchingGoalIds || [])
       .map((id) => content.overarchingGoals?.find((item) => item.id === id)?.label)
-      .filter(Boolean);
+      .filter((label): label is string => Boolean(label))
+      .map((label) => adaptEcologicalTextForAge(label, content.child.age, content.educationalSettingType));
     const objectives = (shownGoal.objectives || []).map((objective) => {
       const sourceItem = content.candidates.find((entry) => entry.id === objective.candidateId);
       if (!sourceItem) throw new Error("Saved objective contains an unresolved source identifier");
@@ -94,7 +98,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     });
     const environmentLabels = content.environments
       .filter((environment) => goal.environmentIds?.includes(environment.id))
-      .map((environment) => environment.label);
+      .map((environment) => adaptEcologicalTextForAge(environment.label, content.child.age, content.educationalSettingType));
     const strategiesByProfession = new Map<string, string[]>();
     for (const item of [candidate, ...objectives.map((entry) => entry.candidate)]) {
       const profession = ecologicalProfessionLabel(item.profession);
@@ -148,19 +152,19 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     sectionTitle("פרטי המטופל"),
     p(`שם: ${content.child.name}`),
     p(`גיל: ${content.child.age == null ? "לא צוין" : String(content.child.age)}`),
-    p(`גן / מסגרת חינוכית: ${shown(context.institution) || "לא צוין"}`),
+    p(`גן / מסגרת חינוכית: ${shown(displayedContext.institution) || "לא צוין"}`),
     p(`תאריך הפקה: ${dateLabel(plan.created_at) || "לא צוין"}`),
   ];
   if (demoLabel) children.push(p(`נתוני בדיקה — ${demoLabel}`, { bold: true, color: COLORS.muted }));
   children.push(
     sectionTitle("רקע ותקציר"),
     grid(["נושא", "מידע"], [
-      ["רצונות ותחומי עניין של הילד/ה", shown(context.childWishes) || "לא תועד"],
-      ["בקשות ההורים", shown(context.parentRequests) || "לא תועד"],
-      ["מידע ומסמכים ששימשו לדיון", shown(context.documentsUsed) || "לא תועד"],
-      ["פרטים נוספים על הישיבה", shown(context.meetingDetails) || "לא תועד"],
-      ["הצוות המשתתף", shown(context.team) || "לא תועד"],
-      ["תאריך הישיבה", dateLabel(context.meetingDate) || "לא צוין"],
+      ["רצונות ותחומי עניין של הילד/ה", shown(displayedContext.childWishes) || "לא תועד"],
+      ["בקשות ההורים", shown(displayedContext.parentRequests) || "לא תועד"],
+      ["מידע ומסמכים ששימשו לדיון", shown(displayedContext.documentsUsed) || "לא תועד"],
+      ["פרטים נוספים על הישיבה", shown(displayedContext.meetingDetails) || "לא תועד"],
+      ["הצוות המשתתף", shown(displayedContext.team) || "לא תועד"],
+      ["תאריך הישיבה", dateLabel(displayedContext.meetingDate) || "לא צוין"],
     ], [3300, 7700]),
   );
   children.push(
@@ -170,20 +174,20 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       : p("לא הוגדרו מטרות שנתיות."),
     sectionTitle("המלצות מקצועיות"),
     grid(["תחום", "מידע שנמסר"], [
-      ["הנגשה פיזית ומבנית", shown(context.accessibilityPhysical)],
-      ["ריהוט וציוד", shown(context.accessibilityFurniture)],
-      ["טיולים ופעילויות מחוץ לגן", shown(context.accessibilityTrips)],
-      ["טכנולוגיה מסייעת", shown(context.accessibilityAssistiveTech)],
-      ["המלצות להמשך והנגשה", shown(context.accessibilityRecommendations)],
-      ["תאריך הערכה", dateLabel(shown(context.evaluationDate))],
-      ["חברי הצוות המשתתפים", shown(context.evaluationTeam)],
-      ["תיאור התפקוד ביחס למטרות", shown(context.formativeEvaluation)],
-      ["המלצות להמשך השנה", shown(context.continuationRecommendations)],
-      ["המלצות והפניות לגורמים בקהילה", shown(context.communityReferrals)],
-      ["פערים או עמדות שונות לבירור", shown(context.disagreements)],
+      ["הנגשה פיזית ומבנית", shown(displayedContext.accessibilityPhysical)],
+      ["ריהוט וציוד", shown(displayedContext.accessibilityFurniture)],
+      ["טיולים ופעילויות מחוץ לגן", shown(displayedContext.accessibilityTrips)],
+      ["טכנולוגיה מסייעת", shown(displayedContext.accessibilityAssistiveTech)],
+      ["המלצות להמשך והנגשה", shown(displayedContext.accessibilityRecommendations)],
+      ["תאריך הערכה", dateLabel(shown(displayedContext.evaluationDate))],
+      ["חברי הצוות המשתתפים", shown(displayedContext.evaluationTeam)],
+      ["תיאור התפקוד ביחס למטרות", shown(displayedContext.formativeEvaluation)],
+      ["המלצות להמשך השנה", shown(displayedContext.continuationRecommendations)],
+      ["המלצות והפניות לגורמים בקהילה", shown(displayedContext.communityReferrals)],
+      ["פערים או עמדות שונות לבירור", shown(displayedContext.disagreements)],
     ].map(([label, value]) => [label, value || "לא תועד"]), [3400, 7600]),
     sectionTitle("המלצות להורים/בית"),
-    p(shown((content as unknown as { demoHomeRecommendations?: unknown }).demoHomeRecommendations)
+    p(adaptEcologicalTextForAge(shown((content as unknown as { demoHomeRecommendations?: unknown }).demoHomeRecommendations), content.child.age, content.educationalSettingType)
       || "לא תועדו המלצות נפרדות לבית."),
     sectionTitle("חתימות"),
     p(demoLabel

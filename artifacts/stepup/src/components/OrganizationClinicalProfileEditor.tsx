@@ -14,6 +14,7 @@ import {
   getProfessionFormConfig,
 } from "@/utils/profession-form-config";
 import { displayClinicalText } from "@/utils/goal-bank";
+import { normalizeDiagnosisForDisplay } from "@/utils/diagnosis";
 import {
   getQuestionNote,
   getQuestionNotesText,
@@ -252,7 +253,7 @@ export function OrganizationClinicalProfileEditor({
                     <Label htmlFor="organization-profile-diagnosis">אבחנה פורמלית (אם ידועה)</Label>
                     <Input
                       id="organization-profile-diagnosis"
-                      value={content.diagnosis}
+                      value={normalizeDiagnosisForDisplay(content.diagnosis)}
                       onChange={(event) => updateText("diagnosis", event.target.value)}
                       disabled={!canEdit}
                       data-testid="input-organization-profile-diagnosis"

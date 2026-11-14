@@ -6,8 +6,11 @@ import { execFileSync } from "node:child_process";
 import { ECO_QUESTIONNAIRES, KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
 import {
   adaptEcologicalGoalForContext,
+  adaptEcologicalTextTree,
   EARLY_CHILDHOOD_OUTPUT,
   ECOLOGICAL_PROFESSION_GUIDANCE,
+  measurementExamplesForProfession,
+  measurementExampleNotice,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 import { emptyEcoContext, emptyEcoContribution, type EcoContribution, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { buildEcologicalDraft, candidatesFor, clinicalDomains, selectedSources, validateModelSelection } from "../src/lib/ecological-knowledge";
@@ -76,6 +79,20 @@ describe("ecological JSON-only source boundaries", () => {
     expect(adaptedGoal.timeline).toContain("פעילויות מובנות בגן");
     expect(adaptedGoal.evaluation).toContain("פעילויות מובנות בגן");
     expect(adaptedGoal.objectives?.[0].evaluation).toContain("איש/אשת צוות הגן");
+    const adaptedQuestionnaireAndObservations = adaptEcologicalTextTree({
+      question: "מה קורה בפעילות משולבת בכיתה?",
+      environment: "חצר בית הספר",
+      observation: "הילד משתתף בשיעורים בכיתה",
+      support: "שולחן התלמיד וכרטיסיות תומכות פעילות",
+    }, 5);
+    expect(adaptedQuestionnaireAndObservations).toEqual({
+      question: "מה קורה בפעילות משולבת בגן?",
+      environment: "חצר הגן",
+      observation: "הילד משתתף בפעילויות מובנות בגן במרחב הגן",
+      support: "שולחן הפעילות / שולחן היצירה וכרטיסיות תומכות פעילות",
+    });
+    expect(measurementExamplesForProfession("speech_language_pathologist")).toHaveLength(1);
+    expect(measurementExampleNotice()).toContain("דוגמאות בלבד");
   });
   it("uses adolescent emotional JSON only for its eligible ages", () => {
     expect(clinicalDomains("emotional_therapist", 15).every((domain) => domain.domain_id.startsWith("adolescent_"))).toBe(true);
@@ -206,6 +223,9 @@ it("exports a general TALA in the shared format while preserving sources, enviro
   content.goals[0].evaluation = "הצלחה במבחנים";
   content.goals[0].objectives[0].evaluation = "המורה תבדוק בכיתה";
   content.goals[0].earlyChildhoodSupportIds = ["first_then_board"];
+  content.environments = content.environments.map((environment) =>
+    environment.id === "yard" ? { ...environment, label: "חצר בית הספר" } : environment);
+  content.context.accessibilityFurniture = "הישיבה ליד שולחן התלמיד בסביבת הכיתה";
   const overarchingId = "2de8d9f7-48ad-4c58-a8fd-3d2b6e8243da";
   content.overarchingGoals = [{ id: overarchingId, label: "השתתפות ועצמאות · השתתפות בשגרת הגן", status: "פעילה" }];
   content.goals[0].overarchingGoalIds = [overarchingId];
@@ -233,6 +253,10 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect(xml).toContain("בדיקה מתועדת");
     expect(xml).toContain("הצלחה בפעילויות מובנות בגן");
     expect(xml).toContain("איש/אשת צוות הגן תבדוק במרחב הגן");
+    expect(xml).toContain("חצר הגן");
+    expect(xml).toContain("שולחן הפעילות / שולחן היצירה במרחב הגן");
+    expect(xml).not.toContain("חצר בית הספר");
+    expect(xml).not.toContain("סביבת הכיתה");
     expect(xml).toContain("לוח חזותי מסוג „קודם–אחר כך“");
     expect(xml).not.toContain("שולחן התלמיד");
     expect(xml).not.toContain("מרפאה בעיסוק לדוגמה");

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import type { EcoInput, EcoPlan, EcoProgressEntry } from "../ecological-types";
 import { errorMessage, formatTime } from "./util";
+import { adaptEcologicalCandidateForAge, adaptEcologicalTextForAge } from "../ecological-output-guidance";
 
 type ProgressInput = Extract<EcoInput, { action: "progress" }>;
 const today = () => {
@@ -17,8 +18,13 @@ export function GoalProgress({ plan, entries, onSave }: {
       goalIndex, objectiveIndex, candidateId: objective.candidateId, prefix: `מטרה ${goalIndex + 1}, יעד ${objectiveIndex + 1}`,
     })),
   ]);
-  const label = (target: typeof targets[number]) =>
-    `${target.prefix}: ${plan.content.candidates.find((c) => c.id === target.candidateId)?.goal || target.candidateId}`;
+  const label = (target: typeof targets[number]) => {
+    const candidate = plan.content.candidates.find((item) => item.id === target.candidateId);
+    const goal = candidate
+      ? adaptEcologicalCandidateForAge(candidate, plan.content.child.age, plan.content.educationalSettingType).goal
+      : target.candidateId;
+    return `${target.prefix}: ${goal}`;
+  };
   const [selected, setSelected] = useState("0");
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
@@ -67,7 +73,9 @@ export function GoalProgress({ plan, entries, onSave }: {
         return <article className="eco-source" key={entry.id}>
           <strong>{target ? label(target) : entry.candidate_id}</strong>
           <p className="eco-muted">{entry.observed_on} · {entry.author_name} · גרסה {entry.plan_version} · נרשם {formatTime(entry.created_at)}</p>
-          <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.note}</p>
+          <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {adaptEcologicalTextForAge(entry.note, plan.content.child.age, plan.content.educationalSettingType)}
+          </p>
         </article>;
       })}
     </div>

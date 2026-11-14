@@ -2,6 +2,8 @@ import type { EcoContext, EcoGoal, EcoPlanContent } from "../ecological-types";
 import {
   adaptEcologicalCandidateForAge,
   adaptEcologicalGoalForContext,
+  adaptEcologicalTextForAge,
+  adaptEcologicalTextTree,
   earlyChildhoodSupportLabels,
   measurementGuidanceForProfession,
 } from "../ecological-output-guidance";
@@ -21,6 +23,7 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
   overarchingGoals?: Array<{ id: string; label: string; status: string }>;
 }) {
   const ctx = context || content.context;
+  const displayContext = adaptEcologicalTextTree(ctx, content.child.age, content.educationalSettingType);
   const rows = (goals || content.goals) as EcoGoalRow[];
   const byId = new Map(content.candidates.map((candidate) => [candidate.id, candidate]));
   const overarchingById = new Map([...overarchingGoals, ...(content.overarchingGoals || [])].map((goal) => [goal.id, goal]));
@@ -34,7 +37,7 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
       <h4>הקשר הישיבה</h4>
       <dl className="eco-kv">{CONTEXT_FIELDS.map((field) => <div key={field.key} style={{ display: "contents" }}>
         <dt>{field.label}</dt>
-        <dd data-testid={`preview-context-${field.key}`}>{ctx[field.key]?.trim() || (field.key === "signOff"
+        <dd data-testid={`preview-context-${field.key}`}>{displayContext[field.key]?.trim() || (field.key === "signOff"
           ? <span className="eco-blank" aria-label="שדה חתימה ריק">&nbsp;</span>
           : <span className="eco-empty">ריק</span>)}</dd>
       </div>)}</dl>
@@ -42,10 +45,16 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
     <div>
       <h4>תוכנית לפי סביבות השתתפות</h4>
       {content.environments.map((environment) => {
-        const observations = observationsForEnvironment(content, environment);
+        const observations = observationsForEnvironment(content, environment).map((observation) => ({
+          ...observation,
+          values: observation.values.map((item) => ({
+            label: adaptEcologicalTextForAge(item.label, content.child.age, content.educationalSettingType),
+            value: adaptEcologicalTextForAge(item.value, content.child.age, content.educationalSettingType),
+          })),
+        }));
         const environmentGoals = goalsForEnvironment(rows, environment.id);
         return <section key={environment.id} className="eco-source" data-testid={`preview-environment-${environment.id}`}>
-          <h4>{environment.label}</h4>
+          <h4>{adaptEcologicalTextForAge(environment.label, content.child.age, content.educationalSettingType)}</h4>
           <h5>חוזקות, השתתפות וצרכים לתמיכה</h5>
           {observations.length
             ? observations.map(({ contribution, professionLabel, values }) => <div key={contribution.id} data-testid={`preview-observation-${environment.id}-${contribution.id}`}>
@@ -66,7 +75,8 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
               const source = byId.get(objective.candidateId);
               return { objective, candidate: source ? adaptEcologicalCandidateForAge(source, content.child.age, content.educationalSettingType) : undefined };
             });
-            const linked = (goal.overarchingGoalIds || []).map((id) => overarchingById.get(id)?.label || "מטרת־על שאושרה");
+            const linked = (goal.overarchingGoalIds || []).map((id) =>
+                adaptEcologicalTextForAge(overarchingById.get(id)?.label || "מטרת־על שאושרה", content.child.age, content.educationalSettingType));
             const actions = [candidate, ...objectives.map((item) => item.candidate)]
               .filter((item): item is NonNullable<typeof item> => Boolean(item))
               .map((item) => adaptEcologicalCandidateForAge(item, content.child.age, content.educationalSettingType))
@@ -126,13 +136,19 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
     </div>
     <div>
       <h4>פערים ותצפיות סותרות</h4>
-      {content.gaps.length ? <ul style={{ margin: 0, paddingInlineStart: 18 }}>{content.gaps.map((gap, i) => <li key={i} data-testid={`preview-gap-${i}`}>{gap}</li>)}</ul> : <p className="eco-empty" style={{ margin: 0 }}>לא זוהו פערים.</p>}
+      {content.gaps.length ? <ul style={{ margin: 0, paddingInlineStart: 18 }}>{content.gaps.map((gap, i) => <li key={i} data-testid={`preview-gap-${i}`}>{adaptEcologicalTextForAge(gap, content.child.age, content.educationalSettingType)}</li>)}</ul> : <p className="eco-empty" style={{ margin: 0 }}>לא זוהו פערים.</p>}
     </div>
     <div>
       <h4>תצפיות המקור ({content.sources.length})</h4>
       {content.sources.map((source) => <details key={source.id} className="eco-muted" data-testid={`preview-source-${source.id}`}>
         <summary>{source.author_name} · {ecologicalProfessionLabel(source.profession)} · גרסה {source.version} · {formatTime(source.created_at)}</summary>
-        <ContributionView contribution={source} environments={content.environments} domains={domains} />
+         <ContributionView
+           contribution={source}
+           environments={content.environments}
+           domains={domains}
+           childAge={content.child.age}
+           settingType={content.educationalSettingType}
+         />
       </details>)}
     </div>
     <p className="eco-muted" style={{ margin: 0 }}>ההמלצות נבחרו ממאגר המשאבים המאושר בלבד. המערכת אינה ממלאת חתימות.</p>
