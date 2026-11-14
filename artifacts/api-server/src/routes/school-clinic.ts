@@ -2413,7 +2413,7 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
     const roleFileLabel = documentType === "tachi_inclusion_plan"
       ? "תוכנית-תחי"
       : documentType === "individual_discipline_tala"
-        ? "תלא"
+        ? `${disciplineLabels[document.discipline_key ?? ""] ?? document.discipline_key ?? "תוכנית-מקצועית"}-תלא`
         : disciplineLabels[document.discipline_key ?? ""] ?? "תוכנית-מקצועית";
     const fileName = `${roleFileLabel}-${safeSchoolYear}-${document.version}.docx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");

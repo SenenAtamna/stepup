@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
   role: "manager",
+  documentType: "individual_discipline_tala",
   createClient: vi.fn(),
 }));
 
@@ -21,6 +22,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon-key");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
   fixture.role = "manager";
+  fixture.documentType = "individual_discipline_tala";
   fixture.createClient.mockImplementation((_url: string, key: string) => {
     if (key === "anon-key") {
       return {
@@ -55,16 +57,21 @@ beforeEach(() => {
               if (filters.get("document_type") === "child_overarching_goals") return { data: null, error: null };
               return { data: {
                 id: documentId,
-                document_type: "individual_discipline_tala",
+                document_type: fixture.documentType,
                 discipline_key: "speech_language_therapy",
                 school_year: "2026-2027",
                 period: "beginning",
-                content: { values: { discipline_role: "קלינאי/ת תקשורת" }, fictionalDemo: true },
+                content: fixture.documentType === "tachi_inclusion_plan"
+                  ? { values: { committee_reference_type: "לא תועד" }, fictionalDemo: true }
+                  : { values: { discipline_role: "קלינאי/ת תקשורת" }, fictionalDemo: true },
                 status: "draft",
                 version: 1,
                 author_id: "author-1",
                 updated_at: "2026-11-13T00:00:00Z",
               }, error: null };
+            }
+            if (table === "school_clinic_child_educational_settings") {
+              return { data: { setting_type: "mainstream_personal_eligibility" }, error: null };
             }
             return { data: null, error: null };
           },
@@ -106,8 +113,21 @@ describe("organization plan Word download authorization", () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    expect(response.headers.get("content-disposition")).toContain("filename*=UTF-8''%D7%A7%D7%9C%D7%99%D7%A0%D7%90%D7%95%D7%AA");
+    expect(response.headers.get("content-disposition")).toContain(
+      `filename*=UTF-8''${encodeURIComponent("קלינאות תקשורת-תלא-2026-2027-1.docx")}`,
+    );
     expect(Number(response.headers.get("content-length"))).toBeGreaterThan(0);
+  });
+
+  it("keeps the shared TAHI plan filename unchanged", async () => {
+    fixture.documentType = "tachi_inclusion_plan";
+    const response = await fetch(url, {
+      headers: { Authorization: "Bearer fixture", "X-Organization-Id": organizationId },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toContain(
+      `filename*=UTF-8''${encodeURIComponent("תוכנית-תחי-2026-2027-1.docx")}`,
+    );
   });
 
   it("does not let a regular team member download another role's plan", async () => {
