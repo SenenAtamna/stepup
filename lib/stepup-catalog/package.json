@@ -9,6 +9,7 @@
     "./organization-capabilities": "./src/organization-capabilities.ts",
     "./capability-boundary": "./src/capability-boundary.tsx",
     "./ecological-types": "./src/ecological-types.ts",
+    "./ecological-approved-clinical-goals": "./src/ecological-approved-clinical-goals.ts",
     "./ecological-plan-layout": "./src/ecological-plan-layout.ts",
     "./ecological-output-guidance": "./src/ecological-output-guidance.ts",
     "./ecological-questionnaires": "./src/ecological-questionnaires.generated.ts",

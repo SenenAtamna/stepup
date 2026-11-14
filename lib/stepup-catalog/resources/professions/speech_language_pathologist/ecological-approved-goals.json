@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "profession_key": "speech_language_pathologist",
+  "age_min": 3,
+  "age_max": 6,
+  "source": "approved clinical goal bank and speech-language clinical decision engine",
+  "goals": [
+    { "domain_id": "slp_articulation_phonology", "activity_name": "משוב חזותי ופונטי מול מראה", "goal": "דיוק הפקת הפונמה ברמת צליל מבודד $\\leftarrow$ הברה $\\leftarrow$ מילה" },
+    { "domain_id": "slp_articulation_phonology", "activity_name": "משחקי מסלול ולוטו פונולוגי", "goal": "הכללת ההיגוי המדויק בתוך משחק חווייתי ושילוב מודעות פונולוגית" },
+    { "domain_id": "slp_vocabulary_semantics", "activity_name": "רשתות סמנטיות ומפות מושגים", "goal": "חיזוק אחסון המידע בלקסיקון המנטלי ושיפור מהירות השליפה" },
+    { "domain_id": "slp_vocabulary_semantics", "activity_name": "משחק 'מי אני' / הגדרות מדורגות", "goal": "לימוד אסטרטגיית הגדרה עצמית של מילים ללא תלות בשליפה מיידית" },
+    { "domain_id": "slp_pragmatics_aac", "activity_name": "תסריטים חברתיים וסימולציות שיח", "goal": "תרגול שלבי פנייה: הפניית קשב או גוף לפי נוחות הילד $\\leftarrow$ פתיח $\\leftarrow$ הקשבה לתגובה $\\leftarrow$ תור הבא" },
+    { "domain_id": "slp_pragmatics_aac", "activity_name": "תקשורת תפקודית באמצעות תת\"ח בהפסקות", "goal": "יוזמה עצמאית לבקשת משחק/חטיף מול חברים לכיתה" }
+  ]
+}

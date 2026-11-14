@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "profession_key": "emotional_therapist",
+  "age_min": 3,
+  "age_max": 6,
+  "source": "approved clinical goal bank and emotional-therapy clinical decision engine",
+  "goals": [
+    { "domain_id": "em_frustration_boundaries", "activity_name": "משחק מובנה עם אלמנט הפסד ומזל", "goal": "חוויית תסכול מבוקר בתוך מרחב מוגן עם ליווי המטפל" },
+    { "domain_id": "em_frustration_boundaries", "activity_name": "בניית 'סרגל כעס' וארגז כלי הרגעה", "goal": "זיהוי סימנים גופניים של כעס לפני התפרצות ובחירת אסטרטגיית ויסות" },
+    { "domain_id": "em_self_esteem_failure", "activity_name": "יצירה בחומרים ללא תוצר מוגדר", "goal": "חוויית עשייה שאין בה 'נכון או לא נכון' לשחרור צורך בשליטה וביקורת" },
+    { "domain_id": "em_self_esteem_failure", "activity_name": "ספר ההצלחות והכוחות האישי", "goal": "חיזוק תחושת המסוגלות (Self-Efficacy) ועגינת נקודות חוזק" }
+  ]
+}

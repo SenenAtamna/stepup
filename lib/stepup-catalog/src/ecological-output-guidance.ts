@@ -38,9 +38,10 @@ export function duplicateGoalMeasurementIndexes(
 
 export function adaptEcologicalTextForAge(text: string, age: number | null | undefined, settingType?: string | null): string {
   if (!isEarlyChildhoodContext(age, settingType)) return text;
-  return [...EARLY_CHILDHOOD_OUTPUT.terminology_replacements]
+  const adapted = [...EARLY_CHILDHOOD_OUTPUT.terminology_replacements]
     .sort((left, right) => right.from.length - left.from.length)
     .reduce((value, replacement) => value.split(replacement.from).join(replacement.to), text);
+  return adapted.replace(/בגן(?:\s+בגן)+/g, "בגן");
 }
 
 export function adaptEcologicalTextTree<T>(value: T, age: number | null | undefined, settingType?: string | null): T {

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "profession_key": "occupational_therapist",
+  "age_min": 3,
+  "age_max": 6,
+  "source": "approved clinical goal bank and occupational-therapy clinical decision engine",
+  "goals": [
+    { "domain_id": "ot_graphomotor_writing", "activity_name": "עבודה על מצע משופע / אנכי", "goal": "ייצוב שורש כף היד באקסטנציה והפחתת לחץ מפצה" },
+    { "domain_id": "ot_graphomotor_writing", "activity_name": "דפי שורות מודגשים ומובלטים (תוחמים)", "goal": "מתן משוב סנסורי וחזותי לגבולות השורה והאות" },
+    { "domain_id": "ot_graphomotor_writing", "activity_name": "התאמת אביזרי אחיזה וויסות כוח", "goal": "עידוד אחיזת שלוש אצבעות דינמית וויסות עוצמת הלחיצה" },
+    { "domain_id": "ot_sensory_regulation", "activity_name": "עבודה שרירית מאומצת", "goal": "מתן קלט פרופריוצפטיבי עמוק להורדת עוררות וארגון מערכת העצבים" },
+    { "domain_id": "ot_sensory_regulation", "activity_name": "התאמת ישיבה דינמית", "goal": "אפשרות לתנועה עדינה תוך כדי שמירה על קשב למורה" },
+    { "domain_id": "ot_fine_motor_scissors", "activity_name": "גזירה מדורגת בחומרים עמידים", "goal": "בניית כוח גזירה, הפרדת תנועת אגודל ושליטה בפתיחה-סגירה" },
+    { "domain_id": "ot_fine_motor_scissors", "activity_name": "משחקי מניפולציה ופינצטה", "goal": "חיזוק קשתות כף היד וקשת אגודל-אצבע (Web Space)" }
+  ]
+}

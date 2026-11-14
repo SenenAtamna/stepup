@@ -14,11 +14,14 @@ import {
   measurementExamplesForProfession,
   measurementExampleNotice,
   requiresDistinctGoalMeasurements,
+  adaptEcologicalCandidateForAge,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 import { emptyEcoContext, emptyEcoContribution, type EcoContribution, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { buildEcologicalDraft, candidatesFor, clinicalDomains, selectedSources, validateModelSelection } from "../src/lib/ecological-knowledge";
 import { validateContribution, validateContext, validateEnvironments, validateGoals } from "../src/lib/ecological-validation";
 import { buildEcologicalDocx } from "../src/lib/ecological-docx";
+
+import { ECOLOGICAL_APPROVED_CLINICAL_GOALS } from "@workspace/stepup-catalog/ecological-approved-clinical-goals";
 
 const contribution: EcoContribution = {
   id: "source", organization_id: "org", child_id: "child", school_year: "2026", period: "beginning",
@@ -50,16 +53,160 @@ describe("ecological JSON-only source boundaries", () => {
     expect(EARLY_CHILDHOOD_OUTPUT.support_options.map((support) => support.id)).toContain("first_then_board");
     expect(requiresDistinctGoalMeasurements(5)).toBe(true);
     expect(EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules.distinct_across_goals).toBe(true);
-    expect(clinicalDomains("kindergarten_teacher", 6)).toEqual([]);
+    expect(clinicalDomains("kindergarten_teacher", 6)).toHaveLength(7);
     expect(clinicalDomains(null, 6)).toEqual([]);
     expect(clinicalDomains("occupational_therapist", null)).toEqual([]);
   });
   it("requires explicit observed domain evidence and eligible age/profession", () => {
     expect(candidatesFor([contribution], 6).length).toBeGreaterThan(0);
-    expect(candidatesFor([contribution], 3)).toEqual([]);
+    expect(candidatesFor([contribution], 3).length).toBeGreaterThan(0);
     expect(candidatesFor([contribution], 18)).toEqual([]);
     expect(candidatesFor([{ ...contribution, content: emptyEcoContribution() }], 6)).toEqual([]);
     expect(candidatesFor([{ ...contribution, profession: "speech_language_pathologist" }], 6)).toEqual([]);
+  });
+  it("shows only profession-approved preschool goals from ages 3 through 6", () => {
+    const approvedProfessions = [
+      "occupational_therapist",
+      "speech_language_pathologist",
+      "physical_therapist",
+      "emotional_therapist",
+      "behavior_analyst",
+      "class_teacher",
+    ] as const;
+    for (const profession of approvedProfessions) {
+      const approvedGoals = ECOLOGICAL_APPROVED_CLINICAL_GOALS[profession].goals
+        .map((goal) => goal.goal).sort();
+      const age3Goals = clinicalDomains(profession, 3)
+        .flatMap((domain) => domain.activities.map((activity) => activity.goal)).sort();
+      const age4Goals = clinicalDomains(profession, 4)
+        .flatMap((domain) => domain.activities.map((activity) => activity.goal));
+      expect(age3Goals).toEqual(approvedGoals);
+      expect(age4Goals).toEqual(expect.arrayContaining(approvedGoals));
+    }
+
+    const age3 = candidatesFor([contribution], 3);
+    expect(age3.length).toBeGreaterThan(0);
+    expect(age3.every((candidate) =>
+      candidate.profession === "occupational_therapist"
+      && candidate.ageMin === 3
+      && candidate.ageMax === 6,
+    )).toBe(true);
+
+    const age4 = candidatesFor([contribution], 4);
+    expect(age4.map((candidate) => candidate.goal).sort()).toEqual(age3.map((candidate) => candidate.goal).sort());
+    const age6 = candidatesFor([contribution], 6);
+    expect(age6.length).toBe(age3.length);
+
+    const age7 = candidatesFor([contribution], 7);
+    expect(age7.length).toBeGreaterThan(0);
+    expect(age7.every((candidate) => candidate.ageMin >= 4 && candidate.ageMax >= 7)).toBe(true);
+
+    const speechContribution = {
+      ...contribution,
+      profession: "speech_language_pathologist",
+      content: {
+        ...emptyEcoContribution(),
+        domainEvidence: { slp_articulation_phonology: "תועדה מובנות דיבור" },
+      },
+    };
+    const speechAge3 = candidatesFor([speechContribution], 3);
+    expect(speechAge3.length).toBeGreaterThan(0);
+    expect(speechAge3.every((candidate) => candidate.profession === "speech_language_pathologist")).toBe(true);
+    expect(candidatesFor([contribution], 3).every((candidate) =>
+      candidate.profession !== "speech_language_pathologist",
+    )).toBe(true);
+  });
+  it("offers the approved kindergarten teacher goals and objectives only with selected domain evidence", () => {
+    const teacherDomains = clinicalDomains("kindergarten_teacher", 3);
+    expect(teacherDomains).toHaveLength(7);
+    expect(clinicalDomains("kindergarten_teacher", 4)).toHaveLength(7);
+    expect(clinicalDomains("kindergarten_teacher", 3, "special_ed_kindergarten")).toHaveLength(7);
+    expect(clinicalDomains("kindergarten_teacher", 3, "special_ed_elementary")).toEqual([]);
+    expect(clinicalDomains("kindergarten_teacher", 7)).toEqual([]);
+
+    const teacherContribution = {
+      ...contribution,
+      profession: "kindergarten_teacher",
+      content: {
+        ...emptyEcoContribution(),
+        domainEvidence: {
+          kt_goal_04: "נצפה משחק משותף בחצר הגן",
+        },
+      },
+    };
+    const candidates = candidatesFor([teacherContribution], 3);
+    expect(candidatesFor([teacherContribution], 4).map((candidate) => candidate.goal))
+      .toEqual(candidates.map((candidate) => candidate.goal));
+    expect(candidates).toHaveLength(3);
+    expect(candidates.every((candidate) =>
+      candidate.profession === "kindergarten_teacher"
+      && candidate.domainId === "kt_goal_04"
+      && candidate.ageMin === 3
+      && candidate.ageMax === 6,
+    )).toBe(true);
+    expect(candidates.map((candidate) => candidate.goal)).toEqual([
+      "ישתתף במשחק משותף קצר עם בן גיל אחד או שניים במרחבי הגן ובחצר, תוך שמירה על תורות.",
+      "ייענה להזמנה למשחק משותף (כגון מסילה, מטבח או גלגול כדור) למשך 3–5 דקות.",
+      "ימתין לתורו במשחק מובנה בעזרת סימון חזותי ותיווך הגננת.",
+    ]);
+    expect(candidates[0].measurementGuidance).toEqual([
+      "ב-3 מתוך 4 הזדמנויות משחק חופשי או בחצר בשבוע, ישתתף במשחק תורות עם בן גיל למשך 4 דקות רצופות.",
+    ]);
+    expect(candidatesFor([{ ...teacherContribution, content: emptyEcoContribution() }], 3)).toEqual([]);
+    expect(candidatesFor([teacherContribution], 7)).toEqual([]);
+  });
+  it("reports missing kindergarten-teacher evidence instead of recommending goals", () => {
+    const s = state();
+    s.profession = "kindergarten_teacher";
+    s.questionnaire = ECO_QUESTIONNAIRES.kindergarten_teacher;
+    const teacherSource = {
+      ...contribution,
+      profession: "kindergarten_teacher",
+      content: {
+        ...emptyEcoContribution(),
+        environmentAnswers: { yard: { participation_description: "השתתפות בחצר" } },
+      },
+    };
+    s.contributions = [teacherSource];
+    const draft = buildEcologicalDraft(s, [teacherSource]);
+    expect(draft.candidates).toEqual([]);
+    expect(draft.gaps.some((gap) => gap.includes("לא תועדו ראיות לתחום מקצועי"))).toBe(true);
+  });
+  it("adapts preschool candidates without school-only wording", () => {
+    const forbiddenTerms = [
+      "בית הספר", "בכיתה", "כיתה", "שיעור", "שיעורים", "מבחן", "מבחנים", "תלמיד", "מורה",
+    ];
+    const professions = [
+      "occupational_therapist",
+      "speech_language_pathologist",
+      "physical_therapist",
+      "emotional_therapist",
+      "behavior_analyst",
+      "class_teacher",
+      "kindergarten_teacher",
+    ];
+    for (const profession of professions) {
+      const domains = clinicalDomains(profession, 3);
+      const source = {
+        ...contribution,
+        profession,
+        content: {
+          ...emptyEcoContribution(),
+          domainEvidence: Object.fromEntries(
+            domains.map((domain) => [domain.domain_id, "תועדה השתתפות במרחב הגן"]),
+          ),
+        },
+      };
+      const candidates = candidatesFor([source], 3);
+      expect(candidates.length).toBeGreaterThan(0);
+      for (const candidate of candidates) {
+        const shown = adaptEcologicalCandidateForAge(candidate, 3, "special_ed_kindergarten");
+        const text = [
+          shown.domainLabel, shown.goal, shown.activity, shown.materials, ...shown.adaptations,
+        ].join(" ");
+        for (const term of forbiddenTerms) expect(text).not.toContain(term);
+      }
+    }
   });
   it("uses the early-childhood JSON for garden wording, age variants and profession-specific measures", () => {
     const preschool = candidatesFor([contribution], 6);
@@ -165,6 +312,7 @@ describe("ecological contribution validation", () => {
     input.answers.child_preferences = "בחר/ה במשחק";
     input.notes.child_preferences = "תצפית ישירה";
     input.environmentAnswers.yard = { participation_description: "השתתפות בחצר" };
+    input.domainEvidence.kt_goal_01 = "השתתף במפגש קצר לאחר בחירה חזותית";
     expect(validateContribution(input, s)).toEqual(input);
     input.domainEvidence.ot_sensory_regulation = "not a teacher domain";
     expect(() => validateContribution(input, s)).toThrow();

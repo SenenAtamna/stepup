@@ -49,6 +49,13 @@ The approved clinical-decision engine and adolescent emotional-therapy extension
 remain separate from questionnaires and continue through their existing validated
 generation pipeline.
 
+Profession-specific age-3–6 ecological goals live in each role's
+`ecological-approved-goals.json`. The generator checks goal text against its
+approved source and emits the shared catalog module consumed by the API.
+Kindergarten-teacher goals and objectives remain in that role's source and are
+limited to the approved early-childhood settings; they are never inferred from
+another profession's evidence.
+
 Run the offline source checks with:
 
 ```sh

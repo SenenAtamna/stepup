@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "profession_key": "class_teacher",
+  "age_min": 3,
+  "age_max": 6,
+  "source": "approved special-education goal bank and clinical decision engine",
+  "goals": [
+    { "domain_id": "se_executive_initiation", "activity_name": "כרטיסיות 'צעד ראשון' וצ'ק-ליסט אישי", "goal": "פירוק משימה מורכבת לשלבים ברורים: פתח ספר $\\leftarrow$ מצא עמוד $\\leftarrow$ קרא שאלה 1" },
+    { "domain_id": "se_executive_initiation", "activity_name": "הוראה מפורשת וחשיבה בקול", "goal": "הדגמה קולית של תהליך החשיבה: 'איך אני יודע מה לחפש בשאלה?'" },
+    { "domain_id": "se_reading_comprehension", "activity_name": "אסטרטגיית מרקרים וצבעי שאלות", "goal": "הדגשת מילת השאלה בצבע מסוים ואיתור התשובה בטקסט באותו הצבע" },
+    { "domain_id": "se_reading_comprehension", "activity_name": "קריאה חוזרת מתוזמנת", "goal": "שיפור שטף הקריאה, הדיוק והביטחון העצמי" }
+  ]
+}

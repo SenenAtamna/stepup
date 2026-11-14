@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { PROFESSION_CLINICAL_DECISION_ENGINE as knowledge } from "../routes/smart-content/library/generated/profession-clinical-decision-engine";
 import type { EcoCandidate, EcoContribution, EcoPlanContent, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { emptyEcoContext } from "@workspace/stepup-catalog/ecological-types";
+import { ECOLOGICAL_APPROVED_CLINICAL_GOALS } from "@workspace/stepup-catalog/ecological-approved-clinical-goals";
 import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
 import {
   adaptEcologicalCandidateForAge,
@@ -13,22 +14,83 @@ import {
 const sources = {
   school: "attached_assets/Pasted--system-architecture-AI-Clinical-Decision-Engine-School_1788079749824.txt",
   adolescent: "attached_assets/Pasted--profession-label-clinical-domains-domain-id-a-17898145_1789814507385.txt",
+  kindergartenTeacher: "approved_kindergarten_teacher_goals",
 };
-export function clinicalDomains(profession: string | null, age: number | null) {
-  if (age === null || !Number.isFinite(age) || age < 4 || age > 18 || !profession) return [];
+type ClinicalApprovedGoalSource = {
+  age_min: number;
+  age_max: number;
+  goals: readonly { domain_id: string; activity_name: string; goal: string }[];
+};
+export function clinicalDomains(profession: string | null, age: number | null, settingType?: string) {
+  if (age === null || !Number.isFinite(age) || age < 3 || age > 18 || !profession) return [];
+  if (profession === "kindergarten_teacher") {
+    const approvedGoals = ECOLOGICAL_APPROVED_CLINICAL_GOALS.kindergarten_teacher;
+    if (age < approvedGoals.age_min || age > approvedGoals.age_max) return [];
+    if (settingType && !approvedGoals.setting_types.includes(settingType as typeof approvedGoals.setting_types[number])) return [];
+    return approvedGoals.goals.map((goal) => ({
+      domain_id: goal.id,
+      domain_name: goal.domain,
+      triggers: [],
+      activities: [
+        {
+          name: "מטרה שנתית",
+          age_group: `${goal.min_age}-${goal.max_age}`,
+          materials: "",
+          goal: goal.goal,
+        },
+        ...goal.objectives.map((objective, index) => ({
+          name: `יעד ${index + 1}`,
+          age_group: `${goal.min_age}-${goal.max_age}`,
+          materials: "",
+          goal: objective,
+        })),
+      ],
+      scaffolding: { if_too_hard: "", if_too_easy: "" },
+      environmental_adaptations: [...goal.strategies, ...goal.accommodations],
+      ai_decision_rule: "",
+    }));
+  }
   const key = profession === "emotional_therapist" && age >= 13 ? "emotional_therapist_adolescent" : profession;
   const entry = knowledge[key as keyof typeof knowledge];
-  return entry ? entry.clinical_domains.filter((domain) => domain.activities.some((activity) => {
+  if (!entry) return [];
+  const approvedPreschoolGoals = age <= 6
+    ? ECOLOGICAL_APPROVED_CLINICAL_GOALS[
+        key as Exclude<keyof typeof ECOLOGICAL_APPROVED_CLINICAL_GOALS, "kindergarten_teacher">
+      ] as unknown as ClinicalApprovedGoalSource
+    : undefined;
+  const approvedBySource = new Map<string, { ageGroup: string; goal: string }>(
+    (approvedPreschoolGoals?.goals || []).map((goal) => [
+      `${goal.domain_id}\u0000${goal.activity_name}`,
+      {
+        ageGroup: `${approvedPreschoolGoals!.age_min}-${approvedPreschoolGoals!.age_max}`,
+        goal: goal.goal,
+      },
+    ]),
+  );
+  return entry.clinical_domains.map((domain) => {
+    const activities = domain.activities.flatMap((activity) => {
+      const approved = approvedBySource.get(`${domain.domain_id}\u0000${activity.name}`);
+      if (age === 3 && !approved) return [];
+      return approved
+        ? [{ ...activity, age_group: approved.ageGroup, goal: approved.goal }]
+        : [activity];
+    });
+    return { ...domain, activities };
+  }).filter((domain) => domain.activities.some((activity) => {
     const [min, max] = activity.age_group.split("-").map(Number);
     return age >= min && age <= max;
-  })) : [];
+  }));
 }
 
 export function candidatesFor(sourcesSelected: EcoContribution[], age: number | null, settingType?: string): EcoCandidate[] {
   const candidates = new Map<string, EcoCandidate>();
   for (const contribution of sourcesSelected) {
-    for (const domain of clinicalDomains(contribution.profession, age)) {
+    for (const domain of clinicalDomains(contribution.profession, age, settingType)) {
       if (!contribution.content.domainEvidence?.[domain.domain_id]?.trim()) continue;
+      const kindergartenGoal = contribution.profession === "kindergarten_teacher"
+        ? ECOLOGICAL_APPROVED_CLINICAL_GOALS.kindergarten_teacher.goals
+          .find((goal) => goal.id === domain.domain_id)
+        : undefined;
       for (const activity of domain.activities) {
         const [min, max] = activity.age_group.split("-").map(Number);
         if (age === null || age < min || age > max) continue;
@@ -58,9 +120,15 @@ export function candidatesFor(sourcesSelected: EcoContribution[], age: number | 
               .filter(Boolean).join(" · "),
             materials: activity.materials,
             adaptations: [...domain.environmental_adaptations],
-            measurementGuidance: [...ECOLOGICAL_PROFESSION_GUIDANCE[contribution.profession as keyof typeof ECOLOGICAL_PROFESSION_GUIDANCE]
-              .measurement_guidance],
-            source: contribution.profession === "emotional_therapist" && age >= 13 ? sources.adolescent : sources.school,
+            measurementGuidance: kindergartenGoal
+              ? [kindergartenGoal.indicators]
+              : [...ECOLOGICAL_PROFESSION_GUIDANCE[contribution.profession as keyof typeof ECOLOGICAL_PROFESSION_GUIDANCE]
+                .measurement_guidance],
+            source: contribution.profession === "kindergarten_teacher"
+              ? sources.kindergartenTeacher
+              : contribution.profession === "emotional_therapist" && age >= 13
+                ? sources.adolescent
+                : sources.school,
             ageMin: min, ageMax: max, evidenceContributionIds: [contribution.id],
           } satisfies EcoCandidate;
           const localized = adaptEcologicalCandidateForAge(candidate, age, settingType);
@@ -103,7 +171,7 @@ export function buildEcologicalDraft(workspace: EcoWorkspace, selected: EcoContr
       else if (!answered(contribution.content.answers?.[field.id])) missing++;
     }
     if (missing) gaps.push(`${contribution.author_name}: חסרים ${missing} שדות נדרשים בשאלון המקצועי.`);
-    if (contribution.profession !== "kindergarten_teacher" && !Object.values(contribution.content.domainEvidence || {}).some((text) => text.trim())) {
+    if (!Object.values(contribution.content.domainEvidence || {}).some((text) => text.trim())) {
       gaps.push(`${contribution.author_name}: לא תועדו ראיות לתחום מקצועי; לא הוצעו מטרות מתרומה זו.`);
     }
   }

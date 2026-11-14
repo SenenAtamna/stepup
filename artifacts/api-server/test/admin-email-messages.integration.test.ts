@@ -127,21 +127,28 @@ async function createAdminSession(): Promise<TestUser> {
   }
 
   const link = await linkResponse.json();
-  if (typeof link?.action_link !== "string") {
-    throw new Error("Admin sign-in link did not include an action URL");
+  if (
+    typeof link?.hashed_token !== "string" ||
+    typeof link?.verification_type !== "string"
+  ) {
+    throw new Error("Admin sign-in link did not include verification data");
   }
 
-  const verifyResponse = await fetch(link.action_link, { redirect: "manual" });
-  const location = verifyResponse.headers.get("location");
-  if (!location) {
-    throw new Error(`Admin sign-in link did not redirect: ${verifyResponse.status}`);
+  const verifyResponse = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+    method: "POST",
+    headers: anonHeaders,
+    body: JSON.stringify({
+      token_hash: link.hashed_token,
+      type: link.verification_type,
+    }),
+  });
+  if (!verifyResponse.ok) {
+    throw new Error(`Admin sign-in verification failed: ${verifyResponse.status}`);
   }
-
-  const token = new URLSearchParams(new URL(location).hash.slice(1)).get(
-    "access_token",
-  );
+  const verified = await verifyResponse.json();
+  const token = verified?.access_token;
   if (!token) {
-    throw new Error("Admin sign-in redirect did not include an access token");
+    throw new Error("Admin sign-in verification did not include an access token");
   }
 
   return { id: admin.id, email: admin.email, token };

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "profession_key": "physical_therapist",
+  "age_min": 3,
+  "age_max": 6,
+  "source": "approved clinical goal bank and physical-therapy clinical decision engine",
+  "goals": [
+    { "domain_id": "pt_mobility_stairs", "activity_name": "אימון מדרגות מדורג", "goal": "מעבר מעלייה בצעד רודף לעלייה לסירוגין, תוך הפחתה הדרגתית של תמיכת המעקה רק לפי היכולת והערכת הבטיחות" },
+    { "domain_id": "pt_mobility_stairs", "activity_name": "מסלול שיווי משקל דינמי", "goal": "שיפור תגובות שיווי משקל והגנה בעת הפרעה ליציבה" },
+    { "domain_id": "pt_core_strength_posture", "activity_name": "עבודה במנחים מאתגרים כנגד כוח הכובד", "goal": "חיזוק זוקפי הגו וחגורת הכתפיים במנח שכיבה על הבטן (Prone Extension)" },
+    { "domain_id": "pt_core_strength_posture", "activity_name": "הליכות חיות ותרגילי משקל גוף", "goal": "ייצוב מפרקי הליבה והגפיים באמצעות נשיאת משקל דינמית" }
+  ]
+}

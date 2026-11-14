@@ -9,7 +9,7 @@
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
     "check:stepup": "pnpm --filter @workspace/stepup run typecheck && pnpm --filter @workspace/stepup run build",
     "check:types-react": "pnpm --filter @workspace/scripts run check:types-react",
-    "check:ecological": "node scripts/generate-ecological-questionnaires.mjs --check && node --test scripts/kindergarten-teacher-questionnaire.test.mjs && bash scripts/test-ecological-db.sh && pnpm --filter @workspace/api-server exec vitest run test/ecological-iep.test.ts test/ecological-api.test.ts test/organization-ecological-deliveries.test.ts && pnpm --filter @workspace/stepup exec vitest run src/__tests__/ecological-panel.test.tsx src/__tests__/ecological-comparison.test.tsx",
+    "check:ecological": "node scripts/generate-ecological-questionnaires.mjs --check && node scripts/generate-ecological-approved-goals.mjs --check && node --test scripts/kindergarten-teacher-questionnaire.test.mjs && bash scripts/test-ecological-db.sh && pnpm --filter @workspace/api-server exec vitest run test/ecological-iep.test.ts test/ecological-api.test.ts test/organization-ecological-deliveries.test.ts test/approved-clinical-goal-bank-migration.test.ts && pnpm --filter @workspace/stepup exec vitest run src/__tests__/ecological-panel.test.tsx src/__tests__/ecological-comparison.test.tsx",
     "sync:test-schema": "pnpm --filter @workspace/scripts run sync:test-schema",
     "test:plan-creation": "pnpm --filter @workspace/api-server exec vitest run test/plan-creation.integration.test.ts",
     "check:daily-briefing-schema": "node scripts/check-daily-briefing-schema.mjs",

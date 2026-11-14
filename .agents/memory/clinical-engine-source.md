@@ -26,3 +26,9 @@ The goal bank is a curated subset of clinical-engine activities, not an automati
 **Why:** Automatically treating every source activity as approved would silently expand clinical scope, while comparing source labels directly with bank labels would reject valid canonical mappings.
 
 **How to apply:** When changing the approved set, make the clinical scope decision explicit, then check exact goal text, profession mapping, and parsed age bounds against the migration seed and any later correction migrations.
+
+The user approved expanding sourced goals to ages 3–6 for the early-childhood organization plan, and explicitly approved the special-education scope for kindergarten teachers. Use only approved source text, with kindergarten-specific goals and objectives kept in their own profession source.
+
+**Why:** Three-year-olds need supported ecological goals, but clinical wording must not be invented or borrowed across professional roles without explicit approval.
+
+**How to apply:** Keep age-3–6 JSON separate per profession, verify goals against approved sources, preserve the approved kindergarten objectives and setting limits, and do not extend this cross-role approval to other professions.

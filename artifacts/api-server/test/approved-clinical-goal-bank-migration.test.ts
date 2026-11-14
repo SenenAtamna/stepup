@@ -309,6 +309,35 @@ async function readGoalBankForProfession(
 }
 
 describe("approved clinical goal-bank migration", () => {
+  it("keeps preschool goal resources profession-scoped and source-approved", () => {
+    const sourceGoals = approvedSourceGoals().filter((goal) => goal.ageMax <= 12);
+    const preschoolGoals = Object.keys(APPROVED_CORE_DOMAINS).flatMap((professionKey) => {
+      const resource = JSON.parse(readFileSync(
+        new URL(
+          `../../../lib/stepup-catalog/resources/professions/${professionKey}/ecological-approved-goals.json`,
+          import.meta.url,
+        ),
+        "utf8",
+      ));
+      expect(resource.profession_key).toBe(professionKey);
+      expect(resource.age_min).toBe(3);
+      expect(resource.age_max).toBe(6);
+      return resource.goals.map((goal: { goal: string }) => ({
+        profession: PROFESSION_LABELS[professionKey].goalBankLabel,
+        baseGoal: goal.goal,
+      }));
+    });
+    expect(preschoolGoals.length).toBeGreaterThan(0);
+    expect(new Set(preschoolGoals.map((goal) => `${goal.profession}\u0000${goal.baseGoal}`)).size)
+      .toBe(preschoolGoals.length);
+    for (const goal of preschoolGoals) {
+      expect(sourceGoals).toContainEqual(expect.objectContaining(goal));
+    }
+    const approvedScope = sourceGoals.map((goal) => `${goal.profession}\u0000${goal.baseGoal}`).sort();
+    const addedScope = preschoolGoals.map((goal) => `${goal.profession}\u0000${goal.baseGoal}`).sort();
+    expect(addedScope).toEqual(approvedScope);
+  });
+
   it("seeds exactly the approved source goals with canonical professions and source age bounds", () => {
     const approvedGoals = approvedSourceGoals();
     const seedGoals = [

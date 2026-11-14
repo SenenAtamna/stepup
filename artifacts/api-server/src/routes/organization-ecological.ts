@@ -131,7 +131,7 @@ async function workspace(scope: Scope): Promise<EcoWorkspace> {
     ...raw, educationalSettingType,
     questionnaire: raw.canContribute && raw.profession ? ECO_QUESTIONNAIRES[raw.profession] || null : null,
     environments: raw.environments || KINDERGARTEN_ENVIRONMENTS,
-    domains: clinicalDomains(raw.profession, raw.child.age).map((domain) => ({ id: domain.domain_id, label: domain.domain_name })),
+    domains: clinicalDomains(raw.profession, raw.child.age, educationalSettingType).map((domain) => ({ id: domain.domain_id, label: domain.domain_name })),
     overarchingGoals,
   };
 }

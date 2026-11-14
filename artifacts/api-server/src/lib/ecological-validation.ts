@@ -64,7 +64,7 @@ export function validateContribution(input: unknown, workspace: EcoWorkspace): E
     if (!workspace.environments.some((env) => env.id === id)) return bad();
     environmentNotes[id] = notes(entries, [...environmental.fields.map((f) => f.id), environmental.section_id]);
   }
-  const domains = clinicalDomains(workspace.profession, workspace.child.age);
+  const domains = clinicalDomains(workspace.profession, workspace.child.age, workspace.educationalSettingType);
   return {
     answers: answers(data.answers, regular.flatMap((section) => section.fields)),
     notes: notes(data.notes, regular.flatMap((section) => [section.section_id, ...section.fields.map((f) => f.id)])),

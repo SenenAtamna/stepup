@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "profession_key": "behavior_analyst",
+  "age_min": 3,
+  "age_max": 6,
+  "source": "approved clinical goal bank and behavior-analysis clinical decision engine",
+  "goals": [
+    { "domain_id": "aba_task_avoidance", "activity_name": "מערך כלכלת אסימונים מדורג", "goal": "התניית ביצוע מקטעי משימה בקבלת חיזוק מיידי ומובחן" },
+    { "domain_id": "aba_task_avoidance", "activity_name": "הוראת התנהגות חילופית לתקשורת תפקודית", "goal": "החלפת התנהגות מאתגרת בפנייה מילולית/חזותית תקנית לקבלת הפוגה" },
+    { "domain_id": "aba_compliance_transitions", "activity_name": "שעון חול חזותי והתרעות מקדימות", "goal": "הפחתת חרדה ואי-ודאות לפני סיום פעילות מועדפת" },
+    { "domain_id": "aba_compliance_transitions", "activity_name": "רצף הוראות קלות לפני בקשת המטרה", "goal": "יצירת מומנטום חיובי (3 בקשות קלות ומהנות $\\leftarrow$ בקשת המטרה הקשה)" }
+  ]
+}
