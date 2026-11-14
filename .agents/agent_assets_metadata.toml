@@ -656,3 +656,17 @@ mtime_ms = 1794630290066
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/fc59f053-6c66-4369-b3b8-7dd3a246312e/027bb00d-5265-4b00-9cbb-fd84de495262"
 storage_version_token = "1794630589672977"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "isHd2_LTFICdNmJ89iyOL"
+uri = "file://generated-artifacts/sample-tala-general-2026-11-14.docx"
+type = "word_document"
+title = "דוגמה לתל״א כללית"
+description = "קובץ Word לדוגמה, עם פרטים ומטרות בדיוניים, במבנה החדש והאחיד."
+logical_id = "3c5e92d6-0127-4887-84a3-5a14cb5129ac"
+content_hash = "sha256:5b5a5a62976d43546b18ed086f6cda8edcf590bfaf314985f3e5e962eebec8f9"
+size = 24363
+mtime_ms = 1794632440717
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/3c5e92d6-0127-4887-84a3-5a14cb5129ac/2e7805a0-0270-4cce-a101-a18414278d1e"
+storage_version_token = "1794632467718641"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
