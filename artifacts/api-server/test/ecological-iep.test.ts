@@ -95,7 +95,7 @@ describe("ecological JSON-only source boundaries", () => {
     expect(adaptedQuestionnaireAndObservations).toEqual({
       question: "מה קורה בפעילות משולבת בגן?",
       environment: "חצר הגן",
-      observation: "הילד משתתף בפעילויות מובנות בגן במרחב הגן",
+      observation: "הילד משתתף בפעילויות מובנות בגן",
       integratedActivity: "בפעילות משולבת בגן",
       support: "שולחן הפעילות / שולחן היצירה וכרטיסיות תומכות פעילות",
     });
@@ -293,7 +293,7 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect([...xml.matchAll(/בדיקה מתועדת/g)]).toHaveLength(1);
     expect(xml).toContain("נדרש מדד ייחודי על בסיס תיעוד המטרה");
     expect(xml).toContain("הצלחה בפעילויות מובנות בגן");
-    expect(xml).toContain("איש/אשת צוות הגן תבדוק במרחב הגן");
+    expect(xml).toContain("איש/אשת צוות הגן תבדוק בגן");
     expect(xml).toContain("חצר הגן");
     expect(xml).toContain("שולחן הפעילות / שולחן היצירה במרחב הגן");
     expect(xml).not.toContain("חצר בית הספר");

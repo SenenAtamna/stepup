@@ -53,7 +53,7 @@ describe('strengths and successes contract', () => {
     expect(prompt).toContain('these six fixed sections');
     expect(prompt).toContain('מסגרת הגן');
     expect(prompt).toContain('containing only the child\'s age, educational setting');
-    expect(prompt).toContain('Do not repeat the strengths list');
+    expect(prompt).toContain('do not repeat the strengths list there');
     expect(prompt).toContain('daily functioning and the supports needed');
     expect(prompt).toContain('שנת לימודים 2026–2027');
     expect(prompt).not.toContain('בתוך אזור זה יוצג תת-סעיף');
