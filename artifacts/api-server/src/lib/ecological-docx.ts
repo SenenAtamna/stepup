@@ -175,7 +175,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     p(`גן / מסגרת חינוכית: ${shown(context.institution) || "לא צוין"}`),
     p(`תאריך הפקה: ${dateLabel(plan.created_at) || "לא צוין"}`),
   ];
-  if (demoLabel) children.push(p(`דוגמה בדיונית — ${demoLabel}`, { bold: true, color: COLORS.muted }));
+  if (demoLabel) children.push(p(`נתוני בדיקה — ${demoLabel}`, { bold: true, color: COLORS.muted }));
   children.push(
     sectionTitle("רקע ותקציר"),
     grid(["נושא", "מידע"], [
@@ -251,13 +251,22 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       ["פערים או עמדות שונות לבירור", shown(context.disagreements)],
     ].map(([label, value]) => [label, value || "לא תועד"]), [3400, 7600]),
     sectionTitle("המלצות להורים/בית"),
-    p("לא תועדו המלצות נפרדות לבית."),
+    p(shown((content as unknown as { demoHomeRecommendations?: unknown }).demoHomeRecommendations)
+      || "לא תועדו המלצות נפרדות לבית."),
     sectionTitle("חתימות"),
-    p("החתימות מיועדות למילוי ידני ואינן נוצרות אוטומטית."),
+    p(demoLabel
+      ? "מסמך נתוני בדיקה: אין בו חתימות או אישור קליני."
+      : "החתימות מיועדות למילוי ידני ואינן נוצרות אוטומטית."),
     grid(["תפקיד", "שם", "חתימה", "תאריך"], [
-      ["גננת / מנהלת", "", "", ""],
-      ["הורה / אפוטרופוס", "", "", ""],
-      ["הורה / אפוטרופוס נוסף", "", "", ""],
+      ...(demoLabel ? [
+        ["גננת / מנהלת", "תפקיד בדיקה", "לא נחתם — נתוני בדיקה", dateLabel(plan.created_at)],
+        ["הורה / אפוטרופוס", "לא נוצר שם אישי", "לא נחתם — נתוני בדיקה", dateLabel(plan.created_at)],
+        ["הורה / אפוטרופוס נוסף", "לא נוצר שם אישי", "לא נחתם — נתוני בדיקה", dateLabel(plan.created_at)],
+      ] : [
+        ["גננת / מנהלת", "", "", ""],
+        ["הורה / אפוטרופוס", "", "", ""],
+        ["הורה / אפוטרופוס נוסף", "", "", ""],
+      ]),
     ], [2500, 2700, 3300, 2500]),
     p(`התוכנית ${plan.status === "final" ? "אושרה" : "טיוטה — טרם אושרה"}. המידע מוצג לפי התיעוד שנמסר. אין במסמך חתימה דיגיטלית.`, { color: COLORS.muted }),
     p("הופק על ידי מערכת סטפאפ", { align: AlignmentType.CENTER, color: COLORS.muted }),

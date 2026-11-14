@@ -179,7 +179,7 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect(xml).toContain("תחילת שנה");
     expect(xml).toContain("בדיקה מתועדת");
     expect(xml).toContain("מרפאה בעיסוק לדוגמה");
-    expect(xml).toContain("דוגמה בדיונית");
+    expect(xml).toContain("נתוני בדיקה — כל השמות והפרטים במסמך בדיוניים");
     expect(xml).toContain("כל השמות והפרטים במסמך בדיוניים");
     expect(xml).not.toContain(content.candidates[0].id);
     expect(xml).toContain("השתתפות ועצמאות");

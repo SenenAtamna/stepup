@@ -220,7 +220,7 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
     centeredParagraph(`תוכנית לימודים אישית (תל״א) — ${safeText(input.childName) || "לא צוין"}`, { bold: true, size: 30 }),
     centeredParagraph(`שנת לימודים: ${safeText(input.schoolYear)}`),
     ...(input.status === "draft" ? [centeredParagraph("טיוטה", { color: "65747B" })] : []),
-    ...(input.demoLabel ? [paragraph(`דוגמה בדיונית — ${safeText(input.demoLabel)}`)] : []),
+    ...(input.demoLabel ? [paragraph(`נתוני בדיקה — ${safeText(input.demoLabel)}`)] : []),
     paragraph("פרטי המטופל", true),
     paragraph(`שם: ${safeText(input.childName) || "לא צוין"}`),
     paragraph(`תחום טיפול: ${profession}`),
@@ -236,7 +236,7 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
     ].filter(Boolean).join(" · ") || "לא תועד תפקוד בתחום המקצועי."}`),
     paragraph("מטרות שנתיות", true),
     grid(["מס׳", "מטרה", "תחום", "אינדיקטורים", "אסטרטגיות", "לוח זמנים"], annualGoalRows, [500, 2000, 1400, 2700, 2500, 1200]),
-    paragraph("כל המדדים ותאריכי היעד במסמכי הדגמה הם בדויים. בתוכנית אמיתית יש להשתמש במידע שתועד ואושר בלבד.", false),
+    paragraph("המדדים ותאריכי היעד במסמך זה נוצרו לצורך בדיקת המערכת ואינם משקפים נתונים קליניים אמיתיים.", false),
     paragraph("המלצות מקצועיות", true),
     ...listParagraphs(professionalRecommendations),
     paragraph("המלצות להורים/בית", true),
@@ -286,7 +286,7 @@ export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<
     paragraph(`תלמיד/ה: ${input.childName} · שנת לימודים: ${input.schoolYear} · תקופה: ${input.period}`),
     paragraph(`גרסה ${input.version} · ${input.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"} · ${input.authorName}${input.professionLabel ? ` · ${input.professionLabel}` : ""} · עודכן: ${input.updatedAt}`),
   ];
-  if (input.demoLabel) paragraphs.push(paragraph(`דוגמה בדיונית — ${safeText(input.demoLabel)}`, true));
+  if (input.demoLabel) paragraphs.push(paragraph(`נתוני בדיקה — ${safeText(input.demoLabel)}`, true));
 
   for (const section of schema.sections) {
     paragraphs.push(paragraph(section.section_title, true));

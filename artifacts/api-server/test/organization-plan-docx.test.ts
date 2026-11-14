@@ -9,13 +9,13 @@ describe("organization plan Word export", () => {
   it("exports an individual TALA using the requested document structure", async () => {
     const buffer = await buildOrganizationPlanDocx({
       documentType: "individual_discipline_tala",
-      childName: "ילד לדוגמה",
+      childName: "ילד בדיקה",
       age: 5,
       schoolYear: "2026-2027",
       period: "תחילת שנה",
       status: "draft",
       version: 2,
-      authorName: "מטפלת לדוגמה",
+      authorName: "מטפלת בדיקה",
       professionLabel: "ריפוי בעיסוק",
       updatedAt: "2026-11-13T00:00:00Z",
       content: {
@@ -24,8 +24,8 @@ describe("organization plan Word export", () => {
           service_delivery_model: ["טיפול פרטני בחדר טיפולים"],
           weekly_allocation_hours: 1,
           assessment_sources: ["תצפית ישירה של איש המקצוע"],
-          domain_strengths: "דוגמה בלבד: משתתף בפעילות יצירה.",
-          domain_challenges: "דוגמה בלבד: זקוק לתיווך במטלה חדשה.",
+          domain_strengths: "משתתף בפעילות יצירה.",
+          domain_challenges: "זקוק לתיווך במטלה חדשה.",
           review_date: "2027-01-15",
           progress_status: "טרם הוערך (תוכנית התחלתית)",
           evaluation_evidence: "טרם נאספו נתונים.",
@@ -35,7 +35,7 @@ describe("organization plan Word export", () => {
             id: "goal-1",
             values: {
               goal_domain_category: "מוטוריקה עדינה",
-              long_term_goal: "דוגמה בלבד: יבצע רצף קצר של פעולות.",
+              long_term_goal: "יבצע רצף קצר של פעולות.",
               measurable_objectives: "בשלוש מתוך ארבע הזדמנויות.",
               intervention_strategies: "תרגול במשחק יצירה.",
               carryover_recommendations: "לתרגל פעילות קצרה בתיאום עם המשפחה.",
@@ -44,7 +44,7 @@ describe("organization plan Word export", () => {
         },
       },
       overarchingGoalLabels: {},
-      demoLabel: "כל השמות והפרטים במסמך בדיוניים",
+      demoLabel: "המידע נוצר לצורך בדיקת המערכת בלבד ואינו מתעד ילד אמיתי.",
     });
     const directory = mkdtempSync(join(tmpdir(), "organization-plan-docx-"));
     try {
@@ -70,12 +70,13 @@ describe("organization plan Word export", () => {
       expect(xml).toContain("אינדיקטורים");
       expect(xml).toContain("אסטרטגיות");
       expect(xml).toContain("לוח זמנים");
-      expect(xml).not.toContain("מטפלת לדוגמה");
+      expect(xml).not.toContain("מטפלת בדיקה");
       expect(xml).toContain("ריפוי בעיסוק");
       expect(xml).toContain("טיוטה");
-      expect(xml).toContain("כל השמות והפרטים במסמך בדיוניים");
-      expect(xml).toContain("דוגמה בלבד: משתתף בפעילות יצירה.");
-      expect(xml).toContain("דוגמה בלבד: יבצע רצף קצר של פעולות.");
+      expect(xml).toContain("נתוני בדיקה — המידע נוצר לצורך בדיקת המערכת בלבד ואינו מתעד ילד אמיתי.");
+      expect(xml).toContain("משתתף בפעילות יצירה.");
+      expect(xml).toContain("יבצע רצף קצר של פעולות.");
+      expect(xml).not.toContain("דוגמה");
       expect(xml).toContain("גיל");
       expect(xml).toContain("5");
       expect(xml).not.toContain("תל״א דיסציפלינרית נפרדת");

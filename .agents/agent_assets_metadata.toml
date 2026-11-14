@@ -670,3 +670,45 @@ mtime_ms = 1794632440717
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/3c5e92d6-0127-4887-84a3-5a14cb5129ac/2e7805a0-0270-4cce-a101-a18414278d1e"
 storage_version_token = "1794632467718641"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "z0yzZUaONk_C6nDcuR0yL"
+uri = "file://generated-artifacts/%D7%AA%D7%99%D7%A7-%D7%91%D7%93%D7%99%D7%A7%D7%94-%D7%A1.%D7%A2.zip"
+type = "unspecified"
+title = "חבילת תיק הבדיקה ס.ע"
+description = "תיק ילד, שבע תל״אות אישיות, תל״א כללית ופרטי החבילה. כל התוכן מסומן כנתוני בדיקה."
+logical_id = "18862a99-5dea-4748-8e59-4e41f9f3821c"
+content_hash = "sha256:febccb002d379d0e74488c78a3f2bbfd082739fe6357730555a1c1ec21ba6282"
+size = 206161
+mtime_ms = 1794633522637
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/18862a99-5dea-4748-8e59-4e41f9f3821c/83eadf87-b8ae-427f-80f2-7a676064042a"
+storage_version_token = "1794633687081632"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "Yct-6NvF9KwMlCCvTuDNj"
+uri = "file://generated-artifacts/%D7%AA%D7%99%D7%A7-%D7%91%D7%93%D7%99%D7%A7%D7%94-%D7%A1.%D7%A2/%D7%AA%D7%99%D7%A7-%D7%99%D7%9C%D7%93-%D7%A1.%D7%A2.docx"
+type = "word_document"
+title = "תיק הילד ס.ע"
+description = "פרופיל רב־תחומי, מטרות־על ותיעוד תצפיות בעשר סביבות."
+logical_id = "7b8bf6e2-8ba0-4f87-babf-158cfc80118d"
+content_hash = "sha256:d241c597cbad15ab67ba0b36846bdf8383b9b0fbfa4c21d924d14abce63f5cf6"
+size = 29564
+mtime_ms = 1794633522265
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/7b8bf6e2-8ba0-4f87-babf-158cfc80118d/3202d22d-a13c-4a30-9fab-e92cc97d5ee0"
+storage_version_token = "1794633688471631"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "g5Soy24y8rOyKbeCesMKD"
+uri = "file://generated-artifacts/%D7%AA%D7%99%D7%A7-%D7%91%D7%93%D7%99%D7%A7%D7%94-%D7%A1.%D7%A2/%D7%AA%D7%9C%D7%B4%D7%90-%D7%9B%D7%9C%D7%9C%D7%99%D7%AA-%D7%A1.%D7%A2.docx"
+type = "word_document"
+title = "התל״א הכללית ס.ע"
+description = "תוכנית כללית עם תרומות הצוות ויעדים שנבחרו מתוך מאגרי הידע המאושרים."
+logical_id = "bb582b67-1c0e-44e3-a425-76adf393a049"
+content_hash = "sha256:e973bee30934d99d4334171462d092abbccb2015b55903e0baf78680248b3fb8"
+size = 32264
+mtime_ms = 1794633522497
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/bb582b67-1c0e-44e3-a425-76adf393a049/a4f45833-bd16-4095-812d-c0144127ee7d"
+storage_version_token = "1794633689811897"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
