@@ -34,7 +34,7 @@ _Describe the high-level user-facing capabilities of this app once they exist._
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Treat requirements and guidance the user sends for this project as lasting rules, not one-off requests. Update the relevant source files and all dependent application, generation, export, and test code.
 
 ## Gotchas
 
