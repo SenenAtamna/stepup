@@ -495,6 +495,208 @@ export async function buildIepDocxBuffer(
   return Packer.toBuffer(doc);
 }
 
+export interface ChildDossierDocxInput {
+  child: Record<string, any>;
+  reports: Array<Record<string, any>>;
+  sessions: Array<Record<string, any>>;
+  files: Array<Record<string, any>>;
+}
+
+const DOSSIER_STATUS_LABELS: Record<string, string> = {
+  not_started: "טרם התחיל",
+  in_progress: "בתהליך",
+  achieved: "הושג",
+};
+
+function dossierText(value: unknown): string {
+  if (typeof value === "string") return normalizeAutismWording(value).trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return "";
+}
+
+function dossierDate(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("he-IL");
+}
+
+function dossierTable(headers: string[], rows: string[][]): Table {
+  const widths = headers.map(() => Math.floor(100 / headers.length));
+  return new Table({
+    visuallyRightToLeft: true,
+    alignment: AlignmentType.LEFT,
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+      bottom: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+      left: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+      right: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+      insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: "82959A" },
+      insideVertical: { style: BorderStyle.SINGLE, size: 4, color: "82959A" },
+    },
+    rows: [
+      new TableRow({
+        tableHeader: true,
+        children: headers.map((header, index) => headerCell(header, widths[index])),
+      }),
+      ...rows.map((row) => new TableRow({
+        children: row.map((value, index) => bodyCell(value || "לא תועד", widths[index])),
+      })),
+    ],
+  });
+}
+
+/** Builds a private child dossier from caller-authorized records without educational-setting rewrites. */
+export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promise<Buffer> {
+  const child = input.child;
+  const goals = Array.isArray(child.yearly_goals) ? child.yearly_goals : [];
+  const reports = [...input.reports].sort((left, right) =>
+    String(left.created_at || "").localeCompare(String(right.created_at || "")));
+  const sessions = [...input.sessions].sort((left, right) =>
+    String(left.date || "").localeCompare(String(right.date || "")));
+  const files = [...input.files].sort((left, right) =>
+    String(left.created_at || "").localeCompare(String(right.created_at || "")));
+  const children: Array<Paragraph | Table> = [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [new ImageRun({
+        type: "png",
+        data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
+        transformation: { width: 64, height: 64 },
+        altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
+      })],
+    }),
+    new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 100 },
+      children: [run(`תיק מטופל/ת — ${dossierText(child.name)}`, {
+        bold: true, size: 32, color: "172B4D",
+      })],
+    }),
+    para(`תאריך הפקה: ${new Date().toLocaleDateString("he-IL")}`, { color: "65747B" }),
+    sectionHeading("פרטי המטופל/ת"),
+    dossierTable(["פרט", "מידע"], [
+      ["שם", dossierText(child.name)],
+      ["גיל", child.age == null ? "" : String(child.age)],
+      ["מין", dossierText(child.gender)],
+      ["אבחנה", normalizeDiagnosisForDisplay(child.diagnosis) || "לא תועדה"],
+      ["רקע", dossierText(child.background)],
+      ["תצפית ראשונית", dossierText(child.initial_observation)],
+      ["חוזקות", dossierText(child.strengths)],
+      ["התאמות ותמיכות", dossierText(child.adaptations)],
+      ["תיעוד שיחת הורים", [
+        dossierDate(child.parent_conversation_date),
+        dossierText(child.parent_conversation_notes),
+      ].filter(Boolean).join(" · ")],
+    ]),
+    sectionHeading("פרופיל תפקודי"),
+    dossierTable(["תחום", "סטטוס", "תיאור ותצפיות"], [
+      ["עיבוד חושי", dossierText(child.sensory_status), dossierText(child.sensory_notes)],
+      ["מוטוריקה גסה", dossierText(child.motor_gross_status), dossierText(child.motor_gross_notes)],
+      ["מוטוריקה עדינה", dossierText(child.motor_fine_status), dossierText(child.motor_fine_notes)],
+      ["חברתי", dossierText(child.social_status), dossierText(child.social_notes)],
+      ["קוגניטיבי", dossierText(child.cognitive_status), dossierText(child.cognitive_notes)],
+      ["תפקודי יום־יום", dossierText(child.adl_status), dossierText(child.adl_notes)],
+    ]),
+    sectionHeading("מטרות שנתיות"),
+    goals.length
+      ? dossierTable(["מס׳", "מטרה", "תחום", "סטטוס"], goals.map((goal: any, index: number) => [
+        String(index + 1),
+        dossierText(typeof goal === "string" ? goal : goal?.description),
+        goal?.category ? displayIepGoalCategory(goal.category) : "",
+        DOSSIER_STATUS_LABELS[String(goal?.status || "")] || dossierText(goal?.status),
+      ]))
+      : para("לא תועדו מטרות שנתיות."),
+    sectionHeading("תוכניות וסיכומים מקצועיים"),
+  ];
+
+  if (!reports.length) children.push(para("לא תועדו תוכניות או סיכומים מקצועיים."));
+  for (const report of reports) {
+    const content = normalizeAutismWording(
+      report.content && typeof report.content === "object" ? report.content : {},
+    ) as Record<string, any>;
+    children.push(subsectionHeading([
+      dossierText(report.title) || dossierReportType(report.type),
+      dossierText(content.school_year),
+      dossierDate(report.created_at),
+    ].filter(Boolean).join(" · ")));
+    for (const [label, value] of [
+      ["רקע ותקציר", content.summary],
+      ["תפקוד נוכחי וממצאים", content.present_level],
+      ["חוזקות והצלחות", Array.isArray(content.strengths_and_successes) ? content.strengths_and_successes.join("\n") : ""],
+      ["המלצות מקצועיות", Array.isArray(content.recommendations) ? content.recommendations.join("\n") : ""],
+      ["המלצות לבית", Array.isArray(content.parent_recommendations) ? content.parent_recommendations.join("\n") : ""],
+    ]) {
+      const text = dossierText(value);
+      if (text) {
+        children.push(para(label, { bold: true, color: "0F766E" }));
+        children.push(...multilineParas(text));
+      }
+    }
+    if (Array.isArray(content.goals) && content.goals.length) {
+      children.push(para("מטרות שנכללו במסמך", { bold: true, color: "0F766E" }));
+      children.push(dossierTable(["מס׳", "מטרה", "תחום", "מדדים", "אסטרטגיות"], content.goals.map((goal: any, index: number) => [
+        String(index + 1),
+        dossierText(typeof goal === "string" ? goal : goal?.description),
+        goal?.category ? displayIepGoalCategory(goal.category) : "",
+        Array.isArray(goal?.indicators) ? goal.indicators.map(dossierText).filter(Boolean).join(" · ") : "",
+        Array.isArray(goal?.strategies) ? goal.strategies.map(dossierText).filter(Boolean).join(" · ") : "",
+      ])));
+    }
+  }
+
+  children.push(sectionHeading("תיעוד מפגשים"));
+  if (!sessions.length) {
+    children.push(para("לא תועדו מפגשים."));
+  } else {
+    children.push(dossierTable(["תאריך", "דף עבודה", "תצפיות ותיעוד"], sessions.map((session) => [
+      dossierDate(session.date),
+      dossierText(session.worksheet_name),
+      dossierText(session.observations),
+    ])));
+  }
+
+  children.push(sectionHeading("מסמכים שהועלו לתיק"));
+  if (!files.length) {
+    children.push(para("לא הועלו מסמכים."));
+  } else {
+    for (const file of files) {
+      children.push(subsectionHeading([
+        dossierText(file.file_name) || "מסמך ללא שם",
+        dossierDate(file.created_at),
+      ].filter(Boolean).join(" · ")));
+      const extractedText = dossierText(file.extracted_text);
+      children.push(...multilineParas(extractedText || "לא נשמר טקסט שניתן להציג ממסמך זה."));
+    }
+  }
+
+  children.push(new Paragraph({
+    bidirectional: true,
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 400 },
+    children: [run("הופק על ידי מערכת סטפאפ · המידע משקף את הרשומות שנשמרו בתיק במועד ההפקה.", {
+      size: 18, color: "65747B",
+    })],
+  }));
+
+  return Packer.toBuffer(new Document({
+    styles: { default: { document: { run: { font: "Arial", size: 21, rightToLeft: true } } } },
+    sections: [{ properties: {}, children }],
+  }));
+}
+
+function dossierReportType(type: unknown): string {
+  const labels: Record<string, string> = {
+    iep: "תוכנית לימודים אישית",
+    iep_archive: "תוכנית לימודים אישית קודמת",
+    progress: "סיכום התקדמות",
+    summary: "סיכום טיפול",
+    alert: "עדכון",
+  };
+  return labels[String(type || "")] || "מסמך מקצועי";
+}
+
 // ── Create-once & store ──────────────────────────────────────────────────────
 
 export interface IepDocxLink {

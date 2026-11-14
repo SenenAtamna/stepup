@@ -42,7 +42,7 @@ import {
   retryDocumentDelivery,
   startOneClickReport,
 } from '@/lib/smartContent';
-import { openReportDocx } from '@/utils/iepDocx';
+import { downloadChildDossier, openReportDocx } from '@/utils/iepDocx';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
 import { isArchivedIepReport } from '@/lib/status-labels';
@@ -111,6 +111,7 @@ const ChildProfile = () => {
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [openingIepDocx, setOpeningIepDocx] = useState(false);
+  const [exportingDossier, setExportingDossier] = useState(false);
   const invalidateDeliveries = () =>
     queryClient.invalidateQueries({ queryKey: ["document-deliveries", id] });
 
@@ -418,6 +419,27 @@ const ChildProfile = () => {
           <CardContent className="space-y-3 p-4 md:p-5">
             <h2 className="text-sm font-bold text-slate-700">פעולות מהירות בתיק</h2>
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 xl:grid-cols-5">
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
+                  disabled={exportingDossier}
+                  onClick={async () => {
+                    if (exportingDossier) return;
+                    setExportingDossier(true);
+                    try {
+                      await downloadChildDossier(child.id, child.name);
+                    } finally {
+                      setExportingDossier(false);
+                    }
+                  }}
+                  data-testid="button-export-child-dossier"
+                >
+                  {exportingDossier ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                  ייצוא תיק ילד מלא
+                </Button>
+              </div>
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
                 <SessionDialog
                   childId={child.id}

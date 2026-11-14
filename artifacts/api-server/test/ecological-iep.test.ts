@@ -229,7 +229,8 @@ describe("ecological contribution validation", () => {
   });
 });
 it("exports a general TALA in the shared format while preserving sources, environments and objectives", async () => {
-  const s = state(); const content = buildEcologicalDraft(s, s.contributions);
+  const s = state(); s.educationalSettingType = "special_ed_kindergarten";
+  const content = buildEcologicalDraft(s, s.contributions);
   content.context = {
     ...emptyEcoContext(),
     institution: "גן לדוגמה",
@@ -265,6 +266,7 @@ it("exports a general TALA in the shared format while preserving sources, enviro
   content.environments = content.environments.map((environment) =>
     environment.id === "yard" ? { ...environment, label: "חצר בית הספר" } : environment);
   content.context.accessibilityFurniture = "הישיבה ליד שולחן התלמיד בסביבת הכיתה";
+  content.context.formativeEvaluation = "תצפית על פעילות בכיתה";
   const overarchingId = "2de8d9f7-48ad-4c58-a8fd-3d2b6e8243da";
   content.overarchingGoals = [{ id: overarchingId, label: "השתתפות ועצמאות · השתתפות בשגרת הגן", status: "פעילה" }];
   content.goals[0].overarchingGoalIds = [overarchingId];
@@ -293,6 +295,7 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect([...xml.matchAll(/בדיקה מתועדת/g)]).toHaveLength(1);
     expect(xml).toContain("נדרש מדד ייחודי על בסיס תיעוד המטרה");
     expect(xml).toContain("הצלחה בפעילויות מובנות בגן");
+    expect(xml).toContain("תצפית על פעילות בגן");
     expect(xml).toContain("איש/אשת צוות הגן תבדוק בגן");
     expect(xml).toContain("חצר הגן");
     expect(xml).toContain("שולחן הפעילות / שולחן היצירה במרחב הגן");
@@ -320,4 +323,35 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     const names = execFileSync("unzip", ["-Z1", file], { encoding: "utf8" }).split("\n").filter((name) => /word\/media\/.+\.png$/.test(name));
     expect(names).toHaveLength(0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+it("keeps classroom wording in an explicitly non-kindergarten organization plan", async () => {
+  const s = state();
+  s.child.age = 8;
+  s.educationalSettingType = "special_ed_school";
+  const content = buildEcologicalDraft(s, s.contributions);
+  content.context.formativeEvaluation = "תצפית על פעילות בכיתה";
+  content.context.accessibilityFurniture = "הישיבה ליד שולחן התלמיד בסביבת הכיתה";
+  const buffer = await buildEcologicalDocx({
+    id: "school-plan",
+    version: 1,
+    status: "final",
+    school_year: "2026",
+    period: "beginning",
+    author_name: "מנהלת לדוגמה",
+    created_at: "2026-11-12",
+    content,
+  });
+  const dir = mkdtempSync(join(tmpdir(), "eco-school-docx-"));
+  try {
+    const file = join(dir, "plan.docx");
+    writeFileSync(file, buffer);
+    const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
+    expect(xml).toContain("תצפית על פעילות בכיתה");
+    expect(xml).toContain("הישיבה ליד שולחן התלמיד בסביבת הכיתה");
+    expect(xml).not.toContain("תצפית על פעילות בגן");
+    expect(xml).not.toContain("שולחן הפעילות / שולחן היצירה");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { buildIepDocxBuffer } from "../src/routes/smart-content/iep-docx";
+import { buildChildDossierDocx, buildIepDocxBuffer } from "../src/routes/smart-content/iep-docx";
 import { renderIepPdfTemplate } from "../src/routes/generate-pdf";
 
 function readVisibleDocxText(buffer: Buffer): string {
@@ -124,6 +124,74 @@ describe("private TALA Word layout", () => {
     });
 
     expect(readVisibleDocxText(buffer)).toContain("תחום חינוכי: מחנכת כיתה");
+  });
+});
+
+describe("private child dossier Word export", () => {
+  it("includes the clinical record in Hebrew tables without kindergarten rewrites", async () => {
+    const buffer = await buildChildDossierDocx({
+      child: {
+        name: "ילד לדוגמה",
+        age: 6,
+        gender: "זכר",
+        diagnosis: "אוטיזם",
+        background: "רקע אישי",
+        initial_observation: "תצפית ראשונית: פעילות בכיתה",
+        strengths: "חוזקות אישיות",
+        sensory_status: "תקין",
+        sensory_notes: "משתתף בפעילות בכיתה",
+        yearly_goals: [{
+          description: "ישתתף בפעילות בכיתה",
+          category: "social",
+          status: "in_progress",
+        }],
+      },
+      reports: [{
+        title: "סיכום טיפול",
+        type: "summary",
+        created_at: "2026-11-14T00:00:00.000Z",
+        content: {
+          summary: "הילד מתנסה בפעילות בכיתה.",
+          present_level: "תצפית שנשמרה במרחב הכיתה.",
+        },
+      }],
+      sessions: [{
+        date: "2026-11-13",
+        worksheet_name: "משחק תורות",
+        observations: "השתתף בפעילות בכיתה.",
+      }],
+      files: [{
+        file_name: "סיכום קודם.pdf",
+        created_at: "2026-11-12T00:00:00.000Z",
+        extracted_text: "מסמך מצורף: פעילות בכיתה.",
+      }],
+    });
+    const text = readVisibleDocxText(buffer);
+    const directory = mkdtempSync(join(tmpdir(), "private-child-dossier-"));
+    try {
+      const file = join(directory, "dossier.docx");
+      writeFileSync(file, buffer);
+      const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
+
+      expect(text).toContain("תיק מטופל/ת");
+      expect(text).toContain("פרופיל תפקודי");
+      expect(text).toContain("מטרות שנתיות");
+      expect(text).toContain("תוכניות וסיכומים מקצועיים");
+      expect(text).toContain("תיעוד מפגשים");
+      expect(text).toContain("מסמכים שהועלו לתיק");
+      expect(text).toContain("אבחנה עם הרצף האוטיסטי");
+      expect(text).toContain("ישתתף בפעילות בכיתה");
+      expect(text).toContain("הילד מתנסה בפעילות בכיתה.");
+      expect(text).toContain("תצפית שנשמרה במרחב הכיתה.");
+      expect(text).toContain("השתתף בפעילות בכיתה.");
+      expect(text).toContain("מסמך מצורף: פעילות בכיתה.");
+      expect(text).not.toContain("בגן");
+      expect(xml.match(/<w:tbl>/g)?.length).toBeGreaterThanOrEqual(4);
+      expect(xml).toContain("<w:bidi");
+      expect(xml).toContain('<w:jc w:val="left"/>');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 

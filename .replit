@@ -119,3 +119,11 @@ SUPABASE_TEST_URL = "https://ysvotyqqtyxjlmsoxutd.supabase.co"
 [nix]
 channel = "stable-25_05"
 packages = ["freetype", "gumbo", "harfbuzz", "jbig2dec", "libjpeg_turbo", "mupdf", "openjpeg", "swig", "xcbuild"]
+
+[[ports]]
+localPort = 8080
+externalPort = 8080
+
+[[ports]]
+localPort = 20858
+externalPort = 80

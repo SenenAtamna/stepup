@@ -53,3 +53,51 @@ export async function openReportDocx(reportId: string): Promise<boolean> {
 export async function openIepDocx(reportId: string): Promise<boolean> {
   return openReportDocx(reportId);
 }
+
+export async function downloadChildDossier(childId: string, childName: string): Promise<boolean> {
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) {
+      showError("חיבור פג תוקף, אנא התחבר מחדש");
+      return false;
+    }
+
+    const response = await fetch(`${import.meta.env.BASE_URL}api/child-dossier-docx`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ childId }),
+    });
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        const error = await response.json();
+        if (typeof error?.error === "string") message = error.error;
+      } catch {
+        // Leave the HTTP status as the explicit failure.
+      }
+      throw new Error(message);
+    }
+
+    const blob = await response.blob();
+    if (!blob.size) throw new Error("המסמך שהתקבל ריק");
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `תיק-מטופל-${childName.replace(/[\\/:*?"<>|]/g, "-")}.docx`;
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    showSuccess("תיק המטופל/ת ירד כקובץ Word");
+    return true;
+  } catch (error: any) {
+    console.error("[childDossierDocx] Failed to download dossier:", error);
+    showError(error?.message ? `שגיאה בהורדת התיק: ${error.message}` : "שגיאה בהורדת התיק");
+    return false;
+  }
+}
