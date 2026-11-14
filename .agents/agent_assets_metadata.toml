@@ -712,3 +712,17 @@ mtime_ms = 1794634849929
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/bb582b67-1c0e-44e3-a425-76adf393a049/dea0363a-eaa5-47ef-a8aa-f0e29cc8b2e8"
 storage_version_token = "1794634926615527"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "Fqv4ih83WLF_C984sA5VX"
+uri = "file://generated-artifacts/%D7%AA%D7%99%D7%A7-%D7%91%D7%93%D7%99%D7%A7%D7%94-%D7%A1.%D7%A2-%D7%9E%D7%A2%D7%95%D7%93%D7%9B%D7%9F.zip"
+type = "unspecified"
+title = "תיק בדיקה ס.ע — כל המסמכים המעודכנים"
+description = "קובץ ZIP עם תיק הילד, שבע תל״אות אישיות ותל״א כללית; כל הנתונים מסומנים כסימולציה."
+logical_id = "5c97d604-2ca9-4a07-8978-5239d734b41a"
+content_hash = "sha256:ef7a1b45f62933c0a0ea7ee44e79850441cb46529e03d2c1746e7184e8cd7e1c"
+size = 196391
+mtime_ms = 1794656463065
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/5c97d604-2ca9-4a07-8978-5239d734b41a/0e5253ad-14eb-4e56-946d-b36e77db64f3"
+storage_version_token = "1794656576208468"
+content_type = "application/octet-stream"

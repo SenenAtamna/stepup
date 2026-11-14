@@ -21,7 +21,7 @@ function readVisibleDocxText(buffer: Buffer): string {
 }
 
 describe("private TALA Word layout", () => {
-  it("uses the same Hebrew headings, brand, and left-positioned tables", async () => {
+  it("uses the same Hebrew headings, footer logo, and left-positioned tables", async () => {
     const buffer = await buildIepDocxBuffer({
       school_year: "2026-2027",
       summary: "רקע לדוגמה",
@@ -36,6 +36,7 @@ describe("private TALA Word layout", () => {
       }],
       recommendations: ["המלצה מקצועית"],
       parent_recommendations: ["המלצה לבית"],
+      simulation_note: "נתוני סימולציה בלבד",
     }, {
       childName: "ילד לדוגמה",
       age: 6,
@@ -66,9 +67,11 @@ describe("private TALA Word layout", () => {
       expect(xml).toContain("המלצה מקצועית");
       expect(xml).toContain("המלצה לבית");
       expect(xml).toContain("<w:jc w:val=\"left\"/>");
+      expect(xml.indexOf("הופק על ידי מערכת סטפאפ")).toBeLessThan(xml.indexOf("<w:drawing"));
       expect(xml).not.toContain("StepUp");
       const visibleText = [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)].map((match) => match[1]).join(" ");
       expect(visibleText).not.toMatch(/[A-Za-z]/);
+      expect(visibleText).toContain("נתוני סימולציה בלבד");
       const images = execFileSync("unzip", ["-Z1", file], { encoding: "utf8" })
         .split("\n")
         .filter((name) => /word\/media\/.+\.png$/.test(name));
@@ -133,6 +136,7 @@ describe("private child dossier Word export", () => {
       child: {
         name: "ילד לדוגמה",
         age: 6,
+        simulation_note: "כל הפרטים נוצרו לצורך בדיקת המערכת",
         gender: "זכר",
         diagnosis: "אוטיזם",
         background: "רקע אישי",
@@ -179,6 +183,7 @@ describe("private child dossier Word export", () => {
       expect(text).toContain("תוכניות וסיכומים מקצועיים");
       expect(text).toContain("תיעוד מפגשים");
       expect(text).toContain("מסמכים שהועלו לתיק");
+      expect(text).toContain("כל הפרטים נוצרו לצורך בדיקת המערכת");
       expect(text).toContain("אבחנה עם הרצף האוטיסטי");
       expect(text).toContain("ישתתף בפעילות בכיתה");
       expect(text).toContain("הילד מתנסה בפעילות בכיתה.");
@@ -189,6 +194,7 @@ describe("private child dossier Word export", () => {
       expect(xml.match(/<w:tbl>/g)?.length).toBeGreaterThanOrEqual(4);
       expect(xml).toContain("<w:bidi");
       expect(xml).toContain('<w:jc w:val="left"/>');
+      expect(xml.indexOf("המידע משקף את הרשומות")).toBeLessThan(xml.indexOf("<w:drawing"));
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

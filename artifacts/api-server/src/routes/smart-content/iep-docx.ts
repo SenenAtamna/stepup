@@ -24,7 +24,7 @@ import { ECO_STEPUP_LOGO_BASE64 } from "../../lib/ecological-brand.generated";
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const BUCKET = "child-documents";
-const IEP_DOCX_FORMAT_VERSION = 4;
+const IEP_DOCX_FORMAT_VERSION = 5;
 
 async function insertChildFileRow(
   supabaseClient: any,
@@ -121,6 +121,18 @@ const subsectionHeading = (text: string) =>
     bidirectional: true,
     spacing: { before: 220, after: 120 },
     children: [run(text, { bold: true, size: 25, color: "0F766E" })],
+  });
+
+const logoParagraph = () =>
+  new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 300 },
+    children: [new ImageRun({
+      type: "png",
+      data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
+      transformation: { width: 64, height: 64 },
+      altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
+    })],
   });
 
 const bulletList = (items: string[]): Paragraph[] =>
@@ -295,22 +307,16 @@ export async function buildIepDocxBuffer(
 ): Promise<Buffer> {
   const children: (Paragraph | Table)[] = [];
 
-  children.push(new Paragraph({
-    alignment: AlignmentType.CENTER,
-    children: [new ImageRun({
-      type: "png",
-      data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
-      transformation: { width: 64, height: 64 },
-      altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
-    })],
-  }));
+  const documentTitle = typeof content.document_title === "string" && content.document_title.trim()
+    ? content.document_title.trim()
+    : `תוכנית לימודים אישית (תל״א) — ${meta.childName}`;
   children.push(
     new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.CENTER,
       spacing: { after: 60 },
       children: [
-        run(`תוכנית לימודים אישית (תל״א) — ${meta.childName}`, {
+        run(documentTitle, {
           bold: true,
           size: 30,
           color: "172B4D",
@@ -333,6 +339,9 @@ export async function buildIepDocxBuffer(
         ],
       }),
     );
+  }
+  if (typeof content.simulation_note === "string" && content.simulation_note.trim()) {
+    children.push(para(content.simulation_note.trim(), { bold: true, color: "475569" }));
   }
 
   // Child details
@@ -480,6 +489,7 @@ export async function buildIepDocxBuffer(
       ],
     }),
   );
+  children.push(logoParagraph());
 
   const doc = new Document({
     styles: {
@@ -558,15 +568,6 @@ export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promi
     String(left.created_at || "").localeCompare(String(right.created_at || "")));
   const children: Array<Paragraph | Table> = [
     new Paragraph({
-      alignment: AlignmentType.CENTER,
-      children: [new ImageRun({
-        type: "png",
-        data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
-        transformation: { width: 64, height: 64 },
-        altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
-      })],
-    }),
-    new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.CENTER,
       spacing: { after: 100 },
@@ -575,6 +576,9 @@ export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promi
       })],
     }),
     para(`תאריך הפקה: ${new Date().toLocaleDateString("he-IL")}`, { color: "65747B" }),
+    ...(typeof child.simulation_note === "string" && child.simulation_note.trim()
+      ? [para(child.simulation_note.trim(), { bold: true, color: "475569" })]
+      : []),
     sectionHeading("פרטי המטופל/ת"),
     dossierTable(["פרט", "מידע"], [
       ["שם", dossierText(child.name)],
@@ -679,6 +683,7 @@ export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promi
       size: 18, color: "65747B",
     })],
   }));
+  children.push(logoParagraph());
 
   return Packer.toBuffer(new Document({
     styles: { default: { document: { run: { font: "Arial", size: 21, rightToLeft: true } } } },

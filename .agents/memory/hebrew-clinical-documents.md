@@ -9,6 +9,8 @@ Preserve the user's supplied section order and headings: תוכנית לימוד
 
 Organization plans retain their environment and professional provenance within this common structure. Show each environment separately, keep professional contributions attributed, and preserve approved goals/objectives and linked overarching goals. Use the generic TALA title without the terms “אקולוגית” or “משותפת”; do not mix organization data with private records.
 
-**Why:** the user explicitly asked for Hebrew terms only, pointed out confusing source metadata, supplied the desired individual TALA structure, and requested the same style regardless of where a plan is created.
+Use the application’s blue-and-white palette and place the StepUp logo once at the end of exported documents, not at the top. Mark every synthetic case and its documents clearly as simulation data; a general TALA should not include session-observation records.
+
+**Why:** the user explicitly asked for Hebrew terms only, pointed out confusing source metadata, supplied the desired individual TALA structure, requested the same style regardless of where a plan is created, and specified how branding and simulation documents should appear.
 
 **How to apply:** inspect visible text before presenting a clinical export, use Hebrew labels, keep required records internal, apply the supplied section order to every TALA export, and place organization-specific observations beneath separate environment headings.
