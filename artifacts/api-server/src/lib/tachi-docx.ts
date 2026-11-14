@@ -111,6 +111,7 @@ function grid(headers: string[], rows: string[][], widths: number[]) {
         gridCell(value, widths[columnIndex] ?? widths[widths.length - 1], rowIndex === 0)),
     })),
     width: { size: 100, type: WidthType.PERCENTAGE },
+    alignment: AlignmentType.LEFT,
     columnWidths: widths,
     layout: TableLayoutType.FIXED,
     visuallyRightToLeft: true,
@@ -216,8 +217,9 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
         altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
       })],
     }),
-    centeredParagraph(`תוכנית לימודים אישית (תל״א)${input.status === "draft" ? " — טיוטה" : ""}`, { bold: true, size: 30 }),
+    centeredParagraph(`תוכנית לימודים אישית (תל״א) — ${safeText(input.childName) || "לא צוין"}`, { bold: true, size: 30 }),
     centeredParagraph(`שנת לימודים: ${safeText(input.schoolYear)}`),
+    ...(input.status === "draft" ? [centeredParagraph("טיוטה", { color: "65747B" })] : []),
     ...(input.demoLabel ? [paragraph(`דוגמה בדיונית — ${safeText(input.demoLabel)}`)] : []),
     paragraph("פרטי המטופל", true),
     paragraph(`שם: ${safeText(input.childName) || "לא צוין"}`),
@@ -248,7 +250,7 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
 }
 
 async function buildIndividualTalaDocx(input: TachiDocxInput): Promise<Buffer> {
-  const title = "תוכנית לימודים אישית (תל״א)";
+  const title = `תוכנית לימודים אישית (תל״א) — ${safeText(input.childName) || "לא צוין"}`;
   return Packer.toBuffer(new Document({
     creator: "מערכת סטפאפ",
     title,

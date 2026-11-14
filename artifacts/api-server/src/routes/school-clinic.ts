@@ -2412,7 +2412,9 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
     const safeSchoolYear = String(document.school_year).replace(/[^0-9-]/g, "-").slice(0, 30);
     const roleFileLabel = documentType === "tachi_inclusion_plan"
       ? "תוכנית-תחי"
-      : disciplineLabels[document.discipline_key ?? ""] ?? "תוכנית-מקצועית";
+      : documentType === "individual_discipline_tala"
+        ? "תלא"
+        : disciplineLabels[document.discipline_key ?? ""] ?? "תוכנית-מקצועית";
     const fileName = `${roleFileLabel}-${safeSchoolYear}-${document.version}.docx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
@@ -2934,7 +2936,8 @@ router.get("/school-clinic/children/:childId/ieps/:iepId/docx", async (req, res)
       childName: child.data.name, age: child.data.age, createdAt: report.data.created_at,
     });
     res.type("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    res.attachment(`tla-${req.params.childId}-${report.data.school_year}.docx`);
+    const safeSchoolYear = String(report.data.school_year || "").replace(/[^0-9-]/g, "-").slice(0, 30);
+    res.attachment(`תלא-${safeSchoolYear}.docx`);
     res.send(buffer);
   } catch (error: any) {
     if (isDbConnectionError(error)) { res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return; }

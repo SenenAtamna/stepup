@@ -122,7 +122,7 @@ describe("ecological contribution validation", () => {
     expect(updatedContext.accessibilityTrips).toBe("");
   });
 });
-it("exports the ecological form structure, sources and unlimited objectives with the StepUp logo and RTL", async () => {
+it("exports a general TALA in the shared format while preserving sources, environments and objectives", async () => {
   const s = state(); const content = buildEcologicalDraft(s, s.contributions);
   content.context = {
     ...emptyEcoContext(),
@@ -163,26 +163,31 @@ it("exports the ecological form structure, sources and unlimited objectives with
   try {
     const file = join(dir, "plan.docx"); writeFileSync(file, buffer);
     const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
-    expect(xml).toContain("פרטי הילד/ה והמסגרת");
-    expect(xml).toContain("קול הילד/ה והמשפחה");
-    expect(xml).toContain("סביבה: חצר");
-    expect(xml).toContain("חוזקות, השתתפות וצרכים לתמיכה");
-    expect(xml).toContain("המטרות והיעדים המשותפים בסביבה זו");
-    expect(xml).toContain("יעדים מדידים לטווח קצר");
-    expect(xml).toContain("דרכי למידה ופעולה לפי מקצוע");
+    expect(xml).toContain("תוכנית לימודים אישית (תל״א)");
+    expect(xml).toContain("פרטי המטופל");
+    expect(xml).toContain("רקע ותקציר");
+    expect(xml).toContain("חוזקות, הצלחות ומשאבים תומכים");
+    expect(xml).toContain("תפקוד נוכחי לפי תחומים");
+    expect(xml).toContain("מטרות שנתיות");
+    expect(xml).toContain("המלצות מקצועיות");
+    expect(xml).toContain("המלצות להורים/בית");
+    expect(xml).toContain("מסגרת: חצר");
     expect(xml).toContain("חתימות");
-    expect(xml).toContain("מדד הצלחה והערכה");
+    expect(xml).toContain("אינדיקטורים");
     expect(xml).toContain("השתתפות במשחק בחצר");
     expect(xml).toContain("הערה — סיוע או שינוי שניתנו");
     expect(xml).toContain("תחילת שנה");
-    expect(xml).toContain(process.env.ECO_BROWSER_FIXTURE === "1" ? "מטרה משותפת 1" : "מטרה משותפת 5");
+    expect(xml).toContain("בדיקה מתועדת");
     expect(xml).toContain("מרפאה בעיסוק לדוגמה");
     expect(xml).toContain("דוגמה בדיונית");
     expect(xml).toContain("כל השמות והפרטים במסמך בדיוניים");
     expect(xml).not.toContain(content.candidates[0].id);
     expect(xml).toContain("השתתפות ועצמאות");
     expect(xml).toContain("<w:bidi");
-    expect(xml).toContain('w:orient="landscape"');
+    expect(xml).toContain('w:orient="portrait"');
+    expect(xml).toContain('<w:jc w:val="left"/>');
+    expect(xml).not.toContain("אקולוגית");
+    expect(xml).not.toContain("משותפת");
     const visibleText = [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)].map((match) => match[1]).join(" ");
     expect(visibleText).not.toMatch(/[A-Za-z]/);
     expect(visibleText).not.toContain("source");

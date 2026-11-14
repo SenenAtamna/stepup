@@ -7,6 +7,7 @@ import {
   BorderStyle,
   Document,
   HeadingLevel,
+  ImageRun,
   Packer,
   Paragraph,
   Table,
@@ -18,10 +19,12 @@ import {
 
 import { isEmptyReturningError } from "../../lib/generation-jobs";
 import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/diagnosis";
+import { ECO_STEPUP_LOGO_BASE64 } from "../../lib/ecological-brand.generated";
 
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const BUCKET = "child-documents";
+const IEP_DOCX_FORMAT_VERSION = 2;
 
 async function insertChildFileRow(
   supabaseClient: any,
@@ -109,15 +112,15 @@ const multilineParas = (text: string): Paragraph[] =>
 const sectionHeading = (text: string) =>
   new Paragraph({
     bidirectional: true,
-    spacing: { before: 280, after: 140 },
-    children: [run(text, { bold: true, size: 28, color: "1E3A8A" })],
+    spacing: { before: 220, after: 120 },
+    children: [run(text, { bold: true, size: 25, color: "0F766E" })],
   });
 
 const subsectionHeading = (text: string) =>
   new Paragraph({
     bidirectional: true,
-    spacing: { before: 180, after: 100 },
-    children: [run(text, { bold: true, size: 24, color: "166534" })],
+    spacing: { before: 220, after: 120 },
+    children: [run(text, { bold: true, size: 25, color: "0F766E" })],
   });
 
 const bulletList = (items: string[]): Paragraph[] =>
@@ -135,7 +138,7 @@ const cellPara = (text: string, bold = false) =>
   new Paragraph({
     bidirectional: true,
     spacing: { after: 40 },
-    children: [run(text, { bold })],
+    children: [run(text, { bold, size: bold ? 18 : 17, color: "172B4D" })],
   });
 
 const IEP_GOAL_CATEGORY_LABELS: Record<string, string> = {
@@ -163,13 +166,15 @@ function displayIepGoalCategory(value: unknown): string {
 const headerCell = (text: string, widthPct: number) =>
   new TableCell({
     width: { size: widthPct, type: WidthType.PERCENTAGE },
-    shading: { fill: "EFF6FF" },
+    shading: { fill: "EAF4F3" },
+    margins: { top: 90, bottom: 90, left: 100, right: 100 },
     children: [cellPara(text, true)],
   });
 
 const bodyCell = (text: string, widthPct: number) =>
   new TableCell({
     width: { size: widthPct, type: WidthType.PERCENTAGE },
+    margins: { top: 90, bottom: 90, left: 100, right: 100 },
     children: [cellPara(text)],
   });
 
@@ -189,17 +194,25 @@ export async function buildIepDocxBuffer(
 ): Promise<Buffer> {
   const children: (Paragraph | Table)[] = [];
 
-  // Title
+  children.push(new Paragraph({
+    alignment: AlignmentType.CENTER,
+    children: [new ImageRun({
+      type: "png",
+      data: Buffer.from(ECO_STEPUP_LOGO_BASE64, "base64"),
+      transformation: { width: 64, height: 64 },
+      altText: { title: "סמל המערכת", description: "סמל המערכת", name: "סמל המערכת" },
+    })],
+  }));
   children.push(
     new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.CENTER,
       spacing: { after: 60 },
       children: [
-        run(`תוכנית לימודים אישית (תל"א) - ${meta.childName}`, {
+        run(`תוכנית לימודים אישית (תל״א) — ${meta.childName}`, {
           bold: true,
-          size: 36,
-          color: "1E293B",
+          size: 30,
+          color: "172B4D",
         }),
       ],
     }),
@@ -213,8 +226,8 @@ export async function buildIepDocxBuffer(
         children: [
           run(`שנת לימודים: ${content.school_year}`, {
             bold: true,
-            size: 24,
-            color: "475569",
+            size: 21,
+            color: "65747B",
           }),
         ],
       }),
@@ -240,10 +253,8 @@ export async function buildIepDocxBuffer(
   }
 
   // Section 1: background & summary
-  if (content.summary) {
-    children.push(sectionHeading("רקע ותקציר"));
-    children.push(...multilineParas(content.summary));
-  }
+  children.push(sectionHeading("רקע ותקציר"));
+  children.push(...multilineParas(content.summary || "לא תועד רקע ותקציר."));
   const strengthsAndSuccesses: string[] = Array.isArray(
     content.strengths_and_successes,
   )
@@ -251,16 +262,16 @@ export async function buildIepDocxBuffer(
         (item: unknown) => typeof item === "string" && item.trim(),
       )
     : [];
+  children.push(sectionHeading("חוזקות, הצלחות ומשאבים תומכים"));
   if (strengthsAndSuccesses.length > 0) {
-    children.push(subsectionHeading("חוזקות, הצלחות ומשאבים תומכים"));
     children.push(...bulletList(strengthsAndSuccesses));
+  } else {
+    children.push(para("לא תועדו חוזקות או הצלחות."));
   }
 
   // Section 2: present level of functioning
-  if (content.present_level) {
-    children.push(sectionHeading("תפקוד נוכחי לפי תחומים"));
-    children.push(...multilineParas(content.present_level));
-  }
+  children.push(sectionHeading("תפקוד נוכחי לפי תחומים"));
+  children.push(...multilineParas(content.present_level || "לא תועד תפקוד נוכחי לפי תחומים."));
 
   // Section 3: yearly goals — table (goal / category / indicators / strategies / timeline)
   const goals: any[] = Array.isArray(content.goals) ? content.goals : [];
@@ -270,7 +281,7 @@ export async function buildIepDocxBuffer(
       new TableRow({
         tableHeader: true,
         children: [
-          headerCell("#", 5),
+          headerCell("מס׳", 5),
           headerCell("מטרה", 35),
           headerCell("תחום", 12),
           headerCell("אינדיקטורים", 20),
@@ -305,14 +316,15 @@ export async function buildIepDocxBuffer(
     children.push(
       new Table({
         visuallyRightToLeft: true,
+        alignment: AlignmentType.LEFT,
         width: { size: 100, type: WidthType.PERCENTAGE },
         borders: {
-          top: { style: BorderStyle.SINGLE, size: 2, color: "CBD5E1" },
-          bottom: { style: BorderStyle.SINGLE, size: 2, color: "CBD5E1" },
-          left: { style: BorderStyle.SINGLE, size: 2, color: "CBD5E1" },
-          right: { style: BorderStyle.SINGLE, size: 2, color: "CBD5E1" },
-          insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-          insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+          top: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+          bottom: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+          left: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+          right: { style: BorderStyle.SINGLE, size: 5, color: "82959A" },
+          insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: "82959A" },
+          insideVertical: { style: BorderStyle.SINGLE, size: 4, color: "82959A" },
         },
         rows,
       }),
@@ -325,9 +337,11 @@ export async function buildIepDocxBuffer(
   const recommendations: string[] = Array.isArray(content.recommendations)
     ? content.recommendations
     : [];
+  children.push(sectionHeading("המלצות מקצועיות"));
   if (recommendations.length > 0) {
-    children.push(sectionHeading("המלצות מקצועיות"));
     children.push(...bulletList(recommendations));
+  } else {
+    children.push(para("לא תועדו המלצות מקצועיות."));
   }
 
   // Section 5: recommendations for parents/home
@@ -336,9 +350,11 @@ export async function buildIepDocxBuffer(
   )
     ? content.parent_recommendations
     : [];
+  children.push(sectionHeading("המלצות להורים/בית"));
   if (parentRecommendations.length > 0) {
-    children.push(sectionHeading("המלצות להורים/בית"));
     children.push(...bulletList(parentRecommendations));
+  } else {
+    children.push(para("לא תועדו המלצות נפרדות לבית."));
   }
 
   // Footer note
@@ -348,10 +364,7 @@ export async function buildIepDocxBuffer(
       alignment: AlignmentType.CENTER,
       spacing: { before: 400 },
       children: [
-        run("הופק על ידי StepUp - פלטפורמה לצוות פרא-רפואי", {
-          size: 18,
-          color: "94A3B8",
-        }),
+        run("הופק על ידי מערכת סטפאפ", { size: 18, color: "65747B" }),
       ],
     }),
   );
@@ -360,7 +373,7 @@ export async function buildIepDocxBuffer(
     styles: {
       default: {
         document: {
-          run: { font: "Arial", size: 22, rightToLeft: true },
+          run: { font: "Arial", size: 21, rightToLeft: true },
         },
       },
     },
@@ -376,6 +389,7 @@ export interface IepDocxLink {
   storage_path: string;
   file_name: string;
   file_id?: string;
+  format_version?: number;
 }
 
 /**
@@ -399,8 +413,11 @@ export async function ensureIepDocx(
   const content = (report.content || {}) as Record<string, any>;
   const existing = content.docx as IepDocxLink | undefined;
 
-  // Already created for this plan version — verify the file record still exists.
-  if (existing?.storage_path) {
+  // Rebuild old cached documents once when their visual format changes.
+  if (
+    existing?.storage_path &&
+    existing.format_version === IEP_DOCX_FORMAT_VERSION
+  ) {
     const { data: fileRow } = await supabaseClient
       .from("child_files")
       .select("id")
@@ -415,7 +432,7 @@ export async function ensureIepDocx(
   // Compute display name and age
   const schoolYear = content.school_year ? String(content.school_year) : "";
   const yearSuffix = schoolYear ? ` ${schoolYear}` : "";
-  const fileName = `תל"א - ${child.name}${yearSuffix}.docx`;
+  const fileName = `תל״א - ${child.name}${yearSuffix}.docx`;
 
   let age: string | null = null;
   if (child.birth_date) {
@@ -460,6 +477,13 @@ export async function ensureIepDocx(
     .maybeSingle();
   if (existingRow) {
     fileId = existingRow.id;
+    const { error: fileUpdateError } = await supabaseClient
+      .from("child_files")
+      .update({ file_name: fileName })
+      .eq("id", existingRow.id);
+    if (fileUpdateError) {
+      throw new Error(`child_files update failed: ${fileUpdateError.message}`);
+    }
   } else {
     fileId = await insertChildFileRow(
       supabaseClient,
@@ -479,12 +503,22 @@ export async function ensureIepDocx(
     storage_path: storagePath,
     file_name: fileName,
     file_id: fileId,
+    format_version: IEP_DOCX_FORMAT_VERSION,
   };
 
   // Link the document to the plan version so it is never re-created.
   const { error: updateError } = await supabaseClient
     .from("ai_reports")
-    .update({ content: { ...content, docx: { storage_path: storagePath, file_name: fileName } } })
+    .update({
+      content: {
+        ...content,
+        docx: {
+          storage_path: storagePath,
+          file_name: fileName,
+          format_version: IEP_DOCX_FORMAT_VERSION,
+        },
+      },
+    })
     .eq("id", report.id);
   if (updateError) {
     // Non-fatal: the file exists and is listed; next view may retry the link.

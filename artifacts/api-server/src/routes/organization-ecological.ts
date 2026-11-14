@@ -267,7 +267,7 @@ router.get(`${path}/:planId/docx`, async (req, res): Promise<void> => {
     await billing(auth);
     if (!fresh.plans.some((item) => item.id === plan.id)) throw new EcoError(403, "eco_forbidden", "ההרשאה השתנתה.");
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    const filename = `תלא-משותפת-${plan.school_year}-גרסה-${plan.version}.docx`;
+    const filename = `תלא-${plan.school_year}-גרסה-${plan.version}.docx`;
     res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
     res.send(buffer);
   } catch (error) { fail(res, error); }
@@ -382,7 +382,10 @@ router.post("/school-clinic/organization-ecological-document-download/redeem", a
       return;
     }
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    res.setHeader("Content-Disposition", `attachment; filename="StepUp-ecological-v${plan.version}.docx"`);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename*=UTF-8''${encodeURIComponent(`תלא-גרסה-${plan.version}.docx`)}`,
+    );
     res.send(buffer);
   } catch (error) {
     fail(res, error);

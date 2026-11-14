@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { checkSubscriptionAccess } from "../lib/subscription";
 import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../lib/diagnosis";
 import { normalizeVisualWorksheet } from "../lib/visual-worksheets";
+import { ECO_STEPUP_LOGO_BASE64 } from "../lib/ecological-brand.generated";
 
 const router: IRouter = Router();
 
@@ -139,115 +140,68 @@ export function renderSessionPreparationWorksheetPdf(data: any): string {
   `;
 }
 
-// HTML report templates (ported from the former Supabase `generate-pdf` Edge Function).
-const templates: Record<string, (data: any) => string> = {
-  iep: (data) => {
-    // Render a goal that may be a legacy string or the current structured
-    // object ({ category, description, indicators[], strategies[] }). Older
-    // IEPs only stored plain strings, so keep that path working.
-    const renderGoal = (g: any, idx: number) => {
-      if (typeof g === "string") {
-        return `<li style="margin-bottom: 6px;">${esc(g)}</li>`;
-      }
-      const indicators =
-        Array.isArray(g.indicators) && g.indicators.length > 0
-          ? `<div style="font-size: 13px; color: #64748b; margin-top: 4px;"><strong>אינדיקטורים:</strong> ${esc(g.indicators.join(", "))}</div>`
-          : "";
-      const strategies =
-        Array.isArray(g.strategies) && g.strategies.length > 0
-          ? `<div style="font-size: 13px; color: #64748b; margin-top: 4px;"><strong>אסטרטגיות:</strong> ${esc(g.strategies.join(", "))}</div>`
-          : "";
-      return `
-        <div style="background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 10px;">
-          <div style="margin-bottom: 6px;">
-            <span style="font-size: 12px; font-weight: bold; background: #eff6ff; color: #2563eb; padding: 2px 10px; border-radius: 999px;">מטרה ${idx + 1}</span>
-            ${g.category ? `<span style="font-size: 12px; color: #94a3b8; margin-right: 8px;">${esc(g.category)}</span>` : ""}
-          </div>
-          <div style="font-size: 15px; font-weight: 600; color: #1e293b;">${esc(g.description || "")}</div>
-          ${indicators}
-          ${strategies}
-        </div>`;
-    };
+export function renderIepPdfTemplate(data: any): string {
+  const goals = Array.isArray(data.goals) ? data.goals : [];
+  const recommendations = Array.isArray(data.recommendations) ? data.recommendations : [];
+  const parentRecommendations = Array.isArray(data.parent_recommendations)
+    ? data.parent_recommendations
+    : [];
+  const strengths = Array.isArray(data.strengths_and_successes)
+    ? data.strengths_and_successes.filter((item: unknown) => typeof item === "string" && item.trim())
+    : [];
+  const list = (items: string[], emptyText: string) => items.length
+    ? `<ul style="margin:8px 0;padding-right:22px;">${items.map((item) => `<li style="margin:5px 0;">${esc(item)}</li>`).join("")}</ul>`
+    : `<p> ${esc(emptyText)}</p>`;
+  const goalRows = goals.length
+    ? goals.map((goal: any, index: number) => {
+      const isString = typeof goal === "string";
+      return `<tr>
+        <td>${index + 1}</td>
+        <td>${esc(isString ? goal : goal?.description || "לא תועד")}</td>
+        <td>${esc(isString ? "" : goal?.category || "לא צוין")}</td>
+        <td>${esc(isString || !Array.isArray(goal?.indicators) ? "לא תועד" : goal.indicators.join(" · "))}</td>
+        <td>${esc(isString || !Array.isArray(goal?.strategies) ? "לא תועד" : goal.strategies.join(" · "))}</td>
+        <td>${esc(isString ? "" : goal?.timeline || "לא צוין")}</td>
+      </tr>`;
+    }).join("")
+    : `<tr><td colspan="6">לא הוגדרו מטרות שנתיות.</td></tr>`;
+  const section = (heading: string, body: string) => `
+    <section style="margin-top:24px;break-inside:avoid;">
+      <h2 style="font-size:18px;color:#0f766e;border-bottom:1px solid #82959a;padding-bottom:6px;margin:0 0 10px;">${heading}</h2>
+      ${body}
+    </section>`;
 
-    const renderList = (items: any) =>
-      `<ul style="margin: 8px 0; padding-right: 20px; color: #334155;">${(items || [])
-        .map((r: string) => `<li style="margin-bottom: 4px;">${esc(r)}</li>`)
-        .join("")}</ul>`;
-
-    const goals = Array.isArray(data.goals) ? data.goals : [];
-    const recommendations = Array.isArray(data.recommendations)
-      ? data.recommendations
-      : [];
-    const parentRecommendations = Array.isArray(data.parent_recommendations)
-      ? data.parent_recommendations
-      : [];
-    const strengthsAndSuccesses = Array.isArray(data.strengths_and_successes)
-      ? data.strengths_and_successes.filter(
-          (item: unknown) => typeof item === "string" && item.trim(),
-        )
-      : [];
-
-    return `
-    <div dir="rtl" style="font-family: sans-serif; padding: 40px; color: #1e293b;">
-      <h1 style="color: #1e293b; border-bottom: 2px solid #3b82f6; padding-bottom: 10px;">תוכנית לימודים אישית (תל"א) - ${esc(data.childName)}</h1>
-      ${
-        data.school_year
-          ? `<p style="color: #64748b; font-weight: 600; margin-top: 8px;">שנת לימודים: ${esc(data.school_year)}</p>`
-          : ""
-      }
-      <div style="margin-top: 20px; background: #f8fafc; padding: 20px; border-radius: 10px;">
-        <h3 style="margin-top: 0;">פרטי המטופל</h3>
-        <p>שם: ${esc(data.childName)}</p>
-        ${data.age ? `<p>גיל: ${esc(data.age)}</p>` : ""}
-        ${data.diagnosis ? `<p>אבחנה: ${esc(data.diagnosis)}</p>` : ""}
-      </div>
-      ${
-        data.summary
-          ? `<div style="margin-top: 30px;">
-        <h3>רקע ותקציר</h3>
-        <p style="line-height: 1.6; color: #334155;">${esc(data.summary)}</p>
-      </div>`
-          : ""
-      }
-      ${
-        strengthsAndSuccesses.length > 0
-          ? `<div style="margin-top: 24px; background: #f0fdf4; border-right: 4px solid #22c55e; padding: 18px 20px; border-radius: 10px;">
-        <h3 style="margin-top: 0; color: #166534;">חוזקות, הצלחות ומשאבים תומכים</h3>
-        ${renderList(strengthsAndSuccesses)}
-      </div>`
-          : ""
-      }
-      ${
-        data.present_level
-          ? `<div style="margin-top: 30px;">
-        <h3>תפקוד נוכחי לפי תחומים</h3>
-        <p style="line-height: 1.6; color: #334155; white-space: pre-wrap;">${esc(data.present_level)}</p>
-      </div>`
-          : ""
-      }
-      <div style="margin-top: 30px;">
-        <h3>מטרות שנתיות</h3>
-        ${goals.map((g: any, i: number) => renderGoal(g, i)).join("")}
-      </div>
-      ${
-        recommendations.length > 0
-          ? `<div style="margin-top: 30px;">
-        <h3>המלצות מקצועיות</h3>
-        ${renderList(recommendations)}
-      </div>`
-          : ""
-      }
-      ${
-        parentRecommendations.length > 0
-          ? `<div style="margin-top: 30px;">
-        <h3>המלצות להורים/בית</h3>
-        ${renderList(parentRecommendations)}
-      </div>`
-          : ""
-      }
+  return `
+    <div dir="rtl" style="font-family:Arial,sans-serif;color:#172b4d;line-height:1.6;padding:0;">
+      <header style="text-align:center;border-bottom:2px solid #0f766e;padding-bottom:14px;">
+        <img src="data:image/png;base64,${ECO_STEPUP_LOGO_BASE64}" alt="סמל המערכת" style="width:64px;height:64px;">
+        <h1 style="font-size:24px;margin:8px 0;color:#172b4d;">תוכנית לימודים אישית (תל״א) — ${esc(data.childName || "לא צוין")}</h1>
+        ${data.school_year ? `<p style="margin:0;color:#65747b;">שנת לימודים: ${esc(data.school_year)}</p>` : ""}
+      </header>
+      ${section("פרטי המטופל", `
+        <p style="margin:4px 0;">שם: ${esc(data.childName || "לא צוין")}</p>
+        ${data.age ? `<p style="margin:4px 0;">גיל: ${esc(data.age)}</p>` : ""}
+        ${data.diagnosis ? `<p style="margin:4px 0;">אבחנה: ${esc(data.diagnosis)}</p>` : ""}
+      `)}
+      ${section("רקע ותקציר", `<p style="white-space:pre-wrap;margin:0;">${esc(data.summary || "לא תועד רקע ותקציר.")}</p>`)}
+      ${section("חוזקות, הצלחות ומשאבים תומכים", list(strengths, "לא תועדו חוזקות או הצלחות."))}
+      ${section("תפקוד נוכחי לפי תחומים", `<p style="white-space:pre-wrap;margin:0;">${esc(data.present_level || "לא תועד תפקוד נוכחי לפי תחומים.")}</p>`)}
+      ${section("מטרות שנתיות", `
+        <table dir="rtl" style="direction:rtl;text-align:right;border-collapse:collapse;width:100%;margin-left:0;margin-right:auto;font-size:11px;">
+          <thead><tr>${["מס׳", "מטרה", "תחום", "אינדיקטורים", "אסטרטגיות", "לוח זמנים"].map((heading) => `<th style="border:1px solid #82959a;background:#eaf4f3;padding:7px;">${heading}</th>`).join("")}</tr></thead>
+          <tbody>${goalRows}</tbody>
+        </table>
+      `)}
+      ${section("המלצות מקצועיות", list(recommendations, "לא תועדו המלצות מקצועיות."))}
+      ${section("המלצות להורים/בית", list(parentRecommendations, "לא תועדו המלצות נפרדות לבית."))}
+      <p style="text-align:center;color:#65747b;border-top:1px solid #82959a;padding-top:10px;margin-top:28px;">הופק על ידי מערכת סטפאפ</p>
     </div>
   `;
-  },
+}
+
+// HTML report templates (ported from the former Supabase `generate-pdf` Edge Function).
+const templates: Record<string, (data: any) => string> = {
+  iep: renderIepPdfTemplate,
   summary: (data) => {
     const strengthsAndSuccesses = Array.isArray(data.strengths_and_successes)
       ? data.strengths_and_successes.filter(

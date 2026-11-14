@@ -270,7 +270,7 @@ describeIf("saved תל\"א Word document (live integration)", () => {
 
     expect(status).toBe(200);
     expect(json?.signedUrl).toMatch(/^https?:\/\//);
-    expect(json?.fileName).toContain("תל\"א");
+    expect(json?.fileName).toContain("תל״א");
     expect(json?.storagePath).toBe(`${childId}/iep_${activeReport.id}.docx`);
 
     const documentResponse = await fetch(json.signedUrl);
@@ -291,6 +291,7 @@ describeIf("saved תל\"א Word document (live integration)", () => {
     const [reportRow] = await reportRes.json();
     expect(reportRow?.content?.docx?.storage_path).toBe(json.storagePath);
     expect(reportRow?.content?.docx?.file_name).toBe(json.fileName);
+    expect(reportRow?.content?.docx?.format_version).toBe(2);
 
     const filesRes = await fetch(
       `${SUPABASE_URL}/rest/v1/child_files?child_id=eq.${childId}&storage_path=eq.${encodeURIComponent(json.storagePath)}&select=id,file_name,file_type,storage_path`,
