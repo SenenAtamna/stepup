@@ -59,6 +59,7 @@ interface GoalBankItem {
   strategies: string[];
   id?: string;
   objectives?: string[];
+  objective_success_criteria?: string[];
   accommodations?: string[];
   timeline?: string;
   goal_group_id?: string;

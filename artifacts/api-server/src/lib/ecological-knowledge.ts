@@ -56,7 +56,7 @@ export function clinicalDomains(profession: string | null, age: number | null, s
     const approvedGoals = ECOLOGICAL_APPROVED_CLINICAL_GOALS.kindergarten_teacher;
     if (age < approvedGoals.age_min || age > approvedGoals.age_max) return [];
     if (settingType && !approvedGoals.setting_types.includes(settingType as typeof approvedGoals.setting_types[number])) return [];
-    return approvedGoals.goals.map((goal) => ({
+    return approvedGoals.goals.filter((goal) => age >= goal.min_age && age <= goal.max_age).map((goal) => ({
       domain_id: goal.id,
       domain_name: goal.domain,
       triggers: [],

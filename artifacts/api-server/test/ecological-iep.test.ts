@@ -63,7 +63,7 @@ describe("ecological JSON-only source boundaries", () => {
     expect(hasQuantitativeSuccessIndicator("השתתפות טובה")).toBe(false);
     expect(organizationPlanSchemas.shared_ecological_tala.version).toBe(2);
     expect(organizationPlanSchemas.shared_ecological_tala.generation_requirements.force_all_professions_on_every_goal).toBe(false);
-    expect(clinicalDomains("kindergarten_teacher", 6)).toHaveLength(7);
+    expect(clinicalDomains("kindergarten_teacher", 6)).toHaveLength(9);
     expect(clinicalDomains(null, 6)).toEqual([]);
     expect(clinicalDomains("occupational_therapist", null)).toEqual([]);
   });
@@ -180,9 +180,11 @@ describe("ecological JSON-only source boundaries", () => {
   });
   it("offers the approved kindergarten teacher goals and objectives only with selected domain evidence", () => {
     const teacherDomains = clinicalDomains("kindergarten_teacher", 3);
-    expect(teacherDomains).toHaveLength(7);
-    expect(clinicalDomains("kindergarten_teacher", 4)).toHaveLength(7);
-    expect(clinicalDomains("kindergarten_teacher", 3, "special_ed_kindergarten")).toHaveLength(7);
+    expect(teacherDomains).toHaveLength(8);
+    expect(clinicalDomains("kindergarten_teacher", 4)).toHaveLength(8);
+    expect(clinicalDomains("kindergarten_teacher", 5)).toHaveLength(9);
+    expect(clinicalDomains("kindergarten_teacher", 6)).toHaveLength(9);
+    expect(clinicalDomains("kindergarten_teacher", 3, "special_ed_kindergarten")).toHaveLength(8);
     expect(clinicalDomains("kindergarten_teacher", 3, "special_ed_elementary")).toEqual([]);
     expect(clinicalDomains("kindergarten_teacher", 7)).toEqual([]);
 

@@ -5,19 +5,19 @@ import {
 import { buildIEPPrompt } from "../src/routes/smart-content/engine";
 
 describe("approved kindergarten teacher goal bank", () => {
-  it("keeps the ten approved goals separate and filters them to ages three through six", () => {
+  it("keeps kindergarten goals separate and filters them to their approved ages", () => {
     const atMinimumAge = getLibraryProfessionGoalBank("kindergarten_teacher", 3);
     const atMaximumAge = getLibraryProfessionGoalBank("גננת", 6);
 
-    expect(atMinimumAge).toHaveLength(10);
+    expect(atMinimumAge).toHaveLength(9);
     expect(atMaximumAge).toHaveLength(10);
     expect(getLibraryProfessionGoalBank("גננת", 2)).toEqual([]);
     expect(getLibraryProfessionGoalBank("גננת", 7)).toEqual([]);
     expect(getLibraryProfessionGoalBank("ריפוי בעיסוק", 5)).toBeNull();
-    expect(new Set(atMinimumAge?.map((goal) => goal.id)).size).toBe(10);
+    expect(new Set(atMinimumAge?.map((goal) => goal.id)).size).toBe(9);
     expect(atMinimumAge?.every((goal) => goal.profession === "גננת")).toBe(true);
-    expect(atMinimumAge?.filter((goal) => goal.id !== "kt_goal_08")).toHaveLength(9);
-    expect(atMinimumAge?.filter((goal) => goal.id !== "kt_goal_08")
+    expect(atMaximumAge?.filter((goal) => goal.id !== "kt_goal_08")).toHaveLength(9);
+    expect(atMaximumAge?.filter((goal) => goal.id !== "kt_goal_08")
       .every((goal) => goal.indicators.some((indicator) => indicator.includes("עד הערכת אמצע שנה"))))
       .toBe(true);
   });

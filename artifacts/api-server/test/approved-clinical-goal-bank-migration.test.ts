@@ -125,6 +125,11 @@ const PROFESSION_LABELS: Record<
     goalBankLabel: "חינוך מיוחד",
   },
 };
+const NORMALIZED_PHYSICAL_THERAPY_CATEGORY = "ניידות, יציבות ומדרגות במרחב הגן";
+const PHYSICAL_THERAPY_GOALS_WITH_NORMALIZED_CATEGORY = new Set([
+  "מעבר מעלייה בצעד רודף לעלייה לסירוגין, תוך הפחתה הדרגתית של תמיכת המעקה רק לפי היכולת והערכת הבטיחות",
+  "שיפור תגובות שיווי משקל והגנה בעת הפרעה ליציבה",
+]);
 
 function collectApprovedGoals(
   professions: Record<string, any>,
@@ -166,7 +171,11 @@ function collectApprovedGoals(
 
         goals.push({
           profession: PROFESSION_LABELS[professionKey].goalBankLabel,
-          category: domain.domain_name,
+          category:
+            professionKey === "physical_therapist" &&
+            PHYSICAL_THERAPY_GOALS_WITH_NORMALIZED_CATEGORY.has(activity.goal)
+              ? NORMALIZED_PHYSICAL_THERAPY_CATEGORY
+              : domain.domain_name,
           baseGoal: activity.goal,
           ageMin,
           ageMax,
@@ -385,11 +394,16 @@ describe("approved clinical goal-bank migration", () => {
       /SET base_goal =[\s\S]*?chr\(92\)[\s\S]*?WHERE profession[\s\S]*?AND category[\s\S]*?AND base_goal =[\s\S]*?chr\(92\)[\s\S]*?chr\(92\)/,
     );
 
-    const finalSeedGoals = seedGoals.map((goal) =>
-      goal === escapedSeedMatches[0]
-        ? { ...goal, baseGoal: momentumGoal!.baseGoal }
-        : goal,
-    );
+    const finalSeedGoals = seedGoals.map((goal) => ({
+      ...goal,
+      ...(goal === escapedSeedMatches[0]
+        ? { baseGoal: momentumGoal!.baseGoal }
+        : {}),
+      ...(goal.profession === "פיזיותרפיה" &&
+      PHYSICAL_THERAPY_GOALS_WITH_NORMALIZED_CATEGORY.has(goal.baseGoal)
+        ? { category: NORMALIZED_PHYSICAL_THERAPY_CATEGORY }
+        : {}),
+    }));
     expect(sortGoals(finalSeedGoals)).toEqual(sortGoals(approvedGoals));
   });
 

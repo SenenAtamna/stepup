@@ -45,6 +45,18 @@ const kindergartenGoalBankMigration = readFileSync(
   ),
   "utf8",
 );
+const goalBankExpansionMigration = readFileSync(
+  new URL(
+    "../../../supabase/migrations/20261115210000_expand_early_childhood_goal_bank_ages_3_6.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const legacyPhysicalTherapyCategory = "ניידות, יציבות ומדרגות במרחב בית הספר";
+const normalizedPhysicalTherapyGoals = new Set([
+  "מעבר מעלייה בצעד רודף לעלייה לסירוגין, תוך הפחתה הדרגתית של תמיכת המעקה רק לפי היכולת והערכת הבטיחות",
+  "שיפור תגובות שיווי משקל והגנה בעת הפרעה ליציבה",
+]);
 
 describe("approved early-childhood goal-bank objectives", () => {
   it("keeps each profession's reviewed goals separate and matches the production migration", () => {
@@ -83,7 +95,11 @@ describe("approved early-childhood goal-bank objectives", () => {
       sourceGoals.map((goal) => ({
         profession_key: goal.profession_key,
         profession_label: goal.profession_label,
-        category: goal.category,
+        category:
+          goal.profession_key === "physical_therapist" &&
+          normalizedPhysicalTherapyGoals.has(goal.base_goal)
+            ? legacyPhysicalTherapyCategory
+            : goal.category,
         category_he: goal.category_he,
         base_goal: goal.base_goal,
         goal_he: goal.goal_he,
@@ -119,6 +135,7 @@ describe("approved early-childhood goal-bank objectives", () => {
           ),
         );
         return source.goals.flatMap((goal: any) => [
+          goal.category,
           goal.category_he,
           goal.goal_he,
           ...goal.short_term_objectives.flatMap((objective: any) => [
@@ -163,6 +180,72 @@ describe("approved early-childhood goal-bank objectives", () => {
       migrationGoals.reduce((total: number, goal: any) => total + goal.objectives.length, 0),
     ).toBe(14);
     expect(kindergartenGoalBankMigration).toContain("ADD COLUMN IF NOT EXISTS approved_source_json JSONB");
+  });
+
+  it("expands each profession separately and gives every new objective its own criterion", () => {
+    const additionsPayload = /\$goal_additions\$([\s\S]*?)\$goal_additions\$::jsonb/.exec(
+      goalBankExpansionMigration,
+    )?.[1];
+    const updatesPayload = /\$goal_updates\$([\s\S]*?)\$goal_updates\$::jsonb/.exec(
+      goalBankExpansionMigration,
+    )?.[1];
+    expect(additionsPayload).toBeDefined();
+    expect(updatesPayload).toBeDefined();
+    const additions = JSON.parse(additionsPayload!);
+    const updates = JSON.parse(updatesPayload!);
+    expect(additions).toHaveLength(14);
+    expect(updates).toHaveLength(7);
+    expect(additions.reduce(
+      (count: number, goal: any) => count + goal.short_term_objectives.length,
+      0,
+    )).toBe(28);
+    expect(updates.reduce(
+      (count: number, goal: any) => count + goal.short_term_objectives.length,
+      0,
+    )).toBe(14);
+    expect(
+      Object.fromEntries(
+        [...new Set(additions.map((goal: any) => goal.profession))].map((profession) => [
+          profession,
+          additions.filter((goal: any) => goal.profession === profession).length,
+        ]),
+      ),
+    ).toEqual({
+      "גננת": 2,
+      "חינוך מיוחד": 2,
+      "ריפוי בעיסוק": 2,
+      "קלינאות תקשורת": 2,
+      "פיזיותרפיה": 2,
+      "טיפול רגשי": 2,
+      "מנתח/ת התנהגות": 2,
+    });
+    for (const goal of [...additions, ...updates]) {
+      expect(goal.short_term_objectives).toHaveLength(2);
+      expect(goal.short_term_objectives.every(
+        (objective: any) =>
+          typeof objective.objective === "string" &&
+          objective.objective.trim() &&
+          typeof objective.success_indicator === "string" &&
+          objective.success_indicator.trim() &&
+          objective.success_indicator.includes("עד הערכת אמצע שנה (ינואר 2027)"),
+      )).toBe(true);
+    }
+    const visibleText = additions.flatMap((goal: any) => [
+      goal.category,
+      goal.category_he,
+      goal.base_goal,
+      goal.goal_he,
+      ...goal.short_term_objectives.flatMap((objective: any) => [
+        objective.objective,
+        objective.success_indicator,
+      ]),
+    ]);
+    expect(visibleText.join(" ")).not.toMatch(
+      /(בית\s*ספר|כיתה|מורה|שיעור|תלמיד|school|classroom|teacher|lesson)/iu,
+    );
+    expect(goalBankExpansionMigration).toContain("WHERE NOT EXISTS");
+    expect(goalBankExpansionMigration).toContain(legacyPhysicalTherapyCategory);
+    expect(goalBankExpansionMigration).toContain("ניידות, יציבות ומדרגות במרחב הגן");
   });
 
   it.skipIf(!hasIsolatedTestSupabase)(

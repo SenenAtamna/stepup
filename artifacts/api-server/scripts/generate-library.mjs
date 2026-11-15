@@ -612,8 +612,11 @@ function parseKindergartenTeacherGoalBank(rawText) {
       !groupIds.has(goal.goal_group_id) ||
       typeof goal.overarching_goal !== "string" ||
       !goal.overarching_goal.trim() ||
-      goal.min_age !== 3 ||
+      !Number.isInteger(goal.min_age) ||
+      goal.min_age < 3 ||
+      goal.min_age > 6 ||
       goal.max_age !== 6 ||
+      goal.min_age > goal.max_age ||
       typeof goal.goal !== "string" ||
       !goal.goal.trim() ||
       !Array.isArray(goal.objectives) ||
