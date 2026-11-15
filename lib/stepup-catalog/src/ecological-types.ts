@@ -41,6 +41,10 @@ export type EcoContext = {
 export type EcoCandidate = {
   id: string; profession: string; domainId: string; domainLabel: string;
   goal: string; activity: string; materials: string; adaptations: string[];
+  /** Approved selection details when the source JSON includes them. */
+  objectives?: string[];
+  indicators?: string[];
+  strategies?: string[];
   /** Profession-specific measurement prompts from approved JSON; older saved plans may omit them. */
   measurementGuidance?: string[];
   source: string; ageMin: number; ageMax: number;

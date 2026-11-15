@@ -85,7 +85,10 @@ export function GoalsEditor({
         return match ? [match.id] : [];
       })(),
       objectives: sameProfessionDomain.slice(0, 8).map((item) => displayCandidate(item).goal),
-      strategies: [candidate.activity, candidate.materials].filter(Boolean),
+      indicators: candidate.indicators,
+      strategies: candidate.strategies?.length
+        ? candidate.strategies
+        : [candidate.activity, candidate.materials].filter(Boolean),
       accommodations: candidate.adaptations,
     };
   });

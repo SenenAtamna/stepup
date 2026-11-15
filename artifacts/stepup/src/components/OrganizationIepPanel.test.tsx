@@ -406,6 +406,12 @@ describe("organization IEP AI draft editor", () => {
       evidenceContributionIds: [],
     };
     const shortObjective = { ...candidate, id: "eco-ot-new-objective", goal: "יתחיל במעבר לאחר הצגת רמז חזותי" };
+    const speechCandidate = {
+      ...candidate,
+      id: "eco-speech-goal",
+      profession: "speech_language_pathologist",
+      goal: "יבקש להצטרף למשחק באמצעות משפט",
+    };
     const savedIep = {
       id: "active-iep",
       childId: "organization-child-1",
@@ -439,7 +445,7 @@ describe("organization IEP AI draft editor", () => {
               school_year: "2026–2027",
               period: "beginning",
               content: {
-                candidates: [candidate, shortObjective],
+                candidates: [candidate, shortObjective, speechCandidate],
                 environments: [{ id: "transitions", label: "מעברים" }],
                 goals: [{
                   candidateId: candidate.id,
@@ -449,6 +455,17 @@ describe("organization IEP AI draft editor", () => {
                   overarchingGoalIds: [],
                   objectives: [{
                     candidateId: shortObjective.id,
+                    timeline: "עד אמצע השנה",
+                    evaluation: "",
+                  }],
+                }, {
+                  candidateId: speechCandidate.id,
+                  timeline: "עד אמצע השנה",
+                  evaluation: "ב־3 מתוך 4 הזדמנויות",
+                  environmentIds: ["transitions"],
+                  overarchingGoalIds: [],
+                  objectives: [{
+                    candidateId: speechCandidate.id,
                     timeline: "עד אמצע השנה",
                     evaluation: "",
                   }],
@@ -477,6 +494,9 @@ describe("organization IEP AI draft editor", () => {
 
     fireEvent.click(screen.getByTestId("button-edit-organization-iep"));
     fireEvent.click(await screen.findByTestId("button-check-shared-iep-goals"));
+    await screen.findByTestId("organization-iep-shared-goal-proposals");
+    expect(screen.getByTestId("organization-iep-shared-goal-proposals").textContent).toContain(candidate.goal);
+    expect(screen.getByTestId("organization-iep-shared-goal-proposals").textContent).not.toContain(speechCandidate.goal);
     fireEvent.click(await screen.findByTestId("button-add-shared-goal-proposal-final-plan:0"));
 
     expect((screen.getByTestId("textarea-organization-iep-goal-description-0") as HTMLTextAreaElement).value)

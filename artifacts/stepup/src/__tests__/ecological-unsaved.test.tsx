@@ -34,6 +34,16 @@ async function generate() {
   fireEvent.click(screen.getByTestId("button-generate-draft"));
   await screen.findByTestId("button-save-plan-draft");
 }
+async function addApprovedGoal() {
+  fireEvent.click(await screen.findByTestId("button-open-unified-goal-selection"));
+  fireEvent.click(await screen.findByTestId("button-select-approved-goal-recommended-candidate1"));
+  fireEvent.change(screen.getByTestId("select-goal-environment"), { target: { value: "yard" } });
+  fireEvent.click(await screen.findByTestId("checkbox-unified-objective-candidate1-0"));
+  const confirm = screen.getByTestId("button-confirm-unified-goal-selection") as HTMLButtonElement;
+  expect(confirm.disabled).toBe(false);
+  fireEvent.click(confirm);
+  await screen.findByTestId("goal-row-0");
+}
 
 describe("ecological unsaved changes", () => {
   it("queues the requested year and cancels without changing it", async () => {
@@ -49,13 +59,13 @@ describe("ecological unsaved changes", () => {
 
   it("does not leave when objectives are incomplete or sources changed", async () => {
     const { t } = mount(); await generate();
-    fireEvent.click(screen.getByTestId("button-add-candidate-candidate1"));
+    await addApprovedGoal();
     fireEvent.click(screen.getByTestId("button-add-objective-0"));
     period(); await choice("שמירה והמשך");
     await waitFor(() => expect(screen.getByRole("alertdialog").textContent).toContain("יש ליצור טיוטה"));
     expect(t.mutate).toHaveBeenCalledTimes(1);
     await choice("להישאר בעריכה");
-    fireEvent.change(screen.getByTestId("select-objective-0-0"), { target: { value: "candidate1" } });
+    fireEvent.change(screen.getByTestId("select-objective-0-1"), { target: { value: "objective1" } });
     fireEvent.click(screen.getByTestId("tab-step-sources"));
     fireEvent.click(screen.getByTestId("checkbox-source-source1"));
     period(); await choice("שמירה והמשך");
@@ -65,7 +75,7 @@ describe("ecological unsaved changes", () => {
 
   it("keeps plan edits made during saving, then saves the next version as draft", async () => {
     const { t } = mount(); await generate();
-    fireEvent.click(screen.getByTestId("button-add-candidate-candidate1"));
+    await addApprovedGoal();
     const timeline = screen.getByTestId("input-goal-timeline-0") as HTMLInputElement;
     let resolve!: (value: { ok: true }) => void;
     vi.mocked(t.mutate).mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
