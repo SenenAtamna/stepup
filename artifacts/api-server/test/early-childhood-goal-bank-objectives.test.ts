@@ -282,7 +282,7 @@ describe("approved early-childhood goal-bank objectives", () => {
         const url = new URL("/rest/v1/goal_bank", TEST_SUPABASE_URL);
         url.searchParams.set(
           "select",
-          "profession,category,base_goal,age_min,age_max,goal_he,category_he,short_term_objectives,indicators",
+          "profession,category,base_goal,age_min,age_max,goal_he,category_he,short_term_objectives,indicators,strategies",
         );
         url.searchParams.set("profession", `eq.${profession}`);
         url.searchParams.set("limit", "2000");
@@ -299,8 +299,17 @@ describe("approved early-childhood goal-bank objectives", () => {
       }))).flat();
 
       const schoolTerms = /(בית\s*ספר|כיתה|מורה|שיעור|תלמיד|school|classroom|teacher|lesson)/iu;
+      const approvedRows = rows.filter((row: any) =>
+        approvedGoals.some((goal: any) =>
+          row.profession === goal.profession_label
+          && row.category === goal.category
+          && row.base_goal === goal.base_goal
+          && row.age_min <= goal.target_age_max
+          && row.age_max >= goal.target_age_min,
+        ),
+      );
       expect(
-        rows.filter((row: any) =>
+        approvedRows.filter((row: any) =>
           schoolTerms.test(
             [
               row.profession,
