@@ -726,3 +726,17 @@ mtime_ms = 1794658589203
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/5c97d604-2ca9-4a07-8978-5239d734b41a/c10e5bf6-4e88-413a-b628-15c5083a6e19"
 storage_version_token = "1794658627388698"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "_5X3UKswIYMd_gGaQ7Qt8"
+uri = "file://generated-artifacts/%D7%AA%D7%99%D7%A7-%D7%91%D7%93%D7%99%D7%A7%D7%94-%D7%A1.%D7%A2-%D7%9E%D7%A2%D7%95%D7%93%D7%9B%D7%9F/%D7%AA%D7%9C%D7%B4%D7%90-%D7%9B%D7%9C%D7%9C%D7%99%D7%AA-%D7%A1.%D7%A2-%D7%A0%D7%AA%D7%95%D7%A0%D7%99-%D7%A1%D7%99%D7%9E%D7%95%D7%9C%D7%A6%D7%99%D7%94.docx"
+type = "word_document"
+title = "תל״א כללית — תיק ס.ע"
+description = "טיוטת סימולציה בלבד; אינה מאושרת ואינה מיועדת לשימוש קליני או חינוכי."
+logical_id = "9ed88f01-2f4e-405a-a451-4593377e8070"
+content_hash = "sha256:5c9dc556df6de1bf95c01fa9d44101de70aa00e27bb5ef83a0305eb4180e0d24"
+size = 17617
+mtime_ms = 1794727430120
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/9ed88f01-2f4e-405a-a451-4593377e8070/d0fd2bc3-afc6-47ac-bd07-b01f68d3023f"
+storage_version_token = "1794727528479101"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

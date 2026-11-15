@@ -104,7 +104,7 @@ const kindergartenTeacherPath =
   "lib/stepup-catalog/resources/professions/kindergarten_teacher/ecological-approved-goals.json";
 const kindergartenTeacher = readJson(kindergartenTeacherPath);
 const kindergartenApproval = readJson(
-  "attached_assets/Pasted--approval-approved-true-target-profession-kindergarten-_1794640507670.txt",
+  "attached_assets/Pasted--approval-approved-true-target-profession-kindergarten-_1794650250333.txt",
 );
 assert.equal(kindergartenApproval.approval.approved, true, "kindergarten goals require explicit approval");
 assert.equal(kindergartenApproval.approval.target_profession, "kindergarten_teacher");

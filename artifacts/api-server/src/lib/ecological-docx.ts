@@ -2,7 +2,7 @@ import {
   AlignmentType, BorderStyle, Document, PageOrientation, Packer,
   Paragraph, Table, TableCell, TableLayoutType, TableRow, TextRun, VerticalAlign, WidthType,
 } from "docx";
-import type { EcoContext, EcoPlan } from "@workspace/stepup-catalog/ecological-types";
+import type { EcoCandidate, EcoContext, EcoPlan } from "@workspace/stepup-catalog/ecological-types";
 import { ecologicalProfessionLabel, observationsForEnvironment } from "@workspace/stepup-catalog/ecological-plan-layout";
 import {
   adaptEcologicalCandidateForAge,
@@ -70,6 +70,17 @@ function grid(headers: string[], rows: string[][], widths: number[]) {
   });
 }
 const shown = (value: unknown) => typeof value === "string" ? value.trim() : "";
+const professionalActionDetails = (candidate: EcoCandidate) => {
+  const activity = candidate.profession === "kindergarten_teacher"
+    && /^(מטרה שנתית|יעד\s+\d+)/.test(candidate.activity)
+    ? ""
+    : candidate.activity;
+  return [
+    activity,
+    candidate.materials ? `אמצעים: ${candidate.materials}` : "",
+    candidate.adaptations.length ? `התאמות: ${candidate.adaptations.join(" · ")}` : "",
+  ].filter(Boolean).join(" · ");
+};
 const dateLabel = (value: string) => {
   if (!value) return "";
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
@@ -109,11 +120,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     const strategiesByProfession = new Map<string, string[]>();
     for (const item of [candidate, ...objectives.map((entry) => entry.candidate)]) {
       const profession = ecologicalProfessionLabel(item.profession);
-      const details = [
-        item.activity,
-        item.materials ? `אמצעים: ${item.materials}` : "",
-        item.adaptations.length ? `התאמות: ${item.adaptations.join(" · ")}` : "",
-      ].filter(Boolean).join(" · ");
+      const details = professionalActionDetails(item);
       if (!details) continue;
       const entries = strategiesByProfession.get(profession) || [];
       if (!entries.includes(details)) entries.push(details);
@@ -195,12 +202,11 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
         const actionsByProfession = new Map<string, string[]>();
         for (const action of actions) {
           const profession = ecologicalProfessionLabel(action.profession);
-          const details = [
-            action.activity,
-            action.materials ? `אמצעים: ${action.materials}` : "",
-            action.adaptations.length ? `התאמות: ${action.adaptations.join(" · ")}` : "",
-          ].filter(Boolean).join(" · ");
-          if (details) actionsByProfession.set(profession, [...(actionsByProfession.get(profession) || []), details]);
+          const details = professionalActionDetails(action);
+          if (details) {
+            const entries = actionsByProfession.get(profession) || [];
+            if (!entries.includes(details)) actionsByProfession.set(profession, [...entries, details]);
+          }
         }
         const objectivesText = objectives.map(({ objective, candidate: objectiveCandidate }, objectiveIndex) =>
           `יעד ${objectiveIndex + 1}: ${objectiveCandidate.goal}\nמדד הצלחה: ${objective.evaluation || "לא הוגדר"} · לוח זמנים: ${objective.timeline || `שנת לימודים ${plan.school_year}`}`,
