@@ -52,6 +52,13 @@ const goalBankExpansionMigration = readFileSync(
   ),
   "utf8",
 );
+const strategyNormalizationMigration = readFileSync(
+  new URL(
+    "../../../supabase/migrations/20261115220000_neutralize_preschool_goal_strategy.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 const legacyPhysicalTherapyCategory = "ניידות, יציבות ומדרגות במרחב בית הספר";
 const normalizedPhysicalTherapyGoals = new Set([
   "מעבר מעלייה בצעד רודף לעלייה לסירוגין, תוך הפחתה הדרגתית של תמיכת המעקה רק לפי היכולת והערכת הבטיחות",
@@ -246,6 +253,8 @@ describe("approved early-childhood goal-bank objectives", () => {
     expect(goalBankExpansionMigration).toContain("WHERE NOT EXISTS");
     expect(goalBankExpansionMigration).toContain(legacyPhysicalTherapyCategory);
     expect(goalBankExpansionMigration).toContain("ניידות, יציבות ומדרגות במרחב הגן");
+    expect(strategyNormalizationMigration).toContain("שיעורי חינוך רגשי");
+    expect(strategyNormalizationMigration).toContain("פעילויות חינוך רגשי");
   });
 
   it.skipIf(!hasIsolatedTestSupabase)(
@@ -288,6 +297,24 @@ describe("approved early-childhood goal-bank objectives", () => {
         }
         return response.json();
       }))).flat();
+
+      const schoolTerms = /(בית\s*ספר|כיתה|מורה|שיעור|תלמיד|school|classroom|teacher|lesson)/iu;
+      expect(
+        rows.filter((row: any) =>
+          schoolTerms.test(
+            [
+              row.profession,
+              row.category,
+              row.category_he,
+              row.base_goal,
+              row.goal_he,
+              JSON.stringify(row.short_term_objectives),
+              JSON.stringify(row.indicators),
+              JSON.stringify(row.strategies),
+            ].join(" "),
+          ),
+        ),
+      ).toEqual([]);
 
       for (const goal of approvedGoals as any[]) {
         const matches = rows.filter((row: any) =>
