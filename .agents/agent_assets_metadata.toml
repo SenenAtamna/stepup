@@ -796,3 +796,17 @@ mtime_ms = 1794773949527
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/6976cf20-de11-4eda-92dc-6c53ca577130/b9e2d9d3-8f04-4788-9223-812eb9415b40"
 storage_version_token = "1794773951699138"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "gb42ZvFoOSnbBj0sXWKW4"
+uri = "file://generated-artifacts/stepup-source-code.zip"
+type = "unspecified"
+title = "StepUp source code ZIP"
+description = "Monorepo source, configuration, database migrations, and application resource files. Excludes dependencies, private workspace data, documents, and binary media."
+logical_id = "d39030fb-1a04-44e9-9400-ccd3eb421984"
+content_hash = "sha256:9520ee05ff7764c43172047243e92183caa1d97e5f98b5cc98574c85fab56327"
+size = 2690998
+mtime_ms = 1794778834043
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/d39030fb-1a04-44e9-9400-ccd3eb421984/b1e56e2b-a80e-4f12-9f73-8dc636a4b563"
+storage_version_token = "1794778845983283"
+content_type = "application/octet-stream"
