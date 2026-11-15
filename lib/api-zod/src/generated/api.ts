@@ -243,6 +243,19 @@ export const DownloadOrganizationTachiDocxResponse = zod.unknown()
 
 
 /**
+ * @summary Download the organization-scoped child dossier
+ */
+export const downloadOrganizationChildDossierDocxPathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const DownloadOrganizationChildDossierDocxParams = zod.object({
+  "childId": zod.coerce.string().regex(downloadOrganizationChildDossierDocxPathChildIdRegExp)
+})
+
+export const DownloadOrganizationChildDossierDocxResponse = zod.unknown()
+
+
+/**
  * @summary System administrator capability configuration
  */
 export const getOrganizationCapabilitiesPathOrganizationIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');

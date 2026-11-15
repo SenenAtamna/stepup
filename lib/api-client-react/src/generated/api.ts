@@ -904,6 +904,83 @@ export function useDownloadOrganizationTachiDocx<TData = Awaited<ReturnType<type
 
 
 
+export const getDownloadOrganizationChildDossierDocxUrl = (childId: string,) => {
+
+
+
+
+  return `/api/school-clinic/children/${childId}/dossier.docx`
+}
+
+/**
+ * @summary Download the organization-scoped child dossier
+ */
+export const downloadOrganizationChildDossierDocx = async (childId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadOrganizationChildDossierDocxUrl(childId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadOrganizationChildDossierDocxQueryKey = (childId: string,) => {
+    return [
+    `/api/school-clinic/children/${childId}/dossier.docx`
+    ] as const;
+    }
+
+
+export const getDownloadOrganizationChildDossierDocxQueryOptions = <TData = Awaited<ReturnType<typeof downloadOrganizationChildDossierDocx>>, TError = ErrorType<void>>(childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadOrganizationChildDossierDocx>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadOrganizationChildDossierDocxQueryKey(childId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadOrganizationChildDossierDocx>>> = ({ signal }) => downloadOrganizationChildDossierDocx(childId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: childId !== null && childId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadOrganizationChildDossierDocx>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadOrganizationChildDossierDocxQueryResult = NonNullable<Awaited<ReturnType<typeof downloadOrganizationChildDossierDocx>>>
+export type DownloadOrganizationChildDossierDocxQueryError = ErrorType<void>
+
+
+/**
+ * @summary Download the organization-scoped child dossier
+ */
+
+export function useDownloadOrganizationChildDossierDocx<TData = Awaited<ReturnType<typeof downloadOrganizationChildDossierDocx>>, TError = ErrorType<void>>(
+ childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadOrganizationChildDossierDocx>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadOrganizationChildDossierDocxQueryOptions(childId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetOrganizationCapabilitiesUrl = (organizationId: string,) => {
 
 

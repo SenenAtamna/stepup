@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * Live integration coverage for the saved תל"א Word flow.
@@ -99,7 +103,7 @@ async function seedChild(therapistId: string): Promise<string> {
       therapist_id: therapistId,
       name: `ילד Word ${RUN_TAG}`,
       gender: "זכר",
-      age: 8,
+      age: 4,
       diagnosis: "בדיקת מסמך",
       background: "נוצר על ידי בדיקת אינטגרציה ויימחק בסיומה",
       sensory_status: "תקין",
@@ -141,7 +145,8 @@ async function seedReport(
           {
             description: "חיזוק מוטוריקה עדינה",
             category: "מוטוריקה",
-            indicators: ["ישתמש בכלי כתיבה", "יגזור לאורך קו"],
+            objectives: ["יגזור לאורך קו מסומן."],
+            indicators: ["בשלוש מתוך ארבע הזדמנויות"],
             strategies: ["תרגול מודרך"],
             timeline: "במהלך שנת הלימודים",
           },
@@ -216,6 +221,20 @@ async function callDocx(
 
 const describeIf = hasEnv ? describe : describe.skip;
 
+function extractDocxText(bytes: Uint8Array): string {
+  const directory = mkdtempSync(join(tmpdir(), "private-iep-route-"));
+  try {
+    const file = join(directory, "plan.docx");
+    writeFileSync(file, bytes);
+    const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
+    return [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)]
+      .map((match) => match[1])
+      .join(" ");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 describeIf("saved תל\"א Word document (live integration)", () => {
   let server: Server;
   let endpoint: string;
@@ -283,6 +302,12 @@ describeIf("saved תל\"א Word document (live integration)", () => {
     expect(documentBytes.length).toBeGreaterThan(1_000);
     expect(documentBytes[0]).toBe(0x50);
     expect(documentBytes[1]).toBe(0x4b);
+    const documentText = extractDocxText(documentBytes);
+    expect(documentText).toContain("גיל: 4");
+    expect(documentText).toContain("בשלוש מתוך ארבע הזדמנויות");
+    expect(documentText).toContain("מטפל/ת אחראי/ת");
+    expect(documentText).toContain("הורה / אפוטרופוס");
+    expect(documentText).toContain("הורה / אפוטרופוס נוסף");
 
     const reportRes = await fetch(
       `${SUPABASE_URL}/rest/v1/ai_reports?id=eq.${activeReport.id}&select=content`,
@@ -291,7 +316,7 @@ describeIf("saved תל\"א Word document (live integration)", () => {
     const [reportRow] = await reportRes.json();
     expect(reportRow?.content?.docx?.storage_path).toBe(json.storagePath);
     expect(reportRow?.content?.docx?.file_name).toBe(json.fileName);
-    expect(reportRow?.content?.docx?.format_version).toBe(6);
+    expect(reportRow?.content?.docx?.format_version).toBe(7);
 
     const filesRes = await fetch(
       `${SUPABASE_URL}/rest/v1/child_files?child_id=eq.${childId}&storage_path=eq.${encodeURIComponent(json.storagePath)}&select=id,file_name,file_type,storage_path`,

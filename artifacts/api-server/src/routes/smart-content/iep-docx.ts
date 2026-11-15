@@ -22,7 +22,7 @@ import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const BUCKET = "child-documents";
-const IEP_DOCX_FORMAT_VERSION = 6;
+const IEP_DOCX_FORMAT_VERSION = 7;
 
 async function insertChildFileRow(
   supabaseClient: any,
@@ -274,7 +274,7 @@ const bodyCell = (text: string, widthPct: number) =>
   new TableCell({
     width: { size: widthPct, type: WidthType.PERCENTAGE },
     margins: { top: 90, bottom: 90, left: 100, right: 100 },
-    children: [cellPara(text)],
+    children: String(text).split(/\r?\n/).map((line) => cellPara(line)),
   });
 
 // ── Document builder ─────────────────────────────────────────────────────────
@@ -481,6 +481,13 @@ export async function buildIepDocxBuffer(
     children.push(para("לא תועדו המלצות נפרדות לבית."));
   }
 
+  children.push(sectionHeading("חתימות"));
+  children.push(dossierTable(["תפקיד", "שם", "חתימה", "תאריך"], [
+    ["מטפל/ת אחראי/ת", "", "", ""],
+    ["הורה / אפוטרופוס", "", "", ""],
+    ["הורה / אפוטרופוס נוסף", "", "", ""],
+  ]));
+
   // Footer note
   children.push(
     new Paragraph({
@@ -558,7 +565,7 @@ function dossierTable(headers: string[], rows: string[][]): Table {
   });
 }
 
-/** Builds a private child dossier from caller-authorized records without educational-setting rewrites. */
+/** Builds a child dossier from records already scoped by its private or organization route. */
 export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promise<Buffer> {
   const child = input.child;
   const goals = Array.isArray(child.yearly_goals) ? child.yearly_goals : [];
@@ -627,6 +634,25 @@ export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promi
       dossierText(content.school_year),
       dossierDate(report.created_at),
     ].filter(Boolean).join(" · ")));
+    const dossierSections = Array.isArray(content.dossier_sections)
+      ? content.dossier_sections
+      : [];
+    if (dossierSections.length) {
+      for (const section of dossierSections) {
+        const title = dossierText(section?.title);
+        const rows = Array.isArray(section?.rows)
+          ? section.rows.flatMap((row: any) => {
+              const label = dossierText(row?.label);
+              const value = dossierText(row?.value);
+              return label && value ? [[label, value]] : [];
+            })
+          : [];
+        if (!rows.length) continue;
+        if (title) children.push(para(title, { bold: true, color: "0F766E" }));
+        children.push(dossierTable(["פרט", "מידע"], rows));
+      }
+      continue;
+    }
     for (const [label, value] of [
       ["רקע ותקציר", content.summary],
       ["תפקוד נוכחי וממצאים", content.present_level],
@@ -728,7 +754,13 @@ export async function ensureIepDocx(
     created_at?: string | null;
     therapist_profession?: string | null;
   },
-  child: { id: string; name: string; birth_date?: string | null; diagnosis?: string | null },
+  child: {
+    id: string;
+    name: string;
+    age?: string | number | null;
+    birth_date?: string | null;
+    diagnosis?: string | null;
+  },
 ): Promise<IepDocxLink> {
   const content = (report.content || {}) as Record<string, any>;
   const existing = content.docx as IepDocxLink | undefined;
@@ -754,7 +786,7 @@ export async function ensureIepDocx(
   const yearSuffix = schoolYear ? ` ${schoolYear}` : "";
   const fileName = `תל״א - ${child.name}${yearSuffix}.docx`;
 
-  let age: string | null = null;
+  let age: string | null = child.age == null ? null : String(child.age);
   if (child.birth_date) {
     const birth = new Date(child.birth_date);
     if (!Number.isNaN(birth.getTime())) {

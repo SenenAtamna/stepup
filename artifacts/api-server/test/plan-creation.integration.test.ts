@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -281,6 +285,7 @@ async function seedOrganizationChild(input: {
   age: number;
   className: string;
   therapistId: string;
+  teamMembers?: Array<{ therapistId: string; role: "מובילה" | "מטפלת נוספת" }>;
   managerId: string;
 }): Promise<TestChild> {
   if (!organization) throw new Error("Synthetic organization was not initialized.");
@@ -292,16 +297,32 @@ async function seedOrganizationChild(input: {
     status: "פעיל",
     created_by: input.managerId,
   });
-  await insertRow("school_clinic_child_assignments", {
-    organization_id: organization.id,
-    child_id: child.id,
-    therapist_id: input.therapistId,
-    role: "מובילה",
-    status: "פעילה",
-    start_date: `${SCHOOL_YEAR.slice(0, 4)}-09-01`,
-    created_by: input.managerId,
-  });
+  for (const assignment of input.teamMembers ?? [{ therapistId: input.therapistId, role: "מובילה" }]) {
+    await insertRow("school_clinic_child_assignments", {
+      organization_id: organization.id,
+      child_id: child.id,
+      therapist_id: assignment.therapistId,
+      role: assignment.role,
+      status: "פעילה",
+      start_date: `${SCHOOL_YEAR.slice(0, 4)}-09-01`,
+      created_by: input.managerId,
+    });
+  }
   return { id: child.id, name: input.name, age: input.age, className: input.className };
+}
+
+function extractDocxText(bytes: Uint8Array): string {
+  const directory = mkdtempSync(join(tmpdir(), "organization-dossier-e2e-"));
+  try {
+    const file = join(directory, "dossier.docx");
+    writeFileSync(file, bytes);
+    const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
+    return [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)]
+      .map((match) => match[1])
+      .join(" ");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 async function apiRequest(
@@ -491,8 +512,13 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
       name: `רוני בדיקה ${RUN_TAG}`,
       age: 5,
       className: "גן חובה – בדיקה",
-      therapistId: physicalTherapist.id,
+      therapistId: manager.id,
       managerId: manager.id,
+      teamMembers: [
+        { therapistId: manager.id, role: "מובילה" },
+        { therapistId: speechTherapist.id, role: "מטפלת נוספת" },
+        { therapistId: occupationalTherapist.id, role: "מטפלת נוספת" },
+      ],
     });
     tachiChild = await seedOrganizationChild({
       name: `יעל בדיקה ${RUN_TAG}`,
@@ -531,6 +557,52 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
         p_actor_id: manager.id,
       }),
     }, "Set the synthetic TACHI child setting");
+    for (const plan of [
+      {
+        author: manager,
+        discipline: "kindergarten_teacher",
+        strength: "משתתף במשחק קבוצתי.",
+        goal: "יצטרף לפעילות קבוצתית בגן.",
+      },
+      {
+        author: speechTherapist,
+        discipline: "speech_language_therapy",
+        strength: "מבין הוראות קצרות.",
+        goal: "יבקש עזרה במהלך פעילות.",
+      },
+      {
+        author: occupationalTherapist,
+        discipline: "occupational_therapy",
+        strength: "מתמיד בפעילות יצירה.",
+        goal: "ישלים רצף של שלבי יצירה.",
+      },
+    ]) {
+      await insertRow("organization_plan_documents", {
+        organization_id: organization.id,
+        child_id: ecologicalChild.id,
+        document_type: "individual_discipline_tala",
+        discipline_key: plan.discipline,
+        school_year: SCHOOL_YEAR,
+        period: "beginning",
+        author_id: plan.author.id,
+        updated_by: manager.id,
+        status: "submitted",
+        content: {
+          values: { domain_strengths: plan.strength },
+          repeatSections: {
+            discipline_goals: [{
+              id: randomUUID(),
+              values: {
+                goal_domain_category: "השתתפות",
+                long_term_goal: plan.goal,
+                measurable_objectives: "בארבע מתוך חמש הזדמנויות.",
+                intervention_strategies: "הכנה חזותית ותרגול.",
+              },
+            }],
+          },
+        },
+      });
+    }
   }, 120_000);
 
   afterAll(async () => {
@@ -606,7 +678,7 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
   });
 
   it("creates exactly one private, organization, and ecological plan", async () => {
-    if (!privateTherapist || !manager || !speechTherapist || !physicalTherapist
+    if (!privateTherapist || !manager || !speechTherapist || !physicalTherapist || !occupationalTherapist
       || !privateChild || !organizationIepChild || !ecologicalChild || !organization) {
       throw new Error("Synthetic therapist and child fixtures were not initialized.");
     }
@@ -665,46 +737,47 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
 
     const ecoRoute =
       `/school-clinic/children/${ecologicalChild.id}/ecological?schoolYear=${encodeURIComponent(SCHOOL_YEAR)}&period=beginning`;
-    const therapistWorkspace = await authenticatedJson(
-      ecoRoute,
-      physicalTherapist,
-      organization.id,
-    );
-    expect(therapistWorkspace.response.status).toBe(200);
-    expect(therapistWorkspace.body?.canContribute).toBe(true);
-    expect(therapistWorkspace.body?.domains?.length).toBeGreaterThan(0);
-    const domainId = therapistWorkspace.body.domains[0].id as string;
-    const contribution = await authenticatedJson(
-      ecoRoute,
-      physicalTherapist,
-      organization.id,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          action: "contribution",
-          expectedVersion: 0,
-          content: {
-            answers: {},
-            notes: {},
-            environmentAnswers: {},
-            environmentNotes: {},
-            domainEvidence: {
-              [domainId]: "תצפית בדיקה סינתטית על השתתפות בתנועה.",
+    for (const [teamMember, observation] of [
+      [manager, "תצפית גננת סינתטית על השתתפות במשחק."],
+      [speechTherapist, "תצפית קלינאית סינתטית על בקשת עזרה."],
+      [occupationalTherapist, "תצפית מרפאה בעיסוק סינתטית על פעילות יצירה."],
+    ] as const) {
+      const therapistWorkspace = await authenticatedJson(ecoRoute, teamMember, organization.id);
+      expect(therapistWorkspace.response.status).toBe(200);
+      expect(therapistWorkspace.body?.canContribute).toBe(true);
+      expect(therapistWorkspace.body?.domains?.length).toBeGreaterThan(0);
+      const domainId = therapistWorkspace.body.domains[0].id as string;
+      const contribution = await authenticatedJson(
+        ecoRoute,
+        teamMember,
+        organization.id,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            action: "contribution",
+            expectedVersion: 0,
+            content: {
+              answers: {},
+              notes: {},
+              environmentAnswers: {},
+              environmentNotes: {},
+              domainEvidence: { [domainId]: observation },
             },
-          },
-        }),
-      },
-    );
-    expect(contribution.response.status).toBe(200);
+          }),
+        },
+      );
+      expect(contribution.response.status).toBe(200);
+    }
 
     const managerWorkspace = await authenticatedJson(
       ecoRoute,
       manager,
       organization.id,
     );
-    const sourceId = managerWorkspace.body?.contributions?.[0]?.id;
+    const sourceIds = (managerWorkspace.body?.contributions ?? []).map((source: any) => source.id);
     expect(managerWorkspace.response.status).toBe(200);
-    expect(sourceId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(sourceIds).toHaveLength(3);
+    for (const sourceId of sourceIds) expect(sourceId).toMatch(/^[0-9a-f-]{36}$/i);
 
     const draft = await authenticatedJson(
       ecoRoute,
@@ -712,11 +785,11 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
       organization.id,
       {
         method: "POST",
-        body: JSON.stringify({ action: "draft", sourceIds: [sourceId] }),
+        body: JSON.stringify({ action: "draft", sourceIds }),
       },
     );
     expect(draft.response.status).toBe(200);
-    expect(draft.body?.content?.sources).toHaveLength(1);
+    expect(draft.body?.content?.sources).toHaveLength(3);
     const savedPlan = await authenticatedJson(
       ecoRoute,
       manager,
@@ -727,7 +800,7 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
           action: "plan",
           expectedVersion: draft.body.expectedVersion,
           configVersion: draft.body.content.configVersion,
-          sourceIds: [sourceId],
+          sourceIds,
           context: {
             institution: "גן בדיקה",
             meetingDate: `${SCHOOL_YEAR.slice(0, 4)}-11-13`,
@@ -841,6 +914,42 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
     expect(ecologicalBytes[0]).toBe(0x50);
     expect(ecologicalBytes[1]).toBe(0x4b);
 
+    const organizationDossier = await apiRequest(
+      `/school-clinic/children/${ecologicalChild.id}/dossier.docx`,
+      manager,
+      { method: "GET" },
+      organization.id,
+    );
+    expect(organizationDossier.status).toBe(200);
+    expect(organizationDossier.headers.get("content-type") ?? "").toContain(DOCX_MIME);
+    const dossierBytes = new Uint8Array(await organizationDossier.arrayBuffer());
+    expect(dossierBytes.length).toBeGreaterThan(1_000);
+    expect(dossierBytes[0]).toBe(0x50);
+    expect(dossierBytes[1]).toBe(0x4b);
+    const dossierText = extractDocxText(dossierBytes);
+    for (const expectedText of [
+      ecologicalChild.name,
+      "תל״א כללית",
+      "תל״א אישית · גננת",
+      "תל״א אישית · קלינאות תקשורת",
+      "תל״א אישית · ריפוי בעיסוק",
+      "יצטרף לפעילות קבוצתית בגן.",
+      "יבקש עזרה במהלך פעילות.",
+      "ישלים רצף של שלבי יצירה.",
+    ]) expect(dossierText).toContain(expectedText);
+    for (const internalLabel of ["kindergarten_teacher", "speech_language_therapy", "occupational_therapy"]) {
+      expect(dossierText).not.toContain(internalLabel);
+    }
+    expect(dossierText).not.toContain("פיזיותרפיה");
+
+    const therapistDossier = await apiRequest(
+      `/school-clinic/children/${ecologicalChild.id}/dossier.docx`,
+      physicalTherapist,
+      { method: "GET" },
+      organization.id,
+    );
+    expect(therapistDossier.status).toBe(403);
+
     const tachiDownload = await apiRequest(
       `/school-clinic/children/${tachiChild.id}/plan-documents/${tachiDocumentId}/docx`,
       manager,
@@ -936,7 +1045,9 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
         { method: "GET" },
         organization.id,
       );
-      const shouldHaveAccess = user.id === manager.id || user.id === physicalTherapist.id;
+      const shouldHaveAccess = user.id === manager.id
+        || user.id === speechTherapist.id
+        || user.id === occupationalTherapist.id;
       expect(response.status, `ecological plan access for ${user.label}`)
         .toBe(shouldHaveAccess ? 200 : user.id === privateTherapist.id ? 403 : 403);
       if (shouldHaveAccess) {

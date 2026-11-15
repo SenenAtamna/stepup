@@ -54,6 +54,7 @@ import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
 import { buildIepDocxBuffer } from "./smart-content/iep-docx";
+import { buildChildDossierDocx } from "./smart-content/iep-docx";
 import {
   buildSystemPrompt,
   callOpenAIWithRetry,
@@ -74,6 +75,7 @@ import {
 } from "../lib/organization-report-documents";
 import { sendOrganizationIepSavedEmail } from "../lib/organization-iep-email";
 import { buildOrganizationPlanDocx } from "../lib/tachi-docx";
+import { buildOrganizationDossierReports } from "../lib/organization-child-dossier";
 import {
   createOrganizationIepDraftJob,
   getOrganizationIepDraftJob,
@@ -2991,6 +2993,205 @@ router.get("/school-clinic/children/:childId/ieps/:iepId/docx", async (req, res)
   } catch (error: any) {
     if (isDbConnectionError(error)) { res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return; }
     res.status(400).json({ error: error.message || "שגיאה בהפקת מסמך התל״א" });
+  }
+});
+
+router.get("/school-clinic/children/:childId/dossier.docx", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!canManageOrganization(auth)) {
+      res.status(403).json({ error: "ייצוא תיק ילד מרוכז זמין למנהל/ת הארגון בלבד" });
+      return;
+    }
+    const childId = String(req.params.childId || "");
+    if (!await ensureChild(auth, childId)) {
+      res.status(404).json({ error: "הרשומה לא נמצאה" });
+      return;
+    }
+
+    const childResult = await auth.admin.from("school_clinic_children")
+      .select("*")
+      .eq("id", childId)
+      .eq("organization_id", auth.organizationId)
+      .maybeSingle();
+    if (childResult.error) throw childResult.error;
+    if (!childResult.data) {
+      res.status(404).json({ error: "הרשומה לא נמצאה" });
+      return;
+    }
+
+    const assignmentsResult = await auth.admin.from("school_clinic_child_assignments")
+      .select("therapist_id")
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", childId)
+      .eq("status", "פעילה")
+      .in("role", ["מובילה", "מטפלת נוספת"]);
+    if (assignmentsResult.error) throw assignmentsResult.error;
+    const assignedIds = [...new Set(asArray<any>(assignmentsResult.data)
+      .map((row: any) => typeof row.therapist_id === "string" ? row.therapist_id : "")
+      .filter(Boolean))];
+
+    const membershipsResult = assignedIds.length
+      ? await auth.admin.from("organization_memberships")
+        .select("user_id")
+        .eq("organization_id", auth.organizationId)
+        .eq("status", "approved")
+        .in("user_id", assignedIds)
+      : { data: [], error: null };
+    if (membershipsResult.error) throw membershipsResult.error;
+    const activeMemberIds = [...new Set(asArray<any>(membershipsResult.data)
+      .map((row: any) => typeof row.user_id === "string" ? row.user_id : "")
+      .filter(Boolean))];
+
+    const activeMembers = activeMemberIds.length
+      ? await auth.admin.from("profiles")
+        .select("id, full_name, email, profession")
+        .in("id", activeMemberIds)
+      : { data: [], error: null };
+    if (activeMembers.error) throw activeMembers.error;
+    const activeMemberNames = new Map(asArray<any>(activeMembers.data).map((profile: any) => [
+      profile.id,
+      profile.full_name || profile.email || "חבר/ת צוות",
+    ]));
+
+    const [
+      individualPlansResult,
+      ecologicalPlansResult,
+      sessionsResult,
+      notesResult,
+      legacyIepsResult,
+    ] = await Promise.all([
+      activeMemberIds.length
+        ? auth.admin.from("organization_plan_documents")
+          .select("document_type, discipline_key, school_year, period, content, status, updated_at, created_at, author_id")
+          .eq("organization_id", auth.organizationId)
+          .eq("child_id", childId)
+          .eq("document_type", "individual_discipline_tala")
+          .in("author_id", activeMemberIds)
+          .order("updated_at", { ascending: false })
+          .limit(100)
+        : Promise.resolve({ data: [], error: null }),
+      auth.admin.from("organization_ecological_plans")
+        .select("id, version, school_year, period, status, created_at, author_name, content")
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", childId)
+        .eq("status", "final")
+        .order("created_at", { ascending: false })
+        .limit(100),
+      auth.admin.from("school_clinic_sessions")
+        .select("session_date, session_type, note")
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", childId)
+        .order("session_date", { ascending: true })
+        .limit(500),
+      activeMemberIds.length
+        ? auth.admin.from("school_clinic_notes")
+          .select("author_id, body, created_at")
+          .eq("organization_id", auth.organizationId)
+          .eq("child_id", childId)
+          .in("author_id", activeMemberIds)
+          .order("created_at", { ascending: true })
+          .limit(500)
+        : Promise.resolve({ data: [], error: null }),
+      activeMemberIds.length
+        ? auth.admin.from("school_clinic_ieps")
+          .select("content, school_year, period, source_therapist_id, source_profession, created_at")
+          .eq("organization_id", auth.organizationId)
+          .eq("child_id", childId)
+          .in("source_therapist_id", activeMemberIds)
+          .order("created_at", { ascending: true })
+          .limit(100)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    const queryError = individualPlansResult.error
+      || ecologicalPlansResult.error
+      || sessionsResult.error
+      || notesResult.error
+      || legacyIepsResult.error;
+    if (queryError) throw queryError;
+
+    const ecologicalPlans = asArray<any>(ecologicalPlansResult.data)
+      .map((row: any) => ({
+        ...row,
+        content: asPlainRecord(row.content),
+      }));
+    const organizationReports = buildOrganizationDossierReports({
+      individualPlans: asArray<any>(individualPlansResult.data),
+      ecologicalPlans,
+      activeMemberIds,
+      authorNames: activeMemberNames,
+    });
+    const legacyReports = asArray<any>(legacyIepsResult.data).map((row: any) => ({
+      title: `תל״א אישית — ${stringValue(row.source_profession, 120) || "תחום מקצועי"} — ${stringValue(row.school_year, 30)}`,
+      type: "iep",
+      created_at: row.created_at,
+      content: { ...asPlainRecord(row.content), school_year: row.school_year },
+    }));
+    const teamNotes = asArray<any>(notesResult.data).map((row: any) => ({
+      title: `רשומת צוות — ${activeMemberNames.get(row.author_id) || "חבר/ת צוות"}`,
+      type: "summary",
+      created_at: row.created_at,
+      content: { summary: stringValue(row.body, 4000) },
+    }));
+    const buffer = await buildChildDossierDocx({
+      child: childResult.data,
+      reports: [...legacyReports, ...organizationReports, ...teamNotes],
+      sessions: asArray<any>(sessionsResult.data).map((session: any) => ({
+        date: session.session_date,
+        worksheet_name: session.session_type,
+        observations: session.note,
+      })),
+      files: [],
+    });
+
+    // Recheck both manager rights and the active child-team scope after export
+    // construction so a membership/assignment change cannot expose stale data.
+    const freshAuth = await authenticate(req, res);
+    if (!freshAuth) return;
+    if (!canManageOrganization(freshAuth)
+      || !await ensureChild(freshAuth, childId)) {
+      res.status(403).json({ error: "ההרשאה לייצוא תיק הילד השתנתה" });
+      return;
+    }
+    const freshAssignments = await freshAuth.admin.from("school_clinic_child_assignments")
+      .select("therapist_id")
+      .eq("organization_id", freshAuth.organizationId)
+      .eq("child_id", childId)
+      .eq("status", "פעילה")
+      .in("role", ["מובילה", "מטפלת נוספת"]);
+    if (freshAssignments.error) throw freshAssignments.error;
+    const freshAssignedIds = [...new Set(asArray<any>(freshAssignments.data)
+      .map((row: any) => typeof row.therapist_id === "string" ? row.therapist_id : "")
+      .filter(Boolean))];
+    const freshMemberships = freshAssignedIds.length
+      ? await freshAuth.admin.from("organization_memberships")
+        .select("user_id")
+        .eq("organization_id", freshAuth.organizationId)
+        .eq("status", "approved")
+        .in("user_id", freshAssignedIds)
+      : { data: [], error: null };
+    if (freshMemberships.error) throw freshMemberships.error;
+    const freshActiveIds = [...new Set(asArray<any>(freshMemberships.data)
+      .map((row: any) => typeof row.user_id === "string" ? row.user_id : "")
+      .filter(Boolean))].sort();
+    if (freshActiveIds.join("|") !== [...activeMemberIds].sort().join("|")) {
+      res.status(409).json({ error: "צוות הילד השתנה בזמן הפקת התיק. יש לנסות שוב." });
+      return;
+    }
+
+    const safeName = String(childResult.data.name || "ילד").replace(/[\\/:*?"<>|]/g, "-");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(`תיק-ילד-${safeName}.docx`)}`);
+    res.send(buffer);
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    req.log.error({ err: error }, "organization_child_dossier_docx_generation_failed");
+    res.status(500).json({ error: "לא ניתן להפיק את תיק הילד כרגע" });
   }
 });
 

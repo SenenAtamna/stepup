@@ -224,6 +224,27 @@ paths:
         "404": { description: TACHI document not found }
         "409": { description: The child's educational setting is not a TACHI setting }
         "503": { description: Schema or service unavailable }
+  /school-clinic/children/{childId}/dossier.docx:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+    get:
+      operationId: downloadOrganizationChildDossierDocx
+      tags: [school-clinic]
+      summary: Download the organization-scoped child dossier
+      responses:
+        "200":
+          description: Authenticated organization child dossier Word document
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "401": { description: Missing or invalid session }
+        "403": { description: Organization manager access required }
+        "404": { description: Child is unavailable in the selected organization }
+        "409": { description: Active team changed during document generation }
+        "503": { description: Organization data unavailable }
   /admin/organizations/{organizationId}/capabilities:
     parameters:
       - name: organizationId

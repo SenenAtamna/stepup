@@ -125,6 +125,37 @@ describe("private TALA Word layout", () => {
 
     expect(readVisibleDocxText(buffer)).toContain("תחום חינוכי: מחנכת כיתה");
   });
+
+  it("includes the three required signature rows in a private age-four TALA", async () => {
+    const buffer = await buildIepDocxBuffer({
+      school_year: "2026-2027",
+      summary: "רקע תמציתי על הילד.",
+      strengths_and_successes: ["משתתף במשחק מוכר."],
+      present_level: "זקוק לתמיכה בהבנת הוראות קצרות.",
+      goals: [{
+        description: "יבקש עזרה במהלך משחק.",
+        indicators: ["ב־4 מתוך 5 הזדמנויות"],
+        objectives: ["יפנה למבוגר במילה או במחווה"],
+        strategies: ["בחירה חזותית"],
+      }],
+      parent_recommendations: ["לתרגל בקשת עזרה במשחק בבית."],
+    }, {
+      childName: "ילד בדיקה",
+      age: 4,
+      diagnosis: "בדיקת מסמך",
+      therapistProfession: "קלינאות תקשורת",
+    });
+    const text = readVisibleDocxText(buffer);
+
+    expect(text).toContain("גיל: 4");
+    expect(text).toContain("ב־4 מתוך 5 הזדמנויות");
+    expect(text).toContain("לתרגל בקשת עזרה במשחק בבית.");
+    expect(text).toContain("חתימות");
+    for (const role of ["מטפל/ת אחראי/ת", "הורה / אפוטרופוס", "הורה / אפוטרופוס נוסף"]) {
+      expect(text).toContain(role);
+    }
+    expect(text).toContain("הופק ע״י STEPUP");
+  });
 });
 
 describe("private child dossier Word export", () => {
