@@ -2072,8 +2072,10 @@ export function buildIEPPrompt(
           description: goal.base_goal,
           category: goal.category,
           objectives: goal.objectives || [],
+          objective_success_criteria: goal.objective_success_criteria || [],
           approved_indicators: goal.indicators?.slice(
-            goal.objectives?.length || 0,
+            (goal.objectives?.length || 0) +
+              (goal.objective_success_criteria?.length || 0),
           ) || [],
           strategies: goal.strategies || [],
           accommodations: goal.accommodations || [],

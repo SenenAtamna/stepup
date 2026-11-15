@@ -619,6 +619,10 @@ function parseKindergartenTeacherGoalBank(rawText) {
       !Array.isArray(goal.objectives) ||
       goal.objectives.length < 2 ||
       !goal.objectives.every((value) => typeof value === "string" && value.trim()) ||
+       (goal.objective_success_criteria !== undefined &&
+         (!Array.isArray(goal.objective_success_criteria) ||
+           goal.objective_success_criteria.length !== goal.objectives.length ||
+           !goal.objective_success_criteria.every((value) => typeof value === "string" && value.trim()))) ||
       !Array.isArray(goal.indicators) ||
       goal.indicators.length === 0 ||
       !goal.indicators.every((value) => typeof value === "string" && value.trim()) ||

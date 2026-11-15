@@ -105,7 +105,7 @@ describe("approved early-childhood goal-bank objectives", () => {
   });
 
   it("keeps kindergarten goals complete and removes school terminology from displayed preschool wording", () => {
-    expect(kindergartenGoals.goals).toHaveLength(7);
+    expect(kindergartenGoals.goals).toHaveLength(9);
     const schoolTerms = /(בית\s*ספר|כיתה|מורה|שיעור|תלמיד|school|classroom|teacher|lesson)/iu;
     const displayedText = [
       ...PROFESSION_KEYS.flatMap((professionKey) => {
@@ -131,6 +131,7 @@ describe("approved early-childhood goal-bank objectives", () => {
         goal.domain,
         goal.goal,
         ...goal.objectives,
+        ...(goal.objective_success_criteria ?? []),
         ...(Array.isArray(goal.indicators) ? goal.indicators : [goal.indicators]),
       ]),
     ];
@@ -138,7 +139,11 @@ describe("approved early-childhood goal-bank objectives", () => {
     expect(displayedText.filter((text) => schoolTerms.test(text))).toEqual([]);
     expect(
       kindergartenGoals.goals.filter(
-        (goal: any) => !goal.objectives?.length || !goal.indicators?.length,
+        (goal: any) =>
+          !goal.objectives?.length ||
+          !goal.indicators?.length ||
+          goal.objective_success_criteria?.length !== goal.objectives.length ||
+          goal.objective_success_criteria.some((criterion: string) => !criterion.trim()),
       ),
     ).toEqual([]);
   });
@@ -149,7 +154,10 @@ describe("approved early-childhood goal-bank objectives", () => {
     )?.[1];
     expect(payload).toBeDefined();
     const migrationGoals = JSON.parse(payload!);
-    expect(migrationGoals).toEqual(kindergartenGoals.goals);
+    const originalGoals = kindergartenGoals.goals
+      .filter((goal: any) => /^kt_goal_0[1-7]$/.test(goal.id))
+      .map(({ objective_success_criteria, ...goal }: any) => goal);
+    expect(migrationGoals).toEqual(originalGoals);
     expect(migrationGoals).toHaveLength(7);
     expect(
       migrationGoals.reduce((total: number, goal: any) => total + goal.objectives.length, 0),

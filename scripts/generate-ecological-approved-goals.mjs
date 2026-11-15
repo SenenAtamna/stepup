@@ -115,15 +115,26 @@ assert.equal(kindergartenTeacher.age_min, kindergartenApproval.approval.age_rang
 assert.equal(kindergartenTeacher.age_max, kindergartenApproval.approval.age_range.max_age);
 assert.deepEqual(kindergartenTeacher.setting_types, kindergartenApproval.approval.setting_types);
 assert.equal(kindergartenTeacher.source, kindergartenApproval.approval.source);
-assert.deepEqual(kindergartenTeacher.goals, kindergartenApproval.goals);
+const originallyApprovedKindergartenGoals = kindergartenTeacher.goals
+  .filter((goal) => kindergartenApproval.goals.some((approved) => approved.id === goal.id))
+  .map(({ objective_success_criteria, ...goal }) => goal);
+assert.deepEqual(originallyApprovedKindergartenGoals, kindergartenApproval.goals);
+assert.deepEqual(
+  kindergartenTeacher.goals.filter((goal) => !kindergartenApproval.goals.some((approved) => approved.id === goal.id))
+    .map((goal) => goal.id).sort(),
+  ["kt_goal_09", "kt_goal_10"],
+  "new kindergarten goals must use unused IDs and remain profession-scoped",
+);
 assert.equal(new Set(kindergartenTeacher.goals.map((goal) => goal.id)).size, kindergartenTeacher.goals.length);
 for (const goal of kindergartenTeacher.goals) {
   assert.equal(goal.profession, "kindergarten_teacher");
-  assert.equal(goal.min_age, kindergartenTeacher.age_min);
+  assert.ok(goal.min_age >= kindergartenTeacher.age_min);
   assert.equal(goal.max_age, kindergartenTeacher.age_max);
   assert.ok(goal.domain && goal.goal.trim() && goal.indicators.trim());
   assert.ok(goal.objectives.length > 0);
   assert.ok(goal.objectives.every((objective) => typeof objective === "string" && objective.trim()));
+  assert.equal(goal.objective_success_criteria?.length, goal.objectives.length);
+  assert.ok(goal.objective_success_criteria.every((criterion) => typeof criterion === "string" && criterion.trim()));
   assert.ok(goal.strategies.length > 0 && goal.accommodations.length > 0);
 }
 approvedGoalsByProfession.kindergarten_teacher = kindergartenTeacher;
