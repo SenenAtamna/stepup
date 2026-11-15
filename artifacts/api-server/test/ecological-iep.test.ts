@@ -73,6 +73,58 @@ describe("ecological JSON-only source boundaries", () => {
     expect(candidatesFor([{ ...contribution, content: emptyEcoContribution() }], 6)).toEqual([]);
     expect(candidatesFor([{ ...contribution, profession: "speech_language_pathologist" }], 6)).toEqual([]);
   });
+  it("polishes the approved early-childhood adaptations only for the two requested settings", async () => {
+    const physicalContribution: EcoContribution = {
+      ...contribution,
+      id: "physical-source",
+      profession: "physical_therapist",
+      content: { ...emptyEcoContribution(), domainEvidence: { pt_mobility_stairs: "תועדה הליכה במסדרון" } },
+    };
+    const replacements = [
+      "יציאה 2 דקות לפני שאר ילדי הגן למניעת עומס בפתח היציאה לחצר",
+      "הפסקות תנועה מובנות (חלוקת חומרים לילדים או הבאת סלסילת ציוד בגן)",
+    ];
+    for (const setting of ["special_ed_kindergarten", "rehabilitative_daycare"]) {
+      const candidates = candidatesFor([contribution, physicalContribution], 6, setting);
+      expect(candidates.flatMap((candidate) => candidate.adaptations)).toEqual(
+        expect.arrayContaining(replacements),
+      );
+      const s = state();
+      s.educationalSettingType = setting;
+      const content = buildEcologicalDraft(s, [contribution, physicalContribution]);
+      content.environments = [{ id: "yard", label: "חצר" }];
+      const sourceCandidates = replacements.map((replacement) =>
+        content.candidates.find((candidate) => candidate.adaptations.includes(replacement)));
+      expect(sourceCandidates.every(Boolean)).toBe(true);
+      content.goals = sourceCandidates.map((candidate) => ({
+        candidateId: candidate!.id,
+        environmentIds: ["yard"],
+        timeline: "עד אמצע השנה",
+        evaluation: "ב־4 מתוך 5 הזדמנויות",
+        objectives: [],
+      }));
+      const buffer = await buildEcologicalDocx({
+        id: "adaptation-polish", version: 1, status: "draft", school_year: "2026",
+        period: "beginning", author_name: "מנהלת", created_at: "2026-11-15", content,
+      });
+      const dir = mkdtempSync(join(tmpdir(), "eco-adaptation-polish-"));
+      try {
+        const file = join(dir, "plan.docx");
+        writeFileSync(file, buffer);
+        const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
+        expect(xml).toContain(replacements[0]);
+        expect(xml).toContain(replacements[1]);
+        expect(xml).not.toContain("עומס התלמידים במסדרון");
+        expect(xml).not.toContain("שליחות למזכירות");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    const schoolCandidates = candidatesFor([contribution, physicalContribution], 6, "special_ed_school");
+    expect(schoolCandidates.flatMap((candidate) => candidate.adaptations)).not.toEqual(
+      expect.arrayContaining(replacements),
+    );
+  });
   it("shows only profession-approved preschool goals from ages 3 through 6", () => {
     const approvedProfessions = [
       "occupational_therapist",
@@ -505,6 +557,66 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect(names).toHaveLength(0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+it.each(["special_ed_kindergarten", "rehabilitative_daycare"])(
+  "merges shared environments, removes duplicate goals and keeps annual indicators only for %s",
+  async (settingType) => {
+    const s = state();
+    s.educationalSettingType = settingType;
+    const content = buildEcologicalDraft(s, s.contributions);
+    content.environments = [
+      { id: "table_games", label: "משחקי שולחן" },
+      { id: "workshop_art", label: "סדנה ויצירה" },
+      { id: "yard", label: "חצר" },
+      { id: "free_play", label: "משחק חופשי" },
+    ];
+    content.sources[0].content.environmentAnswers = {
+      table_games: { environment_strengths: "חוזקה שנאספה בשתי הסביבות" },
+      workshop_art: { environment_strengths: "חוזקה שנאספה בשתי הסביבות" },
+      free_play: { environment_strengths: "תצפית בסביבה ללא מטרה" },
+    };
+    const candidateIds = content.candidates.map((candidate) => candidate.id);
+    content.goals = [
+      {
+        candidateId: candidateIds[0],
+        environmentIds: ["table_games", "workshop_art"],
+        timeline: "עד אמצע השנה",
+        evaluation: "מדד שנתי ב־4 מתוך 5 הזדמנויות",
+        objectives: [{
+          candidateId: candidateIds[1],
+          timeline: "עד אמצע השנה",
+          evaluation: "מדד יעד קצר ב־3 מתוך 4 הזדמנויות",
+        }],
+      },
+      {
+        candidateId: candidateIds[1],
+        environmentIds: ["yard"],
+        timeline: "עד אמצע השנה",
+        evaluation: "מדד שנתי נוסף ב־4 מתוך 5 הזדמנויות",
+        objectives: [],
+      },
+    ];
+    const buffer = await buildEcologicalDocx({
+      id: "environment-polish", version: 1, status: "draft", school_year: "2026",
+      period: "beginning", author_name: "מנהלת", created_at: "2026-11-15", content,
+    });
+    const dir = mkdtempSync(join(tmpdir(), "eco-environment-polish-"));
+    try {
+      const file = join(dir, "plan.docx");
+      writeFileSync(file, buffer);
+      const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
+      const visibleText = [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)].map((match) => match[1]).join(" ");
+      expect(visibleText).toContain("סדנה ויצירה ומשחקי שולחן");
+      expect(visibleText).not.toContain("תצפית בסביבה ללא מטרה");
+      expect([...visibleText.matchAll(/מטרה 1 —/g)]).toHaveLength(1);
+      expect([...visibleText.matchAll(/מדד יעד קצר ב־3 מתוך 4 הזדמנויות/g)]).toHaveLength(1);
+      expect([...visibleText.matchAll(/מדד שנתי ב־4 מתוך 5 הזדמנויות/g)]).toHaveLength(1);
+      expect(visibleText).not.toContain("מדד הצלחה כולל");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 it("keeps classroom wording in an explicitly non-kindergarten organization plan", async () => {
   const s = state();

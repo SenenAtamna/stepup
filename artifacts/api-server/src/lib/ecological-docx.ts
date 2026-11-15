@@ -81,6 +81,44 @@ const professionalActionDetails = (candidate: EcoCandidate) => {
     candidate.adaptations.length ? `התאמות: ${candidate.adaptations.join(" · ")}` : "",
   ].filter(Boolean).join(" · ");
 };
+type EnvironmentGroup = {
+  ids: string[];
+  label: string;
+  environments: EcoPlan["content"]["environments"];
+};
+function ecologicalEnvironmentGroups(content: EcoPlan["content"]): EnvironmentGroup[] {
+  const groups: EnvironmentGroup[] = content.environments.map((environment) => ({
+    ids: [environment.id],
+    label: environment.label,
+    environments: [environment],
+  }));
+  if (!["special_ed_kindergarten", "rehabilitative_daycare"].includes(content.educationalSettingType || "")) {
+    return groups;
+  }
+
+  const tableGames = content.environments.find((environment) => environment.label.trim() === "משחקי שולחן");
+  const workshopArt = content.environments.find((environment) => environment.label.trim() === "סדנה ויצירה");
+  if (!tableGames || !workshopArt || !content.goals.some((goal) =>
+    goal.environmentIds?.includes(tableGames.id) && goal.environmentIds.includes(workshopArt.id))) {
+    return groups;
+  }
+
+  const pairIds = new Set([tableGames.id, workshopArt.id]);
+  const firstPairIndex = Math.min(
+    content.environments.findIndex((environment) => environment.id === tableGames.id),
+    content.environments.findIndex((environment) => environment.id === workshopArt.id),
+  );
+  const merged: EnvironmentGroup = {
+    ids: [tableGames.id, workshopArt.id],
+    label: "סדנה ויצירה ומשחקי שולחן",
+    environments: [workshopArt, tableGames],
+  };
+  return content.environments.flatMap((environment, index) => {
+    if (index === firstPairIndex) return [merged];
+    if (pairIds.has(environment.id)) return [];
+    return [{ ids: [environment.id], label: environment.label, environments: [environment] }];
+  });
+}
 const dateLabel = (value: string) => {
   if (!value) return "";
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
@@ -162,21 +200,28 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     ];
   });
   const kindergartenGoalSections: Array<Paragraph | Table> = [];
-  if (content.educationalSettingType === "special_ed_kindergarten") {
-    for (const environment of content.environments) {
+  const environmentGroupedSetting = ["special_ed_kindergarten", "rehabilitative_daycare"]
+    .includes(content.educationalSettingType || "");
+  if (environmentGroupedSetting) {
+    const renderedGoalIndexes = new Set<number>();
+    for (const group of ecologicalEnvironmentGroups(content)) {
       const environmentGoals = content.goals
         .map((goal, index) => ({ goal, index }))
-        .filter(({ goal }) => goal.environmentIds?.includes(environment.id));
-      const observations = observationsForEnvironment(content, environment);
+        .filter(({ goal, index }) =>
+          !renderedGoalIndexes.has(index) && goal.environmentIds?.some((id) => group.ids.includes(id)));
+      if (!environmentGoals.length) continue;
+      environmentGoals.forEach(({ index }) => renderedGoalIndexes.add(index));
+
+      const observations = group.environments.flatMap((environment) => observationsForEnvironment(content, environment));
       const summarizeEvidence = (label: string) => observations.flatMap(({ professionLabel, values }) =>
         values.filter((item) => item.label === label)
-          .map((item) => `${professionLabel}: ${adaptEcologicalTextForAge(item.value, content.child.age, content.educationalSettingType)}`));
+          .map((item) => `${professionLabel}: ${adaptEcologicalTextForAge(item.value, content.child.age, content.educationalSettingType)}`))
+        .filter((item, index, all) => all.indexOf(item) === index);
       const strengths = summarizeEvidence("חוזקות וגורמים שתומכים בהשתתפות");
       const focusAreas = summarizeEvidence("מצבים שמקשים על ההשתתפות");
-      if (!environmentGoals.length && !strengths.length && !focusAreas.length) continue;
 
       kindergartenGoalSections.push(
-        sectionTitle(adaptEcologicalTextForAge(environment.label, content.child.age, content.educationalSettingType)),
+        sectionTitle(adaptEcologicalTextForAge(group.label, content.child.age, content.educationalSettingType)),
         grid(["רכיב בסביבה", "מידע מתועד"], [
           ["חוזקות ומשאבים תומכים", strengths.join("\n") || "לא תועד מידע על חוזקות בסביבה זו."],
           ["מוקדי תמיכה", focusAreas.join("\n") || "לא תועד מידע על מוקדי תמיכה בסביבה זו."],
@@ -197,6 +242,9 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
           .map((id) => content.overarchingGoals?.find((item) => item.id === id)?.label)
           .filter((label): label is string => Boolean(label))
           .map((label) => adaptEcologicalTextForAge(label, content.child.age, content.educationalSettingType));
+        const assignedEnvironmentLabels = ecologicalEnvironmentGroups(content)
+          .filter((environmentGroup) => goal.environmentIds?.some((id) => environmentGroup.ids.includes(id)))
+          .map((environmentGroup) => adaptEcologicalTextForAge(environmentGroup.label, content.child.age, content.educationalSettingType));
         const actions = [candidate, ...objectives.map((item) => item.candidate)]
           .filter((item, itemIndex, all) => all.findIndex((other) => other.id === item.id) === itemIndex);
         const actionsByProfession = new Map<string, string[]>();
@@ -211,21 +259,21 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
         const objectivesText = objectives.map(({ objective, candidate: objectiveCandidate }, objectiveIndex) =>
           `יעד ${objectiveIndex + 1}: ${objectiveCandidate.goal}\nמדד הצלחה: ${objective.evaluation || "לא הוגדר"} · לוח זמנים: ${objective.timeline || `שנת לימודים ${plan.school_year}`}`,
         ).join("\n\n") || "לא נוספו יעדים לטווח קצר.";
-        const indicators = [
-          shown(shownGoal.evaluation)
-            ? repeatedGoalMeasures.has(index) ? "נדרש מדד ייחודי על בסיס תיעוד המטרה" : shown(shownGoal.evaluation)
-            : "לא הוגדר מדד הצלחה",
-          ...objectives.map(({ objective }) => shown(objective.evaluation)).filter(Boolean),
-        ].join("\n");
+        const indicators = shown(shownGoal.evaluation)
+          ? repeatedGoalMeasures.has(index) ? "נדרש מדד ייחודי על בסיס תיעוד המטרה" : shown(shownGoal.evaluation)
+          : "לא הוגדר מדד הצלחה כולל";
         const professionalContributions = [...actionsByProfession.entries()]
           .map(([profession, entries]) => `${profession}: ${entries.join(" · ")}`)
           .join("\n") || "לא נבחרו דרכי פעולה ממקורות מקצועיים.";
         const supports = earlyChildhoodSupportLabels(shownGoal.earlyChildhoodSupportIds, content.child.age, content.educationalSettingType);
         kindergartenGoalSections.push(
-          sectionTitle(`מטרה ${index + 1} — ${candidate.domainLabel}`),
+          sectionTitle(`מטרה ${index + 1} — ${candidate.domainLabel}${assignedEnvironmentLabels.length > 1 ? ` · סביבות: ${assignedEnvironmentLabels.join(" · ")}` : ""}`),
           p(candidate.goal, { bold: true, color: COLORS.ink }),
           grid(["רכיב", "תוכן"], [
             ["מטרת־על מקושרת", linkedGoals.join("\n") || "לא קושרה מטרת־על מאושרת."],
+            ...(assignedEnvironmentLabels.length > 1
+              ? [["סביבות שנבחרו למטרה", assignedEnvironmentLabels.join(" · ")]]
+              : []),
             ["יעדים מדידים לטווח קצר", objectivesText],
             ["מדדי הצלחה", indicators],
             ["דרכי למידה ופעולה לפי מקצוע רלוונטי", professionalContributions],
@@ -261,7 +309,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
   );
   children.push(
     sectionTitle("מטרות שנתיות"),
-    ...(content.educationalSettingType === "special_ed_kindergarten"
+      ...(environmentGroupedSetting
       ? kindergartenGoalSections.length ? kindergartenGoalSections : [p("לא הוגדרו מטרות שנתיות.")]
       : goalRows.length
         ? [grid(["מס׳", "מטרה", "תחום", "אינדיקטורים", "אסטרטגיות", "לוח זמנים"], goalRows, [500, 2000, 1400, 2700, 2500, 1200])]

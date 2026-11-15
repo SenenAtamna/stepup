@@ -16,6 +16,35 @@ const sources = {
   adolescent: "attached_assets/Pasted--profession-label-clinical-domains-domain-id-a-17898145_1789814507385.txt",
   kindergartenTeacher: "approved_kindergarten_teacher_goals",
 };
+const sharedEcologicalPolishSettings = new Set(["special_ed_kindergarten", "rehabilitative_daycare"]);
+const sharedEcologicalTextReplacements: ReadonlyArray<readonly [string, string]> = [
+  [
+    "יציאה 2 דקות לפני הצלצול למניעת היתקלות בעומס התלמידים במסדרון",
+    "יציאה 2 דקות לפני שאר ילדי הגן למניעת עומס בפתח היציאה לחצר",
+  ],
+  [
+    "יציאה 2 דקות לפני הצלצול למניעת היתקלות בעומס הילדים במסדרון",
+    "יציאה 2 דקות לפני שאר ילדי הגן למניעת עומס בפתח היציאה לחצר",
+  ],
+  [
+    "הפסקות תנועה מובנות כל 20 דקות (שליחות למזכירות, מחיקת לוח)",
+    "הפסקות תנועה מובנות (חלוקת חומרים לילדים או הבאת סלסילת ציוד בגן)",
+  ],
+];
+
+function polishSharedEcologicalCandidate(candidate: EcoCandidate, settingType?: string): EcoCandidate {
+  if (!settingType || !sharedEcologicalPolishSettings.has(settingType)) return candidate;
+  return {
+    ...candidate,
+    adaptations: candidate.adaptations.map((adaptation) =>
+      sharedEcologicalTextReplacements.reduce(
+        (text, [find, replace]) => text.replaceAll(find, replace),
+        adaptation,
+      ),
+    ),
+  };
+}
+
 type ClinicalApprovedGoalSource = {
   age_min: number;
   age_max: number;
@@ -132,7 +161,7 @@ export function candidatesFor(sourcesSelected: EcoContribution[], age: number | 
             ageMin: min, ageMax: max, evidenceContributionIds: [contribution.id],
           } satisfies EcoCandidate;
           const localized = adaptEcologicalCandidateForAge(candidate, age, settingType);
-          candidates.set(id, localized);
+          candidates.set(id, polishSharedEcologicalCandidate(localized, settingType));
         }
       }
     }
