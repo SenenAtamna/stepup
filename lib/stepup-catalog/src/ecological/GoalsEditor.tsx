@@ -9,6 +9,7 @@ import {
   measurementExampleNotice,
   measurementExamplesForProfession,
   measurementGuidanceForProfession,
+  requiresQuantitativeSuccessIndicators,
 } from "../ecological-output-guidance";
 import { MAX_GOALS, MAX_SHORT } from "./util";
 
@@ -74,6 +75,11 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
         <strong>מדד הצלחה נפרד לכל מטרה</strong>
         <p style={{ margin: "4px 0" }}>{EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules.notice}</p>
         <p style={{ margin: 0 }}>כיוונים אפשריים: {EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules.dimensions.join(" · ")}. יש לבחור רק מדד שניתן לבסס על תיעוד בפועל.</p>
+      </div>}
+      {requiresQuantitativeSuccessIndicators(settingType) && <div className="eco-alert eco-alert-warn" data-testid="kindergarten-smart-goal-requirements">
+        <strong>לפני אישור התוכנית</strong>
+        <p style={{ margin: "4px 0 0" }}>לכל מטרה נדרש לפחות יעד קצר אחד ומדד מספרי מבוסס תיעוד. אפשר למדוד משך, תדירות או הצלחה מתוך מספר הזדמנויות. יש לציין גם תקופת יעד.</p>
+        <p style={{ margin: "4px 0 0" }}>יוצגו רק דרכי פעולה ממקצועות שנבחרו מתוך ההמלצות המאושרות; אין צורך להוסיף מקצוע שאינו רלוונטי.</p>
       </div>}
       {goals.length === 0 ? <p className="eco-empty" style={{ margin: 0 }}>טרם נוספו מטרות. בחרו המלצות מהרשימה.</p>
         : <div style={{ display: "grid", gap: 10 }}>{goals.map((g, i) => {

@@ -1,4 +1,5 @@
 import { EARLY_CHILDHOOD_OUTPUT, ECOLOGICAL_PROFESSION_GUIDANCE } from "./ecological-output-guidance.generated";
+import { organizationPlanSchemas } from "./plan-documents";
 import type { EcoCandidate, EcoGoal } from "./ecological-types";
 
 export { EARLY_CHILDHOOD_OUTPUT, ECOLOGICAL_PROFESSION_GUIDANCE };
@@ -15,6 +16,20 @@ export function isEarlyChildhoodContext(age: number | null | undefined, settingT
 export function requiresDistinctGoalMeasurements(age: number | null | undefined, settingType?: string | null): boolean {
   return isEarlyChildhoodContext(age, settingType)
     && Boolean(EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules?.distinct_across_goals);
+}
+
+export function requiresQuantitativeSuccessIndicators(settingType?: string | null): boolean {
+  const schema = organizationPlanSchemas.shared_ecological_tala as typeof organizationPlanSchemas.shared_ecological_tala & {
+    setting_type?: string;
+    generation_requirements?: { require_quantitative_success_indicators?: boolean };
+  };
+  return Boolean(settingType && settingType === schema.setting_type
+    && schema.generation_requirements?.require_quantitative_success_indicators);
+}
+
+export function hasQuantitativeSuccessIndicator(value: unknown): boolean {
+  if (typeof value !== "string" || !/\d/.test(value)) return false;
+  return /(?:%|אחוז(?:ים)?|מתוך|דקות?|שניות?|פעמים?|הזדמנויות|מפגשים?|ימים?|שבועות?|חודשים?|שלבים?|פריטים|אינטראקציות|חילופי תור|פעילויות|רצופים|תגובות|בקשות|מילים|משפטים)/.test(value);
 }
 
 export function duplicateGoalMeasurementIndexes(

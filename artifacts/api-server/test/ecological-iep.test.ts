@@ -11,12 +11,15 @@ import {
   EARLY_CHILDHOOD_OUTPUT,
   ECOLOGICAL_PROFESSION_GUIDANCE,
   duplicateGoalMeasurementIndexes,
+  hasQuantitativeSuccessIndicator,
   measurementExamplesForProfession,
   measurementExampleNotice,
+  requiresQuantitativeSuccessIndicators,
   requiresDistinctGoalMeasurements,
   adaptEcologicalCandidateForAge,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 import { emptyEcoContext, emptyEcoContribution, type EcoContribution, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import { organizationPlanSchemas } from "@workspace/stepup-catalog/plan-documents";
 import { buildEcologicalDraft, candidatesFor, clinicalDomains, selectedSources, validateModelSelection } from "../src/lib/ecological-knowledge";
 import { validateContribution, validateContext, validateEnvironments, validateGoals } from "../src/lib/ecological-validation";
 import { buildEcologicalDocx } from "../src/lib/ecological-docx";
@@ -53,6 +56,12 @@ describe("ecological JSON-only source boundaries", () => {
     expect(EARLY_CHILDHOOD_OUTPUT.support_options.map((support) => support.id)).toContain("first_then_board");
     expect(requiresDistinctGoalMeasurements(5)).toBe(true);
     expect(EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules.distinct_across_goals).toBe(true);
+    expect(requiresQuantitativeSuccessIndicators("special_ed_kindergarten")).toBe(true);
+    expect(requiresQuantitativeSuccessIndicators("special_ed_school")).toBe(false);
+    expect(hasQuantitativeSuccessIndicator("ב־4 מתוך 5 הזדמנויות")).toBe(true);
+    expect(hasQuantitativeSuccessIndicator("השתתפות טובה")).toBe(false);
+    expect(organizationPlanSchemas.shared_ecological_tala.version).toBe(2);
+    expect(organizationPlanSchemas.shared_ecological_tala.generation_requirements.force_all_professions_on_every_goal).toBe(false);
     expect(clinicalDomains("kindergarten_teacher", 6)).toHaveLength(7);
     expect(clinicalDomains(null, 6)).toEqual([]);
     expect(clinicalDomains("occupational_therapist", null)).toEqual([]);
@@ -369,6 +378,22 @@ describe("ecological contribution validation", () => {
       repeatedMeasures[0],
       { ...repeatedMeasures[1], evaluation: "מספר תחנות פעילות" },
     ], ["valid"], [], ["yard"], true, ["first_then_board"], true, true)).toHaveLength(2);
+    const quantifiedGoal = {
+      candidateId: "valid",
+      timeline: "עד אמצע השנה",
+      evaluation: "ב־4 מתוך 5 הזדמנויות",
+      environmentIds: ["yard"],
+      objectives: [{ candidateId: "valid", timeline: "חודש", evaluation: "ב־3 מתוך 4 ימים" }],
+    };
+    expect(validateGoals([quantifiedGoal], ["valid"], [], ["yard"], true, [], true, false, true)).toHaveLength(1);
+    expect(() => validateGoals([{ ...quantifiedGoal, objectives: [] }], ["valid"], [], ["yard"], true, [], true, false, true))
+      .toThrow("יעד קצר");
+    expect(() => validateGoals([{ ...quantifiedGoal, evaluation: "משתתף היטב" }], ["valid"], [], ["yard"], true, [], true, false, true))
+      .toThrow("מדד הצלחה מספרי");
+    expect(() => validateGoals([{ ...quantifiedGoal, timeline: "" }], ["valid"], [], ["yard"], true, [], true, false, true))
+      .toThrow("לוח זמנים");
+    expect(() => validateGoals([{ ...quantifiedGoal, objectives: [{ ...quantifiedGoal.objectives[0], evaluation: "ישתתף יותר" }] }], ["valid"], [], ["yard"], true, [], true, false, true))
+      .toThrow("לכל יעד קצר");
     expect(validateContext(emptyEcoContext()).signOff).toBe("");
     const updatedContext = validateContext({ accessibilityPhysical: "כניסה נגישה", evaluationDate: "2026-11-13" });
     expect(updatedContext.accessibilityPhysical).toBe("כניסה נגישה");
@@ -408,6 +433,7 @@ it("exports a general TALA in the shared format while preserving sources, enviro
   content.goals = process.env.ECO_BROWSER_FIXTURE === "1"
     ? [{ ...fullGoalSet[0], objectives: fullGoalSet[0].objectives.slice(0, 2) }]
     : fullGoalSet;
+  if (content.goals.length > 1) content.goals[1].timeline = "";
   content.goals[0].evaluation = "הצלחה במבחנים";
   content.goals[0].objectives[0].evaluation = "המורה תבדוק בכיתה";
   content.goals[0].earlyChildhoodSupportIds = ["first_then_board"];
@@ -435,7 +461,13 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect(xml).toContain("המלצות להורים/בית");
     expect(xml).not.toContain("מסגרת: חצר");
     expect(xml).toContain("חתימות");
-    expect(xml).toContain("אינדיקטורים");
+    expect(xml).toContain("מדדי הצלחה");
+    expect(xml).toContain("מטרות לפי סביבות השתתפות");
+    expect(xml).toContain("חוזקות ומשאבים תומכים");
+    expect(xml).toContain("ניגש/ת למתקנים מוכרים");
+    expect(xml).toContain("ההמולה מקשה על ההצטרפות");
+    expect(xml).toContain("דרכי למידה ופעולה לפי מקצוע רלוונטי");
+    expect(xml).toContain("שנת לימודים 2026");
     expect(xml).not.toContain("השתתפות במשחק בחצר");
     expect(xml).not.toContain("הערה — סיוע או שינוי שניתנו");
     expect(xml).toContain("תחילת שנה");
@@ -460,10 +492,11 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect(xml).toContain('w:orient="portrait"');
     expect(xml).toContain('<w:jc w:val="right"/>');
     expect(xml).not.toContain("<w:drawing");
+    expect(xml).toContain("הופק ע״י STEPUP");
     expect(xml).not.toContain("אקולוגית");
     expect(xml).not.toContain("משותפת");
     const visibleText = [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)].map((match) => match[1]).join(" ");
-    expect(visibleText).not.toMatch(/[A-Za-z]/);
+    expect(visibleText.replaceAll("STEPUP", "")).not.toMatch(/[A-Za-z]/);
     expect(visibleText).not.toContain("source");
     expect(visibleText).not.toContain("attached_assets");
     expect(xml).not.toContain("מתי&quot;א");

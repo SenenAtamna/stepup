@@ -125,3 +125,21 @@ its structure, while choosing to hide identifying details.
 **How to apply:** Follow this environment-by-environment layout for shared-plan
 exports. Use organization data and approved resource JSON for actual plans; never
 copy a child's identifying details into demonstration documents.
+
+For the special-education kindergarten shared TALA, every final goal needs an
+assigned environment, at least one short-term objective, a quantitative success
+measure grounded in recorded evidence, and a timeframe. In exports, summarize
+only the selected sources' environment strengths and support needs; do not
+include dated session notes. Attribute actions to selected relevant professions
+and never fabricate or force unrelated professions into a goal. Evaluate
+kindergarten wording in context so valid supports such as visual schedules are
+not rejected because they contain an isolated word that can also occur in school
+language.
+
+**Why:** The user approved strengthening the ecological TALA with the supplied
+JSON structure while keeping professional contributions relevant and avoiding
+empty or invented entries.
+
+**How to apply:** Read the plan-format JSON as the source of required structure;
+apply strict numeric-indicator checks only to the special-education kindergarten
+schema, and render each goal under its explicitly assigned environment.

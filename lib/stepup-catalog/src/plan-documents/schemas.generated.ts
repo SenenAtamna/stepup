@@ -192,7 +192,9 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
   "shared_ecological_tala": {
     "schema_version": 1,
     "document_type": "shared_ecological_tala",
-    "version": 1,
+    "version": 2,
+    "schema_id": "shared-ecological-tala.v2",
+    "setting_type": "special_ed_kindergarten",
     "title": "תל״א אקולוגית משותפת — תוכנית השתתפות רב-מקצועית בגן",
     "framework": "Ecological-Collaborative-Participation",
     "regulatory_context": "מסגרת חינוך מיוחד — מסמך אחוד של הגננת והצוות הרב-מקצועי בשיתוף המשפחה",
@@ -204,6 +206,37 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
       "פערים או סתירות בין תצפיות של אנשי צוות שונים יוצגו בגלוי לבירור ולא יימחקו.",
       "המנהלת והצוות הרב-מקצועי מאשרים את המטרות; AI אינו רשאי לקבוע מטרות או לסיים תוכנית אוטומטית."
     ],
+    "generation_requirements": {
+      "require_environment_per_goal": true,
+      "require_environment_strengths_and_support_needs": true,
+      "require_at_least_one_measurable_objective_per_goal": true,
+      "require_quantitative_success_indicators": true,
+      "require_timeframe_per_goal": true,
+      "require_profession_attribution_for_selected_actions": true,
+      "require_relevant_team_contributions": true,
+      "force_all_professions_on_every_goal": false,
+      "invent_missing_observations_or_professional_contributions": false,
+      "require_signatures_block": true
+    },
+    "terminology_policy": {
+      "setting_type": "special_ed_kindergarten",
+      "avoid_school_context_terms": [
+        "בית ספר",
+        "בי\"ס",
+        "כיתה",
+        "תלמיד",
+        "מבחנים",
+        "שיעורים"
+      ],
+      "do_not_block_valid_kindergarten_terms": [
+        "לוח חזותי",
+        "לוח בחירה",
+        "לוח קודם–אחר כך",
+        "חשיבה מתמטית",
+        "משחקי חשבון"
+      ],
+      "rule": "בדיקת מונחים תיעשה לפי ההקשר; אין לפסול מילה בודדת שמופיעה גם בתיאור תקף של פעילות או תמיכה בגן."
+    },
     "scope": [
       "organization_id",
       "child_id",
@@ -297,7 +330,7 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
             "id": "target_environments",
             "label": "סביבות הגן שבהן המטרה מתממשת",
             "type": "multi_select",
-            "required": false,
+            "required": true,
             "options": [
               "משחקי שולחן",
               "חצר",
@@ -312,6 +345,32 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
             ]
           },
           {
+            "id": "environment_strengths",
+            "label": "חוזקות ומשאבים תומכים בסביבה זו",
+            "type": "long_text",
+            "required": false,
+            "placeholder": "סיכום קצר מתוך מידע מתועד בסביבה, בלי להוסיף פרשנות או פרטים שלא נמסרו."
+          },
+          {
+            "id": "environment_focus_areas",
+            "label": "מוקדי תמיכה בסביבה זו",
+            "type": "long_text",
+            "required": false,
+            "placeholder": "הציגו צרכים ותמיכות נדרשות על סמך המידע המתועד, והבחינו בין מקורות כשיש הבדלים."
+          },
+          {
+            "id": "domain",
+            "label": "תחום",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "overarching_goal",
+            "label": "מטרת־על מקושרת",
+            "type": "long_text",
+            "required": false
+          },
+          {
             "id": "shared_participation_goal",
             "label": "מטרת ההשתתפות המשותפת (מנוסחת מנקודת מבט הילד/ה בסביבה)",
             "type": "long_text",
@@ -319,10 +378,25 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
             "placeholder": "לדוגמה: הילד/ה ישתתף/תשתתף במשחק משותף עם חבר בפינת הבנייה במשך 10 דקות בעזרת תיווך חזותי."
           },
           {
+            "id": "measurable_objectives",
+            "label": "יעדים מדידים לטווח קצר",
+            "type": "long_text",
+            "required": true,
+            "placeholder": "יש לנסח לפחות יעד אחד שאפשר לצפות בו ולמדוד אותו."
+          },
+          {
             "id": "measurable_success_indicators",
             "label": "מדדי הצלחה נצפים בשגרת הגן",
             "type": "long_text",
-            "required": false
+            "required": true,
+            "placeholder": "יש לציין מדד מספרי שמתאים לתיעוד, כגון משך, תדירות או הצלחה מתוך מספר הזדמנויות."
+          },
+          {
+            "id": "timeframe",
+            "label": "לוח זמנים",
+            "type": "text",
+            "required": true,
+            "placeholder": "מועד או תקופה שנקבעו לתוכנית ולמטרה."
           },
           {
             "id": "environmental_adaptations",

@@ -118,7 +118,7 @@ export function PlanPreview({ content, context, goals, domains, overarchingGoals
                 </li>)}</ol>
                 : <p className="eco-empty">לא נוספו יעדים קצרי טווח.</p>}
 
-              <h5>דרכי למידה ופעולה לפי מקצוע</h5>
+              <h5>דרכי למידה ופעולה לפי מקצוע רלוונטי</h5>
               {[...actionsByProfession].map(([profession, professionActions]) => <div key={profession}>
                 <strong>{profession}</strong>
                 <ul>{professionActions.map((action) => <li key={action.id}>

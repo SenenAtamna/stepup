@@ -10,6 +10,7 @@ import {
   adaptEcologicalTextTree,
   EARLY_CHILDHOOD_OUTPUT,
   isEarlyChildhoodContext,
+  requiresQuantitativeSuccessIndicators,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 import type { EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { buildEcologicalDraft, clinicalDomains, EcoError, selectedSources, validateModelSelection } from "../lib/ecological-knowledge";
@@ -257,6 +258,7 @@ router.post(path, async (req, res): Promise<void> => {
           : [],
         body.status === "final",
         body.status === "final" && isEarlyChildhoodContext(fresh.child.age, fresh.educationalSettingType),
+        body.status === "final" && requiresQuantitativeSuccessIndicators(fresh.educationalSettingType),
       ).map((goal) => adaptEcologicalGoalForContext(goal, fresh.child.age, fresh.educationalSettingType));
       draft.overarchingGoals = fresh.overarchingGoals;
       if (body.status === "final" && (!draft.context.meetingDate || !draft.context.team)) {

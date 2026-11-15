@@ -3,6 +3,7 @@ import { emptyEcoContext, type EcoAnswers, type EcoContributionContent, type Eco
 import {
   duplicateGoalMeasurementIndexes,
   EARLY_CHILDHOOD_OUTPUT,
+  hasQuantitativeSuccessIndicator,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 import { clinicalDomains, EcoError } from "./ecological-knowledge";
 
@@ -90,6 +91,7 @@ export function validateGoals(
   allowedEarlyChildhoodSupportIds: string[] = [],
   requireEvaluation = false,
   requireDistinctGoalMeasurements = false,
+  requireQuantitativeIndicators = false,
 ): EcoGoal[] {
   if (!Array.isArray(value) || value.length > 250) return bad();
   const validated = value.map((input) => {
@@ -109,14 +111,30 @@ export function validateGoals(
       || row.earlyChildhoodSupportIds.length > EARLY_CHILDHOOD_OUTPUT.support_options.length
       || new Set(row.earlyChildhoodSupportIds).size !== row.earlyChildhoodSupportIds.length
       || row.earlyChildhoodSupportIds.some((id: unknown) => typeof id !== "string" || !allowedEarlyChildhoodSupportIds.includes(id)))) return bad();
-    if (requireEvaluation && !boundedText(row.evaluation, 2000)) return bad();
+    if (requireEvaluation && !boundedText(row.evaluation, 2000)) {
+      throw new EcoError(400, "eco_goal_evaluation_required", "יש למלא מדד הצלחה לכל מטרה.");
+    }
+    if (requireQuantitativeIndicators && !hasQuantitativeSuccessIndicator(row.evaluation)) {
+      throw new EcoError(400, "eco_quantitative_indicator_required", "יש להגדיר לכל מטרה מדד הצלחה מספרי המבוסס על תיעוד, כגון משך, תדירות או מספר הזדמנויות.");
+    }
+    if (requireQuantitativeIndicators && !boundedText(row.timeline, 500)) {
+      throw new EcoError(400, "eco_goal_timeline_required", "יש לציין לוח זמנים לכל מטרה בתוכנית.");
+    }
     if (row.objectives !== undefined && (!Array.isArray(row.objectives) || row.objectives.length > 100)) return bad();
     const objectives = (row.objectives || []).map((obj: unknown) => {
       const item = record(obj);
       if (Object.keys(item).some((key) => !["candidateId", "timeline", "evaluation"].includes(key)) || !allowedIds.includes(item.candidateId)) return bad();
-      if (requireEvaluation && !boundedText(item.evaluation, 2000)) return bad();
+      if (requireEvaluation && !boundedText(item.evaluation, 2000)) {
+        throw new EcoError(400, "eco_objective_evaluation_required", "יש למלא מדד הצלחה לכל יעד קצר.");
+      }
+      if (requireQuantitativeIndicators && !hasQuantitativeSuccessIndicator(item.evaluation)) {
+        throw new EcoError(400, "eco_quantitative_indicator_required", "יש להגדיר לכל יעד קצר מדד מספרי המבוסס על תיעוד.");
+      }
       return { candidateId: item.candidateId, timeline: boundedText(item.timeline, 500), evaluation: boundedText(item.evaluation, 2000) };
     });
+    if (requireQuantitativeIndicators && objectives.length === 0) {
+      throw new EcoError(400, "eco_objective_required", "יש להוסיף לפחות יעד קצר מדיד לכל מטרה.");
+    }
     return {
       candidateId: row.candidateId,
       timeline: boundedText(row.timeline, 500),
