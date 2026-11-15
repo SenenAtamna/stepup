@@ -38,6 +38,13 @@ const kindergartenGoals = JSON.parse(
     "utf8",
   ),
 );
+const kindergartenGoalBankMigration = readFileSync(
+  new URL(
+    "../../../supabase/migrations/20261115200336_mirror_kindergarten_goals_to_goal_bank.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 
 describe("approved early-childhood goal-bank objectives", () => {
   it("keeps each profession's reviewed goals separate and matches the production migration", () => {
@@ -134,6 +141,20 @@ describe("approved early-childhood goal-bank objectives", () => {
         (goal: any) => !goal.objectives?.length || !goal.indicators?.length,
       ),
     ).toEqual([]);
+  });
+
+  it("mirrors the full kindergarten source records without inventing objective indicators", () => {
+    const payload = /\$approved_kindergarten_goals\$([\s\S]*?)\$approved_kindergarten_goals\$::jsonb/.exec(
+      kindergartenGoalBankMigration,
+    )?.[1];
+    expect(payload).toBeDefined();
+    const migrationGoals = JSON.parse(payload!);
+    expect(migrationGoals).toEqual(kindergartenGoals.goals);
+    expect(migrationGoals).toHaveLength(7);
+    expect(
+      migrationGoals.reduce((total: number, goal: any) => total + goal.objectives.length, 0),
+    ).toBe(14);
+    expect(kindergartenGoalBankMigration).toContain("ADD COLUMN IF NOT EXISTS approved_source_json JSONB");
   });
 
   it.skipIf(!hasIsolatedTestSupabase)(

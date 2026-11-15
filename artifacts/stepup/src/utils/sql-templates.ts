@@ -654,6 +654,7 @@ CREATE TABLE IF NOT EXISTS public.goal_bank (
   strategies JSONB DEFAULT '[]',
   age_min INTEGER,
   age_max INTEGER,
+  approved_source_json JSONB,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
