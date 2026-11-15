@@ -85,6 +85,25 @@ describe("recommendSmartGoals", () => {
     expect(results.some((goal) => goal.id === "visual-schedule")).toBe(true);
   });
 
+  it("filters school-only wording from every recommendation field in early-childhood settings", () => {
+    const results = recommendSmartGoals([
+      { ...goals[0], id: "school-in-domain-category", domain: "קריאה בכיתה" },
+      { ...goals[0], id: "school-in-objective", objectives: ["איתור התשובה בטקסט"] },
+      { ...goals[0], id: "school-in-indicator", indicators: ["יבצע לפי הוראות המורה"] },
+      { ...goals[0], id: "school-in-strategy", strategies: ["פתיחת ספר ומציאת עמוד"] },
+      { ...goals[0], id: "school-in-domain", domain: "קריאה בכיתה" },
+      { ...goals[0], id: "school-in-domain-2", domain: "קריאה", goal: "איך לדעת מה לחפש בשאלה?" },
+      { ...goals[0], id: "school-in-strategy-2", strategies: ["דפי שורות מודגשים"] },
+      { ...goals[0], id: "valid-kindergarten" },
+    ], {
+      age: 5,
+      settingType: "special_ed_kindergarten",
+      profession: "גננת",
+    });
+
+    expect(results.map((goal) => goal.id)).toEqual(["valid-kindergarten"]);
+  });
+
   it("returns no suggestions when age is unavailable", () => {
     expect(recommendSmartGoals(goals, { age: null })).toEqual([]);
   });

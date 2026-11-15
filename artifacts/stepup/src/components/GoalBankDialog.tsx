@@ -59,7 +59,7 @@ const PROFESSION_LOOKUPS: Record<string, string[]> = {
   "ריפוי בעיסוק": ["ריפוי בעיסוק", "occupational_therapy", "occupational_therapist"],
   "קלינאות תקשורת": ["קלינאות תקשורת", "קלינאית תקשורת", "speech_language_therapy", "speech_language_pathologist"],
   "פיזיותרפיה": ["פיזיותרפיה", "physiotherapy", "physical_therapist"],
-  "חינוך מיוחד": ["חינוך מיוחד", "חינוך (חינוך מיוחד)", "special_education"],
+  "חינוך מיוחד": ["חינוך מיוחד", "חינוך (חינוך מיוחד)", "special_education", "מחנך", "מחנכת", "class_teacher"],
   "ניתוח התנהגות": ["מנתח/ת התנהגות", "ניתוח התנהגות", "מנתח התנהגות", "behavior_analysis", "behavior_analyst"],
   "טיפול רגשי": ["טיפול רגשי", "emotional_therapy", "emotional_therapist"],
 };

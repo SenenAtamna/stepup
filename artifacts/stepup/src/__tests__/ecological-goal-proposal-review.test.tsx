@@ -18,13 +18,18 @@ const candidate = {
   ageMax: 9,
   evidenceContributionIds: [],
 };
+const objectiveCandidate = {
+  ...candidate,
+  id: "approved-ot-short-objective",
+  goal: "יתחיל במעבר לאחר הצגת רמז חזותי",
+};
 
 describe("ecological goal proposal review", () => {
   it("adds only an exact approved-JSON goal to the manager's draft after selection", () => {
     const onChange = vi.fn();
     render(
       <GoalsEditor
-        candidates={[candidate]}
+        candidates={[candidate, objectiveCandidate]}
         goals={[]}
         environments={[{ id: "transitions", label: "מעברים" }]}
         overarchingGoals={[]}
@@ -41,11 +46,26 @@ describe("ecological goal proposal review", () => {
             description: candidate.goal,
             category: candidate.domainLabel,
             environmentLabel: "מעברים",
-            objectives: [],
+            objectives: [objectiveCandidate.goal],
             indicators: "ב־4 מתוך 5 הזדמנויות",
             strategies: "הכנה חזותית",
             accommodations: [],
             timeline: "עד אמצע שנה",
+          },
+          {
+            id: "proposal-incomplete",
+            planId: "individual-plan",
+            schoolYear: "2026–2027",
+            period: "beginning",
+            profession: "ריפוי בעיסוק",
+            therapistName: "מטפלת",
+            description: candidate.goal,
+            category: candidate.domainLabel,
+            objectives: [],
+            indicators: "",
+            strategies: "",
+            accommodations: [],
+            timeline: "",
           },
           {
             id: "proposal-unapproved",
@@ -69,7 +89,9 @@ describe("ecological goal proposal review", () => {
 
     fireEvent.click(screen.getByText("הצעות ממטרות אישיות לבדיקה"));
     const unapprovedButton = screen.getByTestId("button-review-eco-goal-proposal-proposal-unapproved") as HTMLButtonElement;
+    const incompleteButton = screen.getByTestId("button-review-eco-goal-proposal-proposal-incomplete") as HTMLButtonElement;
     expect(unapprovedButton.disabled).toBe(true);
+    expect(incompleteButton.disabled).toBe(true);
     fireEvent.click(screen.getByTestId("button-review-eco-goal-proposal-proposal-approved"));
     expect(onChange).toHaveBeenCalledWith([
       expect.objectContaining({
@@ -77,6 +99,7 @@ describe("ecological goal proposal review", () => {
         evaluation: "ב־4 מתוך 5 הזדמנויות",
         environmentIds: ["transitions"],
         timeline: "עד אמצע שנה",
+        objectives: [expect.objectContaining({ candidateId: objectiveCandidate.id })],
       }),
     ]);
   });

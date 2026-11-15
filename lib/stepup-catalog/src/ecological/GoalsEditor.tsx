@@ -133,19 +133,22 @@ export function GoalsEditor({
     && (ECO_QUESTIONNAIRES[candidate.profession]?.profession || candidate.profession)
       .trim().toLocaleLowerCase("he-IL") === proposal.profession.trim().toLocaleLowerCase("he-IL"),
   );
-  const acceptProposal = (proposal: EcoGoalProposal) => {
-    const candidate = proposalCandidate(proposal);
-    if (!candidate || goals.length >= MAX_GOALS || goals.some((goal) => goal.candidateId === candidate.id)) return;
-    const proposalEnvironment = proposal.environmentLabel
-      ? environments.find((environment) => environment.label.trim() === proposal.environmentLabel?.trim())
-      : undefined;
-    const mappedOverarching = matchingApprovedOverarchingGoal(candidate.domainLabel, activeOverarchingGoals);
-    const objectiveRows = (proposal.objectives ?? []).flatMap((objective) => {
+  const proposalObjectives = (proposal: EcoGoalProposal, candidate: EcoCandidate) =>
+    (proposal.objectives ?? []).flatMap((objective) => {
       const matching = candidates.find((item) =>
         item.profession === candidate.profession && item.goal.trim() === objective.trim(),
       );
       return matching ? [{ candidateId: matching.id, timeline: proposal.timeline, evaluation: "" }] : [];
     }).slice(0, 2);
+  const acceptProposal = (proposal: EcoGoalProposal) => {
+    const candidate = proposalCandidate(proposal);
+    if (!candidate || goals.length >= MAX_GOALS || goals.some((goal) => goal.candidateId === candidate.id)) return;
+    const objectiveRows = proposalObjectives(proposal, candidate);
+    if (!proposal.indicators.trim() || objectiveRows.length === 0) return;
+    const proposalEnvironment = proposal.environmentLabel
+      ? environments.find((environment) => environment.label.trim() === proposal.environmentLabel?.trim())
+      : undefined;
+    const mappedOverarching = matchingApprovedOverarchingGoal(candidate.domainLabel, activeOverarchingGoals);
     onChange([...goals, {
       candidateId: candidate.id,
       timeline: proposal.timeline || "עד הערכת אמצע שנה (ינואר 2027)",
@@ -192,6 +195,8 @@ export function GoalsEditor({
           {goalProposals.map((proposal) => {
             const candidate = proposalCandidate(proposal);
             const alreadyAdded = Boolean(candidate && goals.some((goal) => goal.candidateId === candidate.id));
+            const objectiveRows = candidate ? proposalObjectives(proposal, candidate) : [];
+            const missingApprovedDetails = !proposal.indicators.trim() || objectiveRows.length === 0;
             return <div className="eco-source" key={proposal.id} data-testid={`eco-goal-proposal-${proposal.id}`}>
               <div className="eco-row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div>
@@ -199,11 +204,12 @@ export function GoalsEditor({
                   <p className="eco-muted" style={{ margin: "4px 0 0" }}>{proposal.therapistName} · {proposal.profession} · {proposal.schoolYear} · {proposal.period}</p>
                   {proposal.category && <p className="eco-muted" style={{ margin: "4px 0 0" }}>תחום: {proposal.category}</p>}
                   {!candidate && <p className="eco-alert eco-alert-warn" role="status" style={{ margin: "8px 0 0" }}>המטרה אינה מופיעה בניסוח זה במאגר המטרות המאושר לתוכנית האקולוגית; לא ניתן להוסיף אותה.</p>}
+                  {candidate && missingApprovedDetails && <p className="eco-alert eco-alert-warn" role="status" style={{ margin: "8px 0 0" }}>לא ניתן להוסיף לפני שיש יעד קצר מאושר ומדד הצלחה.</p>}
                 </div>
                 <button
                   type="button"
                   className="eco-btn eco-btn-sm"
-                  disabled={!candidate || alreadyAdded || goals.length >= MAX_GOALS}
+                  disabled={!candidate || missingApprovedDetails || alreadyAdded || goals.length >= MAX_GOALS}
                   onClick={() => acceptProposal(proposal)}
                   data-testid={`button-review-eco-goal-proposal-${proposal.id}`}
                 >

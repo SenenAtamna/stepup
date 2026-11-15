@@ -15,6 +15,12 @@ Only server-returned, profession/age-filtered goal-bank recommendations may auto
 
 **How to apply:** let the server convert LLM-selected indexes into exact bank wording and provide deterministic fallback. If the API or bank is unavailable, show a clear message and keep manual selection available without auto-approving local goals.
 
+Canonical goal text is also checked against database seed history. Context-specific wording should be filtered or adapted only for display unless the approved canonical source is formally revised with a forward data correction.
+
+**Why:** changing approved source text alone can conflict with the existing database rows and migration-parity tests.
+
+**How to apply:** for age- or setting-specific wording, prefer a narrowly scoped display adaptation or recommendation filter; do not alter canonical goal-bank text as a presentation fix.
+
 After a therapist saves a child profile, show up to three age- and profession-matched goal suggestions promptly in both private and organization flows. Suggestions remain previews until the therapist chooses them; never silently save or approve them.
 
 **Why:** The user asked for three AI-suggested targets immediately after finishing a profile, while clinical goals still require therapist review.

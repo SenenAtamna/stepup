@@ -212,6 +212,7 @@ export function UnifiedGoalSelectionModal({
   }, [ranked, search]);
   const featured = shown.slice(0, 5);
   const selectedIndicators = selected?.indicators ?? [];
+  const hasApprovedObjectives = Boolean(selected?.objectives?.some((objective) => objective.trim()));
   const numericValues = parseNumbers(indicatorTemplate);
   const editedIndicator = indicatorNumbers.reduce(
     (text, value, index) => updateNumericValue(text, index, value),
@@ -246,7 +247,8 @@ export function UnifiedGoalSelectionModal({
   };
 
   const save = () => {
-    if (!selected || !environmentId || !selected.indicators?.length || !editedIndicator.trim()
+    if (!selected || !environmentId || !hasApprovedObjectives || !objectives.length
+      || !selected.indicators?.length || !editedIndicator.trim()
       || (activeOverarchingGoals.length > 0 && !overarchingGoalId)) return;
     onSelect({
       candidate: selected,
@@ -416,7 +418,14 @@ export function UnifiedGoalSelectionModal({
                       />
                       {objective}
                     </label>
-                  )) : <p style={{ margin: 0, color: "#64748b", fontSize: 13 }}>לא נמצאו יעדים קצרים מאושרים למטרה זו במקור.</p>}
+                  )) : <p role="status" style={{ margin: 0, color: "#9a5b00", fontSize: 13 }}>
+                    אין למטרה יעד קצר מאושר במאגר, ולכן לא ניתן להוסיף אותה עד לעדכון המאגר.
+                  </p>}
+                  {hasApprovedObjectives && objectives.length === 0 && (
+                    <p role="status" style={{ margin: "6px 0 0", color: "#64748b", fontSize: 13 }}>
+                      יש לבחור לפחות יעד קצר מאושר אחד.
+                    </p>
+                  )}
                 </fieldset>
                 <div style={{ display: "grid", gap: 7 }}>
                   <label htmlFor="unified-goal-indicator" style={{ fontSize: 13, fontWeight: 700 }}>מדד הצלחה מאושר</label>
@@ -498,7 +507,8 @@ export function UnifiedGoalSelectionModal({
                   <button
                     type="button"
                     onClick={save}
-                    disabled={!environmentId || !selectedIndicators.length || !editedIndicator.trim()
+                    disabled={!environmentId || !hasApprovedObjectives || !objectives.length
+                      || !selectedIndicators.length || !editedIndicator.trim()
                       || (activeOverarchingGoals.length > 0 && !overarchingGoalId)}
                     data-testid="button-confirm-unified-goal-selection"
                     style={{
@@ -509,7 +519,8 @@ export function UnifiedGoalSelectionModal({
                       padding: "9px 15px",
                       fontWeight: 700,
                       cursor: "pointer",
-                      opacity: !environmentId || !selectedIndicators.length || !editedIndicator.trim()
+                      opacity: !environmentId || !hasApprovedObjectives || !objectives.length
+                        || !selectedIndicators.length || !editedIndicator.trim()
                         || (activeOverarchingGoals.length > 0 && !overarchingGoalId) ? 0.55 : 1,
                     }}
                   >

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GoalBankDialog from "@/components/GoalBankDialog";
 
@@ -56,23 +56,18 @@ describe("GoalBankDialog", () => {
       .toContain("דיבור ומבנה");
   });
 
-  it("returns the approved selection with its configured environment and metric", async () => {
+  it("blocks a database goal when no approved short-term objective exists", async () => {
     const onSelect = vi.fn();
     render(<GoalBankDialog onSelect={onSelect} profession="קלינאית תקשורת" age={5} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "בחירת מטרות מאושרות" }));
     fireEvent.click(await screen.findByTestId("button-select-approved-goal-recommended-goal-1"));
     fireEvent.change(screen.getByTestId("select-goal-environment"), { target: { value: "therapy_session" } });
-    fireEvent.click(screen.getByTestId("button-confirm-unified-goal-selection"));
-
-    await waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1));
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({
-      profession: "קלינאות תקשורת",
-      environmentId: "therapy_session",
-      environmentLabel: "מפגש טיפולי",
-      successIndicator: "יובן ב־4 מתוך 5 הזדמנויות",
-      timeline: "עד הערכת אמצע שנה (ינואר 2027)",
-    }));
+    const addButton = screen.getByTestId("button-confirm-unified-goal-selection") as HTMLButtonElement;
+    expect(addButton.disabled).toBe(true);
+    expect(screen.getByText(/אין למטרה יעד קצר מאושר/)).toBeTruthy();
+    fireEvent.click(addButton);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it("does not let a goal without an approved metric be added", async () => {
@@ -97,9 +92,58 @@ describe("GoalBankDialog", () => {
     fireEvent.change(screen.getByTestId("select-goal-environment"), { target: { value: "therapy_session" } });
     const addButton = screen.getByTestId("button-confirm-unified-goal-selection") as HTMLButtonElement;
     expect(addButton.disabled).toBe(true);
-    expect(screen.getByRole("status").textContent).toContain("אין למטרה מדד הצלחה מאושר");
+    expect(screen.getByText(/אין למטרה מדד הצלחה מאושר/)).toBeTruthy();
     fireEvent.click(addButton);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("finds the saved special-education goals under the educator label and blocks missing objectives", async () => {
+    queryGoals.mockResolvedValueOnce({
+      data: [{
+        id: "teacher-goal-1",
+        profession: "מחנך",
+        category: "השתתפות בלמידה",
+        base_goal: "השתתפות בפעילות לימודית",
+        age_min: 5,
+        age_max: 6,
+        indicators: ["ב־4 מתוך 5 הזדמנויות"],
+        strategies: [],
+      }],
+      error: null,
+    });
+    const onSelect = vi.fn();
+    render(<GoalBankDialog onSelect={onSelect} profession="חינוך מיוחד" age={6} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "בחירת מטרות מאושרות" }));
+    fireEvent.click(await screen.findByTestId("button-select-approved-goal-recommended-teacher-goal-1"));
+
+    expect((screen.getByTestId("button-confirm-unified-goal-selection") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/אין למטרה יעד קצר מאושר/)).toBeTruthy();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it.each([3, 6])("shows five approved kindergarten recommendations at age %s", async (age) => {
+    const onSelect = vi.fn();
+    render(<GoalBankDialog onSelect={onSelect} profession="גננת" age={age} settingType="special_ed_kindergarten" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "בחירת מטרות מאושרות" }));
+
+    const recommendations = screen.getAllByTestId(/^button-select-approved-goal-recommended-/);
+    expect(recommendations).toHaveLength(5);
+    fireEvent.click(recommendations[0]);
+
+    const environment = screen.getByTestId("select-goal-environment") as HTMLSelectElement;
+    if (!environment.value) {
+      fireEvent.change(environment, { target: { value: environment.options[1].value } });
+    }
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    const addButton = screen.getByTestId("button-confirm-unified-goal-selection") as HTMLButtonElement;
+    expect(addButton.disabled).toBe(false);
+    fireEvent.click(addButton);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({
+      objectives: expect.arrayContaining([expect.any(String)]),
+      successIndicator: expect.any(String),
+    }));
   });
 
   it("does not load or substitute goals when age is missing", () => {

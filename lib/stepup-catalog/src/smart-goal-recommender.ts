@@ -78,6 +78,11 @@ const SCHOOL_ONLY_TERMS = [
   /כית(?:ה|ות|תי|תית)/u,
   /מסדרונ(?:ים)?/u,
   /צלצול(?:ים)?/u,
+  /מורה|תלמיד(?:ים|ות)?/u,
+  /פתח(?:י|ת)?\s+ספר|פתיחת\s+ספר|מצא(?:י|ת)?\s+עמוד|מציאת\s+עמוד|קרא(?:י|ת)?\s+שאלה/u,
+  /לחפש.{0,12}שאלה|מילת\s+השאלה|שאלה\s+\d/u,
+  /דפי?\s+שורות|גבולות?\s+השורה\s+והאות/u,
+  /איתור\s+התשובה\s+בטקסט|שטף\s+הקריאה/u,
   /לוח\s+(?:הכיתה|כיתתי|ציונים|לימודי)/u,
 ];
 
@@ -142,7 +147,10 @@ export function matchingApprovedOverarchingGoal(
 
 function blockedInEarlyChildhood(candidate: SmartGoalCandidate): boolean {
   const approvedText = [
+    candidate.domain,
     candidate.goal,
+    ...(candidate.objectives ?? []),
+    ...(candidate.indicators ?? []),
     ...(candidate.strategies ?? []),
     ...(candidate.accommodations ?? []),
   ].join(" ");

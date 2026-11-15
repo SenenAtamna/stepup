@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
 import type { EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { emptyEcoContext } from "@workspace/stepup-catalog/ecological-types";
+import { duplicateGoalMeasurementIndexes } from "../../../../lib/stepup-catalog/src/ecological-output-guidance";
 
 const questionnaire = {
   profession_key: "teacher", profession: "גננת", title: "שאלון גננת", version: 1,
@@ -103,7 +104,7 @@ describe("EcologicalPanel", () => {
     expect(input.content.answers.mood).toEqual(["לא ידוע"]);
   });
 
-  it("manager selects sources explicitly, drafts and saves", async () => {
+  it("blocks an ecological candidate until its approved objective and measure exist", async () => {
     const contribution = { id: "k1", organization_id: "o1", child_id: "c1", school_year: "2025-2026", period: "mid", author_id: "u2", author_name: "דנה", profession: "גננת", version: 2, created_at: "2025-01-01T10:00:00Z", content: { answers: { mood: ["רגוע"] }, notes: {}, environmentAnswers: {}, environmentNotes: {}, domainEvidence: { d1: "פנתה לחבר" } } };
     const t = transport(workspace({ manager: true, canContribute: false, contributions: [contribution] }));
     render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
@@ -113,36 +114,21 @@ describe("EcologicalPanel", () => {
     expect((screen.getByTestId("button-generate-draft") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(box);
     fireEvent.click(screen.getByTestId("button-generate-draft"));
-    await screen.findByTestId("candidate-c1");
+    fireEvent.click(await screen.findByTestId("button-open-unified-goal-selection"));
+    fireEvent.click(await screen.findByTestId("button-select-approved-goal-recommended-c1"));
     expect(screen.getByTestId("eco-gaps").textContent).toContain("חסרה תצפית");
-    fireEvent.click(screen.getByTestId("button-add-candidate-c1"));
-    fireEvent.change(screen.getByTestId("input-goal-timeline-0"), { target: { value: "עד פסח" } });
-    fireEvent.click(screen.getByTestId("button-add-objective-0"));
-    expect((screen.getByTestId("button-save-plan-draft") as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByTestId("select-objective-0-0"), { target: { value: "c1" } });
-    fireEvent.click(screen.getByTestId("button-save-plan-draft"));
-    await waitFor(() => expect(t.mutate).toHaveBeenCalledTimes(2));
-    expect(t.mutate.mock.calls[1][2]).toMatchObject({ action: "plan", expectedVersion: 0, sourceIds: ["k1"], status: "draft", goals: [{ candidateId: "c1", timeline: "עד פסח", evaluation: "", objectives: [{ candidateId: "c1", timeline: "", evaluation: "" }] }] });
+    expect(screen.getByText(/אין למטרה יעד קצר מאושר/)).toBeTruthy();
+    expect(screen.getByText(/אין למטרה מדד הצלחה מאושר/)).toBeTruthy();
+    expect((screen.getByTestId("button-confirm-unified-goal-selection") as HTMLButtonElement).disabled).toBe(true);
+    expect(t.mutate).toHaveBeenCalledTimes(1);
   });
 
-  it("requires distinct success measures before finalizing early-childhood goals", async () => {
-    const contribution = { id: "k1", organization_id: "o1", child_id: "c1", school_year: "2025-2026", period: "mid", author_id: "u2", author_name: "דנה", profession: "גננת", version: 2, created_at: "2025-01-01T10:00:00Z", content: { answers: { mood: ["רגוע"] }, notes: {}, environmentAnswers: {}, environmentNotes: {}, domainEvidence: { d1: "פנתה לחבר" } } };
-    const t = transport(workspace({ manager: true, canContribute: false, contributions: [contribution] }));
-    render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
-    await screen.findByTestId("eco-plan-builder");
-    fireEvent.click(screen.getByTestId("checkbox-source-k1"));
-    fireEvent.click(screen.getByTestId("button-generate-draft"));
-    await screen.findByTestId("candidate-c1");
-    fireEvent.click(screen.getByTestId("button-add-candidate-c1"));
-    fireEvent.click(screen.getByTestId("button-add-candidate-c1"));
-    for (const index of [0, 1]) {
-      fireEvent.click(screen.getByTestId(`checkbox-goal-environment-${index}-yard`));
-      fireEvent.change(screen.getByTestId(`input-goal-evaluation-${index}`), { target: { value: "משך השתתפות בפעילות" } });
-    }
-    expect(screen.getByTestId("distinct-goal-measurements").textContent).toContain("מדד הצלחה נפרד");
-    expect(screen.getByTestId("duplicate-goal-evaluations").textContent).toContain("מדד הצלחה ייחודי");
-    expect(screen.getByTestId("duplicate-goal-measurement-1").textContent).toContain("מדד זהה");
-    expect((screen.getByTestId("button-save-plan-final") as HTMLButtonElement).disabled).toBe(true);
+  it("detects repeated success measures so they cannot be used for separate goals", () => {
+    expect(duplicateGoalMeasurementIndexes([
+      { evaluation: "משך השתתפות בפעילות" },
+      { evaluation: "משך השתתפות בפעילות" },
+      { evaluation: "ב־4 מתוך 5 הזדמנויות" },
+    ])).toEqual([1]);
   });
 
   it("explains why draft creation is blocked until a saved observation exists and is selected", async () => {

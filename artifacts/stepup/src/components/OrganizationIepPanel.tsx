@@ -732,13 +732,16 @@ export function OrganizationIepPanel({
                 <div className="mt-3 space-y-2">
                   {sharedPlanProposals.map((proposal) => {
                     const alreadyAdded = content.goals.some((goal) => goal.approvedGoalId === proposal.candidateId);
+                    const missingApprovedDetails = !proposal.indicators.trim() || proposal.objectives.length === 0;
                     return <div key={proposal.key} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-sky-100 bg-white p-3" data-testid={`organization-iep-shared-goal-proposal-${proposal.key}`}>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-slate-800">{proposal.description}</p>
                         <p className="mt-1 text-xs leading-5 text-slate-500">{[proposal.profession, proposal.planYear, proposal.planPeriod, proposal.environmentLabel].filter(Boolean).join(" · ")}</p>
                         {proposal.indicators && <p className="mt-1 text-xs text-slate-600">מדד: {proposal.indicators}</p>}
+                        {proposal.objectives.length > 0 && <p className="mt-1 text-xs text-slate-600">יעדים קצרים: {proposal.objectives.join(" · ")}</p>}
+                        {missingApprovedDetails && <p role="status" className="mt-1 text-xs text-amber-800">לא ניתן להוסיף לפני שיש בתוכנית יעד קצר ומדד הצלחה.</p>}
                       </div>
-                      <Button type="button" size="sm" variant="outline" disabled={alreadyAdded || saving} onClick={() => addSharedPlanProposal(proposal)} data-testid={`button-add-shared-goal-proposal-${proposal.key}`}>
+                      <Button type="button" size="sm" variant="outline" disabled={alreadyAdded || saving || missingApprovedDetails} onClick={() => addSharedPlanProposal(proposal)} data-testid={`button-add-shared-goal-proposal-${proposal.key}`}>
                         {alreadyAdded ? "נוספה לעורך" : "הוספה לבדיקה"}
                       </Button>
                     </div>;
