@@ -1,5 +1,12 @@
-import type { EcoCandidate, EcoEnvironment, EcoGoal } from "../ecological-types";
+import React from "react";
+import type { EcoCandidate, EcoContribution, EcoEnvironment, EcoGoal, EcoGoalProposal, EcoProfessionalProfileFallback } from "../ecological-types";
 import { ECO_QUESTIONNAIRES } from "../ecological-questionnaires.generated";
+import {
+  UnifiedGoalSelectionModal,
+  type GoalSelectionDetails,
+  type GoalSelectionOption,
+} from "../UnifiedGoalSelectionModal";
+import { matchingApprovedOverarchingGoal, type SmartGoalCandidate, type SmartGoalContext } from "../smart-goal-recommender";
 import {
   adaptEcologicalCandidateForAge,
   adaptEcologicalTextForAge,
@@ -17,14 +24,38 @@ export type EcoObjective = { candidateId: string; timeline: string; evaluation: 
 /** Long-term goal with optional short-term objectives, all chosen from the approved candidate corpus. */
 export type EcoGoalRow = EcoGoal & { objectives?: EcoObjective[] };
 const MAX_OBJECTIVES = 30;
+const EARLY_CHILDHOOD_DIFFICULTY_MARKERS = /(קושי|מתקשה|קשה|זקוק(?:ה)? לתיווך|זקוק(?:ה)? לעזרה|מאתגר|נמנע|התנגד)/u;
 
-export function GoalsEditor({ candidates, goals, environments, overarchingGoals, childAge, settingType, onChange }: {
+function approvedEnvironmentIds(candidate: EcoCandidate, environments: EcoEnvironment[]): string[] {
+  const find = (id: string) => environments.find((environment) => environment.id === id)?.id;
+  if (candidate.domainLabel.trim() === "השתתפות במפגש ולמידה בקבוצה") {
+    const meeting = find("group_meeting");
+    if (meeting) return [meeting];
+  }
+  const craftOrTabletop = /משחקי שולחן|פעילות שולחן|סדנה|שולחן.{0,20}יצירה|יצירה.{0,20}שולחן/iu
+    .test(`${candidate.domainLabel} ${candidate.goal} ${candidate.activity}`);
+  if (craftOrTabletop) {
+    const matched = [find("workshop_art"), find("table_games")].filter((id): id is string => Boolean(id));
+    if (matched.length) return matched;
+    const combined = find("workshop_art_and_table_games");
+    if (combined) return [combined];
+  }
+  return [];
+}
+
+export function GoalsEditor({
+  candidates, goals, environments, overarchingGoals, childAge, settingType, sources = [],
+  profileFallbacks = [], goalProposals = [], onChange,
+}: {
   candidates: EcoCandidate[];
   goals: EcoGoalRow[];
   environments: EcoEnvironment[];
   overarchingGoals: Array<{ id: string; label: string; status: string }>;
   childAge: number | null;
   settingType?: string;
+  sources?: EcoContribution[];
+  profileFallbacks?: EcoProfessionalProfileFallback[];
+  goalProposals?: EcoGoalProposal[];
   onChange: (goals: EcoGoalRow[]) => void;
 }) {
   const byId = new Map(candidates.map((c) => [c.id, c]));
@@ -33,41 +64,161 @@ export function GoalsEditor({ candidates, goals, environments, overarchingGoals,
     earlyChildhood ? duplicateGoalMeasurementIndexes(goals) : [],
   );
   const displayCandidate = (candidate: EcoCandidate) => adaptEcologicalCandidateForAge(candidate, childAge, settingType);
-  const add = (candidateId: string) => { if (goals.length < MAX_GOALS) onChange([...goals, { candidateId, timeline: "", evaluation: "", environmentIds: [], earlyChildhoodSupportIds: [] }]); };
   const update = (i: number, p: Partial<EcoGoalRow>) => onChange(goals.map((g, j) => (j === i ? { ...g, ...p } : g)));
-  const grouped = candidates.reduce<Record<string, EcoCandidate[]>>((acc, c) => {
-    const domain = displayCandidate(c).domainLabel;
-    (acc[domain] ||= []).push(c);
-    return acc;
+  const smartCandidates: SmartGoalCandidate[] = candidates.map((candidate) => {
+    const sameProfessionDomain = candidates.filter((other) =>
+      other.id !== candidate.id
+      && other.profession === candidate.profession
+      && other.domainId === candidate.domainId,
+    );
+    return {
+      id: candidate.id,
+      profession: candidate.profession,
+      domain: displayCandidate(candidate).domainLabel,
+      goal: displayCandidate(candidate).goal,
+      minAge: candidate.ageMin,
+      maxAge: candidate.ageMax,
+      tags: [candidate.domainId],
+      environments: approvedEnvironmentIds(candidate, environments),
+      overarchingGoalIds: (() => {
+        const match = matchingApprovedOverarchingGoal(candidate.domainLabel, overarchingGoals);
+        return match ? [match.id] : [];
+      })(),
+      objectives: sameProfessionDomain.slice(0, 8).map((item) => displayCandidate(item).goal),
+      strategies: [candidate.activity, candidate.materials].filter(Boolean),
+      accommodations: candidate.adaptations,
+    };
+  });
+  const professionOptions: GoalSelectionOption[] = [...new Set(candidates.map((candidate) => candidate.profession))]
+    .map((key) => ({ id: key, label: ECO_QUESTIONNAIRES[key]?.profession || key }));
+  const supportFocusesByProfession = profileFallbacks.reduce<Record<string, string[]>>((result, profile) => {
+    result[profile.profession] = [...(result[profile.profession] ?? []), ...profile.supportFocuses];
+    return result;
   }, {});
+  const observations: SmartGoalContext["observations"] = sources.flatMap((source) =>
+    Object.entries(source.content.environmentNotes ?? {}).flatMap(([environmentId, notes]) => {
+      const text = Object.values(notes ?? {}).join(" ");
+      if (!EARLY_CHILDHOOD_DIFFICULTY_MARKERS.test(text)) return [];
+      const environment = environments.find((item) => item.id === environmentId);
+      return environment ? [{ environment: environment.id, documentsDifficulty: true }] : [];
+    }),
+  );
+  const activeOverarchingGoals: GoalSelectionOption[] = overarchingGoals
+    .filter((goal) => !["לא פעילה", "מבוטלת", "ארכיון", "inactive", "archived"].includes(goal.status.trim().toLocaleLowerCase("he-IL")))
+    .map((goal) => ({ id: goal.id, label: goal.label, status: goal.status }));
+  const handleSelectGoal = (selection: GoalSelectionDetails) => {
+    if (goals.length >= MAX_GOALS || goals.some((goal) => goal.candidateId === selection.candidate.id)) return;
+    const candidate = candidates.find((item) => item.id === selection.candidate.id);
+    if (!candidate) return;
+    const objectiveIds = selection.objectives.flatMap((objective) => {
+      const matching = candidates.find((item) =>
+        item.profession === candidate.profession
+        && item.goal === objective,
+      );
+      return matching ? [{ candidateId: matching.id, timeline: selection.timeline, evaluation: "" }] : [];
+    }).slice(0, 2);
+    const next: EcoGoalRow = {
+      candidateId: candidate.id,
+      timeline: selection.timeline,
+      evaluation: selection.successIndicator,
+      environmentIds: [selection.environmentId],
+      overarchingGoalIds: selection.overarchingGoalId ? [selection.overarchingGoalId] : [],
+      objectives: objectiveIds,
+      earlyChildhoodSupportIds: [],
+    };
+    onChange([...goals, next]);
+  };
+  const proposalCandidate = (proposal: EcoGoalProposal) => candidates.find((candidate) =>
+    candidate.goal.trim() === proposal.description.trim()
+    && (ECO_QUESTIONNAIRES[candidate.profession]?.profession || candidate.profession)
+      .trim().toLocaleLowerCase("he-IL") === proposal.profession.trim().toLocaleLowerCase("he-IL"),
+  );
+  const acceptProposal = (proposal: EcoGoalProposal) => {
+    const candidate = proposalCandidate(proposal);
+    if (!candidate || goals.length >= MAX_GOALS || goals.some((goal) => goal.candidateId === candidate.id)) return;
+    const proposalEnvironment = proposal.environmentLabel
+      ? environments.find((environment) => environment.label.trim() === proposal.environmentLabel?.trim())
+      : undefined;
+    const mappedOverarching = matchingApprovedOverarchingGoal(candidate.domainLabel, activeOverarchingGoals);
+    const objectiveRows = (proposal.objectives ?? []).flatMap((objective) => {
+      const matching = candidates.find((item) =>
+        item.profession === candidate.profession && item.goal.trim() === objective.trim(),
+      );
+      return matching ? [{ candidateId: matching.id, timeline: proposal.timeline, evaluation: "" }] : [];
+    }).slice(0, 2);
+    onChange([...goals, {
+      candidateId: candidate.id,
+      timeline: proposal.timeline || "עד הערכת אמצע שנה (ינואר 2027)",
+      evaluation: proposal.indicators,
+      environmentIds: proposalEnvironment
+        ? [proposalEnvironment.id]
+        : approvedEnvironmentIds(candidate, environments),
+      overarchingGoalIds: proposal.overarchingGoalId && activeOverarchingGoals.some((goal) => goal.id === proposal.overarchingGoalId)
+        ? [proposal.overarchingGoalId]
+        : mappedOverarching ? [mappedOverarching.id] : [],
+      objectives: objectiveRows,
+      earlyChildhoodSupportIds: [],
+    }]);
+  };
 
   return <div style={{ display: "grid", gap: 14 }}>
     <div>
       <p className="eco-label">המלצות מועמדות ({candidates.length})</p>
-      {candidates.length === 0 ? <p className="eco-alert eco-alert-warn" style={{ margin: 0 }} data-testid="empty-candidates">לא נמצאו המלצות תואמות לתחומים ולראיות שבתצפיות שנבחרו.</p>
-        : Object.entries(grouped).map(([domain, list]) => <details key={domain} className="eco-section" open>
-          <summary><span>{domain}</span><span className="eco-badge">{list.length}</span></summary>
-          <div className="eco-section-body" style={{ gap: 10 }}>{list.map((c) => {
-            const shown = displayCandidate(c);
-            const measurementGuidance = c.measurementGuidance?.length
-              ? c.measurementGuidance
-              : measurementGuidanceForProfession(c.profession);
-            const used = goals.filter((g) => g.candidateId === c.id).length;
-            return <div key={c.id} className="eco-source" data-testid={`candidate-${c.id}`}>
-              <div className="eco-row" style={{ justifyContent: "space-between" }}>
-                <strong>{shown.goal}</strong>
-                <button type="button" className="eco-btn eco-btn-sm" disabled={goals.length >= MAX_GOALS} onClick={() => add(c.id)} data-testid={`button-add-candidate-${c.id}`}>{used ? `נוספה (${used}) · הוספה נוספת` : "הוספה לתוכנית"}</button>
+      {candidates.length === 0
+        ? <p className="eco-alert eco-alert-warn" style={{ margin: 0 }} data-testid="empty-candidates">לא נמצאו המלצות תואמות לתחומים ולראיות שבתצפיות שנבחרו.</p>
+        : <UnifiedGoalSelectionModal
+          candidates={smartCandidates}
+          context={{
+            age: childAge,
+            settingType,
+            supportFocuses: [],
+            observations,
+            activeOverarchingGoalIds: activeOverarchingGoals.map((goal) => goal.id),
+          }}
+          supportFocusesByProfession={supportFocusesByProfession}
+          environments={environments}
+          overarchingGoals={activeOverarchingGoals}
+          professions={professionOptions}
+          sharedPlan
+          triggerLabel="בחירת מטרה מאושרת"
+          disabled={goals.length >= MAX_GOALS}
+          onSelect={handleSelectGoal}
+        />}
+      {activeOverarchingGoals.length === 0 && <p className="eco-muted" role="status">אין מטרות־על פעילות לקישור. אפשר לבחור מטרה, והקישור יושלם לאחר אישור מטרות־על.</p>}
+      {goalProposals.length > 0 && <details className="eco-section" data-testid="eco-individual-goal-proposals">
+        <summary><span>הצעות ממטרות אישיות לבדיקה</span><span className="eco-badge">{goalProposals.length}</span></summary>
+        <div className="eco-section-body" style={{ gap: 10 }}>
+          <p className="eco-muted" style={{ margin: 0 }}>הצעה תתווסף רק אם הניסוח קיים בדיוק במאגר המאושר לתוכנית האקולוגית. ההוספה היא לטיוטה בלבד וממתינה לאישור מנהלת הארגון.</p>
+          {goalProposals.map((proposal) => {
+            const candidate = proposalCandidate(proposal);
+            const alreadyAdded = Boolean(candidate && goals.some((goal) => goal.candidateId === candidate.id));
+            return <div className="eco-source" key={proposal.id} data-testid={`eco-goal-proposal-${proposal.id}`}>
+              <div className="eco-row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                <div>
+                  <strong>{proposal.description}</strong>
+                  <p className="eco-muted" style={{ margin: "4px 0 0" }}>{proposal.therapistName} · {proposal.profession} · {proposal.schoolYear} · {proposal.period}</p>
+                  {proposal.category && <p className="eco-muted" style={{ margin: "4px 0 0" }}>תחום: {proposal.category}</p>}
+                  {!candidate && <p className="eco-alert eco-alert-warn" role="status" style={{ margin: "8px 0 0" }}>המטרה אינה מופיעה בניסוח זה במאגר המטרות המאושר לתוכנית האקולוגית; לא ניתן להוסיף אותה.</p>}
+                </div>
+                <button
+                  type="button"
+                  className="eco-btn eco-btn-sm"
+                  disabled={!candidate || alreadyAdded || goals.length >= MAX_GOALS}
+                  onClick={() => acceptProposal(proposal)}
+                  data-testid={`button-review-eco-goal-proposal-${proposal.id}`}
+                >
+                  {alreadyAdded ? "נוספה לטיוטה" : "הוספה לטיוטה לבדיקה"}
+                </button>
               </div>
-              <dl className="eco-kv">
-                <dt>פעילות</dt><dd>{shown.activity}</dd>
-                <dt>חומרים</dt><dd>{shown.materials || "—"}</dd>
-                <dt>התאמות</dt><dd>{shown.adaptations.join(" · ") || "—"}</dd>
-                {measurementGuidance.length > 0 && <><dt>כיווני מדידה</dt><dd>{measurementGuidance.join(" · ")}</dd></>}
-                 <dt>תחום מקצועי</dt><dd className="eco-muted">{ECO_QUESTIONNAIRES[c.profession]?.profession || "איש/אשת צוות"} · גילאים {c.ageMin}-{c.ageMax}</dd>
-              </dl>
+              {(proposal.environmentLabel || proposal.objectives.length || proposal.indicators) && <p className="eco-muted" style={{ margin: "8px 0 0" }}>
+                {[proposal.environmentLabel ? `סביבה: ${proposal.environmentLabel}` : "",
+                  proposal.objectives.length ? `יעדים: ${proposal.objectives.join(" · ")}` : "",
+                  proposal.indicators ? `מדד: ${proposal.indicators}` : ""].filter(Boolean).join(" · ")}
+              </p>}
             </div>;
-          })}</div>
-        </details>)}
+          })}
+        </div>
+      </details>}
     </div>
     <div>
       <p className="eco-label">מטרות בתוכנית ({goals.length})</p>

@@ -234,4 +234,82 @@ describe("organization IEP AI draft editor", () => {
     expect(screen.getByTestId("organization-iep-saved-source-past-iep").textContent)
       .toContain("מטפלת מובילה · ריפוי בעיסוק");
   });
+
+  it("adds a final ecological goal to the personal editor only after explicit selection", async () => {
+    const candidate = {
+      id: "eco-ot-goal-1",
+      profession: "occupational_therapist",
+      domainId: "transitions",
+      domainLabel: "עצמאות במעברים",
+      goal: "ישלים מעבר בין פעילויות בעזרת רמז חזותי",
+      activity: "הכנה חזותית",
+      materials: "לוח חזותי",
+      adaptations: ["הפחתת עומס"],
+      source: "approved-json",
+      ageMin: 3,
+      ageMax: 9,
+      evidenceContributionIds: [],
+    };
+    mocks.invokeApi.mockImplementation(async (route: string) => {
+      if (route.endsWith("/ecological")) {
+        return {
+          data: {
+            plans: [{
+              id: "final-plan",
+              version: 2,
+              status: "final",
+              school_year: "2026–2027",
+              period: "beginning",
+              content: {
+                candidates: [candidate],
+                environments: [{ id: "transitions", label: "מעברים" }],
+                goals: [{
+                  candidateId: candidate.id,
+                  timeline: "עד אמצע השנה",
+                  evaluation: "ב־4 מתוך 5 הזדמנויות",
+                  environmentIds: ["transitions"],
+                  overarchingGoalIds: [],
+                  objectives: [],
+                }],
+              },
+            }],
+          },
+          error: null,
+        };
+      }
+      return { data: { iep: { id: "saved-iep" } }, error: null };
+    });
+    render(
+      <OrganizationIepPanel
+        childId="organization-child-1"
+        organizationId="organization-1"
+        ieps={[]}
+        goalOptions={[]}
+        currentUserId="therapist-1"
+        clinicalProfiles={[profile]}
+        canManage
+        onSaved={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("button-edit-organization-iep"));
+    fireEvent.click(await screen.findByTestId("button-check-shared-iep-goals"));
+    const proposal = await screen.findByTestId("organization-iep-shared-goal-proposals");
+    expect(proposal.textContent).toContain("ישלים מעבר בין פעילויות בעזרת רמז חזותי");
+    expect(mocks.invokeApi).toHaveBeenCalledWith(
+      "school-clinic/children/organization-child-1/ecological",
+      {},
+      {
+        method: "GET",
+        query: { schoolYear: "2026-2027", period: "beginning" },
+        organizationId: "organization-1",
+      },
+    );
+    expect((screen.getByTestId("textarea-organization-iep-goal-description-0") as HTMLTextAreaElement).value).toBe("");
+    fireEvent.click(screen.getByTestId("button-add-shared-goal-proposal-final-plan:0"));
+    await waitFor(() => expect(
+      (screen.getByTestId("textarea-organization-iep-goal-description-0") as HTMLTextAreaElement).value,
+    ).toBe("ישלים מעבר בין פעילויות בעזרת רמז חזותי"));
+    expect(mocks.showSuccess).toHaveBeenCalledWith("המטרה מהתוכנית האקולוגית נוספה לבדיקה בתל״א האישית.");
+  });
 });

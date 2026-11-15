@@ -44,6 +44,7 @@ type OrganizationChild = {
   id: string;
   name: string;
   age?: number;
+  educationalSettingType?: string | null;
   className?: string;
   status?: string;
   assignments?: Assignment[];
@@ -573,6 +574,8 @@ function OrganizationChildRecord() {
           />
           <OrganizationIepPanel
             childId={id!}
+            childAge={child.age ?? null}
+            settingType={child.educationalSettingType ?? null}
             organizationId={organizationId}
             ieps={workspace?.ieps || []}
             goalOptions={childGoals}

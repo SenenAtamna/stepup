@@ -35,6 +35,7 @@ _Describe the high-level user-facing capabilities of this app once they exist._
 ## User preferences
 
 - Treat requirements and guidance the user sends for this project as lasting rules, not one-off requests. Update the relevant source files and all dependent application, generation, export, and test code.
+- Keep all user-facing StepUp wording in Hebrew; do not use English terms in the interface.
 
 ## Gotchas
 

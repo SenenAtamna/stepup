@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useEcoEditor } from "./UnsavedChanges";
-import type { EcoContext, EcoContribution, EcoDraft, EcoEnvironment, EcoInput, EcoPlan, EcoPlanContent } from "../ecological-types";
+import type { EcoContext, EcoContribution, EcoDraft, EcoEnvironment, EcoGoalProposal, EcoInput, EcoPlan, EcoPlanContent } from "../ecological-types";
 import { emptyEcoContext } from "../ecological-types";
 import { SourceSelector } from "./SourceSelector";
 import { GoalsEditor, type EcoGoalRow } from "./GoalsEditor";
@@ -15,11 +15,12 @@ import {
 
 type Mutate = (input: EcoInput) => Promise<EcoDraft | { ok: true }>;
 
-export function PlanBuilder({ contributions, environments, domains, overarchingGoals, mutate, onSaved, reopen, latestVersion, childAge, settingType }: {
+export function PlanBuilder({ contributions, environments, domains, overarchingGoals, goalProposals = [], mutate, onSaved, reopen, latestVersion, childAge, settingType }: {
   contributions: EcoContribution[];
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
   overarchingGoals: Array<{ id: string; label: string; status: string }>;
+  goalProposals?: EcoGoalProposal[];
   mutate: Mutate;
   onSaved: () => Promise<void>;
   reopen: EcoPlan | null;
@@ -154,7 +155,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
        <div><strong>פערים ותצפיות סותרות</strong><ul style={{ margin: "4px 0 0", paddingInlineStart: 18 }}>{draft.gaps.map((g, i) => <li key={i}>{adaptEcologicalTextForAge(g, draft.child.age, draft.educationalSettingType)}</li>)}</ul></div>
     </div>}
 
-    {step === "goals" && draft && <GoalsEditor candidates={draft.candidates} goals={goals} environments={draft.environments} overarchingGoals={overarchingGoals} childAge={draft.child.age} settingType={draft.educationalSettingType} onChange={setGoals} />}
+    {step === "goals" && draft && <GoalsEditor candidates={draft.candidates} goals={goals} environments={draft.environments} overarchingGoals={overarchingGoals} goalProposals={goalProposals} childAge={draft.child.age} settingType={draft.educationalSettingType} sources={draft.sources} profileFallbacks={draft.professionalProfileFallbacks} onChange={setGoals} />}
      {step === "context" && <ContextEditor value={context} onChange={setContext} childAge={draft?.child.age ?? childAge} settingType={draft?.educationalSettingType ?? settingType} />}
     {step === "preview" && draft && <PlanPreview content={draft} context={context} goals={goals} domains={domains} overarchingGoals={overarchingGoals} />}
 

@@ -540,7 +540,8 @@ describe("school/clinic care-team regression coverage", () => {
         method: "POST",
         body: JSON.stringify({ profileId }),
       });
-      expect(recommendations.status).toBe(400);
+      expect(recommendations.status).toBe(200);
+      expect((await recommendations.json()).recommendations).toEqual([]);
       expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
     });
   });
@@ -1045,8 +1046,25 @@ describe("school/clinic care-team regression coverage", () => {
             adaptations: "",
           },
         });
+        observations.push(
+          {
+            organization_id: organizationId,
+            child_id: childId,
+            author_id: "tm-2",
+            location: "מעברים",
+            description: "מתקשה במעבר בין פעילויות",
+          },
+          {
+            organization_id: organizationId,
+            child_id: childId,
+            author_id: "tm-1",
+            location: "חצר",
+            description: "קושי בחצר",
+          },
+        );
         goalBankRows.push(
           {
+            id: "bank-1",
             profession: bankProfession,
             category: "תחום מתאים",
             base_goal: ownGoal,
@@ -1054,6 +1072,7 @@ describe("school/clinic care-team regression coverage", () => {
             age_max: 10,
           },
           {
+            id: "bank-2",
             profession: bankProfession,
             category: "תחום לא מתאים לגיל",
             base_goal: "מטרה שאינה מתאימה לגיל שמונה",
@@ -1061,6 +1080,7 @@ describe("school/clinic care-team regression coverage", () => {
             age_max: 12,
           },
           {
+            id: "bank-3",
             profession: bankProfession,
             category: "תחום מחוץ לטווח הגיל",
             base_goal: "מטרה שגיל שמונה כבר עבר את טווח הגיל שלה",
@@ -1068,6 +1088,7 @@ describe("school/clinic care-team regression coverage", () => {
             age_max: 7,
           },
           {
+            id: "bank-other",
             profession: otherProfession,
             category: "תחום מקצוע אחר",
             base_goal: otherGoal,
@@ -1075,13 +1096,6 @@ describe("school/clinic care-team regression coverage", () => {
             age_max: 10,
           },
         );
-        mocks.callOpenAIWithRetry.mockResolvedValue({
-          recommendations: [
-            { bank_index: 1, description: otherGoal, profession: otherProfession },
-            { bank_index: 2, description: "מטרה ישנה שאינה בבנק המסונן" },
-            { bank_index: 999, description: "מטרה שאינה קיימת בבנק" },
-          ],
-        });
         tableReads.length = 0;
 
         const response = await request(
@@ -1093,23 +1107,13 @@ describe("school/clinic care-team regression coverage", () => {
           },
         );
         const body = await response.json();
-        const prompt = mocks.callOpenAIWithRetry.mock.calls[0]?.[1] as string;
 
         expect(response.status).toBe(200);
         expect(body.recommendations).toEqual([
           { id: "bank-1", description: ownGoal, category: "תחום מתאים" },
         ]);
-        expect(prompt).toContain(ownGoal);
-        expect(prompt).not.toContain("מטרה שאינה מתאימה לגיל שמונה");
-        expect(prompt).not.toContain("מטרה שגיל שמונה כבר עבר את טווח הגיל שלה");
-        expect(prompt).not.toContain(otherGoal);
-        expect(prompt).toContain("רקע ייחודי מתוך הפרופיל הארגוני");
-        expect(prompt).toContain("תשובה תפקודית שנבחרה");
-        expect(prompt).toContain("הערה קלינית מתוך הפרופיל הארגוני");
-        expect(prompt).toContain("חוזקה מתוך הפרופיל הארגוני");
-        expect(prompt).toContain("התאמה מתוך הפרופיל הארגוני");
-        expect(prompt).not.toContain("פרופיל אחר שלא נבחר");
-        expect(prompt).not.toContain("אין לכלול תשובה מפרופיל אחר");
+        expect(body.difficultyEnvironments).toEqual(["transitions"]);
+        expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
         expect(tableReads).toContain("school_clinic_children");
         expect(tableReads).toContain("school_clinic_child_profiles");
         expect(tableReads).toContain("goal_bank");
@@ -1200,16 +1204,9 @@ describe("school/clinic care-team regression coverage", () => {
         },
       );
       const body = await response.json();
-      const prompt = mocks.callOpenAIWithRetry.mock.calls[0]?.[1] as string;
-
       expect(response.status).toBe(200);
-      expect(body.recommendations).toEqual([
-        { id: "bank-1", description: "מטרה מתאימה ללא גיל ידוע", category: "מטרה ללא הגבלת גיל" },
-      ]);
-      expect(prompt).toContain("מטרה מתאימה ללא גיל ידוע");
-      expect(prompt).not.toContain("מטרה עם גיל מינימלי");
-      expect(prompt).not.toContain("מטרה עם גיל מקסימלי");
-      expect(prompt).not.toContain("מטרה עם טווח גיל");
+      expect(body.recommendations).toEqual([]);
+      expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
     });
   });
 

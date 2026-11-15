@@ -543,7 +543,7 @@ export const StartOrganizationIepDraftResponse = zod.object({
 
 
 /**
- * Suggests up to three age-appropriate goals using only the selected organization child and assigned therapist's professional profile.
+ * Ranks approved goals by the selected child's age, setting, assigned professional profile, documented environment difficulties, and active overarching goals.
  * @summary Recommend profession-specific IEP goals
  */
 export const RecommendOrganizationIepGoalsParams = zod.object({
@@ -557,7 +557,11 @@ export const RecommendOrganizationIepGoalsBody = zod.object({
   "profileId": zod.string().min(1)
 })
 
-export const recommendOrganizationIepGoalsResponseRecommendationsMax = 3;
+export const recommendOrganizationIepGoalsResponseRecommendationsMax = 5;
+
+export const recommendOrganizationIepGoalsResponseDifficultyEnvironmentsItemMax = 100;
+
+export const recommendOrganizationIepGoalsResponseDifficultyEnvironmentsMax = 20;
 
 
 
@@ -567,6 +571,7 @@ export const RecommendOrganizationIepGoalsResponse = zod.object({
   "description": zod.string(),
   "category": zod.string().optional()
 })).max(recommendOrganizationIepGoalsResponseRecommendationsMax),
+  "difficultyEnvironments": zod.array(zod.string().min(1).max(recommendOrganizationIepGoalsResponseDifficultyEnvironmentsItemMax)).max(recommendOrganizationIepGoalsResponseDifficultyEnvironmentsMax).optional(),
   "message": zod.string().optional()
 })
 

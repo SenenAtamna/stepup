@@ -129,12 +129,62 @@ async function workspace(scope: Scope): Promise<EcoWorkspace> {
       status: typeof values.goal_status === "string" && values.goal_status ? values.goal_status : "פעילה",
     }];
   });
+  let goalProposals: EcoWorkspace["goalProposals"] = [];
+  if (raw.manager) {
+    const [individualPlansResult, assignmentsResult] = await Promise.all([
+      scope.admin.from("school_clinic_ieps")
+        .select("id, school_year, period, content, source_therapist_id, source_therapist_name, source_profession")
+        .eq("organization_id", scope.org).eq("child_id", scope.child)
+        .eq("school_year", scope.year).eq("period", scope.period).eq("is_active", true),
+      scope.admin.from("school_clinic_child_assignments")
+        .select("therapist_id").eq("organization_id", scope.org).eq("child_id", scope.child)
+        .eq("status", "פעילה"),
+    ]);
+    if (individualPlansResult.error || assignmentsResult.error) {
+      throw new EcoError(503, "eco_setup_required", "לא ניתן לטעון מטרות מטפלות לבדיקה.");
+    }
+    const activeTherapistIds = new Set(
+      (assignmentsResult.data ?? []).map((assignment: { therapist_id: string }) => assignment.therapist_id),
+    );
+    goalProposals = (individualPlansResult.data ?? []).flatMap((plan: Record<string, any>) => {
+      if (
+        typeof plan.source_therapist_id !== "string"
+        || !activeTherapistIds.has(plan.source_therapist_id)
+        || typeof plan.source_profession !== "string"
+      ) return [];
+      const content = record(plan.content);
+      const goals = Array.isArray(content.goals) ? content.goals : [];
+      return goals.flatMap((goal: unknown, index: number) => {
+        const item = record(goal);
+        if (typeof item.description !== "string" || !item.description.trim()) return [];
+        return [{
+          id: `${plan.id}:${index}`,
+          planId: plan.id,
+          schoolYear: String(plan.school_year),
+          period: String(plan.period),
+          profession: plan.source_profession,
+          therapistName: typeof plan.source_therapist_name === "string" ? plan.source_therapist_name : "חבר/ת צוות",
+          description: item.description.trim().slice(0, 2000),
+          category: typeof item.category === "string" ? item.category.trim().slice(0, 200) : "",
+          approvedGoalId: typeof item.approvedGoalId === "string" ? item.approvedGoalId : undefined,
+          environmentLabel: typeof item.environmentLabel === "string" ? item.environmentLabel.trim().slice(0, 100) : undefined,
+          overarchingGoalId: typeof item.overarchingGoalId === "string" ? item.overarchingGoalId : undefined,
+          objectives: textValues(item.objectives),
+          indicators: textValues(item.indicators).join(" · "),
+          strategies: textValues(item.strategies).join(" · "),
+          accommodations: textValues(item.accommodations),
+          timeline: typeof item.timeline === "string" ? item.timeline.trim().slice(0, 100) : "",
+        }];
+      });
+    });
+  }
   return {
     ...raw, educationalSettingType,
     questionnaire: raw.canContribute && raw.profession ? ECO_QUESTIONNAIRES[raw.profession] || null : null,
     environments: raw.environments || KINDERGARTEN_ENVIRONMENTS,
     domains: clinicalDomains(raw.profession, raw.child.age, educationalSettingType).map((domain) => ({ id: domain.domain_id, label: domain.domain_name })),
     overarchingGoals,
+    goalProposals,
   };
 }
 function textValues(value: unknown): string[] {

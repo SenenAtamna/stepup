@@ -304,6 +304,16 @@ export interface YearlyGoal {
   description: string;
   status: 'not_started' | 'in_progress' | 'achieved';
   category: string;
+  profession?: string;
+  approvedGoalId?: string;
+  environmentId?: string;
+  environmentLabel?: string;
+  overarchingGoalId?: string;
+  objectives?: string[];
+  successIndicator?: string;
+  strategies?: string[];
+  accommodations?: string[];
+  timeline?: string;
 }
 
 export interface Session {

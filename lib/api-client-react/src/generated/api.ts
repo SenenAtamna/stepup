@@ -1846,7 +1846,7 @@ export const getRecommendOrganizationIepGoalsUrl = (childId: string,) => {
 }
 
 /**
- * Suggests up to three age-appropriate goals using only the selected organization child and assigned therapist's professional profile.
+ * Ranks approved goals by the selected child's age, setting, assigned professional profile, documented environment difficulties, and active overarching goals.
  * @summary Recommend profession-specific IEP goals
  */
 export const recommendOrganizationIepGoals = async (childId: string,

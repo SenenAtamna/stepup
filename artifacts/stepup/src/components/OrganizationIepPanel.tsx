@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileText, History, Loader2, Pencil, Plus, Save, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +10,10 @@ import { showError, showSuccess } from "@/utils/toast";
 import type { OrganizationClinicalProfile } from "@/utils/organization-clinical-profile";
 import { getCurrentSchoolYear } from "@/lib/utils";
 import { displayGoalCategory } from "@/utils/goal-bank";
+import GoalBankDialog from "@/components/GoalBankDialog";
+import type { GoalSelectionDetails } from "@workspace/stepup-catalog";
+import type { EcoPlan, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
 
 export type OrganizationIepGoal = {
   description: string;
@@ -17,6 +21,12 @@ export type OrganizationIepGoal = {
   indicators: string;
   strategies: string;
   timeline: string;
+  approvedGoalId?: string;
+  profession?: string;
+  environmentLabel?: string;
+  overarchingGoalId?: string;
+  objectives?: string[];
+  accommodations?: string[];
 };
 export type OrganizationIepContent = {
   summary: string;
@@ -62,6 +72,22 @@ const emptyContent = (): OrganizationIepContent => ({
 
 type GoalOption = { id: string; title: string; category?: string };
 type GoalSuggestion = { id: string; description: string; category?: string };
+type SharedPlanGoalProposal = {
+  key: string;
+  planYear: string;
+  planPeriod: string;
+  candidateId: string;
+  profession: string;
+  description: string;
+  category: string;
+  indicators: string;
+  strategies: string;
+  timeline: string;
+  environmentLabel: string;
+  overarchingGoalId?: string;
+  objectives: string[];
+  accommodations: string[];
+};
 const periodValues = {
   "תחילת שנה": "beginning",
   "אמצע שנה": "mid",
@@ -73,8 +99,57 @@ const periodLabels: Record<string, string> = {
   end: "סוף שנה",
 };
 
+function sharedPlanGoalProposals(
+  workspace: EcoWorkspace,
+  selectedProfession: string,
+): SharedPlanGoalProposal[] {
+  const normalize = (value: string) => value.trim().replace(/[\s/_־–-]+/gu, "").toLocaleLowerCase("he-IL");
+  const expectedProfession = normalize(
+    Object.entries(ECO_QUESTIONNAIRES).find(([key, questionnaire]) =>
+      normalize(key) === normalize(selectedProfession) || normalize(questionnaire.profession) === normalize(selectedProfession),
+    )?.[1].profession || selectedProfession,
+  );
+  const latestFinal = workspace.plans
+    .filter((plan) => plan.status === "final")
+    .sort((a, b) => b.version - a.version)[0] as EcoPlan | undefined;
+  if (!latestFinal) return [];
+  const candidateById = new Map(latestFinal.content.candidates.map((candidate) => [candidate.id, candidate]));
+  return latestFinal.content.goals.flatMap((goal, index) => {
+    const candidate = candidateById.get(goal.candidateId);
+    if (!candidate) return [];
+    const profession = ECO_QUESTIONNAIRES[candidate.profession]?.profession || candidate.profession;
+    if (normalize(profession) !== expectedProfession) return [];
+    const environmentLabel = (goal.environmentIds ?? [])
+      .map((id) => latestFinal.content.environments.find((environment) => environment.id === id)?.label)
+      .filter((label): label is string => Boolean(label))
+      .join(" · ");
+    const objectives = (goal.objectives ?? []).flatMap((objective) => {
+      const linked = candidateById.get(objective.candidateId);
+      return linked ? [linked.goal] : [];
+    });
+    return [{
+      key: `${latestFinal.id}:${index}`,
+      planYear: latestFinal.school_year,
+      planPeriod: periodLabels[latestFinal.period] || latestFinal.period,
+      candidateId: candidate.id,
+      profession,
+      description: candidate.goal,
+      category: candidate.domainLabel,
+      indicators: goal.evaluation,
+      strategies: [candidate.activity, candidate.materials].filter(Boolean).join(" · "),
+      timeline: goal.timeline,
+      environmentLabel,
+      overarchingGoalId: goal.overarchingGoalIds?.[0],
+      objectives,
+      accommodations: candidate.adaptations,
+    }];
+  });
+}
+
 type Props = {
   childId: string;
+  childAge?: number | null;
+  settingType?: string | null;
   organizationId?: string;
   ieps: OrganizationIep[];
   goalOptions: GoalOption[];
@@ -87,6 +162,8 @@ type Props = {
 
 export function OrganizationIepPanel({
   childId,
+  childAge = null,
+  settingType,
   organizationId,
   ieps,
   goalOptions,
@@ -113,14 +190,161 @@ export function OrganizationIepPanel({
   const [aiStage, setAiStage] = useState("");
   const [aiError, setAiError] = useState<string | null>(null);
   const [draftSources, setDraftSources] = useState<OrganizationIepSourceSummary | null>(null);
+  const [sharedPlanProposals, setSharedPlanProposals] = useState<SharedPlanGoalProposal[]>([]);
+  const [loadingSharedPlanProposals, setLoadingSharedPlanProposals] = useState(false);
+  const [sharedPlanProposalError, setSharedPlanProposalError] = useState<string | null>(null);
+  const [sharedProposalRequested, setSharedProposalRequested] = useState(false);
+  const [organizationDifficultyEnvironments, setOrganizationDifficultyEnvironments] = useState<Array<{ environment: string; documentsDifficulty: boolean }>>([]);
+  const [organizationObservationMessage, setOrganizationObservationMessage] = useState<string | null>(null);
+  const [loadingOrganizationObservations, setLoadingOrganizationObservations] = useState(false);
+  const organizationGoalEvidenceKey = useRef("");
   const completeProfiles = useMemo(
-    () => clinicalProfiles.filter((profile) => profile.isComplete),
-    [clinicalProfiles],
+    () => clinicalProfiles.filter((profile) =>
+      profile.isComplete && (canManage || profile.therapistId === currentUserId),
+    ),
+    [canManage, clinicalProfiles, currentUserId],
   );
   const active = useMemo(() => ieps.find((iep) => iep.isActive) || ieps[0], [ieps]);
   const [schoolYear, setSchoolYear] = useState(active?.schoolYear || "");
   const [period, setPeriod] = useState(periodLabels[active?.period || ""] || active?.period || "תחילת שנה");
   const [content, setContent] = useState<OrganizationIepContent>(active?.content || emptyContent());
+  const selectedClinicalProfile = useMemo(
+    () => completeProfiles.find((profile) => profile.id === selectedProfileId) ?? null,
+    [completeProfiles, selectedProfileId],
+  );
+
+  useEffect(() => {
+    organizationGoalEvidenceKey.current = `${childId}:${selectedClinicalProfile?.id || ""}`;
+    setOrganizationDifficultyEnvironments([]);
+    setOrganizationObservationMessage(null);
+    setLoadingOrganizationObservations(false);
+  }, [childId, selectedClinicalProfile?.id]);
+
+  useEffect(() => {
+    if (!editing || !sharedProposalRequested || !organizationId || !selectedClinicalProfile) {
+      setSharedPlanProposals([]);
+      setSharedPlanProposalError(null);
+      return;
+    }
+    let current = true;
+    setLoadingSharedPlanProposals(true);
+    setSharedPlanProposalError(null);
+    const requestPeriod = periodValues[period as keyof typeof periodValues] || "beginning";
+    void invokeApi(
+      `school-clinic/children/${childId}/ecological`,
+      {},
+      {
+        method: "GET",
+        query: { schoolYear: schoolYear || getCurrentSchoolYear(), period: requestPeriod },
+        organizationId,
+      },
+    ).then((result) => {
+      if (!current) return;
+      if (result.error || result.data?.error) {
+        setSharedPlanProposals([]);
+        setSharedPlanProposalError(result.data?.error || result.error?.message || "לא ניתן לטעון הצעות מהתוכנית האקולוגית.");
+        return;
+      }
+      setSharedPlanProposals(sharedPlanGoalProposals(
+        result.data as EcoWorkspace,
+        selectedClinicalProfile.profession,
+      ));
+    }).catch(() => {
+      if (current) {
+        setSharedPlanProposals([]);
+        setSharedPlanProposalError("לא ניתן לטעון הצעות מהתוכנית האקולוגית.");
+      }
+    }).finally(() => {
+      if (current) setLoadingSharedPlanProposals(false);
+    });
+    return () => { current = false; };
+  }, [childId, editing, organizationId, period, schoolYear, selectedClinicalProfile, sharedProposalRequested]);
+
+  const addApprovedGoal = (selection: GoalSelectionDetails) => {
+    if (!selectedClinicalProfile) return;
+    const candidate = selection.candidate;
+    const strategies = [...new Set(selection.strategies)].filter(Boolean);
+    const accommodations = [...new Set(selection.accommodations)].filter(Boolean);
+    setContent((current) => ({
+      ...current,
+      goals: [
+        ...current.goals.filter((goal) => goal.description.trim()),
+        {
+          description: candidate.goal,
+          category: candidate.domain,
+          indicators: selection.successIndicator,
+          strategies: strategies.join(" · "),
+          timeline: selection.timeline,
+          approvedGoalId: candidate.id,
+          profession: selection.profession,
+          environmentLabel: selection.environmentLabel,
+          overarchingGoalId: selection.overarchingGoalId || undefined,
+          objectives: [...selection.objectives],
+          accommodations,
+        },
+      ],
+    }));
+    setPendingSourceProfileId(selectedClinicalProfile.id);
+    showSuccess("המטרה המאושרת נוספה לתל״א.");
+  };
+
+  const addSharedPlanProposal = (proposal: SharedPlanGoalProposal) => {
+    if (!selectedClinicalProfile) return;
+    setContent((current) => {
+      if (current.goals.some((goal) => goal.approvedGoalId === proposal.candidateId)) return current;
+      return {
+        ...current,
+        goals: [
+          ...current.goals.filter((goal) => goal.description.trim()),
+          {
+            description: proposal.description,
+            category: proposal.category,
+            indicators: proposal.indicators,
+            strategies: proposal.strategies,
+            timeline: proposal.timeline || "עד הערכת אמצע שנה (ינואר 2027)",
+            approvedGoalId: proposal.candidateId,
+            profession: proposal.profession,
+            environmentLabel: proposal.environmentLabel,
+            overarchingGoalId: proposal.overarchingGoalId,
+            objectives: proposal.objectives,
+            accommodations: proposal.accommodations,
+          },
+        ],
+      };
+    });
+    setPendingSourceProfileId(selectedClinicalProfile.id);
+    showSuccess("המטרה מהתוכנית האקולוגית נוספה לבדיקה בתל״א האישית.");
+  };
+
+  const loadOrganizationGoalEvidence = () => {
+    if (!organizationId || !selectedClinicalProfile || loadingOrganizationObservations) return;
+    const requestKey = `${childId}:${selectedClinicalProfile.id}`;
+    organizationGoalEvidenceKey.current = requestKey;
+    setLoadingOrganizationObservations(true);
+    setOrganizationObservationMessage(null);
+    void invokeApi(
+      `school-clinic/children/${childId}/ieps/recommend-goals`,
+      { profileId: selectedClinicalProfile.id },
+      { organizationId },
+    ).then((result) => {
+      if (organizationGoalEvidenceKey.current !== requestKey) return;
+      if (result.error || result.data?.error) {
+        setOrganizationDifficultyEnvironments([]);
+        setOrganizationObservationMessage("רישומי התצפיות לא נטענו; לא חושב ניקוד לפי סביבות.");
+        return;
+      }
+      const ids = Array.isArray(result.data?.difficultyEnvironments)
+        ? result.data.difficultyEnvironments.filter((id: unknown): id is string => typeof id === "string")
+        : [];
+      setOrganizationDifficultyEnvironments(ids.map((environment: string) => ({ environment, documentsDifficulty: true })));
+    }).catch(() => {
+      if (organizationGoalEvidenceKey.current !== requestKey) return;
+      setOrganizationDifficultyEnvironments([]);
+      setOrganizationObservationMessage("רישומי התצפיות לא נטענו; לא חושב ניקוד לפי סביבות.");
+    }).finally(() => {
+      if (organizationGoalEvidenceKey.current === requestKey) setLoadingOrganizationObservations(false);
+    });
+  };
 
   useEffect(() => {
     if (editing) return;
@@ -186,6 +410,7 @@ export function OrganizationIepPanel({
     setAiError(null);
     setDraftSources(null);
     setPendingSourceProfileId(null);
+    setSharedProposalRequested(false);
     setSelectedGoalIds([]);
     setGoalSuggestions([]);
     setSelectedSuggestedGoals([]);
@@ -202,6 +427,7 @@ export function OrganizationIepPanel({
     setAiError(null);
     setDraftSources(null);
     setPendingSourceProfileId(null);
+    setSharedProposalRequested(false);
     setSelectedGoalIds([]);
     setGoalSuggestions([]);
     setSelectedSuggestedGoals([]);
@@ -454,8 +680,72 @@ export function OrganizationIepPanel({
               const labels = { summary: "סיכום התוכנית", strengths_and_successes: "חוזקות והצלחות", present_level: "רמה נוכחית", recommendations: "המלצות לצוות", parent_recommendations: "המלצות להורים" };
               return <div className="space-y-2" key={field}><Label htmlFor={`organization-iep-${field}`}>{labels[field]}</Label><Textarea id={`organization-iep-${field}`} value={content[field]} onChange={(event) => updateContent(field, event.target.value)} className="min-h-24" data-testid={`textarea-organization-iep-${field}`} /></div>;
             })}
-            <div className="space-y-3"><div className="flex items-center justify-between"><h3 className="font-semibold text-slate-800">מטרות</h3><Button type="button" size="sm" variant="outline" onClick={() => setContent((current) => ({ ...current, goals: [...current.goals, emptyGoal()] }))} className="gap-2" data-testid="button-add-organization-iep-goal"><Plus className="h-4 w-4" />הוספת מטרה</Button></div>
-              {content.goals.map((goal, index) => <div key={index} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4" data-testid={`organization-iep-goal-${index}`}><div className="flex items-center justify-between"><p className="text-sm font-semibold">מטרה {index + 1}</p>{content.goals.length > 1 && <Button type="button" variant="ghost" size="icon" onClick={() => setContent((current) => ({ ...current, goals: current.goals.filter((_, goalIndex) => goalIndex !== index) }))} aria-label={`מחיקת מטרה ${index + 1}`}><X className="h-4 w-4" /></Button>}</div><Textarea value={goal.description} onChange={(event) => updateGoal(index, "description", event.target.value)} placeholder="תיאור מטרה תפקודית ומדידה" required className="min-h-20" data-testid={`textarea-organization-iep-goal-description-${index}`} /><div className="grid gap-3 sm:grid-cols-2">{(["category", "indicators", "strategies", "timeline"] as const).map((field) => <Input key={field} value={field === "category" ? displayGoalCategory(goal.category) : goal[field]} onChange={(event) => updateGoal(index, field, event.target.value)} placeholder={{ category: "תחום", indicators: "אמות מידה להערכה", strategies: "דרכי פעולה", timeline: "לוח זמנים" }[field]} data-testid={`input-organization-iep-goal-${field}-${index}`} />)}</div></div>)}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <h3 className="font-semibold text-slate-800">מטרות</h3>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-52 space-y-1">
+                    <Label htmlFor="organization-iep-goal-owner" className="text-xs">מקצוע אחראי</Label>
+                    <select
+                      id="organization-iep-goal-owner"
+                      value={selectedProfileId}
+                      onChange={(event) => setSelectedProfileId(event.target.value)}
+                      disabled={!completeProfiles.length || saving}
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      data-testid="select-organization-iep-goal-owner"
+                    >
+                      {completeProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.profession} · {profile.therapistName}</option>)}
+                    </select>
+                  </div>
+                  <GoalBankDialog
+                    onSelect={addApprovedGoal}
+                    profession={selectedClinicalProfile?.profession}
+                    age={childAge}
+                    settingType={settingType}
+                    observations={organizationDifficultyEnvironments}
+                    organizationObservationMessage={loadingOrganizationObservations
+                      ? "טוען רישומי תצפיות של הילד/ה במסגרת..."
+                      : organizationObservationMessage}
+                    onOpen={loadOrganizationGoalEvidence}
+                    overarchingGoals={goalOptions.map((goal) => ({
+                      id: goal.id,
+                      label: goal.title,
+                      status: "פעילה",
+                    }))}
+                    supportFocuses={[
+                      ...Object.values(selectedClinicalProfile?.content.answers ?? {}).flat(),
+                      ...Object.values(selectedClinicalProfile?.content.notes ?? {}),
+                      selectedClinicalProfile?.content.strengths ?? "",
+                      selectedClinicalProfile?.content.adaptations ?? "",
+                    ].filter(Boolean)}
+                  />
+                  <Button type="button" size="sm" variant="outline" onClick={() => setContent((current) => ({ ...current, goals: [...current.goals, emptyGoal()] }))} className="gap-2" data-testid="button-add-organization-iep-goal"><Plus className="h-4 w-4" />הוספת מטרה ידנית</Button>
+                </div>
+              </div>
+              {!sharedProposalRequested && selectedClinicalProfile && organizationId && <Button type="button" size="sm" variant="ghost" onClick={() => setSharedProposalRequested(true)} data-testid="button-check-shared-iep-goals">בדיקת מטרות מהתוכנית האקולוגית</Button>}
+              {loadingSharedPlanProposals && <p role="status" className="text-xs text-slate-500" data-testid="organization-iep-shared-goal-proposals-loading">בודק אם קיימות מטרות מאושרות מהתוכנית האקולוגית...</p>}
+              {sharedPlanProposalError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900" data-testid="organization-iep-shared-goal-proposals-error">לא ניתן לטעון הצעות מהתוכנית האקולוגית כרגע. שמירת התל״א האישית לא הושפעה.</p>}
+              {sharedProposalRequested && !loadingSharedPlanProposals && !sharedPlanProposalError && sharedPlanProposals.length === 0 && <p role="status" className="text-xs text-slate-500" data-testid="organization-iep-no-shared-goal-proposals">לא נמצאו מטרות סופיות מהתוכנית האקולוגית למקצוע שנבחר.</p>}
+              {sharedPlanProposals.length > 0 && <details className="rounded-xl border border-sky-200 bg-sky-50/60 p-3" data-testid="organization-iep-shared-goal-proposals">
+                <summary className="cursor-pointer text-sm font-semibold text-slate-800">הצעות מהתוכנית האקולוגית לבדיקה · {sharedPlanProposals.length}</summary>
+                <p className="mt-2 text-xs leading-5 text-slate-600">המטרות אינן מועתקות אוטומטית. הוספה מכניסה אותן לעורך בלבד; יש לבדוק ולשמור את התל״א האישית.</p>
+                <div className="mt-3 space-y-2">
+                  {sharedPlanProposals.map((proposal) => {
+                    const alreadyAdded = content.goals.some((goal) => goal.approvedGoalId === proposal.candidateId);
+                    return <div key={proposal.key} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-sky-100 bg-white p-3" data-testid={`organization-iep-shared-goal-proposal-${proposal.key}`}>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-slate-800">{proposal.description}</p>
+                        <p className="mt-1 text-xs leading-5 text-slate-500">{[proposal.profession, proposal.planYear, proposal.planPeriod, proposal.environmentLabel].filter(Boolean).join(" · ")}</p>
+                        {proposal.indicators && <p className="mt-1 text-xs text-slate-600">מדד: {proposal.indicators}</p>}
+                      </div>
+                      <Button type="button" size="sm" variant="outline" disabled={alreadyAdded || saving} onClick={() => addSharedPlanProposal(proposal)} data-testid={`button-add-shared-goal-proposal-${proposal.key}`}>
+                        {alreadyAdded ? "נוספה לעורך" : "הוספה לבדיקה"}
+                      </Button>
+                    </div>;
+                  })}
+                </div>
+              </details>}
+              {content.goals.map((goal, index) => <div key={index} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4" data-testid={`organization-iep-goal-${index}`}><div className="flex items-center justify-between"><p className="text-sm font-semibold">מטרה {index + 1}</p>{content.goals.length > 1 && <Button type="button" variant="ghost" size="icon" onClick={() => setContent((current) => ({ ...current, goals: current.goals.filter((_, goalIndex) => goalIndex !== index) }))} aria-label={`מחיקת מטרה ${index + 1}`}><X className="h-4 w-4" /></Button>}</div><Textarea value={goal.description} onChange={(event) => updateGoal(index, "description", event.target.value)} placeholder="תיאור מטרה תפקודית ומדידה" required className="min-h-20" data-testid={`textarea-organization-iep-goal-description-${index}`} /><div className="grid gap-3 sm:grid-cols-2">{(["category", "indicators", "strategies", "timeline"] as const).map((field) => <Input key={field} value={field === "category" ? displayGoalCategory(goal.category) : goal[field]} onChange={(event) => updateGoal(index, field, event.target.value)} placeholder={{ category: "תחום", indicators: "אמות מידה להערכה", strategies: "דרכי פעולה", timeline: "לוח זמנים" }[field]} data-testid={`input-organization-iep-goal-${field}-${index}`} />)}</div>{(goal.environmentLabel || goal.objectives?.length || goal.accommodations?.length) ? <div className="space-y-1 rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-600">{goal.environmentLabel && <p>סביבה: {goal.environmentLabel}</p>}{goal.objectives?.map((objective, objectiveIndex) => <p key={`${objectiveIndex}-${objective}`}>יעד קצר {objectiveIndex + 1}: {objective}</p>)}{goal.accommodations?.length ? <p>התאמות: {goal.accommodations.join(" · ")}</p> : null}</div> : null}</div>)}
             </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setEditing(false)} disabled={saving}>ביטול</Button><Button type="button" onClick={() => void save()} disabled={saving || !schoolYear.trim()} className="gap-2" data-testid="button-save-organization-iep">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}שמירת תוכנית</Button></div>
           </div>
@@ -525,5 +815,5 @@ function IepReadOnly({ content }: { content?: OrganizationIepContent }) {
     ["המלצות לצוות", safe.recommendations],
     ["המלצות להורים", safe.parent_recommendations],
   ] as const;
-  return <div className="space-y-4">{blocks.filter(([, value]) => value).map(([label, value]) => <div key={label}><h3 className="text-sm font-semibold text-slate-800">{label}</h3><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">{value}</p></div>)}{safe.goals?.length ? <div><h3 className="text-sm font-semibold text-slate-800">מטרות</h3><div className="mt-2 space-y-2">{safe.goals.map((goal, index) => <div key={index} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm"><p className="font-medium text-slate-800">{goal.description}</p><p className="mt-1 text-xs text-slate-500">{[displayGoalCategory(goal.category), goal.indicators, goal.strategies, goal.timeline].filter(Boolean).join(" · ")}</p></div>)}</div></div> : null}</div>;
+  return <div className="space-y-4">{blocks.filter(([, value]) => value).map(([label, value]) => <div key={label}><h3 className="text-sm font-semibold text-slate-800">{label}</h3><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">{value}</p></div>)}{safe.goals?.length ? <div><h3 className="text-sm font-semibold text-slate-800">מטרות</h3><div className="mt-2 space-y-2">{safe.goals.map((goal, index) => <div key={index} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm"><p className="font-medium text-slate-800">{goal.description}</p><p className="mt-1 text-xs text-slate-500">{[displayGoalCategory(goal.category), goal.environmentLabel ? `סביבה: ${goal.environmentLabel}` : "", goal.indicators, goal.strategies, goal.timeline].filter(Boolean).join(" · ")}</p>{goal.objectives?.length ? <ul className="mt-2 list-disc space-y-1 pr-5 text-xs text-slate-600">{goal.objectives.map((objective, objectiveIndex) => <li key={`${objectiveIndex}-${objective}`}>{objective}</li>)}</ul> : null}{goal.accommodations?.length ? <p className="mt-2 text-xs text-slate-600">התאמות: {goal.accommodations.join(" · ")}</p> : null}</div>)}</div></div> : null}</div>;
 }

@@ -398,23 +398,40 @@ export async function buildIepDocxBuffer(
         const timeline = storedTimeline && !/^לא צוין(?:\s|$)/.test(storedTimeline)
           ? storedTimeline
           : defaultGoalTimeline;
+        const objectiveLines = !isString && Array.isArray(g?.objectives)
+          ? g.objectives
+            .filter((objective: unknown): objective is string => typeof objective === "string" && objective.trim().length > 0)
+            .map((objective: string, objectiveIndex: number) => `יעד ${objectiveIndex + 1}: ${objective.trim()}`)
+          : [];
+        const goalDescription = [
+          isString ? g : String(g?.description ?? ""),
+          ...objectiveLines,
+          !isString && typeof g?.environmentLabel === "string" && g.environmentLabel.trim()
+            ? `סביבה: ${g.environmentLabel.trim()}`
+            : "",
+        ].filter(Boolean).join("\n");
+        const indicatorText = !isString && typeof g?.indicators === "string"
+          ? g.indicators.trim()
+          : !isString && Array.isArray(g?.indicators)
+            ? g.indicators.filter((item: unknown): item is string => typeof item === "string").join(", ")
+            : "";
+        const strategyText = [
+          !isString && typeof g?.strategies === "string"
+            ? g.strategies.trim()
+            : !isString && Array.isArray(g?.strategies)
+              ? g.strategies.filter((item: unknown): item is string => typeof item === "string").join(", ")
+              : "",
+          !isString && Array.isArray(g?.accommodations)
+            ? g.accommodations.filter((item: unknown): item is string => typeof item === "string").join(", ")
+            : "",
+        ].filter(Boolean).join(", ");
         return new TableRow({
           children: [
             bodyCell(String(idx + 1), 5),
-            bodyCell(isString ? g : String(g?.description ?? ""), 35),
+            bodyCell(goalDescription, 35),
             bodyCell(isString ? "" : displayIepGoalCategory(g?.category), 12),
-            bodyCell(
-              isString || !Array.isArray(g?.indicators)
-                ? ""
-                : g.indicators.join(", "),
-              20,
-            ),
-            bodyCell(
-              isString || !Array.isArray(g?.strategies)
-                ? ""
-                : g.strategies.join(", "),
-              20,
-            ),
+            bodyCell(indicatorText, 20),
+            bodyCell(strategyText, 20),
             bodyCell(timeline, 8),
           ],
         });

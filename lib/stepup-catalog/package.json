@@ -14,6 +14,8 @@
     "./ecological-output-guidance": "./src/ecological-output-guidance.ts",
     "./ecological-questionnaires": "./src/ecological-questionnaires.generated.ts",
     "./ecological-panel": "./src/ecological/EcologicalPanel.tsx",
+    "./goal-selection": "./src/UnifiedGoalSelectionModal.tsx",
+    "./smart-goal-recommender": "./src/smart-goal-recommender.ts",
     "./plan-documents": "./src/plan-documents/index.ts"
   },
   "peerDependencies": {

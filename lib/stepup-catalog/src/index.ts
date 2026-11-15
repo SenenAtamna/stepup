@@ -13,3 +13,19 @@ export const DEFAULT_FREE_CHILD_LIMIT = 3;
 export function getFreeChildLimitMessage(limit = DEFAULT_FREE_CHILD_LIMIT): string {
   return `החשבון החינמי מוגבל לעד ${limit} מטופלים פעילים. לשימוש ביותר מטופלים, פנו למנהל המערכת.`;
 }
+
+export {
+  inferGoalEnvironmentIds,
+  matchingApprovedOverarchingGoal,
+  recommendSmartGoals,
+  type SmartGoalCandidate,
+  type SmartGoalContext,
+  type SmartGoalObservation,
+  type SmartGoalRecommendation,
+  type SmartOverarchingGoal,
+} from "./smart-goal-recommender";
+export {
+  UnifiedGoalSelectionModal,
+  type GoalSelectionDetails,
+  type GoalSelectionOption,
+} from "./UnifiedGoalSelectionModal";

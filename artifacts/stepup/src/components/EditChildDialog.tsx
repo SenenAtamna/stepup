@@ -27,6 +27,7 @@ import ProfileGoalSuggestions from './ProfileGoalSuggestions';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
 import { displayClinicalText } from '@/utils/goal-bank';
 import { fetchGoalRecommendations, type GoalRecommendation } from '@/lib/smartContent';
+import type { GoalSelectionDetails } from "@workspace/stepup-catalog";
 import {
   NOTES_FORM_KEY_BY_STORAGE,
   STATUS_FORM_KEY_BY_STORAGE,
@@ -114,7 +115,29 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
   };
 
   const addGoal = (description: string = '') => {
-    setYearlyGoals([...yearlyGoals, { id: crypto.randomUUID(), description, status: 'not_started', category: 'כללי' }]);
+    setYearlyGoals((current) => [...current, { id: crypto.randomUUID(), description, status: 'not_started', category: 'כללי' }]);
+  };
+
+  const addApprovedGoal = (selection: GoalSelectionDetails) => {
+    const candidate = selection.candidate;
+    setYearlyGoals((current) => current.some((goal) =>
+      goal.approvedGoalId === candidate.id || goal.description.trim() === candidate.goal.trim(),
+    ) ? current : [...current, {
+      id: crypto.randomUUID(),
+      description: candidate.goal,
+      status: 'not_started',
+      category: candidate.domain,
+      profession: selection.profession,
+      approvedGoalId: candidate.id,
+      environmentId: selection.environmentId,
+      environmentLabel: selection.environmentLabel,
+      overarchingGoalId: selection.overarchingGoalId || undefined,
+      objectives: selection.objectives,
+      successIndicator: selection.successIndicator,
+      strategies: selection.strategies,
+      accommodations: selection.accommodations,
+      timeline: selection.timeline,
+    }]);
   };
 
   const addRecommendedGoal = (goal: GoalRecommendation) => {
@@ -400,14 +423,45 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
               <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base"><LayoutList className="w-4 h-4 md:w-5 md:h-5 text-primary" />מטרות שנתיות (תל"א)</h3>
                 <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
-                  <GoalBankDialog onSelect={(goal) => addGoal(goal)} profession={therapistProfession} age={child.age} />
+                  <GoalBankDialog
+                    onSelect={addApprovedGoal}
+                    profession={therapistProfession}
+                    age={child.age}
+                    childId={child.id}
+                    supportFocuses={[
+                      ...formData.sensory,
+                      ...formData.motorGross,
+                      ...formData.motorFine,
+                      ...formData.social,
+                      ...formData.cognitive,
+                      ...formData.adl,
+                      formData.sensoryNotes,
+                      formData.motorGrossNotes,
+                      formData.motorFineNotes,
+                      formData.socialNotes,
+                      formData.cognitiveNotes,
+                      formData.adlNotes,
+                      formData.strengths,
+                      formData.adaptations,
+                    ].filter(Boolean)}
+                  />
                   <Button type="button" variant="ghost" size="sm" onClick={() => addGoal()} className="text-primary gap-1 text-xs md:text-sm"><Plus className="w-4 h-4" />הוסף מטרה</Button>
                 </div>
               </div>
               <div className="space-y-3">
                 {yearlyGoals.map((goal) => (
                   <div key={goal.id} className="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
-                    <Input placeholder="תאר את המטרה..." value={goal.description} onChange={(e) => updateGoal(goal.id, e.target.value)} className="flex-1 bg-white border-none h-10 text-xs md:text-sm" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Input placeholder="תאר את המטרה..." value={goal.description} onChange={(e) => updateGoal(goal.id, e.target.value)} className="bg-white border-none h-10 text-xs md:text-sm" />
+                      {(goal.successIndicator || goal.objectives?.length || goal.environmentId) && (
+                        <div className="space-y-1 text-xs leading-5 text-slate-600">
+                          {goal.environmentLabel && <p>סביבה: {goal.environmentLabel}</p>}
+                          {goal.objectives?.map((objective) => <p key={objective}>יעד: {objective}</p>)}
+                          {goal.successIndicator && <p>מדד הצלחה: {goal.successIndicator}</p>}
+                          {goal.timeline && <p>לוח זמנים: {goal.timeline}</p>}
+                        </div>
+                      )}
+                    </div>
                     <Button type="button" variant="ghost" size="icon" onClick={() => removeGoal(goal.id)} className="text-red-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></Button>
                   </div>
                 ))}

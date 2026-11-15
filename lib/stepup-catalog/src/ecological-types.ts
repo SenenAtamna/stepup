@@ -54,6 +54,25 @@ export type EcoProfessionalProfileFallback = {
   supportFocuses: string[];
   homeRecommendations: string[];
 };
+/** Individual organization goals shown only to a manager as reviewable inputs for the shared plan. */
+export type EcoGoalProposal = {
+  id: string;
+  planId: string;
+  schoolYear: string;
+  period: string;
+  profession: string;
+  therapistName: string;
+  description: string;
+  category: string;
+  approvedGoalId?: string;
+  environmentLabel?: string;
+  overarchingGoalId?: string;
+  objectives: string[];
+  indicators: string;
+  strategies: string;
+  accommodations: string[];
+  timeline: string;
+};
 export type EcoObjective = { candidateId: string; timeline: string; evaluation: string };
 export type EcoGoal = EcoObjective & {
   /** Explicit manager selection; old saved plans may not contain this field. */
@@ -96,6 +115,7 @@ export type EcoWorkspace = {
   domains: Array<{ id: string; label: string }>;
   contributions: EcoContribution[]; plans: EcoPlan[];
   overarchingGoals: Array<{ id: string; label: string; status: string }>;
+  goalProposals?: EcoGoalProposal[];
   environments: EcoEnvironment[]; configVersion: number;
   team: Array<{ id: string; name: string; profession: string; teacher: boolean }>;
 };

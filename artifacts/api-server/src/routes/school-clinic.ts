@@ -48,18 +48,16 @@ import {
   validatePlanDocumentContent,
   type OrganizationPlanDocumentType,
 } from "@workspace/stepup-catalog/plan-documents";
+import { inferGoalEnvironmentIds, recommendSmartGoals } from "@workspace/stepup-catalog/smart-goal-recommender";
 import { getOpenAIFastModel, getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
 import { buildIepDocxBuffer } from "./smart-content/iep-docx";
 import {
-  buildGoalRecommendationsPrompt,
   buildSystemPrompt,
   callOpenAIWithRetry,
-  fallbackGoalRecommendations,
   getGoalBankProfessionLookupValues,
-  normalizeGoalRecommendations,
 } from "./smart-content/engine";
 import { collectKnownIdentifiers, restorePatientName } from "./smart-content/redaction";
 import { hashDeliveryToken } from "../lib/document-delivery-security";
@@ -2497,71 +2495,122 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       res.status(400).json({ error: "יש לבחור פרופיל מקצועי תקין" }); return;
     }
     const { profileId } = parsedBody.data;
-    const [childResult, profileResult, assignmentResult] = await Promise.all([
+    const [childResult, profileResult, assignmentResult, settingResult] = await Promise.all([
       auth.admin.from("school_clinic_children").select("id, name, age")
         .eq("id", childId).eq("organization_id", auth.organizationId).maybeSingle(),
       auth.admin.from("school_clinic_child_profiles").select("id, therapist_id, profession, content")
         .eq("id", profileId).eq("organization_id", auth.organizationId).eq("child_id", childId).maybeSingle(),
       auth.admin.from("school_clinic_child_assignments").select("therapist_id")
         .eq("organization_id", auth.organizationId).eq("child_id", childId).eq("status", "פעילה"),
+      auth.admin.from("school_clinic_child_educational_settings").select("setting_type")
+        .eq("organization_id", auth.organizationId).eq("child_id", childId)
+        .eq("school_year", currentSchoolYear()).maybeSingle(),
     ]);
-    if (childResult.error || profileResult.error || assignmentResult.error) {
-      throw childResult.error || profileResult.error || assignmentResult.error;
+    if (childResult.error || profileResult.error || assignmentResult.error || settingResult.error) {
+      throw childResult.error || profileResult.error || assignmentResult.error || settingResult.error;
     }
     const selectedProfile = profileResult.data;
-    const profession = normalizeOrganizationIepProfession(selectedProfile?.profession);
+    const profession = normalizeOrganizationProfileProfession(selectedProfile?.profession);
     const assignedIds = new Set(asArray(assignmentResult.data).map((row: any) => row.therapist_id));
     const content = normalizeOrganizationProfileContent(selectedProfile?.content);
     if (!childResult.data || !selectedProfile || !profession || !assignedIds.has(selectedProfile.therapist_id)
       || !content || !isOrganizationProfileComplete(content)) {
       res.status(400).json({ error: "יש לבחור פרופיל מקצועי מלא של מטפל/ת המשויך/ת לתיק" }); return;
     }
+    if (!canManageOrganization(auth) && selectedProfile.therapist_id !== auth.user.id) {
+      res.status(403).json({ error: "אפשר להציע מטרות רק לפי הפרופיל המקצועי שלך" }); return;
+    }
     const goalBankProfessions = getGoalBankProfessionLookupValues(profession);
-    const { data: bankRows, error: bankError } = await auth.admin.from("goal_bank")
-      .select("profession, category, base_goal, age_min, age_max")
-      .in("profession", goalBankProfessions);
-    if (bankError) throw bankError;
+    const [bankResult, observationsResult, sessionsResult] = await Promise.all([
+      auth.admin.from("goal_bank")
+        .select("id, profession, category, base_goal, indicators, strategies, age_min, age_max")
+        .in("profession", goalBankProfessions),
+      auth.admin.from("school_clinic_observations")
+        .select("location, description")
+        .eq("organization_id", auth.organizationId).eq("child_id", childId)
+        .eq("author_id", selectedProfile.therapist_id)
+        .order("observation_date", { ascending: false }).limit(50),
+      auth.admin.from("school_clinic_sessions")
+        .select("session_type, note")
+        .eq("organization_id", auth.organizationId).eq("child_id", childId)
+        .eq("therapist_id", selectedProfile.therapist_id)
+        .order("created_at", { ascending: false }).limit(50),
+    ]);
+    if (bankResult.error || observationsResult.error || sessionsResult.error) {
+      throw bankResult.error || observationsResult.error || sessionsResult.error;
+    }
     const age = typeof childResult.data.age === "number" && Number.isFinite(childResult.data.age)
       ? childResult.data.age
       : null;
-    const goalBank = asArray(bankRows).filter((goal: any) => {
-      if (typeof goal.base_goal !== "string" || !goal.base_goal.trim()) return false;
-      return isGoalBankEntryAgeEligible(goal, age);
+    const settingType = typeof settingResult.data?.setting_type === "string"
+      ? settingResult.data.setting_type
+      : null;
+    const earlyChildhood = Boolean(settingType && [
+      "special_ed_kindergarten",
+      "rehabilitative_daycare",
+      "mainstream_personal_eligibility",
+      "mainstream_institutional_inclusion",
+    ].includes(settingType));
+    const approvedCandidates = asArray(bankResult.data).flatMap((goal: any) => {
+      if (
+        typeof goal.id !== "string"
+        || typeof goal.category !== "string"
+        || typeof goal.base_goal !== "string"
+        || !goal.base_goal.trim()
+        || !isGoalBankEntryAgeEligible(goal, age)
+      ) return [];
+      return [{
+        id: goal.id,
+        profession,
+        domain: goal.category,
+        goal: goal.base_goal.trim(),
+        minAge: Number(goal.age_min),
+        maxAge: Number(goal.age_max),
+        tags: [goal.category],
+        environments: inferGoalEnvironmentIds(
+          `${goal.category} ${goal.base_goal} ${asArray<string>(goal.strategies).join(" ")}`,
+          earlyChildhood,
+        ),
+        indicators: asArray<string>(goal.indicators),
+        strategies: asArray<string>(goal.strategies),
+      }];
     });
-    if (!goalBank.length) {
-      res.json(RecommendOrganizationIepGoalsResponse.parse({
-        recommendations: [],
-        message: "לא נמצאו מטרות מתאימות למקצוע ולגיל.",
-      })); return;
-    }
-    const recommendationChild = {
-      name: childResult.data.name,
-      gender: "",
-      age: age ?? 0,
-      diagnosis: content.diagnosis,
-      background: [
-        content.background,
-        JSON.stringify(content.answers),
-        JSON.stringify(content.notes),
-      ].filter(Boolean).join("\n"),
-      strengths: content.strengths,
-      adaptations: content.adaptations,
-    };
-    let recommendations;
-    try {
-      const modelResult = await callOpenAIWithRetry(
-        buildSystemPrompt(),
-        buildGoalRecommendationsPrompt(recommendationChild as any, profession, goalBank as any, content),
-        { model: getOpenAIFastModel(), temperature: 0.2, maxTokens: 1200 },
-        "goal_recommendations",
-        { patientName: childResult.data.name, extraValues: collectKnownIdentifiers(recommendationChild as any) },
-        { maxAttempts: 2, overallTimeoutMs: 45_000 },
-      );
-      recommendations = normalizeGoalRecommendations(modelResult, goalBank as any, { diagnosis: content.diagnosis });
-    } catch {
-      recommendations = fallbackGoalRecommendations(goalBank as any, recommendationChild as any);
-    }
-    res.json(RecommendOrganizationIepGoalsResponse.parse({ recommendations }));
+    const difficultyMarker = /(קושי|מתקשה|קשה|זקוק(?:ה)? לתיווך|זקוק(?:ה)? לעזרה|מאתגר|נמנע|התנגד)/u;
+    const evidenceTexts = [
+      ...asArray(observationsResult.data).map((observation: any) =>
+        `${typeof observation.location === "string" ? observation.location : ""} ${typeof observation.description === "string" ? observation.description : ""}`,
+      ),
+      ...asArray(sessionsResult.data).map((session: any) =>
+        `${typeof session.session_type === "string" ? session.session_type : ""} ${typeof session.note === "string" ? session.note : ""}`,
+      ),
+    ];
+    const difficultyEnvironments = [...new Set(evidenceTexts.flatMap((text) => {
+      if (!difficultyMarker.test(text)) return [];
+      return inferGoalEnvironmentIds(text, earlyChildhood);
+    }))].slice(0, 20);
+    const supportFocuses = [
+      ...Object.values(content.answers).flat(),
+      ...Object.values(content.notes),
+      content.strengths,
+      content.adaptations,
+    ].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+    const ranked = recommendSmartGoals(approvedCandidates, {
+      age,
+      settingType,
+      profession,
+      supportFocuses,
+      observations: difficultyEnvironments.map((environment) => ({ environment, documentsDifficulty: true })),
+    });
+    const recommendations = ranked.slice(0, 5).map((goal) => ({
+      id: goal.id,
+      description: goal.goal,
+      category: goal.domain,
+    }));
+    res.json(RecommendOrganizationIepGoalsResponse.parse({
+      recommendations,
+      difficultyEnvironments,
+      ...(!recommendations.length ? { message: "לא נמצאו מטרות מאושרות המתאימות לגיל, למקצוע ולמסגרת." } : {}),
+    }));
   } catch (error: any) {
     if (isDbConnectionError(error)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" }); return;

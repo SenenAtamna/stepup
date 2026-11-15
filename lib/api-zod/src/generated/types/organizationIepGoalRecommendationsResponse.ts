@@ -8,7 +8,13 @@
 import type { OrganizationIepGoalRecommendation } from './organizationIepGoalRecommendation';
 
 export interface OrganizationIepGoalRecommendationsResponse {
-  /** @maxItems 3 */
+  /** @maxItems 5 */
   recommendations: OrganizationIepGoalRecommendation[];
+  /**
+     * @maxItems 20
+     * @items.minLength 1
+     * @items.maxLength 100
+     */
+  difficultyEnvironments?: string[];
   message?: string;
 }

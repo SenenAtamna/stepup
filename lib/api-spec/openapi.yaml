@@ -473,7 +473,7 @@ paths:
       operationId: recommendOrganizationIepGoals
       tags: [school-clinic]
       summary: Recommend profession-specific IEP goals
-      description: Suggests up to three age-appropriate goals using only the selected organization child and assigned therapist's professional profile.
+      description: Ranks approved goals by the selected child's age, setting, assigned professional profile, documented environment difficulties, and active overarching goals.
       parameters:
         - name: childId
           in: path
@@ -1186,9 +1186,13 @@ components:
       properties:
         recommendations:
           type: array
-          maxItems: 3
+          maxItems: 5
           items:
             $ref: "#/components/schemas/OrganizationIepGoalRecommendation"
+        difficultyEnvironments:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 100 }
         message: { type: string }
       required: [recommendations]
     OrganizationIepDraftJobStatus:
