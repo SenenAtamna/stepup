@@ -667,6 +667,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectUsableControl("חזרה לרשימת המטופלים");
       const quickActions = screen.getByTestId("child-profile-actions");
       expectUsableControlWithin(quickActions, "מפגש חדש");
+      expect(screen.getByTestId("child-mobile-sticky-session-bar")).toBeTruthy();
+      expect(screen.getByTestId("button-mobile-quick-session").textContent).toContain("תיעוד מפגש מהיר");
       expectUsableControlWithin(quickActions, "ייצוא תיק ילד מלא");
       expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
       expectUsableControlWithin(quickActions, "שיתוף מטופל");

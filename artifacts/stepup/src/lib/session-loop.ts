@@ -52,6 +52,12 @@ export type SessionGoalProgressEvent = {
   status: GoalStatus;
 };
 
+export type LastSessionGoalContext = {
+  goalDescription: string;
+  status: GoalStatus;
+  date: string;
+};
+
 type SessionLike = {
   id?: string;
   date?: string;
@@ -152,6 +158,39 @@ export function latestGoalStatuses(
         return latest ? [[goalId, latest.status]] : [];
       }),
   );
+}
+
+export function getLastSessionGoalContext(
+  goals: readonly AgreedGoal[],
+  sessions: readonly SessionLike[],
+  mode: "private" | "organization",
+): LastSessionGoalContext | null {
+  const goalById = new Map(goals.map((goal) => [goal.id, goal]));
+  const latest = Object.entries(buildGoalProgressHistory(goals, sessions, mode))
+    .flatMap(([goalId, events]) => events.map((event) => ({
+      goal: goalById.get(goalId),
+      ...event,
+    })))
+    .filter((event) => event.goal)
+    .sort((left, right) => new Date(right.date).getTime() - new Date(left.date).getTime())[0];
+
+  return latest?.goal
+    ? { goalDescription: latest.goal.description, status: latest.status, date: latest.date }
+    : null;
+}
+
+export const CLINICAL_QUICK_TAGS = [
+  "שיתוף פעולה מלא",
+  "היענות טובה לתיווך חזותי",
+  "התקדמות בעצמאות במשימה",
+  "נדרש תיווך במעברים",
+  "שימוש מותאם באמצעי תקשורת",
+] as const;
+
+export function appendClinicalTag(current: string, tag: string): string {
+  const normalized = current.trimEnd();
+  if (normalized.split(/\n/).some((line) => line.trim() === tag)) return current;
+  return normalized ? `${normalized}\n${tag}` : tag;
 }
 
 function conciseSessionDescription(value: string | undefined): string {

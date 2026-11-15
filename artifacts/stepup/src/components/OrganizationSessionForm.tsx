@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ProfessionSessionForm } from "@/components/ProfessionSessionForm";
 import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
+import { ClinicalQuickTags } from "@/components/ClinicalQuickTags";
+import { LastSessionContextHint } from "@/components/LastSessionContextHint";
 import { invokeApi } from "@/lib/apiClient";
 import { type GoalStatus } from "@/lib/goal-progress";
 import type { AgreedGoal } from "@/lib/agreed-goals";
@@ -18,6 +20,8 @@ import {
   buildParentSessionMessage,
   buildTeamSessionMessage,
   copySessionMessage,
+  appendClinicalTag,
+  type LastSessionGoalContext,
 } from "@/lib/session-loop";
 
 export const ORGANIZATION_SESSION_TYPES = [
@@ -41,6 +45,9 @@ type Props = {
   iepGoals: AgreedGoal[];
   canRecord: boolean;
   onSaved: () => Promise<void> | void;
+  initialSelectedGoalId?: string | null;
+  initialGoalStatus?: GoalStatus;
+  lastSessionContext?: LastSessionGoalContext | null;
 };
 
 type Answer = string | string[];
@@ -56,6 +63,9 @@ export function OrganizationSessionForm({
   iepGoals,
   canRecord,
   onSaved,
+  initialSelectedGoalId,
+  initialGoalStatus,
+  lastSessionContext,
 }: Props) {
   const type = getProfessionSessionForm(defaultProfession)?.profession
     || getProfessionSessionForm(defaultType)?.profession
@@ -79,8 +89,13 @@ export function OrganizationSessionForm({
   useEffect(() => {
     if (!form) {
       setAnswers({});
-      setSelectedGoals([]);
-      setGoalStatuses({});
+      const initialGoalIsAvailable = Boolean(
+        initialSelectedGoalId && iepGoals.some((goal) => goal.id === initialSelectedGoalId),
+      );
+      setSelectedGoals(initialGoalIsAvailable ? [initialSelectedGoalId!] : []);
+      setGoalStatuses(initialGoalIsAvailable && initialSelectedGoalId
+        ? { [initialSelectedGoalId]: initialGoalStatus || "in_progress" }
+        : {});
       return;
     }
     const initialAnswers: Record<string, Answer> = {};
@@ -88,11 +103,16 @@ export function OrganizationSessionForm({
       if (field.id === "session_time") initialAnswers[field.id] = "";
     }
     setAnswers(initialAnswers);
-    setSelectedGoals([]);
-    setGoalStatuses({});
+    const initialGoalIsAvailable = Boolean(
+      initialSelectedGoalId && iepGoals.some((goal) => goal.id === initialSelectedGoalId),
+    );
+    setSelectedGoals(initialGoalIsAvailable ? [initialSelectedGoalId!] : []);
+    setGoalStatuses(initialGoalIsAvailable && initialSelectedGoalId
+      ? { [initialSelectedGoalId]: initialGoalStatus || "in_progress" }
+      : {});
     setParentSummary("");
     setTeamSummary("");
-  }, [form]);
+  }, [form, initialSelectedGoalId, initialGoalStatus]);
 
   const setAnswer = (fieldId: string, value: Answer) => {
     setAnswers((current) => ({ ...current, [fieldId]: value }));
@@ -199,6 +219,7 @@ export function OrganizationSessionForm({
           <p className="text-xs text-slate-500">התיעוד נשמר בתיק הארגוני ונפרד מהערות הצוות.</p>
         </div>
       </div>
+      <LastSessionContextHint context={lastSessionContext} />
       {!canRecord && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-session-read-only">
           תיעוד מפגש זמין רק למטפל/ת עם שיוך פעיל או למשתמש/ת שקיבלו הרשאה מפורשת.
@@ -256,6 +277,10 @@ export function OrganizationSessionForm({
       )}
       <div className="space-y-2">
         <Label htmlFor="organization-session-note">סיכום המפגש</Label>
+        <ClinicalQuickTags
+          onSelect={(tag) => setNote((current) => appendClinicalTag(current, tag))}
+          disabled={!canRecord || saving}
+        />
         <textarea id="organization-session-note" className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm leading-6" value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required disabled={!canRecord} data-testid="textarea-organization-session-note" />
       </div>
       <Button type="submit" className="w-full gap-2" disabled={!canRecord || !type || saving || !note.trim()} data-testid="button-save-organization-session">

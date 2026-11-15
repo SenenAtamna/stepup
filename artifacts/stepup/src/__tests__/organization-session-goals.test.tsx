@@ -105,4 +105,37 @@ describe("organization session agreed goals", () => {
     expect((screen.getByTestId("textarea-organization-parent-summary") as HTMLTextAreaElement).value).toContain("תשתתף בפעילות קבוצתית");
     expect((screen.getByTestId("textarea-organization-team-summary") as HTMLTextAreaElement).value).toContain("הילדה השתתפה במשחק משותף.");
   });
+
+  it("preselects a quick-record goal, shows last-session context, and adds a note with one tap", async () => {
+    render(
+      <OrganizationSessionForm
+        childId="child-1"
+        childName="נועה"
+        organizationId="organization-1"
+        defaultProfession="גננת"
+        iepGoals={[{
+          id: "quick-goal",
+          description: "תשתתף בפעילות קבוצתית",
+          profession: "גננת",
+          environment: "מפגש קבוצתי",
+        }]}
+        canRecord
+        initialSelectedGoalId="quick-goal"
+        initialGoalStatus="in_progress"
+        lastSessionContext={{
+          goalDescription: "תבקש עזרה בזמן פעילות",
+          status: "achieved",
+          date: "2026-11-15",
+        }}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: /הסר סימון: תשתתף בפעילות קבוצתית/ })).toBeTruthy();
+    expect(screen.getByTestId("last-session-context-hint").textContent).toContain("תבקש עזרה בזמן פעילות");
+    expect(screen.getByTestId("last-session-context-hint").textContent).toContain("הושג");
+    fireEvent.click(screen.getByTestId("button-clinical-quick-tag-1"));
+    expect((screen.getByTestId("textarea-organization-session-note") as HTMLTextAreaElement).value)
+      .toBe("שיתוף פעולה מלא");
+  });
 });

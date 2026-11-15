@@ -32,7 +32,8 @@ import {
   Unlock,
   Heart,
   Sparkles,
-  Loader2
+  Loader2,
+  Plus,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
@@ -55,8 +56,8 @@ import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
 import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
 import { GoalSessionProgress } from '@/components/GoalSessionProgress';
-import { latestGoalStatuses } from '@/lib/session-loop';
-import { normalizeAgreedGoals } from '@/lib/agreed-goals';
+import { getLastSessionGoalContext, latestGoalStatuses } from '@/lib/session-loop';
+import { normalizeAgreedGoals, type AgreedGoal } from '@/lib/agreed-goals';
 import ParentConversationDialog from '@/components/ParentConversationDialog';
 import OnboardingWizard from '@/components/OnboardingWizard';
 import AIReportCard from '@/components/AIReportCard';
@@ -90,6 +91,8 @@ const ChildProfile = () => {
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
+  const [quickSessionOpen, setQuickSessionOpen] = useState(false);
+  const [quickSessionGoal, setQuickSessionGoal] = useState<AgreedGoal | null>(null);
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
   const quickAction = searchParams.get('action');
@@ -107,7 +110,10 @@ const ChildProfile = () => {
   );
 
   const { data: child = null, isLoading: childLoading, error: childError } = useChild(id);
-  const { data: sessions = [], isLoading: sessionsLoading } = useChildSessions(id, activeTab === 'sessions');
+  const { data: sessions = [], isLoading: sessionsLoading } = useChildSessions(
+    id,
+    activeTab === 'sessions' || quickSessionOpen,
+  );
 
   const loading = authLoading || childLoading;
   const existingIep = reports.find(r => r.type === 'iep');
@@ -392,6 +398,19 @@ const ChildProfile = () => {
     ...storedGoalStatuses,
     ...latestGoalStatuses(agreedGoals, sessions, "private"),
   };
+  const lastSessionContext = React.useMemo(
+    () => getLastSessionGoalContext(
+      agreedGoals,
+      user?.id ? sessions.filter((session) => session.therapist_id === user.id) : [],
+      "private",
+    ),
+    [agreedGoals, sessions, user?.id],
+  );
+  const openQuickSession = (goal?: AgreedGoal) => {
+    setQuickSessionGoal(goal || null);
+    setActiveTab("sessions");
+    setQuickSessionOpen(true);
+  };
   const achievedGoals = yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = yearlyGoals.length > 0 ? (achievedGoals / yearlyGoals.length) * 100 : 0;
   
@@ -437,7 +456,7 @@ const ChildProfile = () => {
   ];
 
   return (
-      <div className="min-w-0 space-y-5 pb-20">
+      <div className="min-w-0 space-y-5 pb-28 md:pb-20">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
           <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm">
             <ArrowRight className="w-4 h-4" />
@@ -473,19 +492,15 @@ const ChildProfile = () => {
                 </Button>
               </div>
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-                <SessionDialog
-                  childId={child.id}
-                  childName={child.name}
-                  profession={therapist?.profession}
-                  agreedGoals={reportsLoading ? undefined : agreedGoals}
-                  onSuccess={invalidateSessions}
-                  trigger={
-                    <Button className="h-auto min-h-11 w-full whitespace-normal px-2 text-center">
-                      <ClipboardList className="h-4 w-4 shrink-0" />
-                      מפגש חדש
-                    </Button>
-                  }
-                />
+                <Button
+                  type="button"
+                  className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
+                  onClick={() => openQuickSession()}
+                  data-testid="button-open-child-session"
+                >
+                  <ClipboardList className="h-4 w-4 shrink-0" />
+                  מפגש חדש
+                </Button>
               </div>
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
                 <InitialObservationDialog
@@ -541,6 +556,7 @@ const ChildProfile = () => {
           loading={reportsLoading}
           privateMode
           goalStatuses={agreedGoalStatuses}
+          onQuickRecordGoal={openQuickSession}
         />
 
         <div className="w-full min-w-0 space-y-4" dir="rtl">
@@ -676,7 +692,15 @@ const ChildProfile = () => {
                       onChange={(e) => setSearchTerm(e.target.value)}
                     />
                   </div>
-                  <SessionDialog childId={child.id} childName={child.name} profession={therapist?.profession} agreedGoals={agreedGoals} onSuccess={invalidateSessions} trigger={<Button className="w-full gap-2 text-xs sm:w-auto"><ClipboardList className="w-4 h-4" />מפגש חדש</Button>} />
+                  <Button
+                    type="button"
+                    className="w-full gap-2 text-xs sm:w-auto"
+                    onClick={() => openQuickSession()}
+                    data-testid="button-open-child-session-list"
+                  >
+                    <ClipboardList className="h-4 w-4" />
+                    מפגש חדש
+                  </Button>
                 </div>
               </div>
               {sessionsLoading ? (
@@ -1011,6 +1035,37 @@ const ChildProfile = () => {
             invalidateDeliveries();
           }}
         />
+        <SessionDialog
+          childId={child.id}
+          childName={child.name}
+          profession={therapist?.profession}
+          agreedGoals={reportsLoading ? undefined : agreedGoals}
+          onSuccess={invalidateSessions}
+          open={quickSessionOpen}
+          onOpenChange={(nextOpen) => {
+            setQuickSessionOpen(nextOpen);
+            if (!nextOpen) setQuickSessionGoal(null);
+          }}
+          initialSelectedGoalId={quickSessionGoal?.id}
+          initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
+          lastSessionContext={lastSessionContext}
+        />
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur md:hidden"
+          dir="rtl"
+          data-testid="child-mobile-sticky-session-bar"
+        >
+          <Button
+            type="button"
+            className="h-12 w-full gap-2 rounded-xl text-base font-bold shadow-sm"
+            onClick={() => openQuickSession()}
+            aria-label="פתח תיעוד מפגש מהיר"
+            data-testid="button-mobile-quick-session"
+          >
+            <Plus className="h-5 w-5" />
+            תיעוד מפגש מהיר
+          </Button>
+        </div>
       </div>
   );
 };

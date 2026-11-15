@@ -4,6 +4,7 @@ import {
   buildGoalProgressHistory,
   buildParentSessionMessage,
   buildWhatsAppShareUrl,
+  getLastSessionGoalContext,
   getSmartMetricDefaults,
   latestGoalStatuses,
 } from "@/lib/session-loop";
@@ -62,6 +63,27 @@ describe("60-second session loop helpers", () => {
       },
     ];
     expect(latestGoalStatuses(goals, organizationSessions, "organization")).toEqual({ "goal-1": "achieved" });
+  });
+
+  it("returns the newest recorded goal and status for the session reminder", () => {
+    const context = getLastSessionGoalContext(goals, [
+      {
+        id: "older-session",
+        date: "2026-11-14",
+        observations: "**מטרות שנעבדו:** goal-1\n**התקדמות מטרות:** goal-1=in_progress",
+      },
+      {
+        id: "newer-session",
+        date: "2026-11-15",
+        form_data: { worked_goals: [{ id: "goal-2", status: "achieved" }] },
+      },
+    ], "organization");
+
+    expect(context).toEqual({
+      goalDescription: "יבקש עזרה",
+      status: "achieved",
+      date: "2026-11-15",
+    });
   });
 
   it("creates a concise, editable parent message from saved session facts", () => {

@@ -50,6 +50,9 @@ const existingSession = {
   date: "2026-09-19",
   type: "ריפוי בעיסוק",
   note: "מפגש קודם בתיק הארגוני",
+  formData: {
+    worked_goals: [{ id: "agreed-ot-1", description: "ישלים רצף של שלבי יצירה", status: "in_progress" }],
+  },
 };
 
 const childWorkspace = {
@@ -184,6 +187,7 @@ beforeEach(() => {
         date: String(body.date),
         type: String(body.type),
         note: String(body.note),
+        formData: (body.formData || { worked_goals: [] }) as typeof existingSession.formData,
       };
       sessions = [...sessions, session];
       return { data: { session }, error: null };
@@ -304,9 +308,11 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByRole("heading", { name: patient.name })).toBeTruthy();
       expect(screen.getByText(new RegExp(organization.name))).toBeTruthy();
       expect(screen.getByTestId("organization-child-quick-actions")).toBeTruthy();
+      expect(screen.getByTestId("organization-mobile-sticky-session-bar")).toBeTruthy();
+      expect(screen.getByTestId("button-organization-mobile-quick-session").textContent).toContain("תיעוד מפגש מהיר");
       expect(screen.getByTestId("organization-child-summary")).toBeTruthy();
       expect(screen.getByText("המטרות המוסכמות לתקופה הנוכחית")).toBeTruthy();
-      expect(screen.getByText("ישלים רצף של שלבי יצירה")).toBeTruthy();
+      expect(screen.getByTestId("agreed-goal-agreed-ot-1")).toBeTruthy();
       expect(screen.getByTestId("organization-child-team-summary")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team-trigger").getAttribute("aria-expanded")).toBe("false");
@@ -340,6 +346,12 @@ describe("assigned organization patient browser flow", () => {
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "תיעוד מפגש חדש" })).toBeTruthy());
     expect(screen.getByTestId("organization-session-form")).toBeTruthy();
+    expect(screen.getByTestId("last-session-context-hint").textContent).toContain("ישלים רצף של שלבי יצירה");
+    fireEvent.click(screen.getByTestId("button-close-organization-session-form"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByTestId("button-quick-record-goal-agreed-ot-1"));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "תיעוד מפגש חדש" })).toBeTruthy());
+    expect(screen.getByRole("button", { name: /הסר סימון: ישלים רצף של שלבי יצירה/ }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByTestId("button-close-organization-session-form"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));

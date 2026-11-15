@@ -29,6 +29,26 @@ describe("agreed goals", () => {
     expect(screen.getByText(/ב־4 מתוך 5 הזדמנויות/)).toBeTruthy();
   });
 
+  it("shows a clear default status and opens a quick record for that goal", () => {
+    const onQuickRecordGoal = vi.fn();
+    const goals = normalizeAgreedGoals([{
+      id: "goal-quick-record",
+      description: "יבקש עזרה בזמן פעילות",
+      profession: "קלינאית תקשורת",
+    }]);
+
+    render(
+      <AgreedGoalsSummary
+        goals={goals}
+        onQuickRecordGoal={onQuickRecordGoal}
+      />,
+    );
+
+    expect(screen.getByText("טרם החל")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("button-quick-record-goal-goal-quick-record"));
+    expect(onQuickRecordGoal).toHaveBeenCalledWith(goals[0]);
+  });
+
   it("lets the user mark and unmark an agreed goal with one press", () => {
     const onToggle = vi.fn();
     const goals = normalizeAgreedGoals([{

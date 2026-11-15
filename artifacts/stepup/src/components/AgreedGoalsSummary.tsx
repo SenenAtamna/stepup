@@ -1,7 +1,8 @@
 import React from "react";
-import { Target } from "lucide-react";
+import { ClipboardList, Target } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { shortenSuccessIndicator, type AgreedGoal } from "@/lib/agreed-goals";
 import type { GoalStatus } from "@/lib/goal-progress";
 import { GOAL_STATUS_LABELS } from "@/lib/session-loop";
@@ -12,6 +13,7 @@ type Props = {
   unavailable?: boolean;
   privateMode?: boolean;
   goalStatuses?: Record<string, GoalStatus>;
+  onQuickRecordGoal?: (goal: AgreedGoal) => void;
 };
 
 export function AgreedGoalsSummary({
@@ -20,6 +22,7 @@ export function AgreedGoalsSummary({
   unavailable = false,
   privateMode = false,
   goalStatuses = {},
+  onQuickRecordGoal,
 }: Props) {
   return (
     <Card
@@ -76,17 +79,20 @@ export function AgreedGoalsSummary({
                       {goal.sourceLabel}
                     </span>
                   )}
-                  {goalStatuses[goal.id] && (
+                  {(() => {
+                    const status = goalStatuses[goal.id] || "not_started";
+                    return (
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      goalStatuses[goal.id] === "achieved"
+                      status === "achieved"
                         ? "bg-emerald-100 text-emerald-800"
-                        : goalStatuses[goal.id] === "in_progress"
+                        : status === "in_progress"
                           ? "bg-blue-100 text-blue-800"
-                          : "bg-slate-100 text-slate-700"
+                          : "bg-amber-100 text-amber-800"
                     }`}>
-                      {GOAL_STATUS_LABELS[goalStatuses[goal.id]]}
+                      {status === "not_started" ? "טרם החל" : GOAL_STATUS_LABELS[status]}
                     </span>
-                  )}
+                    );
+                  })()}
                 </div>
                 <p className="text-sm font-semibold leading-6 text-slate-900">{goal.description}</p>
                 {goal.successIndicator && (
@@ -94,6 +100,20 @@ export function AgreedGoalsSummary({
                     <span className="font-semibold">מדד הצלחה: </span>
                     {shortenSuccessIndicator(goal.successIndicator)}
                   </p>
+                )}
+                {onQuickRecordGoal && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-3 min-h-10 w-full gap-2 rounded-xl border-blue-200 text-blue-800 hover:bg-blue-50"
+                    onClick={() => onQuickRecordGoal(goal)}
+                    aria-label={`תעד תרגול: ${goal.description}`}
+                    data-testid={`button-quick-record-goal-${goal.id}`}
+                  >
+                    <ClipboardList className="h-4 w-4" />
+                    + תעד תרגול
+                  </Button>
                 )}
               </article>
             ))}

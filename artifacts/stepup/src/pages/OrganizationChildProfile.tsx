@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OrganizationCapabilityBoundary } from "@workspace/stepup-catalog/capability-boundary";
 import { capabilityAvailable, type CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
-import { ArrowRight, CalendarDays, Check, Eye, Loader2, MessageSquareText, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Eye, Loader2, MessageSquareText, Plus, Users } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,7 +32,7 @@ import { getProfessionSessionForm } from "@/utils/profession-session-form-schema
 import { AgreedGoalsSummary } from "@/components/AgreedGoalsSummary";
 import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
 import { GoalSessionProgress } from "@/components/GoalSessionProgress";
-import { latestGoalStatuses } from "@/lib/session-loop";
+import { getLastSessionGoalContext, latestGoalStatuses } from "@/lib/session-loop";
 
 type Assignment = {
   id: string;
@@ -200,6 +200,7 @@ function OrganizationChildRecord() {
   const [activeTab, setActiveTab] = useState("sessions");
   const [moreSection, setMoreSection] = useState("");
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
+  const [quickSessionGoal, setQuickSessionGoal] = useState<AgreedGoal | null>(null);
   const initializedTabContext = useRef<string | null>(null);
   const requestGeneration = useRef(0);
   const workspaceLoaded = useRef(false);
@@ -318,11 +319,26 @@ function OrganizationChildRecord() {
   );
   const agreedGoals = savedAgreedGoals.length ? savedAgreedGoals : legacyActiveGoals;
   const agreedGoalStatuses = latestGoalStatuses(agreedGoals, sessions, "organization");
+  const currentTherapistSessions = useMemo(
+    () => sessions.filter((session) =>
+      Boolean(workspace?.currentUserId) && session.therapistId === workspace?.currentUserId,
+    ),
+    [sessions, workspace?.currentUserId],
+  );
+  const lastSessionContext = useMemo(
+    () => getLastSessionGoalContext(agreedGoals, currentTherapistSessions, "organization"),
+    [agreedGoals, currentTherapistSessions],
+  );
   const actions = workspace?.childActions || {};
   const canRecordSession = Boolean(actions.canRecordSession && currentSessionProfession);
   const canAddNote = Boolean(actions.canAddNote);
   const canAddObservation = Boolean(actions.canAddObservation);
   const canManageIep = Boolean(actions.canManageIep);
+  const openOrganizationSession = (goal?: AgreedGoal) => {
+    setQuickSessionGoal(goal || null);
+    setActiveTab("sessions");
+    setSessionFormOpen(true);
+  };
   const canReviewAllNotes =
     workspace?.currentUserRole === "manager" || workspace?.currentUserRole === "admin";
   const isManagerReview = workspace?.currentUserRole === "manager" && !canRecordSession;
@@ -380,7 +396,7 @@ function OrganizationChildRecord() {
   }
 
   return (
-    <div className="min-w-0 space-y-8 pb-20" dir="rtl">
+    <div className="min-w-0 space-y-8 pb-28 md:pb-20" dir="rtl">
       <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center md:gap-4">
         <Button type="button" variant="ghost" className="gap-2 -mr-2 text-xs md:text-sm" onClick={() => navigate("/organization")} data-testid="button-back-to-organization">
           <ArrowRight className="h-4 w-4" />
@@ -399,10 +415,7 @@ function OrganizationChildRecord() {
               <Button
                 type="button"
                 className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
-                onClick={() => {
-                  setActiveTab("sessions");
-                  setSessionFormOpen(true);
-                }}
+                onClick={() => openOrganizationSession()}
                 data-testid="button-organization-quick-session"
               >
                 {canRecordSession ? "מפגש חדש" : "טופס מפגש לצפייה"}
@@ -453,6 +466,7 @@ function OrganizationChildRecord() {
         goals={agreedGoals}
         unavailable={Boolean(workspace?.agreedGoalsUnavailable && agreedGoals.length === 0)}
         goalStatuses={agreedGoalStatuses}
+        onQuickRecordGoal={canRecordSession ? openOrganizationSession : undefined}
       />
       <GoalSessionProgress goals={agreedGoals} sessions={sessions} mode="organization" />
 
@@ -703,7 +717,13 @@ function OrganizationChildRecord() {
         </TabsContent>
       </Tabs>
 
-      <Dialog open={sessionFormOpen} onOpenChange={setSessionFormOpen}>
+      <Dialog
+        open={sessionFormOpen}
+        onOpenChange={(nextOpen) => {
+          setSessionFormOpen(nextOpen);
+          if (!nextOpen) setQuickSessionGoal(null);
+        }}
+      >
         <DialogContent dir="rtl" className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{canRecordSession ? "תיעוד מפגש חדש" : "צפייה בטופס מפגש"}</DialogTitle>
@@ -728,12 +748,32 @@ function OrganizationChildRecord() {
             defaultType={currentSessionProfession}
             iepGoals={agreedGoals}
             canRecord={canRecordSession}
+            initialSelectedGoalId={quickSessionGoal?.id}
+            initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
+            lastSessionContext={lastSessionContext}
             onSaved={async () => {
               await loadWorkspace({ background: true });
             }}
           />
         </DialogContent>
       </Dialog>
+      {canRecordSession && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur md:hidden"
+          data-testid="organization-mobile-sticky-session-bar"
+        >
+          <Button
+            type="button"
+            className="h-12 w-full gap-2 rounded-xl text-base font-bold shadow-sm"
+            onClick={() => openOrganizationSession()}
+            aria-label="פתח תיעוד מפגש מהיר"
+            data-testid="button-organization-mobile-quick-session"
+          >
+            <Plus className="h-5 w-5" />
+            תיעוד מפגש מהיר
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

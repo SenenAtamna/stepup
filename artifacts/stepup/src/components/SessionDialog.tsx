@@ -38,10 +38,14 @@ import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
 import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
 import { ProfessionSessionForm } from "@/components/ProfessionSessionForm";
 import { ParentSessionSummaryCard } from "@/components/ParentSessionSummaryCard";
+import { ClinicalQuickTags } from "@/components/ClinicalQuickTags";
+import { LastSessionContextHint } from "@/components/LastSessionContextHint";
 import {
+  appendClinicalTag,
   buildWhatsAppShareUrl,
   buildParentSessionMessage,
   copySessionMessage,
+  type LastSessionGoalContext,
   getSmartMetricDefaults,
   SESSION_CHART_METRICS,
 } from "@/lib/session-loop";
@@ -63,6 +67,9 @@ interface SessionDialogProps {
   profession?: string | null;
   calendarOccurrenceId?: string;
   agreedGoals?: readonly AgreedGoal[];
+  initialSelectedGoalId?: string | null;
+  initialGoalStatus?: GoalStatus;
+  lastSessionContext?: LastSessionGoalContext | null;
 }
 
 const metrics = [
@@ -112,6 +119,9 @@ const SessionDialog = ({
   profession,
   calendarOccurrenceId,
   agreedGoals: suppliedAgreedGoals,
+  initialSelectedGoalId,
+  initialGoalStatus,
+  lastSessionContext,
 }: SessionDialogProps) => {
   const isEdit = !!session;
   const occupationalTherapyForm = getOccupationalTherapySessionForm(profession);
@@ -575,6 +585,16 @@ const SessionDialog = ({
           setGoalTrackingRecordsLoaded(true);
           if (suppliedAgreedGoals) {
             setChildGoals([...suppliedAgreedGoals]);
+            if (
+              !session &&
+              initialSelectedGoalId &&
+              suppliedAgreedGoals.some((goal) => goal.id === initialSelectedGoalId)
+            ) {
+              setSelectedGoals([initialSelectedGoalId]);
+              setGoalStatuses({
+                [initialSelectedGoalId]: initialGoalStatus || "in_progress",
+              });
+            }
             return;
           }
           const reportContent = reportResult.data?.content as Record<string, unknown> | null;
@@ -588,7 +608,18 @@ const SessionDialog = ({
             defaultProfession: profession || undefined,
             sourceLabel: "מטרות בתיק",
           });
-          setChildGoals(reportGoals.length ? reportGoals : childGoalsFallback);
+          const availableGoals = reportGoals.length ? reportGoals : childGoalsFallback;
+          setChildGoals(availableGoals);
+          if (
+            !session &&
+            initialSelectedGoalId &&
+            availableGoals.some((goal) => goal.id === initialSelectedGoalId)
+          ) {
+            setSelectedGoals([initialSelectedGoalId]);
+            setGoalStatuses({
+              [initialSelectedGoalId]: initialGoalStatus || "in_progress",
+            });
+          }
         } catch (e) {
           setGoalTrackingLoadError(true);
           console.error("[SessionDialog] Error loading child goals:", e);
@@ -596,7 +627,7 @@ const SessionDialog = ({
       };
       void fetchGoals();
     }
-  }, [open, session, childId, defaultDate, defaultTime, profession, suppliedAgreedGoals, isOccupationalTherapy, isSpeechLanguagePathology, isPhysicalTherapy, isEmotionalTherapy, isBehaviorAnalysis, isClassTeacher]);
+  }, [open, session, childId, defaultDate, defaultTime, profession, suppliedAgreedGoals, initialSelectedGoalId, initialGoalStatus, isOccupationalTherapy, isSpeechLanguagePathology, isPhysicalTherapy, isEmotionalTherapy, isBehaviorAnalysis, isClassTeacher]);
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));
@@ -628,6 +659,9 @@ const SessionDialog = ({
 
   const addTag = (tag: string) => {
     setNotes(prev => prev ? `${prev}, ${tag}` : tag);
+  };
+  const addClinicalTag = (tag: string) => {
+    setNotes((current) => appendClinicalTag(current, tag));
   };
 
   const toggleFocusDomain = (domain: string) => {
@@ -1262,6 +1296,7 @@ const SessionDialog = ({
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6">
+             {!isEdit && <LastSessionContextHint context={lastSessionContext} />}
             <div className="grid grid-cols-2 gap-3 md:gap-4 bg-slate-50 p-3 md:p-4 rounded-2xl border border-slate-100">
               <div className="space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-[10px] md:text-xs"><Calendar className="w-3 h-3 text-primary" />תאריך המפגש</Label>
@@ -1283,6 +1318,7 @@ const SessionDialog = ({
                      כתבו במילים שלכם מה היה. אין צורך למלא שאלון; אפשר לבחור מטרות ומדדים מהירים, והמערכת תציע סטטוס פתיחה לפי המטרות.
                    </p>
                  </div>
+                  <ClinicalQuickTags onSelect={addClinicalTag} disabled={loading || aiLoading} />
                  <Textarea
                    id="notes"
                    placeholder="ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד..."

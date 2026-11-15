@@ -143,6 +143,40 @@ describe("session and template save error boundaries", () => {
     },
   );
 
+  it("preselects a goal and shows the prior recorded status in a quick session", async () => {
+    const goal = { id: "goal-quick", description: "יבקש עזרה בזמן פעילות" };
+    render(
+      <SessionDialog
+        childId={CHILD_ID}
+        childName="ילד בדיקה"
+        onSuccess={mockOnSuccess}
+        open
+        onOpenChange={vi.fn()}
+        agreedGoals={[goal]}
+        initialSelectedGoalId="goal-quick"
+        initialGoalStatus="in_progress"
+        lastSessionContext={{
+          goalDescription: "יבקש עזרה בזמן פעילות",
+          status: "achieved",
+          date: "2026-11-15",
+        }}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: /הסר סימון: יבקש עזרה בזמן פעילות/ })).toBeTruthy();
+    expect(screen.getByTestId("last-session-context-hint").textContent).toContain("הושג");
+  });
+
+  it("adds a clinical note with one tap in a private session", async () => {
+    renderSession();
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+    const notes = await screen.findByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...");
+
+    fireEvent.click(screen.getByTestId("button-clinical-quick-tag-2"));
+
+    expect((notes as HTMLTextAreaElement).value).toBe("היענות טובה לתיווך חזותי");
+  });
+
   it("accepts a successful minimal session insert with null data and null error", async () => {
     mockSessionInsert.mockResolvedValue({ data: null, error: null });
 

@@ -319,6 +319,7 @@ export interface YearlyGoal {
 export interface Session {
   id: string;
   child_id: string;
+  therapist_id?: string;
   date: string;
   observations: string;
   is_locked: boolean;
