@@ -25,13 +25,17 @@ import {
 } from '@/utils/profession-form-config';
 import {
   applyGoalProgressUpdates,
+  formatWorkedGoalIds,
   formatGoalProgressLines,
   normalizeApprovedGoals,
   parseGoalProgress,
   parseWorkedGoalIds,
+  stripWorkedGoalMarker,
   validateGoalProgressUpdates,
   type GoalStatus,
 } from '@/lib/goal-progress';
+import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
+import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
 import { ProfessionSessionForm } from "@/components/ProfessionSessionForm";
 import {
   getProfessionSessionForm,
@@ -50,6 +54,7 @@ interface SessionDialogProps {
   defaultTime?: string;
   profession?: string | null;
   calendarOccurrenceId?: string;
+  agreedGoals?: readonly AgreedGoal[];
 }
 
 const metrics = [
@@ -86,6 +91,7 @@ const SessionDialog = ({
   defaultTime,
   profession,
   calendarOccurrenceId,
+  agreedGoals: suppliedAgreedGoals,
 }: SessionDialogProps) => {
   const isEdit = !!session;
   const occupationalTherapyForm = getOccupationalTherapySessionForm(profession);
@@ -160,7 +166,7 @@ const SessionDialog = ({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [engagement, setEngagement] = useState<number>(3);
-  const [childGoals, setChildGoals] = useState<any[]>([]);
+  const [childGoals, setChildGoals] = useState<AgreedGoal[]>([]);
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
   const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalStatus>>({});
 
@@ -519,25 +525,48 @@ const SessionDialog = ({
       }
       // Keep older structured notes intact when they are opened in the new
       // free-text editor. The therapist can then edit the complete original.
-      setNotes(obs);
+      setNotes(stripWorkedGoalMarker(obs));
 
       const fetchGoals = async () => {
         try {
-          const { data: childData } = await supabase
-            .from('children')
-            .select('yearly_goals')
-            .eq('id', childId)
-            .single();
-          if (childData?.yearly_goals) {
-            setChildGoals(childData.yearly_goals);
+          if (suppliedAgreedGoals) {
+            setChildGoals([...suppliedAgreedGoals]);
+            return;
           }
+          const [childResult, reportResult] = await Promise.all([
+            supabase
+              .from('children')
+              .select('yearly_goals')
+              .eq('id', childId)
+              .single(),
+            supabase
+              .from('ai_reports')
+              .select('id, content')
+              .eq('child_id', childId)
+              .eq('type', 'iep')
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle(),
+          ]);
+          const reportContent = reportResult.data?.content as Record<string, unknown> | null;
+          const reportGoals = normalizeAgreedGoals(reportContent?.goals, {
+            idPrefix: `iep-${reportResult.data?.id || childId}`,
+            defaultProfession: profession || undefined,
+            sourceLabel: "תל״א אישית",
+          });
+          const childGoalsFallback = normalizeAgreedGoals(childResult.data?.yearly_goals, {
+            idPrefix: `child-${childId}`,
+            defaultProfession: profession || undefined,
+            sourceLabel: "מטרות בתיק",
+          });
+          setChildGoals(reportGoals.length ? reportGoals : childGoalsFallback);
         } catch (e) {
           console.error("[SessionDialog] Error loading child goals:", e);
         }
       };
-      fetchGoals();
+      void fetchGoals();
     }
-  }, [open, session, childId, defaultDate, defaultTime, isOccupationalTherapy, isSpeechLanguagePathology, isPhysicalTherapy, isEmotionalTherapy, isBehaviorAnalysis, isClassTeacher]);
+  }, [open, session, childId, defaultDate, defaultTime, profession, suppliedAgreedGoals, isOccupationalTherapy, isSpeechLanguagePathology, isPhysicalTherapy, isEmotionalTherapy, isBehaviorAnalysis, isClassTeacher]);
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));
@@ -997,9 +1026,19 @@ const SessionDialog = ({
 
     setLoading(true);
     const goalUpdates = goalValidation.updates;
+    const progressStatusLines = formatGoalProgressLines(goalUpdates)
+      .split("\n")
+      .filter((line) => line && !line.startsWith("**מטרות שנעבדו:**"));
+    const selectedGoalDescriptions = childGoals
+      .filter((goal) => selectedGoals.includes(goal.id))
+      .map((goal) => goal.description);
     const formattedObservations = [
       buildObservations(),
-      formatGoalProgressLines(goalUpdates),
+      formatWorkedGoalIds(selectedGoals),
+      isFreeTextSessionMode && selectedGoalDescriptions.length
+        ? `**מטרות מוסכמות:** ${selectedGoalDescriptions.join(" · ")}`
+        : "",
+      ...progressStatusLines,
     ].filter(Boolean).join('\n');
     const combinedDateTime = parsedDateTime.toISOString();
     const existingId = session?.id || savedSessionId;
@@ -1171,6 +1210,12 @@ const SessionDialog = ({
                    onChange={(event) => setNotes(event.target.value)}
                    className="min-h-[180px] text-right bg-slate-50 border-slate-200 rounded-2xl text-sm"
                  />
+                 <AgreedGoalPicker
+                   goals={childGoals}
+                   selectedIds={selectedGoals}
+                   onToggle={toggleProfessionGoal}
+                   disabled={loading || aiLoading}
+                 />
                  <div className="flex flex-wrap items-center gap-2">
                    {aiPrepared && (
                      <span className="text-[10px] text-primary/70 bg-primary/5 border border-primary/10 rounded-full px-2 py-1">
@@ -1202,7 +1247,7 @@ const SessionDialog = ({
                    form={professionSessionForm}
                    answers={professionAnswers}
                    onChange={handleProfessionAnswerChange}
-                   childGoals={normalizeApprovedGoals(childGoals)}
+                   childGoals={childGoals}
                    selectedGoals={selectedGoals}
                    goalStatuses={goalStatuses}
                    onToggleGoal={toggleProfessionGoal}

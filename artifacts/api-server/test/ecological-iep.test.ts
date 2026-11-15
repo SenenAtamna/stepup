@@ -505,7 +505,14 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     const file = join(dir, "plan.docx"); writeFileSync(file, buffer);
     const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
     expect(xml).toContain("תוכנית לימודים אישית (תל״א)");
+    expect(xml).toContain("ריכוז המטרות המוסכמות לתוכנית");
+    expect(xml).toContain("תחום / מקצוע");
+    expect(xml).toContain("המטרה המוסכמת");
+    expect(xml).toContain("סביבת יישום");
+    expect(xml).toContain("מדד הצלחה");
     expect(xml).toContain("פרטי המטופל");
+    expect(xml.indexOf("ריכוז המטרות המוסכמות לתוכנית"))
+      .toBeLessThan(xml.indexOf("פרטי המטופל"));
     expect(xml).toContain("רקע ותקציר");
     expect(xml).not.toContain("חוזקות, הצלחות ומשאבים תומכים");
     expect(xml).not.toContain("תפקוד נוכחי לפי תחומים");
@@ -525,7 +532,7 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect(xml).not.toContain("הערה — סיוע או שינוי שניתנו");
     expect(xml).toContain("תחילת שנה");
     expect(xml).toContain("בדיקה מתועדת");
-    expect([...xml.matchAll(/בדיקה מתועדת/g)]).toHaveLength(1);
+    expect([...xml.matchAll(/בדיקה מתועדת/g)]).toHaveLength(2);
     expect(xml).toContain("נדרש מדד ייחודי על בסיס תיעוד המטרה");
     expect(xml).toContain("הצלחה בפעילויות מובנות בגן");
     expect(xml).toContain("תצפית על פעילות בגן");

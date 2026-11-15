@@ -7,6 +7,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
+import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
+import type { AgreedGoal } from "@/lib/agreed-goals";
+import { formatWorkedGoalIds, parseWorkedGoalIds, stripWorkedGoalMarker } from "@/lib/goal-progress";
 
 export type OrganizationObservation = {
   id: string;
@@ -20,15 +23,18 @@ export type OrganizationObservation = {
   createdAt: string;
 };
 
-export type ObservationDraft = Omit<OrganizationObservation, "id" | "childId" | "authorId" | "authorName" | "createdAt">;
+export type ObservationDraft = Omit<OrganizationObservation, "id" | "childId" | "authorId" | "authorName" | "createdAt"> & {
+  workedGoalIds: string[];
+};
 
-const blank = (): ObservationDraft => ({ location: "", date: "", time: "", description: "" });
+const blank = (): ObservationDraft => ({ location: "", date: "", time: "", description: "", workedGoalIds: [] });
 
 type Props = {
   childId: string;
   organizationId?: string;
   currentUserId?: string;
   observations: OrganizationObservation[];
+  agreedGoals?: readonly AgreedGoal[];
   canAdd: boolean;
   onSaved: () => Promise<void> | void;
 };
@@ -38,6 +44,7 @@ export function OrganizationObservationDialog({
   organizationId,
   currentUserId,
   observations,
+  agreedGoals = [],
   canAdd,
   onSaved,
 }: Props) {
@@ -54,23 +61,48 @@ export function OrganizationObservationDialog({
     if (!open) return;
     setEntries(
       ownObservations.length
-        ? ownObservations.map(({ location, date, time, description }) => ({ location, date, time, description }))
+        ? ownObservations.map(({ location, date, time, description }) => ({
+            location,
+            date,
+            time,
+            description: stripWorkedGoalMarker(description),
+            workedGoalIds: parseWorkedGoalIds(description),
+          }))
         : [blank()],
     );
     setError(null);
   }, [open, ownObservations]);
 
-  const update = (index: number, field: keyof ObservationDraft, value: string) => {
+  const update = (index: number, field: "location" | "date" | "time" | "description", value: string) => {
     setEntries((current) => current.map((entry, entryIndex) => (
       entryIndex === index ? { ...entry, [field]: value } : entry
     )));
   };
 
+  const toggleWorkedGoal = (index: number, goalId: string) => {
+    setEntries((current) => current.map((entry, entryIndex) => {
+      if (entryIndex !== index) return entry;
+      return {
+        ...entry,
+        workedGoalIds: entry.workedGoalIds.includes(goalId)
+          ? entry.workedGoalIds.filter((id) => id !== goalId)
+          : [...entry.workedGoalIds, goalId],
+      };
+    }));
+  };
+
   const save = async () => {
     const filled = entries
-      .map((entry) => Object.fromEntries(
-        Object.entries(entry).map(([key, value]) => [key, value.trim()]),
-      ) as ObservationDraft)
+      .map((entry) => ({
+        location: entry.location.trim(),
+        date: entry.date.trim(),
+        time: entry.time.trim(),
+        description: [
+          entry.description.trim(),
+          formatWorkedGoalIds(entry.workedGoalIds),
+        ].filter(Boolean).join("\n"),
+        workedGoalIds: entry.workedGoalIds,
+      }))
       .filter((entry) => entry.location || entry.date || entry.time || entry.description);
     if (filled.some((entry) => !entry.description)) {
       setError("יש להשלים תיאור לכל תצפית שמולאה.");
@@ -80,7 +112,7 @@ export function OrganizationObservationDialog({
     setError(null);
     const result = await invokeApi(
       `school-clinic/children/${childId}/observations`,
-      { observations: filled },
+      { observations: filled.map(({ workedGoalIds: _workedGoalIds, ...entry }) => entry) },
       { organizationId },
     );
     if (result.error || result.data?.error) {
@@ -124,7 +156,19 @@ export function OrganizationObservationDialog({
                   <span>{observation.date}{observation.time ? ` · ${observation.time}` : ""}</span>
                   <span>נכתב/ה על ידי: {observation.authorName || "חבר/ת צוות"}</span>
                 </div>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{observation.description}</p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{stripWorkedGoalMarker(observation.description)}</p>
+                {parseWorkedGoalIds(observation.description).length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {parseWorkedGoalIds(observation.description).map((goalId) => {
+                      const goal = agreedGoals.find((item) => item.id === goalId);
+                      return goal ? (
+                        <span key={goalId} className="rounded-full bg-blue-50 px-2 py-1 text-[11px] text-blue-800">
+                          {goal.description}
+                        </span>
+                      ) : null;
+                    })}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -147,6 +191,13 @@ export function OrganizationObservationDialog({
                   <div className="space-y-1"><Label htmlFor={`organization-observation-time-${index}`}>שעה</Label><Input id={`organization-observation-time-${index}`} type="time" value={entry.time} onChange={(event) => update(index, "time", event.target.value)} data-testid={`input-organization-observation-time-${index}`} /></div>
                 </div>
                 <div className="space-y-1"><Label htmlFor={`organization-observation-description-${index}`}>תיאור</Label><Textarea id={`organization-observation-description-${index}`} value={entry.description} onChange={(event) => update(index, "description", event.target.value)} className="min-h-24" required data-testid={`textarea-organization-observation-description-${index}`} /></div>
+                <AgreedGoalPicker
+                  goals={agreedGoals}
+                  selectedIds={entry.workedGoalIds}
+                  onToggle={(goalId) => toggleWorkedGoal(index, goalId)}
+                  disabled={saving}
+                  label="מטרות מוסכמות שנצפו או תורגלו"
+                />
               </div>
             ))}
             <Button type="button" variant="outline" onClick={() => setEntries((current) => [...current, blank()])} className="gap-2" data-testid="button-add-organization-observation"><Plus className="h-4 w-4" />הוספת תצפית</Button>

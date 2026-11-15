@@ -98,6 +98,22 @@ export function parseWorkedGoalIds(observations: unknown): string[] {
     : [];
 }
 
+export function stripWorkedGoalMarker(observations: string): string {
+  return observations
+    .split("\n")
+    .filter((line) =>
+      !line.startsWith("**מטרות שנעבדו:**")
+      && !line.startsWith("**מטרות מוסכמות:**"),
+    )
+    .join("\n")
+    .trim();
+}
+
+export function formatWorkedGoalIds(goalIds: readonly string[]): string {
+  const ids = [...new Set(goalIds.map((id) => id.trim()).filter(Boolean))];
+  return ids.length ? `**מטרות שנעבדו:** ${ids.join("; ")}` : "";
+}
+
 export function parseGoalProgress(observations: unknown): Record<string, GoalStatus> {
   const text = typeof observations === "string" ? observations : "";
   const match = text.match(/\*\*התקדמות מטרות:\*\*\s*([^\n]+)/);

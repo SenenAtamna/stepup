@@ -4,8 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ProfessionSessionForm } from "@/components/ProfessionSessionForm";
+import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
 import { invokeApi } from "@/lib/apiClient";
 import { type GoalStatus } from "@/lib/goal-progress";
+import type { AgreedGoal } from "@/lib/agreed-goals";
 import {
   getProfessionSessionForm,
   getSessionFormFields,
@@ -25,14 +27,12 @@ export const ORGANIZATION_SESSION_TYPES = [
   { value: "אחר", label: "אחר", profession: null },
 ] as const;
 
-type Goal = { id: string; description: string };
-
 type Props = {
   childId: string;
   organizationId?: string;
   defaultType?: string;
   defaultProfession?: string;
-  iepGoals: Goal[];
+  iepGoals: AgreedGoal[];
   canRecord: boolean;
   onSaved: () => Promise<void> | void;
 };
@@ -141,6 +141,9 @@ export function OrganizationSessionForm({
   };
 
   const firstProfessionField = form?.sections[0]?.fields.find((field) => field.id === "session_time");
+  const hasEmbeddedGoalPicker = Boolean(
+    form && getSessionFormFields(form).some((field) => field.goal_progress_status),
+  );
 
   return (
     <form onSubmit={save} className="space-y-5" dir="rtl" data-testid="organization-session-form">
@@ -190,8 +193,18 @@ export function OrganizationSessionForm({
             goalStatuses={goalStatuses}
             onToggleGoal={toggleGoal}
             onGoalStatusChange={(goalId, status) => setGoalStatuses((current) => ({ ...current, [goalId]: status }))}
+            disabled={!canRecord || saving}
           />
         </>
+      )}
+      {!hasEmbeddedGoalPicker && (
+        <AgreedGoalPicker
+          goals={iepGoals}
+          selectedIds={selectedGoals}
+          onToggle={toggleGoal}
+          disabled={!canRecord || saving}
+          label="מטרות מוסכמות שתורגלו"
+        />
       )}
       <div className="space-y-2">
         <Label htmlFor="organization-session-note">סיכום המפגש</Label>

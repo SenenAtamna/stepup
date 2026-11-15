@@ -11,6 +11,15 @@ type DossierSection = {
   rows: Array<{ label: string; value: string }>;
 };
 
+type DossierAgreedGoal = {
+  id: string;
+  profession: string;
+  description: string;
+  environment: string;
+  successIndicator: string;
+  sourceLabel: string;
+};
+
 type DossierReport = {
   title: string;
   type: string;
@@ -18,10 +27,12 @@ type DossierReport = {
   content: {
     school_year: string;
     dossier_sections: DossierSection[];
+    agreed_goals?: DossierAgreedGoal[];
   };
 };
 
 type OrganizationPlanDocument = {
+  id?: string;
   document_type?: string;
   discipline_key?: string | null;
   school_year?: string;
@@ -89,6 +100,7 @@ function professionName(key: string | null | undefined): string {
 function individualPlanReport(
   document: OrganizationPlanDocument,
   authorNames: ReadonlyMap<string, string>,
+  currentSchoolYear?: string,
 ): DossierReport | null {
   if (document.document_type !== "individual_discipline_tala") return null;
   const schema = organizationPlanSchemas.individual_discipline_tala;
@@ -97,6 +109,9 @@ function individualPlanReport(
   const fieldNotes = record(content.fieldNotes);
   const sectionNotes = record(content.sectionNotes);
   const repeated = record(content.repeatSections);
+  const goalRows = Array.isArray(repeated.discipline_goals)
+    ? repeated.discipline_goals as Array<Record<string, unknown>>
+    : [];
   const sections: DossierSection[] = [];
 
   for (const section of schema.sections) {
@@ -108,9 +123,11 @@ function individualPlanReport(
       continue;
     }
 
-    const rows = Array.isArray(repeated[section.section_id])
-      ? repeated[section.section_id] as Array<Record<string, unknown>>
-      : [];
+    const rows = section.section_id === "discipline_goals"
+      ? goalRows
+      : Array.isArray(repeated[section.section_id])
+        ? repeated[section.section_id] as Array<Record<string, unknown>>
+        : [];
     rows.forEach((row, index) => {
       const rowValues = record(row.values);
       const rowNotes = record(row.fieldNotes);
@@ -135,18 +152,48 @@ function individualPlanReport(
     author,
     status,
   ].filter(Boolean).join(" · ");
+  const agreed_goals = document.status === "submitted"
+    && (!currentSchoolYear || document.school_year === currentSchoolYear)
+    ? goalRows.flatMap((row, index) => {
+        const rowValues = record(row.values);
+        const description = valueText(rowValues.long_term_goal);
+        if (!description) return [];
+        return [{
+          id: `${document.id || document.author_id || "individual"}-${valueText(row.id) || index}`,
+          profession,
+          description,
+          environment: valueText(
+            rowValues.primary_environment
+              ?? rowValues.environment
+              ?? rowValues.goal_environment
+              ?? rowValues.target_environments,
+          ) || "לא צוינה סביבה בתל״א האישית",
+          successIndicator: valueText(
+            rowValues.success_indicators
+              ?? rowValues.success_indicator
+              ?? rowValues.measurable_objectives,
+          ),
+          sourceLabel: "תל״א אישית",
+        }];
+      })
+    : [];
 
   return {
     title,
     type: "summary",
     created_at: document.updated_at || document.created_at || "",
-    content: { school_year: String(document.school_year || ""), dossier_sections: sections },
+    content: {
+      school_year: String(document.school_year || ""),
+      dossier_sections: sections,
+      agreed_goals,
+    },
   };
 }
 
 function ecologicalPlanReport(
   plan: EcoPlan,
   activeMemberIds: ReadonlySet<string>,
+  currentSchoolYear?: string,
 ): DossierReport | null {
   const content = plan.content;
   const activeSources = content.sources.filter((source) => activeMemberIds.has(source.author_id));
@@ -235,6 +282,32 @@ function ecologicalPlanReport(
       ].filter(Boolean).join("\n"),
     }];
   });
+  const agreed_goals: DossierAgreedGoal[] = plan.status === "final"
+    && (!currentSchoolYear || plan.school_year === currentSchoolYear)
+    ? content.goals.flatMap((goal, index) => {
+        const candidate = candidateById.get(goal.candidateId);
+        if (!candidate) return [];
+        const environment = (goal.environmentIds || [])
+          .map((id) => environmentLabels.get(id))
+          .find((label): label is string => Boolean(label));
+        const objectiveIndicators = (goal.objectives || []).flatMap((objective) => {
+          const candidateForObjective = candidateById.get(objective.candidateId);
+          if (!candidateForObjective) return [];
+          const hasActiveEvidence = candidateForObjective.evidenceContributionIds
+            .some((id) => activeSourceIds.has(id));
+          const indicator = valueText(objective.evaluation);
+          return hasActiveEvidence && indicator ? [indicator] : [];
+        });
+        return [{
+          id: `${plan.id}-${goal.candidateId || "goal"}-${index}`,
+          profession: ecologicalProfessionLabel(candidate.profession),
+          description: candidate.goal,
+          environment: environment || "לא צוינה סביבה",
+          successIndicator: valueText(goal.evaluation) || [...new Set(objectiveIndicators)].join(" · "),
+          sourceLabel: "תל״א אקולוגית",
+        }];
+      })
+    : [];
   if (goalRows.length) sections.push({ title: "מטרות לפי סביבות השתתפות", rows: goalRows });
 
   const homeRows = (content.professionalProfileFallbacks || [])
@@ -250,7 +323,11 @@ function ecologicalPlanReport(
     title: `תל״א כללית · ${plan.school_year} · ${PERIOD_LABELS[plan.period] || ""} · גרסה ${plan.version}`,
     type: "summary",
     created_at: plan.created_at,
-    content: { school_year: plan.school_year, dossier_sections: sections },
+    content: {
+      school_year: plan.school_year,
+      dossier_sections: sections,
+      agreed_goals,
+    },
   };
 }
 
@@ -259,14 +336,15 @@ export function buildOrganizationDossierReports(input: {
   ecologicalPlans: EcoPlan[];
   activeMemberIds: readonly string[];
   authorNames: ReadonlyMap<string, string>;
+  currentSchoolYear?: string;
 }): DossierReport[] {
   const activeMemberIds = new Set(input.activeMemberIds);
   const individualReports = input.individualPlans
     .filter((document) => typeof document.author_id === "string" && activeMemberIds.has(document.author_id))
-    .map((document) => individualPlanReport(document, input.authorNames))
+    .map((document) => individualPlanReport(document, input.authorNames, input.currentSchoolYear))
     .filter((report): report is DossierReport => Boolean(report));
   const ecologicalReports = input.ecologicalPlans
-    .map((plan) => ecologicalPlanReport(plan, activeMemberIds))
+    .map((plan) => ecologicalPlanReport(plan, activeMemberIds, input.currentSchoolYear))
     .filter((report): report is DossierReport => Boolean(report));
   return [...individualReports, ...ecologicalReports]
     .sort((left, right) => left.created_at.localeCompare(right.created_at));

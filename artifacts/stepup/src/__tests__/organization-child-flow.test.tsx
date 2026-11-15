@@ -98,6 +98,14 @@ const childWorkspace = {
     isComplete: true,
   }],
   sessions: [existingSession],
+  agreedGoals: [{
+    id: "agreed-ot-1",
+    description: "ישלים רצף של שלבי יצירה",
+    profession: "ריפוי בעיסוק",
+    environment: "סדנה ויצירה",
+    successIndicator: "ב־3 מתוך 4 פעילויות",
+    sourceLabel: "תל״א אישית",
+  }],
   notes: [{
     id: "own-note-1",
     childId: patient.id,
@@ -156,10 +164,17 @@ beforeEach(() => {
     }
 
     if (name === `school-clinic/children/${patient.id}/sessions`) {
-      expect(body).toEqual({
+      expect(body).toMatchObject({
         type: "ריפוי בעיסוק",
         date: expect.any(String),
         note: "סיכום מפגש חדש בתיק הארגוני",
+        formData: {
+          worked_goals: [{
+            id: "agreed-ot-1",
+            description: "ישלים רצף של שלבי יצירה",
+            status: "in_progress",
+          }],
+        },
       });
       expect(options).toEqual({ organizationId: organization.id });
       const session = {
@@ -290,6 +305,8 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByText(new RegExp(organization.name))).toBeTruthy();
       expect(screen.getByTestId("organization-child-quick-actions")).toBeTruthy();
       expect(screen.getByTestId("organization-child-summary")).toBeTruthy();
+      expect(screen.getByText("המטרות המוסכמות לתקופה הנוכחית")).toBeTruthy();
+      expect(screen.getByText("ישלים רצף של שלבי יצירה")).toBeTruthy();
       expect(screen.getByTestId("organization-child-team-summary")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team-trigger").getAttribute("aria-expanded")).toBe("false");
@@ -327,6 +344,7 @@ describe("assigned organization patient browser flow", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "תיעוד מפגש חדש" })).toBeTruthy());
+    fireEvent.click(await screen.findByRole("button", { name: /סמן: ישלים רצף של שלבי יצירה/ }));
     fireEvent.change(screen.getByTestId("textarea-organization-session-note"), {
       target: { value: "סיכום מפגש חדש בתיק הארגוני" },
     });

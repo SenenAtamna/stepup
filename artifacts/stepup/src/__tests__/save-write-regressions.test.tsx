@@ -179,6 +179,38 @@ describe("session and template save error boundaries", () => {
     expect(mockSessionInsert).not.toHaveBeenCalled();
   });
 
+  it("stores selected agreed goal IDs and readable labels with the session", async () => {
+    render(
+      <SessionDialog
+        childId={CHILD_ID}
+        childName="ילד בדיקה"
+        agreedGoals={[{
+          id: "goal-agreed-1",
+          description: "יבקש עזרה בזמן פעילות",
+          profession: "קלינאית תקשורת",
+          environment: "משחק חופשי",
+        }]}
+        onSuccess={mockOnSuccess}
+        trigger={<button type="button">פתח תיעוד בדיקה</button>}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+    fireEvent.click(await screen.findByRole("button", { name: /סמן: יבקש עזרה בזמן פעילות/ }));
+    fireEvent.change(
+      screen.getByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד..."),
+      { target: { value: "תרגלנו בקשת עזרה במשחק." } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+    await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole("button", { name: "שמור תיעוד מפגש" }));
+
+    await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
+    const observations = mockSessionInsert.mock.calls[0][0][0].observations as string;
+    expect(observations).toContain("**מטרות שנעבדו:** goal-agreed-1");
+    expect(observations).toContain("**מטרות מוסכמות:** יבקש עזרה בזמן פעילות");
+    expect(observations).not.toContain("לא ניתן");
+  });
+
   it("uses the dated occurrence as an idempotency key when creating a calendar note", async () => {
     render(
       <SessionDialog

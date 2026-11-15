@@ -105,4 +105,27 @@ describe("initial observation dialog", () => {
     );
     expect(screen.getByRole("button", { name: "סדר שוב" })).toBeTruthy();
   });
+
+  it("stores selected agreed goal IDs with the observation", async () => {
+    render(
+      <InitialObservationDialog
+        child={child}
+        agreedGoals={[{
+          id: "observation-goal-1",
+          description: "יצטרף לפעילות קבוצתית",
+          profession: "גננת",
+          environment: "מפגש קבוצתי",
+        }]}
+        onSuccess={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "תצפיות" }));
+    fireEvent.click(await screen.findByRole("button", { name: /סמן: יצטרף לפעילות קבוצתית/ }));
+    fireEvent.click(screen.getByRole("button", { name: "שמירת תצפית" }));
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+    expect(updateMock).toHaveBeenCalledWith({
+      initial_observation: expect.stringContaining("**מטרות שנעבדו:** observation-goal-1"),
+    });
+  });
 });

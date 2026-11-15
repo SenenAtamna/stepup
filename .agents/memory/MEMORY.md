@@ -4,6 +4,7 @@
 - [StepUp RLS access-control](stepup-rls-access-control.md) — RLS lives only in live Supabase (no repo SQL); gaps: billing_history insert forgeable; child-documents bucket has NO user storage policies (uploads/signing need service role after RLS check).
 - [@types/react version pin](types-react-version.md) — keep one @types/react ~19.1.x repo-wide (matches react 19.1.0); 19.2 breaks Expo JSX types; split versions cause the duplicate-React conflict.
 - [StepUp IEP versioning & wizard](stepup-iep-versioning.md) — annual תל"א: 5 fixed sections (backward-compat), DDL-free yearly archive via iep→iep_archive rename + content.school_year, wizard-gated, approvedGoals (AI never invents), NULL-child default templates.
+- [Agreed goals across plans](stepup-agreed-goals.md) — display only current approved goals; keep selection unchanged and store session/observation links without a schema migration.
 - [Organization IEP AI boundary](organization-iep-ai-boundary.md) — use org-only clinical inputs and user-scoped ephemeral jobs; API restarts must leave a retry path.
 - [Ecological IEP scope](ecological-iep-scope.md) — organizations enable settings; each child/year has one primary family, with individual TALA and overarching goals separate and approved JSON driving shared plans.
 - [StepUp md document library](stepup-md-library.md) — md/ grounding is embedded as generated TS modules (generate-library.mjs); ai-smoke takes ~10 min, run via the workflow, not shell.

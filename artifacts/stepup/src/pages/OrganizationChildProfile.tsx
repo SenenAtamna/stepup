@@ -29,6 +29,8 @@ import { OrganizationParentConversationDialog } from "@/components/OrganizationP
 import { OrganizationReportsPanel } from "@/components/OrganizationReportsPanel";
 import { OrganizationEcologicalPanel } from "@/components/OrganizationEcologicalPanel";
 import { getProfessionSessionForm } from "@/utils/profession-session-form-schema";
+import { AgreedGoalsSummary } from "@/components/AgreedGoalsSummary";
+import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
 
 type Assignment = {
   id: string;
@@ -94,6 +96,8 @@ type OrganizationWorkspace = {
   observations?: OrganizationObservation[];
   ieps?: OrganizationIep[];
   clinicalProfiles?: OrganizationClinicalProfile[];
+  agreedGoals?: AgreedGoal[];
+  agreedGoalsUnavailable?: boolean;
   clinicalProfileSetupRequired?: boolean;
 };
 
@@ -271,6 +275,9 @@ function OrganizationChildRecord() {
   const teamNotes = useMemo(() => (workspace?.notes || []).filter((note) => note.childId === id), [workspace, id]);
   const careTeam = useMemo(() => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"), [child]);
   const clinicalProfiles = workspace?.clinicalProfiles || [];
+  const savedAgreedGoals = normalizeAgreedGoals(workspace?.agreedGoals, {
+    idPrefix: `organization-${id}`,
+  });
   const clinicalIepProfiles = clinicalProfiles.filter((profile) =>
     profile.profession !== "גננת" && profile.profession !== "kindergarten_teacher");
   const currentProfession = workspace?.currentUserProfession
@@ -295,13 +302,19 @@ function OrganizationChildRecord() {
     setMoreSection("profile");
     window.setTimeout(() => document.getElementById("organization-more-profile")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
-  const iepGoals = useMemo(() => {
-    const active = (workspace?.ieps || []).find((iep) => iep.isActive) || workspace?.ieps?.[0];
-    return (active?.content?.goals || []).filter((goal) => goal.description).map((goal, index) => ({
-      id: `iep-goal-${index}-${goal.description}`,
-      description: goal.description,
-    }));
-  }, [workspace]);
+  const legacyActiveGoals = normalizeAgreedGoals(
+    (workspace?.ieps || [])
+      .filter((iep) => iep.isActive && iep.childId === id)
+      .flatMap((iep) => iep.content.goals || [])
+      .map((goal, index) => ({
+        ...goal,
+        id: goal.approvedGoalId || `legacy-iep-${index}`,
+        profession: currentProfession,
+        sourceLabel: "תל״א אישית פעילה",
+      })),
+    { idPrefix: `legacy-iep-${id}`, defaultProfession: currentProfession },
+  );
+  const agreedGoals = savedAgreedGoals.length ? savedAgreedGoals : legacyActiveGoals;
   const actions = workspace?.childActions || {};
   const canRecordSession = Boolean(actions.canRecordSession && currentSessionProfession);
   const canAddNote = Boolean(actions.canAddNote);
@@ -432,6 +445,11 @@ function OrganizationChildRecord() {
           </div>
         </CardContent>
       </Card>
+
+      <AgreedGoalsSummary
+        goals={agreedGoals}
+        unavailable={Boolean(workspace?.agreedGoalsUnavailable && agreedGoals.length === 0)}
+      />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-testid="organization-child-summary">
         <Card className="overflow-hidden border-none shadow-sm lg:col-span-2">
@@ -620,7 +638,7 @@ function OrganizationChildRecord() {
             <AccordionItem value="observations" className="rounded-xl border bg-white px-4 shadow-sm" data-testid="organization-more-observations">
               <AccordionTrigger data-testid="organization-more-observations-trigger" className="text-right font-semibold hover:no-underline">תצפיות</AccordionTrigger>
               <AccordionContent className="pb-4">
-                <OrganizationObservationDialog childId={id!} organizationId={organizationId} currentUserId={workspace?.currentUserId} observations={workspace?.observations || []} canAdd={canAddObservation} onSaved={loadWorkspace} />
+                <OrganizationObservationDialog childId={id!} organizationId={organizationId} currentUserId={workspace?.currentUserId} observations={workspace?.observations || []} agreedGoals={agreedGoals} canAdd={canAddObservation} onSaved={loadWorkspace} />
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="team" className="rounded-xl border bg-white px-4 shadow-sm" data-testid="organization-care-team">
@@ -702,7 +720,7 @@ function OrganizationChildRecord() {
             organizationId={organizationId}
             defaultProfession={currentProfession}
             defaultType={currentSessionProfession}
-            iepGoals={iepGoals}
+            iepGoals={agreedGoals}
             canRecord={canRecordSession}
             onSaved={async () => {
               setSessionFormOpen(false);

@@ -55,9 +55,9 @@ router.post("/child-dossier-docx", async (req, res) => {
       .maybeSingle();
     if (childError || !child) return res.status(404).json({ error: "Child not found" });
 
-    const [reportsResult, sessionsResult, filesResult] = await Promise.all([
+    const [reportsResult, sessionsResult, filesResult, profileResult] = await Promise.all([
       supabaseClient.from("ai_reports")
-        .select("title, type, content, created_at")
+        .select("id, title, type, content, created_at")
         .eq("child_id", childId)
         .order("created_at", { ascending: true }),
       supabaseClient.from("sessions")
@@ -68,8 +68,12 @@ router.post("/child-dossier-docx", async (req, res) => {
         .select("file_name, file_type, extracted_text, created_at")
         .eq("child_id", childId)
         .order("created_at", { ascending: true }),
+      supabaseClient.from("profiles")
+        .select("profession")
+        .eq("id", user.id)
+        .maybeSingle(),
     ]);
-    const queryError = reportsResult.error || sessionsResult.error || filesResult.error;
+    const queryError = reportsResult.error || sessionsResult.error || filesResult.error || profileResult.error;
     if (queryError) throw queryError;
 
     const buffer = await buildChildDossierDocx({
@@ -77,6 +81,7 @@ router.post("/child-dossier-docx", async (req, res) => {
       reports: reportsResult.data || [],
       sessions: sessionsResult.data || [],
       files: filesResult.data || [],
+      therapistProfession: profileResult.data?.profession || undefined,
     });
     const safeName = String(child.name || "ילד").replace(/[\\/:*?"<>|]/g, "-");
     const fileName = `תיק-מטופל-${safeName}.docx`;

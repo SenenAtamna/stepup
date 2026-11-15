@@ -177,6 +177,18 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
   ].filter(Boolean).join(" ");
   const profession = safeText(input.professionLabel) || safeText(values.discipline_role) || "לא צוין";
   const goalLabels = input.overarchingGoalLabels;
+  const agreedGoalRows = input.status === "submitted" ? goalRows.flatMap((row) => {
+    const values = row.values;
+    const description = safeText(values.long_term_goal);
+    if (!description) return [];
+    return [[
+      [safeText(values.goal_domain_category), profession].filter(Boolean).join(" · "),
+      description,
+      safeText(values.primary_environment ?? values.environment ?? values.target_environments)
+        || "לא צוינה סביבה בתל״א האישית",
+      safeText(values.success_indicators ?? values.success_indicator ?? values.measurable_objectives),
+    ]];
+  }) : [];
 
   const annualGoalRows = goalRows.length
     ? goalRows.map((row, index) => {
@@ -209,6 +221,14 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
     centeredParagraph(`תוכנית לימודים אישית (תל״א) — ${safeText(input.childName) || "לא צוין"}`, { bold: true, size: 30 }),
     centeredParagraph(`שנת לימודים: ${safeText(input.schoolYear)}`),
     centeredParagraph(input.status === "submitted" ? "הוגש לבדיקה" : "טרם הוגש לבדיקה", { color: "65747B" }),
+    paragraph("ריכוז המטרות המוסכמות לתוכנית", true),
+    grid(
+      ["תחום / מקצוע", "המטרה המוסכמת", "סביבת יישום", "מדד הצלחה"],
+      agreedGoalRows.length
+        ? agreedGoalRows
+        : [["—", "עדיין לא נשמרו מטרות מאושרות לתוכנית.", "—", "—"]],
+      [2400, 3000, 2200, 2400],
+    ),
     ...(input.demoLabel ? [paragraph(`נתוני בדיקה — ${safeText(input.demoLabel)}`)] : []),
     paragraph("פרטי המטופל", true),
     paragraph(`שם: ${safeText(input.childName) || "לא צוין"}`),

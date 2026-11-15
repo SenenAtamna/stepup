@@ -278,6 +278,41 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       shown(shownGoal.timeline) || "לא צוין",
     ];
   });
+  const seenAgreedGoalRows = new Set<string>();
+  const agreedGoalRows = plan.status === "final" ? content.goals.flatMap((goal, index) => {
+    const candidate = content.candidates.find((item) => item.id === goal.candidateId);
+    if (!candidate) return [];
+    const displayedGoal = displayedGoals[index];
+    const environmentIds = goalEnvironmentIds(goal, candidate, content);
+    const environmentGroup = ecologicalEnvironmentGroups(content)
+      .find((group) => group.ids.some((id) => environmentIds.includes(id)));
+    const environment = environmentGroup?.label
+      || content.environments
+        .filter((item) => environmentIds.includes(item.id))
+        .map((item) => item.label)
+        .join(" · ");
+    const objectiveIndicators = (displayedGoal.objectives || []).flatMap((objective) => {
+      const value = shown(objective.evaluation);
+      return value ? [adaptEcologicalTextForAge(value, content.child.age, content.educationalSettingType)] : [];
+    });
+    const row = [
+      [
+        adaptEcologicalTextForAge(candidate.domainLabel, content.child.age, content.educationalSettingType),
+        ecologicalProfessionLabel(candidate.profession),
+      ].filter(Boolean).join(" · "),
+      adaptEcologicalTextForAge(candidate.goal, content.child.age, content.educationalSettingType),
+      adaptEcologicalTextForAge(environment, content.child.age, content.educationalSettingType),
+      adaptEcologicalTextForAge(
+        shown(displayedGoal.evaluation) || [...new Set(objectiveIndicators)].join(" · "),
+        content.child.age,
+        content.educationalSettingType,
+      ),
+    ];
+    const key = row.map((value) => value.toLocaleLowerCase("he-IL").replace(/\s+/g, " ").trim()).join("|");
+    if (seenAgreedGoalRows.has(key)) return [];
+    seenAgreedGoalRows.add(key);
+    return [row];
+  }) : [];
   const kindergartenGoalSections: Array<Paragraph | Table> = [];
   const environmentGroupedSetting = ["special_ed_kindergarten", "rehabilitative_daycare"]
     .includes(content.educationalSettingType || "");
@@ -369,6 +404,14 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     title(`תוכנית לימודים אישית (תל״א) — ${content.child.name}`),
     p(`שנת לימודים: ${plan.school_year}`, { align: AlignmentType.CENTER, after: 40 }),
     p(`תקופה: ${localizedPeriod(plan.period)} · ${plan.status === "final" ? "אושרה" : "טרם אושרה"}`, { align: AlignmentType.CENTER }),
+    sectionTitle("ריכוז המטרות המוסכמות לתוכנית"),
+    grid(
+      ["תחום / מקצוע", "המטרה המוסכמת", "סביבת יישום", "מדד הצלחה"],
+      agreedGoalRows.length
+        ? agreedGoalRows
+        : [["—", "עדיין לא נשמרו מטרות מאושרות לתוכנית.", "—", "—"]],
+      [2400, 3000, 2200, 2400],
+    ),
     sectionTitle("פרטי המטופל"),
     p(`שם: ${content.child.name}`),
     p(`גיל: ${content.child.age == null ? "לא צוין" : String(content.child.age)}`),

@@ -51,6 +51,7 @@ describe("private TALA Word layout", () => {
       const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
       const headings = [
         "תוכנית לימודים אישית (תל״א)",
+        "ריכוז המטרות המוסכמות לתוכנית",
         "פרטי המטופל",
         "רקע ותקציר",
         "חוזקות, הצלחות ומשאבים תומכים",
@@ -64,6 +65,12 @@ describe("private TALA Word layout", () => {
         expect(xml.indexOf(headings[index])).toBeLessThan(xml.indexOf(headings[index + 1]));
       }
       expect(xml).toContain("מטרה לדוגמה");
+      expect(xml).toContain("תחום / מקצוע");
+      expect(xml).toContain("המטרה המוסכמת");
+      expect(xml).toContain("סביבת יישום");
+      expect(xml).toContain("מדד הצלחה");
+      expect(xml.indexOf("ריכוז המטרות המוסכמות לתוכנית"))
+        .toBeLessThan(xml.indexOf("פרטי המטופל"));
       expect(xml).toContain("המלצה מקצועית");
       expect(xml).toContain("המלצה לבית");
       expect(xml).toContain("<w:jc w:val=\"left\"/>");
@@ -179,6 +186,20 @@ describe("private child dossier Word export", () => {
         }],
       },
       reports: [{
+        id: "current-plan",
+        title: "תל״א אישית",
+        type: "iep",
+        created_at: "2026-11-14T00:00:00.000Z",
+        content: {
+          school_year: "2026-2027",
+          goals: [{
+            description: "ישתתף בפעילות בכיתה",
+            category: "השתתפות",
+            environment: "פעילות קבוצתית",
+            indicators: ["ב־4 מתוך 5 הזדמנויות"],
+          }],
+        },
+      }, {
         title: "סיכום טיפול",
         type: "summary",
         created_at: "2026-11-14T00:00:00.000Z",
@@ -190,13 +211,18 @@ describe("private child dossier Word export", () => {
       sessions: [{
         date: "2026-11-13",
         worksheet_name: "משחק תורות",
-        observations: "השתתף בפעילות בכיתה.",
+        observations: [
+          "השתתף בפעילות בכיתה.",
+          "**מטרות שנעבדו:** iep-current-plan-0",
+          "**מטרות מוסכמות:** ישתתף בפעילות בכיתה",
+        ].join("\n"),
       }],
       files: [{
         file_name: "סיכום קודם.pdf",
         created_at: "2026-11-12T00:00:00.000Z",
         extracted_text: "מסמך מצורף: פעילות בכיתה.",
       }],
+      therapistProfession: "ריפוי בעיסוק",
     });
     const text = readVisibleDocxText(buffer);
     const directory = mkdtempSync(join(tmpdir(), "private-child-dossier-"));
@@ -208,6 +234,11 @@ describe("private child dossier Word export", () => {
       expect(text).toContain("תיק מטופל/ת");
       expect(text).toContain("פרופיל תפקודי");
       expect(text).toContain("מטרות שנתיות");
+      expect(text).toContain("ריכוז המטרות המוסכמות לתוכנית");
+      expect(text).toContain("ב־4 מתוך 5 הזדמנויות");
+      expect(text.indexOf("ריכוז המטרות המוסכמות לתוכנית"))
+        .toBeLessThan(text.indexOf("פרטי המטופל/ת"));
+      expect(text).toContain("ישתתף בפעילות בכיתה");
       expect(text).toContain("תוכניות וסיכומים מקצועיים");
       expect(text).toContain("תיעוד מפגשים");
       expect(text).toContain("מסמכים שהועלו לתיק");
@@ -217,6 +248,8 @@ describe("private child dossier Word export", () => {
       expect(text).toContain("הילד מתנסה בפעילות בכיתה.");
       expect(text).toContain("תצפית שנשמרה במרחב הכיתה.");
       expect(text).toContain("השתתף בפעילות בכיתה.");
+      expect(text).toContain("מטרות שתורגלו: ישתתף בפעילות בכיתה");
+      expect(text).not.toContain("**מטרות שנעבדו:**");
       expect(text).toContain("מסמך מצורף: פעילות בכיתה.");
       expect(text).not.toContain("בגן");
       expect(xml.match(/<w:tbl>/g)?.length).toBeGreaterThanOrEqual(4);

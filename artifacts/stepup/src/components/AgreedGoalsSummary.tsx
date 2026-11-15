@@ -1,0 +1,90 @@
+import React from "react";
+import { Target } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { shortenSuccessIndicator, type AgreedGoal } from "@/lib/agreed-goals";
+
+type Props = {
+  goals: readonly AgreedGoal[];
+  loading?: boolean;
+  unavailable?: boolean;
+  privateMode?: boolean;
+};
+
+export function AgreedGoalsSummary({
+  goals,
+  loading = false,
+  unavailable = false,
+  privateMode = false,
+}: Props) {
+  return (
+    <Card
+      className="overflow-hidden border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-sky-50 shadow-sm"
+      dir="rtl"
+      data-testid="agreed-goals-summary"
+    >
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base text-slate-900 md:text-lg">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+            <Target className="h-5 w-5" />
+          </span>
+          המטרות המוסכמות לתקופה הנוכחית
+        </CardTitle>
+        <p className="text-xs leading-5 text-slate-600 md:text-sm">
+          מטרות שנשמרו בתוכנית המאושרת, לשימוש במפגשים ובתצפיות.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {loading ? (
+          <div className="space-y-2" aria-label="טוען מטרות מוסכמות">
+            <Skeleton className="h-16 w-full rounded-xl" />
+            <Skeleton className="h-16 w-full rounded-xl" />
+          </div>
+        ) : unavailable ? (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            לא ניתן לטעון כרגע את המטרות המאושרות.
+          </p>
+        ) : goals.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-blue-200 bg-white/80 p-3 text-sm text-slate-600">
+            עדיין לא נשמרו מטרות מאושרות לתקופה הנוכחית.
+          </p>
+        ) : (
+          <div className="grid gap-2 md:grid-cols-2">
+            {goals.map((goal) => (
+              <article
+                key={goal.id}
+                className="min-w-0 rounded-xl border border-blue-100 bg-white p-3 shadow-sm"
+                data-testid={`agreed-goal-${goal.id}`}
+              >
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {goal.profession && (
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
+                      {goal.profession}
+                    </span>
+                  )}
+                  {goal.environment && (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700">
+                      {goal.environment}
+                    </span>
+                  )}
+                  {goal.sourceLabel && !privateMode && (
+                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] text-sky-800">
+                      {goal.sourceLabel}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm font-semibold leading-6 text-slate-900">{goal.description}</p>
+                {goal.successIndicator && (
+                  <p className="mt-1 text-xs leading-5 text-slate-600">
+                    <span className="font-semibold">מדד הצלחה: </span>
+                    {shortenSuccessIndicator(goal.successIndicator)}
+                  </p>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

@@ -4,6 +4,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { GoalStatus } from "@/lib/goal-progress";
+import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
+import type { AgreedGoal } from "@/lib/agreed-goals";
 import type {
   ProfessionSessionField,
   ProfessionSessionFormDefinition,
@@ -15,11 +17,12 @@ interface ProfessionSessionFormProps {
   readonly form: ProfessionSessionFormDefinition;
   readonly answers: Record<string, AnswerValue>;
   readonly onChange: (fieldId: string, value: AnswerValue) => void;
-  readonly childGoals: readonly { id: string; description: string }[];
+  readonly childGoals: readonly AgreedGoal[];
   readonly selectedGoals: readonly string[];
   readonly goalStatuses: Record<string, GoalStatus>;
   readonly onToggleGoal: (goalId: string) => void;
   readonly onGoalStatusChange: (goalId: string, status: GoalStatus) => void;
+  readonly disabled?: boolean;
 }
 
 const asArray = (value: AnswerValue | undefined): string[] =>
@@ -81,65 +84,57 @@ function GoalField({
   goalStatuses,
   onToggleGoal,
   onGoalStatusChange,
+  disabled = false,
 }: {
   field: ProfessionSessionField;
-  childGoals: readonly { id: string; description: string }[];
+  childGoals: readonly AgreedGoal[];
   selectedGoals: readonly string[];
   goalStatuses: Record<string, GoalStatus>;
   onToggleGoal: (goalId: string) => void;
   onGoalStatusChange: (goalId: string, status: GoalStatus) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="space-y-2">
-      <FieldLabel field={field} />
-      {childGoals.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
-          אין כרגע מטרות מאושרות להצגה. אפשר להמשיך בתיעוד המפגש ולמלא את שאר השדות.
-        </div>
-      ) : (
-        <div className="max-h-[190px] space-y-2 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-3">
-          {childGoals.map((goal) => {
-            const checked = selectedGoals.includes(goal.id);
+      <AgreedGoalPicker
+        goals={childGoals}
+        selectedIds={selectedGoals}
+        onToggle={onToggleGoal}
+        label={field.label}
+        disabled={disabled}
+      />
+      {field.goal_progress_status && selectedGoals.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
+          {selectedGoals.map((goalId) => {
+            const goal = childGoals.find((item) => item.id === goalId);
+            if (!goal) return null;
             return (
-              <label
-                key={goal.id}
-                className="flex cursor-pointer items-start gap-2 rounded-lg p-1.5 hover:bg-white"
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => onToggleGoal(goal.id)}
-                  className="mt-0.5 h-4 w-4 accent-primary"
-                />
-                <span className="flex-1 text-xs leading-relaxed text-slate-600">
+              <div key={goalId} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 flex-1 text-xs leading-relaxed text-slate-700">
                   {goal.description}
                 </span>
-                {checked && field.goal_progress_status && (
-                  <Select
-                    value={goalStatuses[goal.id] || "in_progress"}
-                    onValueChange={(value) =>
-                      onGoalStatusChange(goal.id, value as GoalStatus)
-                    }
-                  >
-                    <SelectTrigger className="h-8 w-[122px] rounded-lg bg-white text-[10px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {field.goal_progress_status.options.map((option, index) => (
-                        <SelectItem
-                          key={option}
-                          value={(["not_started", "in_progress", "achieved"] as const)[
-                            Math.min(index, 2)
-                          ]}
-                          className="text-xs"
-                        >
-                          {option}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </label>
+                <Select
+                  value={goalStatuses[goalId] || "in_progress"}
+                  onValueChange={(value) => onGoalStatusChange(goalId, value as GoalStatus)}
+                >
+                  <SelectTrigger className="h-8 w-[122px] rounded-lg bg-white text-[10px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    {field.goal_progress_status?.options.map((option, index) => (
+                      <SelectItem
+                        key={option}
+                        value={(["not_started", "in_progress", "achieved"] as const)[
+                          Math.min(index, 2)
+                        ]}
+                        className="text-xs"
+                      >
+                        {option}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             );
           })}
         </div>
@@ -215,6 +210,7 @@ export function ProfessionSessionForm({
   goalStatuses,
   onToggleGoal,
   onGoalStatusChange,
+  disabled = false,
 }: ProfessionSessionFormProps) {
   return (
     <div className="space-y-5">
@@ -237,6 +233,7 @@ export function ProfessionSessionForm({
                   goalStatuses={goalStatuses}
                   onToggleGoal={onToggleGoal}
                   onGoalStatusChange={onGoalStatusChange}
+                  disabled={disabled}
                 />
               );
             }

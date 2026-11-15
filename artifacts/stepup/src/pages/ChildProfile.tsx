@@ -53,12 +53,19 @@ import {
 import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
+import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
+import { normalizeAgreedGoals } from '@/lib/agreed-goals';
 import ParentConversationDialog from '@/components/ParentConversationDialog';
 import OnboardingWizard from '@/components/OnboardingWizard';
 import AIReportCard from '@/components/AIReportCard';
 const SessionProgressChart = React.lazy(() => import('@/components/SessionProgressChart'));
 import ClinicalInsights from '@/components/ClinicalInsights';
-import { applyGoalProgressUpdates, normalizeApprovedGoals } from '@/lib/goal-progress';
+import {
+  applyGoalProgressUpdates,
+  normalizeApprovedGoals,
+  parseWorkedGoalIds,
+  stripWorkedGoalMarker,
+} from '@/lib/goal-progress';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
 import AIAgentPanel from '@/components/AIAgentPanel';
 import { Session } from '@/lib/models';
@@ -85,7 +92,7 @@ const ChildProfile = () => {
   const { therapist } = useTherapist();
   const quickAction = searchParams.get('action');
   const [activeTab, setActiveTab] = useState(searchParams.get('report') ? 'iep_summaries' : '');
-  const reportsEnabled = activeTab === 'iep_summaries' || quickAction === 'iep';
+  const reportsEnabled = true;
   const { reports, loading: reportsLoading } = useAIReports(id, reportsEnabled);
   const { data: deliveries = [] } = useQuery({
     queryKey: ["document-deliveries", id],
@@ -363,6 +370,21 @@ const ChildProfile = () => {
   const progressPercentage = yearlyGoals.length > 0 ? (achievedGoals / yearlyGoals.length) * 100 : 0;
   
   const existingIep = reports.find(r => r.type === 'iep');
+  const agreedGoals = React.useMemo(() => {
+    const reportGoalContent = (existingIep?.content || {}) as Record<string, unknown>;
+    const planAgreedGoals = normalizeAgreedGoals(reportGoalContent.goals, {
+      idPrefix: `iep-${existingIep?.id || child.id}`,
+      defaultProfession: therapist?.profession || undefined,
+      sourceLabel: "תל״א אישית",
+    });
+    return planAgreedGoals.length
+      ? planAgreedGoals
+      : normalizeAgreedGoals(child.yearlyGoals, {
+          idPrefix: `child-${child.id}`,
+          defaultProfession: therapist?.profession || undefined,
+          sourceLabel: "מטרות שנשמרו בתיק",
+        });
+  }, [existingIep?.content, existingIep?.id, child.id, child.yearlyGoals, therapist?.profession]);
   const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive' || isArchivedIepReport(r));
   const summaryReports = reports.filter((r) => (r.type === 'progress' || r.type === 'summary') && !isArchivedIepReport(r));
 
@@ -445,6 +467,7 @@ const ChildProfile = () => {
                   childId={child.id}
                   childName={child.name}
                   profession={therapist?.profession}
+                  agreedGoals={reportsLoading ? undefined : agreedGoals}
                   onSuccess={invalidateSessions}
                   trigger={
                     <Button className="h-auto min-h-11 w-full whitespace-normal px-2 text-center">
@@ -457,6 +480,7 @@ const ChildProfile = () => {
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
                 <InitialObservationDialog
                   child={child}
+                  agreedGoals={reportsLoading ? undefined : agreedGoals}
                   onSuccess={invalidateChild}
                   trigger={
                     <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-2 text-center">
@@ -501,6 +525,12 @@ const ChildProfile = () => {
             </div>
           </CardContent>
         </Card>
+
+        <AgreedGoalsSummary
+          goals={agreedGoals}
+          loading={reportsLoading}
+          privateMode
+        />
 
         <div className="w-full min-w-0 space-y-4" dir="rtl">
           <div className="space-y-2">
@@ -635,7 +665,7 @@ const ChildProfile = () => {
                       onChange={(e) => setSearchTerm(e.target.value)}
                     />
                   </div>
-                  <SessionDialog childId={child.id} childName={child.name} profession={therapist?.profession} onSuccess={invalidateSessions} trigger={<Button className="w-full gap-2 text-xs sm:w-auto"><ClipboardList className="w-4 h-4" />מפגש חדש</Button>} />
+                  <SessionDialog childId={child.id} childName={child.name} profession={therapist?.profession} agreedGoals={agreedGoals} onSuccess={invalidateSessions} trigger={<Button className="w-full gap-2 text-xs sm:w-auto"><ClipboardList className="w-4 h-4" />מפגש חדש</Button>} />
                 </div>
               </div>
               {sessionsLoading ? (
@@ -676,7 +706,7 @@ const ChildProfile = () => {
                             </Button>
                             {!s.is_locked && (
                               <>
-                                <SessionDialog session={s} childId={child.id} childName={child.name} profession={therapist?.profession} onSuccess={invalidateSessions} />
+                                <SessionDialog session={s} childId={child.id} childName={child.name} profession={therapist?.profession} agreedGoals={agreedGoals} onSuccess={invalidateSessions} />
                                 <Button
                                   variant="ghost"
                                   size="icon"
@@ -691,7 +721,19 @@ const ChildProfile = () => {
                             )}
                           </div>
                         </div>
-                        <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{s.observations}</p>
+                        <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{stripWorkedGoalMarker(s.observations)}</p>
+                        {parseWorkedGoalIds(s.observations).length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {parseWorkedGoalIds(s.observations).map((goalId) => {
+                              const goal = agreedGoals.find((item) => item.id === goalId);
+                              return goal ? (
+                                <span key={goalId} className="rounded-full bg-blue-50 px-2 py-1 text-[10px] text-blue-800">
+                                  {goal.description}
+                                </span>
+                              ) : null;
+                            })}
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   ))}

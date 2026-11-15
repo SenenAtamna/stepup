@@ -18,6 +18,9 @@ import { supabase } from "@/lib/supabase";
 import { invokeSmartContent } from "@/lib/smartContent";
 import { Child } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
+import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
+import type { AgreedGoal } from "@/lib/agreed-goals";
+import { formatWorkedGoalIds, parseWorkedGoalIds, stripWorkedGoalMarker } from "@/lib/goal-progress";
 
 interface InitialObservationDialogProps {
   child: Child;
@@ -25,6 +28,7 @@ interface InitialObservationDialogProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode;
+  agreedGoals?: readonly AgreedGoal[];
 }
 
 interface ObservationEntry {
@@ -32,6 +36,7 @@ interface ObservationEntry {
   date: string;
   time: string;
   description: string;
+  workedGoalIds: string[];
 }
 
 const emptyObservation = (): ObservationEntry => ({
@@ -39,6 +44,7 @@ const emptyObservation = (): ObservationEntry => ({
   date: "",
   time: "",
   description: "",
+  workedGoalIds: [],
 });
 
 const parseInitialObservations = (value: string): ObservationEntry[] => {
@@ -53,10 +59,11 @@ const parseInitialObservations = (value: string): ObservationEntry[] => {
       const descriptionStart = body.indexOf(descriptionMarker);
       const metadata =
         descriptionStart >= 0 ? body.slice(0, descriptionStart) : "";
-      const description =
+      const storedDescription =
         descriptionStart >= 0
           ? body.slice(descriptionStart + descriptionMarker.length).trim()
           : body;
+      const description = stripWorkedGoalMarker(storedDescription);
       const readField = (label: string) =>
         metadata.match(new RegExp(`(?:^|\\n)${label}:\\s*([^\\n]*)`))?.[1]?.trim() ||
         "";
@@ -66,12 +73,17 @@ const parseInitialObservations = (value: string): ObservationEntry[] => {
         date: readField("תאריך"),
         time: readField("שעה"),
         description,
+        workedGoalIds: parseWorkedGoalIds(storedDescription),
       };
     });
   }
 
   // Keep older single-observation values editable without changing their text.
-  return [{ ...emptyObservation(), description: value }];
+  return [{
+    ...emptyObservation(),
+    description: stripWorkedGoalMarker(value),
+    workedGoalIds: parseWorkedGoalIds(value),
+  }];
 };
 
 const InitialObservationDialog = ({
@@ -80,6 +92,7 @@ const InitialObservationDialog = ({
   open: controlledOpen,
   onOpenChange,
   trigger,
+  agreedGoals = [],
 }: InitialObservationDialogProps) => {
   const [internalOpen, setInternalOpen] = useState(false);
   const [observations, setObservations] = useState<ObservationEntry[]>([
@@ -103,7 +116,7 @@ const InitialObservationDialog = ({
 
   const updateObservation = (
     index: number,
-    field: keyof ObservationEntry,
+    field: "location" | "date" | "time" | "description",
     value: string,
   ) => {
     setObservations((current) =>
@@ -113,6 +126,16 @@ const InitialObservationDialog = ({
           : observation,
       ),
     );
+  };
+
+  const toggleWorkedGoal = (index: number, goalId: string) => {
+    setObservations((current) => current.map((observation, observationIndex) => {
+      if (observationIndex !== index) return observation;
+      const workedGoalIds = observation.workedGoalIds.includes(goalId)
+        ? observation.workedGoalIds.filter((id) => id !== goalId)
+        : [...observation.workedGoalIds, goalId];
+      return { ...observation, workedGoalIds };
+    }));
   };
 
   const addObservation = () => {
@@ -175,25 +198,27 @@ const InitialObservationDialog = ({
           date: observation.date.trim(),
           time: observation.time.trim(),
           description: observation.description.trim(),
+          workedGoalIds: observation.workedGoalIds,
         }))
         .filter(
           (observation) =>
             observation.location ||
             observation.date ||
             observation.time ||
-            observation.description,
+            observation.description ||
+            observation.workedGoalIds.length > 0,
         );
       const serializedObservations = filledObservations
-        .map(
-          (observation, index) =>
-            [
+        .map((observation, index) =>
+          [
               `תצפית ${index + 1}:`,
               `מיקום: ${observation.location}`,
               `תאריך: ${observation.date}`,
               `שעה: ${observation.time}`,
               "תיאור:",
               observation.description,
-            ].join("\n"),
+              formatWorkedGoalIds(observation.workedGoalIds),
+            ].filter(Boolean).join("\n"),
         )
         .join("\n\n");
 
@@ -362,6 +387,13 @@ const InitialObservationDialog = ({
                   placeholder="לדוגמה: בתחילת המפגש הילד בחר בפעילות מוכרת, יצר קשר עין לפרקי זמן קצרים והגיב היטב להדגמה..."
                   className="min-h-[150px] rounded-2xl bg-white text-sm leading-relaxed"
                   maxLength={5000}
+                />
+                <AgreedGoalPicker
+                  goals={agreedGoals}
+                  selectedIds={observation.workedGoalIds}
+                  onToggle={(goalId) => toggleWorkedGoal(index, goalId)}
+                  disabled={saving || aiLoadingIndex === index}
+                  label="מטרות מוסכמות שנצפו או תורגלו"
                 />
                 <Button
                   type="button"

@@ -178,6 +178,7 @@ describe("organization child dossier Word export", () => {
       individualPlans,
       ecologicalPlans: [ecology],
       activeMemberIds,
+      currentSchoolYear: "2026-2027",
       authorNames: new Map([
         ["teacher-id", "גננת"],
         ["speech-id", "קלינאית"],
@@ -201,6 +202,11 @@ describe("organization child dossier Word export", () => {
 
     expect(reports).toHaveLength(4);
     expect(text).toContain("תל״א כללית");
+    expect(text).toContain("ריכוז המטרות המוסכמות לתוכנית");
+    expect(text).toContain("תחום / מקצוע");
+    expect(text).toContain("המטרה המוסכמת");
+    expect(text).toContain("סביבת יישום");
+    expect(text).toContain("מדד הצלחה");
     expect(text).toContain("תל״א אישית · גננת");
     expect(text).toContain("תל״א אישית · קלינאות תקשורת");
     expect(text).toContain("תל״א אישית · ריפוי בעיסוק");
@@ -209,6 +215,7 @@ describe("organization child dossier Word export", () => {
     expect(text).toContain("ישתתף במפגש קבוצתי.");
     expect(text).toContain("יבקש עזרה במפגש.");
     expect(text).toContain("ישלים פעילות יצירה.");
+    expect(text).toContain("ב־4 מתוך 5 הזדמנויות.");
     expect(text).not.toContain("לא לכלול מטרה ממטפל לא פעיל.");
     expect(text).not.toContain("אין לכלול איש צוות לא פעיל.");
     expect(text).not.toContain("discipline_goals");

@@ -54,6 +54,7 @@ describe("organization plan Word export", () => {
       const headings = [
         "תוכנית לימודים אישית (תל״א)",
         "שנת לימודים:",
+        "ריכוז המטרות המוסכמות לתוכנית",
         "פרטי המטופל",
         "רקע ותקציר",
         "חוזקות, הצלחות ומשאבים תומכים",
@@ -70,6 +71,10 @@ describe("organization plan Word export", () => {
       expect(xml).toContain("אינדיקטורים");
       expect(xml).toContain("אסטרטגיות");
       expect(xml).toContain("לוח זמנים");
+      expect(xml).toContain("תחום / מקצוע");
+      expect(xml).toContain("המטרה המוסכמת");
+      expect(xml).toContain("סביבת יישום");
+      expect(xml).toContain("מדד הצלחה");
       expect(xml).not.toContain("מטפלת בדיקה");
       expect(xml).toContain("ריפוי בעיסוק");
       expect(xml).not.toContain("טיוטה");

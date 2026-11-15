@@ -22,7 +22,7 @@ import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const BUCKET = "child-documents";
-const IEP_DOCX_FORMAT_VERSION = 7;
+const IEP_DOCX_FORMAT_VERSION = 8;
 
 async function insertChildFileRow(
   supabaseClient: any,
@@ -262,6 +262,31 @@ function iepProfessionHeading(profession: string): { label: string; profession: 
   return { label: "תחום טיפול", profession: trimmed };
 }
 
+function localizedProfession(value: unknown): string {
+  const text = dossierText(value);
+  const key = text.toLocaleLowerCase("en").replace(/[\s-]+/g, "_");
+  const labels: Record<string, string> = {
+    kindergarten_teacher: "גננת",
+    class_teacher: "מחנכת כיתה",
+    special_ed: "חינוך מיוחד",
+    special_education: "חינוך מיוחד",
+    speech_language_pathologist: "קלינאות תקשורת",
+    speech_language_therapy: "קלינאות תקשורת",
+    speech_therapy: "קלינאות תקשורת",
+    occupational_therapist: "ריפוי בעיסוק",
+    occupational_therapy: "ריפוי בעיסוק",
+    physical_therapist: "פיזיותרפיה",
+    physiotherapy: "פיזיותרפיה",
+    emotional_therapist: "טיפול רגשי",
+    emotional_therapy: "טיפול רגשי",
+    behavior_analyst: "ניתוח התנהגות",
+    behavior_analysis: "ניתוח התנהגות",
+  };
+  if (labels[key]) return labels[key];
+  const cleaned = text.replace(/^custom:/, "").replace(/_/g, " ");
+  return /^[a-z0-9\s-]+$/i.test(cleaned) ? "תחום מקצועי" : cleaned;
+}
+
 const headerCell = (text: string, widthPct: number) =>
   new TableCell({
     width: { size: widthPct, type: WidthType.PERCENTAGE },
@@ -292,6 +317,19 @@ export async function buildIepDocxBuffer(
   meta: IepDocMeta,
 ): Promise<Buffer> {
   const children: (Paragraph | Table)[] = [];
+  const goals: any[] = Array.isArray(content.goals) ? content.goals : [];
+  const agreedGoalRows = goals.map((goal: any) => {
+    const normalized = typeof goal === "string" ? { description: goal } : goal || {};
+    return [
+      localizedProfession(normalized.category)
+        || localizedProfession(normalized.profession)
+        || localizedProfession(meta.therapistProfession)
+        || "תחום מקצועי",
+      dossierText(normalized.description ?? normalized.goal),
+      dossierText(normalized.environmentLabel ?? normalized.environment ?? normalized.primaryEnvironment),
+      goalIndicatorText(normalized),
+    ];
+  }).filter((row) => row[1]);
 
   const documentTitle = typeof content.document_title === "string" && content.document_title.trim()
     ? content.document_title.trim()
@@ -326,6 +364,15 @@ export async function buildIepDocxBuffer(
       }),
     );
   }
+  children.push(
+    sectionHeading("ריכוז המטרות המוסכמות לתוכנית"),
+    dossierTable(
+      ["תחום / מקצוע", "המטרה המוסכמת", "סביבת יישום", "מדד הצלחה"],
+      agreedGoalRows.length
+        ? agreedGoalRows
+        : [["—", "עדיין לא נשמרו מטרות מאושרות לתוכנית.", "—", "—"]],
+    ),
+  );
   if (typeof content.simulation_note === "string" && content.simulation_note.trim()) {
     children.push(para(content.simulation_note.trim(), { bold: true, color: "475569" }));
   }
@@ -374,7 +421,6 @@ export async function buildIepDocxBuffer(
   children.push(...multilineParas(presentLevel || "לא תועד תפקוד נוכחי לפי תחומים."));
 
   // Section 3: yearly goals — table (goal / category / indicators / strategies / timeline)
-  const goals: any[] = Array.isArray(content.goals) ? content.goals : [];
   const defaultGoalTimeline = iepTimelineFallback(content.school_year, meta.createdAt);
   children.push(sectionHeading("מטרות שנתיות"));
   if (goals.length > 0) {
@@ -519,6 +565,7 @@ export interface ChildDossierDocxInput {
   reports: Array<Record<string, any>>;
   sessions: Array<Record<string, any>>;
   files: Array<Record<string, any>>;
+  therapistProfession?: string;
 }
 
 const DOSSIER_STATUS_LABELS: Record<string, string> = {
@@ -531,6 +578,172 @@ function dossierText(value: unknown): string {
   if (typeof value === "string") return normalizeAutismWording(value).trim();
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   return "";
+}
+
+function goalIndicatorText(goal: Record<string, any>): string {
+  const direct = goal.successIndicator
+    ?? goal.success_indicator
+    ?? goal.indicator
+    ?? goal.evaluation
+    ?? goal.measurable_objectives
+    ?? goal.measurableObjectives
+    ?? goal.indicators;
+  if (Array.isArray(direct)) {
+    const values = direct.map(dossierText).filter(Boolean);
+    if (values.length) return values.join(" · ");
+  } else if (dossierText(direct)) {
+    return dossierText(direct);
+  }
+  if (!Array.isArray(goal.objectives)) return "";
+  return goal.objectives.map((objective: unknown) => {
+    const row = objective && typeof objective === "object" ? objective as Record<string, unknown> : {};
+    return [dossierText(row.description ?? row.goal), dossierText(row.evaluation ?? row.successIndicator)]
+      .filter(Boolean)
+      .join(" — ");
+  }).filter(Boolean).join(" · ");
+}
+
+function agreedGoalSummaryRows(
+  reports: Array<Record<string, any>>,
+  fallbackGoals: unknown[],
+  defaultProfession?: string,
+): string[][] {
+  const rows: Array<{ profession: string; description: string; environment: string; indicator: string }> = [];
+  for (const report of reports) {
+    const content = report.content && typeof report.content === "object"
+      ? report.content as Record<string, any>
+      : {};
+    if (Array.isArray(content.agreed_goals)) {
+      for (const goal of content.agreed_goals) {
+        const row = goal && typeof goal === "object" ? goal as Record<string, unknown> : {};
+        const description = dossierText(row.description ?? row.goal);
+        if (!description) continue;
+        rows.push({
+          profession: localizedProfession(row.profession ?? row.domain ?? defaultProfession) || "תחום מקצועי",
+          description,
+          environment: dossierText(row.environment ?? row.environmentLabel) || "לא צוינה סביבה",
+          indicator: goalIndicatorText(row),
+        });
+      }
+      continue;
+    }
+    if (report.type !== "iep" || !Array.isArray(content.goals)) continue;
+    for (const goal of content.goals) {
+      const row: Record<string, any> = typeof goal === "string"
+        ? { description: goal }
+        : goal && typeof goal === "object" ? goal as Record<string, any> : {};
+      const description = dossierText(row.description ?? row.goal);
+      if (!description) continue;
+      rows.push({
+        profession: localizedProfession(row.profession ?? row.category ?? defaultProfession) || "מטפל/ת",
+        description,
+        environment: dossierText(row.environmentLabel ?? row.environment ?? row.primaryEnvironment),
+        indicator: goalIndicatorText(row),
+      });
+    }
+  }
+  if (rows.length === 0) {
+    for (const goal of fallbackGoals) {
+      const row: Record<string, any> = typeof goal === "string"
+        ? { description: goal }
+        : goal && typeof goal === "object" ? goal as Record<string, any> : {};
+      const description = dossierText(row.description ?? row.goal);
+      if (!description) continue;
+      rows.push({
+        profession: localizedProfession(row.profession ?? row.category ?? defaultProfession) || "מטפל/ת",
+        description,
+        environment: dossierText(row.environmentLabel ?? row.environment ?? row.primaryEnvironment),
+        indicator: goalIndicatorText(row),
+      });
+    }
+  }
+  const seen = new Set<string>();
+  return rows
+    .filter((row) => {
+      const key = [row.profession, row.description, row.environment, row.indicator]
+        .map((value) => value.toLocaleLowerCase("he-IL").replace(/\s+/g, " ").trim())
+        .join("|");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map((row) => [row.profession, row.description, row.environment, row.indicator]);
+}
+
+function dossierGoalLabelsById(
+  reports: Array<Record<string, any>>,
+  fallbackGoals: unknown[],
+  childId: string,
+): Map<string, string> {
+  const labels = new Map<string, string>();
+  for (const report of reports) {
+    const content = report.content && typeof report.content === "object"
+      ? report.content as Record<string, any>
+      : {};
+    const agreedGoals = Array.isArray(content.agreed_goals) ? content.agreed_goals : [];
+    for (const value of agreedGoals) {
+      const goal = value && typeof value === "object" ? value as Record<string, unknown> : {};
+      const description = dossierText(goal.description ?? goal.goal);
+      if (description && goal.id) labels.set(String(goal.id), description);
+    }
+    if (report.type !== "iep" || !Array.isArray(content.goals)) continue;
+    for (const [index, value] of content.goals.entries()) {
+      const goal = typeof value === "string"
+        ? { description: value }
+        : value && typeof value === "object" ? value as Record<string, unknown> : {};
+      const description = dossierText(goal.description ?? goal.goal);
+      if (!description) continue;
+      const id = dossierText(goal.id) || `iep-${report.id || "plan"}-${index}`;
+      labels.set(id, description);
+    }
+  }
+  fallbackGoals.forEach((value, index) => {
+    const goal = typeof value === "string"
+      ? { description: value }
+      : value && typeof value === "object" ? value as Record<string, unknown> : {};
+    const description = dossierText(goal.description ?? goal.goal);
+    if (description) labels.set(dossierText(goal.id) || `child-${childId}-${index}`, description);
+  });
+  return labels;
+}
+
+function dossierSessionObservations(value: unknown, goalLabels: ReadonlyMap<string, string>): string {
+  const statusLabels: Record<string, string> = {
+    not_started: "טרם החל",
+    in_progress: "בתהליך",
+    achieved: "הושגה",
+  };
+  const output: string[] = [];
+  const workedGoals: string[] = [];
+  for (const line of dossierText(value).split("\n")) {
+    if (line.startsWith("**מטרות שנעבדו:**")) {
+      workedGoals.push(...line.slice("**מטרות שנעבדו:**".length)
+        .split(";")
+        .map((id) => goalLabels.get(id.trim()))
+        .filter((label): label is string => Boolean(label)));
+      continue;
+    }
+    if (line.startsWith("**מטרות מוסכמות:**")) {
+      workedGoals.push(...line.slice("**מטרות מוסכמות:**".length).split(" · ").map((label) => label.trim()).filter(Boolean));
+      continue;
+    }
+    if (line.startsWith("**התקדמות מטרות:**")) {
+      const updates = line.slice("**התקדמות מטרות:**".length)
+        .split(";")
+        .flatMap((entry) => {
+          const [id, status] = entry.trim().split("=");
+          const description = goalLabels.get(id?.trim() || "");
+          const label = statusLabels[status || ""];
+          return description && label ? [`${description}: ${label}`] : [];
+        });
+      if (updates.length) output.push(`התקדמות מטרות: ${updates.join(" · ")}`);
+      continue;
+    }
+    output.push(line);
+  }
+  const uniqueWorkedGoals = [...new Set(workedGoals)];
+  if (uniqueWorkedGoals.length) output.push(`מטרות שתורגלו: ${uniqueWorkedGoals.join(" · ")}`);
+  return output.join("\n").trim();
 }
 
 function dossierDate(value: unknown): string {
@@ -575,6 +788,8 @@ export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promi
     String(left.date || "").localeCompare(String(right.date || "")));
   const files = [...input.files].sort((left, right) =>
     String(left.created_at || "").localeCompare(String(right.created_at || "")));
+  const agreedGoals = agreedGoalSummaryRows(reports, goals, input.therapistProfession);
+  const goalLabelsById = dossierGoalLabelsById(reports, goals, String(child.id || ""));
   const children: Array<Paragraph | Table> = [
     new Paragraph({
       bidirectional: true,
@@ -588,6 +803,13 @@ export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promi
     ...(typeof child.simulation_note === "string" && child.simulation_note.trim()
       ? [para(child.simulation_note.trim(), { bold: true, color: "475569" })]
       : []),
+    sectionHeading("ריכוז המטרות המוסכמות לתוכנית"),
+    dossierTable(
+      ["תחום / מקצוע", "המטרה המוסכמת", "סביבת יישום", "מדד הצלחה"],
+      agreedGoals.length
+        ? agreedGoals
+        : [["—", "עדיין לא נשמרו מטרות מאושרות לתוכנית.", "—", "—"]],
+    ),
     sectionHeading("פרטי המטופל/ת"),
     dossierTable(["פרט", "מידע"], [
       ["שם", dossierText(child.name)],
@@ -685,7 +907,7 @@ export async function buildChildDossierDocx(input: ChildDossierDocxInput): Promi
     children.push(dossierTable(["תאריך", "דף עבודה", "תצפיות ותיעוד"], sessions.map((session) => [
       dossierDate(session.date),
       dossierText(session.worksheet_name),
-      dossierText(session.observations),
+      dossierSessionObservations(session.observations, goalLabelsById),
     ])));
   }
 

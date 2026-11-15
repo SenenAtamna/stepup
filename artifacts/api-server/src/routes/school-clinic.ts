@@ -76,6 +76,7 @@ import {
 import { sendOrganizationIepSavedEmail } from "../lib/organization-iep-email";
 import { buildOrganizationPlanDocx } from "../lib/tachi-docx";
 import { buildOrganizationDossierReports } from "../lib/organization-child-dossier";
+import { buildOrganizationAgreedGoals } from "../lib/organization-agreed-goals";
 import {
   createOrganizationIepDraftJob,
   getOrganizationIepDraftJob,
@@ -1097,6 +1098,68 @@ async function workspace(
   const notes = asArray(notesResult.data).filter((note: any) => selectedChildIds.has(note.child_id));
   const observations = asArray(observationsResult.data).filter((item: any) => selectedChildIds.has(item.child_id));
   const ieps = asArray(iepsResult.data).filter((item: any) => selectedChildIds.has(item.child_id));
+  let agreedGoals: ReturnType<typeof buildOrganizationAgreedGoals> = [];
+  let agreedGoalsUnavailable = false;
+  if (childId) {
+    const approvedMembers = asArray<any>(teamResult.data);
+    const approvedMemberIds = new Set(approvedMembers.map((member: any) => member.user_id));
+    const activeAssignedMemberIds = new Set(assignments
+      .filter((assignment: any) =>
+        assignment.child_id === childId
+        && assignment.status === "פעילה"
+        && approvedMemberIds.has(assignment.therapist_id),
+      )
+      .map((assignment: any) => assignment.therapist_id));
+    const managerMemberIds = new Set(approvedMembers
+      .filter((member: any) => member.organization_role === "manager")
+      .map((member: any) => member.user_id));
+    const activePlanMemberIds = new Set([...activeAssignedMemberIds, ...managerMemberIds]);
+    const individualAuthorIds = canManageOrganization(auth)
+      ? [...activePlanMemberIds]
+      : activePlanMemberIds.has(auth.user.id) ? [auth.user.id] : [];
+    const [individualPlansResult, ecologicalPlansResult] = await Promise.all([
+      individualAuthorIds.length
+        ? admin.from("organization_plan_documents")
+          .select("id, document_type, discipline_key, school_year, period, status, author_id, updated_at, content")
+          .eq("organization_id", organizationId)
+          .eq("child_id", childId)
+          .eq("document_type", "individual_discipline_tala")
+          .eq("school_year", activeSchoolYear)
+          .eq("status", "submitted")
+          .in("author_id", individualAuthorIds)
+          .order("updated_at", { ascending: false })
+          .limit(100)
+        : Promise.resolve({ data: [], error: null }),
+      admin.from("organization_ecological_plans")
+        .select("id, version, school_year, period, status, created_at, content")
+        .eq("organization_id", organizationId)
+        .eq("child_id", childId)
+        .eq("school_year", activeSchoolYear)
+        .eq("status", "final")
+        .order("created_at", { ascending: false })
+        .limit(1),
+    ]);
+    const goalDataErrors = [individualPlansResult.error, ecologicalPlansResult.error].filter(Boolean);
+    if (goalDataErrors.length) {
+      const missingPlanSource = goalDataErrors.some((error: any) =>
+        ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error?.code ?? "").toUpperCase()),
+      );
+      if (missingPlanSource) {
+        agreedGoalsUnavailable = true;
+      } else {
+        throw goalDataErrors[0];
+      }
+    } else {
+      agreedGoals = buildOrganizationAgreedGoals({
+        individualPlans: asArray<any>(individualPlansResult.data),
+        ecologicalPlans: asArray<any>(ecologicalPlansResult.data).map((row: any) => ({
+          ...row,
+          content: asPlainRecord(row.content),
+        })),
+        activeMemberIds: [...activePlanMemberIds],
+      });
+    }
+  }
   const childProfiles = asArray(childProfilesResult.data)
     .filter((profile: any) =>
       selectedChildIds.has(profile.child_id)
@@ -1227,6 +1290,8 @@ async function workspace(
       createdAt: item.created_at, createdBy: item.created_by,
       sourceProfile: mapIep(item).sourceProfile,
     })),
+    agreedGoals,
+    agreedGoalsUnavailable,
     clinicalProfiles: childProfiles.map((item: any) => ({
       id: item.id,
       childId: item.child_id,
@@ -3097,7 +3162,7 @@ router.get("/school-clinic/children/:childId/dossier.docx", async (req, res): Pr
         : Promise.resolve({ data: [], error: null }),
       activeMemberIds.length
         ? auth.admin.from("school_clinic_ieps")
-          .select("content, school_year, period, source_therapist_id, source_profession, created_at")
+          .select("content, school_year, period, source_therapist_id, source_profession, created_at, is_active")
           .eq("organization_id", auth.organizationId)
           .eq("child_id", childId)
           .in("source_therapist_id", activeMemberIds)
@@ -3122,12 +3187,30 @@ router.get("/school-clinic/children/:childId/dossier.docx", async (req, res): Pr
       ecologicalPlans,
       activeMemberIds,
       authorNames: activeMemberNames,
+      currentSchoolYear: currentSchoolYear(),
     });
     const legacyReports = asArray<any>(legacyIepsResult.data).map((row: any) => ({
       title: `תל״א אישית — ${stringValue(row.source_profession, 120) || "תחום מקצועי"} — ${stringValue(row.school_year, 30)}`,
       type: "iep",
       created_at: row.created_at,
-      content: { ...asPlainRecord(row.content), school_year: row.school_year },
+      content: {
+        ...asPlainRecord(row.content),
+        school_year: row.school_year,
+        agreed_goals: row.is_active === true && row.school_year === currentSchoolYear()
+          ? (Array.isArray(asPlainRecord(row.content).goals)
+            ? asPlainRecord(row.content).goals
+              .map((goal: any, index: number) => ({
+                id: `legacy-org-iep-${row.created_at || "plan"}-${index}`,
+                profession: stringValue(goal?.profession, 120) || stringValue(row.source_profession, 120) || "איש/אשת צוות",
+                description: stringValue(goal?.description, 1000),
+                environment: stringValue(goal?.environmentLabel, 300) || "לא צוינה סביבה בתל״א האישית",
+                successIndicator: stringValue(goal?.indicators, 1000),
+                sourceLabel: "תל״א אישית",
+              }))
+              .filter((goal: any) => goal.description)
+            : [])
+          : [],
+      },
     }));
     const teamNotes = asArray<any>(notesResult.data).map((row: any) => ({
       title: `רשומת צוות — ${activeMemberNames.get(row.author_id) || "חבר/ת צוות"}`,
