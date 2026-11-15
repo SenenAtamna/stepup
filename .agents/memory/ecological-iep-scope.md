@@ -159,3 +159,14 @@ empty or invented entries.
 **How to apply:** Read the plan-format JSON as the source of required structure;
 apply strict numeric-indicator checks only to the special-education kindergarten
 schema, and render each goal under its explicitly assigned environment.
+
+Generated Word documents must not use the Hebrew word “טיוטה”. Preserve the true
+approval state with neutral wording such as “טרם אושרה” or “טרם הוגש לבדיקה”;
+do not change persisted statuses or the approval workflow.
+
+**Why:** The user explicitly asked to remove that word from all generated files
+while leaving the plan's approval process intact.
+
+**How to apply:** Check every document-export builder and its tests for visible
+status labels. This rule applies to document content, not internal enum values or
+the editing interface unless the user asks to change those too.

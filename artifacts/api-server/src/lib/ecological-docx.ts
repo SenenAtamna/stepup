@@ -368,7 +368,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
   const children: Array<Paragraph | Table> = [
     title(`תוכנית לימודים אישית (תל״א) — ${content.child.name}`),
     p(`שנת לימודים: ${plan.school_year}`, { align: AlignmentType.CENTER, after: 40 }),
-    p(`תקופה: ${localizedPeriod(plan.period)} · ${plan.status === "final" ? "אושרה" : "טיוטה"}`, { align: AlignmentType.CENTER }),
+    p(`תקופה: ${localizedPeriod(plan.period)} · ${plan.status === "final" ? "אושרה" : "טרם אושרה"}`, { align: AlignmentType.CENTER }),
     sectionTitle("פרטי המטופל"),
     p(`שם: ${content.child.name}`),
     p(`גיל: ${content.child.age == null ? "לא צוין" : String(content.child.age)}`),
@@ -429,7 +429,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
         ["הורה / אפוטרופוס נוסף", "", "", ""],
       ]),
     ], [2500, 2700, 3300, 2500]),
-    p(`התוכנית ${plan.status === "final" ? "אושרה" : "טיוטה — טרם אושרה"}. המידע מוצג לפי התיעוד שנמסר. אין במסמך חתימה דיגיטלית.`, { color: COLORS.muted }),
+    p(`התוכנית ${plan.status === "final" ? "אושרה" : "טרם אושרה"}. המידע מוצג לפי התיעוד שנמסר. אין במסמך חתימה דיגיטלית.`, { color: COLORS.muted }),
     p("הופק ע״י STEPUP", { align: AlignmentType.CENTER, color: COLORS.muted }),
   );
   return Packer.toBuffer(new Document({

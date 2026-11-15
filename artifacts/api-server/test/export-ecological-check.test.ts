@@ -142,6 +142,8 @@ it("produces an ecological TALA with approved links and linked-profile fallbacks
     expect(visibleText).toContain("לשלב פעילות תנועה קצרה לפני ישיבה בבית.");
     expect(visibleText).toContain("נתוני בדיקה");
     expect(visibleText).toContain("הופק ע״י STEPUP");
+    expect(visibleText).toContain("טרם אושרה");
+    expect(visibleText).not.toContain("טיוטה");
     expect(visibleText).not.toContain("לא נמצאה מטרת־על מאושרת מתאימה.");
     expect(visibleText).not.toContain("לא תועד");
     if (process.env.ECO_EXPORT_REVIEW === "1") {

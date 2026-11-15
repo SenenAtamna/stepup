@@ -72,7 +72,8 @@ describe("organization plan Word export", () => {
       expect(xml).toContain("לוח זמנים");
       expect(xml).not.toContain("מטפלת בדיקה");
       expect(xml).toContain("ריפוי בעיסוק");
-      expect(xml).toContain("טיוטה");
+      expect(xml).not.toContain("טיוטה");
+      expect(xml).toContain("טרם הוגש לבדיקה");
       expect(xml).toContain("נתוני בדיקה — המידע נוצר לצורך בדיקת המערכת בלבד ואינו מתעד ילד אמיתי.");
       expect(xml).toContain("הקובץ נוצר על ידי מערכת סטפאפ");
       expect(xml).toContain("משתתף בפעילות יצירה.");

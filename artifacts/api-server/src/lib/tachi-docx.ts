@@ -208,7 +208,7 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
   const children: Array<Paragraph | Table> = [
     centeredParagraph(`תוכנית לימודים אישית (תל״א) — ${safeText(input.childName) || "לא צוין"}`, { bold: true, size: 30 }),
     centeredParagraph(`שנת לימודים: ${safeText(input.schoolYear)}`),
-    ...(input.status === "draft" ? [centeredParagraph("טיוטה", { color: "65747B" })] : []),
+    centeredParagraph(input.status === "submitted" ? "הוגש לבדיקה" : "טרם הוגש לבדיקה", { color: "65747B" }),
     ...(input.demoLabel ? [paragraph(`נתוני בדיקה — ${safeText(input.demoLabel)}`)] : []),
     paragraph("פרטי המטופל", true),
     paragraph(`שם: ${safeText(input.childName) || "לא צוין"}`),
@@ -264,7 +264,7 @@ export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<
   const paragraphs: Paragraph[] = [
     paragraph(schema.title, true),
     paragraph(`תלמיד/ה: ${input.childName} · שנת לימודים: ${input.schoolYear} · תקופה: ${input.period}`),
-    paragraph(`גרסה ${input.version} · ${input.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"} · ${input.authorName}${input.professionLabel ? ` · ${input.professionLabel}` : ""} · עודכן: ${input.updatedAt}`),
+    paragraph(`גרסה ${input.version} · ${input.status === "submitted" ? "הוגש לבדיקה" : "טרם הוגש לבדיקה"} · ${input.authorName}${input.professionLabel ? ` · ${input.professionLabel}` : ""} · עודכן: ${input.updatedAt}`),
   ];
   if (input.demoLabel) paragraphs.push(paragraph(`נתוני בדיקה — ${safeText(input.demoLabel)}`, true));
 
