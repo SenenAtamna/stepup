@@ -782,3 +782,17 @@ mtime_ms = 1794743980472
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/adde3559-771a-478b-9667-a8b0c4f801d3/cd49a552-620b-469f-8e5b-ebc78aae6dda"
 storage_version_token = "1794743982153574"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "-Vju_aU0OX0D1d-pNZiy1"
+uri = "file://.agents/outputs/goal-bank-ages-3-6.json"
+type = "unspecified"
+title = "ייצוא 33 מטרות ו־66 יעדים קצרים"
+description = "קובץ JSON נקי ממסד הייצור ומקובץ מטרות הגננת, מחולק לפי מקצוע, תחום, גיל ומדדי הצלחה."
+logical_id = "6976cf20-de11-4eda-92dc-6c53ca577130"
+content_hash = "sha256:59e38182e17a52f3e92cdc2ec6d5e192c9a7963adfea7212e9ce986d5030b3dd"
+size = 56199
+mtime_ms = 1794773949527
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/6976cf20-de11-4eda-92dc-6c53ca577130/b9e2d9d3-8f04-4788-9223-812eb9415b40"
+storage_version_token = "1794773951699138"
+content_type = "application/octet-stream"
