@@ -1,7 +1,7 @@
 import type { EcoCandidate, EcoEnvironment, EcoGoal } from "@workspace/stepup-catalog/ecological-types";
 
 const OVERARCHING_GOAL_FALLBACKS: Readonly<Record<string, string>> = {
-  "ויסות חושי ומוכנות לישיבה וללמידה": "ויסות והבעת צרכים במצבי שינוי ועומס",
+  "ויסות חושי ומוכנות לישיבה ולמידה": "ויסות והבעת צרכים במצבי שינוי ועומס",
   "ניידות, יציבות ומדרגות במרחב הגן": "עצמאות בשגרות יום־יום ובמעברים",
   "השתתפות במפגש ולמידה בקבוצה": "השתתפות במשחק, בקבוצה ובפעילויות הגן",
 };

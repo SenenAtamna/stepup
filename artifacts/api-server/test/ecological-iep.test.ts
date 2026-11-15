@@ -650,19 +650,29 @@ it("maps approved overarching goals and assigns goals to their primary kindergar
       domainLabel: "השתתפות במפגש ולמידה בקבוצה", goal: "השתתפות במפגש" },
     { ...buildEcologicalDraft(state(), [contribution]).candidates[0], id: "craft-goal",
       domainLabel: "תפקודים ניהוליים והתארגנות במשימה", goal: "יבצע רצף פעילות בסדנה, ביצירה או במשחקי שולחן." },
+    { ...buildEcologicalDraft(state(), [contribution]).candidates[0], id: "sensory-goal",
+      domainLabel: "ויסות חושי ומוכנות לישיבה ולמידה", goal: "ויסות חושי" },
+    { ...buildEcologicalDraft(state(), [contribution]).candidates[0], id: "mobility-goal",
+      domainLabel: "ניידות, יציבות ומדרגות במרחב הגן", goal: "ניידות" },
   ];
   const approvedGoals = [
     { id: "overarching-1", label: "השתתפות · השתתפות במשחק, בקבוצה ובפעילויות הגן", status: "פעילה" },
     { id: "overarching-2", label: "עצמאות · עצמאות בשגרות יום־יום ובמעברים", status: "פעילה" },
+    { id: "overarching-3", label: "ויסות · ויסות והבעת צרכים במצבי שינוי ועומס", status: "פעילה" },
   ];
   expect(matchingApprovedOverarchingGoal(candidates[0].domainLabel, approvedGoals)?.id).toBe("overarching-1");
+  expect(matchingApprovedOverarchingGoal(candidates[2].domainLabel, approvedGoals)?.id).toBe("overarching-3");
   const mapped = applySharedEcologicalGoalRules([
     { candidateId: "meeting-goal", environmentIds: ["yard"], timeline: "", evaluation: "" },
     { candidateId: "craft-goal", environmentIds: ["yard"], timeline: "", evaluation: "" },
+    { candidateId: "sensory-goal", environmentIds: ["yard"], timeline: "", evaluation: "" },
+    { candidateId: "mobility-goal", environmentIds: ["yard"], timeline: "", evaluation: "" },
   ], candidates, approvedGoals, environments, "special_ed_kindergarten");
   expect(mapped[0].environmentIds).toEqual(["meeting"]);
   expect(mapped[0].overarchingGoalIds).toEqual(["overarching-1"]);
   expect(mapped[1].environmentIds).toEqual(["workshop_art", "table_games"]);
+  expect(mapped[2].overarchingGoalIds).toEqual(["overarching-3"]);
+  expect(mapped[3].overarchingGoalIds).toEqual(["overarching-2"]);
 });
 
 it("renders a mapped meeting goal under its primary environment in the Word document", async () => {
