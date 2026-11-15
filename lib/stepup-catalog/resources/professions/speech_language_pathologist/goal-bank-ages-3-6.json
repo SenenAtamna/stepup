@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "document_type": "approved_early_childhood_goal_bank_objectives",
+  "approval_status": "user_approved_clinical_review",
+  "profession_key": "speech_language_pathologist",
+  "profession_label": "קלינאית תקשורת",
+  "age_scope": {
+    "min": 3,
+    "max": 6
+  },
+  "source_review_file": "clinically reviewed 26-goal set",
+  "goals": [
+    {
+      "profession_key": "speech_language_pathologist",
+      "profession_label": "קלינאית תקשורת",
+      "category": "cognitive",
+      "category_he": "אוצר מילים והבעה",
+      "base_goal": "שיפור אוצר מילים וביטוי מילולי",
+      "goal_he": "הרחבת אוצר מילים והבעה בשגרות הגן",
+      "target_age_min": 3,
+      "target_age_max": 6,
+      "short_term_objectives": [
+        {
+          "objective": "ישיים או יצביע על חפצים מוכרים המשמשים במשחק, בארוחה ובהתארגנות.",
+          "success_indicator": "ב־4 מתוך 5 הזדמנויות בשגרות הגן, ישיים או יבחר נכון ארבעה מתוך חמישה חפצים מוכרים, במילה או באמצעי תקשורת מותאם, עד הערכת אמצע שנה (ינואר 2027)."
+        },
+        {
+          "objective": "ישלב שתי מילים או מילה ומחווה כדי לבקש, לבחור או לתאר פעולה מוכרת.",
+          "success_indicator": "ב־4 מתוך 5 הזדמנויות תקשורת במשחק או בארוחה, יביע בקשה או תיאור בשתי יחידות משמעות, עם עד רמז אחד, עד הערכת אמצע שנה (ינואר 2027)."
+        }
+      ]
+    },
+    {
+      "profession_key": "speech_language_pathologist",
+      "profession_label": "קלינאית תקשורת",
+      "category": "cognitive",
+      "category_he": "הבנת שפה והוראות",
+      "base_goal": "שיפור הבנת שפה מורכבת",
+      "goal_he": "הבנת הוראות וסיפורים בשגרת הגן",
+      "target_age_min": 3,
+      "target_age_max": 6,
+      "short_term_objectives": [
+        {
+          "objective": "יבצע הוראה הקשורה לשני שלבים בתוך משחק או שגרת התארגנות.",
+          "success_indicator": "ב־4 מתוך 5 הזדמנויות במשחק או בשגרה, יבצע שני שלבים קשורים לפי הוראה אחת, עם עד חזרה אחת על ההוראה, עד הערכת אמצע שנה (ינואר 2027)."
+        },
+        {
+          "objective": "יענה על שאלת מה, מי או איפה בעקבות סיפור קצר או אירוע שהתרחש בגן.",
+          "success_indicator": "ב־3 מתוך 4 שיחות על סיפור או אירוע, יענה באופן מותאם על שתי שאלות פשוטות, במילה, במשפט או באמצעי תקשורת מותאם, עד הערכת אמצע שנה (ינואר 2027)."
+        }
+      ]
+    },
+    {
+      "profession_key": "speech_language_pathologist",
+      "profession_label": "קלינאית תקשורת",
+      "category": "sensory",
+      "category_he": "השתתפות ותקשורת בזמן ארוחה",
+      "base_goal": "התמודדות עם קשיים בדיבור באוכל",
+      "goal_he": "תקשורת והשתתפות מותאמת בזמן ארוחה",
+      "target_age_min": 3,
+      "target_age_max": 6,
+      "short_term_objectives": [
+        {
+          "objective": "יביע רצון, סירוב או צורך בהפסקה בזמן ארוחה במילה, במחווה או באמצעי תקשורת מותאם.",
+          "success_indicator": "ב־4 מתוך 5 הזדמנויות בארוחה, יביע באופן מובן אחת מהאפשרויות עוד, די או הפסקה, ללא דרישה לטעום מזון, עד הערכת אמצע שנה (ינואר 2027)."
+        },
+        {
+          "objective": "ישתתף בהיכרות הדרגתית עם מרקם מזון שאושר מראש, ויבחר בעצמו שלב חשיפה מתאים.",
+          "success_indicator": "ב־3 מתוך 4 מפגשי היכרות, יבחר מרצונו שלב אחד מתוך התבוננות, הרחה, מגע או טעימה, ללא כפייה ובהתאם לתוכנית איש המקצוע, עד הערכת אמצע שנה (ינואר 2027)."
+        }
+      ]
+    },
+    {
+      "profession_key": "speech_language_pathologist",
+      "profession_label": "קלינאית תקשורת",
+      "category": "social",
+      "category_he": "תקשורת חברתית ושיח",
+      "base_goal": "שיפור תקשורת חברתית ושיח",
+      "goal_he": "יוזמה והדדיות בתקשורת עם ילדים ומבוגרים",
+      "target_age_min": 3,
+      "target_age_max": 6,
+      "short_term_objectives": [
+        {
+          "objective": "ייזום פנייה לילד או למבוגר בזמן משחק באמצעות מילה, מחווה או אמצעי תקשורת מותאם.",
+          "success_indicator": "ב־4 מתוך 5 הזדמנויות במשחק, ייזום פנייה אחת הקשורה לפעילות, עם עד רמז חזותי אחד, עד הערכת אמצע שנה (ינואר 2027)."
+        },
+        {
+          "objective": "ישתתף בשלושה תורות רצופים במשחק משותף, תוך מתן תגובה או פנייה המתאימה לתור.",
+          "success_indicator": "ב־3 מתוך 4 משחקים משותפים, ישתתף בשלושה תורות בעזרת תיווך מותאם או באופן עצמאי, עד הערכת אמצע שנה (ינואר 2027)."
+        }
+      ]
+    }
+  ]
+}

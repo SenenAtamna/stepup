@@ -35,10 +35,13 @@ type GoalBankRow = {
   id?: string;
   profession?: string;
   category?: string;
+  category_he?: string | null;
   base_goal?: string;
+  goal_he?: string | null;
   age_min?: number | null;
   age_max?: number | null;
   indicators?: unknown;
+  short_term_objectives?: unknown;
   strategies?: unknown;
 };
 
@@ -111,7 +114,12 @@ function kindergartenGoals(age?: number | null): SmartGoalCandidate[] {
     }));
 }
 
-function databaseGoals(rows: GoalBankRow[], profession: string, earlyChildhood: boolean): SmartGoalCandidate[] {
+function databaseGoals(
+  rows: GoalBankRow[],
+  profession: string,
+  earlyChildhood: boolean,
+  age: number,
+): SmartGoalCandidate[] {
   return rows.flatMap((row) => {
     if (
       typeof row.id !== "string"
@@ -122,16 +130,36 @@ function databaseGoals(rows: GoalBankRow[], profession: string, earlyChildhood: 
       || typeof row.age_max !== "number"
     ) return [];
     const strategies = strings(row.strategies);
+    const useEarlyChildhoodText = earlyChildhood && age >= 3 && age <= 6;
+    const domain = useEarlyChildhoodText && typeof row.category_he === "string" && row.category_he.trim()
+      ? row.category_he.trim()
+      : row.category;
+    const goal = useEarlyChildhoodText && typeof row.goal_he === "string" && row.goal_he.trim()
+      ? row.goal_he.trim()
+      : row.base_goal.trim();
+    const shortTermObjectives = Array.isArray(row.short_term_objectives)
+      ? row.short_term_objectives.flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const pair = item as { objective?: unknown; success_indicator?: unknown };
+        return typeof pair.objective === "string" && pair.objective.trim()
+          && typeof pair.success_indicator === "string" && pair.success_indicator.trim()
+          ? [{ objective: pair.objective.trim(), indicator: pair.success_indicator.trim() }]
+          : [];
+      })
+      : [];
     return [{
       id: row.id,
       profession,
-      domain: row.category,
-      goal: row.base_goal.trim(),
+      domain,
+      goal,
       minAge: row.age_min,
       maxAge: row.age_max,
-      tags: [row.category],
-      environments: inferGoalEnvironmentIds(`${row.category} ${row.base_goal} ${strategies.join(" ")}`, earlyChildhood),
-      indicators: strings(row.indicators),
+      tags: [domain],
+      environments: inferGoalEnvironmentIds(`${domain} ${goal} ${strategies.join(" ")}`, earlyChildhood),
+      objectives: useEarlyChildhoodText ? shortTermObjectives.map((item) => item.objective) : [],
+      indicators: useEarlyChildhoodText && shortTermObjectives.length
+        ? shortTermObjectives.map((item) => item.indicator)
+        : strings(row.indicators),
       strategies,
     }];
   });
@@ -192,7 +220,7 @@ export default function GoalBankDialog({
     setLoading(true);
     const goalBankQuery = supabase
       .from("goal_bank")
-      .select("id,profession,category,base_goal,age_min,age_max,indicators,strategies")
+      .select("id,profession,category,category_he,base_goal,goal_he,short_term_objectives,age_min,age_max,indicators,strategies")
       .in("profession", professionValues);
     void Promise.resolve(goalBankQuery)
       .then(({ data, error: queryError }) => {
@@ -204,7 +232,7 @@ export default function GoalBankDialog({
         }
         const earlyChildhood = normalizedProfession === "גננת"
           || ["special_ed_kindergarten", "rehabilitative_daycare", "mainstream_personal_eligibility", "mainstream_institutional_inclusion"].includes(settingType || "");
-        setCandidates(databaseGoals((data ?? []) as GoalBankRow[], normalizedProfession, earlyChildhood));
+        setCandidates(databaseGoals((data ?? []) as GoalBankRow[], normalizedProfession, earlyChildhood, age));
         if (!data?.length) setError("לא נמצאו מטרות מאושרות למקצוע שנבחר.");
       })
       .catch(() => {

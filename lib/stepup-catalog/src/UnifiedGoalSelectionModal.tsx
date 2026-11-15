@@ -408,15 +408,22 @@ export function UnifiedGoalSelectionModal({
                 )}
                 <fieldset style={{ margin: 0, border: "1px solid #e2e8f0", borderRadius: 10, padding: 12 }}>
                   <legend style={{ padding: "0 5px", fontSize: 13, fontWeight: 700 }}>יעדים לטווח קצר — עד שניים</legend>
-                  {selected.objectives?.length ? selected.objectives.map((objective) => (
+                  {selected.objectives?.length ? selected.objectives.map((objective, index) => (
                     <label key={objective} style={{ display: "flex", gap: 8, margin: "7px 0", fontSize: 13, lineHeight: 1.5 }}>
                       <input
                         type="checkbox"
                         checked={objectives.includes(objective)}
                         onChange={() => toggleValue(objectives, objective, setObjectives, 2)}
-                        data-testid={`checkbox-unified-objective-${selected.id}-${objectives.indexOf(objective)}`}
+                        data-testid={`checkbox-unified-objective-${selected.id}-${index}`}
                       />
-                      {objective}
+                      <span>
+                        {objective}
+                        {selected.indicators?.[index] && (
+                          <span style={{ display: "block", marginTop: 3, color: "#64748b", fontSize: 12 }}>
+                            מדד הצלחה: {selected.indicators[index]}
+                          </span>
+                        )}
+                      </span>
                     </label>
                   )) : <p role="status" style={{ margin: 0, color: "#9a5b00", fontSize: 13 }}>
                     אין למטרה יעד קצר מאושר במאגר, ולכן לא ניתן להוסיף אותה עד לעדכון המאגר.

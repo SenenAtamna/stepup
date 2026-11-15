@@ -56,6 +56,48 @@ describe("GoalBankDialog", () => {
       .toContain("דיבור ומבנה");
   });
 
+  it("shows the approved kindergarten wording and paired short-term measures in early-childhood settings", async () => {
+    queryGoals.mockResolvedValueOnce({
+      data: [{
+        id: "early-childhood-goal",
+        profession: "קלינאית תקשורת",
+        category: "cognitive",
+        category_he: "תקשורת בשגרות הגן",
+        base_goal: "שיפור אוצר מילים וביטוי מילולי",
+        goal_he: "הרחבת אוצר מילים והבעה בשגרות הגן",
+        age_min: 3,
+        age_max: 6,
+        short_term_objectives: [
+          {
+            objective: "יביע בחירה בין שתי פעילויות בגן.",
+            success_indicator: "ב־4 מתוך 5 הזדמנויות, יביע בחירה בדרך מוסכמת עד ינואר 2027.",
+          },
+        ],
+        indicators: [],
+        strategies: [],
+      }],
+      error: null,
+    });
+    render(
+      <GoalBankDialog
+        onSelect={vi.fn()}
+        profession="קלינאית תקשורת"
+        age={5}
+        settingType="special_ed_kindergarten"
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "בחירת מטרות מאושרות" }));
+    const goalButton = await screen.findByTestId("button-select-approved-goal-recommended-early-childhood-goal");
+    expect(goalButton.textContent).toContain("הרחבת אוצר מילים והבעה בשגרות הגן");
+    expect(goalButton.textContent).toContain("תקשורת בשגרות הגן");
+    expect(goalButton.textContent).not.toContain("שיפור אוצר מילים וביטוי מילולי");
+
+    fireEvent.click(goalButton);
+    expect(screen.getByText("יביע בחירה בין שתי פעילויות בגן.")).toBeTruthy();
+    expect(screen.getByText(/מדד הצלחה: ב־4 מתוך 5 הזדמנויות/)).toBeTruthy();
+  });
+
   it("blocks a database goal when no approved short-term objective exists", async () => {
     const onSelect = vi.fn();
     render(<GoalBankDialog onSelect={onSelect} profession="קלינאית תקשורת" age={5} />);

@@ -27,8 +27,8 @@ The goal bank is a curated subset of clinical-engine activities, not an automati
 
 **How to apply:** When changing the approved set, make the clinical scope decision explicit, then check exact goal text, profession mapping, and parsed age bounds against the migration seed and any later correction migrations.
 
-The user approved expanding sourced goals to ages 3–6 for the early-childhood organization plan, and explicitly approved the special-education scope for kindergarten teachers. Use only approved source text, with kindergarten-specific goals and objectives kept in their own profession source.
+The user approved the clinically reviewed early-childhood goal set for ages 3–6: 26 adapted goal records with 52 paired objectives across six professional disciplines, alongside the separate seven-goal kindergarten-teacher bank. Keep profession files separate; preserve canonical source wording and use adapted Hebrew text only in the approved early-childhood settings.
 
-**Why:** Three-year-olds need supported ecological goals, but clinical wording must not be invented or borrowed across professional roles without explicit approval.
+**Why:** Early-childhood goals must stay clinically sourced and profession-specific. The user explicitly approved this reviewed set; it does not authorize blending one profession's goals into another.
 
-**How to apply:** Keep age-3–6 JSON separate per profession, verify goals against approved sources, preserve the approved kindergarten objectives and setting limits, and do not extend this cross-role approval to other professions.
+**How to apply:** Keep each profession's 3–6 JSON separate, keep kindergarten goals in their dedicated source, and render adapted `goal_he`/`category_he` only for eligible ages and early-childhood settings. Preserve `base_goal` for canonical matching and other ages/settings.
