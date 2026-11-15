@@ -108,6 +108,23 @@ const ChildProfile = () => {
   const { data: sessions = [], isLoading: sessionsLoading } = useChildSessions(id, activeTab === 'sessions');
 
   const loading = authLoading || childLoading;
+  const existingIep = reports.find(r => r.type === 'iep');
+  const agreedGoals = React.useMemo(() => {
+    const reportGoalContent = (existingIep?.content || {}) as Record<string, unknown>;
+    const childId = child?.id || id || "child";
+    const planAgreedGoals = normalizeAgreedGoals(reportGoalContent.goals, {
+      idPrefix: `iep-${existingIep?.id || childId}`,
+      defaultProfession: therapist?.profession || undefined,
+      sourceLabel: "תל״א אישית",
+    });
+    return planAgreedGoals.length
+      ? planAgreedGoals
+      : normalizeAgreedGoals(child?.yearlyGoals, {
+          idPrefix: `child-${childId}`,
+          defaultProfession: therapist?.profession || undefined,
+          sourceLabel: "מטרות שנשמרו בתיק",
+        });
+  }, [existingIep?.content, existingIep?.id, child?.id, child?.yearlyGoals, therapist?.profession, id]);
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
@@ -369,22 +386,6 @@ const ChildProfile = () => {
   const achievedGoals = yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = yearlyGoals.length > 0 ? (achievedGoals / yearlyGoals.length) * 100 : 0;
   
-  const existingIep = reports.find(r => r.type === 'iep');
-  const agreedGoals = React.useMemo(() => {
-    const reportGoalContent = (existingIep?.content || {}) as Record<string, unknown>;
-    const planAgreedGoals = normalizeAgreedGoals(reportGoalContent.goals, {
-      idPrefix: `iep-${existingIep?.id || child.id}`,
-      defaultProfession: therapist?.profession || undefined,
-      sourceLabel: "תל״א אישית",
-    });
-    return planAgreedGoals.length
-      ? planAgreedGoals
-      : normalizeAgreedGoals(child.yearlyGoals, {
-          idPrefix: `child-${child.id}`,
-          defaultProfession: therapist?.profession || undefined,
-          sourceLabel: "מטרות שנשמרו בתיק",
-        });
-  }, [existingIep?.content, existingIep?.id, child.id, child.yearlyGoals, therapist?.profession]);
   const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive' || isArchivedIepReport(r));
   const summaryReports = reports.filter((r) => (r.type === 'progress' || r.type === 'summary') && !isArchivedIepReport(r));
 
