@@ -1,6 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+const TEST_SUPABASE_URL = process.env.SUPABASE_TEST_URL ?? "";
+const TEST_SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY ?? "";
+const DESIGNATED_TEST_PROJECT_REF = process.env.SUPABASE_TEST_PROJECT_REF ?? "";
+const APPLICATION_SUPABASE_URL =
+  process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL ?? "";
+const hasIsolatedTestSupabase = Boolean(
+  TEST_SUPABASE_URL
+  && TEST_SUPABASE_SERVICE_ROLE_KEY
+  && DESIGNATED_TEST_PROJECT_REF
+  && APPLICATION_SUPABASE_URL,
+);
+
 const PROFESSION_KEYS = [
   "special_ed",
   "speech_language_pathologist",
@@ -73,9 +85,16 @@ describe("approved early-childhood goal-bank objectives", () => {
         short_term_objectives: goal.short_term_objectives,
       })),
     );
-    expect(sourceGoals).toHaveLength(26);
-    expect(sourceGoals.reduce((count, goal) => count + goal.short_term_objectives.length, 0))
-      .toBe(52);
+    const approvedPayload = JSON.parse(payload!);
+    expect(approvedPayload).toHaveLength(sourceGoals.length);
+    expect(
+      approvedPayload.reduce(
+        (count: number, goal: any) => count + goal.short_term_objectives.length,
+        0,
+      ),
+    ).toBe(
+      sourceGoals.reduce((count, goal) => count + goal.short_term_objectives.length, 0),
+    );
   });
 
   it("keeps kindergarten goals complete and removes school terminology from displayed preschool wording", () => {
@@ -116,4 +135,67 @@ describe("approved early-childhood goal-bank objectives", () => {
       ),
     ).toEqual([]);
   });
+
+  it.skipIf(!hasIsolatedTestSupabase)(
+    "verifies every approved early-childhood goal and its success indicators in the isolated bank",
+    async () => {
+      const testRef = new URL(TEST_SUPABASE_URL).hostname.split(".")[0];
+      const applicationRef = new URL(APPLICATION_SUPABASE_URL).hostname.split(".")[0];
+      expect(testRef).toBe(DESIGNATED_TEST_PROJECT_REF);
+      expect(testRef).not.toBe(applicationRef);
+
+      const approvedGoals = PROFESSION_KEYS.flatMap((professionKey) => {
+        const resource = JSON.parse(
+          readFileSync(
+            new URL(
+              `../../../lib/stepup-catalog/resources/professions/${professionKey}/goal-bank-ages-3-6.json`,
+              import.meta.url,
+            ),
+            "utf8",
+          ),
+        );
+        return resource.goals;
+      });
+      const professions = [...new Set(approvedGoals.map((goal: any) => goal.profession_label))];
+      const rows = (await Promise.all(professions.map(async (profession) => {
+        const url = new URL("/rest/v1/goal_bank", TEST_SUPABASE_URL);
+        url.searchParams.set(
+          "select",
+          "profession,category,base_goal,age_min,age_max,goal_he,category_he,short_term_objectives,indicators",
+        );
+        url.searchParams.set("profession", `eq.${profession}`);
+        url.searchParams.set("limit", "2000");
+        const response = await fetch(url, {
+          headers: {
+            apikey: TEST_SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${TEST_SUPABASE_SERVICE_ROLE_KEY}`,
+          },
+        });
+        if (!response.ok) {
+          throw new Error(`Could not read isolated goal bank (HTTP ${response.status}).`);
+        }
+        return response.json();
+      }))).flat();
+
+      for (const goal of approvedGoals as any[]) {
+        const matches = rows.filter((row: any) =>
+          row.profession === goal.profession_label
+          && row.category === goal.category
+          && row.base_goal === goal.base_goal
+          && row.age_min <= goal.target_age_max
+          && row.age_max >= goal.target_age_min,
+        );
+        expect(matches.length, `approved goal exists: ${goal.profession_key}/${goal.base_goal}`)
+          .toBeGreaterThan(0);
+        for (const row of matches) {
+          expect(row.goal_he).toBe(goal.goal_he);
+          expect(row.category_he).toBe(goal.category_he);
+          expect(row.short_term_objectives).toEqual(goal.short_term_objectives);
+          expect(row.indicators).toEqual(
+            goal.short_term_objectives.map((objective: any) => objective.success_indicator),
+          );
+        }
+      }
+    },
+  );
 });
