@@ -768,3 +768,17 @@ mtime_ms = 1794733134116
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/28002316-1537-4bac-881b-bef721bf5a5f/0ef97f21-8fb2-412d-88ae-fd8b7e6e09d3"
 storage_version_token = "1794733198685993"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "3HUppAsJ3lOO_zppSkrYU"
+uri = "file://generated-artifacts/goal-bank-short-term-objectives-clinical-review.json"
+type = "unspecified"
+title = "יעדים ומדדי הצלחה לבדיקה קלינית"
+description = "טיוטת JSON של 52 יעדים ומדדים עבור 26 מטרות קיימות. לא הועלתה למאגר הייצור."
+logical_id = "adde3559-771a-478b-9667-a8b0c4f801d3"
+content_hash = "sha256:f46af58384e1fc2efc7b90faa89f544c5e34c9685709cc6e8287583f295ce106"
+size = 38020
+mtime_ms = 1794743980472
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/adde3559-771a-478b-9667-a8b0c4f801d3/cd49a552-620b-469f-8e5b-ebc78aae6dda"
+storage_version_token = "1794743982153574"
+content_type = "application/octet-stream"
