@@ -77,6 +77,7 @@ import { sendOrganizationIepSavedEmail } from "../lib/organization-iep-email";
 import { buildOrganizationPlanDocx } from "../lib/tachi-docx";
 import { buildOrganizationDossierReports } from "../lib/organization-child-dossier";
 import { buildOrganizationAgreedGoals } from "../lib/organization-agreed-goals";
+import { safeOrganizationSessionFormData } from "../lib/organization-session-form-data";
 import {
   createOrganizationIepDraftJob,
   getOrganizationIepDraftJob,
@@ -313,36 +314,6 @@ async function ensureCanDocumentChild(
   return hasDocumentingChildAssignment(auth, childId, auth.user.id);
 }
 
-function safeSessionFormData(value: unknown) {
-  const data = asPlainRecord(value);
-  const answers = asPlainRecord(data.answers);
-  const labels = asPlainRecord(data.fieldLabels);
-  const safeAnswers = Object.fromEntries(Object.entries(answers).slice(0, 25).map(([key, answer]) => {
-    const safeAnswer = Array.isArray(answer)
-      ? answer.filter((item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean")
-          .slice(0, 10).map((item) => typeof item === "string" ? item.slice(0, 500) : item)
-      : typeof answer === "string" ? answer.slice(0, 1000)
-        : typeof answer === "number" || typeof answer === "boolean" ? answer
-          : undefined;
-    return [key.slice(0, 100), safeAnswer];
-  }).filter(([, answer]) => answer !== undefined));
-  return {
-    profession: stringValue(data.profession, 100),
-    formTitle: stringValue(data.formTitle, 200),
-    fieldLabels: Object.fromEntries(Object.keys(safeAnswers).map((key) => [
-      key,
-      stringValue(labels[key], 120),
-    ])),
-    answers: safeAnswers,
-    worked_goals: Array.isArray(data.worked_goals)
-      ? data.worked_goals.slice(0, 15).map((goal: any) => ({
-          description: stringValue(typeof goal === "string" ? goal : goal?.description, 500),
-          status: stringValue(goal?.status, 100),
-        })).filter((goal: any) => goal.description)
-      : [],
-  };
-}
-
 function organizationIepPrompt(input: {
   profession: string;
   schoolYear: string;
@@ -409,7 +380,7 @@ ${JSON.stringify({
     date: stringValue(session?.date, 30),
     type: stringValue(session?.type, 100),
     note: stringValue(session?.note, 2500),
-    formData: safeSessionFormData(session?.formData),
+    formData: safeOrganizationSessionFormData(session?.formData),
   })),
   teamNotes: input.notes.slice(0, 20).map((note: any) => ({
     body: stringValue(note?.body, 2000),
@@ -637,7 +608,7 @@ async function createOrganizationIepDraft(input: {
           excerpt: stringValue(observation.description, 240),
         })),
         sessions: (sessionsResult.data || []).map((session: any) => {
-          const formData = safeSessionFormData(session.form_data || {});
+          const formData = safeOrganizationSessionFormData(session.form_data || {});
           const formDetails = [
             ...Object.entries(formData.answers).flatMap(([key, value]) => {
               const label = formData.fieldLabels[key] || key;
@@ -3313,7 +3284,7 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     if (!note) return res.status(400).json({ error: "יש להזין סיכום מפגש" });
     const submittedDate = typeof req.body?.date === "string" ? req.body.date.trim() : "";
     const sessionDate = /^\d{4}-\d{2}-\d{2}$/.test(submittedDate) ? submittedDate : today();
-    const formData = safeSessionFormData(rawFormData);
+    const formData = safeOrganizationSessionFormData(rawFormData);
     formData.profession = therapistProfession;
     const { data, error } = await auth.admin.from("school_clinic_sessions").insert({
       organization_id: auth.organizationId, child_id: req.params.childId,
@@ -3624,7 +3595,7 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
         date: session.session_date,
         type: session.session_type,
         note: stringValue(session.note, 3000),
-        form: safeSessionFormData(session.form_data),
+        form: safeOrganizationSessionFormData(session.form_data),
       })),
       observations: asArray(observationsResult.data).map((item: any) => ({
         date: item.observation_date,

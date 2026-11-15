@@ -4,6 +4,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { GoalStatus } from "@/lib/goal-progress";
+import { GOAL_STATUS_LABELS } from "@/lib/session-loop";
 import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
 import type { AgreedGoal } from "@/lib/agreed-goals";
 import type {
@@ -117,19 +118,13 @@ function GoalField({
                   value={goalStatuses[goalId] || "in_progress"}
                   onValueChange={(value) => onGoalStatusChange(goalId, value as GoalStatus)}
                 >
-                  <SelectTrigger className="h-8 w-[122px] rounded-lg bg-white text-[10px]">
+                  <SelectTrigger className="h-8 w-[122px] rounded-lg bg-white text-[10px]" data-testid={`select-goal-status-${goalId}`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent dir="rtl">
-                    {field.goal_progress_status?.options.map((option, index) => (
-                      <SelectItem
-                        key={option}
-                        value={(["not_started", "in_progress", "achieved"] as const)[
-                          Math.min(index, 2)
-                        ]}
-                        className="text-xs"
-                      >
-                        {option}
+                    {(Object.entries(GOAL_STATUS_LABELS) as [GoalStatus, string][]).map(([status, label]) => (
+                      <SelectItem key={status} value={status} className="text-xs">
+                        {label}
                       </SelectItem>
                     ))}
                   </SelectContent>

@@ -18,6 +18,10 @@ describe("organization session agreed goals", () => {
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn(),
+    });
     invokeApi.mockResolvedValue({ data: { session: {} }, error: null });
   });
 
@@ -27,6 +31,7 @@ describe("organization session agreed goals", () => {
     render(
       <OrganizationSessionForm
         childId="child-1"
+        childName="נועה"
         organizationId="organization-1"
         defaultProfession="ריפוי בעיסוק"
         iepGoals={[{
@@ -41,6 +46,8 @@ describe("organization session agreed goals", () => {
       />,
     );
     fireEvent.click(await screen.findByRole("button", { name: /סמן: ישלים רצף של שלבי יצירה/ }));
+    fireEvent.click(screen.getByTestId("select-goal-status-goal-session-1"));
+    fireEvent.click(await screen.findByRole("option", { name: "הושג" }));
     fireEvent.change(screen.getByTestId("textarea-organization-session-note"), {
       target: { value: "הילד השלים שלבי יצירה לאחר הדגמה." },
     });
@@ -52,7 +59,50 @@ describe("organization session agreed goals", () => {
     expect(payload.formData.worked_goals).toEqual([{
       id: "goal-session-1",
       description: "ישלים רצף של שלבי יצירה",
+      status: "achieved",
+    }]);
+    expect(await screen.findByTestId("organization-session-summary")).toBeTruthy();
+    expect((screen.getByTestId("textarea-organization-parent-summary") as HTMLTextAreaElement).value).toContain("נועה");
+    expect((screen.getByTestId("textarea-organization-team-summary") as HTMLTextAreaElement).value).toContain("הושג");
+    expect(screen.getByTestId("button-copy-organization-parent-summary")).toBeTruthy();
+    expect(screen.getByTestId("button-copy-organization-team-summary")).toBeTruthy();
+  });
+
+  it("lets a kindergarten teacher set a goal status and shows editable updates after saving", async () => {
+    render(
+      <OrganizationSessionForm
+        childId="child-1"
+        childName="נועה"
+        organizationId="organization-1"
+        defaultProfession="גננת"
+        iepGoals={[{
+          id: "kindergarten-goal-1",
+          description: "תשתתף בפעילות קבוצתית",
+          profession: "גננת",
+          environment: "מפגש קבוצתי",
+          successIndicator: "ב־4 מתוך 5 מפגשים",
+        }]}
+        canRecord
+        onSaved={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /סמן: תשתתף בפעילות קבוצתית/ }));
+    expect(screen.getByTestId("select-goal-status-kindergarten-goal-1")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("select-goal-status-kindergarten-goal-1"));
+    fireEvent.click(await screen.findByRole("option", { name: "בתהליך" }));
+    fireEvent.change(screen.getByTestId("textarea-organization-session-note"), {
+      target: { value: "הילדה השתתפה במשחק משותף." },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-session"));
+
+    await waitFor(() => expect(invokeApi).toHaveBeenCalledTimes(1));
+    expect(invokeApi.mock.calls[0][1].formData.worked_goals).toEqual([{
+      id: "kindergarten-goal-1",
+      description: "תשתתף בפעילות קבוצתית",
       status: "in_progress",
     }]);
+    expect(await screen.findByTestId("organization-session-summary")).toBeTruthy();
+    expect((screen.getByTestId("textarea-organization-parent-summary") as HTMLTextAreaElement).value).toContain("תשתתף בפעילות קבוצתית");
+    expect((screen.getByTestId("textarea-organization-team-summary") as HTMLTextAreaElement).value).toContain("הילדה השתתפה במשחק משותף.");
   });
 });

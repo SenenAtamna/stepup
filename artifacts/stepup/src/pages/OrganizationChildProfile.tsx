@@ -31,6 +31,8 @@ import { OrganizationEcologicalPanel } from "@/components/OrganizationEcological
 import { getProfessionSessionForm } from "@/utils/profession-session-form-schema";
 import { AgreedGoalsSummary } from "@/components/AgreedGoalsSummary";
 import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
+import { GoalSessionProgress } from "@/components/GoalSessionProgress";
+import { latestGoalStatuses } from "@/lib/session-loop";
 
 type Assignment = {
   id: string;
@@ -315,6 +317,7 @@ function OrganizationChildRecord() {
     { idPrefix: `legacy-iep-${id}`, defaultProfession: currentProfession },
   );
   const agreedGoals = savedAgreedGoals.length ? savedAgreedGoals : legacyActiveGoals;
+  const agreedGoalStatuses = latestGoalStatuses(agreedGoals, sessions, "organization");
   const actions = workspace?.childActions || {};
   const canRecordSession = Boolean(actions.canRecordSession && currentSessionProfession);
   const canAddNote = Boolean(actions.canAddNote);
@@ -449,7 +452,9 @@ function OrganizationChildRecord() {
       <AgreedGoalsSummary
         goals={agreedGoals}
         unavailable={Boolean(workspace?.agreedGoalsUnavailable && agreedGoals.length === 0)}
+        goalStatuses={agreedGoalStatuses}
       />
+      <GoalSessionProgress goals={agreedGoals} sessions={sessions} mode="organization" />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-testid="organization-child-summary">
         <Card className="overflow-hidden border-none shadow-sm lg:col-span-2">
@@ -717,14 +722,14 @@ function OrganizationChildRecord() {
           </div>
           <OrganizationSessionForm
             childId={id!}
+            childName={child.name}
             organizationId={organizationId}
             defaultProfession={currentProfession}
             defaultType={currentSessionProfession}
             iepGoals={agreedGoals}
             canRecord={canRecordSession}
             onSaved={async () => {
-              setSessionFormOpen(false);
-              await loadWorkspace();
+              await loadWorkspace({ background: true });
             }}
           />
         </DialogContent>

@@ -1,6 +1,9 @@
 import React from "react";
 import { Check } from "lucide-react";
 import { type AgreedGoal } from "@/lib/agreed-goals";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { GoalStatus } from "@/lib/goal-progress";
+import { GOAL_STATUS_LABELS } from "@/lib/session-loop";
 
 type Props = {
   goals: readonly AgreedGoal[];
@@ -8,6 +11,9 @@ type Props = {
   onToggle: (goalId: string) => void;
   disabled?: boolean;
   label?: string;
+  showStatusControl?: boolean;
+  goalStatuses?: Record<string, GoalStatus>;
+  onGoalStatusChange?: (goalId: string, status: GoalStatus) => void;
 };
 
 export function AgreedGoalPicker({
@@ -16,6 +22,9 @@ export function AgreedGoalPicker({
   onToggle,
   disabled = false,
   label = "מטרות מוסכמות שתורגלו",
+  showStatusControl = false,
+  goalStatuses = {},
+  onGoalStatusChange,
 }: Props) {
   return (
     <section className="space-y-2" dir="rtl" data-testid="agreed-goal-picker">
@@ -62,6 +71,30 @@ export function AgreedGoalPicker({
               </button>
             );
           })}
+        </div>
+      )}
+      {showStatusControl && selectedIds.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50/60 p-3" data-testid="goal-session-statuses">
+          <p className="text-xs font-semibold text-slate-700">מה מצב כל מטרה שנבחרה?</p>
+          {goals.filter((goal) => selectedIds.includes(goal.id)).map((goal) => (
+            <div key={goal.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 flex-1 text-xs leading-5 text-slate-700">{goal.description}</span>
+              <Select
+                value={goalStatuses[goal.id] || "in_progress"}
+                onValueChange={(value) => onGoalStatusChange?.(goal.id, value as GoalStatus)}
+                disabled={disabled}
+              >
+                <SelectTrigger className="h-9 w-[142px] rounded-lg bg-white text-xs" data-testid={`select-goal-status-${goal.id}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent dir="rtl">
+                  {(Object.entries(GOAL_STATUS_LABELS) as [GoalStatus, string][]).map(([status, statusLabel]) => (
+                    <SelectItem key={status} value={status} className="text-xs">{statusLabel}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ))}
         </div>
       )}
     </section>

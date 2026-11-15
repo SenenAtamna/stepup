@@ -88,6 +88,9 @@ async function submitSession() {
   fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
   await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
   fireEvent.change(notes, { target: { value: "תיאור שנשאר בטופס במקרה של כשל" } });
+  for (const metric of ["cooperation", "focus", "progress"]) {
+    fireEvent.click(screen.getByTestId(`button-session-metric-${metric}-3`));
+  }
   fireEvent.click(screen.getByRole("button", { name: "שמור תיעוד מפגש" }));
   await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
 }

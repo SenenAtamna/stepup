@@ -26,6 +26,7 @@
 - [Expo build Metro port](expo-build-port.md) — static Expo builds need one configurable Metro port across health, bundle, and manifest requests.
 - [Metro image dimension safety](metro-image-size-safety.md) — npm image-size has no patched release; keep Metro on the bounded local parser until upstream ships a safe version.
 - [Release gate runtime](release-gate-runtime.md) — isolate Expo Metro/build ports, verify artifact paths, and keep long browser smokes within their timeout without orphaned children.
+- [StepUp Vitest runtime](stepup-vitest-runtime.md) — full frontend runs can exceed five seconds per browser-heavy test; use a longer command-level timeout instead of changing unrelated tests.
 - [Release gate Supabase token](release-gate-supabase-token.md) — test-schema sync needs a project-scoped Management token with database SQL access, not only the service-role key.
 - [Supabase test data isolation](supabase-test-data-isolation.md) — database-writing browser and integration tests must use a separate Supabase project and fail closed without one.
 - [Fresh test database bootstrap](fresh-test-project-bootstrap.md) — current setup SQL is not a migration-zero baseline; resolve test-only legacy prerequisites without claiming production RLS parity.

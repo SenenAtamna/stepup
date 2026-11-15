@@ -62,7 +62,7 @@ describe("therapist-facing goal labels", () => {
     const kindergartenBank = getGoalBankForProfession("גננת", 5);
     const goals = Object.values(kindergartenBank).flat();
 
-    expect(goals).toHaveLength(8);
+    expect(goals).toHaveLength(10);
     expect(goals).toContain(
       "ישתתף במפגש קבוצתי קצר בגן בעזרת תמיכה חזותית ובדרך השתתפות הנוחה לו, ויגיב לתוכן המפגש.",
     );
@@ -74,7 +74,7 @@ describe("therapist-facing goal labels", () => {
   it("does not query database rows for the kindergarten teacher", async () => {
     const from = vi.fn();
     const goals = await fetchGoalBankFromDB({ from } as any, "גננת", 5);
-    expect(Object.values(goals).flat()).toHaveLength(8);
+    expect(Object.values(goals).flat()).toHaveLength(10);
     expect(from).not.toHaveBeenCalled();
   });
 });

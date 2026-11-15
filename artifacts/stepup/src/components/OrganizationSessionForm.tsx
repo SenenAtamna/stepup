@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Check, ClipboardList, Loader2 } from "lucide-react";
+import { Check, ClipboardList, Loader2, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +14,11 @@ import {
   type ProfessionSessionFormDefinition,
 } from "@/utils/profession-session-form-schema";
 import { showError, showSuccess } from "@/utils/toast";
+import {
+  buildParentSessionMessage,
+  buildTeamSessionMessage,
+  copySessionMessage,
+} from "@/lib/session-loop";
 
 export const ORGANIZATION_SESSION_TYPES = [
   { value: "גננת", label: "גננת", profession: "גננת" },
@@ -29,6 +34,7 @@ export const ORGANIZATION_SESSION_TYPES = [
 
 type Props = {
   childId: string;
+  childName: string;
   organizationId?: string;
   defaultType?: string;
   defaultProfession?: string;
@@ -43,6 +49,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function OrganizationSessionForm({
   childId,
+  childName,
   organizationId,
   defaultType,
   defaultProfession,
@@ -58,6 +65,8 @@ export function OrganizationSessionForm({
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
   const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalStatus>>({});
+  const [parentSummary, setParentSummary] = useState("");
+  const [teamSummary, setTeamSummary] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,6 +90,8 @@ export function OrganizationSessionForm({
     setAnswers(initialAnswers);
     setSelectedGoals([]);
     setGoalStatuses({});
+    setParentSummary("");
+    setTeamSummary("");
   }, [form]);
 
   const setAnswer = (fieldId: string, value: Answer) => {
@@ -88,9 +99,16 @@ export function OrganizationSessionForm({
   };
 
   const toggleGoal = (goalId: string) => {
-    setSelectedGoals((current) => current.includes(goalId)
+    const removing = selectedGoals.includes(goalId);
+    setSelectedGoals((current) => removing
       ? current.filter((id) => id !== goalId)
       : [...current, goalId]);
+    setGoalStatuses((current) => {
+      if (!removing) return { ...current, [goalId]: current[goalId] || "in_progress" };
+      const next = { ...current };
+      delete next[goalId];
+      return next;
+    });
   };
 
   const save = async (event: FormEvent) => {
@@ -119,6 +137,12 @@ export function OrganizationSessionForm({
           })),
         }
       : undefined;
+    const selectedGoalData = iepGoals
+      .filter((goal) => selectedGoals.includes(goal.id))
+      .map((goal) => ({
+        description: goal.description,
+        status: goalStatuses[goal.id] || "in_progress",
+      }));
     const result = await invokeApi(
       `school-clinic/children/${childId}/sessions`,
       { type, date, note: note.trim(), ...(formData ? { formData } : {}) },
@@ -131,6 +155,18 @@ export function OrganizationSessionForm({
       setSaving(false);
       return;
     }
+    setParentSummary(buildParentSessionMessage({
+      childName,
+      goals: selectedGoalData,
+      metrics: {},
+      sessionDescription: note.trim(),
+    }));
+    setTeamSummary(buildTeamSessionMessage({
+      childName,
+      profession: profession || type || "צוות הגן",
+      note: note.trim(),
+      goals: selectedGoalData,
+    }));
     setNote("");
     setAnswers({});
     setSelectedGoals([]);
@@ -138,6 +174,15 @@ export function OrganizationSessionForm({
     setSaving(false);
     await onSaved();
     showSuccess("המפגש נשמר בתיק הילד/ה");
+  };
+
+  const copyText = async (value: string, label: string) => {
+    try {
+      await copySessionMessage(value);
+      showSuccess(`${label} הועתק`);
+    } catch {
+      showError("לא ניתן להעתיק את העדכון. אפשר לסמן ולהעתיק אותו ידנית.");
+    }
   };
 
   const firstProfessionField = form?.sections[0]?.fields.find((field) => field.id === "session_time");
@@ -204,6 +249,9 @@ export function OrganizationSessionForm({
           onToggle={toggleGoal}
           disabled={!canRecord || saving}
           label="מטרות מוסכמות שתורגלו"
+          showStatusControl
+          goalStatuses={goalStatuses}
+          onGoalStatusChange={(goalId, status) => setGoalStatuses((current) => ({ ...current, [goalId]: status }))}
         />
       )}
       <div className="space-y-2">
@@ -214,6 +262,46 @@ export function OrganizationSessionForm({
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
         {saving ? "שומר..." : "שמירת מפגש"}
       </Button>
+      {(parentSummary || teamSummary) && (
+        <section className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4" data-testid="organization-session-summary">
+          <div>
+            <h3 className="font-semibold text-emerald-950">העדכונים מוכנים לבדיקה</h3>
+            <p className="mt-1 text-xs leading-5 text-emerald-900">אפשר לערוך את הנוסח ולהעתיק אותו. דבר לא נשלח אוטומטית.</p>
+          </div>
+          {parentSummary && (
+            <div className="space-y-2 rounded-xl border border-emerald-100 bg-white p-3">
+              <Label htmlFor="organization-parent-session-summary">עדכון למחברת קשר / להורים</Label>
+              <textarea
+                id="organization-parent-session-summary"
+                value={parentSummary}
+                onChange={(event) => setParentSummary(event.target.value)}
+                className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm leading-6"
+                data-testid="textarea-organization-parent-summary"
+              />
+              <Button type="button" variant="outline" className="w-full gap-2" onClick={() => void copyText(parentSummary, "עדכון ההורים")} data-testid="button-copy-organization-parent-summary">
+                <Copy className="h-4 w-4" />
+                העתק עדכון למחברת קשר / להורים
+              </Button>
+            </div>
+          )}
+          {teamSummary && (
+            <div className="space-y-2 rounded-xl border border-emerald-100 bg-white p-3">
+              <Label htmlFor="organization-team-session-summary">עדכון לצוות הגן</Label>
+              <textarea
+                id="organization-team-session-summary"
+                value={teamSummary}
+                onChange={(event) => setTeamSummary(event.target.value)}
+                className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm leading-6"
+                data-testid="textarea-organization-team-summary"
+              />
+              <Button type="button" variant="outline" className="w-full gap-2" onClick={() => void copyText(teamSummary, "עדכון הצוות")} data-testid="button-copy-organization-team-summary">
+                <Copy className="h-4 w-4" />
+                העתק עדכון לצוות הגן
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
     </form>
   );
 }

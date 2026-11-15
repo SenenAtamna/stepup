@@ -90,6 +90,42 @@ export function applyGoalProgressUpdates(
   });
 }
 
+export function mergeGoalProgressIntoTrackingGoals(
+  storedGoals: unknown,
+  approvedGoals: readonly Pick<ApprovedGoal, "id" | "description">[],
+  updates: readonly GoalProgressUpdate[],
+): unknown[] {
+  const merged = Array.isArray(storedGoals) ? [...storedGoals] : [];
+  const approvedById = new Map(approvedGoals.map((goal) => [goal.id, goal]));
+  const normalizedDescription = (value: unknown) =>
+    typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLocaleLowerCase("he-IL") : "";
+
+  for (const update of updates) {
+    const approved = approvedById.get(update.goalId);
+    if (!approved) continue;
+    let index = merged.findIndex((goal, goalIndex) => goalIdFor(goal, goalIndex) === update.goalId);
+    if (index < 0) {
+      index = merged.findIndex((goal) => {
+        const description = typeof goal === "string"
+          ? goal
+          : goal && typeof goal === "object"
+            ? (goal as Record<string, unknown>).description
+            : "";
+        return normalizedDescription(description) === normalizedDescription(approved.description);
+      });
+    }
+    if (index >= 0) {
+      const current = merged[index];
+      merged[index] = current && typeof current === "object"
+        ? { ...(current as Record<string, unknown>), id: update.goalId, status: update.status }
+        : { id: update.goalId, description: approved.description, status: update.status };
+    } else {
+      merged.push({ id: update.goalId, description: approved.description, status: update.status });
+    }
+  }
+  return merged;
+}
+
 export function parseWorkedGoalIds(observations: unknown): string[] {
   const text = typeof observations === "string" ? observations : "";
   const match = text.match(/\*\*מטרות שנעבדו:\*\*\s*([^\n]+)/);
@@ -103,7 +139,8 @@ export function stripWorkedGoalMarker(observations: string): string {
     .split("\n")
     .filter((line) =>
       !line.startsWith("**מטרות שנעבדו:**")
-      && !line.startsWith("**מטרות מוסכמות:**"),
+      && !line.startsWith("**מטרות מוסכמות:**")
+      && !line.startsWith("**התקדמות מטרות:**"),
     )
     .join("\n")
     .trim();

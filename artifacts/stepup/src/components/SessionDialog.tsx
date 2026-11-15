@@ -24,19 +24,27 @@ import {
   getSpeechLanguageSessionForm,
 } from '@/utils/profession-form-config';
 import {
-  applyGoalProgressUpdates,
   formatWorkedGoalIds,
   formatGoalProgressLines,
   normalizeApprovedGoals,
   parseGoalProgress,
   parseWorkedGoalIds,
   stripWorkedGoalMarker,
+  mergeGoalProgressIntoTrackingGoals,
   validateGoalProgressUpdates,
   type GoalStatus,
 } from '@/lib/goal-progress';
 import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
 import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
 import { ProfessionSessionForm } from "@/components/ProfessionSessionForm";
+import { ParentSessionSummaryCard } from "@/components/ParentSessionSummaryCard";
+import {
+  buildWhatsAppShareUrl,
+  buildParentSessionMessage,
+  copySessionMessage,
+  getSmartMetricDefaults,
+  SESSION_CHART_METRICS,
+} from "@/lib/session-loop";
 import {
   getProfessionSessionForm,
   getSessionFormFields,
@@ -63,6 +71,18 @@ const metrics = [
   { id: 'energy', label: 'רמת אנרגיה', icon: Zap, options: [{ label: 'חיונית', value: 'חיונית' }, { label: 'רגועה', value: 'רגועה' }, { label: 'חסרת שקט', value: 'חסרת שקט' }, { label: 'עייפות', value: 'עייפות' }] },
   { id: 'progress', label: 'התקדמות במפגש', icon: TrendingUp, options: [{ label: 'משמעותית', value: 'משמעותית' }, { label: 'מתונה', value: 'מתונה' }, { label: 'מינימלית', value: 'מינימלית' }, { label: 'ללא שינוי', value: 'ללא שינוי' }] }
 ];
+const chartMetricLabels = new Set(SESSION_CHART_METRICS.map((metric) => metric.label));
+
+function stripGeneratedMetricLines(value: string): string {
+  return value
+    .split("\n")
+    .filter((line) => {
+      const match = line.match(/^\*\*([^*]+):\*\*/);
+      return !match || !chartMetricLabels.has(match[1] as (typeof SESSION_CHART_METRICS)[number]["label"]);
+    })
+    .join("\n")
+    .trim();
+}
 
 const genericQuickTags = [
   "מוטיבציה גבוהה", "עבודה עצמאית", "שיתוף פעולה מצוין", "סקרנות ויוזמה",
@@ -163,6 +183,10 @@ const SessionDialog = ({
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
+  const [parentSummary, setParentSummary] = useState("");
+  const [goalTrackingRecords, setGoalTrackingRecords] = useState<unknown[]>([]);
+  const [goalTrackingRecordsLoaded, setGoalTrackingRecordsLoaded] = useState(false);
+  const [goalTrackingLoadError, setGoalTrackingLoadError] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [engagement, setEngagement] = useState<number>(3);
@@ -186,11 +210,14 @@ const SessionDialog = ({
 
   useEffect(() => {
     if (open) {
+      setGoalTrackingRecordsLoaded(false);
+      setGoalTrackingLoadError(false);
       setOriginalNotes(null);
       setAiPrepared(false);
       setAiLoading(false);
       setSavedSessionId(session?.id || null);
       setJustSaved(false);
+      setParentSummary("");
       setSaveError(null);
       setSuccess('');
       setInitiative('');
@@ -525,29 +552,31 @@ const SessionDialog = ({
       }
       // Keep older structured notes intact when they are opened in the new
       // free-text editor. The therapist can then edit the complete original.
-      setNotes(stripWorkedGoalMarker(obs));
+      setNotes(stripGeneratedMetricLines(stripWorkedGoalMarker(obs)));
 
       const fetchGoals = async () => {
         try {
+          const childQuery = supabase.from('children').select('yearly_goals').eq('id', childId).single();
+          const reportQuery = suppliedAgreedGoals
+            ? Promise.resolve({ data: null, error: null })
+            : supabase.from('ai_reports')
+                .select('id, content')
+                .eq('child_id', childId)
+                .eq('type', 'iep')
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+          const [childResult, reportResult] = await Promise.all([childQuery, reportQuery]);
+          if (childResult.error || !childResult.data) throw childResult.error || new Error("Child tracking data unavailable");
+          const storedGoals = Array.isArray(childResult.data?.yearly_goals)
+            ? childResult.data.yearly_goals
+            : [];
+          setGoalTrackingRecords(storedGoals);
+          setGoalTrackingRecordsLoaded(true);
           if (suppliedAgreedGoals) {
             setChildGoals([...suppliedAgreedGoals]);
             return;
           }
-          const [childResult, reportResult] = await Promise.all([
-            supabase
-              .from('children')
-              .select('yearly_goals')
-              .eq('id', childId)
-              .single(),
-            supabase
-              .from('ai_reports')
-              .select('id, content')
-              .eq('child_id', childId)
-              .eq('type', 'iep')
-              .order('created_at', { ascending: false })
-              .limit(1)
-              .maybeSingle(),
-          ]);
           const reportContent = reportResult.data?.content as Record<string, unknown> | null;
           const reportGoals = normalizeAgreedGoals(reportContent?.goals, {
             idPrefix: `iep-${reportResult.data?.id || childId}`,
@@ -561,6 +590,7 @@ const SessionDialog = ({
           });
           setChildGoals(reportGoals.length ? reportGoals : childGoalsFallback);
         } catch (e) {
+          setGoalTrackingLoadError(true);
           console.error("[SessionDialog] Error loading child goals:", e);
         }
       };
@@ -718,6 +748,12 @@ const SessionDialog = ({
             : isClassTeacher
               ? hasClassTeacherInput
               : hasAnyInput;
+  const quickMetricValues = {
+    ...getSmartMetricDefaults(
+      selectedGoals.map((goalId) => goalStatuses[goalId] || "in_progress"),
+    ),
+    ...selections,
+  };
 
   const getProfessionSessionFields = (
     form: NonNullable<typeof professionSessionForm>,
@@ -783,6 +819,20 @@ const SessionDialog = ({
       setOriginalNotes(null);
       setAiPrepared(false);
     }
+  };
+
+  const handleCopyParentSummary = async () => {
+    try {
+      await copySessionMessage(parentSummary);
+      showSuccess("ההודעה הועתקה");
+    } catch {
+      showError("לא ניתן להעתיק את ההודעה. אפשר לסמן ולהעתיק אותה ידנית.");
+    }
+  };
+
+  const handleOpenWhatsApp = () => {
+    if (!parentSummary.trim()) return;
+    window.open(buildWhatsAppShareUrl(parentSummary), "_blank", "noopener,noreferrer");
   };
 
   const buildObservations = () => {
@@ -1016,12 +1066,21 @@ const SessionDialog = ({
     }
 
     const approvedGoals = normalizeApprovedGoals(childGoals);
-    const goalValidation = isFreeTextSessionMode
-      ? { ok: true as const, updates: [] }
-      : validateGoalProgressUpdates(approvedGoals, selectedGoals, goalStatuses);
+    const goalValidation = validateGoalProgressUpdates(approvedGoals, selectedGoals, goalStatuses);
     if (!goalValidation.ok) {
       showError(goalValidation.error);
       return;
+    }
+    if (selectedGoals.length > 0 && !goalTrackingRecordsLoaded) {
+      showError("לא ניתן לטעון את מעקב המטרות כרגע. המפגש לא נשמר כדי למנוע דריסת נתונים.");
+      return;
+    }
+    if (isFreeTextSessionMode) {
+      const missingChartMetrics = SESSION_CHART_METRICS.filter((metric) => !quickMetricValues[metric.id]);
+      if (missingChartMetrics.length) {
+        showError("בחרו ערך לכל שלושת מדדי המפגש, או סמנו מטרות כדי לקבל ערכי פתיחה אוטומטיים.");
+        return;
+      }
     }
 
     setLoading(true);
@@ -1032,8 +1091,15 @@ const SessionDialog = ({
     const selectedGoalDescriptions = childGoals
       .filter((goal) => selectedGoals.includes(goal.id))
       .map((goal) => goal.description);
+    const metricLines = isFreeTextSessionMode
+      ? SESSION_CHART_METRICS.flatMap((metric) => {
+          const value = quickMetricValues[metric.id];
+          return value ? [`**${metric.label}:** ${value}`] : [];
+        })
+      : [];
     const formattedObservations = [
       buildObservations(),
+      ...metricLines,
       formatWorkedGoalIds(selectedGoals),
       isFreeTextSessionMode && selectedGoalDescriptions.length
         ? `**מטרות מוסכמות:** ${selectedGoalDescriptions.join(" · ")}`
@@ -1081,16 +1147,30 @@ const SessionDialog = ({
       }
 
       if (goalUpdates.length > 0) {
-        const updatedGoals = applyGoalProgressUpdates(childGoals, goalUpdates);
+        const updatedGoals = mergeGoalProgressIntoTrackingGoals(goalTrackingRecords, approvedGoals, goalUpdates);
         const { error: goalsError } = await supabase
           .from('children')
           .update({ yearly_goals: updatedGoals })
           .eq('id', childId);
         if (goalsError) {
           showError("המפגש נשמר, אך עדכון סטטוס המטרות נכשל");
+        } else {
+          setGoalTrackingRecords(updatedGoals);
         }
       }
 
+      setParentSummary(buildParentSessionMessage({
+        childName,
+        goals: childGoals
+          .filter((goal) => selectedGoals.includes(goal.id))
+          .map((goal) => ({
+            description: goal.description,
+            status: goalUpdates.find((update) => update.goalId === goal.id)?.status || "in_progress",
+          })),
+        metrics: quickMetricValues,
+        nextStep,
+        sessionDescription: notes,
+      }));
       setSavedSessionId(sessionId);
       setJustSaved(true);
       showSuccess(existingId ? "המפגש עודכן בהצלחה" : "המפגש תועד בהצלחה");
@@ -1200,7 +1280,7 @@ const SessionDialog = ({
                      תיאור חופשי של המפגש
                    </Label>
                    <p className="text-xs leading-relaxed text-slate-500">
-                     כתבו במילים שלכם מה היה. אין צורך לבחור אפשרויות או למלא שאלון — בלחיצה על הכפתור ה-AI יארגן את הניסוח.
+                     כתבו במילים שלכם מה היה. אין צורך למלא שאלון; אפשר לבחור מטרות ומדדים מהירים, והמערכת תציע סטטוס פתיחה לפי המטרות.
                    </p>
                  </div>
                  <Textarea
@@ -1215,7 +1295,53 @@ const SessionDialog = ({
                    selectedIds={selectedGoals}
                    onToggle={toggleProfessionGoal}
                    disabled={loading || aiLoading}
+                   showStatusControl
+                   goalStatuses={goalStatuses}
+                   onGoalStatusChange={(goalId, status) =>
+                     setGoalStatuses((current) => ({ ...current, [goalId]: status }))
+                   }
                  />
+                 {goalTrackingLoadError && (
+                   <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900" role="alert">
+                     לא ניתן לטעון את מעקב המטרות. אפשר לשמור תיעוד בלי עדכון סטטוס, או לנסות שוב לאחר טעינה מחדש.
+                   </p>
+                 )}
+                 <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 md:p-4" dir="rtl" data-testid="session-chart-metrics">
+                   <div>
+                     <h3 className="text-sm font-semibold text-slate-800">מדדי המפגש לגרף ההתקדמות</h3>
+                     <p className="mt-1 text-xs leading-5 text-slate-500">
+                       כשמסמנים מטרות, ערכי הפתיחה מחושבים מהסטטוסים שלהן. בלי מטרות מסומנות יש לבחור ערך לכל מדד.
+                     </p>
+                   </div>
+                   {SESSION_CHART_METRICS.map((metric) => (
+                     <div key={metric.id} className="space-y-2">
+                       <p className="text-xs font-semibold text-slate-700">{metric.label}</p>
+                       <div role="group" aria-label={metric.label} className="grid grid-cols-4 gap-1.5">
+                         {metric.options.map((option) => {
+                           const selected = quickMetricValues[metric.id] === option.label;
+                           return (
+                             <button
+                               key={option.score}
+                               type="button"
+                               aria-pressed={selected}
+                               onClick={() => setSelections((current) => ({ ...current, [metric.id]: option.label }))}
+                               disabled={loading || aiLoading}
+                               data-testid={`button-session-metric-${metric.id}-${option.score}`}
+                               className={`min-h-12 rounded-xl border px-1.5 py-1 text-center transition-colors disabled:opacity-60 ${
+                                 selected
+                                   ? "border-blue-600 bg-blue-600 text-white"
+                                   : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50"
+                               }`}
+                             >
+                               <span className="block text-sm font-bold">{option.score}</span>
+                               <span className="block text-[10px] leading-4">{option.label}</span>
+                             </button>
+                           );
+                         })}
+                       </div>
+                     </div>
+                   ))}
+                 </section>
                  <div className="flex flex-wrap items-center gap-2">
                    {aiPrepared && (
                      <span className="text-[10px] text-primary/70 bg-primary/5 border border-primary/10 rounded-full px-2 py-1">
@@ -2138,9 +2264,20 @@ const SessionDialog = ({
              </Collapsible>}
 
             {justSaved && savedSessionId && !session?.is_locked && (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">
-                <p className="text-sm font-bold text-emerald-900">התיעוד נשמר.</p>
-                <p className="text-xs text-emerald-800 leading-relaxed">אפשר לנעול עכשיו אם סיימת את היום עם הילד.</p>
+              <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-emerald-900">התיעוד נשמר.</p>
+                  <p className="text-xs leading-relaxed text-emerald-800">אפשר לעבור על הודעת ההורים, לערוך אותה ולהעתיק או לפתוח ב־WhatsApp.</p>
+                </div>
+                {parentSummary && (
+                  <ParentSessionSummaryCard
+                    value={parentSummary}
+                    onChange={setParentSummary}
+                    onCopy={handleCopyParentSummary}
+                    onWhatsApp={handleOpenWhatsApp}
+                  />
+                )}
+                <p className="text-xs leading-relaxed text-emerald-800">פתיחת WhatsApp מציגה את ההודעה בלבד; היא לא נשלחת בלי פעולה שלך.</p>
                 <Button
                   type="button"
                   className="w-full h-11 rounded-xl gap-2"

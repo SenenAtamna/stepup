@@ -54,6 +54,8 @@ import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
 import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
+import { GoalSessionProgress } from '@/components/GoalSessionProgress';
+import { latestGoalStatuses } from '@/lib/session-loop';
 import { normalizeAgreedGoals } from '@/lib/agreed-goals';
 import ParentConversationDialog from '@/components/ParentConversationDialog';
 import OnboardingWizard from '@/components/OnboardingWizard';
@@ -383,6 +385,13 @@ const ChildProfile = () => {
 
   const isProfileComplete = child.isProfileComplete();
   const yearlyGoals = Array.isArray(child.yearlyGoals) ? child.yearlyGoals : [];
+  const storedGoalStatuses = Object.fromEntries(
+    normalizeApprovedGoals(yearlyGoals).map((goal) => [goal.id, goal.status]),
+  );
+  const agreedGoalStatuses = {
+    ...storedGoalStatuses,
+    ...latestGoalStatuses(agreedGoals, sessions, "private"),
+  };
   const achievedGoals = yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = yearlyGoals.length > 0 ? (achievedGoals / yearlyGoals.length) * 100 : 0;
   
@@ -531,6 +540,7 @@ const ChildProfile = () => {
           goals={agreedGoals}
           loading={reportsLoading}
           privateMode
+          goalStatuses={agreedGoalStatuses}
         />
 
         <div className="w-full min-w-0 space-y-4" dir="rtl">
@@ -768,6 +778,7 @@ const ChildProfile = () => {
               )}
             </section>
             <ClinicalInsights sessions={sessions} />
+            <GoalSessionProgress goals={agreedGoals} sessions={sessions} mode="private" />
 
             <section className="space-y-4">
               <h2 className="text-xl font-bold flex items-center gap-2">

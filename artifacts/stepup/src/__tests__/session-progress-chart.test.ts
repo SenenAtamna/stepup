@@ -18,4 +18,20 @@ describe("session progress chart data", () => {
     expect(getMetricValue("**שיתוף פעולה:** לא צוין", "שיתוף פעולה")).toBeNull();
     expect(getMetricValue("**שיתוף פעולה:** ערך לא מוכר", "שיתוף פעולה")).toBeNull();
   });
+
+  it("reads the quick metric values saved by the free-text session flow", () => {
+    const points = buildSessionProgressData([{
+      date: "2026-11-15T10:00:00Z",
+      observations: [
+        "**שיתוף פעולה:** טוב",
+        "**מיקוד וריכוז:** בינוני",
+        "**התקדמות במפגש:** מתונה",
+      ].join("\n"),
+    }]);
+    expect(points[0]).toMatchObject({
+      "שיתוף פעולה": 3,
+      "מיקוד": 3,
+      "התקדמות": 3,
+    });
+  });
 });

@@ -352,8 +352,11 @@ describe("assigned organization patient browser flow", () => {
 
     await waitFor(() => {
       expect(screen.getByText("סיכום מפגש חדש בתיק הארגוני")).toBeTruthy();
-      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByRole("dialog")).toBeTruthy();
     });
+    expect(screen.getByTestId("organization-session-summary")).toBeTruthy();
+    expect(screen.getByTestId("textarea-organization-parent-summary")).toBeTruthy();
+    expect(screen.getByTestId("textarea-organization-team-summary")).toBeTruthy();
     expect(showSuccess).toHaveBeenCalledWith("המפגש נשמר בתיק הילד/ה");
     expect(
       invokeApi.mock.calls.some(([name]) => name === `children/${patient.id}/sessions`),
@@ -361,7 +364,9 @@ describe("assigned organization patient browser flow", () => {
     expect(
       invokeApi.mock.calls.some(([name]) => name === `school-clinic/children/${patient.id}/sessions`),
     ).toBe(true);
-  });
+    fireEvent.click(screen.getByTestId("button-close-organization-session-form"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  }, 15000);
 
   it("shows an unassigned manager a read-only session form", async () => {
     const managerWorkspace = {

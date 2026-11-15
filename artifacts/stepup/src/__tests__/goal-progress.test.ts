@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyGoalProgressUpdates,
   formatGoalProgressLines,
+  mergeGoalProgressIntoTrackingGoals,
   normalizeApprovedGoals,
   parseGoalProgress,
   parseWorkedGoalIds,
@@ -53,6 +54,17 @@ describe("goal progress contract", () => {
     ).toEqual([
       { id: "g1", description: "א", status: "achieved" },
       { id: "g2", description: "ב", status: "not_started" },
+    ]);
+  });
+
+  it("merges approved plan statuses into saved child tracking without dropping existing goals", () => {
+    expect(mergeGoalProgressIntoTrackingGoals(
+      [{ id: "legacy", description: "מטרה ישנה", status: "achieved" }],
+      [{ id: "iep-goal", description: "מטרה חדשה" }],
+      [{ goalId: "iep-goal", status: "in_progress" }],
+    )).toEqual([
+      { id: "legacy", description: "מטרה ישנה", status: "achieved" },
+      { id: "iep-goal", description: "מטרה חדשה", status: "in_progress" },
     ]);
   });
 });

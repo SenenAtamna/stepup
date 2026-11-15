@@ -3,12 +3,15 @@ import { Target } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shortenSuccessIndicator, type AgreedGoal } from "@/lib/agreed-goals";
+import type { GoalStatus } from "@/lib/goal-progress";
+import { GOAL_STATUS_LABELS } from "@/lib/session-loop";
 
 type Props = {
   goals: readonly AgreedGoal[];
   loading?: boolean;
   unavailable?: boolean;
   privateMode?: boolean;
+  goalStatuses?: Record<string, GoalStatus>;
 };
 
 export function AgreedGoalsSummary({
@@ -16,6 +19,7 @@ export function AgreedGoalsSummary({
   loading = false,
   unavailable = false,
   privateMode = false,
+  goalStatuses = {},
 }: Props) {
   return (
     <Card
@@ -70,6 +74,17 @@ export function AgreedGoalsSummary({
                   {goal.sourceLabel && !privateMode && (
                     <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] text-sky-800">
                       {goal.sourceLabel}
+                    </span>
+                  )}
+                  {goalStatuses[goal.id] && (
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      goalStatuses[goal.id] === "achieved"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : goalStatuses[goal.id] === "in_progress"
+                          ? "bg-blue-100 text-blue-800"
+                          : "bg-slate-100 text-slate-700"
+                    }`}>
+                      {GOAL_STATUS_LABELS[goalStatuses[goal.id]]}
                     </span>
                   )}
                 </div>

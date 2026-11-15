@@ -1,0 +1,237 @@
+import {
+  parseGoalProgress,
+  parseWorkedGoalIds,
+  type GoalStatus,
+} from "@/lib/goal-progress";
+import type { AgreedGoal } from "@/lib/agreed-goals";
+
+export const GOAL_STATUS_LABELS: Record<GoalStatus, string> = {
+  not_started: "טרם התחיל",
+  in_progress: "בתהליך",
+  achieved: "הושג",
+};
+
+export const SESSION_CHART_METRICS = [
+  {
+    id: "cooperation",
+    label: "שיתוף פעולה",
+    options: [
+      { score: 4, label: "מצוין" },
+      { score: 3, label: "טוב" },
+      { score: 2, label: "חלקי" },
+      { score: 1, label: "נמוך" },
+    ],
+  },
+  {
+    id: "focus",
+    label: "מיקוד וריכוז",
+    options: [
+      { score: 4, label: "גבוה" },
+      { score: 3, label: "בינוני" },
+      { score: 2, label: "נמוך" },
+      { score: 1, label: "מוסח" },
+    ],
+  },
+  {
+    id: "progress",
+    label: "התקדמות במפגש",
+    options: [
+      { score: 4, label: "משמעותית" },
+      { score: 3, label: "מתונה" },
+      { score: 2, label: "מינימלית" },
+      { score: 1, label: "ללא שינוי" },
+    ],
+  },
+] as const;
+
+export type SessionChartMetricId = (typeof SESSION_CHART_METRICS)[number]["id"];
+
+export type SessionGoalProgressEvent = {
+  sessionId: string;
+  date: string;
+  status: GoalStatus;
+};
+
+type SessionLike = {
+  id?: string;
+  date?: string;
+  session_date?: string;
+  createdAt?: string;
+  created_at?: string;
+  observations?: string;
+  formData?: Record<string, unknown>;
+  form_data?: Record<string, unknown>;
+};
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+
+function normalizeMetricScore(statuses: readonly GoalStatus[]): number | null {
+  if (!statuses.length) return null;
+  const scores = statuses.map((status) => status === "achieved" ? 4 : status === "in_progress" ? 3 : 2);
+  return Math.max(1, Math.min(4, Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)));
+}
+
+export function getSmartMetricDefaults(
+  statuses: readonly GoalStatus[],
+): Partial<Record<SessionChartMetricId, string>> {
+  const score = normalizeMetricScore(statuses);
+  if (score === null) return {};
+  return Object.fromEntries(
+    SESSION_CHART_METRICS.map((metric) => [
+      metric.id,
+      metric.options.find((option) => option.score === score)?.label || "",
+    ]),
+  ) as Partial<Record<SessionChartMetricId, string>>;
+}
+
+function sessionFormData(session: SessionLike): Record<string, unknown> {
+  return asRecord(session.formData ?? session.form_data);
+}
+
+function sessionDate(session: SessionLike): string {
+  return session.date || session.createdAt || session.created_at || session.session_date || "";
+}
+
+export function buildGoalProgressHistory(
+  goals: readonly AgreedGoal[],
+  sessions: readonly SessionLike[],
+  mode: "private" | "organization",
+): Record<string, SessionGoalProgressEvent[]> {
+  const allowedIds = new Set(goals.map((goal) => goal.id));
+  const events: Record<string, SessionGoalProgressEvent[]> = {};
+
+  for (const session of sessions) {
+    const date = sessionDate(session);
+    const sessionId = session.id || `${date}-${Object.keys(events).length}`;
+    if (mode === "private") {
+      const observations = session.observations || "";
+      const selectedIds = parseWorkedGoalIds(observations);
+      const statuses = parseGoalProgress(observations);
+      for (const goalId of selectedIds) {
+        if (!allowedIds.has(goalId)) continue;
+        (events[goalId] ||= []).push({
+          sessionId,
+          date,
+          status: statuses[goalId] || "in_progress",
+        });
+      }
+      continue;
+    }
+
+    const workedGoals = sessionFormData(session).worked_goals;
+    if (!Array.isArray(workedGoals)) continue;
+    for (const value of workedGoals) {
+      const goal = asRecord(value);
+      const goalId = typeof goal.id === "string" ? goal.id : "";
+      const status = goal.status;
+      if (!allowedIds.has(goalId) || (status !== "not_started" && status !== "in_progress" && status !== "achieved")) {
+        continue;
+      }
+      (events[goalId] ||= []).push({ sessionId, date, status });
+    }
+  }
+
+  for (const goalId of Object.keys(events)) {
+    events[goalId].sort((left, right) => new Date(left.date).getTime() - new Date(right.date).getTime());
+  }
+  return events;
+}
+
+export function latestGoalStatuses(
+  goals: readonly AgreedGoal[],
+  sessions: readonly SessionLike[],
+  mode: "private" | "organization",
+): Record<string, GoalStatus> {
+  return Object.fromEntries(
+    Object.entries(buildGoalProgressHistory(goals, sessions, mode))
+      .flatMap(([goalId, events]) => {
+        const latest = events[events.length - 1];
+        return latest ? [[goalId, latest.status]] : [];
+      }),
+  );
+}
+
+function conciseSessionDescription(value: string | undefined): string {
+  const text = (value || "")
+    .split("\n")
+    .map((line) => line.replace(/^\*\*[^*\n]+:\*\*\s*/, "").trim())
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return "";
+  const firstSentence = text.split(/(?<=[.!?])\s+/)[0] || text;
+  return firstSentence.length > 180 ? `${firstSentence.slice(0, 177).trimEnd()}…` : firstSentence;
+}
+
+export function buildParentSessionMessage(input: {
+  childName: string;
+  goals: readonly { description: string; status: GoalStatus }[];
+  metrics: Partial<Record<SessionChartMetricId, string>>;
+  nextStep?: string;
+  sessionDescription?: string;
+}): string {
+  const goalText = input.goals.length
+    ? input.goals.map((goal) => goal.description).join(" וגם ")
+    : "הפעילות שנבחרה למפגש";
+  const statusText = input.goals.length
+    ? input.goals.map((goal) => `${goal.description}: ${GOAL_STATUS_LABELS[goal.status]}`).join(" · ")
+    : "";
+  const metricText = SESSION_CHART_METRICS
+    .map((metric) => input.metrics[metric.id] ? `${metric.label}: ${input.metrics[metric.id]}` : "")
+    .filter(Boolean)
+    .join(" · ");
+  const practice = input.nextStep?.trim()
+    || "אפשר להמשיך לתרגל את המטרה בפעילות יומיומית קצרה ונעימה.";
+  const participation = conciseSessionDescription(input.sessionDescription);
+
+  return [
+    `שלום, רצינו לשתף ש${input.childName} השתתף/ה היום במפגש.`,
+    participation ? `במפגש נצפה: ${participation}` : "",
+    input.goals.length ? `עבדנו על ${goalText}.` : `במפגש תועדה ${goalText}.`,
+    statusText ? `עדכון המטרות: ${statusText}.` : "",
+    metricText ? `במפגש תועדו המדדים הבאים: ${metricText}.` : "נמשיך לעקוב אחר ההתקדמות במפגשים.",
+    `להמשך, ${practice}`,
+    "נמשיך לעדכן. תודה!",
+  ].filter(Boolean).join("\n");
+}
+
+export function buildTeamSessionMessage(input: {
+  childName: string;
+  profession: string;
+  note: string;
+  goals: readonly { description: string; status: GoalStatus }[];
+}): string {
+  const goalLines = input.goals.map(
+    (goal) => `• ${goal.description} — ${GOAL_STATUS_LABELS[goal.status]}`,
+  );
+  return [
+    `עדכון לצוות הגן עבור ${input.childName} · ${input.profession}:`,
+    input.note.trim(),
+    goalLines.length ? `מטרות שנעבדו:\n${goalLines.join("\n")}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+export function buildWhatsAppShareUrl(message: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
+export async function copySessionMessage(value: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(value);
+    return;
+  }
+  const field = document.createElement("textarea");
+  field.value = value;
+  field.setAttribute("readonly", "");
+  field.style.position = "fixed";
+  field.style.opacity = "0";
+  document.body.appendChild(field);
+  field.select();
+  const copied = document.execCommand("copy");
+  field.remove();
+  if (!copied) throw new Error("ההעתקה לא הצליחה");
+}
