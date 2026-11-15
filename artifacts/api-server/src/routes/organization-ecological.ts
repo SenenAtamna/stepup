@@ -12,8 +12,9 @@ import {
   isEarlyChildhoodContext,
   requiresQuantitativeSuccessIndicators,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
-import type { EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import type { EcoProfessionalProfileFallback, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { buildEcologicalDraft, clinicalDomains, EcoError, selectedSources, validateModelSelection } from "../lib/ecological-knowledge";
+import { applySharedEcologicalGoalRules } from "../lib/ecological-plan-rules";
 import { expectedVersion, record, validateContext, validateContribution, validateEnvironments, validateGoals } from "../lib/ecological-validation";
 import { buildEcologicalDocx } from "../lib/ecological-docx";
 import { hashDeliveryToken } from "../lib/document-delivery-security";
@@ -136,6 +137,96 @@ async function workspace(scope: Scope): Promise<EcoWorkspace> {
     overarchingGoals,
   };
 }
+function textValues(value: unknown): string[] {
+  const values = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  return [...new Set(values.flatMap((item) =>
+    typeof item === "string" && item.trim() ? [item.trim().slice(0, 2000)] : [],
+  ))];
+}
+function profileMatchesProfession(profileProfession: unknown, professionKey: string): boolean {
+  if (typeof profileProfession !== "string") return false;
+  const actual = profileProfession.trim().toLocaleLowerCase("he-IL");
+  const normalized = actual.replace(/[\s/_־–-]+/g, "");
+  const aliases: Record<string, string[]> = {
+    kindergarten_teacher: ["גננת", "kindergarten_teacher"],
+    speech_language_pathologist: ["קלינאית תקשורת", "קלינאי תקשורת", "קלינאות תקשורת", "speech_language_pathologist"],
+    occupational_therapist: ["ריפוי בעיסוק", "מרפאה בעיסוק", "מרפא בעיסוק", "occupational_therapist"],
+    physical_therapist: ["פיזיותרפיה", "פיזיותרפיסט", "physical_therapist"],
+    emotional_therapist: ["טיפול רגשי", "מטפלת רגשית", "מטפל רגשי", "emotional_therapist"],
+    behavior_analyst: ["ניתוח התנהגות", "מנתחת התנהגות", "מנתח התנהגות", "behavior_analyst"],
+    class_teacher: ["מחנכת", "מחנך", "class_teacher"],
+    special_education_teacher: ["חינוך מיוחד", "הוראה מותאמת", "special_education_teacher"],
+  };
+  return (aliases[professionKey] || [professionKey]).some((alias) =>
+    normalized === alias.toLocaleLowerCase("he-IL").replace(/[\s/_־–-]+/g, ""),
+  );
+}
+async function selectedProfileFallbacks(scope: Scope, sources: EcoWorkspace["contributions"]): Promise<EcoProfessionalProfileFallback[]> {
+  const authorIds = [...new Set(sources.map((source) => source.author_id))];
+  if (!authorIds.length) return [];
+  const { data: assignments, error: assignmentError } = await scope.admin
+    .from("school_clinic_child_assignments")
+    .select("therapist_id")
+    .eq("organization_id", scope.org)
+    .eq("child_id", scope.child)
+    .eq("status", "פעילה")
+    .in("role", ["מובילה", "מטפלת נוספת"])
+    .in("therapist_id", authorIds);
+  if (assignmentError) throw new EcoError(503, "eco_profile_unavailable", "לא ניתן לאמת את שיוך מקורות התוכנית.");
+  const activeAuthorIds = new Set((assignments || []).map((row) => row.therapist_id));
+  const activeSources = sources.filter((source) => activeAuthorIds.has(source.author_id));
+  if (!activeSources.length) return [];
+  const { data: profiles, error: profileError } = await scope.admin
+    .from("school_clinic_child_profiles")
+    .select("id,therapist_id,profession,content")
+    .eq("organization_id", scope.org)
+    .eq("child_id", scope.child)
+    .in("therapist_id", [...new Set(activeSources.map((source) => source.author_id))]);
+  if (profileError) throw new EcoError(503, "eco_profile_unavailable", "לא ניתן לטעון פרופילים מקצועיים של מקורות התוכנית.");
+
+  const matchedProfiles = (profiles || []).flatMap((profile) => {
+    const source = activeSources.find((item) =>
+      item.author_id === profile.therapist_id && profileMatchesProfession(profile.profession, item.profession));
+    if (!source) return [];
+    const content = record(profile.content);
+    return [{
+      id: profile.id as string,
+      fallback: {
+        sourceId: source.id,
+        profession: source.profession,
+        strengths: textValues(content.strengths),
+        supportFocuses: textValues(content.support_focuses ?? content.supportFocuses ?? content.adaptations),
+        homeRecommendations: textValues(
+          content.home_recommendations ?? content.homeRecommendations
+            ?? content.parent_home_recommendations ?? content.parent_recommendations,
+        ),
+      } satisfies EcoProfessionalProfileFallback,
+    }];
+  });
+  if (!matchedProfiles.length) return [];
+  const { data: ieps, error: iepError } = await scope.admin
+    .from("school_clinic_ieps")
+    .select("source_profile_id,content")
+    .eq("organization_id", scope.org)
+    .eq("child_id", scope.child)
+    .eq("school_year", scope.year)
+    .eq("is_active", true)
+    .in("source_profile_id", matchedProfiles.map((profile) => profile.id));
+  if (iepError) throw new EcoError(503, "eco_profile_unavailable", "לא ניתן לטעון המלצות בית מהתיק המקצועי.");
+  const recommendationsByProfile = new Map<string, string[]>();
+  for (const iep of ieps || []) {
+    const recommendations = textValues(record(iep.content).parent_recommendations);
+    const existing = recommendationsByProfile.get(iep.source_profile_id) || [];
+    recommendationsByProfile.set(iep.source_profile_id, [...new Set([...existing, ...recommendations])]);
+  }
+  return matchedProfiles.map(({ id, fallback }) => ({
+    ...fallback,
+    homeRecommendations: [...new Set([
+      ...fallback.homeRecommendations,
+      ...(recommendationsByProfile.get(id) || []),
+    ])],
+  }));
+}
 async function billing(scope: Scope) {
   const result = await checkSubscriptionAccess(scope.admin, scope.actor);
   if (!result.allowed) throw new EcoError(result.status, result.payload.error, result.payload.message);
@@ -217,22 +308,29 @@ router.post(path, async (req, res): Promise<void> => {
           { maxAttempts: 1, overallTimeoutMs: 45_000, suppressClinicalContentLogs: true,
             usageContext: { taskType: "organization_ecological_iep" } },
         );
-        draft.goals = validateModelSelection(output, draft.candidates).map((candidateId) => ({ candidateId, timeline: "", evaluation: "" }));
+        draft.goals = applySharedEcologicalGoalRules(
+          validateModelSelection(output, draft.candidates).map((candidateId) => ({ candidateId, timeline: "", evaluation: "" })),
+          draft.candidates,
+          draft.overarchingGoals,
+          draft.environments,
+          draft.educationalSettingType,
+        );
       }
       // Recheck membership, assignment, source versions and config after async AI.
       const fresh = await workspace(auth); managerRequired(fresh); await billing(auth);
-      selectedSources(fresh, body.sourceIds);
+      const freshSources = selectedSources(fresh, body.sourceIds);
       if (fresh.configVersion !== state.configVersion || JSON.stringify(fresh.child) !== JSON.stringify(state.child)) {
         throw new EcoError(409, "eco_stale", "נתוני התיק השתנו במהלך הכנת הטיוטה. יש לנסות שוב.");
       }
       draft.overarchingGoals = fresh.overarchingGoals;
+      draft.professionalProfileFallbacks = await selectedProfileFallbacks(auth, freshSources);
       res.json({ content: draft, expectedVersion: fresh.plans[0]?.version || 0 }); return;
     }
     if (body.action === "plan") {
       if (expectedVersion(body.configVersion) !== state.configVersion) throw new EcoError(409, "eco_stale", "הגדרות הסביבות השתנו. יש ליצור טיוטה מחדש.");
       if (body.status !== "draft" && body.status !== "final") throw new EcoError(400, "eco_invalid_input", "סטטוס תוכנית לא תקין.");
       const fresh = await workspace(auth); managerRequired(fresh); await billing(auth);
-      selectedSources(fresh, body.sourceIds);
+      const freshSources = selectedSources(fresh, body.sourceIds);
       const previousPlan = fresh.plans.find((plan) => plan.version === expectedVersion(body.expectedVersion));
       const previousContent = record(previousPlan?.content ?? {});
       const previousDemoLabel = typeof previousContent.demoLabel === "string"
@@ -247,7 +345,7 @@ router.post(path, async (req, res): Promise<void> => {
         fresh.child.age,
         fresh.educationalSettingType,
       );
-      draft.goals = validateGoals(
+      draft.goals = applySharedEcologicalGoalRules(validateGoals(
         body.goals,
         draft.candidates.map((item) => item.id),
         fresh.overarchingGoals.map((goal) => goal.id),
@@ -259,7 +357,12 @@ router.post(path, async (req, res): Promise<void> => {
         body.status === "final",
         body.status === "final" && isEarlyChildhoodContext(fresh.child.age, fresh.educationalSettingType),
         body.status === "final" && requiresQuantitativeSuccessIndicators(fresh.educationalSettingType),
-      ).map((goal) => adaptEcologicalGoalForContext(goal, fresh.child.age, fresh.educationalSettingType));
+      ).map((goal) => adaptEcologicalGoalForContext(goal, fresh.child.age, fresh.educationalSettingType)),
+      draft.candidates,
+      fresh.overarchingGoals,
+      fresh.environments,
+      fresh.educationalSettingType);
+      draft.professionalProfileFallbacks = await selectedProfileFallbacks(auth, freshSources);
       draft.overarchingGoals = fresh.overarchingGoals;
       if (body.status === "final" && (!draft.context.meetingDate || !draft.context.team)) {
         throw new EcoError(400, "eco_review_required", "לפני אישור יש לתעד תאריך ישיבה וצוות. אין צורך בחתימות מומצאות.");

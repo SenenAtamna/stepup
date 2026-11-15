@@ -23,6 +23,7 @@ import { organizationPlanSchemas } from "@workspace/stepup-catalog/plan-document
 import { buildEcologicalDraft, candidatesFor, clinicalDomains, selectedSources, validateModelSelection } from "../src/lib/ecological-knowledge";
 import { validateContribution, validateContext, validateEnvironments, validateGoals } from "../src/lib/ecological-validation";
 import { buildEcologicalDocx } from "../src/lib/ecological-docx";
+import { applySharedEcologicalGoalRules, matchingApprovedOverarchingGoal } from "../src/lib/ecological-plan-rules";
 
 import { ECOLOGICAL_APPROVED_CLINICAL_GOALS } from "@workspace/stepup-catalog/ecological-approved-clinical-goals";
 
@@ -510,7 +511,7 @@ it("exports a general TALA in the shared format while preserving sources, enviro
     expect(xml).not.toContain("תפקוד נוכחי לפי תחומים");
     expect(xml).toContain("מטרות שנתיות");
     expect(xml).toContain("המלצות מקצועיות");
-    expect(xml).toContain("המלצות להורים/בית");
+    expect(xml).not.toContain("המלצות להורים/בית");
     expect(xml).not.toContain("מסגרת: חצר");
     expect(xml).toContain("חתימות");
     expect(xml).toContain("מדדי הצלחה");
@@ -576,6 +577,16 @@ it.each(["special_ed_kindergarten", "rehabilitative_daycare"])(
       free_play: { environment_strengths: "תצפית בסביבה ללא מטרה" },
     };
     const candidateIds = content.candidates.map((candidate) => candidate.id);
+      content.candidates.forEach((candidate) => {
+        candidate.adaptations = ["התאמה מקצועית חוזרת", "התאמה ייחודית"];
+      });
+      content.professionalProfileFallbacks = [{
+        sourceId: content.sources[0].id,
+        profession: content.sources[0].profession,
+        strengths: ["חוזקה מפרופיל מקצועי"],
+        supportFocuses: ["מוקד תמיכה מפרופיל מקצועי"],
+        homeRecommendations: ["המלצה לבית מתוך התיק המקצועי"],
+      }];
     content.goals = [
       {
         candidateId: candidateIds[0],
@@ -608,6 +619,15 @@ it.each(["special_ed_kindergarten", "rehabilitative_daycare"])(
       const visibleText = [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)].map((match) => match[1]).join(" ");
       expect(visibleText).toContain("סדנה ויצירה ומשחקי שולחן");
       expect(visibleText).not.toContain("תצפית בסביבה ללא מטרה");
+      expect(visibleText).toContain("חוזקה מפרופיל מקצועי");
+      expect(visibleText).toContain("מוקד תמיכה מפרופיל מקצועי");
+      expect(visibleText).toContain("המלצה לבית מתוך התיק המקצועי");
+      expect(visibleText).not.toContain("לא קושרה מטרת־על מאושרת");
+      expect(visibleText).not.toContain("לא תועד מידע על חוזקות בסביבה זו.");
+      expect(visibleText).not.toContain("לא תועד מידע על מוקדי תמיכה בסביבה זו.");
+      expect(visibleText).not.toContain("לא תועדו המלצות נפרדות לבית.");
+      const firstGoalBlock = visibleText.slice(visibleText.indexOf("מטרה 1 —"), visibleText.indexOf("מטרה 2 —"));
+      expect([...firstGoalBlock.matchAll(/התאמה מקצועית חוזרת/g)]).toHaveLength(1);
       expect([...visibleText.matchAll(/מטרה 1 —/g)]).toHaveLength(1);
       expect([...visibleText.matchAll(/מדד יעד קצר ב־3 מתוך 4 הזדמנויות/g)]).toHaveLength(1);
       expect([...visibleText.matchAll(/מדד שנתי ב־4 מתוך 5 הזדמנויות/g)]).toHaveLength(1);
@@ -617,6 +637,79 @@ it.each(["special_ed_kindergarten", "rehabilitative_daycare"])(
     }
   },
 );
+
+it("maps approved overarching goals and assigns goals to their primary kindergarten environment", () => {
+  const environments = [
+    { id: "meeting", label: "מפגש קבוצתי" },
+    { id: "workshop_art", label: "סדנה ויצירה" },
+    { id: "table_games", label: "משחקי שולחן" },
+    { id: "yard", label: "חצר" },
+  ];
+  const candidates = [
+    { ...buildEcologicalDraft(state(), [contribution]).candidates[0], id: "meeting-goal",
+      domainLabel: "השתתפות במפגש ולמידה בקבוצה", goal: "השתתפות במפגש" },
+    { ...buildEcologicalDraft(state(), [contribution]).candidates[0], id: "craft-goal",
+      domainLabel: "תפקודים ניהוליים והתארגנות במשימה", goal: "יבצע רצף פעילות בסדנה, ביצירה או במשחקי שולחן." },
+  ];
+  const approvedGoals = [
+    { id: "overarching-1", label: "השתתפות · השתתפות במשחק, בקבוצה ובפעילויות הגן", status: "פעילה" },
+    { id: "overarching-2", label: "עצמאות · עצמאות בשגרות יום־יום ובמעברים", status: "פעילה" },
+  ];
+  expect(matchingApprovedOverarchingGoal(candidates[0].domainLabel, approvedGoals)?.id).toBe("overarching-1");
+  const mapped = applySharedEcologicalGoalRules([
+    { candidateId: "meeting-goal", environmentIds: ["yard"], timeline: "", evaluation: "" },
+    { candidateId: "craft-goal", environmentIds: ["yard"], timeline: "", evaluation: "" },
+  ], candidates, approvedGoals, environments, "special_ed_kindergarten");
+  expect(mapped[0].environmentIds).toEqual(["meeting"]);
+  expect(mapped[0].overarchingGoalIds).toEqual(["overarching-1"]);
+  expect(mapped[1].environmentIds).toEqual(["workshop_art", "table_games"]);
+});
+
+it("renders a mapped meeting goal under its primary environment in the Word document", async () => {
+  const content = buildEcologicalDraft(state(), [contribution]);
+  const candidate = content.candidates[0];
+  candidate.domainLabel = "השתתפות במפגש ולמידה בקבוצה";
+  candidate.goal = "ישתתף במפגש קבוצתי קצר בגן.";
+  content.environments = [
+    { id: "group_meeting", label: "מפגש קבוצתי" },
+    { id: "yard", label: "חצר" },
+  ];
+  content.overarchingGoals = [{
+    id: "approved-group-goal",
+    label: "השתתפות · השתתפות במשחק, בקבוצה ובפעילויות הגן",
+    status: "פעילה",
+  }];
+  content.goals = [{
+    candidateId: candidate.id,
+    environmentIds: ["yard"],
+    timeline: "עד אמצע שנה",
+    evaluation: "ב־4 מתוך 5 הזדמנויות",
+  }];
+  const buffer = await buildEcologicalDocx({
+    id: "mapped-meeting-goal",
+    version: 1,
+    status: "draft",
+    school_year: "2026",
+    period: "beginning",
+    author_name: "מנהלת",
+    created_at: "2026-11-15",
+    content,
+  });
+  const dir = mkdtempSync(join(tmpdir(), "eco-mapped-goal-"));
+  try {
+    const file = join(dir, "plan.docx");
+    writeFileSync(file, buffer);
+    const xml = execFileSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" });
+    const visibleText = [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)]
+      .map((match) => match[1])
+      .join(" ");
+    expect(visibleText).toContain("מפגש קבוצתי");
+    expect(visibleText).toContain("השתתפות במשחק, בקבוצה ובפעילויות הגן");
+    expect(visibleText).not.toContain("סביבות: חצר");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 it("keeps classroom wording in an explicitly non-kindergarten organization plan", async () => {
   const s = state();

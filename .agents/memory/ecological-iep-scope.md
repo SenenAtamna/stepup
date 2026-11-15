@@ -70,10 +70,12 @@ not silent rewrites of the clinical history.
 
 The organization has a manager-authored JSON layer of overarching goals, scoped to
 one child, organization, and school year. Individual TALA, shared ecological TALA,
-and TAHI remain separate documents; each links only to explicitly selected,
-approved overarching-goal IDs. Never derive clinical goals with AI or merge plan
-content into the overarching layer. Do not remove or unapprove an overarching goal
-while a plan still references it.
+and TAHI remain separate documents; each links only to approved overarching-goal
+IDs. Explicit selections take priority. A user-approved fixed domain map may fill a
+missing link only when it resolves uniquely to an existing approved goal; never
+create an unapproved goal or identifier. Never derive clinical goals with AI or
+merge plan content into the overarching layer. Do not remove or unapprove an
+overarching goal while a plan still references it.
 
 **Why:** The user asked to add an overarching-goals layer using JSON and to keep
 each plan type aligned without mixing their purposes or authorship.
@@ -82,6 +84,20 @@ each plan type aligned without mixing their purposes or authorship.
 against approved goals for the same child, organization, and year. For ecological
 clinical recommendations, continue using only approved resource-house JSON; the
 overarching goals are alignment context, not a source of clinical knowledge.
+
+In a shared ecological TALA, a fallback strength or support focus may come only
+from the professional profile linked to a selected contribution relevant to that
+goal, after rechecking the author's active assignment and profession. Home
+recommendations may come only from that same selected profile or its matching
+active individual TALA for the same child and school year. If no source is present,
+omit the empty field rather than inventing a replacement or sending it to AI.
+
+**Why:** The user requested these specific document fallbacks while keeping each
+profession and child file separate.
+
+**How to apply:** Preserve source IDs in the saved plan snapshot; scope profile and
+individual-plan reads to the same organization, child, year, selected author, and
+active assignment. Keep all clinical wording from saved records or approved JSON.
 
 The user confirmed that, in special-education settings, shared TALA is the primary
 organization plan; a therapist's individual TALA remains a separate additive

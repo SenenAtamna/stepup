@@ -46,6 +46,14 @@ export type EcoCandidate = {
   source: string; ageMin: number; ageMax: number;
   evidenceContributionIds: string[];
 };
+export type EcoProfessionalProfileFallback = {
+  /** The saved professional contribution this profile was explicitly linked to. */
+  sourceId: string;
+  profession: string;
+  strengths: string[];
+  supportFocuses: string[];
+  homeRecommendations: string[];
+};
 export type EcoObjective = { candidateId: string; timeline: string; evaluation: string };
 export type EcoGoal = EcoObjective & {
   /** Explicit manager selection; old saved plans may not contain this field. */
@@ -68,6 +76,8 @@ export type EcoPlanContent = {
   environments: EcoEnvironment[];
   /** Snapshot of manager-approved child-level goals used for explicit alignment. */
   overarchingGoals?: Array<{ id: string; label: string; status: string }>;
+  /** Small, scoped snapshots from profiles linked to selected professional sources. */
+  professionalProfileFallbacks?: EcoProfessionalProfileFallback[];
   child: { name: string; age: number | null };
   gaps: string[];
 };

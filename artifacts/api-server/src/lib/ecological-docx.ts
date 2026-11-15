@@ -5,6 +5,12 @@ import {
 import type { EcoCandidate, EcoContext, EcoPlan } from "@workspace/stepup-catalog/ecological-types";
 import { ecologicalProfessionLabel, observationsForEnvironment } from "@workspace/stepup-catalog/ecological-plan-layout";
 import {
+  alignedEnvironmentIds,
+  applySharedEcologicalGoalRules,
+  isCraftOrTabletopGoal,
+  matchingApprovedOverarchingGoal,
+} from "./ecological-plan-rules";
+import {
   adaptEcologicalCandidateForAge,
   adaptEcologicalGoalForContext,
   adaptEcologicalTextForAge,
@@ -70,17 +76,84 @@ function grid(headers: string[], rows: string[][], widths: number[]) {
   });
 }
 const shown = (value: unknown) => typeof value === "string" ? value.trim() : "";
-const professionalActionDetails = (candidate: EcoCandidate) => {
+function professionalActionDetails(candidate: EcoCandidate) {
   const activity = candidate.profession === "kindergarten_teacher"
     && /^(מטרה שנתית|יעד\s+\d+)/.test(candidate.activity)
     ? ""
     : candidate.activity;
-  return [
-    activity,
-    candidate.materials ? `אמצעים: ${candidate.materials}` : "",
-    candidate.adaptations.length ? `התאמות: ${candidate.adaptations.join(" · ")}` : "",
-  ].filter(Boolean).join(" · ");
-};
+  return {
+    activity: activity ? [activity] : [],
+    materials: candidate.materials ? [candidate.materials] : [],
+    adaptations: candidate.adaptations,
+  };
+}
+function uniqueText(values: string[]) {
+  const seen = new Set<string>();
+  return values.map((value) => value.trim().replace(/\s+/g, " "))
+    .filter((value) => {
+      const key = value.toLocaleLowerCase("he-IL");
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+type ProfessionActions = { activities: Set<string>; materials: Set<string>; adaptations: Set<string> };
+function addProfessionalAction(actions: Map<string, ProfessionActions>, candidate: EcoCandidate) {
+  const profession = ecologicalProfessionLabel(candidate.profession);
+  const current = actions.get(profession) || {
+    activities: new Set<string>(),
+    materials: new Set<string>(),
+    adaptations: new Set<string>(),
+  };
+  const details = professionalActionDetails(candidate);
+  details.activity.forEach((item) => current.activities.add(item.trim()));
+  details.materials.forEach((item) => current.materials.add(item.trim()));
+  details.adaptations.forEach((item) => current.adaptations.add(item.trim()));
+  actions.set(profession, current);
+}
+function formatProfessionalActions(actions: Map<string, ProfessionActions>) {
+  return [...actions.entries()].map(([profession, details]) => {
+    const lines = [
+      ...details.activities,
+      ...[...details.materials].map((item) => `אמצעים: ${item}`),
+      ...([...details.adaptations].length ? [`התאמות: ${[...details.adaptations].join(" · ")}`] : []),
+    ];
+    return lines.length ? `${profession}: ${lines.join(" · ")}` : "";
+  }).filter(Boolean);
+}
+function goalProfessionSourceIds(goal: EcoPlan["content"]["goals"][number], content: EcoPlan["content"]) {
+  const candidates = [goal.candidateId, ...(goal.objectives || []).map((objective) => objective.candidateId)]
+    .map((candidateId) => content.candidates.find((candidate) => candidate.id === candidateId))
+    .filter((candidate): candidate is EcoCandidate => Boolean(candidate));
+  return uniqueText(candidates.flatMap((candidate) => candidate.evidenceContributionIds));
+}
+function profileFallbackEvidence(
+  sourceIds: string[],
+  content: EcoPlan["content"],
+  field: "strengths" | "supportFocuses",
+) {
+  const sourcesById = new Map(content.sources.map((source) => [source.id, source]));
+  return uniqueText((content.professionalProfileFallbacks || [])
+    .filter((profile) => sourceIds.includes(profile.sourceId))
+    .flatMap((profile) => profile[field].map((value) => {
+      const source = sourcesById.get(profile.sourceId);
+      return source ? `${ecologicalProfessionLabel(source.profession)}: ${value}` : value;
+    })));
+}
+function goalEnvironmentIds(goal: EcoPlan["content"]["goals"][number], candidate: EcoCandidate, content: EcoPlan["content"]) {
+  return ["special_ed_kindergarten", "rehabilitative_daycare"].includes(content.educationalSettingType || "")
+    ? alignedEnvironmentIds(goal, candidate, content.environments)
+    : goal.environmentIds || [];
+}
+function linkedOverarchingGoals(goal: EcoPlan["content"]["goals"][number], candidate: EcoCandidate, content: EcoPlan["content"]) {
+  const explicit = (goal.overarchingGoalIds || [])
+    .map((id) => content.overarchingGoals?.find((item) => item.id === id))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    .map((item) => item.label);
+  if (explicit.length) return uniqueText(explicit);
+  const fallback = matchingApprovedOverarchingGoal(candidate.domainLabel, content.overarchingGoals);
+  return fallback ? [fallback.label] : [];
+}
 type EnvironmentGroup = {
   ids: string[];
   label: string;
@@ -96,10 +169,13 @@ function ecologicalEnvironmentGroups(content: EcoPlan["content"]): EnvironmentGr
     return groups;
   }
 
-  const tableGames = content.environments.find((environment) => environment.label.trim() === "משחקי שולחן");
-  const workshopArt = content.environments.find((environment) => environment.label.trim() === "סדנה ויצירה");
+  const tableGames = content.environments.find((environment) => environment.id === "table_games")
+    || content.environments.find((environment) => environment.label.trim() === "משחקי שולחן");
+  const workshopArt = content.environments.find((environment) => environment.id === "workshop_art")
+    || content.environments.find((environment) => environment.label.trim() === "סדנה ויצירה");
   if (!tableGames || !workshopArt || !content.goals.some((goal) =>
-    goal.environmentIds?.includes(tableGames.id) && goal.environmentIds.includes(workshopArt.id))) {
+    (goal.environmentIds?.includes(tableGames.id) && goal.environmentIds.includes(workshopArt.id))
+      || isCraftOrTabletopGoal(content.candidates.find((candidate) => candidate.id === goal.candidateId)))) {
     return groups;
   }
 
@@ -126,13 +202,25 @@ const dateLabel = (value: string) => {
 };
 /** Builds a general TALA without including separate session or environment observation records. */
 export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
-  const content = plan.content;
+  const content = {
+    ...plan.content,
+    goals: applySharedEcologicalGoalRules(
+      plan.content.goals,
+      plan.content.candidates,
+      plan.content.overarchingGoals,
+      plan.content.environments,
+      plan.content.educationalSettingType,
+    ),
+  };
   const context = content.context as EcoContext;
   const displayedContext = adaptEcologicalTextTree(context, content.child.age, content.educationalSettingType);
   const demoMetadata = content as unknown as { demoLabel?: unknown; fictionalDemo?: unknown };
   const demoLabel = typeof demoMetadata.demoLabel === "string" && demoMetadata.demoLabel.trim()
     ? demoMetadata.demoLabel.trim()
     : demoMetadata.fictionalDemo === true ? "כל השמות והפרטים במסמך בדיוניים" : "";
+  const homeRecommendations = uniqueText((content.professionalProfileFallbacks || [])
+    .flatMap((profile) => profile.homeRecommendations.map((recommendation) =>
+      `${ecologicalProfessionLabel(profile.profession)}: ${recommendation}`)));
   const displayedGoals = content.goals.map((goal) =>
     adaptEcologicalGoalForContext(goal, content.child.age, content.educationalSettingType));
   const repeatedGoalMeasures = requiresDistinctGoalMeasurements(content.child.age, content.educationalSettingType)
@@ -143,9 +231,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     if (!sourceCandidate) throw new Error("Saved plan contains an unresolved source identifier");
     const candidate = adaptEcologicalCandidateForAge(sourceCandidate, content.child.age, content.educationalSettingType);
     const shownGoal = displayedGoals[index];
-    const linkedGoals = (goal.overarchingGoalIds || [])
-      .map((id) => content.overarchingGoals?.find((item) => item.id === id)?.label)
-      .filter((label): label is string => Boolean(label))
+    const linkedGoals = linkedOverarchingGoals(goal, candidate, content)
       .map((label) => adaptEcologicalTextForAge(label, content.child.age, content.educationalSettingType));
     const objectives = (shownGoal.objectives || []).map((objective) => {
       const sourceItem = content.candidates.find((entry) => entry.id === objective.candidateId);
@@ -153,16 +239,11 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       return { objective, candidate: adaptEcologicalCandidateForAge(sourceItem, content.child.age, content.educationalSettingType) };
     });
     const environmentLabels = content.environments
-      .filter((environment) => goal.environmentIds?.includes(environment.id))
+      .filter((environment) => goalEnvironmentIds(goal, sourceCandidate, content).includes(environment.id))
       .map((environment) => adaptEcologicalTextForAge(environment.label, content.child.age, content.educationalSettingType));
-    const strategiesByProfession = new Map<string, string[]>();
+    const strategiesByProfession = new Map<string, ProfessionActions>();
     for (const item of [candidate, ...objectives.map((entry) => entry.candidate)]) {
-      const profession = ecologicalProfessionLabel(item.profession);
-      const details = professionalActionDetails(item);
-      if (!details) continue;
-      const entries = strategiesByProfession.get(profession) || [];
-      if (!entries.includes(details)) entries.push(details);
-      strategiesByProfession.set(profession, entries);
+      addProfessionalAction(strategiesByProfession, item);
     }
     const indicators = [
       shown(shownGoal.evaluation)
@@ -177,9 +258,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       candidate.goal,
       ...linkedGoals.map((label) => `מטרת־על מקושרת: ${label}`),
     ].join("\n");
-    const professionalStrategies = [...strategiesByProfession.entries()]
-      .map(([profession, entries]) => `${profession}: ${entries.join(" · ")}`)
-      .join("\n");
+    const professionalStrategies = formatProfessionalActions(strategiesByProfession).join("\n");
     const supports = earlyChildhoodSupportLabels(shownGoal.earlyChildhoodSupportIds, content.child.age, content.educationalSettingType);
     const strategies = [
       professionalStrategies,
@@ -207,8 +286,12 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     for (const group of ecologicalEnvironmentGroups(content)) {
       const environmentGoals = content.goals
         .map((goal, index) => ({ goal, index }))
-        .filter(({ goal, index }) =>
-          !renderedGoalIndexes.has(index) && goal.environmentIds?.some((id) => group.ids.includes(id)));
+        .filter(({ goal, index }) => {
+          if (renderedGoalIndexes.has(index)) return false;
+          const candidate = content.candidates.find((item) => item.id === goal.candidateId);
+          return Boolean(candidate && goalEnvironmentIds(goal, candidate, content)
+            .some((id) => group.ids.includes(id)));
+        });
       if (!environmentGoals.length) continue;
       environmentGoals.forEach(({ index }) => renderedGoalIndexes.add(index));
 
@@ -219,13 +302,18 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
         .filter((item, index, all) => all.indexOf(item) === index);
       const strengths = summarizeEvidence("חוזקות וגורמים שתומכים בהשתתפות");
       const focusAreas = summarizeEvidence("מצבים שמקשים על ההשתתפות");
+      const linkedSourceIds = uniqueText(environmentGoals.flatMap(({ goal }) => goalProfessionSourceIds(goal, content)));
+      const finalStrengths = strengths.length ? strengths : profileFallbackEvidence(linkedSourceIds, content, "strengths");
+      const finalFocusAreas = focusAreas.length ? focusAreas : profileFallbackEvidence(linkedSourceIds, content, "supportFocuses");
 
       kindergartenGoalSections.push(
         sectionTitle(adaptEcologicalTextForAge(group.label, content.child.age, content.educationalSettingType)),
-        grid(["רכיב בסביבה", "מידע מתועד"], [
-          ["חוזקות ומשאבים תומכים", strengths.join("\n") || "לא תועד מידע על חוזקות בסביבה זו."],
-          ["מוקדי תמיכה", focusAreas.join("\n") || "לא תועד מידע על מוקדי תמיכה בסביבה זו."],
-        ], [2900, 7100]),
+        ...(finalStrengths.length || finalFocusAreas.length
+          ? [grid(["רכיב בסביבה", "מידע מתועד"], [
+              ...(finalStrengths.length ? [["חוזקות ומשאבים תומכים", finalStrengths.join("\n")]] : []),
+              ...(finalFocusAreas.length ? [["מוקדי תמיכה", finalFocusAreas.join("\n")]] : []),
+            ], [2900, 7100])]
+          : []),
       );
 
       for (const { goal, index } of environmentGoals) {
@@ -238,23 +326,17 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
           if (!source) throw new Error("Saved objective contains an unresolved source identifier");
           return [{ objective, candidate: adaptEcologicalCandidateForAge(source, content.child.age, content.educationalSettingType) }];
         });
-        const linkedGoals = (goal.overarchingGoalIds || [])
-          .map((id) => content.overarchingGoals?.find((item) => item.id === id)?.label)
-          .filter((label): label is string => Boolean(label))
+        const linkedGoals = linkedOverarchingGoals(goal, candidate, content)
           .map((label) => adaptEcologicalTextForAge(label, content.child.age, content.educationalSettingType));
         const assignedEnvironmentLabels = ecologicalEnvironmentGroups(content)
-          .filter((environmentGroup) => goal.environmentIds?.some((id) => environmentGroup.ids.includes(id)))
+          .filter((environmentGroup) => goalEnvironmentIds(goal, candidate, content)
+            .some((id) => environmentGroup.ids.includes(id)))
           .map((environmentGroup) => adaptEcologicalTextForAge(environmentGroup.label, content.child.age, content.educationalSettingType));
         const actions = [candidate, ...objectives.map((item) => item.candidate)]
           .filter((item, itemIndex, all) => all.findIndex((other) => other.id === item.id) === itemIndex);
-        const actionsByProfession = new Map<string, string[]>();
+        const actionsByProfession = new Map<string, ProfessionActions>();
         for (const action of actions) {
-          const profession = ecologicalProfessionLabel(action.profession);
-          const details = professionalActionDetails(action);
-          if (details) {
-            const entries = actionsByProfession.get(profession) || [];
-            if (!entries.includes(details)) actionsByProfession.set(profession, [...entries, details]);
-          }
+          addProfessionalAction(actionsByProfession, action);
         }
         const objectivesText = objectives.map(({ objective, candidate: objectiveCandidate }, objectiveIndex) =>
           `יעד ${objectiveIndex + 1}: ${objectiveCandidate.goal}\nמדד הצלחה: ${objective.evaluation || "לא הוגדר"} · לוח זמנים: ${objective.timeline || `שנת לימודים ${plan.school_year}`}`,
@@ -262,15 +344,13 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
         const indicators = shown(shownGoal.evaluation)
           ? repeatedGoalMeasures.has(index) ? "נדרש מדד ייחודי על בסיס תיעוד המטרה" : shown(shownGoal.evaluation)
           : "לא הוגדר מדד הצלחה כולל";
-        const professionalContributions = [...actionsByProfession.entries()]
-          .map(([profession, entries]) => `${profession}: ${entries.join(" · ")}`)
-          .join("\n") || "לא נבחרו דרכי פעולה ממקורות מקצועיים.";
+        const professionalContributions = formatProfessionalActions(actionsByProfession).join("\n") || "לא נבחרו דרכי פעולה ממקורות מקצועיים.";
         const supports = earlyChildhoodSupportLabels(shownGoal.earlyChildhoodSupportIds, content.child.age, content.educationalSettingType);
         kindergartenGoalSections.push(
           sectionTitle(`מטרה ${index + 1} — ${candidate.domainLabel}${assignedEnvironmentLabels.length > 1 ? ` · סביבות: ${assignedEnvironmentLabels.join(" · ")}` : ""}`),
           p(candidate.goal, { bold: true, color: COLORS.ink }),
           grid(["רכיב", "תוכן"], [
-            ["מטרת־על מקושרת", linkedGoals.join("\n") || "לא קושרה מטרת־על מאושרת."],
+            ["מטרת־על מקושרת", linkedGoals.join("\n") || "לא נמצאה מטרת־על מאושרת מתאימה."],
             ...(assignedEnvironmentLabels.length > 1
               ? [["סביבות שנבחרו למטרה", assignedEnvironmentLabels.join(" · ")]]
               : []),
@@ -328,9 +408,12 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       ["המלצות והפניות לגורמים בקהילה", shown(displayedContext.communityReferrals)],
       ["פערים או עמדות שונות לבירור", shown(displayedContext.disagreements)],
     ].map(([label, value]) => [label, value || "לא תועד"]), [3400, 7600]),
-    sectionTitle("המלצות להורים/בית"),
-    p(adaptEcologicalTextForAge(shown((content as unknown as { demoHomeRecommendations?: unknown }).demoHomeRecommendations), content.child.age, content.educationalSettingType)
-      || "לא תועדו המלצות נפרדות לבית."),
+    ...(homeRecommendations.length
+      ? [
+          sectionTitle("המלצות להורים/בית"),
+          p(adaptEcologicalTextForAge(homeRecommendations.join("\n"), content.child.age, content.educationalSettingType)),
+        ]
+      : []),
     sectionTitle("חתימות"),
     p(demoLabel
       ? "מסמך נתוני בדיקה: אין בו חתימות או אישור קליני."

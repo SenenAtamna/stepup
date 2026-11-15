@@ -5,6 +5,9 @@ const fixture = vi.hoisted(() => ({
   rpc: vi.fn(), from: vi.fn(), model: vi.fn(), subscription: vi.fn(), release: vi.fn(), claim: vi.fn(), manager: false,
   settingType: "special_ed_kindergarten" as string | null, enqueue: vi.fn(), revoke: vi.fn(),
   findDelivery: vi.fn(), consume: vi.fn(),
+  assignments: [] as Array<Record<string, unknown>>,
+  profiles: [] as Array<Record<string, unknown>>,
+  ieps: [] as Array<Record<string, unknown>>,
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({
   auth: { getUser: async () => ({ data: { user: { id: "verified-user", email: "manager@example.test" } }, error: null }) }, rpc: fixture.rpc, from: fixture.from,
@@ -47,6 +50,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "fixture");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture");
   vi.clearAllMocks(); fixture.manager = false; fixture.settingType = "special_ed_kindergarten";
+  fixture.assignments = []; fixture.profiles = []; fixture.ieps = [];
   fixture.rpc.mockImplementation(async (name: string) => name === "consume_organization_ecological_document_delivery"
     ? { data: fixture.consume(), error: null }
     : { data: raw(), error: null });
@@ -55,6 +59,13 @@ beforeEach(() => {
     query = {
       select: vi.fn(() => query),
       eq: vi.fn(() => query),
+      in: vi.fn(() => query),
+      then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
+        const rows = table === "school_clinic_child_assignments" ? fixture.assignments
+          : table === "school_clinic_child_profiles" ? fixture.profiles
+            : table === "school_clinic_ieps" ? fixture.ieps : [];
+        return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
+      },
       maybeSingle: vi.fn(async () => ({
         data: table === "school_clinic_child_educational_settings"
           ? { setting_type: fixture.settingType }
@@ -256,5 +267,30 @@ describe("ecological HTTP boundary", () => {
       configVersion: 1, context: emptyEcoContext(), goals: [] };
     expect((await post(body)).status).toBe(409);
     expect((await post({ ...body, configVersion: 0, goals: [{ candidateId: "invented" }] })).status).toBe(400);
+  });
+  it("attaches only selected active professional profile fallback data to the editable draft", async () => {
+    fixture.manager = true;
+    fixture.assignments = [{ therapist_id: "verified-user" }];
+    fixture.profiles = [{
+      id: "profile-id",
+      therapist_id: "verified-user",
+      profession: "ריפוי בעיסוק",
+      content: { strengths: "חוזקה שמורה", support_focuses: "מוקד תמיכה שמור" },
+    }];
+    fixture.ieps = [{
+      source_profile_id: "profile-id",
+      content: { parent_recommendations: "המלצה לבית מתוך התיק" },
+    }];
+    const response = await post({ action: "draft", sourceIds: ["source"] });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { content: { professionalProfileFallbacks: Array<Record<string, unknown>> } };
+    expect(body.content.professionalProfileFallbacks).toEqual([{
+      sourceId: "source",
+      profession: "occupational_therapist",
+      strengths: ["חוזקה שמורה"],
+      supportFocuses: ["מוקד תמיכה שמור"],
+      homeRecommendations: ["המלצה לבית מתוך התיק"],
+    }]);
+    expect(fixture.model.mock.calls[0][1]).not.toContain("חוזקה שמורה");
   });
 });
