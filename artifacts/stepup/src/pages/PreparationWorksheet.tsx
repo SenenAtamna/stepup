@@ -9,6 +9,7 @@ import { generatePDF } from "@/utils/pdf";
 import { useQuery } from "@tanstack/react-query";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { isVisualWorksheetData } from "@/lib/visual-worksheets";
+import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
 export default function PreparationWorksheet() {
   const { id, preparationId } = useParams();
@@ -108,6 +109,7 @@ export default function PreparationWorksheet() {
                <p>אין עדיין תוכן לילד/ה בדף העבודה.</p>
              </div>
           )}
+           {!visualWorksheet && <ClinicalWorkDisclaimer />}
             <footer className="flex items-center justify-center gap-2 border-t pt-5 text-center text-xs text-slate-400 print:pt-2">
              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
              כל ניסיון הוא התקדמות — אפשר להתאים את הפעילות יחד

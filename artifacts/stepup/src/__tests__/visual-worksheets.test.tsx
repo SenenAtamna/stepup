@@ -17,6 +17,9 @@ describe("original visual worksheet templates", () => {
     expect(screen.getByText(template.instructions)).toBeTruthy();
     expect(container.querySelector("svg")).toBeTruthy();
     expect(container.textContent).toContain("יצירה מקורית של StepUp");
+    expect(container.textContent).toContain(
+      "תבנית עבודה קלינית מבית StepUp — מבוססת על עקרונות SMART ומודל אקולוגי לגיל הרך. מיועדת להתאמה אישית באחריות איש המקצוע המטפל.",
+    );
   });
 
   it("increases the number of visual tasks when difficulty increases", () => {

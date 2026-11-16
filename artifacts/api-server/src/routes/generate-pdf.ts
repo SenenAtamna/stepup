@@ -133,8 +133,8 @@ export function renderSessionPreparationWorksheetPdf(data: any): string {
             <div style="border-bottom: 1px dashed #94a3b8; margin-top: 42px;"></div>
           </div>`).join("")}
       </div>
-      <p style="color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 14px; margin-top: 40px; font-size: 12px;">
-        הצעה לפעילות — אפשר להתאים לפי הילד/ה והמפגש
+      <p style="color: #64748b; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 14px; margin-top: 40px; font-size: 11px; line-height: 1.6;">
+        תבנית עבודה קלינית מבית StepUp — מבוססת על עקרונות SMART ומודל אקולוגי לגיל הרך. מיועדת להתאמה אישית באחריות איש המקצוע המטפל.
       </p>
     </div>
   `;

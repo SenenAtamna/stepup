@@ -5,6 +5,7 @@ import {
   VISUAL_WORKSHEET_TEMPLATES,
   type VisualWorksheetData,
 } from "@/lib/visual-worksheets";
+import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
 function SymbolDrawing({ name, size = 56 }: { name: string; size?: number }) {
   const common = {
@@ -235,6 +236,7 @@ export function VisualWorksheetCanvas({
         <p className="mb-2 text-xs font-bold text-slate-600">אפשר לכתוב או לצייר כאן:</p>
         <div className="h-12 border-b-2 border-dashed border-slate-300" />
       </div>
+      <ClinicalWorkDisclaimer className="mt-3 border-0 bg-slate-50 px-2 text-center" />
       <p className="mt-3 text-center text-[10px] text-slate-400">{template.source} · {template.license}</p>
     </section>
   );

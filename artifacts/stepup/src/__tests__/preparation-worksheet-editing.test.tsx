@@ -133,6 +133,9 @@ describe("worksheet selection and editing", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const fallbackButton = await screen.findByTestId("button-use-fallback-template-coloring-garden");
+    expect(screen.getByTestId("clinical-work-disclaimer").textContent).toBe(
+      "תבנית עבודה קלינית מבית StepUp — מבוססת על עקרונות SMART ומודל אקולוגי לגיל הרך. מיועדת להתאמה אישית באחריות איש המקצוע המטפל.",
+    );
     fireEvent.click(fallbackButton);
 
     await waitFor(() => expect(mocks.createTemplateFallback).toHaveBeenCalledWith(expect.objectContaining({

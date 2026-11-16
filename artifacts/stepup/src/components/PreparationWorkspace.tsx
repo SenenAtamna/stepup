@@ -22,6 +22,7 @@ import {
   type WorksheetDifficulty,
 } from "@/lib/visual-worksheets";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
+import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
 interface PreparationWorkspaceProps {
   child: Child;
@@ -561,6 +562,9 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק. אפשר להשלים את ההכנה ידנית.
               </p>
             )}
+            {eligibleGoals.length > 0 && compatibleFallbackTemplates.length > 0 && (
+              <ClinicalWorkDisclaimer className="border-amber-100 bg-white/80" />
+            )}
           </section>
         )}
 
@@ -781,6 +785,11 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                       {worksheetPrompts.split("\n").filter((item) => item.trim()).map((prompt, index) => <p key={`${prompt}-${index}`} className="mt-3 border-b border-dashed py-3">{index + 1}. {prompt}</p>)}
                     </div>
                   )}
+                  {!worksheetVisual &&
+                    !recoveryError &&
+                    Boolean(worksheetTitle.trim() || worksheetChildMessage.trim() || worksheetInstructions.trim() || worksheetPrompts.trim()) && (
+                      <ClinicalWorkDisclaimer className="mt-3 border-sky-100 bg-white" />
+                    )}
                 </div>
                  <Button variant="outline" className="w-full gap-2" onClick={openWorksheet}>
                   <Printer className="w-4 h-4" /> צפייה והדפסה של דף העבודה
