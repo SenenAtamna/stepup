@@ -23,6 +23,7 @@ import {
   buildGoalRecommendationsPrompt,
   fallbackGoalRecommendations,
   buildFallbackResponse,
+  generateSessionPreparationWithQualityRetry,
   ensureParentUpdateContent,
   enforceApprovedGoals,
   ensureIepGoalTimelines,
@@ -1208,34 +1209,48 @@ async function executeSmartContent(
               : "",
           childFilesContext,
         );
-        result = await callOpenAIWithRetry(
-          systemPrompt,
-          userPrompt,
-          config,
-          "session_preparation",
-          {
-            patientName: childData?.name,
-            extraValues: collectKnownIdentifiers(childData),
-          },
-          aiRetry,
-        );
         const approved = Array.isArray(childData.yearly_goals)
           ? childData.yearly_goals
               .map((goal: any) => ({ id: goal?.id, description: goal?.description || goal }))
               .filter((goal: any) => typeof goal.description === "string" && goal.description.trim())
           : [];
-        result = finalizeSessionPreparationResult(
-          result,
-          childData?.name,
-          approved,
-          selectClinicalDecisionEngineKnowledge(
-            childProfile,
-            therapistProfession,
-            parentSessions,
-          ),
+        const selectedKnowledge = selectClinicalDecisionEngineKnowledge(
+          childProfile,
+          therapistProfession,
+          parentSessions,
         );
-        if (!isUsableSessionPreparationResult(result)) {
-          throw new Error("session_preparation_contract_failed");
+        const preparationResult = await generateSessionPreparationWithQualityRetry({
+          primaryModel: config.model,
+          qualityModel: getOpenAIQualityModel(),
+          generate: (model, maxAttempts) =>
+            callOpenAIWithRetry(
+              systemPrompt,
+              userPrompt,
+              { ...config, model },
+              "session_preparation",
+              {
+                patientName: childData?.name,
+                extraValues: collectKnownIdentifiers(childData),
+              },
+              {
+                ...aiRetry,
+                ...(maxAttempts ? { maxAttempts } : {}),
+              },
+            ),
+          finalize: (value) =>
+            finalizeSessionPreparationResult(
+              value,
+              childData?.name,
+              approved,
+              selectedKnowledge,
+            ),
+          isUsable: isUsableSessionPreparationResult,
+        });
+        result = preparationResult.result;
+        if (preparationResult.usedQualityModel) {
+          console.warn(
+            "[generate-smart-content] Session preparation required a quality-model retry after safety validation.",
+          );
         }
       } else if (normalizedType === "briefing") {
         const hour = new Date().getHours();
@@ -1380,7 +1395,7 @@ async function executeSmartContent(
           payload: {
             success: false,
             error:
-              "לא ניתן היה ליצור הכנה מקצועית בטוחה מהמידע הקיים. אפשר להשלים מידע או להכין את המפגש ידנית.",
+              "לא הצלחנו ליצור כרגע הכנה שעומדת בבדיקות הבטיחות. אפשר לנסות שוב, לוודא שקיימת מטרה מאושרת ומתאימה למקצוע, או להכין את המפגש ידנית.",
             code: "session_preparation_unavailable",
             usedFallback: true,
             persisted: false,

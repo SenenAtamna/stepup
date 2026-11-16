@@ -1711,6 +1711,35 @@ export function finalizeSessionPreparationResult(
   );
 }
 
+export async function generateSessionPreparationWithQualityRetry<T>({
+  primaryModel,
+  qualityModel,
+  generate,
+  finalize,
+  isUsable,
+}: {
+  primaryModel: string;
+  qualityModel: string;
+  generate: (model: string, maxAttempts?: number) => Promise<unknown>;
+  finalize: (value: unknown) => T;
+  isUsable: (value: T) => boolean;
+}): Promise<{ result: T; usedQualityModel: boolean }> {
+  const primaryResult = finalize(await generate(primaryModel));
+  if (isUsable(primaryResult)) {
+    return { result: primaryResult, usedQualityModel: false };
+  }
+
+  if (qualityModel === primaryModel) {
+    throw new Error("session_preparation_contract_failed");
+  }
+
+  const qualityResult = finalize(await generate(qualityModel, 1));
+  if (!isUsable(qualityResult)) {
+    throw new Error("session_preparation_contract_failed");
+  }
+  return { result: qualityResult, usedQualityModel: true };
+}
+
 export function isUsableSessionPreparationResult(value: any): boolean {
   return Boolean(
     value &&

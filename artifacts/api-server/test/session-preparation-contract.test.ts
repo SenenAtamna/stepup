@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildSessionPreparationPrompt,
   buildFallbackResponse,
   buildUntrustedDocumentEvidenceContext,
   finalizeSessionPreparationResult,
+  generateSessionPreparationWithQualityRetry,
   isUsableSessionPreparationResult,
   normalizeSessionPreparationResult,
   salvageJsonResponse,
@@ -96,6 +97,61 @@ describe("session preparation contract", () => {
     expect(validateSessionPreparationResponse({})).toBe(false);
     expect(validateSessionPreparationResponse({ ...valid, therapist_plan: {} })).toBe(false);
     expect(salvageJsonResponse('{"therapist_plan":', "session_preparation")).toBeNull();
+  });
+
+  it("retries with the quality model only when finalized output fails safety checks", async () => {
+    const calls: Array<{ model: string; maxAttempts?: number }> = [];
+    const responses = [
+      { safe: false },
+      { safe: true },
+    ];
+
+    const generated = await generateSessionPreparationWithQualityRetry({
+      primaryModel: "fast-model",
+      qualityModel: "quality-model",
+      generate: async (model, maxAttempts) => {
+        calls.push({ model, maxAttempts });
+        return responses.shift();
+      },
+      finalize: (value) => value as { safe: boolean },
+      isUsable: (value) => value.safe,
+    });
+
+    expect(generated).toEqual({
+      result: { safe: true },
+      usedQualityModel: true,
+    });
+    expect(calls).toEqual([
+      { model: "fast-model", maxAttempts: undefined },
+      { model: "quality-model", maxAttempts: 1 },
+    ]);
+  });
+
+  it("does not retry provider errors and rejects unusable quality output", async () => {
+    const providerError = new Error("provider unavailable");
+    const generateProviderFailure = vi.fn(async () => {
+      throw providerError;
+    });
+    await expect(
+      generateSessionPreparationWithQualityRetry({
+        primaryModel: "fast-model",
+        qualityModel: "quality-model",
+        generate: generateProviderFailure,
+        finalize: (value) => value as { safe: boolean },
+        isUsable: (value) => value.safe,
+      }),
+    ).rejects.toBe(providerError);
+    expect(generateProviderFailure).toHaveBeenCalledTimes(1);
+
+    await expect(
+      generateSessionPreparationWithQualityRetry({
+        primaryModel: "fast-model",
+        qualityModel: "quality-model",
+        generate: async () => ({ safe: false }),
+        finalize: (value) => value as { safe: boolean },
+        isUsable: (value) => value.safe,
+      }),
+    ).rejects.toThrow("session_preparation_contract_failed");
   });
 
   it("restores the child name before normalization and persistence", () => {
