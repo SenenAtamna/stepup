@@ -79,42 +79,44 @@ export function AgreedGoalsSummary({
                       {goal.sourceLabel}
                     </span>
                   )}
-                  {(() => {
-                    const status = goalStatuses[goal.id] || "not_started";
-                    return (
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      status === "achieved"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : status === "in_progress"
-                          ? "bg-blue-100 text-blue-800"
-                          : "bg-amber-100 text-amber-800"
-                    }`}>
-                      {status === "not_started" ? "טרם החל" : GOAL_STATUS_LABELS[status]}
-                    </span>
-                    );
-                  })()}
                 </div>
-                <p className="text-sm font-semibold leading-6 text-slate-900">{goal.description}</p>
+                <p className="min-w-0 break-words text-sm font-semibold leading-6 text-slate-900 [overflow-wrap:anywhere]">{goal.description}</p>
                 {goal.successIndicator && (
                   <p className="mt-1 text-xs leading-5 text-slate-600">
                     <span className="font-semibold">מדד הצלחה: </span>
                     {shortenSuccessIndicator(goal.successIndicator)}
                   </p>
                 )}
-                {onQuickRecordGoal && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="mt-3 min-h-10 w-full gap-2 rounded-xl border-blue-200 text-blue-800 hover:bg-blue-50"
-                    onClick={() => onQuickRecordGoal(goal)}
-                    aria-label={`תעד תרגול: ${goal.description}`}
-                    data-testid={`button-quick-record-goal-${goal.id}`}
-                  >
-                    <ClipboardList className="h-4 w-4" />
-                    + תעד תרגול
-                  </Button>
-                )}
+                <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+                  {(() => {
+                    const status = goalStatuses[goal.id] || "not_started";
+                    return (
+                      <span className={`inline-flex min-h-11 items-center rounded-full px-3 py-1 text-[11px] font-semibold ${
+                        status === "achieved"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : status === "in_progress"
+                            ? "bg-blue-100 text-blue-800"
+                            : "bg-amber-100 text-amber-800"
+                      }`}>
+                        {status === "not_started" ? "טרם החל" : GOAL_STATUS_LABELS[status]}
+                      </span>
+                    );
+                  })()}
+                  {onQuickRecordGoal && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-11 min-w-[9rem] flex-1 gap-2 rounded-xl border-blue-200 px-3 text-blue-800 hover:bg-blue-50"
+                      onClick={() => onQuickRecordGoal(goal)}
+                      aria-label={`תעד תרגול: ${goal.description}`}
+                      data-testid={`button-quick-record-goal-${goal.id}`}
+                    >
+                      <ClipboardList className="h-4 w-4 shrink-0" />
+                      + תעד תרגול
+                    </Button>
+                  )}
+                </div>
               </article>
             ))}
           </div>

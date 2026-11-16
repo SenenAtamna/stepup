@@ -456,7 +456,7 @@ const ChildProfile = () => {
   ];
 
   return (
-      <div className="min-w-0 space-y-5 pb-28 md:pb-20">
+      <div className="min-w-0 space-y-5 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-20">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
           <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm">
             <ArrowRight className="w-4 h-4" />

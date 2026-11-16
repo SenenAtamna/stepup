@@ -211,7 +211,7 @@ export function OrganizationSessionForm({
   );
 
   return (
-    <form onSubmit={save} className="space-y-5" dir="rtl" data-testid="organization-session-form">
+    <form onSubmit={save} className="organization-session-form space-y-5" dir="rtl" data-testid="organization-session-form">
       <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
         <ClipboardList className="h-5 w-5 text-primary" />
         <div>
@@ -283,10 +283,12 @@ export function OrganizationSessionForm({
         />
         <textarea id="organization-session-note" className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm leading-6" value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required disabled={!canRecord} data-testid="textarea-organization-session-note" />
       </div>
-      <Button type="submit" className="w-full gap-2" disabled={!canRecord || !type || saving || !note.trim()} data-testid="button-save-organization-session">
-        {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-        {saving ? "שומר..." : "שמירת מפגש"}
-      </Button>
+      <div className="sticky bottom-0 z-10 -mx-1 bg-white/95 px-1 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 backdrop-blur">
+        <Button type="submit" className="min-h-11 w-full gap-2" disabled={!canRecord || !type || saving || !note.trim()} data-testid="button-save-organization-session">
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+          {saving ? "שומר..." : "שמירת מפגש"}
+        </Button>
+      </div>
       {(parentSummary || teamSummary) && (
         <section className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4" data-testid="organization-session-summary">
           <div>

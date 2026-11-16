@@ -1272,7 +1272,7 @@ const SessionDialog = ({
           )}
         </DialogTrigger>
       ) : null}
-      <DialogContent className="w-[95vw] sm:max-w-[550px] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
+      <DialogContent className="session-dialog-content w-[95vw] sm:max-w-[550px] max-h-[90dvh] overflow-y-auto overscroll-contain p-0" dir="rtl">
         <div className="p-4 md:p-6 space-y-4 md:space-y-6">
           <DialogHeader>
                <DialogTitle className="min-w-0 break-words pr-8 text-xl md:text-2xl font-bold text-right flex items-start gap-2">

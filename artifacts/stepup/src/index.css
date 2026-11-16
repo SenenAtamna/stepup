@@ -93,6 +93,26 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+.session-dialog-content,
+.organization-session-dialog {
+  max-height: 90vh;
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 767px) {
+  .session-dialog-content input,
+  .session-dialog-content textarea,
+  .session-dialog-content select,
+  .session-dialog-content [role="combobox"],
+  .organization-session-form input,
+  .organization-session-form textarea,
+  .organization-session-form select,
+  .organization-session-form [role="combobox"] {
+    font-size: 16px !important;
+  }
+}
+
 /* LIGHT MODE */
 :root {
   --button-outline: rgba(0,0,0, .10);

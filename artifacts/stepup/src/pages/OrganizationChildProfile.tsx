@@ -396,7 +396,7 @@ function OrganizationChildRecord() {
   }
 
   return (
-    <div className="min-w-0 space-y-8 pb-28 md:pb-20" dir="rtl">
+    <div className="min-w-0 space-y-8 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-20" dir="rtl">
       <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center md:gap-4">
         <Button type="button" variant="ghost" className="gap-2 -mr-2 text-xs md:text-sm" onClick={() => navigate("/organization")} data-testid="button-back-to-organization">
           <ArrowRight className="h-4 w-4" />
@@ -724,7 +724,7 @@ function OrganizationChildRecord() {
           if (!nextOpen) setQuickSessionGoal(null);
         }}
       >
-        <DialogContent dir="rtl" className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent dir="rtl" className="organization-session-dialog max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{canRecordSession ? "תיעוד מפגש חדש" : "צפייה בטופס מפגש"}</DialogTitle>
             <DialogDescription>

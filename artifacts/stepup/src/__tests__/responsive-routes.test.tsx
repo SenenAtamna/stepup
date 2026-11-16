@@ -420,6 +420,7 @@ import SessionDialog from "@/components/SessionDialog";
 const VIEWPORTS = [
   { name: "small phone", width: 360 },
   { name: "common phone", width: 390 },
+  { name: "large phone", width: 430 },
   { name: "tablet", width: 768 },
   { name: "desktop", width: 1440 },
 ] as const;
@@ -669,6 +670,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectUsableControlWithin(quickActions, "מפגש חדש");
       expect(screen.getByTestId("child-mobile-sticky-session-bar")).toBeTruthy();
       expect(screen.getByTestId("button-mobile-quick-session").textContent).toContain("תיעוד מפגש מהיר");
+      expect(screen.getByTestId("child-mobile-sticky-session-bar").parentElement?.className)
+        .toMatch(/safe-area-inset-bottom/);
       expectUsableControlWithin(quickActions, "ייצוא תיק ילד מלא");
       expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
       expectUsableControlWithin(quickActions, "שיתוף מטופל");
@@ -974,7 +977,8 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       const dialog = screen.getByRole("dialog");
 
       expectNoOverlayOverflow(dialog, width);
-      expect(dialog.className).toMatch(/max-h-\[90vh\]/);
+      expect(dialog.className).toMatch(/session-dialog-content/);
+      expect(dialog.className).toMatch(/max-h-\[90dvh\]/);
       expectUsableControlWithin(dialog, "שלח ל-AI לסידור");
       expectUsableControlWithin(dialog, "ביטול");
       expectOverlayCloseControl(dialog);

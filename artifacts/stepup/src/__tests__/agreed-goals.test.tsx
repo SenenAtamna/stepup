@@ -45,6 +45,9 @@ describe("agreed goals", () => {
     );
 
     expect(screen.getByText("טרם החל")).toBeTruthy();
+    expect(screen.getAllByText("טרם החל")).toHaveLength(1);
+    expect(screen.getByTestId("button-quick-record-goal-goal-quick-record").className)
+      .toMatch(/min-h-11/);
     fireEvent.click(screen.getByTestId("button-quick-record-goal-goal-quick-record"));
     expect(onQuickRecordGoal).toHaveBeenCalledWith(goals[0]);
   });

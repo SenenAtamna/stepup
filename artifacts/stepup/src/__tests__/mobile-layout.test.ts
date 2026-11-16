@@ -1,0 +1,41 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const source = (path: string) => readFileSync(resolve(__dirname, path), "utf8");
+
+describe("session and child-profile mobile layout contracts", () => {
+  it("reserves the mobile sticky action bar and safe area on both child profiles", () => {
+    expect(source("../pages/ChildProfile.tsx"))
+      .toContain("pb-[calc(7rem+env(safe-area-inset-bottom))]");
+    expect(source("../pages/OrganizationChildProfile.tsx"))
+      .toContain("pb-[calc(7rem+env(safe-area-inset-bottom))]");
+  });
+
+  it("uses dynamic viewport scrolling and sticky save actions for session dialogs", () => {
+    const privateDialog = source("../components/SessionDialog.tsx");
+    const organizationPage = source("../pages/OrganizationChildProfile.tsx");
+    const organizationForm = source("../components/OrganizationSessionForm.tsx");
+    expect(privateDialog).toContain("session-dialog-content");
+    expect(privateDialog).toContain("max-h-[90dvh]");
+    expect(organizationPage).toContain("organization-session-dialog");
+    expect(organizationPage).toContain("max-h-[90dvh]");
+    expect(organizationForm).toContain("sticky bottom-0");
+  });
+
+  it("prevents mobile input zoom in session and parent-summary fields", () => {
+    const css = source("../index.css");
+    expect(css).toContain("@media (max-width: 767px)");
+    expect(css).toContain(".session-dialog-content textarea");
+    expect(css).toContain(".organization-session-form [role=\"combobox\"]");
+    expect(css).toContain("font-size: 16px !important");
+  });
+
+  it("keeps agreed-goal text wrap-safe and quick actions thumb-sized", () => {
+    const summary = source("../components/AgreedGoalsSummary.tsx");
+    expect(summary).toContain("break-words");
+    expect(summary).toContain("[overflow-wrap:anywhere]");
+    expect(summary).toContain("min-h-11");
+    expect(summary).toContain("min-w-[9rem]");
+  });
+});
