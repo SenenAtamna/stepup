@@ -108,7 +108,14 @@
   .organization-session-form input,
   .organization-session-form textarea,
   .organization-session-form select,
-  .organization-session-form [role="combobox"] {
+  .organization-session-form [role="combobox"],
+  .guided-profile-form input:not([type="checkbox"]):not([type="radio"]),
+  .guided-profile-form textarea,
+  .guided-profile-form select,
+  .guided-profile-form [role="combobox"],
+  .guided-questionnaire input:not([type="checkbox"]):not([type="radio"]),
+  .guided-questionnaire textarea,
+  .guided-questionnaire select {
     font-size: 16px !important;
   }
 }

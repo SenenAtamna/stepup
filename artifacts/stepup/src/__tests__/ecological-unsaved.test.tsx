@@ -20,6 +20,7 @@ function mount() {
   return { t, router };
 }
 async function edit() {
+  fireEvent.click(await screen.findByTestId("button-section-note-toggle-notes"));
   const note = await screen.findByTestId("input-section-note-notes");
   fireEvent.change(note, { target: { value: "טקסט שטרם נשמר" } });
   return note as HTMLTextAreaElement;

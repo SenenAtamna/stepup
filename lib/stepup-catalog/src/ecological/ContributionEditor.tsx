@@ -44,6 +44,16 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [envTab, setEnvTab] = useState<Record<string, string>>({});
+  const [expandedSectionNotes, setExpandedSectionNotes] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(Object.entries(own?.content?.notes || {})
+      .filter(([, note]) => typeof note === "string" && note.trim())
+      .map(([sectionId]) => [sectionId, true])),
+  );
+  const [activeSectionId, setActiveSectionId] = useState(questionnaire.sections[0]?.section_id || "");
+  const activeSectionIndex = Math.max(
+    0,
+    questionnaire.sections.findIndex((section) => section.section_id === activeSectionId),
+  );
 
   const patch = (fn: (c: EcoContributionContent) => EcoContributionContent) => { setContent(fn); setSavedAt(null); };
 
@@ -103,10 +113,33 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
       }}>טעינת הגרסה העדכנית</button>
     </div>}
 
+    {questionnaire.sections.length > 0 && <nav className="eco-domain-stepper" aria-label="מעבר בין תחומי השאלון"
+      data-testid="eco-questionnaire-domain-stepper">
+      {questionnaire.sections.map((section) => {
+        const total = section.fields.length * (section.repeat_for_environments ? environments.length : 1);
+        const completed = section.repeat_for_environments
+          ? environments.reduce((count, env) => count + section.fields.filter((field) =>
+            hasAnswer(content.environmentAnswers[env.id]?.[field.id])).length, 0)
+          : section.fields.filter((field) => hasAnswer(content.answers[field.id])).length;
+        const isActive = section.section_id === activeSectionId;
+        const isComplete = total > 0 && completed === total;
+        return <button key={section.section_id} type="button" className="eco-tab"
+          aria-current={isActive ? "step" : undefined}
+          aria-label={`${section.section_title}: ${completed} מתוך ${total}${isComplete ? ", הושלם" : ""}`}
+          onClick={() => setActiveSectionId(section.section_id)}
+          data-testid={`eco-questionnaire-domain-step-${section.section_id}`}>
+          {adaptEcologicalTextForAge(section.section_title, childAge, settingType)}
+          <span className="eco-muted">{isComplete ? "✓" : `${completed}/${total}`}</span>
+        </button>;
+      })}
+    </nav>}
+
     {questionnaire.sections.map((section) => {
       const sectionNoteKey = section.section_id;
       const activeEnv = envTab[section.section_id] || environments[0]?.id || "";
-      return <details key={section.section_id} className="eco-section" open data-testid={`section-${section.section_id}`}>
+      const isActiveSection = section.section_id === activeSectionId;
+      return <details key={section.section_id} className="eco-section eco-questionnaire-domain" open
+        data-mobile-inactive={isActiveSection ? "false" : "true"} data-testid={`section-${section.section_id}`}>
          <summary><span>{adaptEcologicalTextForAge(section.section_title, childAge, settingType)}</span>{section.repeat_for_environments && <span className="eco-badge">חוזר לכל סביבה</span>}</summary>
         <div className="eco-section-body">
           {section.repeat_for_environments ? (environments.length === 0
@@ -133,12 +166,28 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
               value={content.answers[field.id]} note={content.notes[field.id] || ""}
               onChange={(v) => patch((c) => ({ ...c, answers: { ...c.answers, [field.id]: v } }))}
               onNoteChange={(n) => patch((c) => ({ ...c, notes: { ...c.notes, [field.id]: n } }))} />)}
-          <div>
-            <label className="eco-label" htmlFor={`note-${section.section_id}`}>הערה כללית לפרק</label>
-            <textarea id={`note-${section.section_id}`} className="eco-textarea" style={{ minHeight: 56 }} maxLength={MAX_LONG}
-              value={content.notes[sectionNoteKey] || ""} onChange={(e) => patch((c) => ({ ...c, notes: { ...c.notes, [sectionNoteKey]: e.target.value } }))}
-              data-testid={`input-section-note-${section.section_id}`} />
-          </div>
+           <div className={`eco-section-note${expandedSectionNotes[section.section_id] ? " is-open" : ""}`}>
+             <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm eco-section-note-toggle"
+               aria-expanded={Boolean(expandedSectionNotes[section.section_id])}
+               aria-controls={`note-${section.section_id}`}
+               data-testid={`button-section-note-toggle-${section.section_id}`}
+               onClick={() => setExpandedSectionNotes((current) => ({
+                 ...current,
+                 [section.section_id]: !current[section.section_id],
+               }))}>
+               {expandedSectionNotes[section.section_id] ? "הסתרת הערה" : "+ הוסף הערה / פירוט"}
+             </button>
+             <label className="eco-label eco-section-note-label" htmlFor={`note-${section.section_id}`}>הערה כללית לפרק</label>
+             <textarea id={`note-${section.section_id}`}
+               className={`eco-textarea eco-section-note-content${expandedSectionNotes[section.section_id] ? " is-open" : ""}`}
+               style={{ minHeight: 56 }} maxLength={MAX_LONG}
+               value={content.notes[sectionNoteKey] || ""}
+               aria-hidden={!expandedSectionNotes[section.section_id]}
+               tabIndex={expandedSectionNotes[section.section_id] ? 0 : -1}
+               disabled={!expandedSectionNotes[section.section_id]}
+               onChange={(e) => patch((c) => ({ ...c, notes: { ...c.notes, [sectionNoteKey]: e.target.value } }))}
+               data-testid={`input-section-note-${section.section_id}`} />
+           </div>
         </div>
       </details>;
     })}
@@ -169,10 +218,23 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
 
     {error && <div className="eco-alert eco-alert-err" role="alert" data-testid="error-contribution">{error}</div>}
     {savedAt && !dirty && <div className="eco-alert eco-alert-ok" role="status" data-testid="status-contribution-saved">התצפית נשמרה כגרסה חדשה.</div>}
-    <div className="eco-row" style={{ justifyContent: "flex-end" }}>
-      <button type="button" className="eco-btn eco-btn-primary" disabled={saving || !dirty} onClick={() => void save().catch(() => {})} data-testid="button-save-contribution">
-        {saving ? "שומר..." : "שמירת התצפית שלי"}
-      </button>
+    <div className="eco-sticky-footer" style={{ display: "grid", gap: 10 }}>
+      {questionnaire.sections.length > 0 && <div className="eco-step-navigation">
+        <button type="button" className="eco-btn" disabled={saving || activeSectionIndex <= 0}
+          onClick={() => setActiveSectionId(questionnaire.sections[activeSectionIndex - 1]?.section_id || "")}
+          data-testid="eco-questionnaire-previous">התחום הקודם</button>
+        <button type="button" className="eco-btn" disabled={saving || activeSectionIndex >= questionnaire.sections.length - 1}
+          onClick={() => setActiveSectionId(questionnaire.sections[activeSectionIndex + 1]?.section_id || "")}
+          data-testid="eco-questionnaire-next">התחום הבא</button>
+      </div>}
+      <div className="eco-row" style={{ justifyContent: "space-between", gap: 12 }}>
+        <span className="eco-muted" data-testid="status-contribution-save-state">
+          {saving ? "שומר/ת..." : savedAt && !dirty ? "התצפית נשמרה" : dirty ? "השינויים יישמרו בלחיצה" : ""}
+        </span>
+        <button type="button" className="eco-btn eco-btn-primary" disabled={saving || !dirty} onClick={() => void save().catch(() => {})} data-testid="button-save-contribution">
+          {saving ? "שומר..." : "שמירת התצפית שלי"}
+        </button>
+      </div>
     </div>
   </div>;
 }

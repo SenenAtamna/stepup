@@ -49,7 +49,7 @@
 - [Therapist organization context](stepup-organization-context.md) — one approved organization membership coexists with private patients; patient context is enforced below the UI.
 - [Organization manager onboarding](stepup-organization-manager-onboarding.md) — managers skip therapist onboarding; therapists need only a profession, with other profile details optional.
 - [School/clinic server persistence](school-clinic-server-persistence.md) — profiles are therapist-specific; IEP use revalidates active assignment and requires functional detail plus context.
-- [Organization profile questionnaire refresh](organization-profile-questionnaire-refresh.md) — profile saves refetch the workspace and remount the questionnaire, so assert the persisted first unanswered domain after reload.
+- [Organization profile questionnaire refresh](organization-profile-questionnaire-refresh.md) — keep autosave and domain navigation quiet; refresh the workspace only after explicit profile saves.
 - [School/clinic UI test isolation](school-clinic-ui-testing.md) — reset browser history between Wouter-mounted fixture tests so routes from a prior case cannot leak into the next case.
 - [StepUp auth recovery links](stepup-auth-recovery-links.md) — invalid Supabase recovery links can fall back to a root hash; test the published bundle, not only the dev preview.
 - [StepUp confirmation resend privacy](stepup-confirmation-resend-privacy.md) — resend responses and provider failures must not reveal whether an email is registered; enforce cooldowns on the server.
@@ -74,3 +74,4 @@
 - [Organization Storage upload limits](organization-storage-upload-limits.md) — the live school/clinic bucket rejects generic binary MIME types; use the DOCX MIME type for Word documents.
 - [OpenAPI Zod compatibility](openapi-zod-compatibility.md) — UUID format generation can target newer Zod helpers; use explicit patterns until generator and runtime are aligned.
 - [Ecological unsaved changes](ecological-unsaved-changes.md) — in-memory host-bridged protection; acknowledge submitted snapshots, distinguish write success from refresh failure, and never approve on departure.
+- [Ecological contribution saving](ecological-contribution-saving.md) — keep observation contributions manually saved because each save creates a new version.

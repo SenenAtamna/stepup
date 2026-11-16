@@ -38,4 +38,21 @@ describe("session and child-profile mobile layout contracts", () => {
     expect(summary).toContain("min-h-11");
     expect(summary).toContain("min-w-[9rem]");
   });
+
+  it("keeps guided and ecological questionnaires thumb-friendly and safe-area aware", () => {
+    const guided = source("../components/GuidedQuestionnaire.tsx");
+    const questionField = source("../../../../lib/stepup-catalog/src/ecological/QuestionField.tsx");
+    const contributionEditor = source("../../../../lib/stepup-catalog/src/ecological/ContributionEditor.tsx");
+    const ecologicalStyles = source("../../../../lib/stepup-catalog/src/ecological/EcoStyles.tsx");
+    expect(guided).toContain("guided-questionnaire-domain-stepper");
+    expect(guided).toContain("min-h-12 w-full");
+    expect(guided).toContain("env(safe-area-inset-bottom)");
+    expect(guided).toContain("נשמר אוטומטית");
+    expect(questionField).toContain("+ הוספת הערה / פירוט");
+    expect(questionField).toContain("aria-expanded={noteOpen}");
+    expect(contributionEditor).toContain("eco-sticky-footer");
+    expect(ecologicalStyles).toContain("min-height:48px");
+    expect(ecologicalStyles).toContain("font-size:16px");
+    expect(ecologicalStyles).toContain("safe-area-inset-bottom");
+  });
 });

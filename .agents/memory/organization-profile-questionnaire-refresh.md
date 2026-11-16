@@ -3,8 +3,8 @@ name: Organization profile questionnaire refresh
 description: How profile saves affect the organization questionnaire's in-progress domain.
 ---
 
-Organization clinical-profile navigation saves call the parent workspace reload, which temporarily clears the workspace and remounts the editor. The questionnaire can therefore return to its first unanswered domain instead of remaining on the next domain after a skip.
+Organization clinical-profile answers are now saved quietly without refreshing the parent workspace during autosave or domain navigation, so the editor stays on the chosen domain. The explicit profile-save action still refreshes the workspace.
 
-**Why:** the saved profile does not persist a separate skipped-domain marker; resuming at the first unanswered domain is the durable behavior, while the transient post-click index can be reset by workspace reload.
+**Why:** workspace reloads remounted the editor and interrupted quick domain navigation; the questionnaire already owns the latest saved content until the user explicitly finishes the profile.
 
-**How to apply:** browser smoke tests should wait for the workspace refresh, reload the child page, and assert the skipped domain is blank and editable while previously answered domains remain persisted.
+**How to apply:** use the quiet save path for autosave and domain changes, and reserve parent refresh for explicit saves or route-level reloads.

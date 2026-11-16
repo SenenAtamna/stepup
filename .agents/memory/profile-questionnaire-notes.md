@@ -5,7 +5,7 @@ description: User's UX requirement for question numbering and free-text notes in
 
 In therapist profile questionnaires, keep each question number visually inside its question card and provide an optional writing field for each question. Keep the existing domain-level note field too.
 
-Keep the questionnaire focused on one domain at a time, show answered-question counts and incomplete domains in the review, and hide optional question-note fields until a therapist chooses to add or edit a note. Preserve clear back/skip navigation and save progress between domains.
+Keep the questionnaire focused on one domain at a time, show answered-question counts and incomplete domains in the review, and hide blank optional notes until a therapist chooses to add or edit them. Save profile answers to the server after a short debounce and keep the saved indicator truthful; do not use browser storage for clinical content.
 
 **Why:** The user asked for question numbers to stay inside the block and for a place to write observations alongside the selectable answers.
 

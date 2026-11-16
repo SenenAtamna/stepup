@@ -64,8 +64,16 @@ export function QuestionField({ field, value, note, onChange, onNoteChange, test
     </div>
     {control}
     {exclusive.size > 0 && field.type === "multi_select" && <p className="eco-muted" style={{ margin: 0 }}>אפשרויות במסגרת מקווקוות הן בלעדיות.</p>}
-    {noteOpen ? <textarea className="eco-textarea" style={{ minHeight: 56 }} maxLength={MAX_LONG} placeholder="הערה לשדה זה"
-      value={note} onChange={(e) => onNoteChange(e.target.value)} data-testid={`input-note-${id}`} />
-      : <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm" style={{ justifySelf: "start" }} onClick={() => setNoteOpen(true)} data-testid={`button-note-${id}`}>הוספת הערה לשדה</button>}
+    <div className="eco-optional-note">
+      <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm" style={{ justifySelf: "start" }}
+        aria-expanded={noteOpen} aria-controls={`note-${id}`} onClick={() => setNoteOpen((open) => !open)}
+        data-testid={`button-note-${id}`}>
+        {noteOpen ? "הסתרת הערה" : "+ הוספת הערה / פירוט"}
+      </button>
+      <textarea id={`note-${id}`} className={`eco-textarea${noteOpen ? "" : " eco-optional-note-collapsed"}`}
+        style={{ minHeight: 56 }} maxLength={MAX_LONG} placeholder="הערה לשדה זה"
+        aria-hidden={!noteOpen} tabIndex={noteOpen ? 0 : -1} disabled={!noteOpen}
+        value={note} onChange={(e) => onNoteChange(e.target.value)} data-testid={`input-note-${id}`} />
+    </div>
   </div>;
 }

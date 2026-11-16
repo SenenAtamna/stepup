@@ -136,7 +136,7 @@ export function OrganizationClinicalProfileEditor({
     });
   };
 
-  const persistProfile = async (showConfirmation = false) => {
+  const persistProfile = async (showConfirmation = false, refreshWorkspace = true) => {
     if (!canEdit || !supportedProfession || saving) return false;
     if (!hasOrganizationClinicalProfileDetails(content)) return "skipped" as const;
     setSaving(true);
@@ -154,7 +154,7 @@ export function OrganizationClinicalProfileEditor({
       if (typeof result.data?.profile?.id === "string") {
         savedProfileIdRef.current = result.data.profile.id;
       }
-      await onSaved();
+      if (refreshWorkspace) await onSaved();
       if (showConfirmation) showSuccess("הפרופיל המקצועי נשמר בתיק הארגוני");
       return true;
     } catch (error) {
@@ -217,7 +217,7 @@ export function OrganizationClinicalProfileEditor({
   };
 
   return (
-    <div className="space-y-5" dir="rtl" data-testid="organization-clinical-profile">
+    <div className="guided-profile-form space-y-5" dir="rtl" data-testid="organization-clinical-profile">
       <Card className="border-none bg-white shadow-sm">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
@@ -320,7 +320,8 @@ export function OrganizationClinicalProfileEditor({
                     },
                   }));
                 }}
-                onBeforeNavigate={canEdit ? () => persistProfile() : undefined}
+                onBeforeNavigate={canEdit ? () => persistProfile(false, false) : undefined}
+                onAutoSave={canEdit ? () => persistProfile(false, false) : undefined}
                 inputsDisabled={!canEdit}
                 navigationDisabled={saving}
               />

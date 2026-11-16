@@ -243,7 +243,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
             <DialogDescription className="text-slate-500 text-right text-xs md:text-sm">מילוי מדויק יאפשר למערכת לבנות תוכנית טיפול מקצועית.</DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmit} className="space-y-6 md:space-y-8">
+          <form onSubmit={handleSubmit} className="guided-profile-form space-y-6 md:space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 md:gap-4">
                <div className="space-y-2 md:col-span-2">
                  <Label htmlFor="edit-child-name" className="flex items-center gap-1 text-xs md:text-sm">
@@ -392,6 +392,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
                 );
               }}
               onBeforeNavigate={persistProfile}
+              onAutoSave={persistProfile}
               navigationDisabled={loading || recommendationLoading}
             />
 

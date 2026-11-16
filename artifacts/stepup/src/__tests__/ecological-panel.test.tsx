@@ -7,6 +7,7 @@ import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
 import type { EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { emptyEcoContext } from "@workspace/stepup-catalog/ecological-types";
 import { duplicateGoalMeasurementIndexes } from "../../../../lib/stepup-catalog/src/ecological-output-guidance";
+import { QuestionField } from "../../../../lib/stepup-catalog/src/ecological/QuestionField";
 
 const questionnaire = {
   profession_key: "teacher", profession: "גננת", title: "שאלון גננת", version: 1,
@@ -47,7 +48,50 @@ function transport(ws: EcoWorkspace): EcoTransport & { mutate: ReturnType<typeof
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+describe("ecological questionnaire fields on mobile", () => {
+  it("uses full-width tappable options and keeps blank notes collapsed", () => {
+    const onChange = vi.fn();
+    const onNoteChange = vi.fn();
+    const { container } = render(
+      <QuestionField
+        field={{ id: "mood", label: "מצב רוח", type: "single_select", required: true, options: ["רגוע", "נסער"] }}
+        value={undefined}
+        note=""
+        onChange={onChange}
+        onNoteChange={onNoteChange}
+        testPrefix="mobile"
+      />,
+    );
+    const option = screen.getByTestId("option-mobile-mood-רגוע");
+    expect(option.className).toContain("eco-chip");
+    expect(option.closest('[role="radiogroup"]')?.className).toContain("eco-row");
+    const note = screen.getByTestId("input-note-mobile-mood") as HTMLTextAreaElement;
+    expect(note.disabled).toBe(true);
+    expect(note.className).toContain("eco-optional-note-collapsed");
+    fireEvent.click(screen.getByTestId("button-note-mobile-mood"));
+    expect((screen.getByTestId("input-note-mobile-mood") as HTMLTextAreaElement).disabled).toBe(false);
+    fireEvent.click(option);
+    expect(onChange).toHaveBeenCalledWith("רגוע");
+    expect(container.querySelector(".eco-optional-note")).toBeTruthy();
+  });
+});
+
 describe("EcologicalPanel", () => {
+  it("shows one ecological questionnaire section at a time with quick domain navigation", async () => {
+    const ws = workspace();
+    render(
+      <EcologicalPanel userId="u1" organizationId="o1" childId="c1" transport={transport(ws)} />,
+    );
+
+    const stepper = await screen.findByTestId("eco-questionnaire-domain-stepper");
+    expect(stepper.className).toContain("eco-domain-stepper");
+    expect(screen.getByTestId("section-s1").getAttribute("data-mobile-inactive")).toBe("false");
+    expect(screen.getByTestId("section-env").getAttribute("data-mobile-inactive")).toBe("true");
+    fireEvent.click(screen.getByTestId("eco-questionnaire-next"));
+    expect(screen.getByTestId("section-s1").getAttribute("data-mobile-inactive")).toBe("true");
+    expect(screen.getByTestId("section-env").getAttribute("data-mobile-inactive")).toBe("false");
+  });
+
   it("keeps failed progress text, retries once, refetches and shows the saved version attribution after remount", async () => {
     const ws = workspace({ canContribute: false, plans: [{
       id: "plan1", version: 2, status: "final", school_year: "2026", period: "beginning", author_name: "מנהלת", created_at: "2026-01-01",

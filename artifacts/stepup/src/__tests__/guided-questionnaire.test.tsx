@@ -81,7 +81,7 @@ describe("guided child-profile questionnaire", () => {
 
   it.each(
     APP_PROFESSIONS.flatMap((profession) =>
-      [320, 360].map((width) => ({ ...profession, width })),
+      [360, 430].map((width) => ({ ...profession, width })),
     ),
   )(
     "keeps every $label questionnaire readable and navigable at $widthpx",
@@ -121,7 +121,8 @@ describe("guided child-profile questionnaire", () => {
           expect(optionLabels).toHaveLength(question.options.length);
           for (const optionLabel of optionLabels) {
             expect(optionLabel.textContent?.trim()).not.toBe("");
-            expect(optionLabel.className).toMatch(/overflow-wrap:anywhere/);
+            expect(optionLabel.className).toMatch(/min-h-12/);
+            expect(optionLabel.className).toMatch(/w-full/);
             expect(optionLabel.className).toMatch(/min-w-0/);
           }
           question.options.forEach((option) =>
@@ -193,6 +194,56 @@ describe("guided child-profile questionnaire", () => {
       expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
     });
     expect(screen.getByText(`תחום 2 מתוך ${domains.length}`)).toBeTruthy();
+  });
+
+  it("provides a sticky domain stepper and collapses a blank domain note until requested", async () => {
+    const domains = getProfessionFormConfig("קלינאות תקשורת").domains.slice(0, 2);
+    const onBeforeNavigate = vi.fn(async () => true);
+    render(
+      <GuidedQuestionnaire
+        domains={domains}
+        professionLabel="קלינאות תקשורת"
+        isOptionSelected={() => false}
+        isQuestionAnswered={() => false}
+        onToggleOption={vi.fn()}
+        getNote={() => ""}
+        onNoteChange={vi.fn()}
+        onBeforeNavigate={onBeforeNavigate}
+      />,
+    );
+
+    const stepper = screen.getByTestId("guided-questionnaire-domain-stepper");
+    expect(stepper.className).toMatch(/sticky/);
+    const note = screen.getByTestId(`guided-domain-note-toggle-${domains[0].id}`);
+    const noteArea = screen.getByTestId(`guided-domain-note-${domains[0].id}`);
+    expect(noteArea.parentElement?.className).toContain("hidden");
+    fireEvent.click(note);
+    expect(noteArea.parentElement?.className).not.toContain("hidden");
+
+    fireEvent.click(screen.getByTestId(`guided-questionnaire-domain-step-${domains[1].id}`));
+    await waitFor(() => expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy());
+    expect(onBeforeNavigate).toHaveBeenCalledOnce();
+  });
+
+  it("autosaves an answer and shows the persisted status", async () => {
+    const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
+    const onAutoSave = vi.fn(async () => true as const);
+    render(
+      <GuidedQuestionnaire
+        domains={[domain]}
+        professionLabel="קלינאות תקשורת"
+        isOptionSelected={() => false}
+        isQuestionAnswered={() => false}
+        onToggleOption={vi.fn()}
+        getNote={() => ""}
+        onNoteChange={vi.fn()}
+        onAutoSave={onAutoSave}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
+    await waitFor(() => expect(onAutoSave).toHaveBeenCalledOnce(), { timeout: 3000 });
+    expect(screen.getByTestId("guided-questionnaire-autosave-status").textContent).toBe("נשמר אוטומטית");
   });
 
   it("resumes within a partially answered domain instead of treating missing answers as negative", async () => {

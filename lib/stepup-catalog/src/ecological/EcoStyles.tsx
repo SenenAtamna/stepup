@@ -60,6 +60,14 @@ const CSS = `
 .eco-section>summary{cursor:pointer;padding:12px 16px;font-weight:800;display:flex;justify-content:space-between;gap:8px;list-style:none;background:var(--eco-soft)}
 .eco-section>summary::-webkit-details-marker{display:none}
 .eco-section-body{padding:14px 16px;display:grid;gap:16px}
+.eco-section-note:not(.is-open) .eco-section-note-content,.eco-section-note:not(.is-open) .eco-section-note-label{display:none}
+.eco-section-note.is-open .eco-section-note-content{display:block}
+.eco-section-note.is-open .eco-section-note-label{display:block}
+.eco-section-note-toggle,.eco-optional-note>.eco-btn{min-height:44px}
+.eco-optional-note-collapsed{display:none}
+.eco-domain-stepper{display:none}
+.eco-step-navigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.eco-step-navigation .eco-btn{min-height:44px}
 .eco-field{display:grid;gap:6px;padding-bottom:14px;border-bottom:1px dashed var(--eco-b)}
 .eco-field:last-child{border-bottom:0;padding-bottom:0}
 .eco-source{border:1px solid var(--eco-b);border-inline-start:4px solid var(--eco-p);border-radius:12px;padding:12px 14px;display:grid;gap:8px}
@@ -94,6 +102,16 @@ const CSS = `
   .eco-generate-actions{align-items:stretch;flex-direction:column}
   .eco-generate-actions .eco-btn{width:100%}
   .eco-criteria{padding:11px 12px}
+  .eco-field .eco-row[role="radiogroup"],.eco-field .eco-row[role="group"]{display:grid;grid-template-columns:minmax(0,1fr)}
+  .eco-field .eco-chip{width:100%;min-height:48px;justify-content:flex-start;text-align:right;border-radius:12px;padding:10px 12px}
+  .eco-domain-stepper{position:sticky;top:0;z-index:9;display:flex;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;padding:6px;background:rgba(255,255,255,.96);border-block:1px solid var(--eco-b);backdrop-filter:blur(10px)}
+  .eco-domain-stepper .eco-tab{display:inline-flex;align-items:center;gap:8px;min-height:44px;flex:none;white-space:nowrap}
+  .eco-questionnaire-domain[data-mobile-inactive="true"]{display:none}
+  .eco-field>.eco-btn-sm{min-height:44px}
+  .eco-section-note-toggle{display:inline-flex;min-height:44px}
+  .eco input,.eco select,.eco textarea{font-size:16px}
+  .eco-sticky-footer{position:sticky;bottom:0;z-index:10;padding:10px 0 calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);backdrop-filter:blur(10px)}
+  .eco-sticky-footer .eco-btn{width:100%;min-height:48px}
 }
 `;
 

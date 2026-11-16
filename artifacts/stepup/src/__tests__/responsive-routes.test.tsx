@@ -416,6 +416,8 @@ import AdminSettings from "@/pages/admin/AdminSettings";
 import DashboardLayout from "@/components/DashboardLayout";
 import AdminLayout from "@/components/AdminLayout";
 import SessionDialog from "@/components/SessionDialog";
+import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
 
 const VIEWPORTS = [
   { name: "small phone", width: 360 },
@@ -1118,6 +1120,34 @@ describe("administrator mobile dialogs and navigation sheet", () => {
       fireEvent.click(within(menu).getByRole("button", { name: "משתמשים" }));
       expect(screen.queryByRole("dialog")).toBeNull();
       expectNoDocumentOverflow(width);
+    },
+  );
+
+  it.each(VIEWPORTS.slice(0, 3))(
+    "keeps profile questionnaire controls reachable at $name ($width px)",
+    ({ width }) => {
+      setViewport(width);
+      const domains = getProfessionFormConfig("ריפוי בעיסוק").domains.slice(0, 2);
+      render(
+        <GuidedQuestionnaire
+          domains={domains}
+          professionLabel="ריפוי בעיסוק"
+          isOptionSelected={() => false}
+          isQuestionAnswered={() => false}
+          onToggleOption={vi.fn()}
+          getNote={() => ""}
+          onNoteChange={vi.fn()}
+          onBeforeNavigate={async () => true}
+        />,
+      );
+
+      const stepper = screen.getByTestId("guided-questionnaire-domain-stepper");
+      expect(stepper.className).toContain("overflow-x-auto");
+      expect(screen.getByTestId(`guided-questionnaire-domain-step-${domains[0].id}`)).toBeTruthy();
+      const firstOption = screen.getByTestId(`guided-question-option-${domains[0].questions[0].id}-0`);
+      expect(firstOption.closest("label")?.className).toContain("min-h-12");
+      expect(firstOption.closest("label")?.className).toContain("w-full");
+      expect(screen.getByTestId("guided-questionnaire-autosave-status")).toBeTruthy();
     },
   );
 });

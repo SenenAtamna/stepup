@@ -23,6 +23,7 @@ type GuidedQuestionnaireProps = {
   ) => void;
   renderDomainNotice?: (domain: DomainSection, index: number) => React.ReactNode;
   onBeforeNavigate?: () => Promise<boolean | "skipped">;
+  onAutoSave?: () => Promise<boolean | "skipped">;
   inputsDisabled?: boolean;
   navigationDisabled?: boolean;
 };
@@ -39,6 +40,7 @@ export default function GuidedQuestionnaire({
   onQuestionNoteChange,
   renderDomainNotice,
   onBeforeNavigate,
+  onAutoSave,
   inputsDisabled = false,
   navigationDisabled = false,
 }: GuidedQuestionnaireProps) {
@@ -50,7 +52,13 @@ export default function GuidedQuestionnaire({
   const [announcement, setAnnouncement] = useState("");
   const [saveFailed, setSaveFailed] = useState(false);
   const [expandedQuestionNotes, setExpandedQuestionNotes] = useState<Record<string, boolean>>({});
+  const [expandedDomainNotes, setExpandedDomainNotes] = useState<Record<string, boolean>>({});
+  const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const hasInteracted = useRef(false);
+  const autoSaveCallback = useRef(onAutoSave);
+  const autoSaveTimer = useRef<number | null>(null);
+  const autoSaveVersion = useRef(0);
+  const autoSaveInFlight = useRef(false);
   const focusDomainHeading = useRef(false);
   const focusFinishedHeading = useRef(false);
   const domainHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -60,6 +68,12 @@ export default function GuidedQuestionnaire({
   const firstUnfinishedIndex = domains.findIndex((item) =>
     item.questions.some((question) => !isQuestionAnswered(question)),
   );
+
+  autoSaveCallback.current = onAutoSave;
+
+  useEffect(() => () => {
+    if (autoSaveTimer.current !== null) window.clearTimeout(autoSaveTimer.current);
+  }, []);
 
   useEffect(() => {
     if (hasInteracted.current || domains.length === 0) return;
@@ -104,11 +118,57 @@ export default function GuidedQuestionnaire({
   const announceSaveFailure = () => {
     setSaved(false);
     setSaveFailed(true);
+    setAutoSaveState("error");
     setAnnouncement(`לא הצלחנו לשמור את ההתקדמות. נשארת ב${describeDomain(activeIndex)} נסו שוב.`);
+  };
+
+  const queueAutoSave = (version: number, delay = 650) => {
+    if (!onAutoSave || inputsDisabled) return;
+    if (autoSaveTimer.current !== null) window.clearTimeout(autoSaveTimer.current);
+    autoSaveTimer.current = window.setTimeout(async () => {
+      if (autoSaveInFlight.current) {
+        queueAutoSave(version, 350);
+        return;
+      }
+      const save = autoSaveCallback.current;
+      if (!save) return;
+      autoSaveInFlight.current = true;
+      setIsSaving(true);
+      setAutoSaveState("saving");
+      try {
+        const result = await save();
+        if (result === false) throw new Error("שמירה נכשלה");
+        if (version === autoSaveVersion.current) {
+          const wasPersisted = result === true;
+          setSaved(wasPersisted);
+          setSaveFailed(false);
+          setAutoSaveState(wasPersisted ? "saved" : "idle");
+        } else {
+          queueAutoSave(autoSaveVersion.current);
+        }
+      } catch {
+        if (version === autoSaveVersion.current) {
+          announceSaveFailure();
+        } else {
+          queueAutoSave(autoSaveVersion.current);
+        }
+      } finally {
+        autoSaveInFlight.current = false;
+        setIsSaving(false);
+      }
+    }, delay);
+  };
+
+  const cancelQueuedAutoSave = () => {
+    if (autoSaveTimer.current !== null) {
+      window.clearTimeout(autoSaveTimer.current);
+      autoSaveTimer.current = null;
+    }
   };
 
   const moveTo = async (nextIndex: number) => {
     if (isSaving || navigationDisabled) return;
+    cancelQueuedAutoSave();
     hasInteracted.current = true;
     setIsSaving(true);
     setAnnouncement("");
@@ -123,8 +183,10 @@ export default function GuidedQuestionnaire({
         }
         didSave = result === true;
         setSaved(didSave);
+        setAutoSaveState(didSave ? "saved" : "idle");
       } else {
         setSaved(false);
+        setAutoSaveState("idle");
       }
       if (nextIndex >= domains.length) {
         focusFinishedHeading.current = true;
@@ -149,6 +211,7 @@ export default function GuidedQuestionnaire({
 
   const saveAndReturnToReview = async () => {
     if (isSaving || navigationDisabled) return;
+    cancelQueuedAutoSave();
     setIsSaving(true);
     setAnnouncement("");
     setSaveFailed(false);
@@ -162,8 +225,10 @@ export default function GuidedQuestionnaire({
         }
         didSave = result === true;
         setSaved(didSave);
+        setAutoSaveState(didSave ? "saved" : "idle");
       } else {
         setSaved(false);
+        setAutoSaveState("idle");
       }
       focusFinishedHeading.current = true;
       setFinished(true);
@@ -181,11 +246,16 @@ export default function GuidedQuestionnaire({
     setSaved(false);
     setAnnouncement("");
     setSaveFailed(false);
+    setAutoSaveState("idle");
+    if (onAutoSave) {
+      const version = ++autoSaveVersion.current;
+      queueAutoSave(version);
+    }
   };
 
   return (
     <section
-      className="min-w-0 w-full space-y-4 border-t pt-4 md:pt-6"
+      className="guided-questionnaire min-w-0 w-full space-y-4 border-t pt-4 md:pt-6"
       dir="rtl"
       aria-label={`שאלון פרופיל מקצועי — ${professionLabel}`}
       data-testid="guided-questionnaire"
@@ -234,6 +304,46 @@ export default function GuidedQuestionnaire({
           {answeredQuestions} מתוך {totalQuestions} שאלות נענו
         </p>
       </div>
+      {!finished && (
+        <nav
+          aria-label="מעבר מהיר בין תחומי השאלון"
+          className="sticky top-0 z-20 -mx-3 flex max-w-[calc(100%+1.5rem)] gap-2 overflow-x-auto overscroll-x-contain border-y border-slate-100 bg-white/95 px-3 py-2 backdrop-blur sm:-mx-5 sm:max-w-[calc(100%+2.5rem)] sm:px-5 md:static md:mx-0 md:max-w-none md:flex-wrap md:overflow-visible md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-0"
+          data-testid="guided-questionnaire-domain-stepper"
+        >
+          {domains.map((item, index) => {
+            const domainAnswered = item.questions.filter(isQuestionAnswered).length;
+            const isComplete = domainAnswered === item.questions.length;
+            const isActive = index === activeIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? "step" : undefined}
+                aria-label={`${displayDomainLabel(item.label || item.id)}: ${domainAnswered} מתוך ${item.questions.length} תשובות${isComplete ? ", הושלם" : ""}`}
+                onClick={() => {
+                  if (isActive) return;
+                  focusDomainHeading.current = true;
+                  void moveTo(index);
+                }}
+                disabled={isSaving || navigationDisabled}
+                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                  isActive
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : isComplete
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-slate-200 bg-white text-slate-700"
+                }`}
+                data-testid={`guided-questionnaire-domain-step-${item.id}`}
+              >
+                <span>{displayDomainLabel(item.label || item.id)}</span>
+                <span className="shrink-0 text-[10px] opacity-80">
+                  {isComplete ? "✓" : `${domainAnswered}/${item.questions.length}`}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {finished ? (
         <div
@@ -284,6 +394,8 @@ export default function GuidedQuestionnaire({
                       }`}
                       onClick={() => {
                         hasInteracted.current = true;
+                        cancelQueuedAutoSave();
+                        autoSaveVersion.current += 1;
                         focusDomainHeading.current = true;
                         setFinished(false);
                         setActiveIndex(index);
@@ -375,28 +487,30 @@ export default function GuidedQuestionnaire({
                       return (
                         <div
                           key={option}
-                          className={`flex min-h-11 min-w-0 items-start gap-2 rounded-lg border px-2 py-1.5 transition-colors ${
-                            isOptionSelected(question, option)
-                              ? "border-primary/20 bg-primary/[0.06]"
-                              : "border-transparent hover:bg-slate-50"
-                          }`}
+                          className="min-w-0"
                         >
-                          <Checkbox
-                            id={inputId}
-                            checked={isOptionSelected(question, option)}
-                            onCheckedChange={() => {
-                              clearSaved();
-                              onToggleOption(question, option);
-                            }}
-                            disabled={inputsDisabled}
-                            className="mt-0.5"
-                            data-testid={`guided-question-option-${question.id}-${optionIndex}`}
-                          />
                           <Label
                             htmlFor={inputId}
-                            className="min-w-0 cursor-pointer break-words text-xs font-normal leading-5 text-slate-600 [overflow-wrap:anywhere]"
+                            className={`flex min-h-12 w-full min-w-0 cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 text-right transition-colors ${
+                              isOptionSelected(question, option)
+                                ? "border-primary/30 bg-primary/[0.06] text-slate-900"
+                                : "border-slate-200 bg-white text-slate-700 hover:border-primary/30 hover:bg-slate-50"
+                            }`}
                           >
-                            {displayClinicalText(option)}
+                            <Checkbox
+                              id={inputId}
+                              checked={isOptionSelected(question, option)}
+                              onCheckedChange={() => {
+                                clearSaved();
+                                onToggleOption(question, option);
+                              }}
+                              disabled={inputsDisabled || isSaving}
+                              className="mt-0.5 h-5 w-5 shrink-0"
+                              data-testid={`guided-question-option-${question.id}-${optionIndex}`}
+                            />
+                            <span className="min-w-0 break-words text-base font-normal leading-6 md:text-sm [overflow-wrap:anywhere]">
+                              {displayClinicalText(option)}
+                            </span>
                           </Label>
                         </div>
                       );
@@ -413,7 +527,7 @@ export default function GuidedQuestionnaire({
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="min-h-9 px-2 text-xs text-primary"
+                          className="min-h-11 px-2 text-xs text-primary"
                           aria-expanded={isNoteExpanded}
                           aria-controls={noteId}
                           onClick={() =>
@@ -445,8 +559,8 @@ export default function GuidedQuestionnaire({
                                 clearSaved();
                                 onQuestionNoteChange(domain, question, event.target.value);
                               }}
-                              disabled={inputsDisabled}
-                              className="min-h-20 w-full min-w-0 rounded-xl border-slate-200 bg-white text-sm"
+                              disabled={inputsDisabled || isSaving}
+                              className="min-h-20 w-full min-w-0 rounded-xl border-slate-200 bg-white text-base md:text-sm"
                               placeholder="הוסיפו דוגמה או תצפית קצרה..."
                               data-testid={`guided-question-note-${question.id}`}
                             />
@@ -461,35 +575,68 @@ export default function GuidedQuestionnaire({
 
             {renderDomainNotice?.(domain, activeIndex)}
 
-            <div className="space-y-2">
-              <Label
-                htmlFor={`${idPrefix}-${domain.id}-notes`}
-                className="text-xs font-bold text-slate-600"
-              >
-                הערות נוספות לתחום, הצלחות ותמיכות שעוזרות (לא חובה)
-              </Label>
-              <Textarea
-                id={`${idPrefix}-${domain.id}-notes`}
-                value={getNote(domain, activeIndex)}
-                onChange={(event) => {
-                  clearSaved();
-                  onNoteChange(domain, activeIndex, event.target.value);
-                }}
-                disabled={inputsDisabled}
-                className="min-h-24 w-full min-w-0 rounded-xl border-slate-200 bg-white text-sm"
-                placeholder="אפשר להוסיף מידע כללי על התחום, מעבר להערות שצורפו לשאלות."
-              />
-            </div>
+            {(() => {
+              const domainNote = getNote(domain, activeIndex);
+              const isNoteExpanded = expandedDomainNotes[domain.id] ?? Boolean(domainNote.trim());
+              const noteId = `${idPrefix}-${domain.id}-notes`;
+              return (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-11 px-3 text-sm font-semibold text-primary md:hidden"
+                    aria-expanded={isNoteExpanded}
+                    aria-controls={noteId}
+                    onClick={() => setExpandedDomainNotes((current) => ({
+                      ...current,
+                      [domain.id]: !isNoteExpanded,
+                    }))}
+                    data-testid={`guided-domain-note-toggle-${domain.id}`}
+                  >
+                    {isNoteExpanded ? "הסתרת הערה" : "+ הוסף הערה / פירוט"}
+                  </Button>
+                  <div className={isNoteExpanded ? "space-y-2" : "hidden space-y-2 md:block"}>
+                    <Label htmlFor={noteId} className="hidden text-xs font-bold text-slate-600 md:block">
+                      הערות נוספות לתחום, הצלחות ותמיכות שעוזרות (לא חובה)
+                    </Label>
+                    <Textarea
+                      id={noteId}
+                      value={domainNote}
+                      onChange={(event) => {
+                        clearSaved();
+                        onNoteChange(domain, activeIndex, event.target.value);
+                      }}
+                      disabled={inputsDisabled || isSaving}
+                      className="min-h-24 w-full min-w-0 rounded-xl border-slate-200 bg-white text-base md:text-sm"
+                      placeholder="אפשר להוסיף מידע כללי על התחום, מעבר להערות שצורפו לשאלות."
+                      data-testid={`guided-domain-note-${domain.id}`}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
-          <div className="sticky bottom-0 z-10 -mx-3 flex flex-col-reverse gap-2 border-t bg-white/95 px-3 py-2 backdrop-blur sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-0">
+          <div className="sticky bottom-0 z-10 -mx-3 flex flex-col-reverse gap-2 border-t bg-white/95 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-0">
+            <span className={`min-h-6 text-center text-xs font-medium ${
+              autoSaveState === "error" ? "text-red-700" : "text-emerald-700"
+            }`} data-testid="guided-questionnaire-autosave-status">
+              {autoSaveState === "saving"
+                ? "שומר/ת..."
+                : autoSaveState === "saved"
+                  ? "נשמר אוטומטית"
+                  : autoSaveState === "error"
+                    ? "השמירה נכשלה — אפשר לנסות שוב"
+                    : ""}
+            </span>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => void moveTo(activeIndex - 1)}
                 disabled={activeIndex === 0 || isSaving || navigationDisabled}
-                className="min-h-11 w-full justify-center gap-2 sm:w-auto"
+                className="min-h-12 w-full justify-center gap-2 sm:w-auto"
                 data-testid="guided-questionnaire-previous"
               >
                 <ArrowRight className="h-4 w-4" />
@@ -501,7 +648,7 @@ export default function GuidedQuestionnaire({
                 variant="outline"
                 onClick={() => void saveAndReturnToReview()}
                 disabled={isSaving || navigationDisabled}
-                className="min-h-11 w-full justify-center gap-2 sm:w-auto"
+                className="min-h-12 w-full justify-center gap-2 sm:w-auto"
                 data-testid="guided-questionnaire-return-to-review"
               >
                 {isSaving ? "שומר/ת..." : "חזרה לסיכום התחומים"}
@@ -514,7 +661,7 @@ export default function GuidedQuestionnaire({
                 variant="ghost"
                 onClick={() => void moveTo(activeIndex + 1)}
                 disabled={isSaving || navigationDisabled}
-                className="min-h-11 w-full justify-center gap-2 text-slate-600 sm:w-auto"
+                className="min-h-12 w-full justify-center gap-2 text-slate-600 sm:w-auto"
                 data-testid="guided-questionnaire-skip"
               >
                 <SkipForward className="h-4 w-4" />
@@ -524,7 +671,7 @@ export default function GuidedQuestionnaire({
                 type="button"
                 onClick={() => void moveTo(activeIndex + 1)}
                 disabled={isSaving || navigationDisabled}
-                className="min-h-11 w-full justify-center gap-2 sm:w-auto"
+                className="min-h-12 w-full justify-center gap-2 sm:w-auto"
                 data-testid="guided-questionnaire-next"
               >
                 {isSaving ? "שומר/ת..." : activeIndex === domains.length - 1 ? "סיום השאלון" : "המשך"}
@@ -532,11 +679,6 @@ export default function GuidedQuestionnaire({
               </Button>
             </div>
           </div>
-          {saved && (
-            <p className="text-xs text-emerald-700">
-              ההתקדמות נשמרה. אפשר להמשיך ולחזור לפרופיל בהמשך.
-            </p>
-          )}
         </>
       )}
     </section>

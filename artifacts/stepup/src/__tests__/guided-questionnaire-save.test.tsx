@@ -165,6 +165,19 @@ describe("guided questionnaire draft saving", () => {
     expect(screen.getByRole("status").textContent).toContain("ההתקדמות נשמרה");
   });
 
+  it("autosaves private profile answers without waiting for domain navigation", async () => {
+    const domain = getProfessionFormConfig("ריפוי בעיסוק").domains[0];
+    render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
+
+    await waitFor(
+      () => expect(mocks.eq).toHaveBeenCalledWith("id", child.id),
+      { timeout: 3000 },
+    );
+    expect(screen.getByTestId("guided-questionnaire-autosave-status").textContent).toBe("נשמר אוטומטית");
+  });
+
   it("announces when saving a private child profile fails", async () => {
     mocks.eq.mockRejectedValueOnce(new Error("save failed"));
     const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
@@ -261,7 +274,7 @@ describe("guided questionnaire draft saving", () => {
       }),
       { method: "PUT", organizationId: "org-guided-save" },
     );
-    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
     expect(screen.getByText("תחום 2 מתוך 10")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("ההתקדמות נשמרה");
   });
@@ -390,6 +403,34 @@ describe("guided questionnaire draft saving", () => {
     expect(screen.queryByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeNull();
   });
 
+  it("autosaves organization profile answers without refreshing the workspace", async () => {
+    const domain = getProfessionFormConfig("ריפוי בעיסוק").domains[0];
+    const onSaved = vi.fn();
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-guided-autosave-child"
+        organizationId="org-guided-autosave"
+        currentUserId="org-guided-autosave-therapist"
+        currentUserProfession="ריפוי בעיסוק"
+        canEdit
+        profiles={[]}
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
+
+    await waitFor(
+      () => expect(mocks.invokeApi).toHaveBeenCalledWith(
+        "school-clinic/children/org-guided-autosave-child/professional-profile",
+        expect.anything(),
+        { method: "PUT", organizationId: "org-guided-autosave" },
+      ),
+      { timeout: 3000 },
+    );
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByTestId("guided-questionnaire-autosave-status").textContent).toBe("נשמר אוטומטית");
+  });
+
   it("saves blank clinical answers when skipping an unobserved organization-profile domain", async () => {
     const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
     const onSaved = vi.fn();
@@ -431,6 +472,6 @@ describe("guided questionnaire draft saving", () => {
       }),
       { method: "PUT", organizationId: "org-guided-skip" },
     );
-    expect(onSaved).toHaveBeenCalledTimes(3);
+    expect(onSaved).not.toHaveBeenCalled();
   });
 });
