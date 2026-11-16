@@ -6,6 +6,11 @@ import PreparationWorkspace from "@/components/PreparationWorkspace";
 
 const mocks = vi.hoisted(() => ({
   update: vi.fn(async (_id: string, _patch: unknown) => undefined),
+  generate: vi.fn(async (_input: unknown): Promise<{ data: any; error: any }> => ({ data: {}, error: null })),
+  createTemplateFallback: vi.fn(async (_input: unknown) => ({
+    id: "prep-fallback",
+    generation_metadata: { fallback_source: "stepup_visual_worksheet_library" },
+  })),
   refetch: vi.fn(),
   navigate: vi.fn(),
   preparation: {
@@ -25,6 +30,10 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/session-preparations", () => ({
+  generateSessionPreparation: mocks.generate,
+}));
+
 vi.mock("@/hooks/use-session-preparations", () => ({
   useSessionPreparations: () => ({
     preparations: [mocks.preparation],
@@ -32,6 +41,7 @@ vi.mock("@/hooks/use-session-preparations", () => ({
     error: null,
     refetch: mocks.refetch,
     update: mocks.update,
+    createTemplateFallback: mocks.createTemplateFallback,
   }),
 }));
 
@@ -42,6 +52,7 @@ vi.mock("react-router-dom", () => ({
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.generate.mockResolvedValue({ data: {}, error: null });
 });
 
 describe("worksheet selection and editing", () => {
@@ -84,5 +95,51 @@ describe("worksheet selection and editing", () => {
       },
     });
     expect(savedPatch.worksheet).not.toHaveProperty("therapist_notes");
+  });
+
+  it("sends the chosen approved goal, interest, and support level to session preparation", async () => {
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
+    } as any} />);
+
+    fireEvent.click(screen.getByTestId("chip-preparation-theme-dinosaurs"));
+    fireEvent.click(screen.getByTestId("chip-preparation-support-full_support"));
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+
+    await waitFor(() => expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      childId: "child-1",
+      targetGoalId: "goal-1",
+      quickThemeInterest: "dinosaurs",
+      difficultyScaffoldingLevel: "full_support",
+    })));
+  });
+
+  it("offers an age-matched library template after safe AI preparation fails", async () => {
+    mocks.generate.mockResolvedValueOnce({
+      data: null,
+      error: new Error("לא ניתן ליצור הכנה בטוחה"),
+    });
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
+    } as any} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    const fallbackButton = await screen.findByTestId("button-use-fallback-template-coloring-garden");
+    fireEvent.click(fallbackButton);
+
+    await waitFor(() => expect(mocks.createTemplateFallback).toHaveBeenCalledWith(expect.objectContaining({
+      childId: "child-1",
+      templateId: "coloring-garden",
+      targetGoalId: "goal-1",
+      scaffoldingLevel: "partial_support",
+    })));
   });
 });

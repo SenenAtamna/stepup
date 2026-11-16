@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CreateSessionPreparationTemplateFallbackBody } from "@workspace/api-zod";
 import { SQL_SETUP_SCRIPT } from "../../stepup/src/utils/sql-templates";
 import { publicPreparation } from "../src/routes/session-preparations";
 
@@ -86,6 +87,17 @@ describe("session preparation route safeguards", () => {
       for (const request of [
         fetch(`${base}/api/session-preparations?childId=child-1`),
         fetch(`${base}/api/session-preparations/not-a-real-id/worksheet`),
+        fetch(`${base}/api/session-preparations/template-fallback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            childId: "child-1",
+            sessionDate: "2026-11-20",
+            templateId: "matching-shapes",
+            targetGoalId: "goal-1",
+            scaffoldingLevel: "partial_support",
+          }),
+        }),
         fetch(`${base}/api/session-preparations/not-a-real-id`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -133,6 +145,27 @@ describe("session preparation route safeguards", () => {
     expect(worksheet.worksheet).not.toHaveProperty("raw_html");
     expect((worksheet.worksheet as any).visual).not.toHaveProperty("approvedGoalId");
     expect(worksheet).not.toHaveProperty("therapist_plan");
+  });
+
+  it("validates fallback requests against the generated API contract", () => {
+    const parsed = CreateSessionPreparationTemplateFallbackBody.safeParse({
+      childId: "child-1",
+      sessionDate: "2026-09-03",
+      templateId: "matching-shapes",
+      targetGoalId: "goal-1",
+      themeInterest: "animals",
+      scaffoldingLevel: "partial_support",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.sessionDate).toBeInstanceOf(Date);
+
+    expect(CreateSessionPreparationTemplateFallbackBody.safeParse({
+      childId: "child-1",
+      sessionDate: "2026-09-03",
+      templateId: "unlisted-template",
+      targetGoalId: "goal-1",
+      scaffoldingLevel: "partial_support",
+    }).success).toBe(false);
   });
 });
 

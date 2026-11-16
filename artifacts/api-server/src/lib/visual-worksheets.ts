@@ -1,15 +1,32 @@
 export const VISUAL_WORKSHEET_CATALOG = {
-  "coloring-garden": { activityType: "coloring", skill: "מוטוריקה עדינה וצביעה", difficulty: "easy", ageRange: "3–6" },
-  "coloring-weather": { activityType: "coloring", skill: "תיאום עין–יד וצביעה", difficulty: "medium", ageRange: "5–8" },
-  "cut-paste-shapes": { activityType: "cut-paste", skill: "גזירה, התאמה ומיון", difficulty: "easy", ageRange: "4–7" },
-  "cut-paste-pattern": { activityType: "cut-paste", skill: "תכנון מוטורי ורצפים", difficulty: "medium", ageRange: "5–9" },
-  "maze-garden": { activityType: "maze", skill: "תכנון חזותי ומעקב אחר מסלול", difficulty: "easy", ageRange: "4–7" },
-  "maze-home": { activityType: "maze", skill: "פתרון בעיות ותכנון", difficulty: "challenge", ageRange: "6–10" },
-  "matching-shapes": { activityType: "matching", skill: "סריקה חזותית והתאמה", difficulty: "easy", ageRange: "3–6" },
-  "matching-objects": { activityType: "matching", skill: "קשב חזותי ומיון", difficulty: "medium", ageRange: "5–9" },
-  "tracing-curves": { activityType: "tracing", skill: "אחיזת כלי ותיאום עין–יד", difficulty: "easy", ageRange: "3–6" },
-  "tracing-paths": { activityType: "tracing", skill: "שליטה בקו ותכנון תנועה", difficulty: "challenge", ageRange: "5–9" },
+  "coloring-garden": { activityType: "coloring", title: "בגינה שלי", instructions: "צבעו את הפרחים, העלים והשמש. אפשר להוסיף ציור משלכם.", skill: "מוטוריקה עדינה וצביעה", difficulty: "easy", ageRange: "3–6" },
+  "coloring-weather": { activityType: "coloring", title: "יום בשמש", instructions: "צבעו את השמש והעננים. הוסיפו בשמיים צורה אחת משלכם.", skill: "תיאום עין–יד וצביעה", difficulty: "medium", ageRange: "5–8" },
+  "cut-paste-shapes": { activityType: "cut-paste", title: "גוזרים וממיינים צורות", instructions: "גזרו לאורך הקווים המקווקווים והדביקו כל צורה במקום המתאים.", skill: "גזירה, התאמה ומיון", difficulty: "easy", ageRange: "4–7" },
+  "cut-paste-pattern": { activityType: "cut-paste", title: "משלימים רצף", instructions: "גזרו את הצורות שבתחתית הדף והדביקו כל צורה במשבצת המתאימה.", skill: "תכנון מוטורי ורצפים", difficulty: "medium", ageRange: "5–9" },
+  "maze-garden": { activityType: "maze", title: "מוצאים דרך לגינה", instructions: "עקבו עם האצבע או עם העיפרון ועזרו לדבורה להגיע לפרח.", skill: "תכנון חזותי ומעקב אחר מסלול", difficulty: "easy", ageRange: "4–7" },
+  "maze-home": { activityType: "maze", title: "הדרך הביתה", instructions: "מצאו מסלול מהבית אל העץ בלי לעבור דרך המשבצות האפורות.", skill: "פתרון בעיות ותכנון", difficulty: "challenge", ageRange: "6–10" },
+  "matching-shapes": { activityType: "matching", title: "מתאימים צורות", instructions: "מתחו קו בין כל צורה לצורה הזהה לה.", skill: "סריקה חזותית והתאמה", difficulty: "easy", ageRange: "3–6" },
+  "matching-objects": { activityType: "matching", title: "מתאימים פריטים", instructions: "מצאו את הפריט הזהה בכל שורה ומתחו ביניהם קו.", skill: "קשב חזותי ומיון", difficulty: "medium", ageRange: "5–9" },
+  "tracing-curves": { activityType: "tracing", title: "עוקבים אחרי הגלים", instructions: "עברו על הקווים המקווקווים באיטיות, מהנקודה אל הכוכב.", skill: "אחיזת כלי ותיאום עין–יד", difficulty: "easy", ageRange: "3–6" },
+  "tracing-paths": { activityType: "tracing", title: "עוקבים אחרי המסלול", instructions: "עקבו אחר המסלולים בלי להרים את העיפרון.", skill: "שליטה בקו ותכנון תנועה", difficulty: "challenge", ageRange: "5–9" },
 } as const;
+
+export const FALLBACK_THEME_INTERESTS = {
+  vehicles: "כלי רכב",
+  dinosaurs: "דינוזאורים",
+  animals: "בעלי חיים",
+  nature: "טבע",
+  music: "מוזיקה",
+  building: "בנייה",
+} as const;
+
+export const SESSION_SCAFFOLDING_LEVELS = {
+  full_support: "תיווך מלא והדגמה",
+  partial_support: "תיווך חלקי ורמזים לפי הצורך",
+  mostly_independent: "עצמאות עם עזרה זמינה",
+} as const;
+
+export type SessionScaffoldingLevel = keyof typeof SESSION_SCAFFOLDING_LEVELS;
 
 export type SafeVisualWorksheet = {
   templateId: keyof typeof VISUAL_WORKSHEET_CATALOG;
@@ -66,4 +83,120 @@ export function normalizeWorksheetInput(value: unknown): Record<string, unknown>
     clean.visual = visual;
   }
   return clean;
+}
+
+export function buildTemplatePreparationFallback(input: {
+  templateId: string;
+  childAge: number;
+  approvedGoal: { id: string; description: string };
+  themeInterest?: string;
+  scaffoldingLevel: string;
+}) {
+  const template = VISUAL_WORKSHEET_CATALOG[
+    input.templateId as keyof typeof VISUAL_WORKSHEET_CATALOG
+  ];
+  const ageRange = template?.ageRange.match(/^(\d+)[–-](\d+)$/);
+  const minimumAge = ageRange ? Number(ageRange[1]) : Number.NaN;
+  const maximumAge = ageRange ? Number(ageRange[2]) : Number.NaN;
+  const selectedLevel =
+    Object.hasOwn(SESSION_SCAFFOLDING_LEVELS, input.scaffoldingLevel)
+      ? SESSION_SCAFFOLDING_LEVELS[input.scaffoldingLevel as SessionScaffoldingLevel]
+      : undefined;
+  const selectedTheme =
+    input.themeInterest && Object.hasOwn(FALLBACK_THEME_INTERESTS, input.themeInterest)
+      ? FALLBACK_THEME_INTERESTS[
+          input.themeInterest as keyof typeof FALLBACK_THEME_INTERESTS
+        ]
+      : undefined;
+
+  if (
+    !template ||
+    !Number.isInteger(input.childAge) ||
+    input.childAge < minimumAge ||
+    input.childAge > maximumAge ||
+    !input.approvedGoal.id ||
+    !input.approvedGoal.description.trim() ||
+    !selectedLevel ||
+    (input.themeInterest && !selectedTheme)
+  ) {
+    return null;
+  }
+
+  const difficulty = {
+    full_support: "easy",
+    partial_support: "medium",
+    mostly_independent: "challenge",
+  }[input.scaffoldingLevel as SessionScaffoldingLevel] as "easy" | "medium" | "challenge";
+  const goal = {
+    id: input.approvedGoal.id,
+    description: input.approvedGoal.description.trim(),
+  };
+  const scaffoldNotes = {
+    full_support: "להציג שלב אחד בכל פעם, להדגים ולבצע יחד לפי הצורך.",
+    partial_support: "להציע רמז קצר ולהפחית תיווך כאשר מתאפשר.",
+    mostly_independent: "לאפשר ניסיון עצמאי ולהציע עזרה קצרה לפי הצורך.",
+  }[input.scaffoldingLevel as SessionScaffoldingLevel];
+  const activityName = template.title;
+  const themeNote = selectedTheme
+    ? `תחום העניין שנבחר הוא ${selectedTheme}; אפשר לשלבו בדוגמאות בעל־פה רק אם הוא מתאים לתבנית, בלי לשנות את מטרת הפעילות.`
+    : "";
+
+  return {
+    therapist_plan: {
+      focus: `תרגול המטרה המאושרת: ${goal.description}`,
+      session_structure: [
+        {
+          duration: "פעילות מרכזית",
+          activity: activityName,
+          purpose: `תרגול המטרה המאושרת: ${goal.description}`,
+        },
+      ],
+      therapist_notes: [
+        "ההכנה נבנתה מתבנית מוכנה, ללא יצירת תוכן באמצעות AI.",
+        `רמת התיווך שנבחרה: ${selectedLevel}. ${scaffoldNotes}`,
+        themeNote,
+        "יש לבדוק התאמה לילד/ה ולשנות לפי הצורך לפני השימוש.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    },
+    activities: [
+      {
+        name: activityName,
+        rationale: `תבנית מתוך ספריית StepUp שנקשרה למטרה המאושרת שנבחרה: ${goal.description}.`,
+        goal: template.skill,
+        evidence: [`מטרה מאושרת: ${goal.description}`, "תבנית מקורית מספריית StepUp"],
+        steps: [template.instructions, scaffoldNotes],
+        materials: [],
+        age_adaptation: `טווח הגיל של התבנית: ${template.ageRange}`,
+        environmental_adaptations: [],
+        scaffolding: {
+          if_too_hard: "לקצר את הפעילות או להדגים חלק ממנה.",
+          if_too_easy: "להוסיף שלב קטן רק אם הוא מתאים למטרה.",
+        },
+        goal_links: [goal.description],
+      },
+    ],
+    materials: [],
+    goal_links: [goal],
+    worksheet: {
+      title: activityName,
+      child_message: "אפשר להתקדם בקצב שמתאים לך ולבקש עזרה.",
+      instructions: template.instructions,
+      prompts: [],
+      visual: {
+        templateId: input.templateId,
+        activityType: template.activityType,
+        skill: template.skill,
+        difficulty,
+        ageRange: template.ageRange,
+        approvedGoalId: goal.id,
+      },
+    },
+    _metadata: {
+      templateId: input.templateId,
+      themeInterest: input.themeInterest || null,
+      scaffoldingLevel: input.scaffoldingLevel,
+    },
+  };
 }

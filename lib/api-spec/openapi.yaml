@@ -765,8 +765,128 @@ paths:
           description: Missing or invalid session
         "404":
           description: Draft job is unavailable
+  /session-preparations/template-fallback:
+    post:
+      operationId: createSessionPreparationTemplateFallback
+      summary: Save a selected age-matched StepUp worksheet template as a session preparation
+      description: Requires an accessible child, an active approved goal, and a template whose age range includes the child's age. The therapist reviews and adapts the result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionPreparationTemplateFallbackInput"
+      responses:
+        "201":
+          description: Saved template-based session preparation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionPreparationTemplateFallbackResponse"
+        "400":
+          description: Invalid date or wizard selection
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: Subscription or access is not permitted
+        "404":
+          description: Child record is unavailable to this user
+        "422":
+          description: Goal is not active or template is not age-matched
+        "500":
+          description: Could not save the preparation
 components:
   schemas:
+    SessionPreparationTemplateFallbackInput:
+      type: object
+      additionalProperties: false
+      required: [childId, sessionDate, templateId, targetGoalId, scaffoldingLevel]
+      properties:
+        childId: { type: string, minLength: 1 }
+        sessionDate: { type: string, format: date }
+        templateId:
+          type: string
+          enum:
+            - coloring-garden
+            - coloring-weather
+            - cut-paste-shapes
+            - cut-paste-pattern
+            - maze-garden
+            - maze-home
+            - matching-shapes
+            - matching-objects
+            - tracing-curves
+            - tracing-paths
+        targetGoalId: { type: string, minLength: 1, maxLength: 100 }
+        themeInterest:
+          type: string
+          enum: [vehicles, dinosaurs, animals, nature, music, building]
+        scaffoldingLevel:
+          type: string
+          enum: [full_support, partial_support, mostly_independent]
+        therapistInstruction: { type: string, maxLength: 1000 }
+    SessionPreparationTemplateFallbackResponse:
+      type: object
+      additionalProperties: false
+      required: [preparation]
+      properties:
+        preparation:
+          $ref: "#/components/schemas/SessionPreparationTemplateFallbackRecord"
+    SessionPreparationTemplateFallbackRecord:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - therapist_id
+        - child_id
+        - session_id
+        - session_date
+        - status
+        - therapist_instruction
+        - therapist_plan
+        - activities
+        - materials
+        - goal_links
+        - worksheet
+        - generation_metadata
+        - created_at
+        - updated_at
+      properties:
+        id: { type: string }
+        therapist_id: { type: string }
+        child_id: { type: string }
+        session_id: { type: ["string", "null"] }
+        session_date: { type: string, format: date }
+        status: { type: string }
+        therapist_instruction: { type: string }
+        therapist_plan:
+          type: object
+          additionalProperties: true
+        activities:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        materials:
+          type: array
+          items: { type: string }
+        goal_links:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, description]
+            properties:
+              id: { type: string }
+              description: { type: string }
+        worksheet:
+          type: object
+          additionalProperties: true
+        generation_metadata:
+          type: object
+          additionalProperties: true
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     OrganizationMemberProfessionInput:
       type: object
       additionalProperties: false

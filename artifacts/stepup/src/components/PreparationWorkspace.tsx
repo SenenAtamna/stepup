@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, Edit3, Eye, FileText, Loader2, Printer, Save, Search, Sparkles, Wand2 } from "lucide-react";
+import { AlertTriangle, Calendar, Edit3, Eye, FileText, Loader2, Printer, Save, Search, Sparkles, Wand2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useSessionPreparations } from "@/hooks/use-session-preparations";
 import { generateSessionPreparation, type SessionPreparation } from "@/lib/session-preparations";
+import type { SessionPreparationTemplateFallbackInput } from "@workspace/api-client-react";
 import { nextScheduledSession, localDateInput } from "@/lib/therapist-work";
 import type { Child } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
@@ -38,15 +39,57 @@ function listText(items: unknown) {
   return Array.isArray(items) ? items.filter((item) => typeof item === "string").join("\n") : "";
 }
 
+const QUICK_THEME_OPTIONS = [
+  { id: "vehicles", label: "כלי רכב" },
+  { id: "dinosaurs", label: "דינוזאורים" },
+  { id: "animals", label: "בעלי חיים" },
+  { id: "nature", label: "טבע" },
+  { id: "music", label: "מוזיקה" },
+  { id: "building", label: "בנייה" },
+] as const;
+
+const SCAFFOLDING_OPTIONS = [
+  { id: "full_support", label: "תיווך מלא" },
+  { id: "partial_support", label: "תיווך חלקי" },
+  { id: "mostly_independent", label: "עצמאות עם עזרה זמינה" },
+] as const;
+
 export default function PreparationWorkspace({ child, profession }: PreparationWorkspaceProps) {
   const navigate = useNavigate();
-  const { preparations, isLoading, error, refetch, update } = useSessionPreparations(child.id);
+  const {
+    preparations,
+    isLoading,
+    error,
+    refetch,
+    update,
+    createTemplateFallback: saveTemplateFallback,
+  } = useSessionPreparations(child.id);
   const next = useMemo(() => nextScheduledSession(child.schedule), [child.schedule]);
+  const eligibleGoals = useMemo(
+    () => (child.yearlyGoals || []).filter((goal) => goal.id && goal.description && goal.status !== "achieved"),
+    [child.yearlyGoals],
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [targetGoalChildId, setTargetGoalChildId] = useState(child.id);
+  const [targetGoalId, setTargetGoalId] = useState(
+    () => child.yearlyGoals?.find((goal) => goal.status !== "achieved")?.id || "",
+  );
+  const activeTargetGoalId =
+    targetGoalChildId === child.id &&
+    eligibleGoals.some((goal) => goal.id === targetGoalId)
+      ? targetGoalId
+      : eligibleGoals[0]?.id || "";
+  const [quickThemeInterest, setQuickThemeInterest] = useState<
+    SessionPreparationTemplateFallbackInput["themeInterest"] | ""
+  >("");
+  const [difficultyScaffoldingLevel, setDifficultyScaffoldingLevel] =
+    useState<SessionPreparationTemplateFallbackInput["scaffoldingLevel"]>("partial_support");
   const [instruction, setInstruction] = useState("");
   const [manualDate, setManualDate] = useState(next?.date || localDateInput());
   const [generating, setGenerating] = useState(false);
   const [autoGenerating, setAutoGenerating] = useState(false);
+  const [fallbackSaving, setFallbackSaving] = useState(false);
+  const [recoveryError, setRecoveryError] = useState("");
   const [saving, setSaving] = useState(false);
   const attemptedAuto = useRef<string | null>(null);
   const [focus, setFocus] = useState("");
@@ -67,6 +110,24 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   const [builderSkill, setBuilderSkill] = useState("מיומנות לתרגול");
   const [builderDifficulty, setBuilderDifficulty] = useState<WorksheetDifficulty>("easy");
   const [builderAge, setBuilderAge] = useState("5–8");
+  const compatibleFallbackTemplates = useMemo(() => {
+    if (!Number.isFinite(child.age)) return [];
+    return VISUAL_WORKSHEET_TEMPLATES.filter((template) => {
+      const match = template.ageRange.match(/^(\d+)[–-](\d+)$/);
+      return Boolean(match && child.age >= Number(match[1]) && child.age <= Number(match[2]));
+    });
+  }, [child.age]);
+
+  useEffect(() => {
+    if (targetGoalChildId !== child.id) {
+      setTargetGoalChildId(child.id);
+      setTargetGoalId(eligibleGoals[0]?.id || "");
+      return;
+    }
+    if (!eligibleGoals.some((goal) => goal.id === targetGoalId)) {
+      setTargetGoalId(eligibleGoals[0]?.id || "");
+    }
+  }, [child.id, eligibleGoals, targetGoalChildId, targetGoalId]);
 
   const sorted = useMemo(
     () => [...preparations].sort((a, b) => {
@@ -133,7 +194,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   }, [templateActivity, templateAge, templateDifficulty, templateSearch]);
 
   useEffect(() => {
-    if (isLoading || error || !next || attemptedAuto.current === next.date) return;
+    if (isLoading || error || !next || !activeTargetGoalId || attemptedAuto.current === next.date) return;
     const hasPreparation = preparations.some(
       (item) => item.session_date === next.date && ["ready", "generating"].includes(item.status),
     );
@@ -147,23 +208,50 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
       childId: child.id,
       sessionDate: next.date,
       profession,
+      targetGoalId: activeTargetGoalId,
+      quickThemeInterest: quickThemeInterest || undefined,
+      difficultyScaffoldingLevel,
       automatic: true,
     })
       .then(({ error: generationError }) => {
-        if (generationError) showError("לא הצלחנו להכין את המפגש הבא. אפשר לנסות שוב ידנית.");
-        else refetch();
+        if (generationError) {
+          setRecoveryError(generationError?.message || "לא ניתן ליצור את ההכנה באופן בטוח.");
+        } else {
+          setRecoveryError("");
+          refetch();
+        }
       })
       .finally(() => setAutoGenerating(false));
-  }, [child.id, error, isLoading, next, preparations, profession, refetch]);
+  }, [
+    child.id,
+    difficultyScaffoldingLevel,
+    error,
+    isLoading,
+    next,
+    preparations,
+    profession,
+    quickThemeInterest,
+    refetch,
+    activeTargetGoalId,
+  ]);
 
   const generate = async () => {
     if (!manualDate || generating) return;
+    if (!activeTargetGoalId) {
+      setRecoveryError("כדי להכין מפגש צריך לבחור מטרה מאושרת מהתיק.");
+      return;
+    }
+    setRecoveryError("");
     setGenerating(true);
     try {
       const { error: generationError } = await generateSessionPreparation({
         childId: child.id,
         sessionDate: manualDate,
+        profession,
         therapistInstruction: instruction,
+        targetGoalId: activeTargetGoalId,
+        quickThemeInterest: quickThemeInterest || undefined,
+        difficultyScaffoldingLevel,
         automatic: false,
         force: true,
       });
@@ -172,9 +260,36 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
       await refetch();
       showSuccess("הצעת ההכנה נוצרה ונשמרה בהיסטוריה");
     } catch (generationError: any) {
-      showError(generationError?.message || "יצירת ההכנה נכשלה. הנתונים שהקלדת נשמרו בטופס.");
+      setRecoveryError(
+        generationError?.message || "לא ניתן ליצור כרגע הכנה שעומדת בבדיקות הבטיחות.",
+      );
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const useTemplateFallback = async (
+    templateId: SessionPreparationTemplateFallbackInput["templateId"],
+  ) => {
+    if (!manualDate || !activeTargetGoalId || fallbackSaving) return;
+    setFallbackSaving(true);
+    try {
+      const created = await saveTemplateFallback({
+        childId: child.id,
+        sessionDate: manualDate,
+        templateId,
+        targetGoalId: activeTargetGoalId,
+        ...(quickThemeInterest ? { themeInterest: quickThemeInterest } : {}),
+        scaffoldingLevel: difficultyScaffoldingLevel,
+        therapistInstruction: instruction,
+      });
+      setSelectedId(created.id);
+      setRecoveryError("");
+      showSuccess("ההכנה נשמרה מתבנית ספריית StepUp");
+    } catch (fallbackError: any) {
+      setRecoveryError(fallbackError?.message || "לא ניתן לשמור את התבנית כרגע.");
+    } finally {
+      setFallbackSaving(false);
     }
   };
 
@@ -283,6 +398,86 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
           <p className="text-[11px] text-slate-500">
             {next ? "הכנה תיווצר אוטומטית פעם אחת לכל תאריך. אפשר לבקש מיקוד אחר וליצור גרסה חדשה." : "אפשר ליצור הכנה גם לילד ללא לוח שבועי, בלי ליצור מפגש ביומן."}
           </p>
+          <div className="space-y-3 rounded-xl border border-white/80 bg-white/80 p-3">
+            <label className="block space-y-1 text-xs font-semibold text-slate-700">
+              מטרה מאושרת למפגש
+              <select
+                data-testid="select-preparation-target-goal"
+                value={activeTargetGoalId}
+                onChange={(event) => {
+                  setTargetGoalChildId(child.id);
+                  setTargetGoalId(event.target.value);
+                }}
+                disabled={!eligibleGoals.length || generating || autoGenerating}
+                className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal disabled:bg-slate-50"
+              >
+                {eligibleGoals.length ? (
+                  eligibleGoals.map((goal) => (
+                    <option key={goal.id} value={goal.id}>{goal.description}</option>
+                  ))
+                ) : (
+                  <option value="">אין מטרות מאושרות פעילות</option>
+                )}
+              </select>
+            </label>
+            {!eligibleGoals.length && (
+              <p className="text-xs text-amber-800">
+                יש לאשר מטרה בתיק הילד לפני יצירת הכנה מקצועית.
+              </p>
+            )}
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-slate-700">
+                תחום עניין שאפשר לשלב (רשות)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={quickThemeInterest === "" ? "default" : "outline"}
+                  aria-pressed={quickThemeInterest === ""}
+                  data-testid="chip-preparation-theme-none"
+                  className="h-9 rounded-full px-3 text-xs"
+                  onClick={() => setQuickThemeInterest("")}
+                >
+                  ללא בחירה
+                </Button>
+                {QUICK_THEME_OPTIONS.map((theme) => (
+                  <Button
+                    key={theme.id}
+                    type="button"
+                    size="sm"
+                    variant={quickThemeInterest === theme.id ? "default" : "outline"}
+                    aria-pressed={quickThemeInterest === theme.id}
+                    data-testid={`chip-preparation-theme-${theme.id}`}
+                    className="h-9 rounded-full px-3 text-xs"
+                    onClick={() => setQuickThemeInterest(theme.id)}
+                  >
+                    {theme.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-slate-700">
+                רמת התיווך המבוקשת
+              </p>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                {SCAFFOLDING_OPTIONS.map((level) => (
+                  <Button
+                    key={level.id}
+                    type="button"
+                    variant={difficultyScaffoldingLevel === level.id ? "secondary" : "outline"}
+                    aria-pressed={difficultyScaffoldingLevel === level.id}
+                    data-testid={`chip-preparation-support-${level.id}`}
+                    className="min-h-10 whitespace-normal text-xs"
+                    onClick={() => setDifficultyScaffoldingLevel(level.id)}
+                  >
+                    {level.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-[180px_1fr_auto] gap-2">
             <Input type="date" value={manualDate} onChange={(event) => setManualDate(event.target.value)} className="bg-white" />
             <Input
@@ -291,12 +486,83 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
               placeholder="מה השתנה או במה תרצו להתמקד במפגש?"
               className="bg-white"
             />
-            <Button onClick={generate} disabled={generating || !manualDate} className="w-full gap-2 md:w-auto">
+            <Button onClick={generate} disabled={generating || !manualDate || !activeTargetGoalId} className="w-full gap-2 md:w-auto">
               {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
               {generating ? "יוצר..." : "צור / רענן הכנה"}
             </Button>
           </div>
         </div>
+
+        {recoveryError && (
+          <section
+            className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4"
+            aria-live="polite"
+            data-testid="preparation-recovery-panel"
+          >
+            <div className="flex items-start gap-2 text-sm text-amber-950">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="min-w-0">
+                <p className="font-semibold">לא נוצרה הצעת AI בטוחה</p>
+                <p className="mt-1 text-xs leading-5">{recoveryError}</p>
+                <p className="mt-1 text-xs leading-5">
+                  אפשר לבחור תבנית מוכנה, לקשר אותה למטרה המאושרת שנבחרה ולבדוק את ההתאמה לפני השימוש.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={generating || fallbackSaving || !manualDate || !activeTargetGoalId}
+              data-testid="button-retry-preparation-with-wizard"
+              className="w-full bg-white sm:w-auto"
+              onClick={generate}
+            >
+              {generating ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Wand2 className="ml-2 h-4 w-4" />}
+              נסה שוב עם הבחירות
+            </Button>
+            {!eligibleGoals.length ? (
+              <p className="rounded-lg bg-white/80 p-3 text-xs text-slate-700">
+                אין מטרה מאושרת שניתן לקשר לתבנית. יש להשלים ולאשר מטרה בתיק לפני המשך.
+              </p>
+            ) : compatibleFallbackTemplates.length ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-amber-950">
+                  תבניות שמתאימות לגיל {child.age}
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {compatibleFallbackTemplates.map((template) => (
+                    <Button
+                      key={template.templateId}
+                      type="button"
+                      variant="outline"
+                      disabled={fallbackSaving || generating || autoGenerating}
+                      data-testid={`button-use-fallback-template-${template.templateId}`}
+                      className="h-auto min-h-11 justify-between whitespace-normal bg-white px-3 py-2 text-right"
+                      onClick={() =>
+                        useTemplateFallback(
+                          template.templateId as SessionPreparationTemplateFallbackInput["templateId"],
+                        )
+                      }
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold">{template.title}</span>
+                        <span className="block text-xs font-normal text-slate-500">{template.skill}</span>
+                      </span>
+                      {fallbackSaving ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <FileText className="h-4 w-4 shrink-0" />}
+                    </Button>
+                  ))}
+                </div>
+                <p className="text-[11px] leading-5 text-amber-900">
+                  התבניות הן חומרי פעילות של StepUp, לא אישור קליני חיצוני. יש להפעיל שיקול דעת מקצועי.
+                </p>
+              </div>
+            ) : (
+              <p className="rounded-lg bg-white/80 p-3 text-xs text-slate-700">
+                לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק. אפשר להשלים את ההכנה ידנית.
+              </p>
+            )}
+          </section>
+        )}
 
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-400"><Loader2 className="w-4 h-4 animate-spin" /> טוען הכנות...</div>
@@ -315,7 +581,11 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
               <div className="min-w-0 flex items-center gap-2 break-words text-sm font-bold text-slate-800">
                 <Calendar className="w-4 h-4 text-primary" />
                 {dateLabel(current.session_date)}
-                <span className="text-[10px] rounded-full bg-amber-50 text-amber-700 px-2 py-1">הצעה לעריכה</span>
+                <span className="text-[10px] rounded-full bg-amber-50 text-amber-700 px-2 py-1">
+                  {current.generation_metadata?.fallback_source === "stepup_visual_worksheet_library"
+                    ? "תבנית ספרייה · לעריכה"
+                    : "הצעה לעריכה"}
+                </span>
               </div>
               <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                 <Button variant="outline" size="sm" className="min-w-0 flex-1 gap-1 sm:flex-none" onClick={() => navigate(`/child/${child.id}/preparation/${current.id}/worksheet`)}>

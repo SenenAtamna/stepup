@@ -5,6 +5,95 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type SessionPreparationTemplateFallbackInputTemplateId = typeof SessionPreparationTemplateFallbackInputTemplateId[keyof typeof SessionPreparationTemplateFallbackInputTemplateId];
+
+
+export const SessionPreparationTemplateFallbackInputTemplateId = {
+  'coloring-garden': 'coloring-garden',
+  'coloring-weather': 'coloring-weather',
+  'cut-paste-shapes': 'cut-paste-shapes',
+  'cut-paste-pattern': 'cut-paste-pattern',
+  'maze-garden': 'maze-garden',
+  'maze-home': 'maze-home',
+  'matching-shapes': 'matching-shapes',
+  'matching-objects': 'matching-objects',
+  'tracing-curves': 'tracing-curves',
+  'tracing-paths': 'tracing-paths',
+} as const;
+
+export type SessionPreparationTemplateFallbackInputThemeInterest = typeof SessionPreparationTemplateFallbackInputThemeInterest[keyof typeof SessionPreparationTemplateFallbackInputThemeInterest];
+
+
+export const SessionPreparationTemplateFallbackInputThemeInterest = {
+  vehicles: 'vehicles',
+  dinosaurs: 'dinosaurs',
+  animals: 'animals',
+  nature: 'nature',
+  music: 'music',
+  building: 'building',
+} as const;
+
+export type SessionPreparationTemplateFallbackInputScaffoldingLevel = typeof SessionPreparationTemplateFallbackInputScaffoldingLevel[keyof typeof SessionPreparationTemplateFallbackInputScaffoldingLevel];
+
+
+export const SessionPreparationTemplateFallbackInputScaffoldingLevel = {
+  full_support: 'full_support',
+  partial_support: 'partial_support',
+  mostly_independent: 'mostly_independent',
+} as const;
+
+export interface SessionPreparationTemplateFallbackInput {
+  /** @minLength 1 */
+  childId: string;
+  sessionDate: string;
+  templateId: SessionPreparationTemplateFallbackInputTemplateId;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  targetGoalId: string;
+  themeInterest?: SessionPreparationTemplateFallbackInputThemeInterest;
+  scaffoldingLevel: SessionPreparationTemplateFallbackInputScaffoldingLevel;
+  /** @maxLength 1000 */
+  therapistInstruction?: string;
+}
+
+export type SessionPreparationTemplateFallbackRecordTherapistPlan = { [key: string]: unknown };
+
+export type SessionPreparationTemplateFallbackRecordActivitiesItem = { [key: string]: unknown };
+
+export type SessionPreparationTemplateFallbackRecordGoalLinksItem = {
+  id: string;
+  description: string;
+};
+
+export type SessionPreparationTemplateFallbackRecordWorksheet = { [key: string]: unknown };
+
+export type SessionPreparationTemplateFallbackRecordGenerationMetadata = { [key: string]: unknown };
+
+export interface SessionPreparationTemplateFallbackRecord {
+  id: string;
+  therapist_id: string;
+  child_id: string;
+  /** @nullable */
+  session_id: string | null;
+  session_date: string;
+  status: string;
+  therapist_instruction: string;
+  therapist_plan: SessionPreparationTemplateFallbackRecordTherapistPlan;
+  activities: SessionPreparationTemplateFallbackRecordActivitiesItem[];
+  materials: string[];
+  goal_links: SessionPreparationTemplateFallbackRecordGoalLinksItem[];
+  worksheet: SessionPreparationTemplateFallbackRecordWorksheet;
+  generation_metadata: SessionPreparationTemplateFallbackRecordGenerationMetadata;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SessionPreparationTemplateFallbackResponse {
+  preparation: SessionPreparationTemplateFallbackRecord;
+}
+
 /**
  * @nullable
  */

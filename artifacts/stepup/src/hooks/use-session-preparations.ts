@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/AuthProvider";
 import {
+  createSessionPreparationTemplateFallback,
   listSessionPreparations,
   updateSessionPreparation,
   type SessionPreparation,
@@ -30,5 +31,16 @@ export function useSessionPreparations(childId: string | undefined) {
     return saved;
   };
 
-  return { ...query, preparations: query.data || [], update };
+  const createTemplateFallback = async (
+    input: Parameters<typeof createSessionPreparationTemplateFallback>[0],
+  ) => {
+    const created = await createSessionPreparationTemplateFallback(input);
+    queryClient.setQueryData<SessionPreparation[]>(
+      queryKey,
+      (items = []) => [created, ...items.filter((item) => item.id !== created.id)],
+    );
+    return created;
+  };
+
+  return { ...query, preparations: query.data || [], update, createTemplateFallback };
 }

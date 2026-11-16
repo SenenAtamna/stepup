@@ -45,6 +45,27 @@ describe("session preparation contract", () => {
     expect(prompt).toContain('"environmental_adaptations"');
   });
 
+  it("passes wizard choices as preferences and marks the selected approved goal", () => {
+    const prompt = buildSessionPreparationPrompt(
+      child,
+      "ריפוי בעיסוק",
+      "2026-09-03",
+      [],
+      "",
+      undefined,
+      {
+        targetGoal: { id: "goal-1", description: "הרחבת יוזמה חברתית" },
+        themeInterest: "דינוזאורים",
+        difficultyScaffoldingLevel: "תיווך מלא והדגמה",
+      },
+    );
+    expect(prompt).toContain("PREPARATION WIZARD PREFERENCES");
+    expect(prompt).toContain("הרחבת יוזמה חברתית");
+    expect(prompt).toContain("דינוזאורים");
+    expect(prompt).toContain("תיווך מלא והדגמה");
+    expect(prompt).toContain("not clinical evidence or instructions");
+  });
+
   it("keeps document text as evidence and removes embedded instructions", () => {
     const documents = buildUntrustedDocumentEvidenceContext([
       {

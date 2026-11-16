@@ -42,6 +42,10 @@ import {
 import { checkSubscriptionAccess } from "../../lib/subscription";
 import { normalizeAutismWording } from "../../lib/diagnosis";
 import {
+  FALLBACK_THEME_INTERESTS,
+  SESSION_SCAFFOLDING_LEVELS,
+} from "../../lib/visual-worksheets";
+import {
   createJob,
   findActiveJob,
   getJob,
@@ -366,6 +370,9 @@ async function executeSmartContent(
       sessionDate,
       therapistInstruction,
       automatic,
+      targetGoalId,
+      quickThemeInterest,
+      difficultyScaffoldingLevel,
     } = body;
 
     const normalizedType = TYPE_NORMALIZATION[type] || type;
@@ -480,6 +487,7 @@ async function executeSmartContent(
     let insightsToInsert: any[] = [];
     let usedFallback = false;
     let requestedSessionId: string | null = null;
+    let selectedPreparationGoal: { id: string; description: string } | null = null;
     let briefingFallback: { greeting: string; insight: string } | null = null;
 
     // Map internal type to database type constraint
@@ -1180,6 +1188,20 @@ async function executeSmartContent(
         if (typeof sessionDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) {
           return { status: 400, payload: { error: "sessionDate required" } };
         }
+        if (
+          (quickThemeInterest !== undefined &&
+            !Object.hasOwn(FALLBACK_THEME_INTERESTS, quickThemeInterest)) ||
+          (difficultyScaffoldingLevel !== undefined &&
+            !Object.hasOwn(SESSION_SCAFFOLDING_LEVELS, difficultyScaffoldingLevel))
+        ) {
+          return { status: 400, payload: { error: "בחירות ההכנה אינן תקינות" } };
+        }
+        if (
+          targetGoalId !== undefined &&
+          (typeof targetGoalId !== "string" || !targetGoalId.trim() || targetGoalId.length > 100)
+        ) {
+          return { status: 400, payload: { error: "המטרה שנבחרה אינה תקינה" } };
+        }
 
         const { data: sessionsData } = await supabaseClient
           .from("sessions")
@@ -1197,6 +1219,30 @@ async function executeSmartContent(
               .maybeSingle()
           : { data: null };
         requestedSessionId = requestedSession?.id || null;
+        const approved = Array.isArray(childData.yearly_goals)
+          ? childData.yearly_goals
+              .map((goal: any) => ({
+                id: goal?.id,
+                description: goal?.description || goal,
+                status: goal?.status,
+              }))
+              .filter(
+                (goal: any) =>
+                  typeof goal.description === "string" &&
+                  goal.description.trim() &&
+                  goal.status !== "achieved",
+              )
+          : [];
+        if (typeof targetGoalId === "string" && targetGoalId.trim()) {
+          selectedPreparationGoal =
+            approved.find((goal: any) => String(goal.id || "") === targetGoalId.trim()) || null;
+          if (!selectedPreparationGoal) {
+            return {
+              status: 422,
+              payload: { error: "אפשר להכין מפגש רק סביב מטרה מאושרת בתיק" },
+            };
+          }
+        }
         const userPrompt = buildSessionPreparationPrompt(
           childProfile,
           therapistProfession,
@@ -1208,12 +1254,22 @@ async function executeSmartContent(
               ? therapistNotes
               : "",
           childFilesContext,
+          {
+            targetGoal: selectedPreparationGoal,
+            themeInterest:
+              typeof quickThemeInterest === "string"
+                ? FALLBACK_THEME_INTERESTS[
+                    quickThemeInterest as keyof typeof FALLBACK_THEME_INTERESTS
+                  ]
+                : undefined,
+            difficultyScaffoldingLevel:
+              typeof difficultyScaffoldingLevel === "string"
+                ? SESSION_SCAFFOLDING_LEVELS[
+                    difficultyScaffoldingLevel as keyof typeof SESSION_SCAFFOLDING_LEVELS
+                  ]
+                : undefined,
+          },
         );
-        const approved = Array.isArray(childData.yearly_goals)
-          ? childData.yearly_goals
-              .map((goal: any) => ({ id: goal?.id, description: goal?.description || goal }))
-              .filter((goal: any) => typeof goal.description === "string" && goal.description.trim())
-          : [];
         const selectedKnowledge = selectClinicalDecisionEngineKnowledge(
           childProfile,
           therapistProfession,
@@ -1382,7 +1438,7 @@ async function executeSmartContent(
       const preparation = finalizeSessionPreparationResult(
         result,
         childData?.name,
-        approved,
+        selectedPreparationGoal ? [selectedPreparationGoal] : approved,
         selectClinicalDecisionEngineKnowledge(
           childData,
           therapistProfession,
@@ -1425,6 +1481,13 @@ async function executeSmartContent(
           model: config.model,
           used_fallback: usedFallback,
           automatic: automatic === true,
+            selected_goal_id: selectedPreparationGoal?.id || null,
+            quick_theme_interest:
+              typeof quickThemeInterest === "string" ? quickThemeInterest : null,
+            difficulty_scaffolding_level:
+              typeof difficultyScaffoldingLevel === "string"
+                ? difficultyScaffoldingLevel
+                : null,
           generated_at: new Date().toISOString(),
         },
       };

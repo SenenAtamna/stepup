@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { normalizeWorksheetInput, normalizeVisualWorksheet } from "../src/lib/visual-worksheets";
+import {
+  buildTemplatePreparationFallback,
+  normalizeWorksheetInput,
+  normalizeVisualWorksheet,
+} from "../src/lib/visual-worksheets";
 import {
   renderSafeWorksheetVisual,
   renderSessionPreparationWorksheetPdf,
@@ -14,6 +18,46 @@ const worksheets = [
 ] as const;
 
 describe("safe visual worksheet rendering", () => {
+  it("builds a library fallback only for an age-matched template and an approved goal", () => {
+    const fallback = buildTemplatePreparationFallback({
+      templateId: "matching-shapes",
+      childAge: 5,
+      approvedGoal: { id: "goal-1", description: "השתתפות בפעילות" },
+      themeInterest: "animals",
+      scaffoldingLevel: "partial_support",
+    });
+    expect(fallback?.goal_links).toEqual([
+      { id: "goal-1", description: "השתתפות בפעילות" },
+    ]);
+    expect(fallback?.worksheet.visual).toMatchObject({
+      templateId: "matching-shapes",
+      approvedGoalId: "goal-1",
+      difficulty: "medium",
+    });
+    expect(fallback?.therapist_plan.therapist_notes).toContain("בעלי חיים");
+    expect(fallback?.therapist_plan.therapist_notes).toContain("ללא יצירת תוכן באמצעות AI");
+
+    expect(buildTemplatePreparationFallback({
+      templateId: "maze-home",
+      childAge: 5,
+      approvedGoal: { id: "goal-1", description: "השתתפות בפעילות" },
+      scaffoldingLevel: "partial_support",
+    })).toBeNull();
+    expect(buildTemplatePreparationFallback({
+      templateId: "matching-shapes",
+      childAge: 5,
+      approvedGoal: { id: "", description: "השתתפות בפעילות" },
+      scaffoldingLevel: "partial_support",
+    })).toBeNull();
+    expect(buildTemplatePreparationFallback({
+      templateId: "matching-shapes",
+      childAge: 5,
+      approvedGoal: { id: "goal-1", description: "השתתפות בפעילות" },
+      themeInterest: "toString",
+      scaffoldingLevel: "partial_support",
+    })).toBeNull();
+  });
+
   it.each(worksheets)("prints a real %s activity rather than only instructions", (templateId, activityType) => {
     const html = renderSafeWorksheetVisual({
       templateId,

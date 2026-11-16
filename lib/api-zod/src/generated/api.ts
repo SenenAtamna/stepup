@@ -824,3 +824,48 @@ export const GetOrganizationIepDraftJobResponse = zod.object({
 })
 
 
+/**
+ * Requires an accessible child, an active approved goal, and a template whose age range includes the child's age. The therapist reviews and adapts the result.
+ * @summary Save a selected age-matched StepUp worksheet template as a session preparation
+ */
+
+export const createSessionPreparationTemplateFallbackBodyTargetGoalIdMax = 100;
+
+export const createSessionPreparationTemplateFallbackBodyTherapistInstructionMax = 1000;
+
+
+
+export const CreateSessionPreparationTemplateFallbackBody = zod.object({
+  "childId": zod.string().min(1),
+  "sessionDate": zod.coerce.date(),
+  "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths']),
+  "targetGoalId": zod.string().min(1).max(createSessionPreparationTemplateFallbackBodyTargetGoalIdMax),
+  "themeInterest": zod.enum(['vehicles', 'dinosaurs', 'animals', 'nature', 'music', 'building']).optional(),
+  "scaffoldingLevel": zod.enum(['full_support', 'partial_support', 'mostly_independent']),
+  "therapistInstruction": zod.string().max(createSessionPreparationTemplateFallbackBodyTherapistInstructionMax).optional()
+})
+
+export const CreateSessionPreparationTemplateFallbackResponse = zod.object({
+  "preparation": zod.object({
+  "id": zod.string(),
+  "therapist_id": zod.string(),
+  "child_id": zod.string(),
+  "session_id": zod.string().nullable(),
+  "session_date": zod.coerce.date(),
+  "status": zod.string(),
+  "therapist_instruction": zod.string(),
+  "therapist_plan": zod.record(zod.string(), zod.unknown()),
+  "activities": zod.array(zod.record(zod.string(), zod.unknown())),
+  "materials": zod.array(zod.string()),
+  "goal_links": zod.array(zod.object({
+  "id": zod.string(),
+  "description": zod.string()
+})),
+  "worksheet": zod.record(zod.string(), zod.unknown()),
+  "generation_metadata": zod.record(zod.string(), zod.unknown()),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date()
+})
+})
+
+

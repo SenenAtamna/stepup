@@ -1,7 +1,14 @@
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
+import {
+  CreateSessionPreparationTemplateFallbackBody,
+  CreateSessionPreparationTemplateFallbackResponse,
+} from "@workspace/api-zod";
 import { checkSubscriptionAccess } from "../lib/subscription";
-import { normalizeWorksheetInput } from "../lib/visual-worksheets";
+import {
+  buildTemplatePreparationFallback,
+  normalizeWorksheetInput,
+} from "../lib/visual-worksheets";
 
 const router: IRouter = Router();
 
@@ -46,6 +53,123 @@ function publicWorksheet(value: unknown) {
   }
   return safe;
 }
+
+router.post("/session-preparations/template-fallback", async (req, res): Promise<void> => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+
+    const parsedBody = CreateSessionPreparationTemplateFallbackBody.safeParse(req.body);
+    if (!parsedBody.success) {
+      res.status(400).json({ error: "בחירות ההכנה אינן תקינות" });
+      return;
+    }
+    const body = parsedBody.data;
+    const { childId, templateId, targetGoalId, scaffoldingLevel, themeInterest } = body;
+    const sessionDate =
+      body.sessionDate instanceof Date
+        ? body.sessionDate.toISOString().slice(0, 10)
+        : body.sessionDate;
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(sessionDate) ||
+      Number.isNaN(Date.parse(`${sessionDate}T00:00:00Z`)) ||
+      new Date(`${sessionDate}T00:00:00Z`).toISOString().slice(0, 10) !== sessionDate
+    ) {
+      res.status(400).json({ error: "תאריך המפגש אינו תקין" });
+      return;
+    }
+    const { data: child, error: childError } = await auth.supabase
+      .from("children")
+      .select("id, age, yearly_goals")
+      .eq("id", childId)
+      .maybeSingle();
+    if (childError) {
+      req.log?.warn({ error: childError.message }, "Template fallback child lookup failed");
+    }
+    if (!child) {
+      res.status(404).json({ error: "לא נמצא תיק ילד/ה נגיש" });
+      return;
+    }
+
+    const approvedGoals = Array.isArray(child.yearly_goals) ? child.yearly_goals : [];
+    const selectedGoal = approvedGoals.find(
+      (goal: any) =>
+        String(goal?.id || "") === targetGoalId && goal?.status !== "achieved",
+    );
+    const goalDescription =
+      typeof selectedGoal?.description === "string"
+        ? selectedGoal.description.trim()
+        : typeof selectedGoal === "string"
+          ? selectedGoal.trim()
+          : "";
+    if (!selectedGoal || !goalDescription) {
+      res.status(422).json({ error: "אפשר ליצור תבנית רק על בסיס מטרה מאושרת בתיק" });
+      return;
+    }
+
+    const fallback = buildTemplatePreparationFallback({
+      templateId,
+      childAge: Number(child.age),
+      approvedGoal: { id: targetGoalId, description: goalDescription },
+      themeInterest,
+      scaffoldingLevel,
+    });
+    if (!fallback) {
+      res.status(422).json({ error: "התבנית אינה מתאימה לטווח הגיל או לבחירות שנשלחו" });
+      return;
+    }
+
+    const { _metadata, ...preparation } = fallback;
+    const row = {
+      therapist_id: auth.user.id,
+      child_id: childId,
+      session_id: null,
+      session_date: sessionDate,
+      status: "ready",
+      therapist_instruction:
+        typeof body.therapistInstruction === "string"
+          ? body.therapistInstruction.trim().slice(0, 1000)
+          : "",
+      therapist_plan: preparation.therapist_plan,
+      activities: preparation.activities,
+      materials: preparation.materials,
+      goal_links: preparation.goal_links,
+      worksheet: preparation.worksheet,
+      generation_metadata: {
+        used_fallback: true,
+        fallback_source: "stepup_visual_worksheet_library",
+        ..._metadata,
+        generated_at: new Date().toISOString(),
+      },
+    };
+    const { data, error } = await auth.supabase
+      .from("session_preparations")
+      .insert([row])
+      .select("*")
+      .maybeSingle();
+    if (error) {
+      req.log?.error({ error: error.message }, "Template fallback save failed");
+      res.status(500).json({ error: "לא ניתן לשמור את התבנית כרגע" });
+      return;
+    }
+    if (!data) {
+      res.status(500).json({ error: "לא התקבל אישור לשמירת התבנית" });
+      return;
+    }
+    const responseBody = CreateSessionPreparationTemplateFallbackResponse.safeParse({
+      preparation: publicPreparation(data),
+    });
+    if (!responseBody.success) {
+      req.log?.error({ issues: responseBody.error.issues.length }, "Template fallback response validation failed");
+      res.status(500).json({ error: "לא ניתן לאמת את ההכנה שנשמרה" });
+      return;
+    }
+    res.status(201).json(responseBody.data);
+  } catch (error: any) {
+    req.log?.error({ error: error?.name || "Error" }, "Template fallback request failed");
+    res.status(500).json({ error: "לא ניתן ליצור תבנית למפגש כרגע" });
+  }
+});
 
 export function publicPreparation(row: any, worksheetOnly = false) {
   if (worksheetOnly) {

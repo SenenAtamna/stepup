@@ -1,5 +1,9 @@
 import { supabase } from "@/lib/supabase";
 import { invokeSmartContentAsync } from "@/lib/smartContent";
+import type {
+  SessionPreparationTemplateFallbackInput,
+  SessionPreparationTemplateFallbackResponse,
+} from "@workspace/api-client-react";
 import type { VisualWorksheetData } from "@/lib/visual-worksheets";
 
 export interface SessionPreparation {
@@ -94,11 +98,24 @@ export async function updateSessionPreparation(
   return json.preparation;
 }
 
+export async function createSessionPreparationTemplateFallback(
+  input: SessionPreparationTemplateFallbackInput,
+): Promise<SessionPreparation> {
+  const json = await request("/session-preparations/template-fallback", {
+    method: "POST",
+    body: JSON.stringify(input),
+  }) as SessionPreparationTemplateFallbackResponse;
+  return json.preparation as unknown as SessionPreparation;
+}
+
 export async function generateSessionPreparation(input: {
   childId: string;
   sessionDate: string;
   profession?: string;
   therapistInstruction?: string;
+  targetGoalId?: string;
+  quickThemeInterest?: string;
+  difficultyScaffoldingLevel?: string;
   automatic?: boolean;
   force?: boolean;
 }): Promise<{ data: any; error: any }> {
@@ -108,6 +125,9 @@ export async function generateSessionPreparation(input: {
     profession: input.profession,
     sessionDate: input.sessionDate,
     therapistInstruction: input.therapistInstruction || "",
+    targetGoalId: input.targetGoalId,
+    quickThemeInterest: input.quickThemeInterest,
+    difficultyScaffoldingLevel: input.difficultyScaffoldingLevel,
     automatic: input.automatic === true,
     force: input.force === true,
   });
