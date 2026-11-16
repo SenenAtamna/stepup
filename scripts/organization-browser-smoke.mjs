@@ -1158,6 +1158,41 @@ function clickDialogButtonExpression(label) {
   })()`;
 }
 
+async function interceptSessionInsertFailure(client, sessionsUrl) {
+  let enabled = true;
+  let intercepted = false;
+  client.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    if (!enabled) return;
+    if (request.method !== "POST" || !request.url.startsWith(sessionsUrl)) {
+      await client.send("Fetch.continueRequest", { requestId });
+      return;
+    }
+    intercepted = true;
+    await client.send("Fetch.fulfillRequest", {
+      requestId,
+      responseCode: 503,
+      responseHeaders: [
+        { name: "Content-Type", value: "application/json" },
+        { name: "Access-Control-Allow-Origin", value: "*" },
+        { name: "Access-Control-Allow-Methods", value: "GET, POST, OPTIONS, PUT, PATCH, DELETE" },
+        { name: "Access-Control-Allow-Headers", value: "*" },
+      ],
+      body: Buffer.from(JSON.stringify({
+        code: "test_session_write_failure",
+        message: "Simulated temporary session write failure",
+      })).toString("base64"),
+    });
+  });
+  await client.send("Fetch.enable", {
+    patterns: [{ urlPattern: `${sessionsUrl}*`, requestStage: "Request" }],
+  });
+  return async () => {
+    enabled = false;
+    await client.send("Fetch.disable");
+    return intercepted;
+  };
+}
+
 async function chooseDialogSelectOption(client, label) {
   await client.evaluate(`(() => {
     const fieldLabel = [...document.querySelectorAll('[role="dialog"] label')]
@@ -1177,6 +1212,13 @@ async function chooseDialogSelectOption(client, label) {
 }
 
 async function fillProfessionSessionDocumentation(client, marker) {
+  await client.evaluate(`(() => {
+    for (const metric of ["cooperation", "focus", "progress"]) {
+      const button = document.querySelector('[data-testid="button-session-metric-' + metric + '-3"]');
+      if (!button) throw new Error("Session chart metric not found: " + metric);
+      button.click();
+    }
+  })()`);
   const selectLabels = await client.evaluate(`(() => [...document.querySelectorAll('[role="dialog"] label')]
     .filter((label) => label.parentElement?.querySelector('button[role="combobox"]'))
     .map((label) => label.textContent?.trim())
@@ -1287,9 +1329,10 @@ async function closeDialog(client, label) {
 
 async function answerEveryQuestionInActiveDomain(client, label, scopeSelector = "") {
   const root = scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "document";
+  const domainSelector = '[data-testid^="guided-questionnaire-domain-"]:not([data-testid="guided-questionnaire-domain-stepper"]):not([data-testid^="guided-questionnaire-domain-step-"])';
   await client.evaluate(`(() => {
     const root = ${root};
-    const domain = root?.querySelector('[data-testid^="guided-questionnaire-domain-"]');
+    const domain = root?.querySelector(${JSON.stringify(domainSelector)});
     if (!domain) throw new Error("No active questionnaire domain while " + ${JSON.stringify(label)});
     const questions = [...domain.querySelectorAll("fieldset")];
     if (!questions.length) throw new Error("The active questionnaire domain has no questions");
@@ -1303,7 +1346,7 @@ async function answerEveryQuestionInActiveDomain(client, label, scopeSelector = 
     client,
     `(() => {
       const root = ${root};
-      const domain = root?.querySelector('[data-testid^="guided-questionnaire-domain-"]');
+      const domain = root?.querySelector(${JSON.stringify(domainSelector)});
       const questions = [...(domain?.querySelectorAll("fieldset") ?? [])];
       return questions.length > 0 && questions.every((question) =>
         question.querySelector('[data-testid^="guided-question-option-"]')?.getAttribute("data-state") === "checked"
@@ -1315,15 +1358,17 @@ async function answerEveryQuestionInActiveDomain(client, label, scopeSelector = 
 
 async function getActiveQuestionnaireDomain(client, scopeSelector = "") {
   const root = scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "document";
+  const domainSelector = '[data-testid^="guided-questionnaire-domain-"]:not([data-testid="guided-questionnaire-domain-stepper"]):not([data-testid^="guided-questionnaire-domain-step-"])';
   return client.evaluate(
-    `(${root})?.querySelector('[data-testid^="guided-questionnaire-domain-"]')?.getAttribute("data-testid") || ""`,
+    `(${root})?.querySelector(${JSON.stringify(domainSelector)})?.getAttribute("data-testid") || ""`,
   );
 }
 
 async function getActiveQuestionnaireQuestionIds(client, scopeSelector = "") {
   const root = scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "document";
+  const domainSelector = '[data-testid^="guided-questionnaire-domain-"]:not([data-testid="guided-questionnaire-domain-stepper"]):not([data-testid^="guided-questionnaire-domain-step-"])';
   return client.evaluate(`(() => {
-    const domain = (${root})?.querySelector('[data-testid^="guided-questionnaire-domain-"]');
+    const domain = (${root})?.querySelector(${JSON.stringify(domainSelector)});
     return [...(domain?.querySelectorAll("fieldset") ?? [])].map((question) => {
       const testId = question.querySelector('[data-testid^="guided-question-option-"]')?.getAttribute("data-testid") || "";
       return testId.replace(/^guided-question-option-/, "").replace(/-\\d+$/, "");
@@ -1333,32 +1378,11 @@ async function getActiveQuestionnaireQuestionIds(client, scopeSelector = "") {
 
 function activeQuestionnaireDomainChangedExpression(expectedDomain, scopeSelector = "") {
   const root = scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "document";
+  const domainSelector = '[data-testid^="guided-questionnaire-domain-"]:not([data-testid="guided-questionnaire-domain-stepper"]):not([data-testid^="guided-questionnaire-domain-step-"])';
   return `(() => {
-    const domain = (${root})?.querySelector('[data-testid^="guided-questionnaire-domain-"]')?.getAttribute("data-testid");
+    const domain = (${root})?.querySelector(${JSON.stringify(domainSelector)})?.getAttribute("data-testid");
     return Boolean(domain) && domain !== ${JSON.stringify(expectedDomain)};
   })()`;
-}
-
-function organizationWorkspaceResponseCount(responses, childId) {
-  return responses.filter(({ url, status }) => {
-    try {
-      const parsed = new URL(url);
-      return parsed.pathname.endsWith("/api/school-clinic/workspace")
-        && parsed.searchParams.get("child_id") === childId
-        && status === 200;
-    } catch {
-      return false;
-    }
-  }).length;
-}
-
-async function waitForOrganizationWorkspaceRefresh(responses, childId, previousCount, label) {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < timeoutMs) {
-    if (organizationWorkspaceResponseCount(responses, childId) > previousCount) return;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`Timed out waiting for ${label} to reload the organization child workspace`);
 }
 
 async function verifyUnansweredDomainCanBeEdited(client, expectedDomain, label, scopeSelector = "") {
@@ -1393,7 +1417,6 @@ async function verifyUnansweredDomainCanBeEdited(client, expectedDomain, label, 
 async function runOrganizationProfileResumeSmoke(
   client,
   fixture,
-  responses,
   account = fixture.user,
   profession = "ריפוי בעיסוק",
   profileMarker = `בדיקת חידוש פרופיל ארגוני ${RUN_TAG}`,
@@ -1426,17 +1449,15 @@ async function runOrganizationProfileResumeSmoke(
     `!document.querySelector(${JSON.stringify(profileScope)})?.querySelector('[data-testid="guided-questionnaire-skip"]')?.disabled`,
     "organization profile navigation becoming available after saving",
   );
-  const previousWorkspaceResponseCount = organizationWorkspaceResponseCount(responses, fixture.child.id);
   await clickBrowserSelector(
     client,
     `${profileScope} [data-testid="guided-questionnaire-skip"]`,
     "the organization profile skip action",
   );
-  await waitForOrganizationWorkspaceRefresh(
-    responses,
-    fixture.child.id,
-    previousWorkspaceResponseCount,
-    "the skipped organization profile save",
+  await waitForExpression(
+    client,
+    `document.querySelector('${profileScope} [data-testid="guided-questionnaire-autosave-status"]')?.textContent?.trim() === "נשמר אוטומטית"`,
+    "the skipped organization profile domain to be saved",
   );
   await client.send("Page.reload");
   await waitForExpression(
@@ -1582,7 +1603,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     "the saved private profile domain after reload",
   );
   const privateAnsweredDomainRestored = await browser.evaluate(`(() => {
-    const domain = document.querySelector('[role="dialog"] [data-testid^="guided-questionnaire-domain-"]');
+    const domain = document.querySelector('[role="dialog"] [data-testid^="guided-questionnaire-domain-"]:not([data-testid="guided-questionnaire-domain-stepper"]):not([data-testid^="guided-questionnaire-domain-step-"])');
     const questions = [...(domain?.querySelectorAll("fieldset") ?? [])];
     return questions.length > 0 && questions.every((question) =>
       question.querySelector('[data-testid^="guided-question-option-"]')?.getAttribute("data-state") === "checked"
@@ -1762,13 +1783,32 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
       "the reviewed AI session before saving");
     const structuredSessionBeforeSave = await snapshotProfessionSessionForm(browser);
     const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
-    await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
-    await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
-    await waitForExpression(
-      browser,
-      'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
-      `the failed ${profession} dashboard session documentation save error`,
-    );
+    const stopSessionWriteFailure = await interceptSessionInsertFailure(browser, sessionsUrl);
+    let sessionWriteWasIntercepted = false;
+    try {
+      await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
+      try {
+        await waitForExpression(
+          browser,
+          'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
+          `the failed ${profession} dashboard session documentation save error`,
+        );
+      } catch (error) {
+        const saveState = await browser.evaluate(`(() => ({
+          dialogOpen: Boolean(document.querySelector('[role="dialog"]')),
+          alerts: [...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent?.trim()).filter(Boolean),
+          sessionButtons: [...document.querySelectorAll('[data-testid^="button-session-metric-"]')].map((button) => ({
+            id: button.getAttribute("data-testid"),
+            pressed: button.getAttribute("aria-pressed"),
+          })),
+          sessionResources: performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.includes("/rest/v1/sessions")).slice(-5),
+        }))()`);
+        throw new Error(`${error instanceof Error ? error.message : String(error)}; session-save-state=${JSON.stringify(saveState)}`);
+      }
+    } finally {
+      sessionWriteWasIntercepted = await stopSessionWriteFailure();
+    }
+    if (!sessionWriteWasIntercepted) throw new Error("The browser smoke did not intercept the session insert");
     const retainedSessionDocumentation = await browser.evaluate(
       `Boolean(document.querySelector('[role="dialog"]'))`
       + ` && document.querySelector('[role="dialog"]')?.innerText.includes("שגיאה בשמירת המפגש")`
@@ -1786,7 +1826,6 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     )) {
       throw new Error(`The failed ${profession} dashboard session documentation unexpectedly created a row`);
     }
-    await browser.send("Network.setBlockedURLs", { urls: [] });
     await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
     await waitForExpression(
       browser,
@@ -1908,13 +1947,19 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     "the reviewed child-profile session before saving");
   const childProfileSessionBeforeSave = await snapshotProfessionSessionForm(browser);
   const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
-  await browser.send("Network.setBlockedURLs", { urls: [`*${sessionsUrl}*`] });
-  await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
-  await waitForExpression(
-    browser,
-    'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
-    `the failed ${childProfileProfession} child-profile session save error`,
-  );
+  const stopSessionWriteFailure = await interceptSessionInsertFailure(browser, sessionsUrl);
+  let sessionWriteWasIntercepted = false;
+  try {
+    await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
+      `the failed ${childProfileProfession} child-profile session save error`,
+    );
+  } finally {
+    sessionWriteWasIntercepted = await stopSessionWriteFailure();
+  }
+  if (!sessionWriteWasIntercepted) throw new Error("The browser smoke did not intercept the child-profile session insert");
   const childProfileSessionAfterFailure = await snapshotProfessionSessionForm(browser);
   if (JSON.stringify(childProfileSessionAfterFailure) !== JSON.stringify(childProfileSessionBeforeSave)) {
     throw new Error(`The failed ${childProfileProfession} child-profile session save did not retain every entered value`);
@@ -1928,7 +1973,6 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     throw new Error("The failed child-profile session save unexpectedly created a session row");
   }
 
-  await browser.send("Network.setBlockedURLs", { urls: [] });
   await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
   await waitForExpression(
     browser,
@@ -2233,7 +2277,6 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       await runOrganizationProfileResumeSmoke(
         browser.client,
         fixture,
-        responses,
         fixture.otherUser,
         "קלינאות תקשורת",
       );
@@ -2479,7 +2522,6 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     await runOrganizationProfileResumeSmoke(
       browser.client,
       fixture,
-      responses,
       fixture.otherUser,
       "קלינאות תקשורת",
       otherProfileMarker,
@@ -3234,7 +3276,16 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     console.log("[organization-browser-smoke] PASS child-profile session retry created exactly one row for the selected child");
   } catch (error) {
     if (browserErrors.length) {
-      throw new Error(`${error instanceof Error ? error.message : String(error)}; browser-errors=${[...new Set(browserErrors)].join(" | ")}`);
+      const forbiddenPaths = responses
+        .filter(({ status }) => status === 403)
+        .map(({ url }) => {
+          try {
+            return new URL(url).pathname;
+          } catch {
+            return "unknown";
+          }
+        });
+      throw new Error(`${error instanceof Error ? error.message : String(error)}; browser-errors=${[...new Set(browserErrors)].join(" | ")}; forbidden-paths=${[...new Set(forbiddenPaths)].join(",") || "none"}`);
     }
     throw error;
   } finally {

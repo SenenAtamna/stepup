@@ -67,6 +67,7 @@
 - [StepUp campaign goals & privacy](stepup-campaign-analytics-privacy.md) — optimize for customer outcomes, not visits; keep attribution sanitized and Meta opt-in/public-route-only.
 - [StepUp marketing email consent](stepup-marketing-consent.md) — promotional email requires explicit opt-in, defaults off, and stays separate from Meta tracking consent.
 - [StepUp Vitest JSX runtime](stepup-vitest-jsx-runtime.md) — import React in JSX components/tests; isolated Vitest can use classic JSX even when production build passes.
+- [Supabase ambiguous write retries](supabase-ambiguous-write-retries.md) — retry inserts with the same stable ID and reconcile existing rows after network errors to prevent duplicates.
 - [Therapist calendar attendance](stepup-calendar-attendance.md) — dated attendance is separate from notes; use stable slot IDs and never seed clinical test data in production.
 - [Profile questionnaire notes](profile-questionnaire-notes.md) — question numbers belong inside their cards; each question needs a persisted optional note as well as domain-level notes.
 - [Organization deletion audit triggers](organization-deletion-audit.md) — remove audited clinic records while the organization exists; then clear its audit rows and delete the organization atomically.

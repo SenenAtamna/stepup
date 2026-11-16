@@ -45,20 +45,6 @@ export function useTherapist() {
           .eq("status", "approved")
           .abortSignal(signal);
         if (membershipError) throw membershipError;
-        const membershipIds = (membershipRows || [])
-          .map((membership) => membership.organization_id)
-          .filter((id): id is string => typeof id === "string" && id.length > 0);
-        const organizationNames = new Map<string, string>();
-        if (membershipIds.length) {
-          const { data: organizations } = await supabase
-            .from("organizations")
-            .select("id, name")
-            .in("id", membershipIds)
-            .abortSignal(signal);
-          for (const organization of organizations || []) {
-            if (organization.id && organization.name) organizationNames.set(organization.id, organization.name);
-          }
-        }
         const identity = resolveWorkspaceIdentity({
           isAdmin: profile.is_admin,
           organizationRole: profile.organization_role,
@@ -75,10 +61,9 @@ export function useTherapist() {
           id_number: profile.id_number,
           organization_role: identity.organizationRole,
           organization_id: identity.organizationId,
-          organization_memberships: identity.memberships.map((membership) => ({
-            ...membership,
-            organizationName: organizationNames.get(membership.organizationId),
-          })),
+          // Organization names are loaded through the membership-checked
+          // workspace API, not a direct RLS-restricted table query.
+          organization_memberships: identity.memberships,
         });
       }
       
