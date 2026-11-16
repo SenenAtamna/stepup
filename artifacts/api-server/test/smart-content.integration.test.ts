@@ -1272,7 +1272,7 @@ describeIsolatedTestSupabaseIf(
             testUser.token,
           );
 
-          expect(status, `${profession} IEP response`).toBe(200);
+          expect(status, `${profession} IEP response: ${JSON.stringify(json)}`).toBe(200);
           expect(json.success).toBe(true);
           expect(json.usedFallback).toBe(true);
           expect(json.reportId).toBeTruthy();
@@ -1325,10 +1325,27 @@ describeIsolatedTestSupabaseIf(
       const capturedAiRequests: Array<{
         messages?: Array<{ role?: string; content?: string }>;
       }> = [];
+      const originalFetch = globalThis.fetch;
+      let injectedReportSaveInterruption = false;
 
       // This suite requires the validated isolated Supabase configuration but
       // stubs the provider, so it never sends a live AI request.
       models.retrieve = async () => ({ id: "mock-model" });
+      globalThis.fetch = async (input, init) => {
+        const requestUrl = new URL(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        if (
+          !injectedReportSaveInterruption &&
+          requestUrl.origin === new URL(SUPABASE_URL).origin &&
+          requestUrl.pathname.endsWith("/rest/v1/ai_reports") &&
+          init?.method?.toUpperCase() === "POST"
+        ) {
+          injectedReportSaveInterruption = true;
+          throw new TypeError("fetch failed");
+        }
+        return originalFetch(input, init);
+      };
       completions.create = async (requestBody: any) => {
         capturedAiRequests.push(requestBody);
         return {
@@ -1438,9 +1455,11 @@ describeIsolatedTestSupabaseIf(
           ).toEqual(goals);
         }
         expect(capturedAiRequests).toHaveLength(NEW_PROFESSION_GOALS.length);
+        expect(injectedReportSaveInterruption).toBe(true);
       } finally {
         models.retrieve = originalRetrieve;
         completions.create = originalCreate;
+        globalThis.fetch = originalFetch;
       }
     });
   },

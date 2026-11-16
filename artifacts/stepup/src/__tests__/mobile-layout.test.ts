@@ -12,6 +12,18 @@ describe("session and child-profile mobile layout contracts", () => {
       .toContain("pb-[calc(7rem+env(safe-area-inset-bottom))]");
   });
 
+  it("keeps every child-profile hook above its loading and missing-data returns", () => {
+    for (const pagePath of ["../pages/ChildProfile.tsx", "../pages/OrganizationChildProfile.tsx"]) {
+      const page = source(pagePath);
+      const firstGuard = page.indexOf("if (loading) {");
+      expect(firstGuard, `${pagePath} has a render guard`).toBeGreaterThan(-1);
+      expect(
+        /\b(?:React\.)?use(?:State|Effect|Memo|Callback|Ref)\s*\(/.test(page.slice(firstGuard)),
+        `${pagePath} must not call hooks after its first render guard`,
+      ).toBe(false);
+    }
+  });
+
   it("uses dynamic viewport scrolling and sticky save actions for session dialogs", () => {
     const privateDialog = source("../components/SessionDialog.tsx");
     const organizationPage = source("../pages/OrganizationChildProfile.tsx");

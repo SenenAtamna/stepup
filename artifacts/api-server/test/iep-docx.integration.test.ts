@@ -316,7 +316,7 @@ describeIf("saved תל\"א Word document (live integration)", () => {
     const [reportRow] = await reportRes.json();
     expect(reportRow?.content?.docx?.storage_path).toBe(json.storagePath);
     expect(reportRow?.content?.docx?.file_name).toBe(json.fileName);
-    expect(reportRow?.content?.docx?.format_version).toBe(7);
+    expect(reportRow?.content?.docx?.format_version).toBe(8);
 
     const filesRes = await fetch(
       `${SUPABASE_URL}/rest/v1/child_files?child_id=eq.${childId}&storage_path=eq.${encodeURIComponent(json.storagePath)}&select=id,file_name,file_type,storage_path`,

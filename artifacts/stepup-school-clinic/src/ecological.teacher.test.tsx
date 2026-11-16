@@ -52,8 +52,9 @@ describe("ecological panel teacher fixture", () => {
     const transport = fixtureTransport(workspace);
     render(<EcologicalPanel organizationId="org" childId="c1" transport={transport} />);
 
-    expect(await screen.findByText("השתתפות במרחב הגן")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "משחק במרחב הגן" }));
+    expect(await screen.findByTestId("eco-questionnaire-domain-step-s1"))
+      .toHaveTextContent("השתתפות בגן");
+    fireEvent.click(screen.getByRole("radio", { name: "משחק בגן" }));
     fireEvent.click(screen.getByTestId("button-save-contribution"));
 
     await waitFor(() => expect(transport.mutate).toHaveBeenCalledWith(

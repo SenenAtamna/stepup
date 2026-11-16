@@ -133,6 +133,14 @@ const ChildProfile = () => {
           sourceLabel: "מטרות שנשמרו בתיק",
         });
   }, [existingIep?.content, existingIep?.id, child?.id, child?.yearlyGoals, therapist?.profession, id]);
+  const lastSessionContext = React.useMemo(
+    () => getLastSessionGoalContext(
+      agreedGoals,
+      user?.id ? sessions.filter((session) => session.therapist_id === user.id) : [],
+      "private",
+    ),
+    [agreedGoals, sessions, user?.id],
+  );
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
@@ -398,14 +406,6 @@ const ChildProfile = () => {
     ...storedGoalStatuses,
     ...latestGoalStatuses(agreedGoals, sessions, "private"),
   };
-  const lastSessionContext = React.useMemo(
-    () => getLastSessionGoalContext(
-      agreedGoals,
-      user?.id ? sessions.filter((session) => session.therapist_id === user.id) : [],
-      "private",
-    ),
-    [agreedGoals, sessions, user?.id],
-  );
   const openQuickSession = (goal?: AgreedGoal) => {
     setQuickSessionGoal(goal || null);
     setActiveTab("sessions");

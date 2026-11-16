@@ -1575,8 +1575,11 @@ async function executeSmartContent(
     // Insert without .select(): PostgREST RETURNING is often empty under RLS
     // ("Success. No rows returned") even when the row was written. We mint
     // the id, then verify (and if needed insert) with the service-role client.
-    const insertReport = async (client: any, includeProfession: boolean) => {
-      const id = randomUUID();
+    const insertReport = async (
+      client: any,
+      includeProfession: boolean,
+      id = randomUUID(),
+    ) => {
       const payload = {
         id,
         ...reportInsertBase,
@@ -1603,6 +1606,11 @@ async function executeSmartContent(
 
       const { error: userErr } = await client.from("ai_reports").insert([payload]);
       if (userErr && !isEmptyReturningError(userErr.message)) {
+        if (/duplicate key|23505/i.test(userErr.message || "")) {
+          let existing = await readById(client);
+          if (!existing && admin) existing = await readById(admin);
+          if (existing) return { data: existing, error: null };
+        }
         return { data: null, error: userErr };
       }
 
@@ -1626,6 +1634,39 @@ async function executeSmartContent(
 
       return { data: null, error: userErr || { message: "save_failed" } };
     };
+
+    const insertReportWithRetry = async (client: any, includeProfession: boolean) => {
+      // Network interruptions can leave the caller unsure whether PostgREST
+      // committed the insert. Reuse one id and adopt that row before retrying.
+      const id = randomUUID();
+      let lastResult: { data: any; error: { message?: string } | null } = {
+        data: null,
+        error: { message: "save_failed" },
+      };
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          lastResult = await insertReport(client, includeProfession, id);
+        } catch (error: any) {
+          lastResult = {
+            data: null,
+            error: { message: error?.message || "save_failed" },
+          };
+        }
+        if (lastResult.data?.id || !isTransientReportSaveFailure(lastResult.error?.message)) {
+          return lastResult;
+        }
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+        }
+      }
+      return lastResult;
+    };
+
+    function isTransientReportSaveFailure(message?: string) {
+      return /fetch failed|failed to fetch|ECONNRESET|ETIMEDOUT|EAI_AGAIN|UND_ERR/i.test(
+        message || "",
+      );
+    }
 
     const findLatestChildReport = async (client: any) => {
       if (!childId) return null;
@@ -1670,7 +1711,7 @@ async function executeSmartContent(
     let savedReportCreatedAt: string | null = null;
     let saveError: { message?: string } | null = null;
     {
-      const { data: savedReport, error: reportError } = await insertReport(
+      const { data: savedReport, error: reportError } = await insertReportWithRetry(
         supabaseClient,
         true,
       );
@@ -1687,7 +1728,7 @@ async function executeSmartContent(
       }
     }
     if (saveError?.message?.includes("therapist_profession")) {
-      const { data: retryReport, error: retryError } = await insertReport(
+      const { data: retryReport, error: retryError } = await insertReportWithRetry(
         supabaseClient,
         false,
       );
@@ -1745,7 +1786,7 @@ async function executeSmartContent(
             return supabaseClient;
           }
         })();
-        const { data: recovered, error: recoveredErr } = await insertReport(
+        const { data: recovered, error: recoveredErr } = await insertReportWithRetry(
           insertClient,
           Boolean(therapistProfession),
         );
@@ -1758,7 +1799,7 @@ async function executeSmartContent(
           );
         } else if (recoveredErr?.message?.includes("therapist_profession")) {
           const { data: recoveredPlain, error: recoveredPlainErr } =
-            await insertReport(insertClient, false);
+            await insertReportWithRetry(insertClient, false);
           if (recoveredPlain?.id) {
             saveError = null;
             savedReportId = recoveredPlain.id;
