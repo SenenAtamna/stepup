@@ -228,8 +228,8 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
       <DialogTrigger asChild>
         {trigger || <Button variant="outline" size="sm" className="gap-2 rounded-xl border-primary/20 text-primary hover:bg-primary/5 text-xs md:text-sm"><UserCog className="w-4 h-4" />מילוי פרופיל ילד</Button>}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[950px] w-[95vw] max-h-[90vh] overflow-y-auto p-0" dir="rtl">
-        <div className="p-3 md:p-8 space-y-6 md:space-y-8">
+      <DialogContent className="grid-cols-1 min-w-0 w-[95vw] max-w-[95vw] sm:max-w-[950px] max-h-[90dvh] overflow-x-hidden overflow-y-auto p-0" dir="rtl">
+        <div className="w-full min-w-0 space-y-6 p-3 md:space-y-8 md:p-8">
           <DialogHeader>
             <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-center">
               <DialogTitle className="min-w-0 flex-1 break-words pr-8 text-xl md:text-2xl font-bold text-right flex items-start gap-2"><Wand2 className="text-primary w-5 h-5 md:w-6 md:h-6 shrink-0" /><span className="min-w-0 break-words">בניית פרופיל חכם להפקת תל"א</span></DialogTitle>
@@ -243,7 +243,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
             <DialogDescription className="text-slate-500 text-right text-xs md:text-sm">מילוי מדויק יאפשר למערכת לבנות תוכנית טיפול מקצועית.</DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmit} className="guided-profile-form space-y-6 md:space-y-8">
+          <form onSubmit={handleSubmit} className="guided-profile-form w-full min-w-0 space-y-6 md:space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 md:gap-4">
                <div className="space-y-2 md:col-span-2">
                  <Label htmlFor="edit-child-name" className="flex items-center gap-1 text-xs md:text-sm">

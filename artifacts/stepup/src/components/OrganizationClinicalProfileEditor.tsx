@@ -217,7 +217,7 @@ export function OrganizationClinicalProfileEditor({
   };
 
   return (
-    <div className="guided-profile-form space-y-5" dir="rtl" data-testid="organization-clinical-profile">
+    <div className="guided-profile-form w-full min-w-0 max-w-full space-y-5" dir="rtl" data-testid="organization-clinical-profile">
       <Card className="border-none bg-white shadow-sm">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">

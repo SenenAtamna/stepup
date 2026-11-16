@@ -41,10 +41,18 @@ describe("session and child-profile mobile layout contracts", () => {
 
   it("keeps guided and ecological questionnaires thumb-friendly and safe-area aware", () => {
     const guided = source("../components/GuidedQuestionnaire.tsx");
+    const editProfile = source("../components/EditChildDialog.tsx");
+    const organizationProfile = source("../components/OrganizationClinicalProfileEditor.tsx");
     const questionField = source("../../../../lib/stepup-catalog/src/ecological/QuestionField.tsx");
     const contributionEditor = source("../../../../lib/stepup-catalog/src/ecological/ContributionEditor.tsx");
     const ecologicalStyles = source("../../../../lib/stepup-catalog/src/ecological/EcoStyles.tsx");
     expect(guided).toContain("guided-questionnaire-domain-stepper");
+    expect(guided).toContain("w-full min-w-0 max-w-full gap-2 overflow-x-auto");
+    expect(guided).toContain("overflow-x-clip");
+    expect(editProfile).toContain("max-w-[95vw] sm:max-w-[950px]");
+    expect(editProfile).toContain("max-h-[90dvh] overflow-x-hidden");
+    expect(editProfile).toContain("guided-profile-form w-full min-w-0");
+    expect(organizationProfile).toContain("guided-profile-form w-full min-w-0 max-w-full");
     expect(guided).toContain("min-h-12 w-full");
     expect(guided).toContain("env(safe-area-inset-bottom)");
     expect(guided).toContain("נשמר אוטומטית");

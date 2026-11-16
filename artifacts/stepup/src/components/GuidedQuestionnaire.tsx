@@ -255,7 +255,7 @@ export default function GuidedQuestionnaire({
 
   return (
     <section
-      className="guided-questionnaire min-w-0 w-full space-y-4 border-t pt-4 md:pt-6"
+      className="guided-questionnaire min-w-0 w-full max-w-full space-y-4 overflow-x-clip border-t pt-4 md:pt-6"
       dir="rtl"
       aria-label={`שאלון פרופיל מקצועי — ${professionLabel}`}
       data-testid="guided-questionnaire"
@@ -307,7 +307,7 @@ export default function GuidedQuestionnaire({
       {!finished && (
         <nav
           aria-label="מעבר מהיר בין תחומי השאלון"
-          className="sticky top-0 z-20 -mx-3 flex max-w-[calc(100%+1.5rem)] gap-2 overflow-x-auto overscroll-x-contain border-y border-slate-100 bg-white/95 px-3 py-2 backdrop-blur sm:-mx-5 sm:max-w-[calc(100%+2.5rem)] sm:px-5 md:static md:mx-0 md:max-w-none md:flex-wrap md:overflow-visible md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-0"
+          className="sticky top-0 z-20 flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain border-y border-slate-100 bg-white/95 px-1 py-2 backdrop-blur md:static md:flex-wrap md:overflow-visible md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-0"
           data-testid="guided-questionnaire-domain-stepper"
         >
           {domains.map((item, index) => {
