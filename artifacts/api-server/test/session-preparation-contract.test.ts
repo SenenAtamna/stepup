@@ -237,6 +237,39 @@ describe("session preparation contract", () => {
     expect(abaSafetyDomain?.ai_decision_rule).toContain("נוהל הבטיחות");
   });
 
+  it("uses the approved goal's domain to select matching, age-filtered OT activities", () => {
+    const goalOnlyProfile = {
+      name: "דניאל",
+      gender: "זכר",
+      age: 5,
+      yearly_goals: [
+        {
+          id: "goal-domain",
+          description: "ישתתף באופן עצמאי בפעילות יצירה",
+          category: "מוטוריקה עדינה, מניפולציה וגזירה",
+        },
+      ],
+    };
+
+    const selected = selectClinicalDecisionEngineKnowledge(
+      goalOnlyProfile as any,
+      "ריפוי בעיסוק",
+      [],
+    );
+
+    expect(selected.domains.map((domain) => domain.domain_id)).toContain(
+      "ot_fine_motor_scissors",
+    );
+    expect(
+      selected.domains
+        .find((domain) => domain.domain_id === "ot_fine_motor_scissors")
+        ?.activities.every((activity) => {
+          const [min, max] = activity.age_group.split("-").map(Number);
+          return 5 >= min && 5 <= max;
+        }),
+    ).toBe(true);
+  });
+
   it("filters out-of-range activities and never leaks another profession to fallback", () => {
     const tooOld = selectClinicalDecisionEngineKnowledge(
       { ...child, age: 11, motor_fine_notes: "קושי באחיזת מספריים" },

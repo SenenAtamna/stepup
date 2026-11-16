@@ -1517,7 +1517,16 @@ export function selectClinicalDecisionEngineKnowledge(
       child.strengths,
       child.adaptations,
       ...(Array.isArray(child.yearly_goals)
-        ? child.yearly_goals.map((goal: any) => goal?.description || goal)
+         ? child.yearly_goals.flatMap((goal: any) =>
+             typeof goal === "string"
+               ? [goal]
+               : [
+                   goal?.description,
+                   goal?.category,
+                   goal?.domain,
+                   goal?.overarching_goal,
+                 ].filter((value) => typeof value === "string"),
+           )
         : []),
       ...sessions.map((session) => session.observations),
     ]

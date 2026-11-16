@@ -7,7 +7,9 @@ Preparation records are separate from completed clinical session notes and AI re
 
 **Why:** A preparation is an editable suggestion for a future session, so overwriting it would erase context and mixing its private guidance into a worksheet would expose therapist-only information.
 
-**How to apply:** Ground generation only in the child’s approved goals and recent session context, filter model goal links against the authoritative child goals before persistence, and protect both reads and writes with subscription checks plus the existing child ownership/collaborator RLS.
+**How to apply:** Ground generation only in the child’s approved goals and recent session context, include approved goal descriptions and their domain/category/overarching-goal labels when selecting relevant knowledge, filter model goal links against the authoritative child goals before persistence, and protect both reads and writes with subscription checks plus the existing child ownership/collaborator RLS.
+
+**Why:** Approved goal taxonomy can identify relevant profession-specific knowledge even when the goal wording itself does not match a clinical trigger.
 
 The model may select only exact activities from profession-, evidence-, and age-filtered knowledge, but it is not authoritative for operational content. Derive rationale, steps, materials, adaptations, scaffolding, focus, structure, and the child worksheet on the server from the selected knowledge and exact approved goals.
 
