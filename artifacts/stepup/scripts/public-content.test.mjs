@@ -31,6 +31,7 @@ test("production public HTML is substantive, current, and indexable without Java
   for (const text of [
     "ריפוי בעיסוק", "פיזיותרפיה", "דפי עזר בעברית", "תל״א וסיכומים במקום אחד",
     "גישה לפי הרשאות", "שם בדוי כשאפשר", "שיתוף בשליטתכם",
+    "גן חובה (גיל 5) · ריפוי בעיסוק",
     `עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים`, "ללא כרטיס אשראי",
   ]) assert.ok(home.body.textContent.includes(text), text);
   assert.ok(home.querySelector('a[href="/pricing"]'));

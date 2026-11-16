@@ -378,7 +378,7 @@ function ProductPreview() {
         <div className="p-4 space-y-3 bg-slate-50">
           <div className="rounded-2xl bg-white border border-slate-100 p-3">
             <p className="text-sm font-bold text-slate-900">נועה כהן</p>
-            <p className="text-xs text-slate-500 mt-0.5">כיתה ב׳ · ריפוי בעיסוק</p>
+            <p className="text-xs text-slate-500 mt-0.5">גן חובה (גיל 5) · ריפוי בעיסוק</p>
           </div>
           <div className="flex gap-2">
             <span className="flex-1 text-center text-xs font-bold py-2 rounded-xl bg-primary text-white">

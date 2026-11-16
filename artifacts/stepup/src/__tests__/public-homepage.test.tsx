@@ -45,5 +45,6 @@ describe("public homepage", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("יום עבודה ברור");
     expect(screen.getByRole("link", { name: /פתחו חשבון בחינם/ }).getAttribute("href")).toBe("/join");
     expect(screen.getByText("תיק ילד")).toBeTruthy();
+    expect(screen.getByText("גן חובה (גיל 5) · ריפוי בעיסוק")).toBeTruthy();
   });
 });
