@@ -199,11 +199,55 @@ function OrganizationChildRecord() {
   const [teamNoteError, setTeamNoteError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("sessions");
   const [moreSection, setMoreSection] = useState("");
+  const [pendingSectionNavigation, setPendingSectionNavigation] = useState<{
+    tab: string;
+    targetId: string;
+    moreSection?: string;
+  } | null>(null);
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
   const [quickSessionGoal, setQuickSessionGoal] = useState<AgreedGoal | null>(null);
   const initializedTabContext = useRef<string | null>(null);
   const requestGeneration = useRef(0);
   const workspaceLoaded = useRef(false);
+
+  useEffect(() => {
+    const pending = pendingSectionNavigation;
+    if (
+      !pending ||
+      pending.tab !== activeTab ||
+      (pending.moreSection && pending.moreSection !== moreSection)
+    ) return;
+
+    let attempts = 0;
+    let timeout = 0;
+    const scrollWhenVisible = () => {
+      const target = document.getElementById(pending.targetId);
+      if (target && !target.closest("[hidden]")) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        setPendingSectionNavigation(null);
+        return;
+      }
+      attempts += 1;
+      if (attempts >= 20) {
+        setPendingSectionNavigation(null);
+        return;
+      }
+      timeout = window.setTimeout(scrollWhenVisible, 50);
+    };
+
+    timeout = window.setTimeout(scrollWhenVisible, 0);
+    return () => window.clearTimeout(timeout);
+  }, [activeTab, moreSection, pendingSectionNavigation]);
+
+  const navigateToSection = (
+    tab: string,
+    targetId: string,
+    openMoreSection?: string,
+  ) => {
+    setPendingSectionNavigation({ tab, targetId, moreSection: openMoreSection });
+    setActiveTab(tab);
+    if (openMoreSection) setMoreSection(openMoreSection);
+  };
 
   const loadWorkspace = useCallback(async (options: { background?: boolean } = {}) => {
     const generation = ++requestGeneration.current;
@@ -290,21 +334,16 @@ function OrganizationChildRecord() {
   const isKindergartenTeacher = currentProfession === "גננת";
   const isTeacherProfile = isKindergartenTeacher && ecologicalAvailable;
   const openEcologicalSection = () => {
-    setActiveTab("iep");
-    window.setTimeout(() => document.getElementById("organization-ecological-iep")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    navigateToSection("iep", "organization-ecological-iep");
   };
   const openEcologicalProfile = () => {
-    setActiveTab("iep");
-    window.setTimeout(() => {
-      window.dispatchEvent(new Event("stepup:eco-open-mine"));
-      (document.getElementById("eco-my-profile") || document.getElementById("organization-ecological-iep"))?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
+    navigateToSection("iep", "organization-ecological-iep");
+    window.dispatchEvent(new Event("stepup:eco-open-mine"));
   };
   const openProfessionalProfile = () => {
-    setActiveTab("more");
-    setMoreSection("profile");
-    window.setTimeout(() => document.getElementById("organization-more-profile")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    navigateToSection("more", "organization-more-profile", "profile");
   };
+  const openOrganizationIep = () => navigateToSection("iep", "organization-iep-tab");
   const legacyActiveGoals = normalizeAgreedGoals(
     (workspace?.ieps || [])
       .filter((iep) => iep.isActive && iep.childId === id)
@@ -452,7 +491,7 @@ function OrganizationChildRecord() {
                 type="button"
                 variant="outline"
                 className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
-                onClick={() => setActiveTab("iep")}
+                onClick={openOrganizationIep}
                 data-testid="button-organization-quick-iep"
               >
                 תל״א וסיכומים
@@ -602,7 +641,7 @@ function OrganizationChildRecord() {
           </div>
         </TabsContent>
 
-        <TabsContent value="iep" hidden={activeTab !== "iep"} className="space-y-6 outline-none" forceMount>
+        <TabsContent id="organization-iep-tab" value="iep" hidden={activeTab !== "iep"} className="scroll-mt-24 space-y-6 outline-none" forceMount>
           <OrganizationReportsPanel
             childId={id!}
             childName={child.name}
@@ -623,7 +662,7 @@ function OrganizationChildRecord() {
             onSaved={loadWorkspace}
           />
           {organizationId && <OrganizationCapabilityBoundary organizationId={organizationId} policy={workspace?.capabilities} capability="ecological_iep">
-            <section id="organization-ecological-iep" aria-labelledby="organization-ecological-iep-title" className="scroll-mt-4 space-y-3" data-testid="section-organization-ecological-iep">
+            <section id="organization-ecological-iep" aria-labelledby="organization-ecological-iep-title" className="scroll-mt-24 space-y-3" data-testid="section-organization-ecological-iep">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 id="organization-ecological-iep-title" className="text-lg font-bold">תל״א אקולוגי</h2>
                 {isTeacherProfile && <Button type="button" className="min-h-11" onClick={openEcologicalProfile} data-testid="button-organization-teacher-profile">הפרופיל שלי · גננת</Button>}

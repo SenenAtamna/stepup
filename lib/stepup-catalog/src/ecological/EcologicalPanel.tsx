@@ -57,6 +57,8 @@ function EcoWorkspaceView({ organizationId, transport, schoolYear, period }: { o
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab | null>(null);
   const [reopen, setReopen] = useState<{ plan: EcoPlan | null; nonce: number }>({ plan: null, nonce: 0 });
+  const scrollToMineAfterLoad = useRef(false);
+  const [mineScrollRequest, setMineScrollRequest] = useState(0);
 
   const load = useCallback(async (background: boolean) => {
     const gen = ++generation.current;
@@ -84,10 +86,31 @@ function EcoWorkspaceView({ organizationId, transport, schoolYear, period }: { o
   }, [load]);
 
   useEffect(() => {
-    const open = () => setTab("mine");
+    const open = () => {
+      scrollToMineAfterLoad.current = true;
+      setMineScrollRequest((request) => request + 1);
+      setTab("mine");
+    };
     window.addEventListener("stepup:eco-open-mine", open);
     return () => window.removeEventListener("stepup:eco-open-mine", open);
   }, []);
+
+  useEffect(() => {
+    if (!scrollToMineAfterLoad.current || loading || !ws || tab !== "mine") return;
+    if (!ws.canContribute || !ws.questionnaire) {
+      scrollToMineAfterLoad.current = false;
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      const target = document.getElementById("eco-my-profile");
+      if (target && !target.hidden) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        scrollToMineAfterLoad.current = false;
+      }
+    }, 80);
+    return () => window.clearTimeout(timeout);
+  }, [loading, mineScrollRequest, tab, ws]);
 
   const mutate = useCallback(async (input: EcoInput) => {
     const res = await transportRef.current.mutate(schoolYear, period, input);
