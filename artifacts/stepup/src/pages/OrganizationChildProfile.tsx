@@ -675,7 +675,7 @@ function OrganizationChildRecord() {
         <TabsContent value="more" hidden={activeTab !== "more"} className="space-y-4 outline-none" forceMount>
           <p className="text-sm text-slate-600">פרטים וכלים נוספים לתיק הארגוני.</p>
           <Accordion type="single" collapsible value={moreSection} onValueChange={setMoreSection} className="space-y-3">
-            <AccordionItem value="profile" className="rounded-xl border bg-white px-4 shadow-sm" data-testid="organization-more-profile">
+            <AccordionItem id="organization-more-profile" value="profile" className="scroll-mt-24 rounded-xl border bg-white px-4 shadow-sm" data-testid="organization-more-profile">
               <AccordionTrigger data-testid="organization-more-profile-trigger" className="text-right font-semibold hover:no-underline">
                 הפרופיל המקצועי שלי{currentProfession ? ` · ${currentProfession}` : ""}
               </AccordionTrigger>

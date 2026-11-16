@@ -77,6 +77,37 @@ describe("ecological questionnaire fields on mobile", () => {
 });
 
 describe("EcologicalPanel", () => {
+  it("scrolls to the teacher profile after its delayed workspace load finishes", async () => {
+    let resolveLoad!: (data: EcoWorkspace) => void;
+    const ws = workspace();
+    const t = transport(ws);
+    t.load = vi.fn(() => new Promise<EcoWorkspace>((resolve) => { resolveLoad = resolve; }));
+    const originalScrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+    const scrollSpy = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollSpy,
+    });
+
+    try {
+      render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+      await screen.findByTestId("eco-loading");
+      await waitFor(() => expect(t.load).toHaveBeenCalled());
+
+      window.dispatchEvent(new Event("stepup:eco-open-mine"));
+      resolveLoad(ws);
+
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "start" }));
+      expect(screen.getByTestId("eco-my-profile").hidden).toBe(false);
+    } finally {
+      if (originalScrollDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScrollDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+      }
+    }
+  });
+
   it("shows one ecological questionnaire section at a time with quick domain navigation", async () => {
     const ws = workspace();
     render(

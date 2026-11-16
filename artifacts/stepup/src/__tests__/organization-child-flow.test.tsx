@@ -559,7 +559,13 @@ describe("assigned organization patient browser flow", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("organization-child-actions")).toBeTruthy());
+    const profileScroll = vi.fn();
+    const originalScrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: profileScroll });
     fireEvent.click(screen.getByTestId("button-organization-quick-profile"));
+    await waitFor(() => expect(profileScroll).toHaveBeenCalledWith({ behavior: "smooth", block: "start" }));
+    if (originalScrollDescriptor) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScrollDescriptor);
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
     expect(await screen.findByTestId("organization-clinical-profile")).toBeTruthy();
     expect(screen.getByText("שאלון תפקוד — גננת")).toBeTruthy();
     expect(screen.queryByTestId("organization-teacher-profile-redirect")).toBeNull();
@@ -581,6 +587,30 @@ describe("assigned organization patient browser flow", () => {
       expect.anything(),
       expect.anything(),
     );
+  });
+
+  it("scrolls directly to IEP content from the quick action", async () => {
+    render(
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("organization-child-actions")).toBeTruthy());
+    const iepScroll = vi.fn();
+    const originalScrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: iepScroll });
+
+    fireEvent.click(screen.getByTestId("button-organization-quick-iep"));
+
+    await waitFor(() => expect(iepScroll).toHaveBeenCalledWith({ behavior: "smooth", block: "start" }));
+    const iepTarget = document.getElementById("organization-iep-tab");
+    expect(iepTarget).toBeTruthy();
+    expect(iepTarget?.closest("[hidden]")).toBeNull();
+    if (originalScrollDescriptor) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScrollDescriptor);
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   });
 
   it("renders organization observations, profession questionnaires, and IEP history controls", async () => {
