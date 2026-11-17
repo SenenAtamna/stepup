@@ -6,6 +6,10 @@ import { pool } from "@workspace/db";
 
 const router: IRouter = Router();
 
+router.get("/", (_req, res) => {
+  res.json({ status: "ok", service: "StepUp API" });
+});
+
 interface HealthCheck {
   status: "ok" | "error";
   latency_ms?: number;

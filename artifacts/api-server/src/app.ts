@@ -10,10 +10,10 @@ import { metricsMiddleware } from "./lib/metrics";
 const app: Express = express();
 
 // Sentry request handler must be the first middleware
-app.use(sentryRequestHandler);
+app.use(sentryRequestHandler());
 
 // Sentry tracing handler for performance monitoring
-app.use(sentryTracingHandler);
+app.use(sentryTracingHandler());
 
 // Prometheus metrics middleware
 app.use(metricsMiddleware());
@@ -41,10 +41,14 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+app.get("/", (_req, res) => {
+  res.json({ status: "ok", service: "StepUp API" });
+});
+
 app.use("/api", router);
 
 // Sentry error handler must be before other error handlers
-app.use(sentryErrorHandler);
+app.use(sentryErrorHandler());
 
 /**
  * Global Express error handler.
