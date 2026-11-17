@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import metricsRouter from "./metrics";
+import apiDocsRouter from "./api-docs";
 import metaEventsRouter from "./meta-events";
 import smartContentRouter from "./smart-content";
 import generatePdfRouter from "./generate-pdf";
@@ -31,6 +32,7 @@ const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(metricsRouter);
+router.use(apiDocsRouter);
 router.use(metaEventsRouter);
 router.use(smartContentRouter);
 router.use(generatePdfRouter);
