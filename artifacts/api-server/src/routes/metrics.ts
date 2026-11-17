@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { timingSafeEqual } from "node:crypto";
 import { register } from "../lib/metrics";
 
 const router = Router();
@@ -23,13 +24,33 @@ const router = Router();
  *     scheme: 'https'
  * ```
  */
-router.get("/metrics", async (_req, res) => {
+router.get("/metrics", async (req, res) => {
+  const expectedToken = process.env.METRICS_BEARER_TOKEN?.trim();
+  if (!expectedToken) {
+    return res.status(404).json({ error: "Not found" });
+  }
+
+  const authorization = req.get("authorization") ?? "";
+  const suppliedToken = /^Bearer\s+(.+)$/i.exec(authorization)?.[1] ?? "";
+  const expected = Buffer.from(expectedToken);
+  const supplied = Buffer.from(suppliedToken);
+  const isAuthorized =
+    expected.length === supplied.length &&
+    timingSafeEqual(expected, supplied);
+
+  if (!isAuthorized) {
+    return res
+      .status(401)
+      .set("WWW-Authenticate", "Bearer")
+      .json({ error: "Unauthorized" });
+  }
+
   try {
     res.set("Content-Type", register.contentType);
     const metrics = await register.metrics();
-    res.send(metrics);
+    return res.send(metrics);
   } catch (error) {
-    res.status(500).json({ error: "Failed to collect metrics" });
+    return res.status(500).json({ error: "Failed to collect metrics" });
   }
 });
 

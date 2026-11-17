@@ -2,6 +2,168 @@ import * as Sentry from "@sentry/node";
 import { nodeProfilingIntegration } from "@sentry/profiling-node";
 import { logger } from "./logger";
 
+const SENSITIVE_FIELD_PATTERN =
+  /authorization|cookie|password|secret|token|api.?key|email|phone|mobile|id.?number|child|patient|guardian|diagnosis|clinical|session|goal|note|prompt|content|transcript|address|birth|dob|school|(?:first|last|full|display|guardian|child|patient|therapist|staff|caregiver).?name|organization.?id|user.?id/i;
+const SAFE_CONTEXT_NAMES = new Set(["app", "device", "os", "runtime"]);
+const SAFE_TAG_NAMES = new Set([
+  "environment",
+  "http.method",
+  "http.status_code",
+  "release",
+  "segment",
+]);
+
+function redactIdentifiers(value: string): string {
+  return value
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[REDACTED]")
+    .replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, "[REDACTED]")
+    .replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, "[REDACTED]");
+}
+
+function sanitizeSensitiveData(
+  value: any,
+  key = "",
+  seen = new WeakSet<object>(),
+): any {
+  if (SENSITIVE_FIELD_PATTERN.test(key)) return "[REDACTED]";
+  if (typeof value === "string") return redactIdentifiers(value);
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return "[CIRCULAR]";
+    seen.add(value);
+    return value.map((item) => sanitizeSensitiveData(item, "", seen));
+  }
+  if (value && typeof value === "object") {
+    if (seen.has(value)) return "[CIRCULAR]";
+    seen.add(value);
+    return Object.fromEntries(
+      Object.entries(value).map(([childKey, childValue]) => [
+        childKey,
+        sanitizeSensitiveData(childValue, childKey, seen),
+      ]),
+    );
+  }
+  return value;
+}
+
+/**
+ * Keep useful technical error metadata while removing user- and child-provided
+ * content before an event or transaction is sent to Sentry.
+ */
+export function sanitizeSentryEvent(event: any): any {
+  if (event.message) event.message = "[REDACTED]";
+
+  if (event.logentry) {
+    event.logentry = {
+      ...(typeof event.logentry.level === "string"
+        ? { level: event.logentry.level }
+        : {}),
+      message: "[REDACTED]",
+      ...(event.logentry.formatted ? { formatted: "[REDACTED]" } : {}),
+    };
+  }
+
+  if (event.exception?.values) {
+    event.exception.values = event.exception.values.map((exception: any) => {
+      const sanitizedException = { ...exception, value: "[REDACTED]" };
+      if (exception.stacktrace?.frames) {
+        sanitizedException.stacktrace = {
+          ...exception.stacktrace,
+          frames: exception.stacktrace.frames.map((frame: any) => {
+            const sanitizedFrame = sanitizeSensitiveData(frame);
+            delete sanitizedFrame.vars;
+            delete sanitizedFrame.pre_context;
+            delete sanitizedFrame.context_line;
+            delete sanitizedFrame.post_context;
+            return sanitizedFrame;
+          }),
+        };
+      }
+      return sanitizedException;
+    });
+  }
+
+  if (event.request) {
+    const method =
+      typeof event.request.method === "string"
+        ? event.request.method.replace(/[^A-Z]/gi, "").slice(0, 10)
+        : undefined;
+    event.request = method ? { method } : {};
+  }
+
+  if (event.breadcrumbs) {
+    event.breadcrumbs = event.breadcrumbs.map((breadcrumb: any) => ({
+      ...(typeof breadcrumb.timestamp === "number"
+        ? { timestamp: breadcrumb.timestamp }
+        : {}),
+      ...(typeof breadcrumb.type === "string" ? { type: breadcrumb.type } : {}),
+      ...(typeof breadcrumb.level === "string" ? { level: breadcrumb.level } : {}),
+      ...(typeof breadcrumb.category === "string" &&
+      /^[a-z0-9_.:-]{1,64}$/i.test(breadcrumb.category)
+        ? { category: breadcrumb.category }
+        : {}),
+    }));
+  }
+
+  if (event.spans) {
+    event.spans = event.spans.map((span: any) => {
+      const {
+        trace_id,
+        span_id,
+        parent_span_id,
+        start_timestamp,
+        timestamp,
+        op,
+        status,
+        origin,
+      } = span;
+      return {
+        ...(trace_id ? { trace_id } : {}),
+        ...(span_id ? { span_id } : {}),
+        ...(parent_span_id ? { parent_span_id } : {}),
+        ...(typeof start_timestamp === "number" ? { start_timestamp } : {}),
+        ...(typeof timestamp === "number" ? { timestamp } : {}),
+        ...(typeof op === "string" ? { op } : {}),
+        ...(typeof status === "string" ? { status } : {}),
+        ...(typeof origin === "string" ? { origin } : {}),
+      };
+    });
+  }
+
+  if (event.user) {
+    const segment = ["admin", "therapist"].includes(event.user.segment)
+      ? event.user.segment
+      : undefined;
+    event.user = segment ? { segment } : undefined;
+  }
+
+  if (event.contexts) {
+    event.contexts = Object.fromEntries(
+      Object.entries(event.contexts)
+        .filter(([name]) => SAFE_CONTEXT_NAMES.has(name))
+        .map(([name, context]) => [name, sanitizeSensitiveData(context, name)]),
+    );
+  }
+
+  if (event.tags) {
+    event.tags = Object.fromEntries(
+      Object.entries(event.tags)
+        .filter(([name]) => SAFE_TAG_NAMES.has(name))
+        .map(([name, tagValue]) => [name, sanitizeSensitiveData(tagValue, name)]),
+    );
+  }
+
+  if (typeof event.transaction === "string") {
+    const method = /^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\b/i.exec(
+      event.transaction,
+    )?.[1];
+    event.transaction = method ? `${method.toUpperCase()} [route]` : "[route]";
+  }
+
+  delete event.extra;
+  delete event.fingerprint;
+  return event;
+}
+
 /**
  * Initialize Sentry error tracking and performance monitoring.
  * 
@@ -35,69 +197,8 @@ export function initSentry() {
       nodeProfilingIntegration(),
     ],
 
-    // Scrub sensitive data before sending to Sentry
-    beforeSend(event, hint) {
-      // Redact PHI and sensitive data
-      if (event.request) {
-        // Remove auth tokens
-        if (event.request.headers) {
-          delete event.request.headers.authorization;
-          delete event.request.headers.cookie;
-        }
-
-        // Redact sensitive query params
-        if (event.request.query_string && typeof event.request.query_string === "string") {
-          event.request.query_string = event.request.query_string
-            .replace(/token=[^&]+/g, "token=REDACTED")
-            .replace(/key=[^&]+/g, "key=REDACTED");
-        }
-      }
-
-      // Redact sensitive data from breadcrumbs
-      if (event.breadcrumbs) {
-        event.breadcrumbs = event.breadcrumbs.map((breadcrumb) => {
-          if (breadcrumb.data) {
-            const redacted = { ...breadcrumb.data };
-            
-            // Redact common PHI fields
-            const sensitiveFields = [
-              "email",
-              "phone",
-              "id_number",
-              "child_name",
-              "guardian_name",
-              "diagnosis",
-              "session_notes",
-              "password",
-              "token",
-              "api_key",
-            ];
-
-            sensitiveFields.forEach((field) => {
-              if (field in redacted) {
-                redacted[field] = "[REDACTED]";
-              }
-            });
-
-            return { ...breadcrumb, data: redacted };
-          }
-          return breadcrumb;
-        });
-      }
-
-      // Redact sensitive context data
-      if (event.contexts && event.contexts.user) {
-        const user = event.contexts.user;
-        if (user.email) {
-          user.email = `user-${user.id || "unknown"}@redacted.local`;
-        }
-        if (user.ip_address) {
-          user.ip_address = "[REDACTED]";
-        }
-      }
-
-      return event;
-    },
+    beforeSend: (event) => sanitizeSentryEvent(event),
+    beforeSendTransaction: (event) => sanitizeSentryEvent(event),
 
     // Ignore common non-error exceptions
     ignoreErrors: [
@@ -168,25 +269,7 @@ export function captureException(
     }
 
     if (extras) {
-      // Redact sensitive fields from extras
-      const sanitized = { ...extras };
-      const sensitiveFields = [
-        "email",
-        "phone",
-        "id_number",
-        "child_name",
-        "session_content",
-        "api_key",
-        "token",
-      ];
-
-      sensitiveFields.forEach((field) => {
-        if (field in sanitized) {
-          sanitized[field] = "[REDACTED]";
-        }
-      });
-
-      scope.setExtras(sanitized);
+      scope.setExtras(sanitizeSensitiveData(extras));
     }
 
     Sentry.captureException(error);
