@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,8 +19,18 @@ import {
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import { localDateInput, localTimeInput } from '@/lib/therapist-work';
-import { formatWorkedGoalIds } from '@/lib/goal-progress';
+import {
+  mergeGoalProgressIntoTrackingGoals,
+  validateGoalProgressUpdates,
+  type ApprovedGoal,
+  type GoalStatus,
+} from '@/lib/goal-progress';
 import type { AgreedGoal } from "@/lib/agreed-goals";
+import {
+  buildQuickSessionInsert,
+  buildQuickSessionObservations,
+  type QuickSessionMood,
+} from "@/lib/quick-session";
 
 interface QuickSessionLogProps {
   childId: string;
@@ -33,8 +43,6 @@ interface QuickSessionLogProps {
   defaultTime?: string;
 }
 
-type MoodRating = 'great' | 'ok' | 'struggled';
-
 export function QuickSessionLog({
   childId,
   childName,
@@ -46,13 +54,15 @@ export function QuickSessionLog({
   defaultTime,
 }: QuickSessionLogProps) {
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
-  const [mood, setMood] = useState<MoodRating>('ok');
+  const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalStatus>>({});
+  const [mood, setMood] = useState<QuickSessionMood>('ok');
   const [notes, setNotes] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sessionDate, setSessionDate] = useState('');
   const [sessionTime, setSessionTime] = useState('');
   const recognitionRef = React.useRef<any>(null);
+  const pendingSessionIdRef = useRef<string | null>(null);
 
   // Auto-fill date/time to NOW
   useEffect(() => {
@@ -60,8 +70,10 @@ export function QuickSessionLog({
       setSessionDate(defaultDate || localDateInput(new Date()));
       setSessionTime(defaultTime || localTimeInput(new Date()));
       setSelectedGoals([]);
+      setGoalStatuses({});
       setMood('ok');
       setNotes('');
+      pendingSessionIdRef.current = null;
     }
   }, [open, defaultDate, defaultTime]);
 
