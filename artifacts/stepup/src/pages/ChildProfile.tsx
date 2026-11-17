@@ -83,6 +83,7 @@ import { Input } from "@/components/ui/input";
 import { displayStoredStatusOptions } from '@/utils/questionnaire-storage';
 import PreparationWorkspace from '@/components/PreparationWorkspace';
 import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
+import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -149,6 +150,7 @@ const ChildProfile = () => {
 
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
+  const [deletingSession, setDeletingSession] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [openingIepDocx, setOpeningIepDocx] = useState(false);
   const [exportingDossier, setExportingDossier] = useState(false);
@@ -247,7 +249,7 @@ const ChildProfile = () => {
   };
 
   const handleDeleteSession = async () => {
-    if (!selectedSessionId) return;
+    if (!selectedSessionId || deletingSession) return;
     if (!child) return;
     const session = sessions.find(s => s.id === selectedSessionId);
     if (!session || session.is_locked) {
@@ -256,19 +258,31 @@ const ChildProfile = () => {
       setSelectedSessionId(null);
       return;
     }
-    const { error } = await supabase
-      .from('sessions')
-      .delete()
-      .eq('id', selectedSessionId)
-      .eq('child_id', child.id)
-      .eq('is_locked', false);
-    if (error) showError("שגיאה במחיקת המפגש");
-    else {
-      invalidateSessions();
-      showSuccess("המפגש נמחק בהצלחה");
+    setDeletingSession(true);
+    try {
+      const { deleted, error } = await deleteUnlockedChildSession(child.id, selectedSessionId);
+      if (error) {
+        await queryClient.invalidateQueries({ queryKey: ["sessions"] });
+        showError("שגיאה במחיקת המפגש");
+      } else if (!deleted) {
+        await queryClient.invalidateQueries({ queryKey: ["sessions", "child", child.id] });
+        showError("המפגש לא נמחק או שכבר הוסר. הרשימה עודכנה.");
+      } else {
+        queryClient.setQueryData<Session[]>(
+          ["sessions", "child", child.id],
+          (current) => current?.filter((item) => item.id !== selectedSessionId),
+        );
+        invalidateSessions();
+        showSuccess("המפגש נמחק בהצלחה");
+      }
+    } catch {
+      await queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      showError("לא ניתן לאשר שהמפגש נמחק. הרשימה עודכנה; בדוק אם הוא עדיין מופיע.");
+    } finally {
+      setDeletingSession(false);
+      setDeleteSessionDialogOpen(false);
+      setSelectedSessionId(null);
     }
-    setDeleteSessionDialogOpen(false);
-    setSelectedSessionId(null);
   };
 
   const updateGoalStatus = async (goalId: string, newStatus: 'not_started' | 'in_progress' | 'achieved') => {
@@ -410,6 +424,9 @@ const ChildProfile = () => {
     setQuickSessionGoal(goal || null);
     setActiveTab("sessions");
     setQuickSessionOpen(true);
+  };
+  const toggleChildSection = (section: "sessions" | "iep_summaries" | "profile") => {
+    setActiveTab((current) => current === section ? "" : section);
   };
   const achievedGoals = yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = yearlyGoals.length > 0 ? (achievedGoals / yearlyGoals.length) * 100 : 0;
@@ -566,7 +583,8 @@ const ChildProfile = () => {
               <button
                 type="button"
                 aria-pressed={activeTab === "sessions"}
-                onClick={() => setActiveTab("sessions")}
+                aria-expanded={activeTab === "sessions"}
+                onClick={() => toggleChildSection("sessions")}
                 className={`min-h-16 w-full rounded-xl border p-3 text-right transition-colors ${
                   activeTab === "sessions" ? "border-primary bg-primary/5 shadow-sm" : "border-slate-200 bg-white hover:border-primary/40"
                 }`}
@@ -581,7 +599,8 @@ const ChildProfile = () => {
               <button
                 type="button"
                 aria-pressed={activeTab === "iep_summaries"}
-                onClick={() => setActiveTab("iep_summaries")}
+                aria-expanded={activeTab === "iep_summaries"}
+                onClick={() => toggleChildSection("iep_summaries")}
                 className={`min-h-16 w-full rounded-xl border p-3 text-right transition-colors ${
                   activeTab === "iep_summaries" ? "border-primary bg-primary/5 shadow-sm" : "border-slate-200 bg-white hover:border-primary/40"
                 }`}
@@ -596,7 +615,8 @@ const ChildProfile = () => {
               <button
                 type="button"
                 aria-pressed={activeTab === "profile"}
-                onClick={() => setActiveTab("profile")}
+                aria-expanded={activeTab === "profile"}
+                onClick={() => toggleChildSection("profile")}
                 className={`min-h-16 w-full rounded-xl border p-3 text-right transition-colors ${
                   activeTab === "profile" ? "border-primary bg-primary/5 shadow-sm" : "border-slate-200 bg-white hover:border-primary/40"
                 }`}
@@ -1016,7 +1036,9 @@ const ChildProfile = () => {
             </AlertDialogHeader>
             <AlertDialogFooter className="flex-row-reverse sm:space-x-reverse space-x-2">
               <AlertDialogCancel>ביטול</AlertDialogCancel>
-              <AlertDialogAction onClick={handleDeleteSession} className="bg-red-500 hover:bg-red-600">מחק</AlertDialogAction>
+              <AlertDialogAction onClick={handleDeleteSession} disabled={deletingSession} className="bg-red-500 hover:bg-red-600">
+                {deletingSession ? "מוחק..." : "מחק"}
+              </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

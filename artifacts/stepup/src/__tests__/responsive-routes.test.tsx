@@ -698,6 +698,11 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
       expect(screen.queryByRole("heading", { name: "תיעוד מפגשים שבועי" })).toBeNull();
       expectNoDocumentOverflow(width);
+
+      fireEvent.click(screen.getByTestId("child-section-profile"));
+      expect(screen.queryByRole("heading", { name: child.name })).toBeNull();
+      expect(screen.getByTestId("child-section-picker")).toBeTruthy();
+      expectNoDocumentOverflow(width);
     },
   );
 
