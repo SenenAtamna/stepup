@@ -25,6 +25,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import DashboardQuickActions from '@/components/DashboardQuickActions';
 import GettingStartedChecklist from '@/components/GettingStartedChecklist';
 import SessionDialog from '@/components/SessionDialog';
@@ -75,6 +76,7 @@ const Dashboard = () => {
   const [lockingId, setLockingId] = useState<string | null>(null);
   const [creating, setCreating] = useState<{ childId: string; type: 'summary' | 'parent_snapshot' } | null>(null);
   const [quickLogOpen, setQuickLogOpen] = useState(false);
+  const [quickLogChildPickerOpen, setQuickLogChildPickerOpen] = useState(false);
   const [quickLogChild, setQuickLogChild] = useState<{ id: string; name: string } | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -433,10 +435,10 @@ const Dashboard = () => {
                       setQuickLogChild({ id: children[0].id, name: children[0].name });
                       setQuickLogOpen(true);
                     } else {
-                      // Show child picker
-                      document.getElementById("patient-list")?.scrollIntoView({ behavior: "smooth" });
+                      setQuickLogChildPickerOpen(true);
                     }
                   }}
+                  data-testid="button-quick-session-log"
                 >
                   <Zap className="h-6 w-6" />
                   ⚡ רישום מפגש מהיר
@@ -455,18 +457,49 @@ const Dashboard = () => {
           </Card>
         )}
 
+        <Dialog open={quickLogChildPickerOpen} onOpenChange={setQuickLogChildPickerOpen}>
+          <DialogContent className="max-h-[85dvh] max-w-md overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>בחירת מטופל לתיעוד מהיר</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-2">
+              {children.map((child) => (
+                <Button
+                  key={child.id}
+                  type="button"
+                  variant="outline"
+                  className="h-12 w-full justify-start text-right"
+                  data-testid={`quick-log-child-${child.id}`}
+                  onClick={() => {
+                    setQuickLogChild({ id: child.id, name: child.name });
+                    setQuickLogChildPickerOpen(false);
+                    setQuickLogOpen(true);
+                  }}
+                >
+                  {child.name}
+                </Button>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
+
         {/* Quick Session Log Dialog */}
         {quickLogChild && (
           <QuickSessionLog
             childId={quickLogChild.id}
             childName={quickLogChild.name}
-            agreedGoals={children.find(c => c.id === quickLogChild.id)?.yearlyGoals ? 
-              normalizeAgreedGoals(children.find(c => c.id === quickLogChild.id)?.yearlyGoals, {
+            agreedGoals={Array.isArray(children.find(c => c.id === quickLogChild.id)?.yearlyGoals)
+              ? normalizeAgreedGoals(
+                children.find(c => c.id === quickLogChild.id)?.yearlyGoals?.filter((goal) =>
+                  typeof goal === "string" || !goal || goal.status !== "achieved",
+                ),
+                {
                 idPrefix: `child-${quickLogChild.id}`,
                 defaultProfession: therapist?.profession || undefined,
                 sourceLabel: "מטרות שנתיות",
-              }) : []
-            }
+                },
+              )
+              : []}
             onSuccess={() => {
               refreshAfterSession();
               queryClient.invalidateQueries({ queryKey: ["children"] });

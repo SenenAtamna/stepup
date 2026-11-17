@@ -7,7 +7,12 @@ import { Therapist } from "@/lib/models";
 
 const state = vi.hoisted(() => ({
   therapist: null as Therapist | null,
-  children: [] as Array<{ id: string; name: string; schedule?: unknown[] }>,
+  children: [] as Array<{
+    id: string;
+    name: string;
+    schedule?: unknown[];
+    yearlyGoals?: Array<{ id?: string; description?: string; status?: string } | string>;
+  }>,
   childrenLoading: false,
 }));
 
@@ -54,6 +59,10 @@ vi.mock("@/components/DashboardQuickActions", () => ({
   default: () => <section data-testid="dashboard-quick-actions">מה תרצו לעשות עכשיו?</section>,
 }));
 vi.mock("@/components/SessionDialog", () => ({ default: () => null }));
+vi.mock("@/components/QuickSessionLog", () => ({
+  default: ({ childName, open }: { childName: string; open?: boolean }) =>
+    open ? <div data-testid="quick-session-log-child">{childName}</div> : null,
+}));
 vi.mock("@/components/MorningBriefing", () => ({ default: () => null }));
 
 import Dashboard from "@/pages/Dashboard";
@@ -120,5 +129,23 @@ describe("manager organization entry", () => {
     expect(screen.queryByText("מפגשים השבוע")).toBeNull();
     expect(screen.queryByText('הלו"ז שלי להיום')).toBeNull();
     expect(screen.queryByText('צריך עזרה בבניית תל"א?')).toBeNull();
+  });
+
+  it("lets a therapist choose a child before opening the quick session log", () => {
+    state.therapist = new Therapist({
+      id: "therapist-2",
+      name: "מיכל מטפלת",
+      profession: "ריפוי בעיסוק",
+    });
+    state.children = [
+      { id: "child-1", name: "נועה" },
+      { id: "child-2", name: "אורי" },
+    ];
+
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId("button-quick-session-log"));
+    fireEvent.click(screen.getByTestId("quick-log-child-child-2"));
+
+    expect(screen.getByTestId("quick-session-log-child").textContent).toBe("אורי");
   });
 });

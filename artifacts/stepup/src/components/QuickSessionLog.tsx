@@ -118,11 +118,19 @@ export function QuickSessionLog({
   }, []);
 
   const toggleGoal = (goalId: string) => {
-    setSelectedGoals(prev => 
-      prev.includes(goalId)
-        ? prev.filter(id => id !== goalId)
-        : [...prev, goalId]
-    );
+    const isSelected = selectedGoals.includes(goalId);
+    setSelectedGoals((current) => isSelected
+      ? current.filter((id) => id !== goalId)
+      : [...current, goalId]);
+    setGoalStatuses((current) => {
+      const next = { ...current };
+      if (isSelected) {
+        delete next[goalId];
+      } else {
+        next[goalId] = current[goalId] || "in_progress";
+      }
+      return next;
+    });
   };
 
   const toggleRecording = () => {
@@ -140,14 +148,6 @@ export function QuickSessionLog({
     }
   };
 
-  const getMoodText = (moodRating: MoodRating): string => {
-    switch (moodRating) {
-      case 'great': return 'שיתוף פעולה מצוין, התקדמות משמעותית';
-      case 'ok': return 'שיתוף פעולה טוב, התקדמות מתונה';
-      case 'struggled': return 'התקשה במפגש, נדרש תיווך נוסף';
-    }
-  };
-
   const saveSession = async () => {
     if (selectedGoals.length === 0) {
       showError('בחר לפחות מטרה אחת שעבדת עליה');
@@ -156,35 +156,89 @@ export function QuickSessionLog({
 
     setSaving(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const [{ data: { user }, error: userError }, { data: child, error: childError }] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase
+          .from('children')
+          .select('yearly_goals')
+          .eq('id', childId)
+          .maybeSingle(),
+      ]);
+      if (userError) throw userError;
+      if (childError) throw childError;
       if (!user) {
         throw new Error('לא מחובר');
       }
+      if (!child) {
+        throw new Error('לא ניתן לטעון את תיק הילד');
+      }
 
-      // Build session data
-      const moodText = getMoodText(mood);
-      const sessionNotes = notes.trim() 
-        ? `${moodText}\n\n${notes}`
-        : moodText;
+      const sessionDateTime = new Date(`${sessionDate}T${sessionTime}:00`);
+      if (!Number.isFinite(sessionDateTime.getTime())) {
+        throw new Error('יש לבחור תאריך ושעה תקינים');
+      }
 
-      const sessionData = {
-        child_id: childId,
-        therapist_id: user.id,
-        session_date: sessionDate,
-        session_time: sessionTime,
-        notes: sessionNotes,
-        worked_goal_ids: formatWorkedGoalIds(selectedGoals),
-        // Quick session metadata
-        session_type: 'quick_log',
-        cooperation: mood === 'great' ? 'מצוין' : mood === 'ok' ? 'טוב' : 'חלקי',
-        progress: mood === 'great' ? 'משמעותית' : mood === 'ok' ? 'מתונה' : 'מינימלית',
-      };
+      const approvedGoals: ApprovedGoal[] = agreedGoals.map((goal, sourceIndex) => ({
+        id: goal.id,
+        description: goal.description,
+        status: "not_started",
+        sourceIndex,
+      }));
+      const goalValidation = validateGoalProgressUpdates(
+        approvedGoals,
+        selectedGoals,
+        goalStatuses,
+      );
+      if (!goalValidation.ok) {
+        throw new Error(goalValidation.error);
+      }
+
+      const observations = buildQuickSessionObservations(
+        notes,
+        mood,
+        goalValidation.updates,
+      );
+      const sessionId = pendingSessionIdRef.current || crypto.randomUUID();
+      pendingSessionIdRef.current = sessionId;
+      const sessionData = buildQuickSessionInsert({
+        id: sessionId,
+        childId,
+        date: sessionDateTime.toISOString(),
+        observations,
+      });
 
       const { error } = await supabase
         .from('sessions')
         .insert(sessionData);
 
-      if (error) throw error;
+      if (error) {
+        const { data: existingSession, error: lookupError } = await supabase
+          .from('sessions')
+          .select('id')
+          .eq('id', sessionId)
+          .eq('child_id', childId)
+          .maybeSingle();
+        if (lookupError || !existingSession) throw error;
+      }
+
+      pendingSessionIdRef.current = null;
+
+      if (goalValidation.updates.length > 0) {
+        const updatedGoals = mergeGoalProgressIntoTrackingGoals(
+          child.yearly_goals,
+          approvedGoals,
+          goalValidation.updates,
+        );
+        const { data: updatedChild, error: goalsError } = await supabase
+          .from('children')
+          .update({ yearly_goals: updatedGoals })
+          .eq('id', childId)
+          .select('id')
+          .maybeSingle();
+        if (goalsError || !updatedChild) {
+          showError('המפגש נשמר, אך עדכון סטטוס המטרות נכשל');
+        }
+      }
 
       showSuccess('✅ מפגש נשמר בהצלחה!');
       
@@ -201,7 +255,7 @@ export function QuickSessionLog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto overscroll-contain">
         <DialogHeader>
           <DialogTitle className="text-2xl flex items-center gap-2">
             ⚡ רישום מפגש מהיר - {childName}
@@ -210,23 +264,25 @@ export function QuickSessionLog({
 
         <div className="space-y-6 py-4">
           {/* Date and Time - Pre-filled */}
-          <div className="flex gap-4 p-4 bg-blue-50 rounded-lg">
-            <div className="flex items-center gap-2">
+          <div className="grid grid-cols-1 gap-3 rounded-lg bg-blue-50 p-4 sm:grid-cols-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Calendar className="h-5 w-5 text-blue-600" />
               <input
                 type="date"
+                aria-label="תאריך המפגש"
                 value={sessionDate}
                 onChange={(e) => setSessionDate(e.target.value)}
-                className="px-3 py-2 border rounded"
+                className="min-w-0 w-full rounded border px-3 py-2 text-base md:text-sm"
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Clock className="h-5 w-5 text-blue-600" />
               <input
                 type="time"
+                aria-label="שעת המפגש"
                 value={sessionTime}
                 onChange={(e) => setSessionTime(e.target.value)}
-                className="px-3 py-2 border rounded"
+                className="min-w-0 w-full rounded border px-3 py-2 text-base md:text-sm"
               />
             </div>
           </div>
@@ -236,6 +292,9 @@ export function QuickSessionLog({
             <h3 className="text-lg font-semibold mb-3">
               1️⃣ על אילו מטרות עבדתם?
             </h3>
+            <p className="mb-2 text-sm text-slate-600">
+              בחירת מטרה מתעדת אותה כ״בתהליך״; בחרו רק מטרות שתורגלו במפגש.
+            </p>
             <div className="grid gap-2">
               {agreedGoals.length === 0 ? (
                 <p className="text-gray-500 text-center py-4">
@@ -248,6 +307,7 @@ export function QuickSessionLog({
                     variant={selectedGoals.includes(goal.id) ? "default" : "outline"}
                     onClick={() => toggleGoal(goal.id)}
                     className="justify-start text-right h-auto py-4 px-4"
+                    aria-pressed={selectedGoals.includes(goal.id)}
                   >
                     <div className="flex items-start gap-3 w-full">
                       <div className={`mt-1 rounded-full p-1 ${
@@ -333,7 +393,7 @@ export function QuickSessionLog({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="או הקלד הערה כאן..."
-                className="min-h-[100px] text-right"
+                className="min-h-[100px] text-right text-base md:text-sm"
                 dir="rtl"
               />
               

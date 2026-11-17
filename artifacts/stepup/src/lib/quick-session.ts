@@ -1,4 +1,5 @@
 import {
+  formatWorkedGoalIds,
   formatGoalProgressLines,
   type GoalProgressUpdate,
 } from "@/lib/goal-progress";
@@ -39,6 +40,7 @@ export function buildQuickSessionObservations(
   return [
     notes.trim(),
     ...metricLines,
+    formatWorkedGoalIds(goalUpdates.map((update) => update.goalId)),
     ...goalLines,
   ].filter(Boolean).join("\n");
 }
