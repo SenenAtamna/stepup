@@ -1,8 +1,29 @@
 import { Router, type IRouter } from "express";
 import { HealthCheckResponse } from "@workspace/api-zod";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import { createClient } from "@supabase/supabase-js";
+import { pool } from "@workspace/db";
 
 const router: IRouter = Router();
+
+interface HealthCheck {
+  status: "ok" | "error";
+  latency_ms?: number;
+  error?: string;
+}
+
+interface ComprehensiveHealthResponse {
+  status: "healthy" | "degraded" | "unhealthy";
+  timestamp: string;
+  version: string;
+  uptime_seconds: number;
+  checks: {
+    database: HealthCheck;
+    supabase_auth: HealthCheck;
+    supabase_storage: HealthCheck;
+    openai: HealthCheck;
+  };
+}
 
 router.get("/healthz", (_req, res) => {
   const data = HealthCheckResponse.parse({ status: "ok" });
@@ -96,6 +117,157 @@ router.get("/healthz/openai", async (_req, res) => {
       error: err instanceof Error ? err.message : String(err),
     });
   }
+});
+
+/**
+ * Comprehensive health check helper functions
+ */
+async function checkDatabase(): Promise<HealthCheck> {
+  const start = Date.now();
+  try {
+    const result = await pool.query("SELECT 1 as health");
+    if (result.rows[0]?.health === 1) {
+      return { status: "ok", latency_ms: Date.now() - start };
+    }
+    return { status: "error", error: "Unexpected response" };
+  } catch (error) {
+    return {
+      status: "error",
+      latency_ms: Date.now() - start,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+}
+
+async function checkSupabaseAuth(): Promise<HealthCheck> {
+  const start = Date.now();
+  try {
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
+
+    if (!supabaseUrl || !anonKey) {
+      return { status: "error", error: "Missing Supabase credentials" };
+    }
+
+    const supabase = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { error } = await supabase.auth.getSession();
+
+    return {
+      status: error ? "error" : "ok",
+      latency_ms: Date.now() - start,
+      error: error?.message,
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      latency_ms: Date.now() - start,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+}
+
+async function checkSupabaseStorage(): Promise<HealthCheck> {
+  const start = Date.now();
+  try {
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
+
+    if (!supabaseUrl || !anonKey) {
+      return { status: "error", error: "Missing Supabase credentials" };
+    }
+
+    const supabase = createClient(supabaseUrl, anonKey);
+    const { error } = await supabase.storage.listBuckets();
+
+    return {
+      status: error ? "error" : "ok",
+      latency_ms: Date.now() - start,
+      error: error?.message,
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      latency_ms: Date.now() - start,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+}
+
+async function checkOpenAI(): Promise<HealthCheck> {
+  const start = Date.now();
+  try {
+    const { pingOpenAI, isOpenAIConfigured } = await import(
+      "@workspace/integrations-openai-ai-server"
+    );
+    
+    if (!isOpenAIConfigured()) {
+      return { status: "ok", latency_ms: 0, error: "Not configured (optional)" };
+    }
+
+    const ping = await pingOpenAI(true);
+    
+    if (!ping.ok) {
+      return {
+        status: "error",
+        latency_ms: ping.latencyMs,
+        error: ping.error || "OpenAI ping failed",
+      };
+    }
+
+    return {
+      status: "ok",
+      latency_ms: ping.latencyMs,
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      latency_ms: Date.now() - start,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+}
+
+/**
+ * Comprehensive health check endpoint that combines all dependency checks.
+ * Returns 200 when healthy, 503 when unhealthy (critical services down).
+ * Includes latency metrics, version, and uptime information.
+ */
+router.get("/health", async (_req, res) => {
+  const [database, supabaseAuth, supabaseStorage, openai] = await Promise.all([
+    checkDatabase(),
+    checkSupabaseAuth(),
+    checkSupabaseStorage(),
+    checkOpenAI(),
+  ]);
+
+  const checks = {
+    database,
+    supabase_auth: supabaseAuth,
+    supabase_storage: supabaseStorage,
+    openai,
+  };
+
+  // Critical checks: database and Supabase services
+  const criticalChecks = [database, supabaseAuth, supabaseStorage];
+  const hasError = criticalChecks.some((check) => check.status === "error");
+  const hasWarning = openai.status === "error";
+
+  const status = hasError ? "unhealthy" : hasWarning ? "degraded" : "healthy";
+
+  const response: ComprehensiveHealthResponse = {
+    status,
+    timestamp: new Date().toISOString(),
+    version: process.env.npm_package_version || "0.0.0",
+    uptime_seconds: Math.floor(process.uptime()),
+    checks,
+  };
+
+  const httpStatus = status === "unhealthy" ? 503 : 200;
+
+  res.status(httpStatus).json(response);
 });
 
 export default router;
