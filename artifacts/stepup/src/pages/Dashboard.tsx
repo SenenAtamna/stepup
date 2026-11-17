@@ -20,6 +20,7 @@ import {
   FileDown,
   Sparkles,
   Building2,
+  Zap,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
@@ -27,6 +28,7 @@ import AddChildDialog from '@/components/AddChildDialog';
 import DashboardQuickActions from '@/components/DashboardQuickActions';
 import GettingStartedChecklist from '@/components/GettingStartedChecklist';
 import SessionDialog from '@/components/SessionDialog';
+import QuickSessionLog from '@/components/QuickSessionLog';
 import PrivateWorkspaceHeader from '@/components/PrivateWorkspaceHeader';
 import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
@@ -64,6 +66,7 @@ import type { BriefingFilter } from '@/components/MorningBriefing';
 import { scopeToPrivateChildren } from '@/lib/private-scope';
 import { trackEvent } from '@/lib/analytics';
 import { invokeApi } from '@/lib/apiClient';
+import { normalizeAgreedGoals } from '@/lib/agreed-goals';
 
 const Dashboard = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -71,6 +74,8 @@ const Dashboard = () => {
   const [copied, setCopied] = useState(false);
   const [lockingId, setLockingId] = useState<string | null>(null);
   const [creating, setCreating] = useState<{ childId: string; type: 'summary' | 'parent_snapshot' } | null>(null);
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
+  const [quickLogChild, setQuickLogChild] = useState<{ id: string; name: string } | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
@@ -414,6 +419,63 @@ const Dashboard = () => {
           unlockedCount={loading || activityLoading ? null : unlockedCount}
           pendingIepCount={loading || activityLoading ? null : pendingIepCount}
         />
+
+        {/* Quick Actions - PROMINENT */}
+        {!loading && children.length > 0 && (
+          <Card className="border-2 border-blue-500 bg-gradient-to-br from-blue-50 to-white shadow-lg">
+            <CardContent className="p-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <Button 
+                  size="lg" 
+                  className="h-16 text-lg font-bold gap-2 bg-blue-600 hover:bg-blue-700"
+                  onClick={() => {
+                    if (children.length === 1) {
+                      setQuickLogChild({ id: children[0].id, name: children[0].name });
+                      setQuickLogOpen(true);
+                    } else {
+                      // Show child picker
+                      document.getElementById("patient-list")?.scrollIntoView({ behavior: "smooth" });
+                    }
+                  }}
+                >
+                  <Zap className="h-6 w-6" />
+                  ⚡ רישום מפגש מהיר
+                </Button>
+                <Button 
+                  size="lg" 
+                  variant="outline"
+                  className="h-16 text-lg font-bold gap-2"
+                  onClick={() => navigate("/calendar")}
+                >
+                  <Clock className="h-6 w-6" />
+                  📅 לוח זמנים
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Quick Session Log Dialog */}
+        {quickLogChild && (
+          <QuickSessionLog
+            childId={quickLogChild.id}
+            childName={quickLogChild.name}
+            agreedGoals={children.find(c => c.id === quickLogChild.id)?.yearlyGoals ? 
+              normalizeAgreedGoals(children.find(c => c.id === quickLogChild.id)?.yearlyGoals, {
+                idPrefix: `child-${quickLogChild.id}`,
+                defaultProfession: therapist?.profession || undefined,
+                sourceLabel: "מטרות שנתיות",
+              }) : []
+            }
+            onSuccess={() => {
+              refreshAfterSession();
+              queryClient.invalidateQueries({ queryKey: ["children"] });
+            }}
+            open={quickLogOpen}
+            onOpenChange={setQuickLogOpen}
+          />
+        )}
+
         <div className="flex w-full flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
             <AddChildDialog
