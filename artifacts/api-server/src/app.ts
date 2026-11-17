@@ -4,8 +4,15 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "./lib/db-error";
+import { sentryRequestHandler, sentryTracingHandler, sentryErrorHandler } from "./lib/sentry";
 
 const app: Express = express();
+
+// Sentry request handler must be the first middleware
+app.use(sentryRequestHandler);
+
+// Sentry tracing handler for performance monitoring
+app.use(sentryTracingHandler);
 
 app.use(
   pinoHttp({
@@ -31,6 +38,9 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
+
+// Sentry error handler must be before other error handlers
+app.use(sentryErrorHandler);
 
 /**
  * Global Express error handler.

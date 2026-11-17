@@ -1,4 +1,9 @@
 import "./load-env";
+import { initSentry } from "./lib/sentry";
+
+// Initialize Sentry first, before any other imports
+initSentry();
+
 import { createClient } from "@supabase/supabase-js";
 import app from "./app";
 import { logger } from "./lib/logger";
