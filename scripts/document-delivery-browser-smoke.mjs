@@ -456,7 +456,7 @@ async function waitForDownload(downloadPath) {
 
 async function runSmoke() {
   requiredEnv();
-  const captureFile = `/tmp/stepup-document-delivery-email-${process.pid}.json`;
+  const captureFile = `/tmp/stepup-document-delivery-email-${RUN_TAG}.json`;
   const downloadPath = `/tmp/stepup-document-delivery-download-${process.pid}`;
   const vitePort = await createPort();
   const apiPort = await createPort();
@@ -486,6 +486,7 @@ async function runSmoke() {
       APP_PUBLIC_URL: baseUrl,
       EMAIL_DELIVERY_TEST_MODE: "1",
       EMAIL_DELIVERY_CAPTURE_FILE: captureFile,
+      DISABLE_DOCUMENT_DELIVERY_RECOVERY: "1",
       MAIL_FROM: "StepUp Browser Smoke <smoke@stepupapp.co>",
     },
   );
@@ -560,6 +561,12 @@ async function runSmoke() {
     if (!retry.response.ok) throw new Error(`Failed to queue the smoke email: ${retry.response.status} ${JSON.stringify(retry.json)}`);
     await waitForFile(captureFile);
     const captured = JSON.parse(await readFile(captureFile, "utf8"));
+    const recipients = Array.isArray(captured.body?.to)
+      ? captured.body.to.map((recipient) => String(recipient).trim().toLowerCase())
+      : [];
+    if (!recipients.includes(fixture.email.toLowerCase())) {
+      throw new Error("The captured email did not belong to the browser-smoke fixture");
+    }
     const emailText = String(captured.body?.text ?? "");
     const linkMatch = emailText.match(/https?:\/\/\S+\/document-download\?token=\S+/);
     if (!linkMatch) throw new Error("The captured email did not contain a document link");

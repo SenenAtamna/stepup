@@ -79,24 +79,30 @@ app.listen(port, (err) => {
   resumeIncompleteGenerationJobs().catch((err) => {
     logger.warn({ err }, "startup resume generation jobs failed (non-fatal)");
   });
-  resumeDocumentDeliveries().catch((err) => {
-    logger.warn({ err }, "startup resume document deliveries failed (non-fatal)");
-  });
-  resumeOrganizationDocumentDeliveries().catch((err) => {
-    logger.warn({ err }, "startup resume organization document deliveries failed (non-fatal)");
-  });
-  resumeOrganizationEcologicalDeliveries().catch((err) => {
-    logger.warn({ err }, "startup resume ecological document deliveries failed (non-fatal)");
-  });
-  setInterval(() => {
-    resumeOrganizationDocumentDeliveries().catch((err) => logger.warn({ err }, "resume organization document deliveries failed"));
-  }, 60_000).unref();
-  setInterval(() => {
-    resumeOrganizationEcologicalDeliveries().catch((err) => logger.warn({ err }, "resume ecological document deliveries failed"));
-  }, 60_000).unref();
-  setInterval(() => {
-    resumeDocumentDeliveries().catch((err) => logger.warn({ err }, "resume document deliveries failed"));
-  }, 60_000).unref();
+  const disableDeliveryRecoveryForBrowserSmoke =
+    process.env.NODE_ENV !== "production" &&
+    process.env.EMAIL_DELIVERY_TEST_MODE === "1" &&
+    process.env.DISABLE_DOCUMENT_DELIVERY_RECOVERY === "1";
+  if (!disableDeliveryRecoveryForBrowserSmoke) {
+    resumeDocumentDeliveries().catch((err) => {
+      logger.warn({ err }, "startup resume document deliveries failed (non-fatal)");
+    });
+    resumeOrganizationDocumentDeliveries().catch((err) => {
+      logger.warn({ err }, "startup resume organization document deliveries failed (non-fatal)");
+    });
+    resumeOrganizationEcologicalDeliveries().catch((err) => {
+      logger.warn({ err }, "startup resume ecological document deliveries failed (non-fatal)");
+    });
+    setInterval(() => {
+      resumeOrganizationDocumentDeliveries().catch((err) => logger.warn({ err }, "resume organization document deliveries failed"));
+    }, 60_000).unref();
+    setInterval(() => {
+      resumeOrganizationEcologicalDeliveries().catch((err) => logger.warn({ err }, "resume ecological document deliveries failed"));
+    }, 60_000).unref();
+    setInterval(() => {
+      resumeDocumentDeliveries().catch((err) => logger.warn({ err }, "resume document deliveries failed"));
+    }, 60_000).unref();
+  }
   setInterval(() => {
     runSyncAllProfiles().catch((err) => logger.warn({ err }, "subscription sync failed"));
   }, 5 * 60_000).unref();
