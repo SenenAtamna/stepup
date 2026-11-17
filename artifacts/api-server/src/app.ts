@@ -5,6 +5,7 @@ import router from "./routes";
 import { logger } from "./lib/logger";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "./lib/db-error";
 import { sentryRequestHandler, sentryTracingHandler, sentryErrorHandler } from "./lib/sentry";
+import { metricsMiddleware } from "./lib/metrics";
 
 const app: Express = express();
 
@@ -13,6 +14,9 @@ app.use(sentryRequestHandler);
 
 // Sentry tracing handler for performance monitoring
 app.use(sentryTracingHandler);
+
+// Prometheus metrics middleware
+app.use(metricsMiddleware());
 
 app.use(
   pinoHttp({
