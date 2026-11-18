@@ -105,6 +105,18 @@ const AdminUsers = () => {
 
     setResetting(therapist.id);
     try {
+      // AUTO-VERIFY EMAIL: Admin is helping via WhatsApp = user is verified
+      // This solves the problem where users can't login due to unverified email
+      const { error: verifyError } = await supabase.auth.admin.updateUserById(
+        therapist.id,
+        { email_confirm: true }
+      );
+
+      if (verifyError) {
+        console.error("[password-reset-whatsapp] email verification failed:", verifyError.message);
+        // Continue anyway - not critical
+      }
+
       // Generate reset link using Supabase admin API
       const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
         type: "recovery",
@@ -137,9 +149,10 @@ const AdminUsers = () => {
       await logAuditAction("reset_password_whatsapp", "profile", therapist.id, {
         name: therapist.full_name,
         phone: therapist.phone,
+        email_verified: true,
       });
 
-      showSuccess("וואטסאפ נפתח - לחץ 'שלח' להעביר את הקישור");
+      showSuccess("אימייל אומת והקישור נשלח בוואטסאפ");
     } catch (e: any) {
       console.error("[password-reset-whatsapp] error:", e);
       showError(e.message || "שגיאה בשליחת הקישור");

@@ -179,7 +179,10 @@ router.post("/join-request", async (req, res) => {
 
     const emailRedirectTo = `${publicAppOrigin()}/auth?type=signup`;
     const provisioned = await inviteAndProvisionUser(admin, inviteParsed.value, {
-      callerIsAdmin: false,
+      // CHANGED: Admin approval = verified user (solves email verification problem)
+      // Logic: If admin reviewed and approved the join request, treat user as verified
+      // This prevents users from being blocked by email verification they can't complete
+      callerIsAdmin: true,
       // The verification email is the only user-facing message needed here.
       // Sending a second welcome email before verification adds delay and confusion.
       sendWelcomeMessage: false,
@@ -205,22 +208,10 @@ router.post("/join-request", async (req, res) => {
       return res.status(500).json({ error: "לא ניתן לשמור את פרטי הקשר כרגע. נסו שוב מאוחר יותר." });
     }
 
-    const { error: confirmationError } = await publicAuth.auth.resend({
-      type: "signup",
-      email,
-      options: { emailRedirectTo },
-    });
-    if (confirmationError) {
-      console.error("[join-request] confirmation email could not be sent:", confirmationError.message);
-      try {
-        await admin.auth.admin.deleteUser(provisioned.userId);
-      } catch {
-        // best-effort cleanup; an unconfirmed account still cannot sign in
-      }
-      return res.status(503).json({
-        error: "לא ניתן לשלוח אימייל אימות כרגע. נסו שוב מאוחר יותר.",
-      });
-    }
+    // NOTE: Email verification email is NO LONGER SENT here
+    // Reason: callerIsAdmin: true means email is auto-verified
+    // Admin approval = user is verified, no verification email needed
+    // This solves the problem where therapists don't check email
 
     const reviewedAt = new Date().toISOString();
     const { data: insertedRequest, error } = await admin
