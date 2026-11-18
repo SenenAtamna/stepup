@@ -911,6 +911,7 @@ describe("authenticated administrator routes at responsive viewports", () => {
       expectUsableControl("הוסף משתמש חדש");
       expectUsableControl("ייצוא CSV");
       expectUsableControl("שליחת קישור לאיפוס סיסמה באימייל");
+      expectUsableControl("פתיחת טיוטת קישור לאיפוס בוואטסאפ; יש ללחוץ על שליחה");
       expectUsableControl("מחיקת משתמש");
       expectNoDocumentOverflow(width);
     },

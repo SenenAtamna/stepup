@@ -44,6 +44,12 @@ fallback unusable.
 **How to apply:** use the action link exactly once and parse its redirect fragment without logging token
 values; never print generated links or session credentials.
 
+For a raw REST `POST /auth/v1/admin/generate_link`, pass `redirect_to` as a query parameter. The Supabase SDK maps `options.redirectTo` to that query parameter; putting it in the JSON body can be silently ignored, causing a fallback to the test project's Site URL.
+
+**Why:** the generated action link can look valid while pointing to the wrong callback route.
+
+**How to apply:** inspect the generated action link's redirect target before consuming it, and use only an isolated test project's approved callback URL.
+
 Supabase invite/recovery callbacks can arrive at `/auth` with session credentials in the URL hash.
 The client must consume the callback first, then immediately remove token/error/code parameters with
 `history.replaceState`, while preserving safe context such as `type` and `returnTo`.

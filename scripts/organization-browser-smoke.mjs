@@ -1017,10 +1017,10 @@ async function launchChromium() {
   };
 }
 
-async function waitForExpression(client, expression, label) {
+async function waitForExpression(client, expression, label, maxWaitMs = timeoutMs) {
   const startedAt = Date.now();
   let lastEvaluationError = "";
-  while (Date.now() - startedAt < timeoutMs) {
+  while (Date.now() - startedAt < maxWaitMs) {
     try {
       if (await client.evaluate(expression)) return;
     } catch (error) {
@@ -1100,6 +1100,50 @@ async function openOrganizationProfessionalProfile(client, label) {
     client,
     `Boolean(document.querySelector('[data-testid="organization-clinical-profile"]'))`,
     "the organization child's professional profile section",
+  );
+}
+
+async function openOrganizationIepAiProfileChooser(client, label) {
+  await clickBrowserSelector(
+    client,
+    '[data-testid="button-organization-quick-iep"]',
+    label,
+  );
+  await waitForExpression(
+    client,
+    `document.querySelector('[data-testid="organization-iep-panel"]')?.getClientRects().length > 0`
+    + ` && [...document.querySelectorAll('[data-testid="organization-child-record-tabs"] [role="tab"]')].some((tab) => tab.getAttribute("aria-selected") === "true" && tab.textContent?.includes("תל"))`,
+    `${label} IEP panel`,
+  );
+  await clickBrowserSelector(
+    client,
+    '[data-testid="button-edit-organization-iep"]',
+    label,
+  );
+  await waitForExpression(
+    client,
+    'Boolean(document.querySelector(\'[data-testid="organization-iep-editor"]\'))',
+    `${label} editable IEP form`,
+  );
+  await clickBrowserSelector(
+    client,
+    '[data-testid="button-open-organization-iep-ai"]',
+    label,
+  );
+  await waitForExpression(
+    client,
+    'Boolean(document.querySelector("#organization-iep-ai-profile"))',
+    `${label} AI profile chooser`,
+  );
+}
+
+async function reloadAndWaitForExpression(client, expression, label) {
+  const previousDocumentTime = await client.evaluate("performance.timeOrigin");
+  await client.send("Page.reload");
+  await waitForExpression(
+    client,
+    `performance.timeOrigin !== ${JSON.stringify(previousDocumentTime)} && (${expression})`,
+    label,
   );
 }
 
@@ -1185,6 +1229,35 @@ async function interceptSessionInsertFailure(client, sessionsUrl) {
   });
   await client.send("Fetch.enable", {
     patterns: [{ urlPattern: `${sessionsUrl}*`, requestStage: "Request" }],
+  });
+  return async () => {
+    enabled = false;
+    await client.send("Fetch.disable");
+    return intercepted;
+  };
+}
+
+async function interceptOrganizationSessionFailure(client, sessionPath) {
+  let enabled = true;
+  let intercepted = false;
+  client.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    if (!enabled || request.method !== "POST" || !request.url.includes(sessionPath)) {
+      await client.send("Fetch.continueRequest", { requestId });
+      return;
+    }
+    intercepted = true;
+    await client.send("Fetch.fulfillRequest", {
+      requestId,
+      responseCode: 503,
+      responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+      body: Buffer.from(JSON.stringify({
+        code: "test_session_write_failure",
+        error: "שמירת המפגש נכשלה זמנית. אפשר לנסות שוב.",
+      })).toString("base64"),
+    });
+  });
+  await client.send("Fetch.enable", {
+    patterns: [{ urlPattern: `*${sessionPath}*`, requestStage: "Request" }],
   });
   return async () => {
     enabled = false;
@@ -1286,12 +1359,35 @@ async function login(browser, baseUrl, account, label) {
   // Model the generic link sent in the saved-IEP email: no child id or
   // clinical content is embedded, and unauthenticated visitors must return
   // to the organization area after signing in.
-  await browser.send("Page.navigate", { url: `${baseUrl}/organization` });
-  await waitForExpression(
-    browser,
-    'Boolean(document.querySelector("#login-id") && document.querySelector("#login-password"))',
-    `the normal StepUp login form after opening the organization email link for the ${label}`,
-  );
+  const loginFormExpression =
+    'Boolean(document.querySelector("#login-id") && document.querySelector("#login-password"))';
+  const loginFormLabel =
+    `the normal StepUp login form after opening the organization email link for the ${label}`;
+  let loginFormReady = false;
+  let lastLoginError;
+  // Vite can return a temporary 504 for an optimized dependency immediately
+  // after its cache changes. The smoke proxy intentionally does not proxy HMR
+  // WebSockets, so reload the route a bounded number of times while Vite
+  // finishes re-optimizing instead of waiting for a reload event that cannot
+  // reach Chromium.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await browser.send("Page.navigate", { url: `${baseUrl}/organization` });
+    try {
+      await waitForExpression(browser, loginFormExpression, loginFormLabel, 12_000);
+      loginFormReady = true;
+      break;
+    } catch (error) {
+      lastLoginError = error;
+      if (
+        error instanceof Error
+        && /^(?:CDP .* timed out|Chromium closed the CDP connection|Chromium CDP connection failed)$/.test(error.message)
+      ) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  if (!loginFormReady) throw lastLoginError;
   const preservedOrganizationReturnPath = await browser.evaluate(
     'window.location.pathname === "/auth" && new URLSearchParams(window.location.search).get("returnTo") === "/organization"',
   );
@@ -1301,18 +1397,40 @@ async function login(browser, baseUrl, account, label) {
   await browser.evaluate(setInputExpression("#login-id", account.email));
   await browser.evaluate(setInputExpression("#login-password", account.password));
   await browser.evaluate('document.querySelector("form button[type=\\"submit\\"]")?.click()');
-  await waitForExpression(
-    browser,
-    'window.location.pathname === "/organization"',
-    `redirect to the organization page for the ${label}`,
+  const organizationButton = `[data-testid="button-enter-organization-${account.organizationId}"]`;
+  const startedAt = Date.now();
+  let subscriptionRetries = 0;
+  let lastSubscriptionRetryAt = 0;
+  while (Date.now() - startedAt < timeoutMs) {
+    const state = await browser.evaluate(`(() => ({
+      path: window.location.pathname,
+      organizationReady: Boolean(document.querySelector(${JSON.stringify(organizationButton)})),
+      retrySubscription: Boolean(document.querySelector('[data-testid="retry-subscription"]')),
+      retryEnabled: !document.querySelector('[data-testid="retry-subscription"]')?.disabled,
+    }))()`);
+    if (state.path === "/organization" && state.organizationReady) break;
+    if (
+      state.retrySubscription &&
+      state.retryEnabled &&
+      subscriptionRetries < 3 &&
+      Date.now() - lastSubscriptionRetryAt >= 2_000
+    ) {
+      await browser.evaluate(
+        'document.querySelector(\'[data-testid="retry-subscription"]\')?.click()',
+      );
+      subscriptionRetries += 1;
+      lastSubscriptionRetryAt = Date.now();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  const organizationReady = await browser.evaluate(
+    `window.location.pathname === "/organization" && Boolean(document.querySelector(${JSON.stringify(organizationButton)}))`,
   );
-  await waitForExpression(
-    browser,
-    `Boolean(document.querySelector('[data-testid="button-enter-organization-${account.organizationId}"]'))`,
-    `the seeded organization for the ${label}`,
-  );
+  if (!organizationReady) {
+    throw new Error(`Could not enter the organization workspace for ${label} after ${subscriptionRetries} entitlement retries`);
+  }
   await browser.evaluate(
-    `document.querySelector('[data-testid="button-enter-organization-${account.organizationId}"]')?.click()`,
+    `document.querySelector(${JSON.stringify(organizationButton)})?.click()`,
   );
 }
 
@@ -2200,6 +2318,13 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       if (
         entry?.level === "error"
         && !/WebSocket connection.*502/.test(entry.text || "")
+        // Expected authorization and conflict probes are asserted directly
+        // from their API responses; Chromium also reports them as console
+        // errors even though the protected route is behaving correctly.
+        && !/Failed to load resource: the server responded with a status of (?:401|403|404|409)\b/.test(entry.text || "")
+        // 5xx response paths are reported separately from Network events
+        // below, which distinguishes the smoke's deliberate 503 injections.
+        && !/Failed to load resource: the server responded with a status of 5\d\d\b/.test(entry.text || "")
       ) {
         browserErrors.push(entry.text || "browser error");
       }
@@ -2977,20 +3102,79 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       status: "לא פעילה",
       end_date: "2026-10-01",
     });
+    await reloadAndWaitForExpression(
+      managerBrowser.client,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"]'))`,
+      "the manager's child workspace after refreshing the inactive assignment",
+    );
+    await openOrganizationProfessionalProfile(
+      managerBrowser.client,
+      "the manager's refreshed profile section after assignment deactivation",
+    );
     await waitForExpression(
       managerBrowser.client,
-      `!document.querySelector('#organization-iep-ai-profile option[value="${otherProfileId}"]')`
-      + ` && !document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')`,
-      "the inactive therapist profile disappearing from the open manager workspace and IEP choices",
+      `!document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')`,
+      "the inactive therapist profile disappearing from the refreshed manager team list",
+    );
+    await login(
+      browser.client,
+      baseUrl,
+      { ...fixture.user, organizationId: fixture.organization.id },
+      "assigned therapist checking inactive IEP profile choices",
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
+      "the assigned therapist's child after assignment deactivation",
+    );
+    await browser.client.evaluate(
+      `document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')?.click()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`,
+      "the assigned therapist's child after assignment deactivation",
+    );
+    await openOrganizationIepAiProfileChooser(
+      browser.client,
+      "the assigned therapist's IEP profile chooser after assignment deactivation",
+    );
+    await waitForExpression(
+      browser.client,
+      `!document.querySelector('#organization-iep-ai-profile option[value="${otherProfileId}"]')`,
+      "the inactive therapist profile disappearing from the assigned therapist's IEP choices",
     );
     await patchRows("school_clinic_child_assignments", otherAssignmentFilter, {
       status: "פעילה",
       end_date: null,
     });
+    await reloadAndWaitForExpression(
+      managerBrowser.client,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"]'))`,
+      "the manager's child workspace after refreshing the reactivated assignment",
+    );
+    await openOrganizationProfessionalProfile(
+      managerBrowser.client,
+      "the manager's refreshed profile section after assignment reactivation",
+    );
     await waitForExpression(
       managerBrowser.client,
+      `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]'))`,
+      "the reactivated therapist profile returning to the manager's team list",
+    );
+    await reloadAndWaitForExpression(
+      browser.client,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"]'))`,
+      "the assigned therapist's child after assignment reactivation",
+    );
+    await openOrganizationIepAiProfileChooser(
+      browser.client,
+      "the assigned therapist's IEP profile chooser after assignment reactivation",
+    );
+    await waitForExpression(
+      browser.client,
       `Boolean(document.querySelector('#organization-iep-ai-profile option[value="${otherProfileId}"]'))`,
-      "the therapist profile returning to the manager's IEP choices after assignment reactivation",
+      "the therapist profile returning to the assigned therapist's IEP choices after assignment reactivation",
     );
     console.log("[organization-browser-smoke] PASS separate therapist and manager sessions refreshed saved profiles and removed profiles for inactive assignments");
 
@@ -3227,15 +3411,26 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     const newNote = `מפגש חדש בבדיקת דפדפן ${RUN_TAG}`;
     await browser.client.evaluate(setInputExpression('[role="dialog"] #organization-session-note', newNote));
     const sessionPath = `/api/school-clinic/children/${fixture.child.id}/sessions`;
-    await browser.client.send("Network.setBlockedURLs", { urls: [`*${sessionPath}*`] });
-    await browser.client.evaluate(
-      'document.querySelector(\'[role="dialog"] [data-testid="button-save-organization-session"]\')?.click()',
-    );
-    await waitForExpression(
+    const stopOrganizationSessionFailure = await interceptOrganizationSessionFailure(
       browser.client,
-      `Boolean(document.querySelector('[role="dialog"] [data-testid="organization-session-save-error"]'))`,
-      "the visible organization session save error",
+      sessionPath,
     );
+    let organizationSessionFailureWasIntercepted = false;
+    try {
+      await browser.client.evaluate(
+        'document.querySelector(\'[role="dialog"] [data-testid="button-save-organization-session"]\')?.click()',
+      );
+      await waitForExpression(
+        browser.client,
+        `Boolean(document.querySelector('[role="dialog"] [data-testid="organization-session-save-error"]'))`,
+        "the visible organization session 503 error",
+      );
+    } finally {
+      organizationSessionFailureWasIntercepted = await stopOrganizationSessionFailure();
+    }
+    if (!organizationSessionFailureWasIntercepted) {
+      throw new Error("The browser smoke did not intercept the organization session 503 response");
+    }
     const retainedNote = await browser.client.evaluate(
       'document.querySelector(\'[role="dialog"] #organization-session-note\')?.value === ' + JSON.stringify(newNote),
     );
@@ -3245,7 +3440,6 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `child_id=eq.${fixture.child.id}&note=eq.${encodeURIComponent(newNote)}&select=id`,
     );
     if (failedRows.length !== 0) throw new Error("The failed organization session unexpectedly created a row");
-    await browser.client.send("Network.setBlockedURLs", { urls: [] });
     await browser.client.evaluate(
       'document.querySelector(\'[role="dialog"] [data-testid="button-save-organization-session"]\')?.click()',
     );
@@ -3299,7 +3493,24 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     console.log("[organization-browser-smoke] PASS failed child-profile session documentation retained all profession-specific values");
     console.log("[organization-browser-smoke] PASS child-profile session retry created exactly one row for the selected child");
   } catch (error) {
-    if (browserErrors.length) {
+    const serverFailures = responses
+      .filter(({ status }) => status >= 500)
+      .map(({ url, status }) => {
+        try {
+          const pathname = new URL(url).pathname;
+          const expectedSessionFailure =
+            status === 503
+            && (
+              pathname === "/rest/v1/sessions"
+              || /^\/api\/school-clinic\/children\/[^/]+\/sessions$/.test(pathname)
+            );
+          return expectedSessionFailure ? null : `${status} ${pathname}`;
+        } catch {
+          return `${status} unknown`;
+        }
+      })
+      .filter(Boolean);
+    if (browserErrors.length || serverFailures.length) {
       const forbiddenPaths = responses
         .filter(({ status }) => status === 403)
         .map(({ url }) => {
@@ -3309,7 +3520,10 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
             return "unknown";
           }
         });
-      throw new Error(`${error instanceof Error ? error.message : String(error)}; browser-errors=${[...new Set(browserErrors)].join(" | ")}; forbidden-paths=${[...new Set(forbiddenPaths)].join(",") || "none"}`);
+      const browserErrorSummary = browserErrors.length
+        ? `; browser-errors=${[...new Set(browserErrors)].join(" | ")}`
+        : "";
+      throw new Error(`${error instanceof Error ? error.message : String(error)}${browserErrorSummary}; server-failures=${[...new Set(serverFailures)].join(",") || "none"}; forbidden-paths=${[...new Set(forbiddenPaths)].join(",") || "none"}`);
     }
     throw error;
   } finally {

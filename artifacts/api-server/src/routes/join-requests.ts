@@ -179,7 +179,8 @@ router.post("/join-request", async (req, res) => {
 
     const emailRedirectTo = `${publicAppOrigin()}/auth?type=signup`;
     const provisioned = await inviteAndProvisionUser(admin, inviteParsed.value, {
-      // Public signup cannot confirm ownership of the submitted email address.
+      // Public signup leaves the account unconfirmed until the email owner
+      // follows the confirmation link.
       callerIsAdmin: false,
       sendWelcomeMessage: false,
     });
