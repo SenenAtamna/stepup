@@ -49,6 +49,25 @@ describe("session and child-profile mobile layout contracts", () => {
     expect(summary).toContain("[overflow-wrap:anywhere]");
     expect(summary).toContain("min-h-11");
     expect(summary).toContain("min-w-[9rem]");
+    expect(summary).toContain("button-filter-my-agreed-goals");
+    expect(summary).toContain("button-filter-all-team-goals");
+    expect(summary).toContain("<details");
+    expect(summary).toContain("text-goal-last-practiced-");
+  });
+
+  it("keeps identity, organization actions, profile navigation, and sidebar items unified", () => {
+    const privateProfile = source("../pages/ChildProfile.tsx");
+    const organizationProfile = source("../pages/OrganizationChildProfile.tsx");
+    const sidebar = source("../components/DashboardLayout.tsx");
+    expect(privateProfile).toContain("searchParams.get('report') ? 'iep_summaries' : 'sessions'");
+    expect(privateProfile).toContain("private-child-identity");
+    expect(organizationProfile).toContain("organization-child-identity");
+    expect(organizationProfile).toContain("תל״א והפרופיל המקצועי שלי");
+    expect(organizationProfile).toContain("תצפיות / סיכומים");
+    expect(organizationProfile).toContain("organization-agreed-goals-count");
+    expect(organizationProfile).not.toContain("text-organization-child-name");
+    expect((sidebar.match(/label: 'מסמכים'/g) || []).length).toBe(1);
+    expect(sidebar).toContain("items.findIndex((candidate) => candidate.path === item.path)");
   });
 
   it("keeps guided and ecological questionnaires thumb-friendly and safe-area aware", () => {

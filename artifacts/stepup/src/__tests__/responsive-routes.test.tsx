@@ -679,10 +679,13 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectUsableControlWithin(quickActions, "שיתוף מטופל");
       expectUsableControlWithin(quickActions, "תצפיות");
       expectUsableControlWithin(quickActions, "שיחת הורים");
-      const sectionPicker = screen.getByTestId("child-section-picker");
-      expect(quickActions.compareDocumentPosition(sectionPicker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(screen.queryByRole("heading", { name: child.name })).toBeNull();
-      expect(screen.queryByRole("heading", { name: "תיעוד מפגשים שבועי" })).toBeNull();
+      const privateBackButton = screen.getByTestId("button-back-to-child-list");
+      const privateIdentityBar = screen.getByTestId("private-child-identity");
+      expect(privateBackButton.compareDocumentPosition(privateIdentityBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(privateIdentityBar.compareDocumentPosition(quickActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByTestId("child-section-picker")).toBeNull();
+      expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "תיעוד מפגשים שבועי" })).toBeTruthy();
 
       fireEvent.click(screen.getByTestId("child-section-sessions"));
       await screen.findByText("טרם תועדו מפגשים.");
@@ -696,12 +699,13 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
       fireEvent.click(screen.getByTestId("child-section-profile"));
       expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "מאפייני הילד/ה" })).toBeTruthy();
       expect(screen.queryByRole("heading", { name: "תיעוד מפגשים שבועי" })).toBeNull();
       expectNoDocumentOverflow(width);
 
       fireEvent.click(screen.getByTestId("child-section-profile"));
-      expect(screen.queryByRole("heading", { name: child.name })).toBeNull();
-      expect(screen.getByTestId("child-section-picker")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "מאפייני הילד/ה" })).toBeTruthy();
+      expect(screen.queryByTestId("child-section-picker")).toBeNull();
       expectNoDocumentOverflow(width);
     },
   );

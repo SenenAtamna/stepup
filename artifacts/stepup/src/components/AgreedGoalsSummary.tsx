@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { ClipboardList, Target } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { shortenSuccessIndicator, type AgreedGoal } from "@/lib/agreed-goals";
 import type { GoalStatus } from "@/lib/goal-progress";
 import { GOAL_STATUS_LABELS } from "@/lib/session-loop";
+import { formatAppDate } from "@/lib/utils";
+import { getProfessionLabel } from "@/utils/profession-form-config";
 
 type Props = {
   goals: readonly AgreedGoal[];
@@ -13,6 +15,11 @@ type Props = {
   unavailable?: boolean;
   privateMode?: boolean;
   goalStatuses?: Record<string, GoalStatus>;
+  lastPracticedAt?: Record<string, string>;
+  showTeamFilter?: boolean;
+  currentProfession?: string;
+  teamFilterMode?: "mine" | "all";
+  onTeamFilterModeChange?: (mode: "mine" | "all") => void;
   onQuickRecordGoal?: (goal: AgreedGoal) => void;
 };
 
@@ -22,8 +29,24 @@ export function AgreedGoalsSummary({
   unavailable = false,
   privateMode = false,
   goalStatuses = {},
+  lastPracticedAt = {},
+  showTeamFilter = false,
+  currentProfession,
+  teamFilterMode,
+  onTeamFilterModeChange,
   onQuickRecordGoal,
 }: Props) {
+  const [showAllTeamGoals, setShowAllTeamGoals] = useState(false);
+  const isShowingAllTeamGoals = teamFilterMode ? teamFilterMode === "all" : showAllTeamGoals;
+  const changeTeamFilter = (mode: "mine" | "all") => {
+    if (onTeamFilterModeChange) onTeamFilterModeChange(mode);
+    else setShowAllTeamGoals(mode === "all");
+  };
+  const currentProfessionLabel = currentProfession ? getProfessionLabel(currentProfession) : "";
+  const visibleGoals = showTeamFilter && currentProfessionLabel && !isShowingAllTeamGoals
+    ? goals.filter((goal) => goal.profession && getProfessionLabel(goal.profession) === currentProfessionLabel)
+    : goals;
+
   return (
     <Card
       className="overflow-hidden border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-sky-50 shadow-sm"
@@ -42,6 +65,33 @@ export function AgreedGoalsSummary({
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
+        {showTeamFilter && currentProfessionLabel && !loading && !unavailable && goals.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="סינון מטרות צוות">
+            <span className="text-xs font-semibold text-slate-600">הצגה:</span>
+            <Button
+              type="button"
+              size="sm"
+              variant={isShowingAllTeamGoals ? "outline" : "default"}
+              className="min-h-10 rounded-full px-4"
+              aria-pressed={!isShowingAllTeamGoals}
+              onClick={() => changeTeamFilter("mine")}
+              data-testid="button-filter-my-agreed-goals"
+            >
+              המטרות שלי
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={isShowingAllTeamGoals ? "default" : "outline"}
+              className="min-h-10 rounded-full px-4"
+              aria-pressed={isShowingAllTeamGoals}
+              onClick={() => changeTeamFilter("all")}
+              data-testid="button-filter-all-team-goals"
+            >
+              כל הצוות
+            </Button>
+          </div>
+        )}
         {loading ? (
           <div className="space-y-2" aria-label="טוען מטרות מוסכמות">
             <Skeleton className="h-16 w-full rounded-xl" />
@@ -55,9 +105,13 @@ export function AgreedGoalsSummary({
           <p className="rounded-xl border border-dashed border-blue-200 bg-white/80 p-3 text-sm text-slate-600">
             עדיין לא נשמרו מטרות מאושרות לתקופה הנוכחית.
           </p>
+        ) : visibleGoals.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-blue-200 bg-white/80 p-3 text-sm text-slate-600" data-testid="empty-my-agreed-goals">
+            לא נמצאו מטרות למקצוע שלך. אפשר לבחור ״כל הצוות״ כדי לראות את כלל המטרות.
+          </p>
         ) : (
           <div className="grid gap-2 md:grid-cols-2">
-            {goals.map((goal) => (
+            {visibleGoals.map((goal) => (
               <article
                 key={goal.id}
                 className="min-w-0 rounded-xl border border-blue-100 bg-white p-3 shadow-sm"
@@ -82,10 +136,23 @@ export function AgreedGoalsSummary({
                 </div>
                 <p className="min-w-0 break-words text-sm font-semibold leading-6 text-slate-900 [overflow-wrap:anywhere]">{goal.description}</p>
                 {goal.successIndicator && (
-                  <p className="mt-1 text-xs leading-5 text-slate-600">
-                    <span className="font-semibold">מדד הצלחה: </span>
-                    {shortenSuccessIndicator(goal.successIndicator)}
-                  </p>
+                  goal.successIndicator.length > 140 ? (
+                    <details className="mt-1 text-xs leading-5 text-slate-600" data-testid={`agreed-goal-indicator-${goal.id}`}>
+                      <summary className="cursor-pointer break-words rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <span className="font-semibold">מדד הצלחה: </span>
+                        {shortenSuccessIndicator(goal.successIndicator)}
+                        <span className="mr-1 font-semibold text-blue-700">הצג במלואו</span>
+                      </summary>
+                      <p className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 p-2 text-slate-700">
+                        {goal.successIndicator}
+                      </p>
+                    </details>
+                  ) : (
+                    <p className="mt-1 text-xs leading-5 text-slate-600">
+                      <span className="font-semibold">מדד הצלחה: </span>
+                      {goal.successIndicator}
+                    </p>
+                  )
                 )}
                 <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
                   {(() => {
@@ -102,6 +169,14 @@ export function AgreedGoalsSummary({
                       </span>
                     );
                   })()}
+                  <span
+                    className="inline-flex min-h-9 items-center rounded-full bg-slate-50 px-3 py-1 text-[11px] text-slate-600"
+                    data-testid={`text-goal-last-practiced-${goal.id}`}
+                  >
+                    {lastPracticedAt[goal.id]
+                      ? `תורגל לאחרונה · ${formatAppDate(lastPracticedAt[goal.id])}`
+                      : "טרם תורגל"}
+                  </span>
                   {onQuickRecordGoal && (
                     <Button
                       type="button"

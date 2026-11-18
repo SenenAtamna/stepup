@@ -160,6 +160,20 @@ export function latestGoalStatuses(
   );
 }
 
+export function latestGoalPracticeDates(
+  goals: readonly AgreedGoal[],
+  sessions: readonly SessionLike[],
+  mode: "private" | "organization",
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(buildGoalProgressHistory(goals, sessions, mode))
+      .flatMap(([goalId, events]) => {
+        const latest = events[events.length - 1];
+        return latest?.date ? [[goalId, latest.date]] : [];
+      }),
+  );
+}
+
 export function getLastSessionGoalContext(
   goals: readonly AgreedGoal[],
   sessions: readonly SessionLike[],

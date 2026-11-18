@@ -200,6 +200,9 @@ const DashboardLayout = ({
         { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers', match: (path: string) => path === '/helpers' },
         { id: 'shared-with-me', label: 'שיתפו איתי', icon: Share2, path: '/shared-with-me', match: (path: string) => path.startsWith('/shared-with-me') },
       ];
+  const sidebarNavItems = navItems.filter(
+    (item, index, items) => items.findIndex((candidate) => candidate.path === item.path) === index,
+  );
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full py-3 md:py-4 px-3 md:px-4 overflow-x-hidden">
@@ -209,9 +212,10 @@ const DashboardLayout = ({
       </div>
 
       <nav className="space-y-0.5 flex-1">
-        {navItems.map((item) => (
+        {sidebarNavItems.map((item) => (
           <Button
             key={item.id}
+            data-testid={`sidebar-nav-${item.id}`}
             variant="ghost"
             className={`w-full justify-start gap-2 transition-all h-10 text-sm ${
               item.match(location.pathname)
@@ -250,7 +254,7 @@ const DashboardLayout = ({
             פאנל ניהול
           </Button>
         )}
-        <div className="mt-3 border-t border-slate-100 pt-2 space-y-0.5">
+        <div className="mt-3 border-t border-slate-100 pt-2 space-y-0.5" data-testid="sidebar-help-actions">
           <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
           <ContactAdminDialog variant="sidebar" />
           <SupportInboxDialog support={support} />

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OrganizationCapabilityBoundary } from "@workspace/stepup-catalog/capability-boundary";
 import { capabilityAvailable, type CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
-import { ArrowRight, CalendarDays, Check, Eye, Loader2, MessageSquareText, Plus, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronDown, Eye, Loader2, MessageSquareText, Plus, Users } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -28,11 +29,13 @@ import { OrganizationSessionForm } from "@/components/OrganizationSessionForm";
 import { OrganizationParentConversationDialog } from "@/components/OrganizationParentConversationDialog";
 import { OrganizationReportsPanel } from "@/components/OrganizationReportsPanel";
 import { OrganizationEcologicalPanel } from "@/components/OrganizationEcologicalPanel";
+import { ChildIdentityBar } from "@/components/ChildIdentityBar";
 import { getProfessionSessionForm } from "@/utils/profession-session-form-schema";
+import { getProfessionLabel } from "@/utils/profession-form-config";
 import { AgreedGoalsSummary } from "@/components/AgreedGoalsSummary";
 import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
 import { GoalSessionProgress } from "@/components/GoalSessionProgress";
-import { getLastSessionGoalContext, latestGoalStatuses } from "@/lib/session-loop";
+import { getLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from "@/lib/session-loop";
 
 type Assignment = {
   id: string;
@@ -198,6 +201,7 @@ function OrganizationChildRecord() {
   const [teamNote, setTeamNote] = useState("");
   const [teamNoteError, setTeamNoteError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("sessions");
+  const [agreedGoalsFilter, setAgreedGoalsFilter] = useState<"mine" | "all">("mine");
   const [moreSection, setMoreSection] = useState("");
   const [pendingSectionNavigation, setPendingSectionNavigation] = useState<{
     tab: string;
@@ -344,6 +348,8 @@ function OrganizationChildRecord() {
     navigateToSection("more", "organization-more-profile", "profile");
   };
   const openOrganizationIep = () => navigateToSection("iep", "organization-iep-tab");
+  const openOrganizationObservations = () => navigateToSection("more", "organization-more-observations", "observations");
+  const openOrganizationTeam = () => navigateToSection("more", "organization-care-team", "team");
   const legacyActiveGoals = normalizeAgreedGoals(
     (workspace?.ieps || [])
       .filter((iep) => iep.isActive && iep.childId === id)
@@ -358,6 +364,11 @@ function OrganizationChildRecord() {
   );
   const agreedGoals = savedAgreedGoals.length ? savedAgreedGoals : legacyActiveGoals;
   const agreedGoalStatuses = latestGoalStatuses(agreedGoals, sessions, "organization");
+  const lastPracticedAt = latestGoalPracticeDates(agreedGoals, sessions, "organization");
+  const currentProfessionLabel = currentProfession ? getProfessionLabel(currentProfession) : "";
+  const displayedAgreedGoalsCount = careTeam.length > 1 && currentProfessionLabel && agreedGoalsFilter === "mine"
+    ? agreedGoals.filter((goal) => goal.profession && getProfessionLabel(goal.profession) === currentProfessionLabel).length
+    : agreedGoals.length;
   const currentTherapistSessions = useMemo(
     () => sessions.filter((session) =>
       Boolean(workspace?.currentUserId) && session.therapistId === workspace?.currentUserId,
@@ -443,60 +454,98 @@ function OrganizationChildRecord() {
         </Button>
       </div>
 
+      <ChildIdentityBar
+        name={child.name}
+        details={[
+          typeof child.age === "number" ? `גיל ${child.age}` : "",
+          child.className || child.educationalSettingType || "",
+        ].filter(Boolean).join(" · ") || "תיק ילד/ה בארגון"}
+        tags={[
+          workspace?.organization?.name || "ארגון",
+          canRecordSession ? "הרשאת תיעוד" : "צפייה בלבד",
+          currentProfession || (workspace?.currentUserRole === "manager" ? "מנהלת ארגון" : "חבר/ת צוות"),
+        ]}
+        testId="organization-child-identity"
+      />
+
       <Card className="border-none bg-white shadow-sm" data-testid="organization-child-quick-actions">
         <CardContent className="space-y-3 p-4 md:p-5">
           <h2 className="text-sm font-bold text-slate-700">פעולות מהירות בתיק</h2>
-          {ecologicalAvailable && <Button type="button" size="lg" className="h-auto min-h-12 w-full whitespace-normal text-base font-bold" onClick={isTeacherProfile ? openEcologicalProfile : openEcologicalSection} data-testid="button-organization-open-ecological">
-            {isTeacherProfile ? "תל״א אקולוגי · הפרופיל שלי · גננת" : "מעבר לתל״א האקולוגי המשותף"}
-          </Button>}
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-              <Button
-                type="button"
-                className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
-                onClick={() => openOrganizationSession()}
-                data-testid="button-organization-quick-session"
-              >
-                {canRecordSession ? "מפגש חדש" : "טופס מפגש לצפייה"}
-              </Button>
-            </div>
-            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
-                disabled={!actions.canEditOwnProfile}
-                onClick={openProfessionalProfile}
-                data-testid="button-organization-quick-profile"
-              >
-                {currentProfession ? `הפרופיל המקצועי שלי · ${currentProfession}` : "הפרופיל המקצועי שלי"}
-              </Button>
-            </div>
-            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-              <OrganizationParentConversationDialog
-                childId={id!}
-                childName={child.name}
-                organizationId={organizationId}
-                canEdit={canRecordSession}
-                onSaved={loadWorkspace}
-                trigger={
-                  <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal px-2 text-center" data-testid="button-organization-quick-parent-conversation">
-                    שיחת הורים
-                  </Button>
-                }
-              />
-            </div>
-            <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
-                onClick={openOrganizationIep}
-                data-testid="button-organization-quick-iep"
-              >
-                תל״א וסיכומים
-              </Button>
-            </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Button
+              type="button"
+              className="min-h-12 whitespace-normal px-2 text-center font-bold"
+              onClick={() => openOrganizationSession()}
+              data-testid="button-organization-quick-session"
+            >
+              {canRecordSession ? "מפגש חדש" : "טופס מפגש לצפייה"}
+            </Button>
+            <DropdownMenu dir="rtl">
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-12 whitespace-normal px-2 text-center"
+                  data-testid="button-organization-quick-profile"
+                >
+                  <span>תל״א והפרופיל המקצועי שלי</span>
+                  <ChevronDown className="mr-1 h-4 w-4 shrink-0" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-56">
+                {ecologicalAvailable && (
+                  <DropdownMenuItem onSelect={isTeacherProfile ? openEcologicalProfile : openEcologicalSection} data-testid="menu-item-organization-ecological">
+                    תל״א אקולוגית
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={openOrganizationIep} data-testid="menu-item-organization-personal-iep">
+                  תל״א וסיכומים
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!actions.canEditOwnProfile}
+                  onSelect={openProfessionalProfile}
+                  data-testid="menu-item-organization-professional-profile"
+                >
+                  הפרופיל המקצועי שלי{currentProfession ? ` · ${currentProfession}` : ""}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <OrganizationParentConversationDialog
+              childId={id!}
+              childName={child.name}
+              organizationId={organizationId}
+              canEdit={canRecordSession}
+              onSaved={loadWorkspace}
+              trigger={
+                <Button type="button" variant="outline" className="min-h-12 w-full whitespace-normal px-2 text-center" data-testid="button-organization-quick-parent-conversation">
+                  שיחת הורים
+                </Button>
+              }
+            />
+            <DropdownMenu dir="rtl">
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-12 whitespace-normal px-2 text-center"
+                  data-testid="button-organization-quick-iep"
+                >
+                  <span>תצפיות / סיכומים</span>
+                  <ChevronDown className="mr-1 h-4 w-4 shrink-0" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-48">
+                <DropdownMenuItem onSelect={openOrganizationObservations} data-testid="menu-item-organization-observations">
+                  תצפיות
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={openOrganizationIep} data-testid="menu-item-organization-summaries">
+                  סיכומים ותוכניות
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={openOrganizationTeam} data-testid="menu-item-organization-team-notes">
+                  צוות והערות
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </CardContent>
       </Card>
@@ -505,50 +554,16 @@ function OrganizationChildRecord() {
         goals={agreedGoals}
         unavailable={Boolean(workspace?.agreedGoalsUnavailable && agreedGoals.length === 0)}
         goalStatuses={agreedGoalStatuses}
+        lastPracticedAt={lastPracticedAt}
+        showTeamFilter={careTeam.length > 1}
+        currentProfession={currentProfession}
+        teamFilterMode={agreedGoalsFilter}
+        onTeamFilterModeChange={setAgreedGoalsFilter}
         onQuickRecordGoal={canRecordSession ? openOrganizationSession : undefined}
       />
       <GoalSessionProgress goals={agreedGoals} sessions={sessions} mode="organization" />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-testid="organization-child-summary">
-        <Card className="overflow-hidden border-none shadow-sm lg:col-span-2">
-          <div className="h-2 bg-primary" />
-          <CardContent className="p-4 md:p-6 lg:p-8">
-            <div className="flex w-full flex-col items-start gap-4 md:flex-row md:gap-6">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-3xl bg-slate-100 text-xl font-bold text-primary md:h-20 md:w-20 md:text-2xl">
-                {child.name.trim().slice(0, 1) || "?"}
-              </div>
-              <div className="w-full flex-1 space-y-3 md:space-y-4">
-                <div>
-                  <h1 className="break-words text-xl font-bold text-slate-900 md:text-2xl" data-testid="text-organization-child-name">
-                    {child.name}
-                  </h1>
-                  <p className="text-xs text-slate-500 md:text-sm">
-                    {child.age ? `${child.age} שנים` : "גיל לא צוין"}
-                    {child.className ? ` · ${child.className}` : ""}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500 md:text-sm" data-testid="organization-child-organization-name">
-                    {workspace?.organization?.name || "הארגון"} · תיק ארגוני רב-מקצועי
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-1.5 md:gap-2">
-                  <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-[9px] text-primary md:text-[10px]">
-                    <Users className="h-3 w-3 shrink-0" />
-                    צוות רב-מקצועי
-                  </span>
-                  <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] text-slate-600 md:text-[10px]">
-                    תיעוד מוגן לפי שיוך והרשאה
-                  </span>
-                  {child.className && (
-                    <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] text-slate-600 md:text-[10px]">
-                      {child.className}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
+      <div className="w-full" data-testid="organization-child-summary">
         <Card className="border-none bg-white shadow-sm" data-testid="organization-child-team-summary">
           <CardHeader className="p-4 pb-2 md:p-6">
             <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-800">
@@ -563,7 +578,7 @@ function OrganizationChildRecord() {
                 <p className="text-xs text-slate-500">מפגשים</p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xl font-bold text-slate-900">{childGoals.length}</p>
+                <p className="text-xl font-bold text-slate-900" data-testid="organization-agreed-goals-count">{displayedAgreedGoalsCount}</p>
                 <p className="text-xs text-slate-500">מטרות</p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3">
@@ -590,10 +605,16 @@ function OrganizationChildRecord() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} dir="rtl" className="w-full min-w-0 space-y-6" data-testid="organization-child-record-tabs">
-        <TabsList className="h-12 w-full justify-start overflow-x-auto whitespace-nowrap rounded-2xl bg-slate-100 p-1 scrollbar-none md:inline-flex">
-          <TabsTrigger value="sessions" className="flex min-w-max items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm md:text-sm">מפגשים</TabsTrigger>
-          <TabsTrigger value="iep" className="flex min-w-max items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm md:text-sm">תל״א וסיכומים</TabsTrigger>
-          <TabsTrigger value="more" className="flex min-w-max items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold data-[state=active]:bg-white data-[state=active]:shadow-sm md:text-sm">מידע נוסף</TabsTrigger>
+        <TabsList className="grid h-auto w-full grid-cols-1 gap-2 rounded-none bg-transparent p-0 sm:grid-cols-3">
+          <TabsTrigger value="sessions" aria-label="מפגשים ותיעוד" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm">
+            <span className="block">מפגשים ותיעוד</span><span className="mt-1 block text-[11px] font-normal text-slate-500">מפגשים, תרגול והתקדמות</span>
+          </TabsTrigger>
+          <TabsTrigger value="iep" aria-label="תל״א ומסמכים" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm">
+            <span className="block">תל״א ומסמכים</span><span className="mt-1 block text-[11px] font-normal text-slate-500">תוכניות וסיכומים</span>
+          </TabsTrigger>
+          <TabsTrigger value="more" aria-label="מידע נוסף" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm">
+            <span className="block">מידע נוסף</span><span className="mt-1 block text-[11px] font-normal text-slate-500">תצפיות, פרופיל וצוות</span>
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="sessions" hidden={activeTab !== "sessions"} className="space-y-8 outline-none" forceMount>

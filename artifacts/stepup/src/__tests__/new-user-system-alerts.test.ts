@@ -30,6 +30,7 @@ describe("new user system alerts", () => {
         created_at: "2026-10-19T09:30:00.000Z",
         is_read: false,
         verification_status: "awaiting_verification",
+        whatsapp_allowed: false,
       },
     ]);
   });

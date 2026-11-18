@@ -6,6 +6,7 @@ import {
   buildWhatsAppShareUrl,
   getLastSessionGoalContext,
   getSmartMetricDefaults,
+  latestGoalPracticeDates,
   latestGoalStatuses,
 } from "@/lib/session-loop";
 
@@ -63,6 +64,9 @@ describe("60-second session loop helpers", () => {
       },
     ];
     expect(latestGoalStatuses(goals, organizationSessions, "organization")).toEqual({ "goal-1": "achieved" });
+    expect(latestGoalPracticeDates(goals, organizationSessions, "organization")).toEqual({
+      "goal-1": "2026-11-15",
+    });
   });
 
   it("returns the newest recorded goal and status for the session reminder", () => {

@@ -119,6 +119,8 @@ const childWorkspace = {
   }],
 };
 const defaultClinicalProfiles = [...childWorkspace.clinicalProfiles];
+const defaultAssignments = [...childWorkspace.children[0].assignments];
+const defaultAgreedGoals = [...childWorkspace.agreedGoals];
 
 function organizationContext() {
   return {
@@ -138,6 +140,8 @@ beforeEach(() => {
   showError.mockReset();
   showSuccess.mockReset();
   childWorkspace.currentUserProfession = "ריפוי בעיסוק";
+  childWorkspace.children[0].assignments = [...defaultAssignments];
+  childWorkspace.agreedGoals = [...defaultAgreedGoals];
   childWorkspace.children[0].assignments[0].profession = "ריפוי בעיסוק";
   childWorkspace.clinicalProfiles = defaultClinicalProfiles;
 
@@ -310,18 +314,26 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByTestId("organization-child-quick-actions")).toBeTruthy();
       expect(screen.getByTestId("organization-mobile-sticky-session-bar")).toBeTruthy();
       expect(screen.getByTestId("button-organization-mobile-quick-session").textContent).toContain("תיעוד מפגש מהיר");
+      const backButton = screen.getByTestId("button-back-to-organization");
+      const identityBar = screen.getByTestId("organization-child-identity");
+      const quickActionsCard = screen.getByTestId("organization-child-quick-actions");
       expect(screen.getByTestId("organization-child-summary")).toBeTruthy();
+      expect(backButton.compareDocumentPosition(identityBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(identityBar.compareDocumentPosition(quickActionsCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByText("המטרות המוסכמות לתקופה הנוכחית")).toBeTruthy();
       expect(screen.getByTestId("agreed-goal-agreed-ot-1")).toBeTruthy();
+      expect(screen.getByTestId("organization-agreed-goals-count").textContent).toBe("1");
       expect(screen.getByTestId("organization-child-team-summary")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team")).toBeTruthy();
       expect(screen.getByTestId("organization-care-team-trigger").getAttribute("aria-expanded")).toBe("false");
       expect(screen.queryByRole("tab", { name: "פרופיל מקצועי" })).toBeNull();
       expect(screen.queryByRole("tab", { name: "תצפיות" })).toBeNull();
-      expect(screen.getByRole("tab", { name: "מפגשים" }).getAttribute("aria-selected")).toBe("true");
-      expect(screen.getByRole("tab", { name: "תל״א וסיכומים" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "מפגשים ותיעוד" }).getAttribute("aria-selected")).toBe("true");
+      expect(screen.getByRole("tab", { name: "תל״א ומסמכים" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.getByRole("tab", { name: "מידע נוסף" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.queryByTestId("organization-care-team-member-therapist-1")).toBeNull();
+      expect(screen.getByTestId("button-organization-quick-profile").textContent).toContain("תל״א והפרופיל המקצועי שלי");
+      expect(screen.getByTestId("button-organization-quick-iep").textContent).toContain("תצפיות / סיכומים");
     });
     fireEvent.click(screen.getByRole("tab", { name: "מידע נוסף" }));
     fireEvent.click(screen.getByTestId("organization-care-team-trigger"));
@@ -337,10 +349,10 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByTestId("organization-session-visibility-note").textContent).toContain("רק המפגשים שתיעדת");
       expect(screen.getByText("ההערה תישמר בתיק ותהיה גלויה לך ולמנהלי הארגון בלבד.")).toBeTruthy();
     });
-    fireEvent.click(screen.getByRole("tab", { name: "תל״א וסיכומים" }));
-    expect(screen.getByTestId("organization-child-organization-name").textContent).toContain(organization.name);
+    fireEvent.click(screen.getByRole("tab", { name: "תל״א ומסמכים" }));
+    expect(screen.getByTestId("organization-child-identity").textContent).toContain(organization.name);
 
-    fireEvent.click(screen.getByRole("tab", { name: "מפגשים" }));
+    fireEvent.click(screen.getByRole("tab", { name: "מפגשים ותיעוד" }));
     await waitFor(() => expect(screen.getByText(existingSession.note)).toBeTruthy());
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));
@@ -379,6 +391,53 @@ describe("assigned organization patient browser flow", () => {
     fireEvent.click(screen.getByTestId("button-close-organization-session-form"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   }, 15000);
+
+  it("keeps the organization goal count synchronized with the active goal filter", async () => {
+    childWorkspace.children[0].assignments = [
+      ...defaultAssignments,
+      {
+        id: "assignment-2",
+        therapistId: "therapist-2",
+        role: "מטפלת",
+        status: "פעילה",
+        isPrimary: false,
+        therapistName: "קלינאית נוספת",
+        organizationRole: "מטפל/ת",
+        profession: "קלינאות תקשורת",
+      },
+    ];
+    childWorkspace.agreedGoals = [
+      ...defaultAgreedGoals,
+      {
+        id: "agreed-speech-2",
+        description: "יבקש עזרה בזמן פעילות",
+        profession: "קלינאות תקשורת",
+        environment: "משחק קבוצתי",
+        successIndicator: "ב־4 מתוך 5 הזדמנויות",
+        sourceLabel: "תל״א אישית",
+      },
+    ];
+    render(
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("button-filter-my-agreed-goals")).toBeTruthy());
+    expect(screen.getByTestId("organization-agreed-goals-count").textContent).toBe("1");
+    expect(screen.getByTestId("agreed-goal-agreed-ot-1")).toBeTruthy();
+    expect(screen.queryByTestId("agreed-goal-agreed-speech-2")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("button-filter-all-team-goals"));
+    expect(screen.getByTestId("organization-agreed-goals-count").textContent).toBe("2");
+    expect(screen.getByTestId("agreed-goal-agreed-speech-2")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("button-filter-my-agreed-goals"));
+    expect(screen.getByTestId("organization-agreed-goals-count").textContent).toBe("1");
+    expect(screen.queryByTestId("agreed-goal-agreed-speech-2")).toBeNull();
+  });
 
   it("shows an unassigned manager a read-only session form", async () => {
     const managerWorkspace = {
@@ -447,7 +506,7 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByTestId("organization-child-actions")).toBeTruthy();
     });
     expect(screen.getByText("צפייה של מנהל/ת בתיק של מטפל/ת אחר/ת.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "מפגשים" }));
+    fireEvent.click(screen.getByRole("tab", { name: "מפגשים ותיעוד" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));
     await waitFor(() => {
@@ -562,7 +621,8 @@ describe("assigned organization patient browser flow", () => {
     const profileScroll = vi.fn();
     const originalScrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: profileScroll });
-    fireEvent.click(screen.getByTestId("button-organization-quick-profile"));
+    fireEvent.pointerDown(screen.getByTestId("button-organization-quick-profile"), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId("menu-item-organization-professional-profile"));
     await waitFor(() => expect(profileScroll).toHaveBeenCalledWith({ behavior: "smooth", block: "start" }));
     if (originalScrollDescriptor) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScrollDescriptor);
     else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
@@ -603,7 +663,8 @@ describe("assigned organization patient browser flow", () => {
     const originalScrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: iepScroll });
 
-    fireEvent.click(screen.getByTestId("button-organization-quick-iep"));
+    fireEvent.pointerDown(screen.getByTestId("button-organization-quick-iep"), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId("menu-item-organization-summaries"));
 
     await waitFor(() => expect(iepScroll).toHaveBeenCalledWith({ behavior: "smooth", block: "start" }));
     const iepTarget = document.getElementById("organization-iep-tab");
@@ -751,7 +812,7 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.getByRole("tabpanel").getAttribute("data-state")).toBe("active");
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "מפגשים" }));
+    fireEvent.click(screen.getByRole("tab", { name: "מפגשים ותיעוד" }));
     await waitFor(() => expect(screen.getByTestId("organization-session-questionnaire-organization-session-questionnaire")).toBeTruthy());
     expect(screen.getByText(/תשובה שכבר נשמרה/)).toBeTruthy();
     expect(screen.getByText("יוזם בקשת עזרה")).toBeTruthy();
@@ -766,7 +827,7 @@ describe("assigned organization patient browser flow", () => {
 
     fireEvent.click(screen.getByTestId("button-close-organization-session-form"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getByRole("tab", { name: "תל״א וסיכומים" }));
+    fireEvent.click(screen.getByRole("tab", { name: "תל״א ומסמכים" }));
     await waitFor(() => expect(screen.getByTestId("organization-iep-panel")).toBeTruthy());
     expect(screen.getByTestId("button-edit-organization-iep")).toBeTruthy();
     fireEvent.click(screen.getByTestId("button-toggle-organization-iep-history"));

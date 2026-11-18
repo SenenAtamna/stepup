@@ -52,6 +52,46 @@ describe("agreed goals", () => {
     expect(onQuickRecordGoal).toHaveBeenCalledWith(goals[0]);
   });
 
+  it("filters organization goals by profession by default and expands success details with practice dates", () => {
+    const longIndicator = "בארבע מתוך חמש הזדמנויות במשך שלושה שבועות ברציפות, כאשר הילד משתתף באופן עצמאי בפעילות קבוצתית עם תיווך חזותי בלבד וללא תזכורת מילולית נוספת מצד הצוות החינוכי";
+    const goals = normalizeAgreedGoals([
+      {
+        id: "speech-goal",
+        description: "יבקש עזרה בזמן פעילות",
+        profession: "קלינאות תקשורת",
+        successIndicator: longIndicator,
+      },
+      {
+        id: "ot-goal",
+        description: "ישלים רצף פעילות",
+        profession: "ריפוי בעיסוק",
+        successIndicator: "ב־4 מתוך 5 הזדמנויות",
+      },
+    ]);
+
+    render(
+      <AgreedGoalsSummary
+        goals={goals}
+        showTeamFilter
+        currentProfession="קלינאות תקשורת"
+        lastPracticedAt={{ "speech-goal": "2026-11-18T10:00:00Z" }}
+      />,
+    );
+
+    expect(screen.getByTestId("agreed-goal-speech-goal")).toBeTruthy();
+    expect(screen.queryByTestId("agreed-goal-ot-goal")).toBeNull();
+    expect(screen.getByTestId("text-goal-last-practiced-speech-goal").textContent).toContain("תורגל לאחרונה");
+    const indicator = screen.getByTestId("agreed-goal-indicator-speech-goal") as HTMLDetailsElement;
+    expect(indicator.open).toBe(false);
+    fireEvent.click(indicator.querySelector("summary")!);
+    expect(indicator.open).toBe(true);
+    expect(indicator.textContent).toContain(longIndicator);
+
+    fireEvent.click(screen.getByTestId("button-filter-all-team-goals"));
+    expect(screen.getByTestId("agreed-goal-ot-goal")).toBeTruthy();
+    expect(screen.getByTestId("text-goal-last-practiced-ot-goal").textContent).toBe("טרם תורגל");
+  });
+
   it("lets the user mark and unmark an agreed goal with one press", () => {
     const onToggle = vi.fn();
     const goals = normalizeAgreedGoals([{

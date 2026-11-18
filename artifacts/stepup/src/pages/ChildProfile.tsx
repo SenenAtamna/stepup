@@ -55,8 +55,9 @@ import SessionDialog from '@/components/SessionDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
 import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
+import { ChildIdentityBar } from '@/components/ChildIdentityBar';
 import { GoalSessionProgress } from '@/components/GoalSessionProgress';
-import { getLastSessionGoalContext, latestGoalStatuses } from '@/lib/session-loop';
+import { getLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from '@/lib/session-loop';
 import { normalizeAgreedGoals, type AgreedGoal } from '@/lib/agreed-goals';
 import ParentConversationDialog from '@/components/ParentConversationDialog';
 import OnboardingWizard from '@/components/OnboardingWizard';
@@ -97,7 +98,7 @@ const ChildProfile = () => {
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
   const quickAction = searchParams.get('action');
-  const [activeTab, setActiveTab] = useState(searchParams.get('report') ? 'iep_summaries' : '');
+  const [activeTab, setActiveTab] = useState(searchParams.get('report') ? 'iep_summaries' : 'sessions');
   const reportsEnabled = true;
   const { reports, loading: reportsLoading } = useAIReports(id, reportsEnabled);
   const { data: deliveries = [] } = useQuery({
@@ -420,13 +421,14 @@ const ChildProfile = () => {
     ...storedGoalStatuses,
     ...latestGoalStatuses(agreedGoals, sessions, "private"),
   };
+  const lastPracticedAt = latestGoalPracticeDates(agreedGoals, sessions, "private");
   const openQuickSession = (goal?: AgreedGoal) => {
     setQuickSessionGoal(goal || null);
     setActiveTab("sessions");
     setQuickSessionOpen(true);
   };
   const toggleChildSection = (section: "sessions" | "iep_summaries" | "profile") => {
-    setActiveTab((current) => current === section ? "" : section);
+    setActiveTab(section);
   };
   const achievedGoals = yearlyGoals.filter(g => g.status === 'achieved').length;
   const progressPercentage = yearlyGoals.length > 0 ? (achievedGoals / yearlyGoals.length) * 100 : 0;
@@ -475,13 +477,23 @@ const ChildProfile = () => {
   return (
       <div className="min-w-0 space-y-5 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-20">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
-          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm">
+          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm" data-testid="button-back-to-child-list">
             <ArrowRight className="w-4 h-4" />
             חזרה לרשימת המטופלים
           </Button>
         </div>
 
-
+        <ChildIdentityBar
+          name={child.name}
+          details={`${child.getAgeDisplay()} · ${normalizeDiagnosisForDisplay(child.diagnosis) || "ללא אבחנה פורמלית"}`}
+          tags={[
+            "תיק פרטי",
+            child.isLocked ? "התיק נעול" : "תיק פעיל",
+            ...(therapist?.id ? [child.therapistId === therapist.id ? "מטפל/ת אחראי/ת" : "גישה משותפת"] : []),
+            therapist?.profession || "מטפל/ת",
+          ]}
+          testId="private-child-identity"
+        />
 
         <Card className="border-none shadow-sm" data-testid="child-profile-actions">
           <CardContent className="space-y-3 p-4 md:p-5">
@@ -573,6 +585,7 @@ const ChildProfile = () => {
           loading={reportsLoading}
           privateMode
           goalStatuses={agreedGoalStatuses}
+          lastPracticedAt={lastPracticedAt}
           onQuickRecordGoal={openQuickSession}
         />
 
@@ -631,14 +644,6 @@ const ChildProfile = () => {
             </div>
           </div>
 
-          {!activeTab && (
-            <Card className="border-dashed border-slate-200 bg-white shadow-none" data-testid="child-section-picker">
-              <CardContent className="p-4 text-sm text-slate-500">
-                בחר נושא כדי לטעון את המידע שלו.
-              </CardContent>
-            </Card>
-          )}
-
           {activeTab === "profile" && (
           <div className="outline-none">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -653,9 +658,8 @@ const ChildProfile = () => {
                   <div className="flex flex-col items-start gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <h1 className="break-words text-xl md:text-2xl font-bold text-slate-900">{child.name}</h1>
+                          <h2 className="break-words text-xl font-bold text-slate-900 md:text-2xl">מאפייני הילד/ה</h2>
                       </div>
-                      <p className="text-slate-500 text-xs md:text-sm">{child.getAgeDisplay()} | {normalizeDiagnosisForDisplay(child.diagnosis) || "ללא אבחנה פורמלית"}</p>
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 md:gap-2">
