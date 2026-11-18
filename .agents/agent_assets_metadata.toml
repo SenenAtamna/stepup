@@ -810,3 +810,17 @@ mtime_ms = 1794778834043
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/d39030fb-1a04-44e9-9400-ccd3eb421984/b1e56e2b-a80e-4f12-9f73-8dc636a4b563"
 storage_version_token = "1794778845983283"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "3a-2bi5USXEqq9VwzxJsP"
+uri = "file://generated-artifacts/stepup-full-code-20261118.zip"
+type = "unspecified"
+title = "StepUp — updated full code ZIP"
+description = "Updated source and project configuration from the latest merged code. Excludes dependencies, Git history, internal agent files, old migration backups, and screenshots."
+logical_id = "2580f35e-1379-4f25-8b62-a1ec30b6d2f3"
+content_hash = "sha256:05fbe8936ccd5817d02ac62aed79f580a81c7c40f8944511729c1e4e6055bf1b"
+size = 9068915
+mtime_ms = 1794996271462
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/2580f35e-1379-4f25-8b62-a1ec30b6d2f3/bacd9962-f22e-421e-b3aa-073269cd1261"
+storage_version_token = "1794996311665400"
+content_type = "application/octet-stream"
