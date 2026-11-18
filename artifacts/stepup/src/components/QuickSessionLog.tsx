@@ -92,6 +92,10 @@ export function QuickSessionLog({
     recognition.continuous = true;
     recognition.interimResults = true;
 
+    recognition.onstart = () => {
+      setIsRecording(true);
+    };
+
     recognition.onresult = (event: any) => {
       const transcript = Array.from(event.results)
         .map((result: any) => result[0].transcript)
@@ -101,6 +105,16 @@ export function QuickSessionLog({
 
     recognition.onerror = (event: any) => {
       console.error('Speech recognition error:', event.error);
+      const messages: Record<string, string> = {
+        'no-speech': 'לא זוהה דיבור. אפשר לנסות שוב או להקליד את ההערה.',
+        'audio-capture': 'המיקרופון אינו זמין. אפשר להקליד את ההערה.',
+        'not-allowed': 'לא ניתנה הרשאה למיקרופון. אפשר להקליד את ההערה במקום.',
+        'service-not-allowed': 'זיהוי הדיבור אינו זמין בדפדפן זה. אפשר להקליד את ההערה.',
+        'network': 'לא ניתן לתמלל כרגע. בדקו את החיבור או הקלידו את ההערה.',
+      };
+      if (event.error !== 'aborted') {
+        showError(messages[event.error] || 'ההקלטה נכשלה. אפשר להקליד את ההערה במקום.');
+      }
       setIsRecording(false);
     };
 
@@ -135,7 +149,7 @@ export function QuickSessionLog({
 
   const toggleRecording = () => {
     if (!recognitionRef.current) {
-      showError('הקלטה אינה נתמכת בדפדפן זה');
+      showError('הקלטה קולית אינה נתמכת בדפדפן זה. אפשר להקליד את ההערה.');
       return;
     }
 
@@ -143,8 +157,13 @@ export function QuickSessionLog({
       recognitionRef.current.stop();
       setIsRecording(false);
     } else {
-      recognitionRef.current.start();
-      setIsRecording(true);
+      try {
+        recognitionRef.current.start();
+      } catch (error) {
+        console.error('Could not start speech recognition:', error);
+        setIsRecording(false);
+        showError('לא ניתן להתחיל הקלטה. אפשר להקליד את ההערה במקום.');
+      }
     }
   };
 
@@ -375,11 +394,14 @@ export function QuickSessionLog({
                 variant={isRecording ? "destructive" : "outline"}
                 onClick={toggleRecording}
                 className="w-full h-16 text-lg"
+                aria-pressed={isRecording}
+                aria-label={isRecording ? "מקליט, לחצו לעצירת ההקלטה" : "הקלטה קולית בעברית"}
+                data-testid="button-quick-session-voice"
               >
                 {isRecording ? (
                   <>
                     <MicOff className="ml-2 h-6 w-6 animate-pulse" />
-                    🔴 עצור הקלטה
+                    🔴 מקליט... לחצו לעצירה
                   </>
                 ) : (
                   <>
@@ -388,6 +410,11 @@ export function QuickSessionLog({
                   </>
                 )}
               </Button>
+              {isRecording && (
+                <p role="status" aria-live="polite" data-testid="status-voice-recording" className="text-center text-sm font-medium text-red-700">
+                  המיקרופון פעיל. הדיבור מתומלל לעברית.
+                </p>
+              )}
               
               <Textarea
                 value={notes}
@@ -395,6 +422,7 @@ export function QuickSessionLog({
                 placeholder="או הקלד הערה כאן..."
                 className="min-h-[100px] text-right text-base md:text-sm"
                 dir="rtl"
+                data-testid="textarea-quick-session-note"
               />
               
               {notes && (
