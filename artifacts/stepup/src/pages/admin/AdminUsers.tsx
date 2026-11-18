@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, Download, Trash2, Loader2, Users, KeyRound, FolderOpen } from "lucide-react";
+import { Search, Download, Trash2, Loader2, Users, KeyRound, FolderOpen, MessageCircle } from "lucide-react";
 import { useAllTherapists } from "@/hooks/use-all-therapists";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { AddUserDialog } from "@/components/AddUserDialog";
@@ -26,6 +26,8 @@ import {
   subscriptionStatusLabel,
 } from "@/lib/admin-catalog";
 import { invokeApi } from "@/lib/apiClient";
+import { supabase } from "@/lib/supabase";
+import { sendPasswordResetViaWhatsApp } from "@/lib/admin-help";
 
 const AdminUsers = () => {
   const { therapists, loading, error, refetch } = useAllTherapists();
@@ -86,6 +88,61 @@ const AdminUsers = () => {
       showSuccess("קישור לאיפוס סיסמה נשלח לאימייל של המשתמש");
     } catch (e: any) {
       showError(e.message || "שגיאה בשליחת קישור איפוס");
+    } finally {
+      setResetting(null);
+    }
+  };
+
+  const handleResetPasswordWhatsApp = async (therapist: (typeof therapists)[number]) => {
+    if (!therapist.phone) {
+      showError("למשתמש אין מספר טלפון");
+      return;
+    }
+    if (!therapist.email) {
+      showError("למשתמש אין כתובת אימייל (נדרש ליצירת הקישור)");
+      return;
+    }
+
+    setResetting(therapist.id);
+    try {
+      // Generate reset link using Supabase admin API
+      const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
+        type: "recovery",
+        email: therapist.email,
+      });
+
+      const resetLink = linkData?.properties?.action_link;
+      if (linkError || !resetLink) {
+        console.error("[password-reset-whatsapp] failed to generate link:", linkError?.message);
+        showError("לא ניתן ליצור קישור לאיפוס סיסמה");
+        return;
+      }
+
+      // Generate WhatsApp URL with pre-filled message
+      const whatsappUrl = sendPasswordResetViaWhatsApp(
+        therapist.phone,
+        therapist.full_name || therapist.email,
+        resetLink
+      );
+
+      if (!whatsappUrl) {
+        showError("מספר הטלפון אינו תקין");
+        return;
+      }
+
+      // Open WhatsApp in new tab
+      window.open(whatsappUrl, "_blank");
+
+      // Log audit action
+      await logAuditAction("reset_password_whatsapp", "profile", therapist.id, {
+        name: therapist.full_name,
+        phone: therapist.phone,
+      });
+
+      showSuccess("וואטסאפ נפתח - לחץ 'שלח' להעביר את הקישור");
+    } catch (e: any) {
+      console.error("[password-reset-whatsapp] error:", e);
+      showError(e.message || "שגיאה בשליחת הקישור");
     } finally {
       setResetting(null);
     }
@@ -237,8 +294,8 @@ const AdminUsers = () => {
                             className="h-8 w-8 p-0"
                             onClick={() => handleResetPassword(t)}
                             disabled={deleting === t.id || resetting === t.id || !t.email}
-                            title="שליחת קישור לאיפוס סיסמה"
-                            aria-label="שליחת קישור לאיפוס סיסמה"
+                            title="שליחת קישור לאיפוס סיסמה באימייל"
+                            aria-label="שליחת קישור לאיפוס סיסמה באימייל"
                           >
                             {resetting === t.id ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -246,6 +303,23 @@ const AdminUsers = () => {
                               <KeyRound className="w-4 h-4 text-amber-600" />
                             )}
                           </Button>
+                          {t.phone ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0"
+                              onClick={() => handleResetPasswordWhatsApp(t)}
+                              disabled={deleting === t.id || resetting === t.id || !t.email || !t.phone}
+                              title="שליחת קישור לאיפוס סיסמה בוואטסאפ"
+                              aria-label="שליחת קישור לאיפוס סיסמה בוואטסאפ"
+                            >
+                              {resetting === t.id ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <MessageCircle className="w-4 h-4 text-emerald-600" />
+                              )}
+                            </Button>
+                          ) : null}
                           <Button
                             variant="ghost"
                             size="sm"

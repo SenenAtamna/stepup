@@ -32,9 +32,10 @@ import { paymentStatusLabel, subscriptionStatusLabel } from "@/lib/admin-catalog
 import { invokeApi } from "@/lib/apiClient";
 import { logAuditAction } from "@/lib/audit";
 import { showError, showSuccess } from "@/utils/toast";
-import { whatsAppUrlForNumber } from "@/lib/admin-help";
+import { whatsAppUrlForNumber, sendPasswordResetViaWhatsApp } from "@/lib/admin-help";
 import { AddBillingHistoryDialog } from "@/components/AddBillingHistoryDialog";
 import { normalizeDiagnosisForDisplay } from "@/utils/diagnosis";
+import { supabase } from "@/lib/supabase";
 
 const formatDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString("he-IL") : "—";
@@ -121,6 +122,61 @@ const AdminTherapistFolder = () => {
     }
   };
 
+  const handleResetPasswordWhatsApp = async () => {
+    if (!therapist.phone) {
+      showError("למשתמש אין מספר טלפון");
+      return;
+    }
+    if (!therapist.email) {
+      showError("למשתמש אין כתובת אימייל (נדרש ליצירת הקישור)");
+      return;
+    }
+
+    setResetting(true);
+    try {
+      // Generate reset link using Supabase admin API
+      const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
+        type: "recovery",
+        email: therapist.email,
+      });
+
+      const resetLink = linkData?.properties?.action_link;
+      if (linkError || !resetLink) {
+        console.error("[password-reset-whatsapp] failed to generate link:", linkError?.message);
+        showError("לא ניתן ליצור קישור לאיפוס סיסמה");
+        return;
+      }
+
+      // Generate WhatsApp URL with pre-filled message
+      const whatsappUrl = sendPasswordResetViaWhatsApp(
+        therapist.phone,
+        therapist.full_name || therapist.email,
+        resetLink
+      );
+
+      if (!whatsappUrl) {
+        showError("מספר הטלפון אינו תקין");
+        return;
+      }
+
+      // Open WhatsApp in new tab
+      window.open(whatsappUrl, "_blank");
+
+      // Log audit action
+      await logAuditAction("reset_password_whatsapp", "profile", therapist.id, {
+        name: therapist.full_name,
+        phone: therapist.phone,
+      });
+
+      showSuccess("וואטסאפ נפתח - לחץ 'שלח' להעביר את הקישור למטפל");
+    } catch (error: any) {
+      console.error("[password-reset-whatsapp] error:", error);
+      showError(error?.message || "שגיאה בשליחת הקישור");
+    } finally {
+      setResetting(false);
+    }
+  };
+
   const handleDelete = async () => {
     const { error: requestError } = await invokeApi("admin/delete-user", {
       user_id: therapist.id,
@@ -198,15 +254,30 @@ const AdminTherapistFolder = () => {
             {resetting ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <KeyRound className="w-4 h-4" />
+              <Mail className="w-4 h-4" />
             )}
-            איפוס סיסמה
+            איפוס סיסמה באימייל
           </Button>
+          {therapist.phone ? (
+            <Button
+              variant="outline"
+              className="gap-2 text-emerald-700 border-emerald-200"
+              onClick={() => void handleResetPasswordWhatsApp()}
+              disabled={resetting || !therapist.email || !therapist.phone}
+            >
+              {resetting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <MessageCircle className="w-4 h-4" />
+              )}
+              איפוס סיסמה בוואטסאפ
+            </Button>
+          ) : null}
           {whatsappHref ? (
             <Button variant="outline" className="gap-2 text-emerald-700 border-emerald-200" asChild>
               <a href={whatsappHref} target="_blank" rel="noopener noreferrer">
                 <MessageCircle className="w-4 h-4" />
-                WhatsApp
+                שליחת הודעה בוואטסאפ
               </a>
             </Button>
           ) : null}

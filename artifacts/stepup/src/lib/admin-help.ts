@@ -35,3 +35,65 @@ export const ADMIN_WHATSAPP_PRESETS = {
   payment: "שלום, שלחתי בקשת הצטרפות ל-StepUp. אשמח לקבל פרטי תשלום והנחיות להמשך.",
   renew: "שלום, אני צריך עזרה בחידוש המנוי ב-StepUp",
 } as const;
+
+/**
+ * Build a WhatsApp message for sending a password reset link.
+ */
+export function buildPasswordResetWhatsAppMessage(
+  fullName: string,
+  resetLink: string
+): string {
+  return `שלום ${fullName}! 👋
+
+הנה הקישור לאיפוס הסיסמה שלך ב-StepUp:
+
+${resetLink}
+
+הקישור תקף ל-24 שעות בלבד.
+
+אם לא ביקשת לאפס סיסמה, אפשר להתעלם מההודעה.
+
+בברכה,
+צוות StepUp 🌟`;
+}
+
+/**
+ * Generate a WhatsApp URL for sending a password reset link to a therapist.
+ * Opens WhatsApp with a pre-filled message containing the reset link.
+ */
+export function sendPasswordResetViaWhatsApp(
+  phone: string,
+  fullName: string,
+  resetLink: string
+): string | null {
+  const message = buildPasswordResetWhatsAppMessage(fullName, resetLink);
+  return whatsAppUrlForNumber(phone, message);
+}
+
+/**
+ * Build a WhatsApp welcome message for new therapists.
+ */
+export function buildWelcomeWhatsAppMessage(
+  fullName: string,
+  loginUrl: string,
+  temporaryPassword?: string
+): string {
+  const passwordSection = temporaryPassword
+    ? `סיסמה זמנית: ${temporaryPassword}
+(מומלץ לשנות אחרי הכניסה הראשונה)
+
+`
+    : '';
+
+  return `שלום ${fullName}! 👋
+
+ברוכים הבאים ל-StepUp! 🎉
+
+${passwordSection}הנה הקישור לכניסה למערכת:
+${loginUrl}
+
+צריכים עזרה? פנו אלינו בוואטסאפ.
+
+בהצלחה!
+צוות StepUp 🌟`;
+}
