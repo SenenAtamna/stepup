@@ -9,8 +9,6 @@ import {
   Smile, 
   Meh, 
   Frown, 
-  Mic, 
-  MicOff, 
   Check, 
   Loader2,
   Clock,
@@ -57,11 +55,9 @@ export function QuickSessionLog({
   const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalStatus>>({});
   const [mood, setMood] = useState<QuickSessionMood>('ok');
   const [notes, setNotes] = useState('');
-  const [isRecording, setIsRecording] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sessionDate, setSessionDate] = useState('');
   const [sessionTime, setSessionTime] = useState('');
-  const recognitionRef = React.useRef<any>(null);
   const pendingSessionIdRef = useRef<string | null>(null);
 
   // Auto-fill date/time to NOW
@@ -77,60 +73,6 @@ export function QuickSessionLog({
     }
   }, [open, defaultDate, defaultTime]);
 
-  // Setup speech recognition
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    
-    const SpeechRecognition = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
-    if (!SpeechRecognition) {
-      console.log('Speech recognition not supported');
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'he-IL'; // Hebrew
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    recognition.onstart = () => {
-      setIsRecording(true);
-    };
-
-    recognition.onresult = (event: any) => {
-      const transcript = Array.from(event.results)
-        .map((result: any) => result[0].transcript)
-        .join('');
-      setNotes(transcript);
-    };
-
-    recognition.onerror = (event: any) => {
-      console.error('Speech recognition error:', event.error);
-      const messages: Record<string, string> = {
-        'no-speech': 'לא זוהה דיבור. אפשר לנסות שוב או להקליד את ההערה.',
-        'audio-capture': 'המיקרופון אינו זמין. אפשר להקליד את ההערה.',
-        'not-allowed': 'לא ניתנה הרשאה למיקרופון. אפשר להקליד את ההערה במקום.',
-        'service-not-allowed': 'זיהוי הדיבור אינו זמין בדפדפן זה. אפשר להקליד את ההערה.',
-        'network': 'לא ניתן לתמלל כרגע. בדקו את החיבור או הקלידו את ההערה.',
-      };
-      if (event.error !== 'aborted') {
-        showError(messages[event.error] || 'ההקלטה נכשלה. אפשר להקליד את ההערה במקום.');
-      }
-      setIsRecording(false);
-    };
-
-    recognition.onend = () => {
-      setIsRecording(false);
-    };
-
-    recognitionRef.current = recognition;
-
-    return () => {
-      if (recognitionRef.current) {
-        recognitionRef.current.stop();
-      }
-    };
-  }, []);
-
   const toggleGoal = (goalId: string) => {
     const isSelected = selectedGoals.includes(goalId);
     setSelectedGoals((current) => isSelected
@@ -145,26 +87,6 @@ export function QuickSessionLog({
       }
       return next;
     });
-  };
-
-  const toggleRecording = () => {
-    if (!recognitionRef.current) {
-      showError('הקלטה קולית אינה נתמכת בדפדפן זה. אפשר להקליד את ההערה.');
-      return;
-    }
-
-    if (isRecording) {
-      recognitionRef.current.stop();
-      setIsRecording(false);
-    } else {
-      try {
-        recognitionRef.current.start();
-      } catch (error) {
-        console.error('Could not start speech recognition:', error);
-        setIsRecording(false);
-        showError('לא ניתן להתחיל הקלטה. אפשר להקליד את ההערה במקום.');
-      }
-    }
   };
 
   const saveSession = async () => {
@@ -384,42 +306,16 @@ export function QuickSessionLog({
             </div>
           </div>
 
-          {/* Step 3: Voice Note (Optional) */}
+          {/* Step 3: Optional typed note */}
           <div>
             <h3 className="text-lg font-semibold mb-3">
-              3️⃣ הערה קצרה (אופציונלי)
+              3️⃣ הערה קצרה (אפשר להשאיר ריק)
             </h3>
             <div className="space-y-3">
-              <Button
-                variant={isRecording ? "destructive" : "outline"}
-                onClick={toggleRecording}
-                className="w-full h-16 text-lg"
-                aria-pressed={isRecording}
-                aria-label={isRecording ? "מקליט, לחצו לעצירת ההקלטה" : "הקלטה קולית בעברית"}
-                data-testid="button-quick-session-voice"
-              >
-                {isRecording ? (
-                  <>
-                    <MicOff className="ml-2 h-6 w-6 animate-pulse" />
-                    🔴 מקליט... לחצו לעצירה
-                  </>
-                ) : (
-                  <>
-                    <Mic className="ml-2 h-6 w-6" />
-                    🎤 הקלטה קולית (עברית)
-                  </>
-                )}
-              </Button>
-              {isRecording && (
-                <p role="status" aria-live="polite" data-testid="status-voice-recording" className="text-center text-sm font-medium text-red-700">
-                  המיקרופון פעיל. הדיבור מתומלל לעברית.
-                </p>
-              )}
-              
               <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="או הקלד הערה כאן..."
+                placeholder="אפשר להקליד כאן הערה קצרה..."
                 className="min-h-[100px] text-right text-base md:text-sm"
                 dir="rtl"
                 data-testid="textarea-quick-session-note"
