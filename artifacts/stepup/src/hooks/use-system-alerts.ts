@@ -13,6 +13,7 @@ export interface SystemAlert {
   is_read: boolean;
   alert_state?: "reviewed" | "dismissed" | null;
   verification_status?: "verified" | "awaiting_verification" | "unavailable";
+  whatsapp_allowed?: boolean;
 }
 
 type NewUserRecord = {
@@ -24,6 +25,7 @@ type NewUserRecord = {
   created_at: string;
   alert_state?: "reviewed" | "dismissed" | null;
   verification_status: "verified" | "awaiting_verification" | "unavailable";
+  whatsapp_allowed?: boolean;
 };
 
 const NEW_USER_ALERT_WINDOW_DAYS = 30;
@@ -58,6 +60,7 @@ export function buildNewUserAlerts(
       is_read: request.alert_state === "reviewed",
       ...(request.alert_state ? { alert_state: request.alert_state } : {}),
       verification_status: request.verification_status,
+      whatsapp_allowed: request.whatsapp_allowed === true,
     }));
 }
 

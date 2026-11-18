@@ -11,6 +11,7 @@ const { fixture, apiCall } = vi.hoisted(() => ({
       | "verified"
       | "awaiting_verification"
       | "unavailable",
+    whatsappAllowed: false,
   },
   apiCall: vi.fn(),
 }));
@@ -102,7 +103,18 @@ describe("authenticated admin signup verification alert route", () => {
   beforeEach(() => {
     fixture.isAdmin = true;
     fixture.verificationStatus = "awaiting_verification";
+    fixture.whatsappAllowed = false;
     apiCall.mockImplementation(async (name: string) => {
+      if (name === "admin/signup-alerts/verification-whatsapp") {
+        return {
+          data: {
+            app_url: "https://stepupapp.co/auth",
+            phone: "0501234567",
+            full_name: "מטפלת חדשה",
+          },
+          error: null,
+        };
+      }
       if (name === "admin/signup-alerts") {
         return {
           data: {
@@ -115,6 +127,7 @@ describe("authenticated admin signup verification alert route", () => {
                 status: "approved",
                 created_at: new Date().toISOString(),
                 verification_status: fixture.verificationStatus,
+                whatsapp_allowed: fixture.whatsappAllowed,
               },
             ],
             summary: {
@@ -162,6 +175,41 @@ describe("authenticated admin signup verification alert route", () => {
     expect(await screen.findByText("מצב האימות לא זמין")).toBeTruthy();
     expect(screen.queryByText("ממתין/ה לאימות")).toBeNull();
     expect(screen.queryByText("האימייל אומת")).toBeNull();
+  });
+
+  it("opens a friendly WhatsApp verification draft for an opted-in therapist", async () => {
+    fixture.whatsappAllowed = true;
+    const whatsappWindow = {
+      location: { href: "" },
+      opener: window,
+      close: vi.fn(),
+    };
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(whatsappWindow as unknown as Window);
+
+    renderAdminAlerts();
+    const button = await screen.findByRole("button", {
+      name: "הכנת תזכורת אימות בוואטסאפ למטפלת חדשה",
+    });
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith("about:blank", "_blank");
+      expect(whatsappWindow.location.href).toContain("https://wa.me/972501234567?text=");
+      expect(decodeURIComponent(whatsappWindow.location.href)).toContain(
+        "שמנו לב שחשבון StepUp שלך עדיין לא אומת",
+      );
+      expect(decodeURIComponent(whatsappWindow.location.href)).toContain(
+        "שלחנו עכשיו קישור אימות לכתובת האימייל שלך",
+      );
+      expect(decodeURIComponent(whatsappWindow.location.href)).toContain(
+        "https://stepupapp.co/auth",
+      );
+    });
+    expect(apiCall).toHaveBeenCalledWith(
+      "admin/signup-alerts/verification-whatsapp",
+      { request_id: "new-signup" },
+      { method: "POST" },
+    );
   });
 
   it.each([

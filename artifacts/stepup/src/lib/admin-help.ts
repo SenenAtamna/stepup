@@ -70,6 +70,35 @@ export function sendPasswordResetViaWhatsApp(
   return whatsAppUrlForNumber(phone, message);
 }
 
+/** Build a friendly, first-party email-verification message for WhatsApp. */
+export function buildEmailVerificationWhatsAppMessage(
+  fullName: string,
+  verificationLink: string,
+): string {
+  const greeting = fullName.trim() ? `שלום ${fullName.trim()},` : "שלום,";
+  return `${greeting}
+
+שמנו לב שחשבון StepUp שלך עדיין לא אומת. שלחנו עכשיו קישור אימות לכתובת האימייל שלך. פתח/י את ההודעה ולחץ/י על הקישור כדי להשלים את האימות.
+
+אחרי האימות אפשר להיכנס ל-StepUp כאן:
+${verificationLink}
+
+אם כבר אימתת את החשבון, אפשר להתעלם מההודעה. אם דרושה עזרה, נשמח לסייע.
+
+צוות StepUp`;
+}
+
+export function sendEmailVerificationViaWhatsApp(
+  phone: string,
+  fullName: string,
+  verificationLink: string,
+): string | null {
+  return whatsAppUrlForNumber(
+    phone,
+    buildEmailVerificationWhatsAppMessage(fullName, verificationLink),
+  );
+}
+
 /**
  * Build a WhatsApp welcome message for new therapists.
  */

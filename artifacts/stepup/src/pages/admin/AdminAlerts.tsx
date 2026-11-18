@@ -10,10 +10,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, AlertTriangle, Clock, UserX, Building, Bell, UserPlus, Check, X } from "lucide-react";
+import { Loader2, AlertTriangle, Clock, UserX, Building, Bell, UserPlus, Check, X, MessageCircle } from "lucide-react";
 import { useSystemAlerts } from "@/hooks/use-system-alerts";
 import { AdminDataError } from "@/components/AdminDataError";
 import { showError, showSuccess } from "@/utils/toast";
+import { invokeApi } from "@/lib/apiClient";
+import { sendEmailVerificationViaWhatsApp } from "@/lib/admin-help";
 
 import type { LucideIcon } from "lucide-react";
 
@@ -39,6 +41,49 @@ const AdminAlerts = () => {
     refreshIntervalMs: 60_000,
   });
   const [savingAlertId, setSavingAlertId] = useState<string | null>(null);
+  const [preparingWhatsAppAlertId, setPreparingWhatsAppAlertId] = useState<string | null>(null);
+
+  const handleWhatsAppVerification = async (alert: (typeof alerts)[number]) => {
+    const whatsappWindow = window.open("about:blank", "_blank");
+    if (!whatsappWindow) {
+      showError("לא ניתן לפתוח חלון WhatsApp. בדוק שחסימת החלונות הקופצים כבויה.");
+      return;
+    }
+
+    whatsappWindow.opener = null;
+    setPreparingWhatsAppAlertId(alert.id);
+    try {
+      const { data, error: requestError } = await invokeApi(
+        "admin/signup-alerts/verification-whatsapp",
+        { request_id: alert.id.replace(/^new-user-/, "") },
+        { method: "POST" },
+      );
+      if (requestError) throw requestError;
+
+      const appUrl = typeof data?.app_url === "string" ? data.app_url : "";
+      const phone = typeof data?.phone === "string" ? data.phone : "";
+      const fullName = typeof data?.full_name === "string" ? data.full_name : alert.target_name;
+      const whatsappUrl = appUrl
+        ? sendEmailVerificationViaWhatsApp(phone, fullName, appUrl)
+        : null;
+      if (!whatsappUrl) {
+        whatsappWindow.close();
+        throw new Error("לא ניתן להכין הודעת WhatsApp עם הפרטים הקיימים");
+      }
+
+      whatsappWindow.location.href = whatsappUrl;
+      showSuccess("קישור האימות נשלח למייל ונפתחה תזכורת וואטסאפ מוכנה. יש ללחוץ שם על שליחה.");
+    } catch (sendError) {
+      whatsappWindow.close();
+      showError(
+        sendError instanceof Error
+          ? sendError.message
+          : "לא ניתן להכין הודעת אימות כרגע",
+      );
+    } finally {
+      setPreparingWhatsAppAlertId(null);
+    }
+  };
 
   const handleSignupAlertAction = async (
     id: string,
@@ -180,6 +225,31 @@ const AdminAlerts = () => {
                         <TableCell>
                           {alert.type === "new_user" ? (
                             <div className="flex flex-wrap items-center gap-2">
+                              {alert.verification_status === "awaiting_verification" ? (
+                                alert.whatsapp_allowed ? (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-9"
+                                    data-testid={`button-whatsapp-verification-${alert.id}`}
+                                    aria-label={`הכנת תזכורת אימות בוואטסאפ ל${alert.target_name}`}
+                                    title="קישור האימות נשלח למייל; וואטסאפ תיפתח עם תזכורת מוכנה"
+                                    disabled={preparingWhatsAppAlertId === alert.id}
+                                    onClick={() => void handleWhatsAppVerification(alert)}
+                                  >
+                                    {preparingWhatsAppAlertId === alert.id ? (
+                                      <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <MessageCircle className="ml-1 h-3.5 w-3.5 text-emerald-700" />
+                                    )}
+                                    תזכורת אימות בוואטסאפ
+                                  </Button>
+                                ) : (
+                                  <span className="text-xs text-slate-500">
+                                    הודעת וואטסאפ זמינה רק עם מספר טלפון והסכמה לקבלת הודעות שירות
+                                  </span>
+                                )
+                              ) : null}
                               {alert.is_read ? (
                                 <Badge className="bg-slate-100 text-slate-600">נבדקה</Badge>
                               ) : (

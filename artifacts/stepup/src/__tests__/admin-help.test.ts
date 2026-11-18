@@ -4,7 +4,9 @@ import {
   ADMIN_WHATSAPP_E164,
   ADMIN_WHATSAPP_PRESETS,
   adminWhatsAppUrl,
+  buildEmailVerificationWhatsAppMessage,
   israeliPhoneToE164,
+  sendEmailVerificationViaWhatsApp,
   whatsAppUrlForNumber,
 } from "@/lib/admin-help";
 
@@ -43,5 +45,24 @@ describe("admin WhatsApp help", () => {
     expect(whatsAppUrlForNumber("050-1234567", "שלום")).toContain("https://wa.me/972501234567");
     expect(whatsAppUrlForNumber("050-1234567", "שלום")).toContain("text=");
     expect(whatsAppUrlForNumber("123")).toBeNull();
+  });
+
+  it("creates a friendly branded email-verification WhatsApp draft", () => {
+    const message = buildEmailVerificationWhatsAppMessage(
+      "מטפלת חדשה",
+      "https://stepupapp.co/auth",
+    );
+    expect(message).toContain("שמנו לב שחשבון StepUp שלך עדיין לא אומת");
+    expect(message).toContain("שלחנו עכשיו קישור אימות לכתובת האימייל שלך");
+    expect(message).toContain("https://stepupapp.co/auth");
+    expect(message).toContain("אם כבר אימתת את החשבון, אפשר להתעלם");
+
+    const url = sendEmailVerificationViaWhatsApp(
+      "050-1234567",
+      "מטפלת חדשה",
+      "https://stepupapp.co/auth",
+    );
+    expect(url).toContain("https://wa.me/972501234567?text=");
+    expect(decodeURIComponent(url || "")).toContain("https://stepupapp.co/auth");
   });
 });

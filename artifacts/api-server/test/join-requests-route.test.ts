@@ -47,6 +47,11 @@ function fakeSupabase(
     isAdmin?: boolean;
     emailConfirmedAt?: string | null;
     authLookupFails?: boolean;
+    profileContact?: {
+      phone?: string | null;
+      full_name?: string | null;
+      service_updates_consent?: boolean;
+    };
     auditRows?: Array<{
       target_id: string;
       action: string;
@@ -62,7 +67,12 @@ function fakeSupabase(
         getUserById: vi.fn(async (userId: string) => ({
           data: {
             user: userId === request.user_id
-              ? { id: userId, email_confirmed_at: options.emailConfirmedAt ?? null }
+              ? {
+                  id: userId,
+                  email: request.email,
+                  email_confirmed_at: options.emailConfirmedAt ?? null,
+                  user_metadata: { full_name: request.full_name },
+                }
               : null,
           },
           error: options.authLookupFails ? { message: "auth lookup failed" } : null,
@@ -77,10 +87,29 @@ function fakeSupabase(
               eq() {
                 return {
                   maybeSingle: async () => ({
-                    data: { is_admin: options.isAdmin ?? true },
+                    data: {
+                      is_admin: options.isAdmin ?? true,
+                      phone: options.profileContact?.phone ?? request.phone,
+                      full_name: options.profileContact?.full_name ?? request.full_name,
+                      service_updates_consent:
+                        options.profileContact?.service_updates_consent ?? false,
+                    },
                     error: null,
                   }),
                 };
+              },
+              in() {
+                return Promise.resolve({
+                  data: request.user_id
+                    ? [{
+                        id: request.user_id,
+                        phone: options.profileContact?.phone ?? request.phone,
+                        service_updates_consent:
+                          options.profileContact?.service_updates_consent ?? false,
+                      }]
+                    : [],
+                  error: null,
+                });
               },
             };
           },
@@ -214,10 +243,15 @@ function fakeSupabase(
       }),
     },
   };
+  const publicAuth = {
+    auth: { resend: mocks.resendConfirmation },
+  };
+  mocks.resendConfirmation.mockResolvedValue({ error: null });
 
-  mocks.createClient.mockImplementation((_url: string, key: string) =>
-    key === "service-role-key" ? admin : caller,
-  );
+  mocks.createClient.mockImplementation((_url: string, key: string, options?: any) => {
+    if (key === "service-role-key") return admin;
+    return options?.global?.headers?.Authorization ? caller : publicAuth;
+  });
   return auditEntries;
 }
 
@@ -227,12 +261,18 @@ async function startRoute(
     isAdmin?: boolean;
     emailConfirmedAt?: string | null;
     authLookupFails?: boolean;
+    profileContact?: {
+      phone?: string | null;
+      full_name?: string | null;
+      service_updates_consent?: boolean;
+    };
   } = {},
 ) {
   const auditEntries = fakeSupabase(request, options);
   process.env.VITE_SUPABASE_URL = "https://supabase.example.test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
+  process.env.APP_PUBLIC_URL = "https://stepupapp.co";
 
   const app = express();
   app.use(express.json());
@@ -875,6 +915,113 @@ describe("GET /admin/signup-alerts", () => {
 
     expect(response.status).toBe(403);
     expect(started.auditEntries).toHaveLength(0);
+  });
+});
+
+describe("POST /admin/signup-alerts/verification-whatsapp", () => {
+  let server: Server | undefined;
+  const request: JoinRequest = {
+    id: "signup-whatsapp-request",
+    email: "hidden@example.com",
+    full_name: "מטפלת חדשה",
+    phone: "0501234567",
+    profession: "ריפוי בעיסוק",
+    user_id: "signup-whatsapp-user",
+    status: "approved",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(async () => {
+    if (server) await stopServer(server);
+    server = undefined;
+  });
+
+  const postVerificationLink = async (options: Parameters<typeof startRoute>[1] = {}) => {
+    const started = await startRoute(request, options);
+    server = started.server;
+    const response = await fetch(
+      started.url.replace("/admin/join-requests", "/admin/signup-alerts/verification-whatsapp"),
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ request_id: request.id }),
+      },
+    );
+    return { response, started };
+  };
+
+  it("resends the real verification email and returns the short first-party sign-in URL", async () => {
+    const { response, started } = await postVerificationLink({
+      profileContact: {
+        phone: "050-1234567",
+        full_name: "מטפלת חדשה",
+        service_updates_consent: true,
+      },
+    });
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({
+      success: true,
+      app_url: "https://stepupapp.co/auth",
+      phone: "050-1234567",
+      full_name: "מטפלת חדשה",
+    });
+    expect(body.app_url).not.toContain("supabase.example.test");
+    expect(mocks.resendConfirmation).toHaveBeenCalledWith({
+      type: "signup",
+      email: request.email,
+      options: { emailRedirectTo: "https://stepupapp.co/auth?type=signup" },
+    });
+    expect(started.auditEntries).toContainEqual(expect.objectContaining({
+      admin_id: "admin-user-id",
+      action: "signup_verification_reminder_email_sent",
+      target_type: "signup_alert",
+      target_id: request.id,
+      details: { follow_up_channel: "whatsapp_draft" },
+    }));
+  });
+
+  it("requires explicit service-message consent before preparing a WhatsApp link", async () => {
+    const { response, started } = await postVerificationLink({
+      profileContact: {
+        phone: "0501234567",
+        service_updates_consent: false,
+      },
+    });
+
+    expect(response.status).toBe(403);
+    expect(started.auditEntries).toHaveLength(0);
+  });
+
+  it("rejects non-admins and accounts that are already verified", async () => {
+    const nonAdmin = await postVerificationLink({
+      isAdmin: false,
+      profileContact: {
+        phone: "0501234567",
+        service_updates_consent: true,
+      },
+    });
+    expect(nonAdmin.response.status).toBe(403);
+
+    await stopServer(nonAdmin.started.server);
+    server = undefined;
+
+    const verified = await postVerificationLink({
+      emailConfirmedAt: "2026-11-18T12:00:00.000Z",
+      profileContact: {
+        phone: "0501234567",
+        service_updates_consent: true,
+      },
+    });
+    expect(verified.response.status).toBe(409);
+    expect(verified.started.auditEntries).toHaveLength(0);
   });
 });
 

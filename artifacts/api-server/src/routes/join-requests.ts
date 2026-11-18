@@ -419,10 +419,35 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
       }
     }
 
+    const userIds = (requests || [])
+      .map((request) => request.user_id)
+      .filter((userId): userId is string => Boolean(userId));
+    const contactByUserId = new Map<
+      string,
+      { phone: string | null; service_updates_consent: boolean }
+    >();
+    if (userIds.length > 0) {
+      const { data: contactProfiles, error: contactError } = await admin
+        .from("profiles")
+        .select("id, phone, service_updates_consent")
+        .in("id", userIds);
+      if (contactError) {
+        req.log?.warn({ err: contactError }, "Could not load signup WhatsApp preferences");
+      } else {
+        for (const profile of contactProfiles || []) {
+          contactByUserId.set(profile.id, {
+            phone: typeof profile.phone === "string" ? profile.phone : null,
+            service_updates_consent: profile.service_updates_consent === true,
+          });
+        }
+      }
+    }
+
     const signupAlerts = await Promise.all(
       (requests || []).map(async (request) => {
         const userId = request.user_id;
         if (!userId) return null;
+        const contact = contactByUserId.get(userId);
 
         let user: { email_confirmed_at?: string | null } | null = null;
         try {
@@ -464,6 +489,11 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
           status: request.status,
           created_at: request.created_at,
           alert_state: alertStateByRequestId.get(request.id) ?? null,
+          whatsapp_allowed: Boolean(
+            contact?.service_updates_consent &&
+            contact.phone &&
+            /^(?:\+972|972|0)[1-9][0-9]{7,8}$/.test(contact.phone.replace(/[\s\-().]/g, "")),
+          ),
           verification_status: user
             ? emailConfirmedAt
               ? "verified"
@@ -484,6 +514,117 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
   } catch (err: any) {
     req.log?.error({ err }, "Could not load admin signup alerts");
     res.status(500).json({ error: "לא ניתן לטעון התראות הרשמה כרגע" });
+  }
+});
+
+router.post("/admin/signup-alerts/verification-whatsapp", async (req, res): Promise<void> => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const { admin, caller, publicAuth } = envClients(authHeader);
+    const gate = await requireAdmin(admin, caller);
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
+      return;
+    }
+
+    const requestId = parseOptionalString(req.body?.request_id);
+    if (!requestId || requestId.length > 80) {
+      res.status(400).json({ error: "יש לבחור בקשת הצטרפות תקינה" });
+      return;
+    }
+
+    const cutoff = new Date(
+      Date.now() - SIGNUP_ALERT_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const { data: request, error: requestError } = await admin
+      .from("join_requests")
+      .select("id, user_id, created_at")
+      .eq("id", requestId)
+      .eq("status", "approved")
+      .not("user_id", "is", null)
+      .gte("created_at", cutoff)
+      .maybeSingle();
+    if (requestError) throw requestError;
+    if (!request?.user_id) {
+      res.status(404).json({ error: "בקשת ההצטרפות לא נמצאה" });
+      return;
+    }
+
+    const { data: authData, error: authError } =
+      await admin.auth.admin.getUserById(request.user_id);
+    const targetUser = authData?.user;
+    if (authError || !targetUser?.email) {
+      res.status(404).json({ error: "חשבון המטפל/ת לא נמצא" });
+      return;
+    }
+    if (targetUser.email_confirmed_at) {
+      res.status(409).json({ error: "כתובת האימייל כבר אומתה" });
+      return;
+    }
+
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("full_name, phone, service_updates_consent")
+      .eq("id", request.user_id)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    const phone = typeof profile?.phone === "string" ? profile.phone.trim() : "";
+    const normalizedPhone = phone.replace(/[\s\-().]/g, "");
+    if (profile?.service_updates_consent !== true || !/^(?:\+972|972|0)[1-9][0-9]{7,8}$/.test(normalizedPhone)) {
+      res.status(403).json({ error: "אין מספר טלפון תקין או הסכמה לקבלת הודעות שירות בוואטסאפ" });
+      return;
+    }
+
+    const rateLimit = consumeResendLimit(
+      `signup-whatsapp:${request.user_id}`,
+      1,
+    );
+    if (rateLimit.limited) {
+      res.status(429).json({
+        error: `אפשר להכין הודעת אימות נוספת בעוד ${rateLimit.retryAfterSeconds} שניות.`,
+        retryAfterSeconds: rateLimit.retryAfterSeconds,
+      });
+      return;
+    }
+
+    const { error: resendError } = await publicAuth.auth.resend({
+      type: "signup",
+      email: targetUser.email,
+      options: { emailRedirectTo: `${publicAppOrigin()}/auth?type=signup` },
+    });
+    if (resendError) {
+      req.log?.warn({ err: resendError }, "Could not resend signup verification email");
+      res.status(503).json({ error: "לא ניתן לשלוח קישור אימות כרגע" });
+      return;
+    }
+
+    const { error: auditError } = await admin.from("audit_log").insert({
+      admin_id: gate.userId,
+      action: "signup_verification_reminder_email_sent",
+      target_type: "signup_alert",
+      target_id: requestId,
+      details: { follow_up_channel: "whatsapp_draft" },
+    });
+    if (auditError) throw auditError;
+
+    res.status(200).json({
+      success: true,
+      app_url: `${publicAppOrigin()}/auth`,
+      phone,
+      full_name: profile?.full_name || targetUser.user_metadata?.full_name || "",
+    });
+  } catch (err: any) {
+    req.log?.error({ err }, "Could not prepare signup verification WhatsApp message");
+    if (isDbConnectionError(err)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(500).json({ error: "לא ניתן להכין הודעת אימות כרגע" });
   }
 });
 
