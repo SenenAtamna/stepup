@@ -26,7 +26,6 @@ import {
   subscriptionStatusLabel,
 } from "@/lib/admin-catalog";
 import { invokeApi } from "@/lib/apiClient";
-import { supabase } from "@/lib/supabase";
 import { sendPasswordResetViaWhatsApp } from "@/lib/admin-help";
 
 const AdminUsers = () => {
@@ -103,58 +102,49 @@ const AdminUsers = () => {
       return;
     }
 
+    const whatsappWindow = window.open("about:blank", "_blank");
+    if (!whatsappWindow) {
+      showError("לא ניתן לפתוח חלון WhatsApp. בדוק שחסימת החלונות הקופצים כבויה.");
+      return;
+    }
+    whatsappWindow.opener = null;
+
     setResetting(therapist.id);
     try {
-      // AUTO-VERIFY EMAIL: Admin is helping via WhatsApp = user is verified
-      // This solves the problem where users can't login due to unverified email
-      const { error: verifyError } = await supabase.auth.admin.updateUserById(
-        therapist.id,
-        { email_confirm: true }
-      );
-
-      if (verifyError) {
-        console.error("[password-reset-whatsapp] email verification failed:", verifyError.message);
-        // Continue anyway - not critical
-      }
-
-      // Generate reset link using Supabase admin API
-      const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
-        type: "recovery",
-        email: therapist.email,
+      const { data, error } = await invokeApi("admin/reset-password-whatsapp", {
+        user_id: therapist.id,
       });
-
-      const resetLink = linkData?.properties?.action_link;
-      if (linkError || !resetLink) {
-        console.error("[password-reset-whatsapp] failed to generate link:", linkError?.message);
+      if (error) {
+        whatsappWindow.close();
+        showError(error.message);
+        return;
+      }
+      if (
+        typeof data?.reset_link !== "string" ||
+        !data.reset_link.trim() ||
+        typeof data?.phone !== "string"
+      ) {
+        whatsappWindow.close();
         showError("לא ניתן ליצור קישור לאיפוס סיסמה");
         return;
       }
 
-      // Generate WhatsApp URL with pre-filled message
       const whatsappUrl = sendPasswordResetViaWhatsApp(
-        therapist.phone,
-        therapist.full_name || therapist.email,
-        resetLink
+        data.phone,
+        data?.full_name || therapist.full_name || therapist.email,
+        data.reset_link,
       );
 
       if (!whatsappUrl) {
+        whatsappWindow.close();
         showError("מספר הטלפון אינו תקין");
         return;
       }
 
-      // Open WhatsApp in new tab
-      window.open(whatsappUrl, "_blank");
-
-      // Log audit action
-      await logAuditAction("reset_password_whatsapp", "profile", therapist.id, {
-        name: therapist.full_name,
-        phone: therapist.phone,
-        email_verified: true,
-      });
-
-      showSuccess("אימייל אומת והקישור נשלח בוואטסאפ");
+      whatsappWindow.location.href = whatsappUrl;
+      showSuccess("נפתחה טיוטת WhatsApp. יש ללחוץ על שליחה כדי להעביר את הקישור.");
     } catch (e: any) {
-      console.error("[password-reset-whatsapp] error:", e);
+      whatsappWindow.close();
       showError(e.message || "שגיאה בשליחת הקישור");
     } finally {
       setResetting(null);
@@ -200,7 +190,7 @@ const AdminUsers = () => {
       <div className="flex min-w-0 flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-slate-900">ניהול משתמשים</h1>
-          <p className="text-slate-500 text-sm mt-1">ניהול מטפלים וחשבונות</p>
+          <p className="text-slate-500 text-sm mt-1">ניהול מטפלים וחשבונות · WhatsApp נפתחת כטיוטה; יש ללחוץ על שליחה.</p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <div className="flex-1 sm:flex-none [&>button]:w-full sm:[&>button]:w-auto"><AddUserDialog organizations={organizations} onSuccess={refetch} /></div>
@@ -323,8 +313,8 @@ const AdminUsers = () => {
                               className="h-8 w-8 p-0"
                               onClick={() => handleResetPasswordWhatsApp(t)}
                               disabled={deleting === t.id || resetting === t.id || !t.email || !t.phone}
-                              title="שליחת קישור לאיפוס סיסמה בוואטסאפ"
-                              aria-label="שליחת קישור לאיפוס סיסמה בוואטסאפ"
+                              title="פתיחת טיוטת קישור לאיפוס בוואטסאפ; יש ללחוץ על שליחה"
+                              aria-label="פתיחת טיוטת קישור לאיפוס בוואטסאפ; יש ללחוץ על שליחה"
                             >
                               {resetting === t.id ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />

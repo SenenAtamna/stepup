@@ -195,4 +195,121 @@ router.post("/admin/reset-password", async (req, res) => {
   }
 });
 
+router.post("/admin/reset-password-whatsapp", async (req, res): Promise<void> => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const supabaseUrl = process.env.VITE_SUPABASE_URL ?? "";
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+    const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+    if (!supabaseUrl || !serviceRoleKey || !anonKey) {
+      res.status(500).json({ error: "תצורת השרת חסרה" });
+      return;
+    }
+
+    const callerClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const {
+      data: { user: caller },
+    } = await callerClient.auth.getUser();
+    if (!caller) {
+      res.status(401).json({ error: "Invalid session" });
+      return;
+    }
+
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: callerProfile, error: callerProfileError } = await adminClient
+      .from("profiles")
+      .select("is_admin")
+      .eq("id", caller.id)
+      .maybeSingle();
+    if (callerProfileError) throw callerProfileError;
+    if (callerProfile?.is_admin !== true) {
+      res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
+      return;
+    }
+
+    const userId = typeof req.body?.user_id === "string" ? req.body.user_id.trim() : "";
+    if (!userId) {
+      res.status(400).json({ error: "חסר מזהה משתמש" });
+      return;
+    }
+
+    const { data: targetData, error: targetError } =
+      await adminClient.auth.admin.getUserById(userId);
+    const targetUser = targetData?.user;
+    if (targetError || !targetUser) {
+      res.status(404).json({ error: "המשתמש לא נמצא" });
+      return;
+    }
+    if (!targetUser.email) {
+      res.status(400).json({ error: "למשתמש אין כתובת אימייל" });
+      return;
+    }
+
+    const { data: targetProfile, error: targetProfileError } = await adminClient
+      .from("profiles")
+      .select("full_name, phone")
+      .eq("id", userId)
+      .maybeSingle();
+    if (targetProfileError) throw targetProfileError;
+
+    const rawPhone = typeof targetProfile?.phone === "string" ? targetProfile.phone : "";
+    const phone = rawPhone.trim().replace(/[\s\-().]/g, "");
+    const validIsraeliPhone =
+      /^\+972[1-9]\d{7,8}$/.test(phone) ||
+      /^972[1-9]\d{7,8}$/.test(phone) ||
+      /^0[1-9]\d{7,8}$/.test(phone);
+    if (!validIsraeliPhone) {
+      res.status(400).json({ error: "מספר הטלפון אינו תקין" });
+      return;
+    }
+
+    const { data: linkData, error: linkError } = await adminClient.auth.admin.generateLink({
+      type: "recovery",
+      email: targetUser.email,
+      options: {
+        redirectTo: `${publicAppOrigin()}/auth?type=recovery`,
+      },
+    });
+    const resetLink = linkData?.properties?.action_link;
+    if (linkError || !resetLink) {
+      req.log?.error({ err: linkError }, "Could not generate WhatsApp password recovery link");
+      res.status(500).json({ error: "לא ניתן ליצור קישור לאיפוס סיסמה" });
+      return;
+    }
+
+    const { error: auditError } = await adminClient.from("audit_log").insert({
+      admin_id: caller.id,
+      action: "reset_password_whatsapp",
+      target_type: "profile",
+      target_id: userId,
+      details: { channel: "whatsapp" },
+    });
+    if (auditError) throw auditError;
+
+    res.status(200).json({
+      success: true,
+      reset_link: resetLink,
+      phone: rawPhone,
+      full_name: targetProfile?.full_name || targetUser.user_metadata?.full_name || "",
+    });
+  } catch (err: any) {
+    req.log?.error({ err }, "Could not prepare WhatsApp password recovery");
+    if (isDbConnectionError(err)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(500).json({ error: "לא ניתן ליצור קישור לאיפוס סיסמה" });
+  }
+});
+
 export default router;

@@ -35,7 +35,6 @@ import { showError, showSuccess } from "@/utils/toast";
 import { whatsAppUrlForNumber, sendPasswordResetViaWhatsApp } from "@/lib/admin-help";
 import { AddBillingHistoryDialog } from "@/components/AddBillingHistoryDialog";
 import { normalizeDiagnosisForDisplay } from "@/utils/diagnosis";
-import { supabase } from "@/lib/supabase";
 
 const formatDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString("he-IL") : "—";
@@ -132,58 +131,49 @@ const AdminTherapistFolder = () => {
       return;
     }
 
+    const whatsappWindow = window.open("about:blank", "_blank");
+    if (!whatsappWindow) {
+      showError("לא ניתן לפתוח חלון WhatsApp. בדוק שחסימת החלונות הקופצים כבויה.");
+      return;
+    }
+    whatsappWindow.opener = null;
+
     setResetting(true);
     try {
-      // AUTO-VERIFY EMAIL: Admin is helping via WhatsApp = user is verified
-      // This solves the problem where users can't login due to unverified email
-      const { error: verifyError } = await supabase.auth.admin.updateUserById(
-        therapist.id,
-        { email_confirm: true }
-      );
-
-      if (verifyError) {
-        console.error("[password-reset-whatsapp] email verification failed:", verifyError.message);
-        // Continue anyway - not critical
-      }
-
-      // Generate reset link using Supabase admin API
-      const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
-        type: "recovery",
-        email: therapist.email,
+      const { data, error: requestError } = await invokeApi("admin/reset-password-whatsapp", {
+        user_id: therapist.id,
       });
-
-      const resetLink = linkData?.properties?.action_link;
-      if (linkError || !resetLink) {
-        console.error("[password-reset-whatsapp] failed to generate link:", linkError?.message);
+      if (requestError) {
+        whatsappWindow.close();
+        showError(requestError.message);
+        return;
+      }
+      if (
+        typeof data?.reset_link !== "string" ||
+        !data.reset_link.trim() ||
+        typeof data?.phone !== "string"
+      ) {
+        whatsappWindow.close();
         showError("לא ניתן ליצור קישור לאיפוס סיסמה");
         return;
       }
 
-      // Generate WhatsApp URL with pre-filled message
       const whatsappUrl = sendPasswordResetViaWhatsApp(
-        therapist.phone,
-        therapist.full_name || therapist.email,
-        resetLink
+        data.phone,
+        data?.full_name || therapist.full_name || therapist.email,
+        data.reset_link,
       );
 
       if (!whatsappUrl) {
+        whatsappWindow.close();
         showError("מספר הטלפון אינו תקין");
         return;
       }
 
-      // Open WhatsApp in new tab
-      window.open(whatsappUrl, "_blank");
-
-      // Log audit action
-      await logAuditAction("reset_password_whatsapp", "profile", therapist.id, {
-        name: therapist.full_name,
-        phone: therapist.phone,
-        email_verified: true,
-      });
-
-      showSuccess("אימייל אומת והקישור נשלח בוואטסאפ - לחץ 'שלח' להעביר למטפל");
+      whatsappWindow.location.href = whatsappUrl;
+      showSuccess("נפתחה טיוטת WhatsApp. יש ללחוץ על שליחה כדי להעביר את הקישור.");
     } catch (error: any) {
-      console.error("[password-reset-whatsapp] error:", error);
+      whatsappWindow.close();
       showError(error?.message || "שגיאה בשליחת הקישור");
     } finally {
       setResetting(false);
@@ -286,6 +276,9 @@ const AdminTherapistFolder = () => {
               איפוס סיסמה בוואטסאפ
             </Button>
           ) : null}
+          <p className="w-full text-xs text-slate-500">
+            פתיחת WhatsApp תציג טיוטה בלבד; יש ללחוץ על שליחה כדי להעביר את הקישור.
+          </p>
           {whatsappHref ? (
             <Button variant="outline" className="gap-2 text-emerald-700 border-emerald-200" asChild>
               <a href={whatsappHref} target="_blank" rel="noopener noreferrer">
