@@ -759,14 +759,14 @@ content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.d
 id = "LEWUcDTxleNgT9fd1ftct"
 uri = "file://generated-artifacts/%D7%AA%D7%9C%D7%90-%D7%90%D7%A7%D7%95%D7%9C%D7%95%D7%92%D7%99%D7%AA-%D7%9E%D7%A2%D7%95%D7%93%D7%9B%D7%A0%D7%AA-%D7%9C%D7%91%D7%93%D7%99%D7%A7%D7%94.docx"
 type = "word_document"
-title = "תל״א מעודכנת לבדיקה — ללא תווית טיוטה"
-description = "גרסה מעודכנת עם נתוני בדיקה מסומנים. מצב האישור נשאר ברור בלי לשנות את תהליך האישור."
+title = "התל״א האקולוגית האחרונה שנוצרה"
+description = "הקובץ המעודכן שנוצר ב־15 בנובמבר 2026."
 logical_id = "28002316-1537-4bac-881b-bef721bf5a5f"
 content_hash = "sha256:3da5c62d5d00017b18bb6071ba4de532d374071fb8939f1f4a15305679479c82"
 size = 12926
 mtime_ms = 1794733134116
-storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/28002316-1537-4bac-881b-bef721bf5a5f/0ef97f21-8fb2-412d-88ae-fd8b7e6e09d3"
-storage_version_token = "1794733198685993"
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/28002316-1537-4bac-881b-bef721bf5a5f/4218ae13-7256-4258-8aeb-c99e89197bdf"
+storage_version_token = "1795030017367691"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 [[outputs]]
