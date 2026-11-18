@@ -143,6 +143,59 @@ describe("session and template save error boundaries", () => {
     },
   );
 
+  it("keeps a failed save and its form values when approved goals finish loading", async () => {
+    mockSessionInsert.mockResolvedValue({
+      data: null,
+      error: { message: "temporary session write failure" },
+    });
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <SessionDialog
+        childId={CHILD_ID}
+        childName="ילד בדיקה"
+        defaultDate="2025-01-15"
+        defaultTime="10:30"
+        onSuccess={mockOnSuccess}
+        open
+        onOpenChange={onOpenChange}
+        agreedGoals={[]}
+      />,
+    );
+
+    const notes = await screen.findByPlaceholderText(
+      "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
+    );
+    fireEvent.change(notes, { target: { value: "תיאור שנשמר בזמן טעינת המטרות" } });
+    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+    await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
+    fireEvent.change(notes, { target: { value: "תיאור שנשמר בזמן טעינת המטרות" } });
+    for (const metric of ["cooperation", "focus", "progress"]) {
+      fireEvent.click(screen.getByTestId(`button-session-metric-${metric}-3`));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "שמור תיעוד מפגש" }));
+
+    expect(await screen.findByTestId("dashboard-documentation-save-error")).toBeTruthy();
+    rerender(
+      <SessionDialog
+        childId={CHILD_ID}
+        childName="ילד בדיקה"
+        defaultDate="2025-01-15"
+        defaultTime="10:30"
+        onSuccess={mockOnSuccess}
+        open
+        onOpenChange={onOpenChange}
+        agreedGoals={[GOAL]}
+      />,
+    );
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByTestId("dashboard-documentation-save-error")).toBeTruthy();
+    expect(
+      (screen.getByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...") as HTMLTextAreaElement)
+        .value,
+    ).toBe("תיאור שנשמר בזמן טעינת המטרות");
+  });
+
   it("preselects a goal and shows the prior recorded status in a quick session", async () => {
     const goal = { id: "goal-quick", description: "יבקש עזרה בזמן פעילות" };
     render(

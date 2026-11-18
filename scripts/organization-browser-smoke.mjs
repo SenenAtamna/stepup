@@ -1951,11 +1951,35 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   let sessionWriteWasIntercepted = false;
   try {
     await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
-    await waitForExpression(
-      browser,
-      'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
-      `the failed ${childProfileProfession} child-profile session save error`,
-    );
+    try {
+      await waitForExpression(
+        browser,
+        'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
+        `the failed ${childProfileProfession} child-profile session save error`,
+      );
+    } catch (error) {
+      const saveState = await browser.evaluate(`JSON.stringify((() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        return {
+          url: window.location.href,
+          dialogOpen: Boolean(dialog),
+          dialogText: dialog?.innerText?.slice(0, 1200) || "",
+          saveErrors: [...document.querySelectorAll('[data-testid*="save-error"]')].map((node) => ({
+            testId: node.getAttribute("data-testid"),
+            text: node.textContent?.trim(),
+          })),
+          alerts: [...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent?.trim()).filter(Boolean),
+          saveButtons: [...(dialog?.querySelectorAll('button') ?? [])]
+            .filter((button) => /שמור|שומר/.test(button.textContent || ""))
+            .map((button) => ({ text: button.textContent?.trim(), disabled: button.disabled })),
+          sessionResources: performance.getEntriesByType("resource")
+            .filter((entry) => entry.name.includes("/rest/v1/sessions"))
+            .slice(-5)
+            .map((entry) => ({ name: entry.name, responseStatus: entry.responseStatus })),
+        };
+      })())`);
+      throw new Error(`${error instanceof Error ? error.message : String(error)}; child-profile-session-save-state=${saveState}`);
+    }
   } finally {
     sessionWriteWasIntercepted = await stopSessionWriteFailure();
   }

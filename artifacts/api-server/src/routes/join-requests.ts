@@ -179,12 +179,8 @@ router.post("/join-request", async (req, res) => {
 
     const emailRedirectTo = `${publicAppOrigin()}/auth?type=signup`;
     const provisioned = await inviteAndProvisionUser(admin, inviteParsed.value, {
-      // CHANGED: Admin approval = verified user (solves email verification problem)
-      // Logic: If admin reviewed and approved the join request, treat user as verified
-      // This prevents users from being blocked by email verification they can't complete
-      callerIsAdmin: true,
-      // The verification email is the only user-facing message needed here.
-      // Sending a second welcome email before verification adds delay and confusion.
+      // Public signup cannot confirm ownership of the submitted email address.
+      callerIsAdmin: false,
       sendWelcomeMessage: false,
     });
     if ("error" in provisioned) return res.status(provisioned.status).json({ error: provisioned.error });
@@ -208,10 +204,31 @@ router.post("/join-request", async (req, res) => {
       return res.status(500).json({ error: "לא ניתן לשמור את פרטי הקשר כרגע. נסו שוב מאוחר יותר." });
     }
 
-    // NOTE: Email verification email is NO LONGER SENT here
-    // Reason: callerIsAdmin: true means email is auto-verified
-    // Admin approval = user is verified, no verification email needed
-    // This solves the problem where therapists don't check email
+    let confirmationSent = false;
+    try {
+      const { error: confirmationError } = await publicAuth.auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo },
+      });
+      confirmationSent = !confirmationError;
+      if (confirmationError) {
+        req.log?.warn("Signup confirmation email could not be sent");
+      }
+    } catch (confirmationError) {
+      req.log?.warn({ error: confirmationError }, "Signup confirmation email request failed");
+    }
+    if (!confirmationSent) {
+      try {
+        const { error: cleanupError } = await admin.auth.admin.deleteUser(provisioned.userId);
+        if (cleanupError) {
+          req.log?.error({ error: cleanupError }, "Could not remove unconfirmed signup account");
+        }
+      } catch (cleanupError) {
+        req.log?.error({ error: cleanupError }, "Could not remove unconfirmed signup account");
+      }
+      return res.status(503).json({ error: RESEND_CONFIRMATION_ERROR });
+    }
 
     const reviewedAt = new Date().toISOString();
     const { data: insertedRequest, error } = await admin

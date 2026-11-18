@@ -910,7 +910,7 @@ describe("authenticated administrator routes at responsive viewports", () => {
       expect(screen.getByRole("heading", { name: "ניהול משתמשים" })).toBeTruthy();
       expectUsableControl("הוסף משתמש חדש");
       expectUsableControl("ייצוא CSV");
-      expectUsableControl("שליחת קישור לאיפוס סיסמה");
+      expectUsableControl("שליחת קישור לאיפוס סיסמה באימייל");
       expectUsableControl("מחיקת משתמש");
       expectNoDocumentOverflow(width);
     },

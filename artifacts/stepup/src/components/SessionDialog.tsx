@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -123,6 +123,10 @@ const SessionDialog = ({
   initialGoalStatus,
   lastSessionContext,
 }: SessionDialogProps) => {
+  // Goal data may arrive after opening; reading the latest value here avoids
+  // rerunning the effect that initializes and resets the editable form.
+  const suppliedAgreedGoalsRef = useRef(suppliedAgreedGoals);
+  suppliedAgreedGoalsRef.current = suppliedAgreedGoals;
   const isEdit = !!session;
   const occupationalTherapyForm = getOccupationalTherapySessionForm(profession);
   const speechLanguageForm = getSpeechLanguageSessionForm(profession);
@@ -567,7 +571,7 @@ const SessionDialog = ({
       const fetchGoals = async () => {
         try {
           const childQuery = supabase.from('children').select('yearly_goals').eq('id', childId).single();
-          const reportQuery = suppliedAgreedGoals
+          const reportQuery = suppliedAgreedGoalsRef.current
             ? Promise.resolve({ data: null, error: null })
             : supabase.from('ai_reports')
                 .select('id, content')
@@ -583,12 +587,13 @@ const SessionDialog = ({
             : [];
           setGoalTrackingRecords(storedGoals);
           setGoalTrackingRecordsLoaded(true);
-          if (suppliedAgreedGoals) {
-            setChildGoals([...suppliedAgreedGoals]);
+          const latestSuppliedAgreedGoals = suppliedAgreedGoalsRef.current;
+          if (latestSuppliedAgreedGoals) {
+            setChildGoals([...latestSuppliedAgreedGoals]);
             if (
               !session &&
               initialSelectedGoalId &&
-              suppliedAgreedGoals.some((goal) => goal.id === initialSelectedGoalId)
+              latestSuppliedAgreedGoals.some((goal) => goal.id === initialSelectedGoalId)
             ) {
               setSelectedGoals([initialSelectedGoalId]);
               setGoalStatuses({
@@ -627,7 +632,26 @@ const SessionDialog = ({
       };
       void fetchGoals();
     }
-  }, [open, session, childId, defaultDate, defaultTime, profession, suppliedAgreedGoals, initialSelectedGoalId, initialGoalStatus, isOccupationalTherapy, isSpeechLanguagePathology, isPhysicalTherapy, isEmotionalTherapy, isBehaviorAnalysis, isClassTeacher]);
+  }, [open, session, childId, defaultDate, defaultTime, profession, initialSelectedGoalId, initialGoalStatus, isOccupationalTherapy, isSpeechLanguagePathology, isPhysicalTherapy, isEmotionalTherapy, isBehaviorAnalysis, isClassTeacher]);
+
+  useEffect(() => {
+    if (!open || !suppliedAgreedGoals) return;
+    setChildGoals([...suppliedAgreedGoals]);
+    if (
+      !session &&
+      initialSelectedGoalId &&
+      suppliedAgreedGoals.some((goal) => goal.id === initialSelectedGoalId)
+    ) {
+      setSelectedGoals((current) =>
+        current.includes(initialSelectedGoalId) ? current : [initialSelectedGoalId],
+      );
+      setGoalStatuses((current) =>
+        current[initialSelectedGoalId]
+          ? current
+          : { ...current, [initialSelectedGoalId]: initialGoalStatus || "in_progress" },
+      );
+    }
+  }, [open, session, suppliedAgreedGoals, initialSelectedGoalId, initialGoalStatus]);
 
   const handleSelect = (id: string, value: string) => {
     setSelections(prev => ({ ...prev, [id]: value }));

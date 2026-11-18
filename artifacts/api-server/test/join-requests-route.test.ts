@@ -483,9 +483,38 @@ describe("POST /join-request public signup", () => {
     });
 
     expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      error: "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.",
+    });
     expect(mocks.deleteUser).toHaveBeenCalledWith("created-user-id");
     expect(started.insertedSignup()).toBeUndefined();
     expect(mocks.sendSignupNotificationEmail).not.toHaveBeenCalled();
+  });
+
+  it("removes the unconfirmed account when the confirmation provider throws", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    mocks.resendConfirmation.mockRejectedValue(new Error("provider unavailable"));
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.34",
+      },
+      body: JSON.stringify({
+        full_name: "נועה כהן",
+        email: "noa-throw@example.com",
+        profession: "פיזיותרפיה",
+        password: "safe-password-123",
+      }),
+    });
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      error: "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.",
+    });
+    expect(mocks.deleteUser).toHaveBeenCalledWith("created-user-id");
+    expect(started.insertedSignup()).toBeUndefined();
   });
 });
 
