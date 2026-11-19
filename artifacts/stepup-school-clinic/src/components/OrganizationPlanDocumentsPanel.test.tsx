@@ -144,6 +144,66 @@ describe("organization plan goal alignment", () => {
     expect(screen.getByTestId("tab-individual-plan")).toBeTruthy();
   });
 
+  it("builds the TAHI functional profile, imports existing records, and creates three nested objectives", async () => {
+    api.list.mockResolvedValue({
+      documents: [],
+      professionKey: null,
+      tachiAvailable: true,
+      childSettings: [{
+        childId: "child-1",
+        schoolYear: "2026-2027",
+        settingType: "mainstream_personal_eligibility",
+        updatedAt: "2026-11-13T00:00:00Z",
+      }],
+    });
+    render(<OrganizationPlanDocumentsPanel
+      childId="child-1"
+      childName="נועה"
+      profession="גננת"
+      currentUserId="teacher-1"
+      isManager={false}
+      canCreate
+      ecologicalAvailable={false}
+      activeTrack="tachi"
+      teamMembers={[{ id: "00000000-0000-4000-8000-000000000001", name: "מחנכת", role: "גננת" }]}
+      clinicalProfiles={[{
+        profession: "ריפוי בעיסוק",
+        therapistName: "מרפאה בעיסוק",
+        updatedAt: "2026-11-12",
+        content: {
+          strengths: "מתמידה במשימה",
+          answers: { participation: ["משתתפת בפעילות קבוצתית"] },
+          notes: {},
+        },
+      }]}
+      observations={[{
+        location: "חצר",
+        date: "2026-11-13",
+        description: "ניגשה למשחק לאחר הזמנה.",
+        createdAt: "2026-11-13T09:00:00Z",
+      }]}
+      sessions={[]}
+      notes={[]}
+      initialEducationalSettingType="mainstream_personal_eligibility"
+      onOpenEcological={vi.fn()}
+    />);
+
+    fireEvent.click(await screen.findByTestId("tab-tachi-plan"));
+    fireEvent.click(await screen.findByTestId("button-new-plan-document"));
+    expect(screen.getAllByText("מוקדי כוח, חוזקות ומשאבים")).toHaveLength(6);
+    expect(screen.getAllByText("מוקדים לחיזוק ותמיכה נדרשת")).toHaveLength(6);
+
+    fireEvent.click(screen.getByTestId("tachi-evidence-import").querySelector("summary")!);
+    expect(screen.getByText(/שאלון מקצועי/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /הוספת שאלון מקצועי/ }));
+    const evidenceFields = screen.getAllByRole("textbox", { name: "מידע מתועד ששולב מתיק הילד" }) as HTMLTextAreaElement[];
+    expect(evidenceFields[0].value).toContain("מתמידה במשימה");
+
+    fireEvent.click(screen.getByRole("button", { name: "הוספת מטרה שנתית" }));
+    expect(screen.getAllByRole("textbox", { name: "יעד קצר טווח" })).toHaveLength(3);
+    expect(screen.getAllByRole("textbox", { name: "אמת מידה להצלחה" })).toHaveLength(3);
+  });
+
   it("previews a saved TACHI and downloads its Word document", async () => {
     api.list.mockResolvedValue({
       documents: [{

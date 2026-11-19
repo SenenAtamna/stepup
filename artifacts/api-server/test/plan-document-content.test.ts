@@ -66,6 +66,82 @@ describe("organization plan document content", () => {
     }
   });
 
+  it("requires a complete SMART TAHI goal with exactly three measurable objectives on submission", () => {
+    const domains = [
+      "לימודי",
+      "שפתי / תקשורתי",
+      "רגשי / התנהגותי",
+      "חברתי",
+      "מוטורי / חושי",
+      "כישורי חיים והתארגנות",
+    ];
+    const complete = validatePlanDocumentContent("tachi_inclusion_plan", {
+      values: { evaluation_stage: "גיבוש תחילת שנה" },
+      repeatSections: {
+        functional_profile: domains.map((functional_domain, index) => ({
+          id: `profile-${index}`,
+          values: { functional_domain, strengths: "", support_focus: "" },
+        })),
+        tachi_goals: [{
+          id: "goal-1",
+          values: {
+            goal_area: "חברתי והשתתפות בקבוצת השווים",
+            annual_goal: "יצטרף למשחק עם קבוצת השווים.",
+            class_curriculum_link: "השתתפות בפעילות חברתית במסגרת הלימודים.",
+            goal_baseline: "נדרשת הזמנה ותיווך של מבוגר.",
+            goal_success_criteria: "יצטרף ל־4 מתוך 5 הזדמנויות.",
+            goal_timeframe: "עד הערכת הביניים",
+            goal_responsible_role: "מחנכת / גננת",
+            goal_responsible_person_id: "00000000-0000-4000-8000-000000000001",
+          },
+          objectives: Array.from({ length: 3 }, (_, index) => ({
+            id: `objective-${index}`,
+            values: {
+              objective: `יעד קצר ${index + 1}`,
+              success_criteria: "ב־4 מתוך 5 הזדמנויות",
+              timeframe: "עד ינואר",
+              accommodation_types: ["התאמה"],
+              accommodations: "תמיכה חזותית במעבר.",
+              responsible_role: "מחנכת / גננת",
+              responsible_person_id: "00000000-0000-4000-8000-000000000001",
+            },
+          })),
+        }],
+      },
+    }, { requireComplete: true });
+
+    expect(complete.ok).toBe(true);
+    if (complete.ok) {
+      expect(complete.content.repeatSections?.tachi_goals?.[0].objectives).toHaveLength(3);
+    }
+
+    const incomplete = validatePlanDocumentContent("tachi_inclusion_plan", {
+      values: { evaluation_stage: "גיבוש תחילת שנה" },
+      repeatSections: {
+        functional_profile: domains.map((functional_domain, index) => ({
+          id: `profile-${index}`,
+          values: { functional_domain },
+        })),
+        tachi_goals: [{
+          id: "goal-1",
+          values: {
+            goal_area: "חברתי והשתתפות בקבוצת השווים",
+            annual_goal: "יצטרף למשחק.",
+            class_curriculum_link: "השתתפות חברתית.",
+            goal_baseline: "נדרש תיווך.",
+            goal_success_criteria: "4 מתוך 5",
+            goal_timeframe: "עד ינואר",
+          },
+          objectives: [{
+            id: "objective-1",
+            values: { objective: "יעד קצר", success_criteria: "4 מתוך 5", timeframe: "עד ינואר" },
+          }],
+        }],
+      },
+    }, { requireComplete: true });
+    expect(incomplete.ok).toBe(false);
+  });
+
   it("keeps annual child-level goals separate and permits explicit links only in plan goal sections", () => {
     const goalId = "2de8d9f7-48ad-4c58-a8fd-3d2b6e8243da";
     const overarching = validatePlanDocumentContent("child_overarching_goals", {

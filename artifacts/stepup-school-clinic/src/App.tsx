@@ -545,6 +545,17 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
   const childGoals = store.goals.filter((goal) => goal.childId === child.id);
   const childNotes = store.notes.filter((note) => note.childId === child.id);
   const childTeam = assignedMembers(store.team, child);
+  const planTeamMembers = store.team
+    .filter((member) => childTeam.some(({ member: assigned }) => assigned.id === member.id)
+      || member.role === "מנהל/ת ארגון"
+      || (member.role === "מנהל/ת מערכת" && member.id === store.currentUserId))
+    .map((member) => ({
+      id: member.id,
+      name: member.name,
+      role: member.role === "מנהל/ת ארגון" || member.role === "מנהל/ת מערכת"
+        ? member.role
+        : member.baseProfession || "איש צוות",
+    }));
   const assignmentHistory = childAssignments(child).filter((assignment) => assignment.status !== 'פעילה');
   const profession = sessionProfession(store.currentUserProfession);
   const ownAssignment = activeChildAssignments(child).find((assignment) => assignment.therapistId === store.currentUserId);
@@ -606,6 +617,11 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
       isManager={store.currentUserRole === "manager" || store.currentUserRole === "admin"}
       canCreate={canChangeRecord || store.currentUserRole === "manager" || store.currentUserRole === "admin"}
       ecologicalAvailable={ecologicalAvailable}
+      teamMembers={planTeamMembers}
+      clinicalProfiles={store.clinicalProfiles.filter((profile) => profile.childId === child.id)}
+      observations={store.observations.filter((item) => item.childId === child.id)}
+      sessions={childSessions}
+      notes={childNotes}
       initialEducationalSettingType={child.educationalSettingType ?? null}
       onOpenEcological={() => document.getElementById("ecological-iep")?.scrollIntoView({ behavior: "smooth", block: "start" })}
     />
@@ -993,6 +1009,7 @@ function serverStore(value: any): Store & { capabilities?: CapabilityPolicy } {
       profession: String(item.profession || ""),
       isComplete: Boolean(item.isComplete),
       updatedAt: String(item.updatedAt || item.updated_at || ""),
+      content: item.content && typeof item.content === "object" && !Array.isArray(item.content) ? item.content : undefined,
     })) : [],
     audit: value.audit ?? [],
     currentUserId: value.currentUserId ?? "",

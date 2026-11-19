@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "document_type": "tachi_inclusion_plan",
-  "version": 1,
+  "version": 2,
   "title": "תח״י — תוכנית חינוכית יחידנית לתלמיד/ה במסגרת חינוך רגילה",
   "framework": "Inclusive-Education-Statutory-Plan",
   "regulatory_context": "מסגרת חינוך רגילה (גן רגיל / כיתת אם) — זכאות לשירותי חינוך מיוחד (סל שילוב / הכלה)",
@@ -57,6 +57,30 @@
           ]
         },
         {
+          "id": "evaluation_stage",
+          "label": "שלב התוכנית",
+          "type": "single_select",
+          "required": false,
+          "options": [
+            "גיבוש תחילת שנה",
+            "הערכת ביניים",
+            "הערכה מסכמת"
+          ]
+        },
+        {
+          "id": "intervention_models",
+          "label": "אופן ההתערבות",
+          "type": "multi_select",
+          "required": false,
+          "options": [
+            "עבודה פרטנית בחדר טיפול",
+            "עבודה קבוצתית בחדר טיפול",
+            "טיפול מוכלל בסביבת הלמידה",
+            "ניטור יומיומי",
+            "היוועצות"
+          ]
+        },
+        {
           "id": "support_schedule_summary",
           "label": "פירוט שעות התמיכה והאופן שבו הן ניתנות (בתוך הכיתה/הגן או מחוצה לה)",
           "type": "long_text",
@@ -77,23 +101,78 @@
         },
         {
           "id": "student_and_family_voice",
-          "label": "עמדת התלמיד/ה ובקשות ההורים",
+          "label": "עמדת התלמיד/ה ובקשות ההורים — מידע שנשמר במבנה קודם",
           "type": "long_text",
           "required": false,
+          "legacy": true,
           "placeholder": "הפרדה ברורה בין דברי התלמיד/ה לדיווח ההורים ומועד השיחה."
         },
         {
-          "id": "academic_social_emotional_functioning",
-          "label": "תמונת מצב תפקודית: לימודית/קוגניטיבית, שפתית-תקשורתית, חברתית ורגשית-התנהגותית",
+          "id": "student_voice",
+          "label": "עמדת התלמיד/ה, רצונותיו/ה וביטוי עצמי",
           "type": "long_text",
           "required": false,
+          "placeholder": "יש לתעד את דברי התלמיד/ה ואת אופן איסופם, בלי לייחס לו/ה דברים שלא נאמרו."
+        },
+        {
+          "id": "parent_requests",
+          "label": "בקשות ההורים ושיתוף המשפחה",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "academic_social_emotional_functioning",
+          "label": "תמונת מצב תפקודית — מידע שנשמר במבנה קודם",
+          "type": "long_text",
+          "required": false,
+          "legacy": true,
           "placeholder": "תארי תפקוד בפועל בשגרת הכיתה/הגן מול הדרישות השכבתיות, תוך ציון מקור המידע."
         }
       ]
     },
     {
+      "section_id": "functional_profile",
+      "section_title": "3. פרופיל תפקודי — מוקדי כוח ומוקדים לחיזוק",
+      "repeat_for_functional_profile": true,
+      "fixed_rows": true,
+      "fields": [
+        {
+          "id": "functional_domain",
+          "label": "תחום תפקוד",
+          "type": "single_select",
+          "required": false,
+          "options": [
+            "לימודי",
+            "שפתי / תקשורתי",
+            "רגשי / התנהגותי",
+            "חברתי",
+            "מוטורי / חושי",
+            "כישורי חיים והתארגנות"
+          ]
+        },
+        {
+          "id": "strengths",
+          "label": "מוקדי כוח, חוזקות ומשאבים",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "support_focus",
+          "label": "מוקדים לחיזוק ותמיכה נדרשת",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "documented_evidence",
+          "label": "מידע מתועד ששולב מתיק הילד",
+          "type": "long_text",
+          "required": false
+        }
+      ]
+    },
+    {
       "section_id": "classroom_accommodations",
-      "section_title": "3. התאמות בדרכי ההוראה, הלמידה, הסביבה וההיבחנות",
+      "section_title": "4. התאמות בדרכי ההוראה, הלמידה, הסביבה וההיבחנות",
       "fields": [
         {
           "id": "pedagogical_and_environmental_accommodations",
@@ -118,6 +197,17 @@
           "placeholder": "התאמות שאושרו על ידי הצוות המקצועי/הפדגוגי בהתאם לנוהלי משרד החינוך."
         },
         {
+          "id": "aide_eligibility",
+          "label": "האם תועדה זכאות לתמיכת סייעת?",
+          "type": "single_select",
+          "required": false,
+          "options": [
+            "כן",
+            "לא",
+            "לא תועד"
+          ]
+        },
+        {
           "id": "aide_role_definition",
           "label": "הגדרת תפקיד המשלב/ת (במידה וקיימת זכאות)",
           "type": "long_text",
@@ -128,7 +218,7 @@
     },
     {
       "section_id": "tachi_goals",
-      "section_title": "4. מטרות ויעדים בתח״י (חינוך רגיל + צוות תומך)",
+      "section_title": "5. מטרות ויעדים בתח״י (חינוך רגיל + צוות תומך)",
       "repeat_for_goals": true,
       "align_to_overarching_goals": true,
       "fields": [
@@ -147,33 +237,155 @@
         },
         {
           "id": "annual_goal",
-          "label": "מטרה שנתית / תקופתית",
+          "label": "מטרה שנתית — פעולה נצפית של התלמיד/ה",
           "type": "long_text",
+          "required": false,
+          "placeholder": "מה התלמיד/ה יעשה/תעשה בפועל?"
+        },
+        {
+          "id": "class_curriculum_link",
+          "label": "זיקה לתוכנית הלימודים הכיתתית ולדרישות המסגרת",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "goal_baseline",
+          "label": "נקודת מוצא מתועדת",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "goal_success_criteria",
+          "label": "תוצאה שנתית ומדד הצלחה ברור",
+          "type": "long_text",
+          "required": false,
+          "placeholder": "לדוגמה: יצליח/תצליח ב־4 מתוך 5 הזדמנויות."
+        },
+        {
+          "id": "goal_timeframe",
+          "label": "מועד להשגת המטרה",
+          "type": "text",
+          "required": false,
+          "placeholder": "לדוגמה: עד הערכת הביניים"
+        },
+        {
+          "id": "goal_responsible_role",
+          "label": "תפקיד האחראי/ת למטרה",
+          "type": "single_select",
+          "required": false,
+          "options": [
+            "מחנכת / גננת",
+            "מורת שילוב",
+            "צוות פרא־רפואי / טיפולי",
+            "סייעת / משלבת",
+            "מנהל/ת מסגרת",
+            "אחר"
+          ]
+        },
+        {
+          "id": "goal_responsible_person_id",
+          "label": "אחראי/ת מתוך הצוות המשויך",
+          "type": "team_member_select",
           "required": false
         },
         {
           "id": "measurable_benchmarks",
-          "label": "יעדים מדידים ודרכי הערכה",
+          "label": "יעדים ודרכי הערכה — מידע שנשמר במבנה קודם",
           "type": "long_text",
-          "required": false
+          "required": false,
+          "legacy": true
         },
         {
           "id": "homeroom_teacher_actions",
-          "label": "פעולות המחנכת/הגננת בכיתה/בגן",
+          "label": "פעולות המחנכת/הגננת — מידע שנשמר במבנה קודם",
+          "type": "long_text",
+          "required": false,
+          "legacy": true
+        },
+        {
+          "id": "support_staff_actions",
+          "label": "פעולות צוות השילוב/מתי״א — מידע שנשמר במבנה קודם",
+          "type": "long_text",
+          "required": false,
+          "legacy": true
+        }
+      ]
+    },
+    {
+      "section_id": "tachi_nested_objectives",
+      "section_title": "יעדים קצרי טווח לכל מטרה",
+      "nested_under": "tachi_goals",
+      "nested_key": "objectives",
+      "repeat_count": 3,
+      "fields": [
+        {
+          "id": "objective",
+          "label": "יעד קצר טווח",
           "type": "long_text",
           "required": false
         },
         {
-          "id": "support_staff_actions",
-          "label": "פעולות צוות השילוב/מתי״א ותיאום עם המליאה",
+          "id": "success_criteria",
+          "label": "אמת מידה להצלחה",
           "type": "long_text",
+          "required": false,
+          "placeholder": "מדד מספרי או תיאור ברור שניתן לבדוק."
+        },
+        {
+          "id": "timeframe",
+          "label": "פרק זמן / מועד להשגה",
+          "type": "text",
+          "required": false
+        },
+        {
+          "id": "measure_method",
+          "label": "כיצד יתועד וייבדק היעד",
+          "type": "text",
+          "required": false
+        },
+        {
+          "id": "accommodation_types",
+          "label": "סוגי התאמה או שינוי",
+          "type": "multi_select",
+          "required": false,
+          "options": [
+            "התאמה",
+            "שינוי",
+            "חלופה",
+            "לא נדרשת התאמה נוספת"
+          ]
+        },
+        {
+          "id": "accommodations",
+          "label": "אמצעים, התאמות והנגשה",
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "id": "responsible_role",
+          "label": "תפקיד האחראי/ת ליעד",
+          "type": "single_select",
+          "required": false,
+          "options": [
+            "מחנכת / גננת",
+            "מורת שילוב",
+            "צוות פרא־רפואי / טיפולי",
+            "סייעת / משלבת",
+            "מנהל/ת מסגרת",
+            "אחר"
+          ]
+        },
+        {
+          "id": "responsible_person_id",
+          "label": "אחראי/ת מתוך הצוות המשויך",
+          "type": "team_member_select",
           "required": false
         }
       ]
     },
     {
       "section_id": "tachi_review",
-      "section_title": "5. מעקב תקופתי וחתימת שותפים",
+      "section_title": "6. מעקב תקופתי וחתימת שותפים",
       "fields": [
         {
           "id": "evaluation_date",

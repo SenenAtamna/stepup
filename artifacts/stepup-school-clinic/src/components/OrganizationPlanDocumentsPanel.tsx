@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { BookOpenCheck, Check, ChevronDown, ClipboardList, Download, Eye, FileText, LoaderCircle, Plus, Send, Target, Trash2 } from "lucide-react";
 import {
+  isNestedSection,
   isRepeatSection,
   organizationPlanSchemas,
+  validatePlanDocumentContent,
   type OrganizationPlanDocumentType,
   type PlanDocumentContent,
   type PlanFieldSchema,
+  type PlanNestedRow,
   type PlanSectionSchema,
 } from "@workspace/stepup-catalog/plan-documents";
 import {
@@ -31,6 +34,56 @@ type EditableDocumentType = Exclude<OrganizationPlanDocumentType, "shared_ecolog
 type Period = "beginning" | "mid" | "end";
 type OverarchingGoalOption = { id: string; label: string; status: string };
 type ChildSettingRecord = { childId: string; schoolYear: string; settingType: EducationalSettingType; updatedAt: string };
+type PlanTeamMember = { id: string; name: string; role: string };
+type PlanEvidenceSource = { id: string; label: string; text: string; date?: string };
+
+const TACHI_FUNCTIONAL_DOMAINS = [
+  "לימודי",
+  "שפתי / תקשורתי",
+  "רגשי / התנהגותי",
+  "חברתי",
+  "מוטורי / חושי",
+  "כישורי חיים והתארגנות",
+] as const;
+
+function emptyTachiObjective(fields: readonly PlanFieldSchema[] = []): PlanNestedRow {
+  return {
+    id: crypto.randomUUID(),
+    values: Object.fromEntries(fields.map((field) => [field.id, field.type === "multi_select" ? [] : ""])),
+  };
+}
+
+function withTachiFormDefaults(content: PlanDocumentContent, type: EditableDocumentType): PlanDocumentContent {
+  if (type !== "tachi_inclusion_plan") return content;
+  const schema = organizationPlanSchemas.tachi_inclusion_plan;
+  const profileSchema = schema.sections.find((section) => section.section_id === "functional_profile");
+  const goalsSchema = schema.sections.find((section) => section.section_id === "tachi_goals");
+  const objectiveSchema = schema.sections.find((section) => section.nested_under === "tachi_goals");
+  const repeatSections = { ...(content.repeatSections ?? {}) };
+  const existingProfiles = repeatSections.functional_profile ?? [];
+  const existingDomains = new Set(existingProfiles.map((row) => row.values.functional_domain));
+  repeatSections.functional_profile = [
+    ...existingProfiles,
+    ...TACHI_FUNCTIONAL_DOMAINS
+      .filter((domain) => !existingDomains.has(domain))
+      .map((domain) => ({ id: crypto.randomUUID(), values: { functional_domain: domain } })),
+  ];
+  const goals = repeatSections[goalsSchema?.section_id ?? "tachi_goals"] ?? [];
+  repeatSections[goalsSchema?.section_id ?? "tachi_goals"] = goals.map((goal) => {
+    const existingObjectives = goal.objectives ?? [];
+    const count = objectiveSchema?.repeat_count ?? 3;
+    return {
+      ...goal,
+      objectives: [
+        ...existingObjectives.slice(0, count),
+        ...Array.from({ length: Math.max(0, count - existingObjectives.length) }, () =>
+          emptyTachiObjective(objectiveSchema?.fields ?? [])),
+      ],
+    };
+  });
+  if (!profileSchema) return content;
+  return { ...content, repeatSections };
+}
 
 const PERIODS: Array<{ value: Period; label: string }> = [
   { value: "beginning", label: "תחילת שנה" },
@@ -86,6 +139,9 @@ function roleValue(profession: string) {
 }
 
 function emptyContent(type: EditableDocumentType, profession: string): PlanDocumentContent {
+  if (type === "tachi_inclusion_plan") {
+    return withTachiFormDefaults({ values: {} }, type);
+  }
   if (type !== "individual_discipline_tala") return { values: {} };
   const label = roleValue(profession);
   return {
@@ -153,6 +209,7 @@ function PlanField({
   value,
   note,
   disabled,
+  teamMembers = [],
   onValue,
   onNote,
 }: {
@@ -160,6 +217,7 @@ function PlanField({
   value: string | number | string[] | undefined;
   note?: string;
   disabled: boolean;
+  teamMembers?: PlanTeamMember[];
   onValue: (value: string | number | string[]) => void;
   onNote: (value: string) => void;
 }) {
@@ -169,6 +227,12 @@ function PlanField({
     control = <select className="select" value={String(normalized)} disabled={disabled} required={field.required} onChange={(event) => onValue(event.target.value)} aria-label={field.label}>
       <option value="">בחירה</option>
       {(field.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+    </select>;
+  } else if (field.type === "team_member_select") {
+    control = <select className="select" value={String(normalized)} disabled={disabled} required={field.required}
+      onChange={(event) => onValue(event.target.value)} aria-label={field.label}>
+      <option value="">בחירת אחראי/ת</option>
+      {teamMembers.map((member) => <option key={member.id} value={member.id}>{member.name} · {member.role}</option>)}
     </select>;
   } else if (field.type === "multi_select") {
     const selected = Array.isArray(normalized) ? normalized : [];
@@ -200,23 +264,86 @@ function PlanField({
   </div>;
 }
 
+function EvidenceImportPanel({
+  content,
+  sources,
+  disabled,
+  onChange,
+}: {
+  content: PlanDocumentContent;
+  sources: PlanEvidenceSource[];
+  disabled: boolean;
+  onChange: (value: PlanDocumentContent) => void;
+}) {
+  const [domain, setDomain] = useState<string>(TACHI_FUNCTIONAL_DOMAINS[0]);
+  const [target, setTarget] = useState<"strengths" | "support_focus" | "documented_evidence">("documented_evidence");
+
+  const importSource = (source: PlanEvidenceSource) => {
+    const row = content.repeatSections?.functional_profile?.find((item) => item.values.functional_domain === domain);
+    if (!row) return;
+    const existing = row.values[target];
+    const provenance = `${source.label}${source.date ? ` · ${source.date}` : ""}: ${source.text}`;
+    const lines = typeof existing === "string" ? existing.split("\n").filter(Boolean) : [];
+    if (lines.includes(provenance)) return;
+    onChange(updateRepeatRow(content, "functional_profile", row.id, (current) => ({
+      ...current,
+      values: { ...current.values, [target]: [...lines, provenance].join("\n") },
+    })));
+  };
+
+  return <details className="plan-info" data-testid="tachi-evidence-import">
+    <summary style={{ cursor: "pointer", fontWeight: 700 }}>שילוב מידע שכבר תועד בתיק</summary>
+    <p className="page-subtitle" style={{ margin: "6px 0 10px", fontSize: ".82rem" }}>המידע מועתק כפי שתועד. בחרי את התחום ואת המקום לשילוב, ובדקי את הניסוח לפני שליחת התוכנית.</p>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8, marginBottom: 10 }}>
+      <label className="field-label">תחום תפקוד
+        <select className="select" value={domain} disabled={disabled} onChange={(event) => setDomain(event.target.value)}>
+          {TACHI_FUNCTIONAL_DOMAINS.map((item) => <option key={item} value={item}>{item}</option>)}
+        </select>
+      </label>
+      <label className="field-label">לשילוב ב־
+        <select className="select" value={target} disabled={disabled} onChange={(event) => setTarget(event.target.value as typeof target)}>
+          <option value="strengths">מוקדי כוח</option>
+          <option value="support_focus">מוקדים לחיזוק</option>
+          <option value="documented_evidence">מידע מתועד</option>
+        </select>
+      </label>
+    </div>
+    {sources.length ? <div style={{ display: "grid", gap: 7 }}>
+      {sources.map((source) => <div key={source.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, padding: 9, borderRadius: 9, background: "hsl(var(--background))" }}>
+        <div style={{ minWidth: 0 }}>
+          <strong style={{ fontSize: ".84rem" }}>{source.label}{source.date ? ` · ${source.date}` : ""}</strong>
+          <p style={{ margin: "3px 0 0", fontSize: ".82rem", whiteSpace: "pre-wrap" }}>{source.text}</p>
+        </div>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => importSource(source)} aria-label={`הוספת ${source.label} לתחום ${domain}`}>הוספה</button>
+      </div>)}
+    </div> : <p className="page-subtitle" style={{ margin: 0 }}>לא נמצאו כרגע שאלונים, תיעודים או תצפיות זמינים לשילוב.</p>}
+  </details>;
+}
+
 function PlanSection({
   section,
+  nestedSection,
   content,
   overarchingGoals,
+  teamMembers,
+  evidenceSources,
   disabled,
   onChange,
 }: {
   section: PlanSectionSchema;
+  nestedSection?: PlanSectionSchema;
   content: PlanDocumentContent;
   overarchingGoals: OverarchingGoalOption[];
+  teamMembers: PlanTeamMember[];
+  evidenceSources: PlanEvidenceSource[];
   disabled: boolean;
   onChange: (value: PlanDocumentContent) => void;
 }) {
+  if (isNestedSection(section)) return null;
   if (!isRepeatSection(section)) {
     return <section style={{ display: "grid", gap: 14, padding: 16, border: "1px solid hsl(var(--border))", borderRadius: 14, background: "hsl(var(--card))" }}>
       <h4 style={{ margin: 0, fontSize: "1rem" }}>{section.section_title}</h4>
-      {section.fields.map((field) => <PlanField key={field.id} field={field} value={content.values[field.id]} note={content.fieldNotes?.[field.id]} disabled={disabled}
+      {section.fields.filter((field) => !field.legacy || Boolean(content.values[field.id])).map((field) => <PlanField key={field.id} field={field} value={content.values[field.id]} note={content.fieldNotes?.[field.id]} disabled={disabled} teamMembers={teamMembers}
         onValue={(value) => onChange(replaceValue(content, field.id, value))}
         onNote={(value) => onChange(replaceFieldNote(content, field.id, value))} />)}
       <details>
@@ -233,7 +360,13 @@ function PlanSection({
     ...content,
     repeatSections: {
       ...(content.repeatSections ?? {}),
-      [section.section_id]: [...rows, { id: crypto.randomUUID(), values: {} }],
+      [section.section_id]: [...rows, {
+        id: crypto.randomUUID(),
+        values: {},
+        ...(nestedSection ? {
+          objectives: Array.from({ length: nestedSection.repeat_count ?? 3 }, () => emptyTachiObjective(nestedSection.fields)),
+        } : {}),
+      }],
     },
   });
   const removeRow = (rowId: string) => onChange({
@@ -247,15 +380,16 @@ function PlanSection({
   return <section style={{ display: "grid", gap: 12, padding: 16, border: "1px solid hsl(var(--border))", borderRadius: 14, background: "hsl(var(--card))" }}>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
       <h4 style={{ margin: 0, fontSize: "1rem" }}>{section.section_title}</h4>
-      {!disabled && <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} disabled={rows.length >= 20}><Plus size={14} />הוספת מטרה</button>}
+      {!disabled && !section.fixed_rows && <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} disabled={rows.length >= 20}><Plus size={14} />{section.section_id === "functional_profile" ? "הוספת תחום" : section.section_id === "tachi_goals" ? "הוספת מטרה שנתית" : "הוספת מטרה"}</button>}
     </div>
+    {section.section_id === "functional_profile" && evidenceSources.length > 0 && <EvidenceImportPanel content={content} sources={evidenceSources} disabled={disabled} onChange={onChange} />}
     {!rows.length && <p className="page-subtitle" style={{ margin: 0 }}>עדיין לא נוספו מטרות בסעיף הזה.</p>}
     {rows.map((row, index) => <div key={row.id} style={{ display: "grid", gap: 13, padding: 13, borderRadius: 12, background: "hsl(var(--muted) / .35)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-        <strong>מטרה {index + 1}</strong>
-        {!disabled && <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeRow(row.id)} aria-label={`מחיקת מטרה ${index + 1}`}><Trash2 size={15} />הסרה</button>}
+        <strong>{section.fixed_rows ? String(row.values.functional_domain || `תחום ${index + 1}`) : `מטרה ${index + 1}`}</strong>
+        {!disabled && !section.fixed_rows && <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeRow(row.id)} aria-label={`מחיקת מטרה ${index + 1}`}><Trash2 size={15} />הסרה</button>}
       </div>
-      {section.fields.map((field) => <PlanField key={field.id} field={field} value={row.values[field.id]} note={row.fieldNotes?.[field.id]} disabled={disabled}
+      {section.fields.filter((field) => !field.legacy || Boolean(row.values[field.id])).map((field) => <PlanField key={field.id} field={field} value={row.values[field.id]} note={row.fieldNotes?.[field.id]} disabled={disabled} teamMembers={teamMembers}
         onValue={(value) => onChange(
           updateRepeatRow(content, section.section_id, row.id, (current) => ({
             ...current,
@@ -268,6 +402,35 @@ function PlanSection({
           else delete fieldNotes[field.id];
           return { ...current, fieldNotes };
         }))} />)}
+      {nestedSection && <div style={{ display: "grid", gap: 10, borderTop: "1px solid hsl(var(--border))", paddingTop: 12 }}>
+        <h5 style={{ margin: 0, fontSize: ".94rem" }}>{nestedSection.section_title} · {nestedSection.repeat_count ?? 3}</h5>
+        {Array.from({ length: nestedSection.repeat_count ?? 3 }, (_, objectiveIndex) => {
+          const objective = row.objectives?.[objectiveIndex];
+          if (!objective) return null;
+          const updateObjective = (update: (current: PlanNestedRow) => PlanNestedRow) => onChange(updateRepeatRow(
+            content,
+            section.section_id,
+            row.id,
+            (current) => {
+              const objectives = Array.from({ length: nestedSection.repeat_count ?? 3 }, (_, index) =>
+                current.objectives?.[index] ?? emptyTachiObjective(nestedSection.fields));
+              objectives[objectiveIndex] = update(objectives[objectiveIndex]);
+              return { ...current, objectives };
+            },
+          ));
+          return <section key={objective.id} style={{ display: "grid", gap: 10, padding: 12, borderRadius: 11, background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }}>
+            <strong>יעד קצר {objectiveIndex + 1}</strong>
+            {nestedSection.fields.map((field) => <PlanField key={field.id} field={field} value={objective.values[field.id]} note={objective.fieldNotes?.[field.id]} disabled={disabled} teamMembers={teamMembers}
+              onValue={(value) => updateObjective((current) => ({ ...current, values: { ...current.values, [field.id]: value } }))}
+              onNote={(value) => updateObjective((current) => {
+                const fieldNotes = { ...(current.fieldNotes ?? {}) };
+                if (value.trim()) fieldNotes[field.id] = value;
+                else delete fieldNotes[field.id];
+                return { ...current, fieldNotes };
+              })} />)}
+          </section>;
+        })}
+      </div>}
       {section.align_to_overarching_goals && <div style={{ display: "grid", gap: 7, borderTop: "1px solid hsl(var(--border))", paddingTop: 12 }}>
         <strong style={{ fontSize: ".86rem" }}>קישור למטרות־על מאושרות</strong>
         {overarchingGoals.length ? <div style={{ display: "grid", gap: 6 }}>
@@ -296,6 +459,69 @@ function PlanSection({
   </section>;
 }
 
+function buildPlanEvidenceSources({
+  clinicalProfiles,
+  observations,
+  sessions,
+  notes,
+}: {
+  clinicalProfiles: Array<{ profession: string; therapistName: string; updatedAt: string; content?: Record<string, unknown> }>;
+  observations: Array<{ location: string; date: string; description: string; createdAt: string }>;
+  sessions: Array<{ type: string; date: string; note: string }>;
+  notes: Array<{ authorName?: string; createdAt: string; body: string }>;
+}): PlanEvidenceSource[] {
+  const sources: PlanEvidenceSource[] = [];
+  for (const profile of clinicalProfiles) {
+    const content = profile.content;
+    if (!content) continue;
+    const answers = content.answers && typeof content.answers === "object" && !Array.isArray(content.answers)
+      ? Object.values(content.answers as Record<string, unknown>).flatMap((items) => Array.isArray(items) ? items : [])
+      : [];
+    const notesFromProfile = content.notes && typeof content.notes === "object" && !Array.isArray(content.notes)
+      ? Object.values(content.notes as Record<string, unknown>)
+      : [];
+    const text = [
+      content.strengths,
+      content.adaptations,
+      content.background,
+      ...answers,
+      ...notesFromProfile,
+    ].filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      .map((item) => item.trim()).join("\n");
+    if (text) sources.push({
+      id: `profile-${profile.profession}-${profile.updatedAt}`,
+      label: `שאלון מקצועי · ${profile.profession || profile.therapistName}`,
+      date: profile.updatedAt,
+      text: text.slice(0, 2_000),
+    });
+  }
+  for (const observation of observations) {
+    if (observation.description.trim()) sources.push({
+      id: `observation-${observation.createdAt}-${observation.location}`,
+      label: `תצפית · ${observation.location || "מיקום לא צוין"}`,
+      date: observation.date || observation.createdAt,
+      text: observation.description.trim().slice(0, 2_000),
+    });
+  }
+  for (const session of sessions) {
+    if (session.note.trim()) sources.push({
+      id: `session-${session.date}-${session.type}`,
+      label: `תיעוד מפגש · ${session.type || "מפגש"}`,
+      date: session.date,
+      text: session.note.trim().slice(0, 2_000),
+    });
+  }
+  for (const note of notes) {
+    if (note.body.trim()) sources.push({
+      id: `note-${note.createdAt}-${note.authorName ?? ""}`,
+      label: `הערת צוות${note.authorName ? ` · ${note.authorName}` : ""}`,
+      date: note.createdAt,
+      text: note.body.trim().slice(0, 2_000),
+    });
+  }
+  return sources.slice(0, 40);
+}
+
 function PlanEditor({
   type,
   childName,
@@ -304,6 +530,8 @@ function PlanEditor({
   profession,
   document,
   overarchingGoals,
+  teamMembers,
+  evidenceSources,
   canCreate,
   onSave,
   onDownload,
@@ -316,12 +544,15 @@ function PlanEditor({
   profession: string;
   document: OrganizationPlanDocumentRecord | null;
   overarchingGoals: OverarchingGoalOption[];
+  teamMembers: PlanTeamMember[];
+  evidenceSources: PlanEvidenceSource[];
   canCreate: boolean;
   onSave: (content: PlanDocumentContent, status: "draft" | "submitted", expectedVersion: number) => Promise<void>;
   onDownload: (documentId: string) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [content, setContent] = useState<PlanDocumentContent>(() => document?.content ?? emptyContent(type, profession));
+  const [content, setContent] = useState<PlanDocumentContent>(() =>
+    withTachiFormDefaults(document?.content ?? emptyContent(type, profession), type));
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -330,7 +561,7 @@ function PlanEditor({
   const editable = document ? document.canEdit : canCreate;
 
   useEffect(() => {
-    setContent(document?.content ?? emptyContent(type, profession));
+    setContent(withTachiFormDefaults(document?.content ?? emptyContent(type, profession), type));
     setError(null);
   }, [document?.id, document?.version, type, profession]);
 
@@ -340,6 +571,13 @@ function PlanEditor({
     setBusy(true);
     setError(null);
     try {
+      if (status === "submitted") {
+        const validation = validatePlanDocumentContent(type, content, { requireComplete: true });
+        if (!validation.ok) {
+          setError(validation.error);
+          return;
+        }
+      }
       await onSave(content, status, document?.version ?? 0);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "שמירת התוכנית נכשלה");
@@ -378,7 +616,17 @@ function PlanEditor({
       <summary><ChevronDown size={15} />עקרונות המילוי</summary>
       <ul>{schema.instructions.map((instruction) => <li key={instruction}>{instruction}</li>)}</ul>
     </details>
-    {schema.sections.map((section) => <PlanSection key={section.section_id} section={section} content={content} overarchingGoals={overarchingGoals} disabled={!editable} onChange={setContent} />)}
+    {schema.sections.filter((section) => !isNestedSection(section)).map((section) => <PlanSection
+      key={section.section_id}
+      section={section}
+      nestedSection={schema.sections.find((nested) => nested.nested_under === section.section_id)}
+      content={content}
+      overarchingGoals={overarchingGoals}
+      teamMembers={teamMembers}
+      evidenceSources={evidenceSources}
+      disabled={!editable}
+      onChange={setContent}
+    />)}
     {error && <p role="alert" style={{ color: "hsl(0 65% 48%)", margin: 0 }}>{error}</p>}
     <div className="plan-document-actions">
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreviewOpen(true)}>
@@ -404,6 +652,7 @@ function PlanEditor({
       version={document?.version}
       authorName={document?.authorName ?? profession}
       overarchingGoals={overarchingGoals}
+      teamMembers={teamMembers}
       onClose={() => setPreviewOpen(false)}
     />}
   </form>;
@@ -419,6 +668,11 @@ export function OrganizationPlanDocumentsPanel({
   canCreate,
   ecologicalAvailable,
   activeTrack,
+  teamMembers = [],
+  clinicalProfiles = [],
+  observations = [],
+  sessions = [],
+  notes = [],
   initialEducationalSettingType = null,
   onOpenEcological,
 }: {
@@ -431,6 +685,11 @@ export function OrganizationPlanDocumentsPanel({
   canCreate: boolean;
   ecologicalAvailable: boolean;
   activeTrack?: ChildActiveTrack;
+  teamMembers?: PlanTeamMember[];
+  clinicalProfiles?: Array<{ profession: string; therapistName: string; updatedAt: string; content?: Record<string, unknown> }>;
+  observations?: Array<{ location: string; date: string; description: string; createdAt: string }>;
+  sessions?: Array<{ type: string; date: string; note: string }>;
+  notes?: Array<{ authorName?: string; createdAt: string; body: string }>;
   initialEducationalSettingType?: EducationalSettingType | null;
   onOpenEcological: () => void;
 }) {
@@ -452,6 +711,12 @@ export function OrganizationPlanDocumentsPanel({
   const [approvalBusy, setApprovalBusy] = useState(false);
   const [archivePreview, setArchivePreview] = useState<OrganizationPlanDocumentRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const evidenceSources = useMemo(() => buildPlanEvidenceSources({
+    clinicalProfiles,
+    observations,
+    sessions,
+    notes,
+  }), [clinicalProfiles, observations, sessions, notes]);
 
   const load = async () => {
     setLoading(true);
@@ -736,7 +1001,7 @@ export function OrganizationPlanDocumentsPanel({
         {!selectedDocument && !creating && currentDocuments.length === 0 && <div className="plan-info">{type === "child_overarching_goals"
           ? isManager ? "עדיין לא הוגדרו מטרות־על לשנה הזו. אפשר לנסח אותן כאן ולאשר אותן לצוות." : "עדיין לא אושרו מטרות־על לשנה הזו."
           : "אין עדיין מסמך לסוג ולתקופה שבחרת."}</div>}
-        {!creating && selectedDocument && <PlanEditor key={`${selectedDocument.id}:${selectedDocument.version}`} type={type} childName={childName} profession={profession} document={selectedDocument} overarchingGoals={overarchingGoals} canCreate={canStart}
+        {!creating && selectedDocument && <PlanEditor key={`${selectedDocument.id}:${selectedDocument.version}`} type={type} childName={childName} profession={profession} document={selectedDocument} overarchingGoals={overarchingGoals} teamMembers={teamMembers} evidenceSources={evidenceSources} canCreate={canStart}
           schoolYear={year} periodLabel={periodLabel(period)} onSave={save} onDownload={download} onCancel={() => setSelectedId("")} />}
         {!creating && selectedDocument?.documentType === "tachi_inclusion_plan" && selectedDocument.status === "submitted" && isManager && <div className="plan-document-actions">
           <p className="page-subtitle" style={{ margin: 0 }}>המחנכת או הגננת הגישה את התח״י. האישור המוסדי יישמר בנפרד מהכתיבה המקצועית.</p>
@@ -748,7 +1013,7 @@ export function OrganizationPlanDocumentsPanel({
         {!creating && selectedDocument?.documentType === "tachi_inclusion_plan" && selectedDocument.status === "approved" && <p className="plan-info" role="status" data-testid="tachi-institutional-approval">
           התח״י אושרה מוסדית{selectedDocument.institutionalApprovedAt ? ` בתאריך ${formatUpdatedAt(selectedDocument.institutionalApprovedAt)}` : ""}.
         </p>}
-        {creating && <PlanEditor key={`new:${type}:${year}:${period}`} type={type} childName={childName} profession={profession} document={null} overarchingGoals={overarchingGoals} canCreate={canStart}
+        {creating && <PlanEditor key={`new:${type}:${year}:${period}`} type={type} childName={childName} profession={profession} document={null} overarchingGoals={overarchingGoals} teamMembers={teamMembers} evidenceSources={evidenceSources} canCreate={canStart}
           schoolYear={year} periodLabel={periodLabel(period)} onSave={save} onDownload={download} onCancel={() => setCreating(false)} />}
         {canStart && !creating && (!selectedDocument || (type === "individual_discipline_tala" && !currentDocuments.some((document) => document.authorId === currentUserId))) && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreating(true); setSelectedId(""); }} data-testid="button-new-plan-document"><Plus size={15} />{type === "individual_discipline_tala" ? "יצירת תל״א אישית שלי" : type === "child_overarching_goals" ? "הגדרת מטרות־על" : "יצירת תח״י"}</button>}
         {type === "individual_discipline_tala" && isManager && currentDocuments.length > 0 && currentDocuments.every((document) => document.authorId !== currentUserId) && <p className="page-subtitle" style={{ fontSize: ".8rem", margin: 0 }}>המסמכים של אנשי המקצוע נשארים נפרדים; המנהלת יכולה לעיין בהם אך לא לערוך בשם המחבר/ת.</p>}

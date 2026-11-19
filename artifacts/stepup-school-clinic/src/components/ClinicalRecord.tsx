@@ -37,6 +37,7 @@ export type ClinicProfile = {
   profession: string;
   isComplete: boolean;
   updatedAt: string;
+  content?: Record<string, unknown>;
 };
 
 type Report = {

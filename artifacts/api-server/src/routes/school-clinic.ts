@@ -2322,10 +2322,49 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
     const normalized = validatePlanDocumentContent(
       body.documentType as OrganizationPlanDocumentType,
       contentInput,
+      {
+        requireComplete: body.documentType === "tachi_inclusion_plan" && body.status === "submitted",
+      },
     );
     if (!normalized.ok) {
       res.status(400).json({ error: normalized.error });
       return;
+    }
+    if (body.documentType === "tachi_inclusion_plan") {
+      const goals = normalized.content.repeatSections?.tachi_goals ?? [];
+      const responsibleIds = new Set<string>();
+      for (const goal of goals) {
+        const goalOwner = goal.values.goal_responsible_person_id;
+        if (typeof goalOwner === "string" && goalOwner) responsibleIds.add(goalOwner);
+        for (const objective of goal.objectives ?? []) {
+          const objectiveOwner = objective.values.responsible_person_id;
+          if (typeof objectiveOwner === "string" && objectiveOwner) responsibleIds.add(objectiveOwner);
+        }
+      }
+      if (responsibleIds.size) {
+        const [assignedResult, managersResult] = await Promise.all([
+          auth.admin.from("school_clinic_child_assignments")
+            .select("therapist_id")
+            .eq("organization_id", auth.organizationId)
+            .eq("child_id", childId)
+            .eq("status", "פעילה"),
+          canManageOrganization(auth)
+            ? auth.admin.from("organization_memberships")
+              .select("user_id")
+              .eq("organization_id", auth.organizationId)
+              .eq("organization_role", "manager")
+              .eq("status", "approved")
+            : Promise.resolve({ data: [], error: null }),
+        ]);
+        if (assignedResult.error || managersResult.error) throw assignedResult.error || managersResult.error;
+        const allowedResponsibleIds = new Set(asArray<any>(assignedResult.data).map((row) => String(row.therapist_id)));
+        for (const membership of asArray<any>(managersResult.data)) allowedResponsibleIds.add(String(membership.user_id));
+        if (auth.profile.is_admin) allowedResponsibleIds.add(auth.user.id);
+        if ([...responsibleIds].some((id) => !allowedResponsibleIds.has(id))) {
+          res.status(400).json({ error: "אפשר לשייך אחראים רק לחברי צוות פעילים המשויכים לילד/ה או למנהל/ת הארגון." });
+          return;
+        }
+      }
     }
     if (body.documentType === "tachi_inclusion_plan" && childSettingType) {
       const basis = normalized.content.values.committee_reference_type;

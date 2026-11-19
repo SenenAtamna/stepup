@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import {
   isRepeatSection,
+  isNestedSection,
   organizationPlanSchemas,
   type OrganizationPlanDocumentType,
   type PlanDocumentContent,
@@ -17,12 +18,17 @@ function FieldValue({
   field,
   values,
   notes,
+  teamMembers = [],
 }: {
   field: PlanFieldSchema;
   values: Record<string, unknown>;
   notes?: Record<string, unknown>;
+  teamMembers?: Array<{ id: string; name: string }>;
 }) {
-  const value = valueText(values[field.id]);
+  const rawValue = values[field.id];
+  const value = field.type === "team_member_select" && typeof rawValue === "string"
+    ? teamMembers.find((member) => member.id === rawValue)?.name ?? (rawValue ? "אחראי/ת מהצוות" : "")
+    : valueText(rawValue);
   const note = valueText(notes?.[field.id]);
   return <div className="plan-preview-field">
     <strong>{field.label}</strong>
@@ -41,6 +47,7 @@ export function PlanDocumentPreview({
   version,
   authorName,
   overarchingGoals,
+  teamMembers = [],
   onClose,
 }: {
   type: OrganizationPlanDocumentType;
@@ -52,6 +59,7 @@ export function PlanDocumentPreview({
   version?: number;
   authorName?: string | null;
   overarchingGoals: Array<{ id: string; label: string; status: string }>;
+  teamMembers?: Array<{ id: string; name: string }>;
   onClose: () => void;
 }) {
   const schema = organizationPlanSchemas[type];
@@ -92,12 +100,12 @@ export function PlanDocumentPreview({
           <div><strong>סטטוס</strong><span>{statusLabel}</span></div>
           {authorName && <div><strong>נערך על ידי</strong><span>{authorName}</span></div>}
         </div>
-        {schema.sections.map((section) => {
+        {schema.sections.filter((section) => !isNestedSection(section)).map((section) => {
           if (!isRepeatSection(section)) {
             return <section className="plan-preview-section" key={section.section_id}>
               <h2>{section.section_title}</h2>
               <div className="plan-preview-fields">
-                {section.fields.map((field) => <FieldValue key={field.id} field={field} values={content.values} notes={content.fieldNotes} />)}
+                {section.fields.filter((field) => !field.legacy || Boolean(content.values[field.id])).map((field) => <FieldValue key={field.id} field={field} values={content.values} notes={content.fieldNotes} teamMembers={teamMembers} />)}
               </div>
               {valueText(content.sectionNotes?.[section.section_id]) && <p className="plan-preview-note">
                 הערת סעיף: {valueText(content.sectionNotes?.[section.section_id])}
@@ -105,14 +113,26 @@ export function PlanDocumentPreview({
             </section>;
           }
           const rows = content.repeatSections?.[section.section_id] ?? [];
+          const nestedSection = schema.sections.find((nested) => nested.nested_under === section.section_id);
           return <section className="plan-preview-section" key={section.section_id}>
             <h2>{section.section_title}</h2>
             {!rows.length && <p className="plan-preview-missing">עדיין לא נוספו פריטים בסעיף זה.</p>}
             {rows.map((row, index) => <div className="plan-preview-repeat" key={row.id}>
-              <h3>יעד {index + 1}</h3>
+              <h3>{section.section_id === "functional_profile"
+                ? String(row.values.functional_domain || `תחום ${index + 1}`)
+                : `מטרה ${index + 1}`}</h3>
               <div className="plan-preview-fields">
-                {section.fields.map((field) => <FieldValue key={field.id} field={field} values={row.values} notes={row.fieldNotes} />)}
+                {section.fields.filter((field) => !field.legacy || Boolean(row.values[field.id])).map((field) => <FieldValue key={field.id} field={field} values={row.values} notes={row.fieldNotes} teamMembers={teamMembers} />)}
               </div>
+              {nestedSection && row.objectives?.length ? <section className="plan-preview-nested-objectives">
+                <h4>{nestedSection.section_title}</h4>
+                {row.objectives.map((objective, objectiveIndex) => <div className="plan-preview-repeat" key={objective.id}>
+                  <h5>יעד קצר {objectiveIndex + 1}</h5>
+                  <div className="plan-preview-fields">
+                    {nestedSection.fields.map((field) => <FieldValue key={field.id} field={field} values={objective.values} notes={objective.fieldNotes} teamMembers={teamMembers} />)}
+                  </div>
+                </div>)}
+              </section> : null}
               {row.linkedGoalIds?.length ? <p className="plan-preview-note">
                 מטרות־על מקושרות: {row.linkedGoalIds.map((id) => overarchingGoals.find((goal) => goal.id === id)?.label).filter(Boolean).join(" · ") || "הקישורים נשמרו"}
               </p> : null}
