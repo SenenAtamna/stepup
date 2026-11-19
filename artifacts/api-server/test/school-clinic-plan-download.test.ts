@@ -1,4 +1,8 @@
 import express from "express";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
@@ -37,7 +41,7 @@ beforeEach(() => {
         const builder: any = {
           select: () => builder,
           eq: (column: string, value: unknown) => { filters.set(column, value); return builder; },
-          in: () => builder,
+          in: (column: string, value: unknown) => { filters.set(column, value); return builder; },
           order: () => builder,
           maybeSingle: async () => {
             if (table === "profiles") {
@@ -53,7 +57,8 @@ beforeEach(() => {
                 is_admin: false,
               }, error: null };
             }
-            if (table === "school_clinic_children") return { data: { id: childId, name: "ילד לדוגמה", age: 5, active_track: "tachi" }, error: null };
+            if (table === "school_clinic_children") return { data: { id: childId, name: "ילד לדוגמה", age: 5, class_name: "גן חובה", active_track: "tachi" }, error: null };
+            if (table === "organizations") return { data: { name: "גן שקד" }, error: null };
             if (table === "school_clinic_child_assignments") return { data: { id: "assignment-1" }, error: null };
             if (table === "organization_plan_documents") {
               if (filters.get("document_type") === "child_overarching_goals") return { data: null, error: null };
@@ -80,10 +85,18 @@ beforeEach(() => {
           then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => {
             const rows = table === "organization_memberships"
               ? [{
+                  user_id: "viewer-1",
                   organization_id: organizationId,
                   organization_role: fixture.role,
                   status: "approved",
                 }]
+              : table === "school_clinic_child_assignments"
+                ? [{ therapist_id: "teacher-1" }]
+                : table === "profiles" && Array.isArray(filters.get("id"))
+                  ? [
+                      { id: "viewer-1", full_name: "מנהלת הגן", profession: "kindergarten_teacher" },
+                      { id: "teacher-1", full_name: "מחנכת הגן", profession: "kindergarten_teacher" },
+                    ].filter((profile) => (filters.get("id") as string[]).includes(profile.id))
               : table === "organizations"
                 ? [{ id: organizationId, name: "ארגון לדוגמה", type: "school" }]
                 : [];
@@ -130,6 +143,26 @@ describe("organization plan Word download authorization", () => {
     expect(response.headers.get("content-disposition")).toContain(
       `filename*=UTF-8''${encodeURIComponent("תוכנית-תחי-2026-2027-1.docx")}`,
     );
+  });
+
+  it("includes the child's class and the active team's names in the TAHI document", async () => {
+    fixture.documentType = "tachi_inclusion_plan";
+    const response = await fetch(url, {
+      headers: { Authorization: "Bearer fixture", "X-Organization-Id": organizationId },
+    });
+    expect(response.status).toBe(200);
+    const directory = mkdtempSync(join(tmpdir(), "stepup-tachi-route-"));
+    const filePath = join(directory, "plan.docx");
+    try {
+      writeFileSync(filePath, Buffer.from(await response.arrayBuffer()));
+      const xml = execFileSync("unzip", ["-p", filePath, "word/document.xml"], { encoding: "utf8" });
+      expect(xml).toContain("גן חובה");
+      expect(xml).toContain("גן שקד");
+      expect(xml).toContain("מחנכת הגן");
+      expect(xml).toContain("מנהלת הגן");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("lets a therapist export their own individual plan without a manager", async () => {

@@ -2716,7 +2716,7 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
     }
     const [{ data: child, error: childError }, { data: author, error: authorError }, { data: approver, error: approverError }, { data: overarching, error: overarchingError }] =
       await Promise.all([
-        auth.admin.from("school_clinic_children").select("name, age").eq("id", childId)
+        auth.admin.from("school_clinic_children").select("name, age, class_name").eq("id", childId)
           .eq("organization_id", auth.organizationId).maybeSingle(),
         auth.admin.from("profiles").select("full_name").eq("id", document.author_id).maybeSingle(),
         document.institutional_approved_by
@@ -2749,6 +2749,51 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
       psychology: "פסיכולוגיה",
       arts_therapy: "טיפול באמצעות אומנויות",
     };
+    let organizationName = "";
+    let teamMembers: Array<{ id: string; name: string; profession?: string; role?: string; isManager?: boolean }> = [];
+    if (documentType === "tachi_inclusion_plan") {
+      const [assignmentsResult, managersResult, organizationResult] = await Promise.all([
+        auth.admin.from("school_clinic_child_assignments")
+          .select("therapist_id")
+          .eq("organization_id", auth.organizationId)
+          .eq("child_id", childId)
+          .eq("status", "פעילה"),
+        auth.admin.from("organization_memberships")
+          .select("user_id")
+          .eq("organization_id", auth.organizationId)
+          .eq("organization_role", "manager")
+          .eq("status", "approved"),
+        auth.admin.from("organizations").select("name")
+          .eq("id", auth.organizationId)
+          .maybeSingle(),
+      ]);
+      if (assignmentsResult.error || managersResult.error || organizationResult.error) {
+        throw assignmentsResult.error || managersResult.error || organizationResult.error;
+      }
+      organizationName = stringValue(organizationResult.data?.name, 200);
+      const managerIds = new Set(asArray<any>(managersResult.data)
+        .map((membership) => typeof membership.user_id === "string" ? membership.user_id : "")
+        .filter(Boolean));
+      const memberIds = [...new Set([
+        ...asArray<any>(assignmentsResult.data)
+          .map((assignment) => typeof assignment.therapist_id === "string" ? assignment.therapist_id : ""),
+        ...managerIds,
+      ].filter(Boolean))];
+      if (memberIds.length) {
+        const { data: memberProfiles, error: memberProfilesError } = await auth.admin
+          .from("profiles")
+          .select("id, full_name, profession")
+          .in("id", memberIds);
+        if (memberProfilesError) throw memberProfilesError;
+        teamMembers = asArray<any>(memberProfiles).map((profile) => ({
+          id: String(profile.id),
+          name: stringValue(profile.full_name, 200) || "איש/אשת צוות",
+          profession: disciplineLabels[String(profile.profession ?? "")] ?? stringValue(profile.profession, 120),
+          role: managerIds.has(String(profile.id)) ? "מנהל/ת המסגרת" : undefined,
+          isManager: managerIds.has(String(profile.id)),
+        }));
+      }
+    }
     const demoContent = asPlainRecord(document.content);
     const demoValues = asPlainRecord(demoContent.values);
     const rawDemoLabel = demoContent.demoLabel ?? demoContent.demo_label ?? demoValues.demoLabel ?? demoValues.demo_label;
@@ -2761,6 +2806,8 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
       documentType,
       childName: stringValue(child.name, 200) || "לא צוין",
       age: typeof child.age === "number" && Number.isFinite(child.age) ? child.age : null,
+      className: stringValue(child.class_name, 100),
+      organizationName,
       schoolYear: document.school_year,
       period: ({ beginning: "תחילת שנה", mid: "אמצע שנה", end: "סוף שנה" } as Record<string, string>)[document.period] ?? document.period,
       status: document.status,
@@ -2768,10 +2815,12 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
       authorName: stringValue(author?.full_name, 200) || "צוות הארגון",
       professionLabel: document.discipline_key ? disciplineLabels[document.discipline_key] ?? document.discipline_key : undefined,
       updatedAt: document.updated_at,
+      generatedAt: new Date().toISOString(),
       content: normalized.content,
       overarchingGoalLabels,
       institutionalApproverName: approver?.full_name ?? null,
       institutionalApprovedAt: document.institutional_approved_at ?? null,
+      teamMembers,
       demoLabel,
     });
     const freshAuth = await authenticate(req, res);

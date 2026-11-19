@@ -13,8 +13,6 @@ import {
   WidthType,
 } from "docx";
 import {
-  isRepeatSection,
-  organizationPlanSchemas,
   type PlanDocumentContent,
   type PlanFieldSchema,
 } from "@workspace/stepup-catalog/plan-documents";
@@ -23,6 +21,8 @@ type TachiDocxInput = {
   documentType?: "individual_discipline_tala" | "tachi_inclusion_plan";
   childName: string;
   age?: number | null;
+  className?: string;
+  organizationName?: string;
   schoolYear: string;
   period: string;
   status: "draft" | "submitted" | "approved";
@@ -30,10 +30,18 @@ type TachiDocxInput = {
   authorName: string;
   professionLabel?: string;
   updatedAt: string;
+  generatedAt?: string;
   content: PlanDocumentContent;
   overarchingGoalLabels: Record<string, string>;
   institutionalApproverName?: string | null;
   institutionalApprovedAt?: string | null;
+  teamMembers?: Array<{
+    id: string;
+    name: string;
+    profession?: string;
+    role?: string;
+    isManager?: boolean;
+  }>;
   demoLabel?: string;
 };
 
@@ -45,7 +53,6 @@ function safeText(value: unknown): string {
   if (typeof value !== "string") return "";
   return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim();
 }
-
 function paragraph(text: string, heading = false) {
   return new Paragraph({
     bidirectional: true,
@@ -165,6 +172,179 @@ function fieldParagraph(field: PlanFieldSchema, values: Record<string, unknown>,
   return paragraphs;
 }
 
+function labeledValue(label: string, value: unknown, emptyLabel = "למילוי") {
+  const text = safeText(value);
+  return paragraph(`${label}: ${text || emptyLabel}`);
+}
+
+function personLabel(personId: unknown, teamMembers: NonNullable<TachiDocxInput["teamMembers"]>) {
+  const id = safeText(personId);
+  if (!id) return "";
+  return teamMembers.find((member) => member.id === id)?.name ?? "איש/אשת צוות";
+}
+
+function buildTachiInclusionChildren(input: TachiDocxInput): Array<Paragraph | Table> {
+  const values = input.content.values;
+  const repeatSections = input.content.repeatSections ?? {};
+  const profileRows = repeatSections.functional_profile ?? [];
+  const goalRows = repeatSections.tachi_goals ?? [];
+  const teamMembers = input.teamMembers ?? [];
+  const stage = safeText(values.evaluation_stage);
+  const isBeginning = !stage || stage === "גיבוש תחילת שנה";
+  const isInterim = stage === "הערכת ביניים";
+  const isFinal = stage === "הערכה מסכמת";
+  const statusLabel = input.status === "approved"
+    ? "אושרה מוסדית"
+    : input.status === "submitted"
+      ? "הוגשה לבדיקה — טרם אושרה מוסדית"
+      : "טיוטה — טרם הוגשה לאישור";
+  const generatedAt = dateLabel(input.generatedAt || new Date().toISOString());
+  const manager = teamMembers.find((member) => member.isManager || member.role === "מנהל/ת המסגרת" || member.role === "מנהל/ת ארגון");
+  const homeroomTeacher = teamMembers.find((member) =>
+    /kindergarten|class_teacher|מחנכ|גננת/i.test(`${member.profession ?? ""} ${member.role ?? ""}`));
+  const inclusionTeacher = teamMembers.find((member) =>
+    /integration|inclusion|שילוב/i.test(`${member.profession ?? ""} ${member.role ?? ""}`));
+  const signatureRows: string[][] = [];
+  const occupiedIds = new Set<string>();
+  signatureRows.push(["מנהל/ת המסגרת", manager?.name || "________________", "________________", "________________"]);
+  if (manager) occupiedIds.add(manager.id);
+  signatureRows.push(["מחנכת הכיתה / גננת", homeroomTeacher?.name || "________________", "________________", "________________"]);
+  if (homeroomTeacher) occupiedIds.add(homeroomTeacher.id);
+  signatureRows.push(["מורת שילוב / גננת שילוב", inclusionTeacher?.name || "________________", "________________", "________________"]);
+  if (inclusionTeacher) occupiedIds.add(inclusionTeacher.id);
+  const multidisciplinary = teamMembers.filter((member) => !occupiedIds.has(member.id) && !member.isManager);
+  if (multidisciplinary.length) {
+    for (const member of multidisciplinary) {
+      signatureRows.push([
+        `חבר/ת צוות רב־מקצועי${member.profession ? ` · ${member.profession}` : ""}`,
+        member.name,
+        "________________",
+        "________________",
+      ]);
+    }
+  } else {
+    signatureRows.push(["חברי הצוות הרב־מקצועי המשתתפים", "________________", "________________", "________________"]);
+  }
+  signatureRows.push(["הורה / אפוטרופוס", "________________", "________________", "________________"]);
+  signatureRows.push(["הורה / אפוטרופוס נוסף", "________________", "________________", "________________"]);
+
+  const functionalRows = profileRows.map((row) => [
+    safeText(row.values.functional_domain),
+    safeText(row.values.strengths),
+    safeText(row.values.support_focus),
+    safeText(row.values.documented_evidence),
+  ]);
+  const interventionModels = safeText(values.intervention_models);
+  const aideGuidance = values.aide_eligibility === "כן" ? safeText(values.aide_role_definition) : "";
+  const objectivesFor = (row: NonNullable<PlanDocumentContent["repeatSections"]>[string][number]) =>
+    Array.from({ length: 3 }, (_, index) => row.objectives?.[index]?.values ?? {});
+
+  const children: Array<Paragraph | Table> = [
+    centeredParagraph("תח״י — תוכנית חינוכית יחידנית", { bold: true, size: 31 }),
+    centeredParagraph("תוכנית המבוססת על תפקוד התלמיד/ה ועל זיקה לתוכנית הלימודים הכיתתית", { size: 21 }),
+    paragraph(`סטטוס המסמך: ${statusLabel}`, true),
+    ...(input.status === "approved"
+      ? [paragraph(`אושרה על ידי: ${safeText(input.institutionalApproverName) || "לא תועד"} · תאריך אישור: ${dateLabel(input.institutionalApprovedAt ?? "")}`)]
+      : [paragraph("אישור מוסדי וחתימות נדרשים להשלמת התוכנית.")]),
+    paragraph("פרטי התלמיד/ה והמסגרת", true),
+    grid(
+      ["פרט", "מידע"],
+      [
+        ["שם התלמיד/ה", safeText(input.childName)],
+        ["גיל", input.age == null ? "" : String(input.age)],
+        ["מסגרת", safeText(input.organizationName)],
+        ["כיתה / קבוצה", safeText(input.className)],
+        ["שנת לימודים", safeText(input.schoolYear)],
+        ["שלב התוכנית", stage],
+        ["תאריך הפקה", generatedAt],
+      ],
+      [3300, 6700],
+    ),
+    ...(input.demoLabel ? [paragraph(`נתוני בדיקה — ${safeText(input.demoLabel)}`, true)] : []),
+    paragraph("פרופיל תפקודי — מוקדי כוח ומוקדים לחיזוק", true),
+    paragraph("הפרופיל משקף מידע שנבחר ותועד בתיק; הוא אינו מוסיף אבחנות או מסיק זכאות."),
+    grid(
+      ["תחום תפקוד", "מוקדי כוח", "מוקדים לחיזוק", "מידע מתועד"],
+      functionalRows.length ? functionalRows : [["", "", "", ""]],
+      [1700, 2800, 2800, 2700],
+    ),
+    paragraph("שיתוף התלמיד/ה והמשפחה", true),
+    labeledValue("חוזקות, תחומי עניין והצלחות", values.student_strengths_and_interests),
+    labeledValue("עמדת התלמיד/ה, רצונותיו/ה וביטוי עצמי", values.student_voice),
+    labeledValue("בקשות ההורים ושיתוף המשפחה", values.parent_requests),
+    paragraph("מסגרת התמיכה ואופן ההתערבות", true),
+    labeledValue("מקור הזכאות המתועד", values.committee_reference_type),
+    labeledValue("שירותי התמיכה שהוקצו", values.support_services_allocated),
+    labeledValue("היקף ואופן מתן התמיכה", values.support_schedule_summary),
+    labeledValue("מודלי התערבות בתוכנית", values.intervention_models),
+    labeledValue("התאמות בסביבת הלמידה", values.pedagogical_and_environmental_accommodations),
+    ...(safeText(values.assessment_accommodations) ? [labeledValue("התאמות בהערכה ובהיבחנות", values.assessment_accommodations)] : []),
+    ...(aideGuidance ? [
+      labeledValue("הנחיית הסייעת / המשלבת לקידום עצמאות", aideGuidance),
+    ] : []),
+    paragraph("מטרות שנתיות ויעדים קצרי טווח", true),
+    paragraph("בכל מטרה מוצגים שלושה יעדים קצרים. מדדים, לוחות זמנים, התאמות ואחריות מופיעים כפי שתועדו בתוכנית."),
+    ...(goalRows.length ? goalRows.flatMap((row, index) => {
+      const goal = row.values;
+      const responsibleRole = safeText(goal.goal_responsible_role);
+      const responsiblePerson = personLabel(goal.goal_responsible_person_id, teamMembers);
+      const objectiveRows = objectivesFor(row).map((objective, objectiveIndex) => [
+        String(objectiveIndex + 1),
+        safeText(objective.objective),
+        safeText(objective.success_criteria),
+        safeText(objective.timeframe),
+        safeText(objective.accommodation_types),
+        safeText(objective.accommodations),
+        [safeText(objective.responsible_role), personLabel(objective.responsible_person_id, teamMembers)].filter(Boolean).join(" · "),
+      ]);
+      return [
+        paragraph(`מטרה שנתית ${index + 1} · ${safeText(goal.goal_area) || "תחום לא צוין"}`, true),
+        labeledValue("מטרה שנתית", goal.annual_goal),
+        labeledValue("זיקה לתוכנית הלימודים הכיתתית", goal.class_curriculum_link),
+        labeledValue("נקודת מוצא מתועדת", goal.goal_baseline),
+        labeledValue("תוצאה שנתית ומדד הצלחה", goal.goal_success_criteria),
+        labeledValue("מועד להשגת המטרה", goal.goal_timeframe),
+        labeledValue("בעלי התפקידים האחראים", [responsibleRole, responsiblePerson].filter(Boolean).join(" · ")),
+        labeledValue("מודל ההתערבות", interventionModels),
+        ...(aideGuidance ? [labeledValue("הנחיית הסייעת / המשלבת למטרה זו", aideGuidance)] : []),
+        grid(
+          ["מס׳", "יעד קצר טווח", "אמת מידה להצלחה", "פרק זמן", "סוג התאמה / שינוי / חלופה", "אמצעים והנגשות", "בעלי תפקידים"],
+          objectiveRows,
+          [500, 1700, 1600, 1000, 1400, 2100, 1600],
+        ),
+      ];
+    }) : [paragraph("טרם תועדו מטרות שנתיות.")]),
+    paragraph("הערכה ועדכון לפי שלב התוכנית", true),
+    ...(isBeginning
+      ? [
+        paragraph("ההערכה לא מולאה בתחילת השנה; הטבלה מיועדת למילוי במועד המתאים."),
+        grid(
+          ["שלב", "תאריך", "תיאור התפקוד ביחס למטרות", "התאמות להמשך"],
+          [
+            ["הערכת ביניים", "________________", "____________________________", "____________________________"],
+            ["הערכה מסכמת", "________________", "____________________________", "____________________________"],
+          ],
+          [1800, 1500, 3500, 3200],
+        ),
+      ]
+      : [
+        grid(
+          ["שלב", "תאריך", "תיאור התפקוד ביחס למטרות", "התאמות להמשך"],
+          [
+            [isInterim ? "הערכת ביניים" : isFinal ? "הערכה מסכמת" : stage, dateLabel(safeText(values.evaluation_date)), safeText(values.progress_and_adjustments_needed), ""],
+            [isInterim ? "הערכה מסכמת בהמשך" : isFinal ? "מעקב נוסף, אם נדרש" : "המשך מעקב", "________________", "____________________________", "____________________________"],
+          ],
+          [1800, 1500, 3500, 3200],
+        ),
+      ]),
+    paragraph("חתימות", true),
+    paragraph("החתימות מאשרות השתתפות ובחינה של התוכנית. מסמך זה אינו חתימה דיגיטלית."),
+    grid(["תפקיד", "שם", "חתימה", "תאריך"], signatureRows, [3300, 2500, 2300, 1900]),
+    paragraph("הופק ע״י STEPUP", false),
+  ];
+  return children;
+}
+
 function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | Table> {
   const values = input.content.values;
   const goalRows = input.content.repeatSections?.discipline_goals ?? [];
@@ -274,60 +454,27 @@ async function buildIndividualTalaDocx(input: TachiDocxInput): Promise<Buffer> {
 }
 
 export async function buildTachiInclusionDocx(input: TachiDocxInput): Promise<Buffer> {
-  return buildOrganizationPlanDocx({ ...input, documentType: "tachi_inclusion_plan" });
+  return buildTachiDocx(input);
 }
 
 export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<Buffer> {
   if (input.documentType === "individual_discipline_tala") {
     return buildIndividualTalaDocx(input);
   }
-  const schema = organizationPlanSchemas[input.documentType ?? "tachi_inclusion_plan"];
-  const content = input.content;
-  const paragraphs: Paragraph[] = [
-    paragraph(schema.title, true),
-    paragraph(`תלמיד/ה: ${input.childName} · שנת לימודים: ${input.schoolYear} · תקופה: ${input.period}`),
-    paragraph(`גרסה ${input.version} · ${input.status === "approved" ? "אושר מוסדית" : input.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"} · ${input.authorName}${input.professionLabel ? ` · ${input.professionLabel}` : ""} · עודכן: ${input.updatedAt}`),
-  ];
-  if (input.demoLabel) paragraphs.push(paragraph(`נתוני בדיקה — ${safeText(input.demoLabel)}`, true));
+  return buildTachiDocx(input);
+}
 
-  for (const section of schema.sections) {
-    paragraphs.push(paragraph(section.section_title, true));
-    if (isRepeatSection(section)) {
-      const rows = content.repeatSections?.[section.section_id] ?? [];
-      if (!rows.length) paragraphs.push(paragraph("לא נוספו יעדים בסעיף זה."));
-      rows.forEach((row, index) => {
-        paragraphs.push(paragraph(`יעד ${index + 1}`, true));
-        for (const field of section.fields) {
-          paragraphs.push(...fieldParagraph(field, row.values, row.fieldNotes));
-        }
-        const linked = (row.linkedGoalIds ?? [])
-          .map((id) => input.overarchingGoalLabels[id])
-          .filter(Boolean);
-        if (linked.length) paragraphs.push(paragraph(`מטרות־על מקושרות: ${linked.join(" · ")}`));
-      });
-    } else {
-      for (const field of section.fields) {
-        paragraphs.push(...fieldParagraph(field, content.values, content.fieldNotes));
-      }
-    }
-    const sectionNote = safeText(content.sectionNotes?.[section.section_id]);
-    if (sectionNote) paragraphs.push(paragraph(`הערת סעיף: ${sectionNote}`));
-  }
-
-  paragraphs.push(
-    paragraph("המסמך נוצר מתוך המידע שנשמר במערכת. אין בו חתימה דיגיטלית או קביעה אוטומטית של זכאות."),
-    ...(input.documentType === "tachi_inclusion_plan" ? [
-      paragraph("אישור מוסדי", true),
-      paragraph(`מנהל/ת המסגרת: ${safeText(input.institutionalApproverName) || "ממתין לאישור מוסדי"}`),
-      paragraph(`תאריך אישור: ${safeText(input.institutionalApprovedAt) || "טרם אושר"}`),
-      paragraph("חתימת מנהל/ת המסגרת: ______________________________"),
-    ] : []),
-    paragraph("הקובץ נוצר על ידי מערכת סטפאפ"),
-  );
+async function buildTachiDocx(input: TachiDocxInput): Promise<Buffer> {
+  const title = "תח״י — תוכנית חינוכית יחידנית";
   return Packer.toBuffer(new Document({
     creator: "מערכת סטפאפ",
-    title: schema.title,
-    styles: { default: { document: { run: { font: "Arial", size: 21, rightToLeft: true } } } },
-    sections: [{ properties: {}, children: paragraphs }],
+    title,
+    styles: {
+      default: { document: { run: { font: "Arial", size: 21, rightToLeft: true } } },
+    },
+    sections: [{
+      properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 600, right: 500, bottom: 600, left: 500 } } },
+      children: buildTachiInclusionChildren(input),
+    }],
   }));
 }
