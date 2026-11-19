@@ -42,6 +42,42 @@ export function safeOrganizationSessionFormData(value: unknown) {
             ...(textValue(goal.parent_goal ?? goal.parentGoal, 1000)
               ? { parent_goal: textValue(goal.parent_goal ?? goal.parentGoal, 1000) }
               : {}),
+            ...(textValue(goal.source_track, 40)
+              ? { source_track: textValue(goal.source_track, 40) }
+              : {}),
+            ...(textValue(goal.source_label, 100)
+              ? { source_label: textValue(goal.source_label, 100) }
+              : {}),
+            ...(textValue(goal.source_key, 500)
+              ? { source_key: textValue(goal.source_key, 500) }
+              : {}),
+            ...(textValue(goal.source_plan_id, 100)
+              ? { source_plan_id: textValue(goal.source_plan_id, 100) }
+              : {}),
+            ...(textValue(goal.source_goal_id, 200)
+              ? { source_goal_id: textValue(goal.source_goal_id, 200) }
+              : {}),
+            ...(textValue(goal.source_objective_id, 200)
+              ? { source_objective_id: textValue(goal.source_objective_id, 200) }
+              : {}),
+            ...(textValue(goal.profession, 200)
+              ? { profession: textValue(goal.profession, 200) }
+              : {}),
+            ...(textValue(goal.environment, 500)
+              ? { environment: textValue(goal.environment, 500) }
+              : {}),
+            ...(textValue(goal.success_indicator, 500)
+              ? { success_indicator: textValue(goal.success_indicator, 500) }
+              : {}),
+            ...(textValue(goal.timeframe, 300)
+              ? { timeframe: textValue(goal.timeframe, 300) }
+              : {}),
+            ...(textValue(goal.responsible_role, 200)
+              ? { responsible_role: textValue(goal.responsible_role, 200) }
+              : {}),
+            ...(textValue(goal.responsible_person_id, 100)
+              ? { responsible_person_id: textValue(goal.responsible_person_id, 100) }
+              : {}),
             status,
           };
         }).filter((goal) => goal.description)

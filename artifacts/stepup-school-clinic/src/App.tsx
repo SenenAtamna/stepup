@@ -76,6 +76,7 @@ import {
   requestOrganizationJoin,
   SchoolClinicApiError,
   setSchoolClinicOrganizationId,
+  syncSchoolClinicActiveGoals,
   updateSchoolClinicChild,
 } from '@/lib/schoolClinicApi';
 import { migrateLegacyChildAssignments } from '@/lib/childAssignments';
@@ -105,17 +106,23 @@ type Session = {
   note: string;
   formData?: Record<string, unknown>;
 };
-type SessionAgreedGoal = {
-  id: string;
-  description: string;
-  profession?: string;
-  environment?: string;
-  successIndicator?: string;
-  parentGoal?: string;
-  sourceLabel?: string;
-};
 type SessionGoalStatus = "not_started" | "in_progress" | "achieved";
-type Goal = { id: string; childId: string; title: string; progress: number; category: string; ownerTherapistId?: string; shared?: boolean };
+type Goal = {
+  id: string;
+  childId: string;
+  title: string;
+  progress: number;
+  category: string;
+  ownerTherapistId?: string;
+  shared?: boolean;
+  sourceTrack?: "tachi" | "ecological_tala" | "therapist_standalone";
+  sourceKey?: string;
+  sourcePlanId?: string;
+  sourceGoalId?: string;
+  sourceObjectiveId?: string;
+  sourceMetadata?: Record<string, unknown>;
+  isActive?: boolean;
+};
 
 type Note = { id: string; childId: string; authorId: string; authorName?: string; body: string; createdAt: string };
 type Task = { id: string; title: string; meta: string; priority: 'גבוהה' | 'רגילה'; done: boolean };
@@ -517,50 +524,45 @@ function GoalForm({ team, onSave, onClose }: { team: TeamMember[]; onSave: (goal
 
 function SessionForm({
   childId,
-  organizationId,
-  activeTrack,
   currentUserId,
   profession,
+  activeGoals,
+  initialGoalId,
   onSave,
   onClose,
 }: {
   childId: string;
-  organizationId: string;
-  activeTrack: ChildActiveTrack;
   currentUserId: string;
   profession: string;
+  activeGoals: Goal[];
+  initialGoalId?: string | null;
   onSave: (session: Omit<Session, 'id' | 'childId'>) => void;
   onClose: () => void;
 }) {
   const [note, setNote] = useState('');
   const [date, setDate] = useState(todayIso());
-  const [goals, setGoals] = useState<SessionAgreedGoal[]>([]);
-  const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([]);
+  const goals = activeGoals.filter((goal) => goal.isActive !== false).map((goal) => ({
+    id: goal.id,
+    description: goal.title,
+    profession: typeof goal.sourceMetadata?.profession === "string" ? goal.sourceMetadata.profession : goal.category,
+    environment: typeof goal.sourceMetadata?.environment === "string" ? goal.sourceMetadata.environment : "",
+    successIndicator: [
+      goal.sourceMetadata?.successIndicator,
+      goal.sourceMetadata?.timeframe,
+    ].filter((value): value is string => typeof value === "string" && Boolean(value)).join(" · "),
+    parentGoal: typeof goal.sourceMetadata?.parentGoal === "string" ? goal.sourceMetadata.parentGoal : undefined,
+    sourceLabel: goal.sourceTrack === "tachi" ? "תח״י" : goal.sourceTrack === "ecological_tala" ? "תל״א משותפת" : goal.sourceTrack === "therapist_standalone" ? "תוכנית תחומית" : "מטרה פעילה",
+    sourceTrack: goal.sourceTrack,
+  }));
+  const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>(() =>
+    initialGoalId && goals.some((goal) => goal.id === initialGoalId) ? [initialGoalId] : [],
+  );
   const [goalStatuses, setGoalStatuses] = useState<Record<string, SessionGoalStatus>>({});
-  const [goalsLoading, setGoalsLoading] = useState(activeTrack === "tachi");
-  const [goalLoadError, setGoalLoadError] = useState("");
-
-  useEffect(() => {
-    if (activeTrack !== "tachi") return;
-    let cancelled = false;
-    setGoalsLoading(true);
-    void getSchoolClinicWorkspace(organizationId, childId)
-      .then((body) => {
-        if (cancelled) return;
-        setGoals(Array.isArray(body.agreedGoals) ? body.agreedGoals : []);
-        setGoalLoadError("");
-      })
-      .catch(() => {
-        if (!cancelled) setGoalLoadError("לא ניתן לטעון את יעדי התח״י כעת. אפשר לשמור את המפגש ולנסות שוב בהמשך.");
-      })
-      .finally(() => { if (!cancelled) setGoalsLoading(false); });
-    return () => { cancelled = true; };
-  }, [activeTrack, childId, organizationId]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!note.trim() || !currentUserId || !profession || !date) return;
-    const formData = activeTrack === "tachi" ? {
+    const formData = selectedGoalIds.length ? {
       worked_goals: selectedGoalIds.map((id) => {
         const goal = goals.find((item) => item.id === id)!;
         return {
@@ -568,6 +570,7 @@ function SessionForm({
           description: goal.description,
           status: goalStatuses[id] ?? "in_progress",
           ...(goal.parentGoal ? { parent_goal: goal.parentGoal } : {}),
+          ...(goal.sourceTrack ? { source_track: goal.sourceTrack } : {}),
         };
       }),
     } : undefined;
@@ -578,11 +581,9 @@ function SessionForm({
       <div><span className="field-label">סוג מפגש</span><div className="input" style={{ background: 'hsl(var(--muted))' }} data-testid="text-session-profession">{profession}</div><small className="field-hint">המפגש נשמר לפי המקצוע שבפרופיל.</small></div>
       <div><label className="field-label" htmlFor="session-date">מתי התקיים</label><input id="session-date" className="input" type="date" value={date} onChange={(event) => setDate(event.target.value)} required data-testid="input-session-date" /></div>
       <div style={{ gridColumn: '1 / -1' }}><span className="field-label">מטפל/ת מתעד/ת</span><div className="input" style={{ background: 'hsl(var(--muted))' }}>המשתמש/ת המחובר/ת</div><small className="field-hint">השרת מקשר את המפגש אוטומטית למטפל/ת שיצר/ה אותו.</small></div>
-      {activeTrack === "tachi" && <fieldset style={{ gridColumn: '1 / -1', display: 'grid', gap: 8, border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 12 }} data-testid="fieldset-session-tachi-goals">
-        <legend className="field-label" style={{ padding: '0 6px' }}>יעדי תח״י שתורגלו</legend>
-        {goalsLoading && <p className="field-hint">טוען יעדים מאושרים…</p>}
-        {goalLoadError && <p className="field-hint" role="status">{goalLoadError}</p>}
-        {!goalsLoading && !goalLoadError && !goals.length && <p className="field-hint">לא נמצאו יעדים מאושרים לתוכנית הנוכחית.</p>}
+      <fieldset style={{ gridColumn: '1 / -1', display: 'grid', gap: 8, border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 12 }} data-testid="fieldset-session-active-goals">
+        <legend className="field-label" style={{ padding: '0 6px' }}>מטרות פעילות שתורגלו</legend>
+        {!goals.length && <p className="field-hint">אין עדיין מטרות במאגר הפעיל. אפשר לסנכרן מטרות מאושרות מתוך תיק הילד.</p>}
         {goals.map((goal) => <div key={goal.id} className="assignment-option" style={{ display: 'grid', gap: 6 }}>
           <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
             <input
@@ -593,7 +594,7 @@ function SessionForm({
                 : current.filter((item) => item !== goal.id))}
               data-testid={`checkbox-session-goal-${goal.id}`}
             />
-            <span><strong>{goal.description}</strong>{goal.parentGoal && <small style={{ display: 'block' }}>מטרה שנתית: {goal.parentGoal}</small>}{goal.successIndicator && <small style={{ display: 'block' }}>מדד הצלחה: {goal.successIndicator}</small>}</span>
+            <span><strong>{goal.description}</strong><small style={{ display: 'block' }}>מקור: {goal.sourceLabel}</small>{goal.profession && <small style={{ display: 'block' }}>תחום אחראי: {goal.profession}</small>}{goal.environment && <small style={{ display: 'block' }}>סביבה: {goal.environment}</small>}{goal.parentGoal && <small style={{ display: 'block' }}>מטרה שנתית: {goal.parentGoal}</small>}{goal.successIndicator && <small style={{ display: 'block' }}>מדד הצלחה ולוח זמנים: {goal.successIndicator}</small>}</span>
           </label>
           {selectedGoalIds.includes(goal.id) && <select
             className="select"
@@ -607,7 +608,7 @@ function SessionForm({
             <option value="achieved">הושג</option>
           </select>}
         </div>)}
-      </fieldset>}
+      </fieldset>
       <div style={{ gridColumn: '1 / -1' }}><label className="field-label" htmlFor="session-note">סיכום קצר</label><textarea id="session-note" className="input" rows={4} value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required data-testid="textarea-session-note" /></div>
     </div>
     <div className="form-actions"><button type="submit" className="btn btn-primary" data-testid="button-save-session"><Check size={16} />שמירת מפגש</button><button type="button" className="btn btn-ghost" onClick={onClose} data-testid="button-cancel-session">ביטול</button></div>
@@ -650,6 +651,9 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
   const [editOpen, setEditOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
+  const [quickGoalId, setQuickGoalId] = useState<string | null>(null);
+  const [activePoolSyncing, setActivePoolSyncing] = useState(false);
+  const [activePoolSyncMessage, setActivePoolSyncMessage] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
   if (!child) return <div className="card" style={{ padding:40, textAlign:'center' }}><h2>הרשומה לא נמצאה</h2><OrgLink href="/children" className="btn btn-primary" data-testid="link-back-children">חזרה לילדים</OrgLink></div>;
   const childSessions = store.sessions.filter((session) => session.childId === child.id);
@@ -677,8 +681,26 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
   const canDeleteChild = store.currentUserRole === "manager";
   const save = async (value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => { await saveChild(child.id, value); setEditOpen(false); };
   const saveGoal = async (value: Omit<Goal, 'id' | 'childId'>) => { await addGoal(child.id, value); setGoalOpen(false); };
-  const saveSession = async (value: Omit<Session, 'id' | 'childId'>) => { await addSession(child.id, value); setSessionOpen(false); };
+  const saveSession = async (value: Omit<Session, 'id' | 'childId'>) => { await addSession(child.id, value); setSessionOpen(false); setQuickGoalId(null); };
   const saveNote = async (value: { body: string }) => { await addNote(child.id, value); setNoteOpen(false); };
+  const syncApprovedGoals = async () => {
+    if (activePoolSyncing) return;
+    setActivePoolSyncing(true);
+    setActivePoolSyncMessage("");
+    try {
+      const result = await syncSchoolClinicActiveGoals(child.id);
+      await onRefresh();
+      setActivePoolSyncMessage(`סונכרנו ${result.syncedCount} יעדים מאושרים`);
+    } catch (error) {
+      setActivePoolSyncMessage(error instanceof Error ? error.message : "לא ניתן היה לסנכרן את המטרות כרגע");
+    } finally {
+      setActivePoolSyncing(false);
+    }
+  };
+  const openQuickSession = (goalId?: string) => {
+    setQuickGoalId(goalId ?? null);
+    setSessionOpen(true);
+  };
   const remove = async () => {
     if (!window.confirm(`להסיר את ${child.name} מהארגון?`)) return;
     try {
@@ -698,8 +720,33 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
     <div className="page-header animate-in"><div style={{ display:'flex', gap:14, alignItems:'center' }}><div className="avatar avatar-lg">{initials(child.name)}</div><div><div className="eyebrow">רשומת ילד/ה · עדכון {child.updated}</div><h1 className="page-title" style={{ marginTop:4 }}>{child.name}</h1><p className="page-subtitle">{child.age} שנים · כיתה {child.className} <span style={{ margin:'0 8px', opacity:.4 }}>•</span><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></p><span className={`chip ${child.activeTrack === "tachi" ? "chip-sand" : "chip-teal"}`} data-testid="child-active-track">מסלול: {getChildActiveTrackLabel(child.activeTrack)}</span></div></div><div style={{ display:'flex', gap:7 }}><button type="button" className="btn btn-secondary" onClick={() => setEditOpen(true)} data-testid="button-edit-child-detail"><Pencil size={16} />עריכת רשומה</button>{canDeleteChild && <IconButton label="הסרת ילד/ה" onClick={() => { void remove(); }} testId="button-delete-child"><Trash2 size={16} /></IconButton>}</div></div>
     <div className="r-split" data-testid="layout-child-detail">
       <div style={{ display:'grid', gap:18 }}>
-        <section className="card animate-in delay-1" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מטרות טיפול</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>{childGoals.length} מטרות פעילות</p></div><button type="button" className="btn btn-secondary btn-sm" onClick={() => setGoalOpen(true)} disabled={!canChangeRecord || !childTeam.length} data-testid="button-add-goal"><Plus size={15} />מטרה חדשה</button></div>{childGoals.length ? <div style={{ display:'grid', gap:17 }}>{childGoals.map((goal) => <div key={goal.id} data-testid={`goal-${goal.id}`}><div style={{ display:'flex', justifyContent:'space-between', gap:10, marginBottom:7 }}><div><strong>{goal.title}</strong><span className="chip chip-slate" style={{ marginRight:8 }}>{goal.category}</span>{goal.shared && <span className="chip chip-teal" style={{ marginRight:6 }}>משותפת</span>}<small style={{ display:'block', color:'hsl(var(--muted-foreground))', marginTop:5 }}>{goal.ownerTherapistId ? `אחראי/ת: ${therapistName(store.team, goal.ownerTherapistId)}` : 'באחריות הצוות'}</small></div><strong style={{ color:'hsl(var(--primary))' }}>{goal.progress}%</strong></div><div className="progress-track"><div className="progress-fill" style={{ width:`${goal.progress}%` }} /></div></div>)}</div> : canChangeRecord ? <EmptyState title="עדיין אין מטרות" text="הוסיפו את המטרה הראשונה לתוכנית הטיפול." action="הוספת מטרה" onAction={() => setGoalOpen(true)} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>עדיין אין מטרות בתוכנית.</p>}</section>
-        <section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מפגשים אחרונים</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>תיעוד אחרון של הצוות</p></div>{canRecordSession && <button type="button" className="btn btn-primary btn-sm" onClick={() => setSessionOpen(true)} data-testid="button-add-session"><Plus size={15} />תיעוד מפגש</button>}</div>{childSessions.length ? <div style={{ display:'grid', gap:0 }}>{childSessions.map((session) => <div key={session.id} style={{ display:'flex', gap:12, padding:'14px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`session-${session.id}`}><div style={{ width:36, height:36, borderRadius:11, display:'grid', placeItems:'center', background:'hsl(var(--primary)/.1)', color:'hsl(var(--primary))' }}><Activity size={18} /></div><div style={{ flex:1 }}><div style={{ display:'flex', justifyContent:'space-between', gap:10 }}><strong>{session.type}</strong><small style={{ color:'hsl(var(--muted-foreground))' }}>{session.date}</small></div><p style={{ margin:'4px 0 0', color:'hsl(var(--muted-foreground))', fontSize:'.86rem' }}>{session.note}</p><small style={{ color:'hsl(var(--primary))' }}>{therapistName(store.team, session.therapistId)}</small></div></div>)}</div> : canRecordSession ? <EmptyState title="אין עדיין מפגשים" text="תיעוד המפגש הראשון יופיע כאן." action="תיעוד מפגש" onAction={() => setSessionOpen(true)} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>תיעוד מפגש נשמר על ידי מטפל/ת שמשויך/ת לילד/ה בתפקיד מטפל/ת, לפי המקצוע שבפרופיל. יועצת וצפייה בלבד יכולים לפתוח את התיק. התל״א, הדוחות ושיחות ההורים מופיעים בתיק הקליני למטה.</p>}</section>
+        <section className="card animate-in delay-1" style={{ padding:22 }}>
+          <div className="section-head">
+            <div><h2 className="section-title">מטרות פעילות לתרגול</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>{childGoals.length} מטרות פעילות</p></div>
+            <div style={{ display:"flex", gap:7, flexWrap:"wrap", justifyContent:"flex-end" }}>
+              {(canDocument || store.currentUserRole === "manager") && <button type="button" className="btn btn-secondary btn-sm" onClick={() => void syncApprovedGoals()} disabled={activePoolSyncing} data-testid="button-sync-approved-goals">{activePoolSyncing ? "מסנכרן…" : "סנכרון מטרות מאושרות"}</button>}
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setGoalOpen(true)} disabled={!canChangeRecord || !childTeam.length} data-testid="button-add-goal"><Plus size={15} />מטרה חדשה</button>
+            </div>
+          </div>
+          {activePoolSyncMessage && <p role="status" className="page-subtitle" style={{ margin:"0 0 12px", fontSize:".82rem" }}>{activePoolSyncMessage}</p>}
+          {childGoals.length ? <div style={{ display:'grid', gap:17 }}>{childGoals.map((goal) => {
+            const sourceLabel = goal.sourceTrack === "tachi" ? "תח״י" : goal.sourceTrack === "ecological_tala" ? "תל״א משותפת" : goal.sourceTrack === "therapist_standalone" ? "תוכנית תחומית" : null;
+            return <div key={goal.id} data-testid={`goal-${goal.id}`}>
+              <div style={{ display:'flex', justifyContent:'space-between', gap:10, marginBottom:7 }}>
+                <div style={{ minWidth:0 }}><strong>{goal.title}</strong><span className="chip chip-slate" style={{ marginRight:8 }}>{goal.category}</span>{goal.shared && <span className="chip chip-teal" style={{ marginRight:6 }}>משותפת</span>}{sourceLabel && <span className="chip chip-sand" style={{ marginRight:6 }} data-testid={`goal-source-${goal.id}`}>{sourceLabel}</span>}
+                  <small style={{ display:'block', color:'hsl(var(--muted-foreground))', marginTop:5 }}>{goal.ownerTherapistId ? `אחראי/ת: ${therapistName(store.team, goal.ownerTherapistId)}` : 'באחריות הצוות'}</small>
+                  {typeof goal.sourceMetadata?.successIndicator === "string" && goal.sourceMetadata.successIndicator && <small style={{ display:"block", color:"hsl(var(--muted-foreground))", marginTop:4 }}>מדד הצלחה: {goal.sourceMetadata.successIndicator}</small>}
+                  {typeof goal.sourceMetadata?.timeframe === "string" && goal.sourceMetadata.timeframe && <small style={{ display:"block", color:"hsl(var(--muted-foreground))", marginTop:4 }}>לוח זמנים: {goal.sourceMetadata.timeframe}</small>}
+                  {typeof goal.sourceMetadata?.environment === "string" && goal.sourceMetadata.environment && <small style={{ display:"block", color:"hsl(var(--muted-foreground))", marginTop:4 }}>סביבת יישום: {goal.sourceMetadata.environment}</small>}
+                </div>
+                <strong style={{ color:'hsl(var(--primary))', flexShrink:0 }}>{goal.progress}%</strong>
+              </div>
+              <div className="progress-track"><div className="progress-fill" style={{ width:`${goal.progress}%` }} /></div>
+              {canRecordSession && <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop:9 }} onClick={() => openQuickSession(goal.id)} data-testid={`button-practice-goal-${goal.id}`}><Plus size={14} />תעדו תרגול</button>}
+            </div>;
+          })}</div> : canChangeRecord ? <EmptyState title="עדיין אין מטרות פעילות" text="השלימו ואשרו תוכנית, ואז סנכרנו את יעדיה לתיק הילד." action="סנכרון מטרות" onAction={() => void syncApprovedGoals()} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>עדיין אין מטרות פעילות בתוכנית.</p>}
+        </section>
+        <section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מפגשים אחרונים</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>תיעוד אחרון של הצוות</p></div>{canRecordSession && <button type="button" className="btn btn-primary btn-sm" onClick={() => openQuickSession()} data-testid="button-add-session"><Plus size={15} />תיעוד מפגש</button>}</div>{childSessions.length ? <div style={{ display:'grid', gap:0 }}>{childSessions.map((session) => <div key={session.id} style={{ display:'flex', gap:12, padding:'14px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`session-${session.id}`}><div style={{ width:36, height:36, borderRadius:11, display:'grid', placeItems:'center', background:'hsl(var(--primary)/.1)', color:'hsl(var(--primary))' }}><Activity size={18} /></div><div style={{ flex:1 }}><div style={{ display:'flex', justifyContent:'space-between', gap:10 }}><strong>{session.type}</strong><small style={{ color:'hsl(var(--muted-foreground))' }}>{session.date}</small></div><p style={{ margin:'4px 0 0', color:'hsl(var(--muted-foreground))', fontSize:'.86rem' }}>{session.note}</p><small style={{ color:'hsl(var(--primary))' }}>{therapistName(store.team, session.therapistId)}</small></div></div>)}</div> : canRecordSession ? <EmptyState title="אין עדיין מפגשים" text="תיעוד המפגש הראשון יופיע כאן." action="תיעוד מפגש" onAction={() => openQuickSession()} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>תיעוד מפגש נשמר על ידי מטפל/ת שמשויך/ת לילד/ה בתפקיד מטפל/ת, לפי המקצוע שבפרופיל. יועצת וצפייה בלבד יכולים לפתוח את התיק. התל״א, הדוחות ושיחות ההורים מופיעים בתיק הקליני למטה.</p>}</section>
         <section className="card animate-in delay-3" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">הערות לצוות</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>{childNotes.length} הערות ברשומה</p></div>{canChangeRecord && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setNoteOpen(true)} data-testid="button-add-note"><Plus size={15} />הערה חדשה</button>}</div>{childNotes.length ? <div style={{ display:'grid', gap:12 }}>{childNotes.map((note) => <div key={note.id} style={{ padding:'12px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`note-${note.id}`}><p style={{ margin:'0 0 5px', lineHeight:1.65 }}>{note.body}</p><small style={{ color:'hsl(var(--muted-foreground))' }}>{note.authorName ? `${note.authorName} · ` : ""}נשמרה ב־{new Date(note.createdAt).toLocaleString('he-IL')}</small></div>)}</div> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>אין עדיין הערות. אפשר להוסיף הקשר שחשוב לכל הצוות.</p>}</section>
       </div>
       <aside style={{ display:'grid', gap:18, alignContent:'start' }}>
@@ -742,7 +789,7 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
     </OrganizationCapabilityBoundary>}
     {editOpen && <Modal title="עריכת רשומה ושיבוץ" subtitle={`עדכון הפרטים של ${child.name}`} onClose={() => setEditOpen(false)}><ChildForm team={store.team} enabledSettingTypes={store.educationalSettings.enabledSettingTypes} initial={child} onSave={save} onClose={() => setEditOpen(false)} /></Modal>}
      {goalOpen && <Modal title="מטרה חדשה" subtitle={`הוספת יעד לתוכנית של ${child.name}`} onClose={() => setGoalOpen(false)}><GoalForm team={childTeam.map(({ member }) => member)} onSave={saveGoal} onClose={() => setGoalOpen(false)} /></Modal>}
-     {sessionOpen && canRecordSession && <Modal title="תיעוד מפגש" subtitle={`שמירת סיכום חדש עבור ${child.name}`} onClose={() => setSessionOpen(false)}><SessionForm childId={child.id} organizationId={store.activeOrganizationId} activeTrack={child.activeTrack} currentUserId={store.currentUserId} profession={profession} onSave={saveSession} onClose={() => setSessionOpen(false)} /></Modal>}
+      {sessionOpen && canRecordSession && <Modal title="תיעוד מפגש" subtitle={`שמירת סיכום חדש עבור ${child.name}`} onClose={() => { setSessionOpen(false); setQuickGoalId(null); }}><SessionForm childId={child.id} currentUserId={store.currentUserId} profession={profession} activeGoals={childGoals} initialGoalId={quickGoalId} onSave={saveSession} onClose={() => { setSessionOpen(false); setQuickGoalId(null); }} /></Modal>}
       {noteOpen && <Modal title="הערה חדשה" subtitle={`הוספת הקשר לרשומה של ${child.name}`} onClose={() => setNoteOpen(false)}><NoteForm onSave={saveNote} onClose={() => setNoteOpen(false)} /></Modal>}
   </main>;
 }
@@ -1099,7 +1146,26 @@ function serverStore(value: any): Store & { capabilities?: CapabilityPolicy } {
     }) : [],
     team: value.team ?? [],
     sessions: value.sessions ?? [],
-    goals: value.goals ?? [],
+    goals: Array.isArray(value.goals) ? value.goals.map((item: any): Goal => ({
+      id: String(item.id),
+      childId: String(item.childId || item.child_id || ""),
+      title: String(item.title || ""),
+      progress: Number(item.progress || 0),
+      category: String(item.category || ""),
+      ownerTherapistId: item.ownerTherapistId || item.owner_therapist_id || undefined,
+      shared: item.shared === true,
+      sourceTrack: ["tachi", "ecological_tala", "therapist_standalone"].includes(item.sourceTrack || item.source_track)
+        ? item.sourceTrack || item.source_track
+        : undefined,
+      sourceKey: item.sourceKey || item.source_key || undefined,
+      sourcePlanId: item.sourcePlanId || item.source_plan_id || undefined,
+      sourceGoalId: item.sourceGoalId || item.source_goal_id || undefined,
+      sourceObjectiveId: item.sourceObjectiveId || item.source_objective_id || undefined,
+      sourceMetadata: item.sourceMetadata && typeof item.sourceMetadata === "object"
+        ? item.sourceMetadata
+        : item.source_metadata && typeof item.source_metadata === "object" ? item.source_metadata : {},
+      isActive: item.isActive !== false && item.is_active !== false,
+    })) : [],
     notes: value.notes ?? [],
     ieps: Array.isArray(value.ieps) ? value.ieps.map(normalizeIep) : [],
     observations: Array.isArray(value.observations) ? value.observations.map((item: any): ClinicObservation => ({

@@ -36,6 +36,7 @@ const fixture = vi.hoisted(() => {
     updateChild: vi.fn(),
     createGoal: vi.fn(),
     createSession: vi.fn(),
+    syncActiveGoals: vi.fn(),
     createNote: vi.fn(),
     deleteChild: vi.fn(),
     removeMember: vi.fn(),
@@ -62,6 +63,7 @@ vi.mock("@/lib/schoolClinicApi", () => ({
   updateSchoolClinicChild: fixture.updateChild,
   createSchoolClinicGoal: fixture.createGoal,
   createSchoolClinicSession: fixture.createSession,
+  syncSchoolClinicActiveGoals: fixture.syncActiveGoals,
   createSchoolClinicNote: fixture.createNote,
   deleteSchoolClinicChild: fixture.deleteChild,
   removeSchoolClinicMember: fixture.removeMember,
@@ -128,6 +130,7 @@ beforeEach(() => {
   fixture.children = [];
   fixture.goals = [];
   fixture.sessions = [];
+  fixture.syncActiveGoals.mockReset().mockResolvedValue({ syncedCount: 0 });
   fixture.getWorkspace.mockReset().mockImplementation(async () => workspace());
   fixture.createChild.mockReset().mockImplementation(async (value: Record<string, unknown>) => {
     fixture.children = [{
@@ -357,5 +360,62 @@ describe("school/clinic child assignment browser flow", () => {
       date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "תיעוד מפגש" })).toBeNull());
+  });
+
+  it("opens a session with the selected active-pool goal prechecked and logs its source", async () => {
+    fixture.children = [{
+      id: "child-fixture",
+      name: "ילד קיים",
+      age: 5,
+      className: "גן חובה",
+      status: "פעיל",
+      activeTrack: "ecological_tala",
+      assignments: [makeAssignment("tm-1", "מובילה", 0)],
+      updated: "היום",
+      goals: 1,
+      progress: 0,
+    }];
+    fixture.goals = [{
+      id: "pool-goal-1",
+      childId: "child-fixture",
+      title: "יבקש להצטרף למשחק",
+      category: "תקשורת חברתית",
+      progress: 0,
+      ownerTherapistId: "tm-1",
+      shared: true,
+      sourceTrack: "ecological_tala",
+      sourceMetadata: {
+        sourceLabel: "תל״א משותפת",
+        profession: "ריפוי בעיסוק",
+        parentGoal: "ישתתף במשחק עם עמיתים",
+        environment: "משחק חופשי",
+        successIndicator: "ב־4 מתוך 5 הזדמנויות",
+        timeframe: "עד ינואר",
+      },
+      isActive: true,
+    }];
+    render(<App />);
+    await screen.findByRole("heading", { name: "בוקר טוב, מנהל/ת הארגון" });
+    fireEvent.click(screen.getByTestId("card-progress-child-fixture"));
+    await screen.findByRole("heading", { name: "ילד קיים" });
+    fireEvent.click(await screen.findByTestId("button-practice-goal-pool-goal-1"));
+
+    const dialog = await screen.findByRole("dialog", { name: "תיעוד מפגש" });
+    expect(within(dialog).getByTestId("checkbox-session-goal-pool-goal-1")).toBeChecked();
+    expect(within(dialog).getByText("מקור: תל״א משותפת")).toBeTruthy();
+    fireEvent.change(within(dialog).getByTestId("textarea-session-note"), { target: { value: "תרגול עצמאי" } });
+    fireEvent.click(within(dialog).getByTestId("button-save-session"));
+
+    await waitFor(() => expect(fixture.createSession).toHaveBeenCalledWith("child-fixture", expect.objectContaining({
+      formData: {
+        worked_goals: [{
+          id: "pool-goal-1",
+          description: "יבקש להצטרף למשחק",
+          status: "in_progress",
+          parent_goal: "ישתתף במשחק עם עמיתים",
+          source_track: "ecological_tala",
+        }],
+      },
+    })));
   });
 });

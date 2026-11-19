@@ -9,6 +9,13 @@ export type OrganizationAgreedGoal = {
   successIndicator: string;
   sourceLabel: string;
   parentGoal?: string;
+  sourceTrack?: "tachi" | "ecological_tala" | "therapist_standalone";
+  sourceKey?: string;
+  sourcePlanId?: string;
+  sourceGoalId?: string;
+  sourceObjectiveId?: string;
+  ownerTherapistId?: string;
+  progress?: number;
 };
 
 type PlanDocument = {
@@ -186,6 +193,10 @@ function tachiPlanGoals(
         successIndicator,
         sourceLabel: "תח״י",
         parentGoal,
+        sourceTrack: "tachi",
+        sourcePlanId: document.id,
+        sourceGoalId: goalRowId,
+        sourceObjectiveId: text(objective.id) || `objective-${objectiveIndex}`,
       }];
     });
   });

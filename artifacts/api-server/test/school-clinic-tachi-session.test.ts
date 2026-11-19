@@ -1,10 +1,9 @@
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { tachiObjectiveGoalId } from "../src/lib/organization-agreed-goals";
-
 const fixture = vi.hoisted(() => ({
   createClient: vi.fn(),
   insertedSession: null as Record<string, unknown> | null,
+  updatedGoals: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: fixture.createClient }));
@@ -15,7 +14,7 @@ const organizationId = "10000000-0000-4000-8000-000000000001";
 const childId = "20000000-0000-4000-8000-000000000001";
 const planId = "30000000-0000-4000-8000-000000000001";
 const annualGoalId = "annual-goal-1";
-const objectiveId = tachiObjectiveGoalId(planId, annualGoalId, 0, 0);
+const poolGoalId = "40000000-0000-4000-8000-000000000001";
 let server: ReturnType<ReturnType<typeof express>["listen"]>;
 let url: string;
 
@@ -24,6 +23,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon-key");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
   fixture.insertedSession = null;
+  fixture.updatedGoals = [];
   fixture.createClient.mockImplementation((_url: string, key: string) => {
     if (key === "anon-key") {
       return {
@@ -88,6 +88,28 @@ beforeEach(() => {
                 },
               },
             }],
+            school_clinic_goals: [{
+              id: poolGoalId,
+              organization_id: organizationId,
+              child_id: childId,
+              title: "תצטרף למשחק לאחר הזמנה אחת.",
+              category: "תח״י",
+              progress: 0,
+              owner_therapist_id: "therapist-1",
+              source_track: "tachi",
+              source_key: "org:child:track:tachi:source:objective-1",
+              source_plan_id: planId,
+              source_goal_id: annualGoalId,
+              source_objective_id: "objective-1",
+              is_active: true,
+              source_metadata: {
+                sourceLabel: "תח״י",
+                parentGoal: "תשתתף בפעילות חברתית.",
+                profession: "קלינאות תקשורת",
+                environment: "מסגרת הלמידה",
+                successIndicator: "בארבע מתוך חמש הזדמנויות",
+              },
+            }],
           };
           return (tableRows[table] ?? []).filter((row) => {
             for (const [column, expected] of filters) {
@@ -109,6 +131,10 @@ beforeEach(() => {
           maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
           insert: (payload: Record<string, unknown>) => {
             insertPayload = payload;
+            return builder;
+          },
+          update: (payload: Record<string, unknown>) => {
+            fixture.updatedGoals.push(payload);
             return builder;
           },
           single: async () => {
@@ -136,8 +162,8 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-describe("TACHI session objective linkage", () => {
-  it("saves the approved objective ID and canonical annual-goal link", async () => {
+describe("active goal pool session linkage", () => {
+  it("saves the pool ID and canonical source/annual-goal metadata", async () => {
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -152,7 +178,7 @@ describe("TACHI session objective linkage", () => {
         formData: {
           profession: "קלינאות תקשורת",
           worked_goals: [{
-            id: objectiveId,
+            id: poolGoalId,
             description: "טקסט שנשלח מהדפדפן",
             parent_goal: "טקסט שנשלח מהדפדפן",
             status: "in_progress",
@@ -164,15 +190,22 @@ describe("TACHI session objective linkage", () => {
     expect(response.status).toBe(201);
     expect(fixture.insertedSession?.form_data).toMatchObject({
       worked_goals: [{
-        id: objectiveId,
+        id: poolGoalId,
         description: "תצטרף למשחק לאחר הזמנה אחת.",
         parent_goal: "תשתתף בפעילות חברתית.",
+        source_track: "tachi",
+        source_plan_id: planId,
+        source_goal_id: annualGoalId,
+        source_objective_id: "objective-1",
+        source_label: "תח״י",
+        success_indicator: "בארבע מתוך חמש הזדמנויות",
         status: "in_progress",
       }],
     });
+    expect(fixture.updatedGoals).toContainEqual({ progress: 50, updated_at: expect.any(String) });
   });
 
-  it("rejects a selected objective that is not in the approved TACHI plan", async () => {
+  it("rejects a selected objective that is not in the child's active pool", async () => {
     const response = await fetch(url, {
       method: "POST",
       headers: {

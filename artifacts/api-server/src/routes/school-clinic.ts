@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { SetSchoolClinicMemberProfessionBody, SetSchoolClinicMemberProfessionParams } from "@workspace/api-zod";
 import { organizationProfession } from "../lib/organization-profession";
+import { syncApprovedActiveGoalPool } from "../lib/active-goal-pool";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -87,7 +88,7 @@ import {
 import { sendOrganizationIepSavedEmail } from "../lib/organization-iep-email";
 import { buildOrganizationPlanDocx } from "../lib/tachi-docx";
 import { buildOrganizationDossierReports } from "../lib/organization-child-dossier";
-import { buildOrganizationAgreedGoals } from "../lib/organization-agreed-goals";
+import { buildOrganizationAgreedGoals, type OrganizationAgreedGoal } from "../lib/organization-agreed-goals";
 import { safeOrganizationSessionFormData } from "../lib/organization-session-form-data";
 import {
   createOrganizationIepDraftJob,
@@ -100,7 +101,7 @@ const router: IRouter = Router();
 const ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE = "organization_schema_setup_required";
 const ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW =
   "נדרשת השלמת הגדרת הנתונים עבור תיקי הארגון. יש לפנות למנהל/ת המערכת.";
-const ORGANIZATION_SCHEMA_SETUP_ERROR_CODES = new Set(["PGRST202", "PGRST204", "PGRST205", "42P01", "42703"]);
+const ORGANIZATION_SCHEMA_SETUP_ERROR_CODES = new Set(["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"]);
 const ORGANIZATION_PROFILE_SCHEMA_ERROR_CODES = new Set(["PGRST204", "PGRST205", "42P01", "42703"]);
 function stringValue(value: unknown, maxLength = 4000): string {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
@@ -1080,7 +1081,8 @@ async function workspace(
   );
   const selectedChildIds = new Set(children.map((child: any) => child.id));
   const assignments = allAssignments.filter((assignment: any) => selectedChildIds.has(assignment.child_id));
-  const goals = asArray(goalsResult.data).filter((goal: any) => selectedChildIds.has(goal.child_id));
+  const goals = asArray(goalsResult.data)
+    .filter((goal: any) => selectedChildIds.has(goal.child_id) && goal.is_active !== false);
   const sessions = asArray(sessionsResult.data).filter((session: any) => selectedChildIds.has(session.child_id));
   const notes = asArray(notesResult.data).filter((note: any) => selectedChildIds.has(note.child_id));
   const observations = asArray(observationsResult.data).filter((item: any) => selectedChildIds.has(item.child_id));
@@ -1181,6 +1183,37 @@ async function workspace(
         memberProfessionById,
         activeMemberIds: [...activePlanMemberIds],
       });
+      const activePoolGoals = goals
+        .filter((goal: any) => goal.child_id === childId && Boolean(goal.source_track))
+        .map((goal: any) => {
+          const metadata = asPlainRecord(goal.source_metadata);
+          const track = goal.source_track as OrganizationAgreedGoal["sourceTrack"];
+          return {
+            id: String(goal.id),
+            description: stringValue(goal.title, 1000),
+            profession: stringValue(metadata.profession, 200) || stringValue(goal.category, 200) || "צוות",
+            environment: stringValue(metadata.environment, 500),
+            successIndicator: [
+              metadata.successIndicator,
+              metadata.measureMethod,
+              metadata.timeframe,
+            ].map((value) => stringValue(value, 500)).filter(Boolean).join(" · "),
+            sourceLabel: stringValue(metadata.sourceLabel, 100) || (
+              track === "tachi" ? "תח״י"
+                : track === "ecological_tala" ? "תל״א משותפת"
+                  : "תוכנית תחומית"
+            ),
+            parentGoal: stringValue(metadata.parentGoal, 1000) || undefined,
+            sourceTrack: track,
+            sourceKey: stringValue(goal.source_key, 1000),
+            sourcePlanId: stringValue(goal.source_plan_id, 100),
+            sourceGoalId: stringValue(goal.source_goal_id, 200),
+            sourceObjectiveId: stringValue(goal.source_objective_id, 200),
+            ownerTherapistId: typeof goal.owner_therapist_id === "string" ? goal.owner_therapist_id : undefined,
+            progress: Number(goal.progress ?? 0),
+          };
+        });
+      if (activePoolGoals.length) agreedGoals = activePoolGoals;
     }
   }
   const childProfiles = asArray(childProfilesResult.data)
@@ -1280,6 +1313,13 @@ async function workspace(
       category: goal.category,
       ownerTherapistId: goal.owner_therapist_id ?? undefined,
       shared: goal.shared,
+      sourceTrack: goal.source_track ?? undefined,
+      sourceKey: goal.source_key ?? undefined,
+      sourcePlanId: goal.source_plan_id ?? undefined,
+      sourceGoalId: goal.source_goal_id ?? undefined,
+      sourceObjectiveId: goal.source_objective_id ?? undefined,
+      sourceMetadata: asPlainRecord(goal.source_metadata),
+      isActive: goal.is_active !== false,
     })),
     sessions: sessions.map((session: any) => ({
       id: session.id,
@@ -1750,6 +1790,17 @@ router.patch("/school-clinic/children/:childId", async (req, res): Promise<void>
     }
     await replaceAssignments(auth.admin, auth.organizationId, child.id, auth.user.id, body.assignments);
     const trackedRow = asArray<any>(trackedChild)[0] ?? trackedChild ?? child;
+    try {
+      await syncApprovedActiveGoalPool({
+        admin: auth.admin,
+        organizationId: auth.organizationId,
+        childId: child.id,
+        actorId: auth.user.id,
+        schoolYear: currentSchoolYear(),
+      });
+    } catch (syncError) {
+      req.log.warn({ err: syncError, childId: child.id }, "Child track/team changes need an active goal pool sync retry");
+    }
     const result = UpdateSchoolClinicChildResponse.parse({ child: toChild(trackedRow, [], []) });
     res.json(result);
   } catch (error: any) {
@@ -2053,6 +2104,38 @@ router.post("/school-clinic/children/:childId/goals", async (req, res) => {
   } catch (error: any) {
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(400).json({ error: error.message || "שגיאה בשמירת המטרה" });
+  }
+});
+
+router.post("/school-clinic/children/:childId/active-goals/sync", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!await ensureChild(auth, req.params.childId)) {
+      return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    }
+    if (!await ensureCanDocumentChild(auth, req.params.childId)) {
+      return res.status(403).json({ error: "רק מטפל/ת משויך/ת יכול/ה לסנכרן מטרות מאושרות" });
+    }
+    const result = await syncApprovedActiveGoalPool({
+      admin: auth.admin,
+      organizationId: auth.organizationId,
+      childId: req.params.childId,
+      actorId: auth.user.id,
+      schoolYear: currentSchoolYear(),
+    });
+    return res.json({ syncedCount: result.syncedCount });
+  } catch (error: any) {
+    if (isOrganizationSchemaSetupError(error)) {
+      return res.status(503).json({
+        error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+        code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+      });
+    }
+    if (isDbConnectionError(error)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(400).json({ error: error.message || "שגיאה בסנכרון המטרות המאושרות" });
   }
 });
 
@@ -2540,6 +2623,19 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
       throw error;
     }
     const saved = asArray(data)[0] ?? data;
+    if (saved.document_type === "individual_discipline_tala" && saved.status === "submitted") {
+      try {
+        await syncApprovedActiveGoalPool({
+          admin: auth.admin,
+          organizationId: auth.organizationId,
+          childId,
+          actorId: auth.user.id,
+          schoolYear: String(saved.school_year ?? body.schoolYear),
+        });
+      } catch (syncError) {
+        req.log.warn({ err: syncError, childId }, "Active goal pool sync will need a retry");
+      }
+    }
     const { data: profiles, error: profilesError } = await auth.admin.from("profiles")
       .select("id, full_name, email").in("id", [...new Set([saved.author_id, saved.updated_by])]);
     if (profilesError) throw profilesError;
@@ -2621,6 +2717,17 @@ router.post("/school-clinic/children/:childId/plan-documents/:documentId/approve
       throw error;
     }
     const saved = asArray<any>(data)[0] ?? data;
+    try {
+      await syncApprovedActiveGoalPool({
+        admin: auth.admin,
+        organizationId: auth.organizationId,
+        childId: params.data.childId,
+        actorId: auth.user.id,
+        schoolYear: String(saved.school_year ?? currentSchoolYear()),
+      });
+    } catch (syncError) {
+      req.log.warn({ err: syncError, childId: params.data.childId }, "Approved TACHI goals need a pool sync retry");
+    }
     const { data: profiles, error: profilesError } = await auth.admin.from("profiles")
       .select("id, full_name, email")
       .in("id", [...new Set([saved.author_id, saved.updated_by, saved.institutional_approved_by].filter(Boolean))]);
@@ -2860,6 +2967,10 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
         if (sessionError) throw sessionError;
         const activePersonIds = new Set([...memberIds, ...managerIds]);
         const tachiGoalById = new Map(tachiGoals.map((goal) => [goal.id, goal]));
+        const tachiGoalBySource = new Map(tachiGoals.map((goal) => [
+          `${goal.sourcePlanId}:${goal.sourceGoalId}:${goal.sourceObjectiveId}`,
+          goal,
+        ]));
         const profileNameById = new Map(teamMembers.map((member) => [member.id, member.name]));
         const practiceByGoal = new Map<string, {
           parentGoal: string;
@@ -2877,7 +2988,10 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
           for (const workedGoal of formData.worked_goals) {
             if (countedGoalIds.has(workedGoal.id)) continue;
             countedGoalIds.add(workedGoal.id);
-            const approvedGoal = tachiGoalById.get(workedGoal.id);
+            const approvedGoal = tachiGoalById.get(workedGoal.id)
+              ?? (workedGoal.source_track === "tachi"
+                ? tachiGoalBySource.get(`${workedGoal.source_plan_id}:${workedGoal.source_goal_id}:${workedGoal.source_objective_id}`)
+                : undefined);
             if (!approvedGoal) continue;
             const current = practiceByGoal.get(workedGoal.id) ?? {
               parentGoal: approvedGoal.parentGoal ?? "",
@@ -3795,46 +3909,57 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
       .eq("id", req.params.childId)
       .maybeSingle();
     if (childTrackError) throw childTrackError;
-    if (childTrack?.active_track === "tachi") {
-      if (rawFormData.worked_goals !== undefined
-        && (!Array.isArray(rawFormData.worked_goals) || rawFormData.worked_goals.length > 15)) {
-        return res.status(400).json({ error: "רשימת יעדי התח״י שנבחרו אינה תקינה" });
+    if (rawFormData.worked_goals !== undefined
+      && (!Array.isArray(rawFormData.worked_goals) || rawFormData.worked_goals.length > 15)) {
+      return res.status(400).json({ error: "רשימת המטרות שתורגלו אינה תקינה" });
+    }
+    if (formData.worked_goals.length) {
+      const submittedIds = formData.worked_goals.map((goal) => goal.id);
+      if (new Set(submittedIds).size !== submittedIds.length) {
+        return res.status(400).json({ error: "אותה מטרה נבחרה יותר מפעם אחת" });
       }
-      if (formData.worked_goals.length) {
-        const { data: approvedTachiPlan, error: tachiPlanError } = await auth.admin
-          .from("organization_plan_documents")
-          .select("id, document_type, status, archived_at, author_id, content")
-          .eq("organization_id", auth.organizationId)
-          .eq("child_id", req.params.childId)
-          .eq("document_type", "tachi_inclusion_plan")
-          .eq("school_year", currentSchoolYear())
-          .eq("status", "approved")
-          .is("archived_at", null)
-          .order("updated_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (tachiPlanError) throw tachiPlanError;
-        const allowedGoals = approvedTachiPlan
-          ? buildOrganizationAgreedGoals({
-              individualPlans: [],
-              ecologicalPlans: [],
-              tachiPlans: [approvedTachiPlan],
-              activeMemberIds: [],
-            })
-          : [];
-        const allowedGoalById = new Map(allowedGoals.map((goal) => [goal.id, goal]));
-        if (formData.worked_goals.some((goal) => !allowedGoalById.has(goal.id))) {
-          return res.status(400).json({ error: "אחד מיעדי התח״י שנבחרו אינו פעיל בתוכנית המאושרת" });
+      const { data: poolGoals, error: poolGoalsError } = await auth.admin
+        .from("school_clinic_goals")
+        .select("id, title, category, progress, owner_therapist_id, source_track, source_key, source_plan_id, source_goal_id, source_objective_id, source_metadata")
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", req.params.childId)
+        .eq("is_active", true)
+        .in("id", submittedIds);
+      if (poolGoalsError) {
+        if (isOrganizationSchemaSetupError(poolGoalsError)) {
+          return res.status(503).json({
+            error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
+            code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
+          });
         }
-        formData.worked_goals = formData.worked_goals.map((goal) => {
-          const approvedGoal = allowedGoalById.get(goal.id)!;
-          return {
-            ...goal,
-            description: approvedGoal.description,
-            ...(approvedGoal.parentGoal ? { parent_goal: approvedGoal.parentGoal } : {}),
-          };
-        });
+        throw poolGoalsError;
       }
+      const poolGoalById = new Map(asArray<any>(poolGoals).map((goal: any) => [String(goal.id), goal]));
+      if (poolGoalById.size !== submittedIds.length) {
+        return res.status(400).json({ error: "אחת המטרות שנבחרו אינה פעילה בתיק הילד" });
+      }
+      formData.worked_goals = formData.worked_goals.map((submittedGoal) => {
+        const poolGoal: any = poolGoalById.get(submittedGoal.id);
+        const metadata = asPlainRecord(poolGoal.source_metadata);
+        return {
+          ...submittedGoal,
+          description: stringValue(poolGoal.title, 1000),
+          ...(stringValue(metadata.parentGoal, 1000) ? { parent_goal: stringValue(metadata.parentGoal, 1000) } : {}),
+          ...(stringValue(poolGoal.source_track, 40) ? { source_track: stringValue(poolGoal.source_track, 40) } : {}),
+          ...(stringValue(metadata.sourceLabel, 100) ? { source_label: stringValue(metadata.sourceLabel, 100) } : {}),
+          ...(stringValue(poolGoal.source_key, 500) ? { source_key: stringValue(poolGoal.source_key, 500) } : {}),
+          ...(stringValue(poolGoal.source_plan_id, 100) ? { source_plan_id: stringValue(poolGoal.source_plan_id, 100) } : {}),
+          ...(stringValue(poolGoal.source_goal_id, 200) ? { source_goal_id: stringValue(poolGoal.source_goal_id, 200) } : {}),
+          ...(stringValue(poolGoal.source_objective_id, 200) ? { source_objective_id: stringValue(poolGoal.source_objective_id, 200) } : {}),
+          profession: stringValue(metadata.profession, 200) || stringValue(poolGoal.category, 200),
+          source_label: stringValue(metadata.sourceLabel, 100),
+          environment: stringValue(metadata.environment, 500),
+          success_indicator: stringValue(metadata.successIndicator, 500),
+          timeframe: stringValue(metadata.timeframe, 300),
+          responsible_role: stringValue(metadata.responsibleRole, 200),
+          responsible_person_id: stringValue(metadata.responsiblePersonId, 100) || poolGoal.owner_therapist_id || null,
+        };
+      });
     }
     formData.profession = therapistProfession;
     const { data, error } = await auth.admin.from("school_clinic_sessions").insert({
@@ -3844,6 +3969,22 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
       note, form_data: formData,
     }).select("*").single();
     if (error) throw error;
+    const progressByGoal = new Map(formData.worked_goals.map((goal) => [
+      goal.id,
+      goal.status === "achieved" ? 100 : goal.status === "in_progress" ? 50 : 0,
+    ]));
+    const progressUpdates = await Promise.all([...progressByGoal].map(([goalId, progress]) =>
+      auth.admin.from("school_clinic_goals")
+        .update({ progress, updated_at: new Date().toISOString() })
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", req.params.childId)
+        .eq("id", goalId)
+        .eq("is_active", true),
+    ));
+    const progressUpdateError = progressUpdates.find((result) => result.error)?.error;
+    if (progressUpdateError) {
+      req.log.warn({ err: progressUpdateError, childId: req.params.childId }, "Session saved; active goal progress will refresh from session history");
+    }
     return res.status(201).json({ session: data });
   } catch (error: any) {
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });

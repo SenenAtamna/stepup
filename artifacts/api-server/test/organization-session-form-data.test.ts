@@ -30,18 +30,42 @@ describe("organization session form data", () => {
     expect(result.worked_goals[0].description).toHaveLength(500);
   });
 
-  it("preserves a bounded TACHI annual-goal link with the selected objective", () => {
+  it("preserves bounded source lineage for an approved objective selected in a session", () => {
     expect(safeOrganizationSessionFormData({
       worked_goals: [{
-        id: "tachi-plan-goal-objective",
+        id: "pool-row-uuid",
         description: "תצטרף למשחק לאחר הזמנה אחת.",
         parent_goal: "תשתתף בפעילות חברתית.",
+        source_track: "tachi",
+        source_label: "תח״י",
+        source_key: "org:org-1:child:child-1:track:tachi",
+        source_plan_id: "plan-1",
+        source_goal_id: "goal-1",
+        source_objective_id: "objective-1",
+        profession: "ריפוי בעיסוק",
+        environment: "מסגרת הלמידה",
+        success_indicator: "4 מתוך 5",
+        timeframe: "עד ינואר",
+        responsible_role: "מרפאה בעיסוק",
+        responsible_person_id: "therapist-1",
         status: "achieved",
       }],
     }).worked_goals).toEqual([{
-      id: "tachi-plan-goal-objective",
+      id: "pool-row-uuid",
       description: "תצטרף למשחק לאחר הזמנה אחת.",
       parent_goal: "תשתתף בפעילות חברתית.",
+      source_track: "tachi",
+      source_label: "תח״י",
+      source_key: "org:org-1:child:child-1:track:tachi",
+      source_plan_id: "plan-1",
+      source_goal_id: "goal-1",
+      source_objective_id: "objective-1",
+      profession: "ריפוי בעיסוק",
+      environment: "מסגרת הלמידה",
+      success_indicator: "4 מתוך 5",
+      timeframe: "עד ינואר",
+      responsible_role: "מרפאה בעיסוק",
+      responsible_person_id: "therapist-1",
       status: "achieved",
     }]);
   });

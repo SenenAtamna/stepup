@@ -174,6 +174,14 @@ export async function createSchoolClinicGoal(childId: string, value: Record<stri
   return body;
 }
 
+export async function syncSchoolClinicActiveGoals(childId: string) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/active-goals/sync`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  return body as { syncedCount: number };
+}
+
 export async function createSchoolClinicSession(childId: string, value: Record<string, unknown>) {
   const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/sessions`, {
     method: "POST",

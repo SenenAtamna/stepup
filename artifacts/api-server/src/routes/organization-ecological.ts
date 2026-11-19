@@ -14,6 +14,7 @@ import {
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 import type { EcoProfessionalProfileFallback, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { buildEcologicalDraft, clinicalDomains, ecologicalGoalsFromModelSelection, EcoError, selectedSources } from "../lib/ecological-knowledge";
+import { syncApprovedActiveGoalPool } from "../lib/active-goal-pool";
 import { applySharedEcologicalGoalRules } from "../lib/ecological-plan-rules";
 import { expectedVersion, record, validateContext, validateContribution, validateEnvironments, validateGoals } from "../lib/ecological-validation";
 import { buildEcologicalDocx } from "../lib/ecological-docx";
@@ -448,6 +449,19 @@ router.post(path, async (req, res): Promise<void> => {
       }
       await rpc(auth, "plan", { expectedVersion: expectedVersion(body.expectedVersion),
         configVersion: body.configVersion, sourceIds: body.sourceIds, content: draft, status: body.status });
+      if (body.status === "final") {
+        try {
+          await syncApprovedActiveGoalPool({
+            admin: auth.admin,
+            organizationId: auth.org,
+            childId: auth.child,
+            actorId: auth.actor,
+            schoolYear: auth.year,
+          });
+        } catch (syncError) {
+          logger.warn({ error: syncError, childId: auth.child }, "Final ecological goals need a pool sync retry");
+        }
+      }
       res.json({ ok: true }); return;
     }
   } catch (error) { fail(res, error); }
