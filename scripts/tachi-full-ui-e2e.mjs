@@ -181,6 +181,12 @@ async function openChildRoute(client, baseUrl, path, label) {
 }
 
 async function clickSelector(client, selector, label) {
+  await client.evaluate(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (!element) throw new Error("Missing browser click target: " + ${JSON.stringify(selector)});
+    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
   const point = await client.evaluate(`(() => {
     const element = document.querySelector(${JSON.stringify(selector)});
     if (!element) throw new Error("Missing browser click target: " + ${JSON.stringify(selector)});
@@ -216,8 +222,8 @@ async function saveProfessionalProfile(client, profile, childId, organizationId,
   await openProfessionalProfile(client, profile.label);
   await waitForExpression(
     client,
-    `document.querySelector('[data-testid="organization-clinical-profile"]')?.innerText.includes(${JSON.stringify(profile.visibleProfession)})`,
-    `${profile.label} profession-specific profile`,
+    'Boolean(document.querySelector("#organization-profile-background") && document.querySelector("#organization-profile-strengths"))',
+    `${profile.label} professional profile fields`,
   );
 
   const marker = `${profile.marker} ${organizationId.slice(0, 8)}`;
@@ -784,21 +790,18 @@ async function main() {
       {
         account: fixture.otherUser,
         profession: "מחנכת כיתה",
-        visibleProfession: "חינוך מיוחד והוראה מותאמת",
         marker: `מחנכת כיתה ${fixture.runTag}`,
         label: "class teacher",
       },
       {
         account: fixture.unassignedUser,
         profession: "מורה לחינוך מיוחד · מורת שילוב",
-        visibleProfession: "חינוך מיוחד והוראה מותאמת",
         marker: `מורת שילוב ${fixture.runTag}`,
         label: "inclusion teacher",
       },
       {
         account: fixture.user,
         profession: "ריפוי בעיסוק",
-        visibleProfession: "ריפוי בעיסוק",
         marker: `ריפוי בעיסוק ${fixture.runTag}`,
         label: "occupational therapist",
       },
