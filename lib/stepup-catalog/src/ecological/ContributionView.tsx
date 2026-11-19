@@ -1,16 +1,17 @@
-import type { EcoContribution, EcoEnvironment, EcoQuestionnaire } from "../ecological-types";
+import type { EcoApprovedGoalOption, EcoContribution, EcoEnvironment, EcoQuestionnaire } from "../ecological-types";
 import { answerText, formatTime, questionnaireFor } from "./util";
 import { ecologicalProfessionLabel } from "../ecological-plan-layout";
 import { adaptEcologicalTextForAge, adaptEcologicalTextTree } from "../ecological-output-guidance";
 
 /** Read-only, complete rendering of one contributor's current version. */
-export function ContributionView({ contribution, environments, domains, fallbackQuestionnaire, childAge, settingType }: {
+export function ContributionView({ contribution, environments, domains, fallbackQuestionnaire, childAge, settingType, goalOptions = [] }: {
   contribution: EcoContribution;
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
   fallbackQuestionnaire?: EcoQuestionnaire | null;
   childAge?: number | null;
   settingType?: string;
+  goalOptions?: EcoApprovedGoalOption[];
 }) {
   const q = questionnaireFor(contribution, fallbackQuestionnaire);
   const displayQuestionnaire = q ? adaptEcologicalTextTree(q, childAge, settingType) : q;
@@ -19,6 +20,18 @@ export function ContributionView({ contribution, environments, domains, fallback
   const domainLabel = (id: string) => adaptEcologicalTextForAge(domains.find((d) => d.id === id)?.label || id, childAge, settingType);
   const val = (v: string | string[] | undefined) => answerText(v) || <span className="eco-empty">לא נענה</span>;
   const note = (n?: string) => n?.trim() ? <div className="eco-muted" style={{ marginTop: 2 }}>הערה: {n}</div> : null;
+  const goalLabels = new Map(goalOptions.map((option) => [option.value, option.label]));
+  const dynamicAnswer = (fieldId: string) => {
+    const ids = c.answers?.[fieldId];
+    const values = Array.isArray(ids) ? ids : ids ? [ids] : [];
+    if (!values.length) return <span className="eco-empty">לא נבחר יעד מאושר</span>;
+    return <div style={{ display: "grid", gap: 4 }}>
+      {values.map((id) => <div key={id}>
+        {goalLabels.get(id) || id}
+        {c.goalProgressStatuses?.[id] && <span className="eco-muted"> · {c.goalProgressStatuses[id]}</span>}
+      </div>)}
+    </div>;
+  };
 
   const knownIds = new Set(displayQuestionnaire?.sections.flatMap((s) => s.fields.map((f) => f.id)) || []);
   const extraNotes = Object.entries(c.notes || {}).filter(([k, n]) => displayQuestionnaire && !knownIds.has(k) && !displayQuestionnaire.sections.some((s) => s.section_id === k) && n?.trim());
@@ -42,7 +55,7 @@ export function ContributionView({ contribution, environments, domains, fallback
         </div>)
         : <dl className="eco-kv">
           {section.fields.map((f) => <div key={f.id} style={{ display: "contents" }}>
-            <dt>{f.label}</dt><dd>{f.dynamic_options && !answerText(c.answers?.[f.id]) ? <span className="eco-empty">אין אפשרויות מאושרות</span> : val(c.answers?.[f.id])}{note(c.notes?.[f.id])}</dd>
+              <dt>{f.label}</dt><dd>{f.dynamic_options ? dynamicAnswer(f.id) : val(c.answers?.[f.id])}{note(c.notes?.[f.id])}</dd>
           </div>)}
         </dl>}
       {c.notes?.[section.section_id]?.trim() && <p className="eco-muted" style={{ margin: "4px 0 0" }}>הערת פרק: {c.notes[section.section_id]}</p>}

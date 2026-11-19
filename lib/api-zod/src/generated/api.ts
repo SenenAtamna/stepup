@@ -245,6 +245,8 @@ export const ListOrganizationPlanDocumentsParams = zod.object({
 
 export const listOrganizationPlanDocumentsResponseDocumentsItemVersionMultipleOf = 1;
 
+export const listOrganizationPlanDocumentsResponseTeamContributionsItemVersionMultipleOf = 1;
+
 
 
 export const ListOrganizationPlanDocumentsResponse = zod.object({
@@ -269,6 +271,18 @@ export const ListOrganizationPlanDocumentsResponse = zod.object({
   "updatedAt": zod.coerce.date(),
   "canEdit": zod.boolean()
 })),
+  "teamContributions": zod.array(zod.object({
+  "id": zod.string(),
+  "schoolYear": zod.string(),
+  "period": zod.enum(['beginning', 'mid', 'end']),
+  "authorName": zod.string(),
+  "profession": zod.string(),
+  "version": zod.number().min(1).multipleOf(listOrganizationPlanDocumentsResponseTeamContributionsItemVersionMultipleOf),
+  "createdAt": zod.coerce.date(),
+  "goalLabels": zod.record(zod.string(), zod.string()).describe('Hebrew display labels for approved goals selected in the contribution.'),
+  "environmentLabels": zod.record(zod.string(), zod.string()).describe('Environment labels from the organization\'s saved settings.'),
+  "content": zod.record(zod.string(), zod.unknown())
+})).describe('Saved, child-scoped ecological team contributions available for explicit import into Tachi.'),
   "professionKey": zod.string().nullable(),
   "organizationType": zod.string(),
   "tachiAvailable": zod.boolean(),

@@ -514,6 +514,43 @@ export interface OrganizationPlanDocument {
   canEdit: boolean;
 }
 
+export type OrganizationEcologicalTeamContributionPeriod = typeof OrganizationEcologicalTeamContributionPeriod[keyof typeof OrganizationEcologicalTeamContributionPeriod];
+
+
+export const OrganizationEcologicalTeamContributionPeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+/**
+ * Hebrew display labels for approved goals selected in the contribution.
+ */
+export type OrganizationEcologicalTeamContributionGoalLabels = {[key: string]: string};
+
+/**
+ * Environment labels from the organization's saved settings.
+ */
+export type OrganizationEcologicalTeamContributionEnvironmentLabels = {[key: string]: string};
+
+export type OrganizationEcologicalTeamContributionContent = { [key: string]: unknown };
+
+export interface OrganizationEcologicalTeamContribution {
+  id: string;
+  schoolYear: string;
+  period: OrganizationEcologicalTeamContributionPeriod;
+  authorName: string;
+  profession: string;
+  /** @minimum 1 */
+  version: number;
+  createdAt: string;
+  /** Hebrew display labels for approved goals selected in the contribution. */
+  goalLabels: OrganizationEcologicalTeamContributionGoalLabels;
+  /** Environment labels from the organization's saved settings. */
+  environmentLabels: OrganizationEcologicalTeamContributionEnvironmentLabels;
+  content: OrganizationEcologicalTeamContributionContent;
+}
+
 export type ChildEducationalSettingSettingType = typeof ChildEducationalSettingSettingType[keyof typeof ChildEducationalSettingSettingType];
 
 
@@ -535,6 +572,8 @@ export interface ChildEducationalSetting {
 
 export interface OrganizationPlanDocumentsResponse {
   documents: OrganizationPlanDocument[];
+  /** Saved, child-scoped ecological team contributions available for explicit import into Tachi. */
+  teamContributions: OrganizationEcologicalTeamContribution[];
   /** @nullable */
   professionKey: string | null;
   organizationType: string;

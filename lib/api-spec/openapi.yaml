@@ -1257,13 +1257,40 @@ components:
         documents:
           type: array
           items: { $ref: "#/components/schemas/OrganizationPlanDocument" }
+        teamContributions:
+          type: array
+          description: Saved, child-scoped ecological team contributions available for explicit import into Tachi.
+          items: { $ref: "#/components/schemas/OrganizationEcologicalTeamContribution" }
         professionKey: { type: ["string", "null"] }
         organizationType: { type: string }
         tachiAvailable: { type: boolean }
         childSettings:
           type: array
           items: { $ref: "#/components/schemas/ChildEducationalSetting" }
-      required: [documents, professionKey, organizationType, tachiAvailable, childSettings]
+      required: [documents, teamContributions, professionKey, organizationType, tachiAvailable, childSettings]
+    OrganizationEcologicalTeamContribution:
+      type: object
+      properties:
+        id: { type: string }
+        schoolYear: { type: string }
+        period: { type: string, enum: [beginning, mid, end] }
+        authorName: { type: string }
+        profession: { type: string }
+        version: { type: number, minimum: 1, multipleOf: 1 }
+        createdAt: { type: string, format: date-time }
+        goalLabels:
+          type: object
+          description: Hebrew display labels for approved goals selected in the contribution.
+          additionalProperties: { type: string }
+        environmentLabels:
+          type: object
+          description: Environment labels from the organization's saved settings.
+          additionalProperties: { type: string }
+        content:
+          type: object
+          additionalProperties: true
+      required: [id, schoolYear, period, authorName, profession, version, createdAt, goalLabels, environmentLabels, content]
+      additionalProperties: false
     OrganizationEducationalSettings:
       type: object
       properties:

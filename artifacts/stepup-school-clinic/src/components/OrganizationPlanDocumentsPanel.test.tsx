@@ -147,6 +147,24 @@ describe("organization plan goal alignment", () => {
   it("builds the TAHI functional profile, imports existing records, and creates three nested objectives", async () => {
     api.list.mockResolvedValue({
       documents: [],
+      teamContributions: [{
+        id: "teacher-contribution-1",
+        schoolYear: "2026-2027",
+        period: "beginning",
+        authorName: "הגננת",
+        profession: "kindergarten_teacher",
+        version: 2,
+        createdAt: "2026-11-12T00:00:00Z",
+        goalLabels: {},
+        environmentLabels: {},
+        content: {
+          answers: { teacher_role_subtype: "גננת חינוך מיוחד", observed_successes: "משתתפת במפגש קבוצתי." },
+          notes: {},
+          environmentAnswers: { group_meeting: { participation_description: "השתתפה בפעילות עם ילדים נוספים." } },
+          environmentNotes: {},
+          domainEvidence: {},
+        },
+      }],
       professionKey: null,
       tachiAvailable: true,
       childSettings: [{
@@ -198,6 +216,9 @@ describe("organization plan goal alignment", () => {
     fireEvent.click(screen.getByRole("button", { name: /הוספת שאלון מקצועי/ }));
     const evidenceFields = screen.getAllByRole("textbox", { name: "מידע מתועד ששולב מתיק הילד" }) as HTMLTextAreaElement[];
     expect(evidenceFields[0].value).toContain("מתמידה במשימה");
+    fireEvent.click(screen.getByRole("button", { name: /הוספת תרומת צוות/ }));
+    expect(evidenceFields[0].value).toContain("גננת חינוך מיוחד");
+    expect(evidenceFields[0].value).toContain("השתתפה בפעילות עם ילדים נוספים");
 
     fireEvent.click(screen.getByRole("button", { name: "הוספת מטרה שנתית" }));
     expect(screen.getAllByRole("textbox", { name: "יעד קצר טווח" })).toHaveLength(3);

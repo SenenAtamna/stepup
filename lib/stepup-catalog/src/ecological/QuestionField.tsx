@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
-import type { EcoField } from "../ecological-types";
+import type { EcoApprovedGoalOption, EcoField } from "../ecological-types";
 import { MAX_LONG, MAX_SHORT } from "./util";
 import { adaptEcologicalTextForAge } from "../ecological-output-guidance";
 
 type Value = string | string[] | undefined;
 
-export function QuestionField({ field, value, note, onChange, onNoteChange, testPrefix, childAge, settingType }: {
+export function QuestionField({ field, value, note, onChange, onNoteChange, testPrefix, childAge, settingType,
+  dynamicOptions = [], goalProgressStatuses = {}, onGoalProgressChange }: {
   field: EcoField;
   value: Value;
   note: string;
@@ -14,12 +15,24 @@ export function QuestionField({ field, value, note, onChange, onNoteChange, test
   testPrefix: string;
   childAge?: number | null;
   settingType?: string;
+  dynamicOptions?: EcoApprovedGoalOption[];
+  goalProgressStatuses?: Record<string, string>;
+  onGoalProgressChange?: (goalId: string, status: string) => void;
 }) {
   const [noteOpen, setNoteOpen] = useState(Boolean(note));
   const id = `${testPrefix}-${field.id}`;
   const options = field.options || [];
   const exclusive = new Set(field.exclusive_options || []);
   const selected = Array.isArray(value) ? value : value ? [value] : [];
+  const teacherRoleGuidance: Record<string, string> = {
+    "גננת חינוך מיוחד": "התמקדי בהשתתפות הילד/ה בשגרות הגן ובתמיכות שנצפו בפועל, בלי להסיק מסקנות טיפוליות.",
+    "גננת שילוב בגן רגיל": "התמקדי בהשתתפות הילד/ה בפעילויות הגן הרגיל ובתיאום שנעשה עם צוות הגן.",
+    "גננת בגן רגיל": "תארי השתתפות בשגרה ובפעילויות הגן; אפשר לציין זיקה לתוכנית הגן בלי להוסיף יעד שלא אושר.",
+    "מחנכת/מחנך בכיתה רגילה": "תארו השתתפות בשגרה ובתוכנית הכיתה, ואת ההתאמות שניתנו בפועל.",
+    "מחנכת/מחנך בחינוך מיוחד": "תארו השתתפות, תפקוד והתאמות במסגרת הכיתה, לצד הזיקה לתוכנית הכיתתית.",
+    "מורת/מורה שילוב": "תארו את התמיכה ואת אופן השתתפות התלמיד/ה בפעילות הכיתתית הרגילה.",
+    "גננת שילוב": "תארי את התמיכה ואת אופן השתתפות הילד/ה בפעילות הגן הרגילה.",
+  };
 
   const toggleMulti = (option: string) => {
     if (selected.includes(option)) return onChange(selected.filter((o) => o !== option));
@@ -29,8 +42,35 @@ export function QuestionField({ field, value, note, onChange, onNoteChange, test
 
   let control: ReactNode;
   if (field.dynamic_options) {
-    control = <p className="eco-alert eco-alert-warn" data-testid={`status-dynamic-${id}`}>
-      לשדה זה אין עדיין אפשרויות מאושרות במערכת. אפשר לתעד בהערה למטה.
+    const selectedGoalIds = selected;
+    const progressConfig = field.goal_progress_status as { label?: string; options?: readonly string[] } | undefined;
+    const progressOptions = progressConfig?.options ?? [];
+    control = dynamicOptions.length ? <div style={{ display: "grid", gap: 9 }} data-testid={`dynamic-goals-${id}`}>
+      <div className="eco-row" role="group" aria-labelledby={`${id}-label`}>
+        {dynamicOptions.map((option) => <button key={option.value} type="button" role="checkbox"
+          aria-checked={selectedGoalIds.includes(option.value)} className="eco-chip"
+          onClick={() => {
+            toggleMulti(option.value);
+            if (selectedGoalIds.includes(option.value)) onGoalProgressChange?.(option.value, "");
+          }} data-testid={`option-${id}-${option.value}`}>
+          {adaptEcologicalTextForAge(option.label, childAge, settingType)}
+        </button>)}
+      </div>
+      {progressOptions.length > 0 && selectedGoalIds.map((goalId) => {
+        const option = dynamicOptions.find((entry) => entry.value === goalId);
+        if (!option || !onGoalProgressChange) return null;
+        return <label key={goalId} className="eco-label" style={{ display: "grid", gap: 5 }}>
+          {progressConfig?.label || "הערכת התקדמות"} · {option.label}
+          <select className="eco-select" value={goalProgressStatuses[goalId] || ""}
+            onChange={(event) => onGoalProgressChange(goalId, event.target.value)}
+            data-testid={`goal-progress-${id}-${goalId}`}>
+            <option value="">בחירה (רשות)</option>
+            {progressOptions.map((status) => <option key={status} value={status}>{status}</option>)}
+          </select>
+        </label>;
+      })}
+    </div> : <p className="eco-muted" data-testid={`status-dynamic-${id}`}>
+      אין כרגע יעדים מאושרים זמינים לבחירה. אפשר להמשיך ולשמור את התרומה; ניתן לפרט בהערה או לבחור יעד לאחר אישור תוכנית.
     </p>;
   } else if (field.type === "single_select" && options.length) {
     control = <div className="eco-row" role="radiogroup" aria-labelledby={`${id}-label`}>
@@ -63,6 +103,8 @@ export function QuestionField({ field, value, note, onChange, onNoteChange, test
       <span className={`eco-badge${answered ? " eco-badge-ok" : ""}`}>{answered ? "נענה" : "טרם נענה"}</span>
     </div>
     {control}
+    {field.id === "teacher_role_subtype" && typeof value === "string" && teacherRoleGuidance[value]
+      && <p className="eco-muted" role="note" data-testid="teacher-role-guidance">{teacherRoleGuidance[value]}</p>}
     {exclusive.size > 0 && field.type === "multi_select" && <p className="eco-muted" style={{ margin: 0 }}>אפשרויות במסגרת מקווקוות הן בלעדיות.</p>}
     <div className="eco-optional-note">
       <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm" style={{ justifySelf: "start" }}

@@ -21,6 +21,8 @@ export type EcoContributionContent = {
   environmentNotes: Record<string, Record<string, string>>;
   /** Explicit professional domain selection with observed evidence; not inferred from options. */
   domainEvidence: Record<string, string>;
+  /** Optional progress labels keyed by approved goal candidate ID. */
+  goalProgressStatuses?: Record<string, string>;
 };
 export type EcoContribution = {
   id: string; organization_id: string; child_id: string; school_year: string; period: string;
@@ -112,6 +114,31 @@ export type EcoPlan = {
   status: "draft" | "final"; created_at: string; author_name: string;
   content: EcoPlanContent;
 };
+export type EcoApprovedGoalOption = { value: string; label: string };
+
+/** Goals are selectable only from a saved, finalized shared plan. */
+export function approvedEcologicalGoalOptions(
+  plans: EcoPlan[],
+  includeHistory = false,
+): EcoApprovedGoalOption[] {
+  const finalized = plans
+    .filter((plan) => plan.status === "final")
+    .sort((left, right) => right.version - left.version || right.created_at.localeCompare(left.created_at));
+  const selectedPlans = includeHistory ? finalized : finalized.slice(0, 1);
+  const options = new Map<string, EcoApprovedGoalOption>();
+  for (const plan of selectedPlans) {
+    const candidates = new Map((plan.content?.candidates ?? []).map((candidate) => [candidate.id, candidate]));
+    for (const goal of plan.content?.goals ?? []) {
+      const candidate = candidates.get(goal.candidateId);
+      if (!candidate || !candidate.goal.trim()) continue;
+      options.set(candidate.id, {
+        value: candidate.id,
+        label: [candidate.domainLabel, candidate.goal].filter(Boolean).join(" · "),
+      });
+    }
+  }
+  return [...options.values()];
+}
 export type EcoWorkspace = {
   progress?: EcoProgressEntry[];
   manager: boolean; canContribute: boolean; profession: string | null;
@@ -164,5 +191,5 @@ export const emptyEcoContext = (): EcoContext => ({
   accessibilityRecommendations: "", communityReferrals: "",
 });
 export const emptyEcoContribution = (): EcoContributionContent => ({
-  answers: {}, notes: {}, environmentAnswers: {}, environmentNotes: {}, domainEvidence: {},
+  answers: {}, notes: {}, environmentAnswers: {}, environmentNotes: {}, domainEvidence: {}, goalProgressStatuses: {},
 });

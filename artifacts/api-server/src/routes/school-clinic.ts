@@ -2278,6 +2278,104 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
       throw queryError;
     }
 
+    let teamContributions: Array<{
+      id: string;
+      schoolYear: string;
+      period: string;
+      authorName: string;
+      profession: string;
+      version: number;
+      createdAt: string;
+      content: Record<string, unknown>;
+    }> = [];
+    const canReviewTachiContributions = childTrackResult.data?.active_track === "tachi"
+      && (canManageOrganization(auth) || canLeadOrganizationTachi(auth.profile.profession));
+    if (canReviewTachiContributions) {
+      const { data: assignments, error: assignmentsError } = await auth.admin
+        .from("school_clinic_child_assignments")
+        .select("therapist_id")
+        .eq("organization_id", auth.organizationId)
+        .eq("child_id", childId)
+        .eq("status", "פעילה")
+        .in("role", ["מובילה", "מטפלת נוספת"]);
+      if (assignmentsError) throw assignmentsError;
+      const assignedIds = [...new Set(asArray<any>(assignments).map((row: any) => row.therapist_id).filter(Boolean))];
+      if (assignedIds.length) {
+        const { data: memberships, error: membershipsError } = await auth.admin
+          .from("organization_memberships")
+          .select("user_id")
+          .eq("organization_id", auth.organizationId)
+          .eq("status", "approved")
+          .in("user_id", assignedIds);
+        if (membershipsError) throw membershipsError;
+        const activeAuthorIds = [...new Set(asArray<any>(memberships).map((row: any) => row.user_id).filter(Boolean))];
+        if (activeAuthorIds.length) {
+          const { data: contributions, error: contributionsError } = await auth.admin
+            .from("organization_ecological_contributions")
+            .select("id, school_year, period, author_id, author_name, profession, version, created_at, content")
+            .eq("organization_id", auth.organizationId)
+            .eq("child_id", childId)
+            .in("author_id", activeAuthorIds)
+            .order("created_at", { ascending: false })
+            .limit(50);
+          if (contributionsError) throw contributionsError;
+          const { data: sharedPlans, error: sharedPlansError } = await auth.admin
+            .from("organization_ecological_plans")
+            .select("content")
+            .eq("organization_id", auth.organizationId)
+            .eq("child_id", childId)
+            .eq("status", "final")
+            .order("created_at", { ascending: false })
+            .limit(30);
+          if (sharedPlansError) throw sharedPlansError;
+          const { data: ecologicalSettings, error: ecologicalSettingsError } = await auth.admin
+            .from("organization_ecological_templates")
+            .select("environments")
+            .eq("organization_id", auth.organizationId)
+            .maybeSingle();
+          if (ecologicalSettingsError) throw ecologicalSettingsError;
+          const environmentLabels = Object.fromEntries(
+            (Array.isArray(ecologicalSettings?.environments) ? ecologicalSettings.environments : [])
+              .flatMap((environment: any) => environment && typeof environment.id === "string"
+                && typeof environment.label === "string" ? [[environment.id, environment.label] as const] : []),
+          );
+          const approvedGoalLabels = new Map<string, string>();
+          for (const plan of asArray<any>(sharedPlans)) {
+            const content = plan.content && typeof plan.content === "object" ? plan.content : {};
+            const candidates = Array.isArray(content.candidates) ? content.candidates : [];
+            for (const candidate of candidates) {
+              if (!candidate || typeof candidate.id !== "string" || typeof candidate.goal !== "string") continue;
+              const label = [candidate.domainLabel, candidate.goal].filter((part) => typeof part === "string" && part.trim()).join(" · ");
+              if (label) approvedGoalLabels.set(candidate.id, label);
+            }
+          }
+          const latestByAuthorAndProfession = new Map<string, any>();
+          for (const row of asArray<any>(contributions)) {
+            const key = `${row.author_id}:${row.profession}`;
+            if (!latestByAuthorAndProfession.has(key)) latestByAuthorAndProfession.set(key, row);
+          }
+          teamContributions = [...latestByAuthorAndProfession.values()].slice(0, 20).map((row: any) => ({
+            id: row.id,
+            schoolYear: row.school_year,
+            period: row.period,
+            authorName: row.author_name,
+            profession: row.profession,
+            version: row.version,
+            createdAt: row.created_at,
+            environmentLabels,
+            goalLabels: Object.fromEntries(
+              [...new Set(Object.values(
+                row.content?.answers && typeof row.content.answers === "object" ? row.content.answers : {},
+              ).flatMap((value: any) => Array.isArray(value) ? value : typeof value === "string" ? [value] : []))]
+                .filter((goalId: any): goalId is string => typeof goalId === "string" && approvedGoalLabels.has(goalId))
+                .map((goalId: string) => [goalId, approvedGoalLabels.get(goalId)!]),
+            ),
+            content: row.content,
+          }));
+        }
+      }
+    }
+
     const settingBySchoolYear = new Map(
       asArray<any>(childSettingsResult.data).flatMap((row: any) =>
         isEducationalSettingType(row.setting_type) ? [[row.school_year, row.setting_type] as const] : [],
@@ -2340,6 +2438,7 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
     });
     res.json(ListOrganizationPlanDocumentsResponse.parse({
       documents,
+      teamContributions,
       professionKey: organizationPlanDisciplineKey(auth.profile.profession),
       organizationType: auth.availableOrganizations.find((organization) => organization.id === auth.organizationId)?.type ?? "ארגון",
       tachiAvailable: childTrackResult.data?.active_track === "tachi",

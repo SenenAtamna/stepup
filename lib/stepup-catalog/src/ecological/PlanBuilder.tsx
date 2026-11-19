@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useEcoEditor } from "./UnsavedChanges";
-import type { EcoContext, EcoContribution, EcoDraft, EcoEnvironment, EcoGoalProposal, EcoInput, EcoPlan, EcoPlanContent } from "../ecological-types";
+import type { EcoApprovedGoalOption, EcoContext, EcoContribution, EcoDraft, EcoEnvironment, EcoGoalProposal, EcoInput, EcoPlan, EcoPlanContent } from "../ecological-types";
 import { emptyEcoContext } from "../ecological-types";
 import { SourceSelector } from "./SourceSelector";
 import { GoalsEditor, type EcoGoalRow } from "./GoalsEditor";
@@ -16,12 +16,13 @@ import {
 
 type Mutate = (input: EcoInput) => Promise<EcoDraft | { ok: true }>;
 
-export function PlanBuilder({ contributions, environments, domains, overarchingGoals, goalProposals = [], mutate, onSaved, reopen, latestVersion, childAge, settingType }: {
+export function PlanBuilder({ contributions, environments, domains, overarchingGoals, goalProposals = [], goalHistoryOptions = [], mutate, onSaved, reopen, latestVersion, childAge, settingType }: {
   contributions: EcoContribution[];
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
   overarchingGoals: Array<{ id: string; label: string; status: string }>;
   goalProposals?: EcoGoalProposal[];
+  goalHistoryOptions?: EcoApprovedGoalOption[];
   mutate: Mutate;
   onSaved: () => Promise<void>;
   reopen: EcoPlan | null;
@@ -140,7 +141,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
         </ol>
         <p>המערכת לא ממציאה תצפיות, מטרות או חתימות, ולא מאשרת תוכנית במקומך.</p>
       </section>
-       <SourceSelector contributions={contributions} selected={sourceIds} onChange={setSourceIds} environments={environments} domains={domains} childAge={childAge} settingType={settingType} />
+       <SourceSelector contributions={contributions} selected={sourceIds} onChange={setSourceIds} environments={environments} domains={domains} childAge={childAge} settingType={settingType} goalOptions={goalHistoryOptions} />
       <div className="eco-generate-actions">
         {!sourceIds.length && <p id="eco-draft-disabled-reason" className="eco-muted" role="status" data-testid="draft-disabled-reason">
           {contributions.length === 0

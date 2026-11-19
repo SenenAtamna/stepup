@@ -6,13 +6,17 @@ const questionnaire = JSON.parse(readFileSync(
   new URL("../lib/stepup-catalog/resources/professions/kindergarten_teacher/ecological-questionnaire.json", import.meta.url),
   "utf8",
 ));
+const classTeacherQuestionnaire = JSON.parse(readFileSync(
+  new URL("../lib/stepup-catalog/resources/professions/class_teacher/ecological-questionnaire.json", import.meta.url),
+  "utf8",
+));
 
 const fieldTypes = new Set(["date", "time", "single_select", "multi_select", "text", "long_text"]);
 const fields = questionnaire.sections.flatMap((section) => section.fields);
 
 test("teacher questionnaire is distinct from therapist knowledge and manager authority", () => {
   assert.equal(questionnaire.schema_version, 1);
-  assert.equal(questionnaire.version, 1);
+  assert.equal(questionnaire.version, 2);
   assert.equal(questionnaire.profession_key, "kindergarten_teacher");
   assert.equal(questionnaire.profession, "גננת");
   assert.deepEqual(questionnaire.scope, [
@@ -22,6 +26,29 @@ test("teacher questionnaire is distinct from therapist knowledge and manager aut
   assert.equal(questionnaire.generation_boundary.automatic_finalization, false);
   assert.equal(questionnaire.generation_boundary.infer_signature_from_participation, false);
   assert.equal(questionnaire.generation_boundary.infer_findings_from_options, false);
+});
+
+test("teacher forms distinguish kindergarten and classroom roles and use setting-neutral wording", () => {
+  const kindergartenRole = fields.find(({ id }) => id === "teacher_role_subtype");
+  assert.deepEqual(kindergartenRole.options, [
+    "גננת חינוך מיוחד",
+    "גננת שילוב בגן רגיל",
+    "גננת בגן רגיל",
+  ]);
+  assert.ok(classTeacherQuestionnaire.title.includes("כיתה או בגן"));
+  const classroomRole = classTeacherQuestionnaire.sections.flatMap((section) => section.fields)
+    .find(({ id }) => id === "teacher_role_subtype");
+  assert.deepEqual(classroomRole.options, [
+    "מחנכת/מחנך בכיתה רגילה",
+    "מחנכת/מחנך בחינוך מיוחד",
+    "מורת/מורה שילוב",
+    "גננת שילוב",
+    "אחר — פירוט בהערה",
+  ]);
+  const goals = classTeacherQuestionnaire.sections.flatMap((section) => section.fields)
+    .find(({ id }) => id === "worked_goals");
+  assert.equal(goals.required, false);
+  assert.ok(goals.dynamic_options);
 });
 
 test("all fields have stable unique IDs and supported JSON form definitions", () => {

@@ -2,7 +2,7 @@
 export const ECO_QUESTIONNAIRE = {
   "schema_version": 1,
   "questionnaire_id": "kindergarten_teacher_ecological_profile",
-  "version": 1,
+  "version": 2,
   "profession_key": "kindergarten_teacher",
   "profession": "גננת",
   "title": "פרופיל גננת — השתתפות הילד/ה בסביבות הגן",
@@ -49,11 +49,22 @@ export const ECO_QUESTIONNAIRE = {
           "required": false
         },
         {
+          "id": "teacher_role_subtype",
+          "label": "מה תפקידך ביחס לילד/ה במסגרת?",
+          "type": "single_select",
+          "required": false,
+          "options": [
+            "גננת חינוך מיוחד",
+            "גננת שילוב בגן רגיל",
+            "גננת בגן רגיל"
+          ]
+        },
+        {
           "id": "attendance_context",
           "label": "מה חשוב לדעת על הנוכחות וההיכרות עם שגרת הגן בתקופה זו?",
           "type": "long_text",
           "required": false,
-          "placeholder": "תארי מידע ידוע בלבד והבחיני בין תצפית שלך לדיווח שקיבלת."
+          "placeholder": "צייני גם אם את מובילת הגן, גננת שילוב או גננת במסגרת רגילה, והבחיני בין תצפית שלך לדיווח שקיבלת."
         },
         {
           "id": "observation_partners",

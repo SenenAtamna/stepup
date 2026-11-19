@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EcoInput, EcoPlan, EcoTransport, EcoWorkspace } from "../ecological-types";
+import { approvedEcologicalGoalOptions, type EcoInput, type EcoPlan, type EcoTransport, type EcoWorkspace } from "../ecological-types";
 import { EcoStyles } from "./EcoStyles";
 import { ContributionEditor } from "./ContributionEditor";
 import { PlanBuilder } from "./PlanBuilder";
@@ -144,6 +144,8 @@ function EcoWorkspaceView({ organizationId, transport, schoolYear, period }: { o
   ];
   const active = tab && tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   const latestVersion = ws.plans.reduce((m, p) => Math.max(m, p.version), 0);
+  const approvedGoals = approvedEcologicalGoalOptions(ws.plans);
+  const goalHistoryOptions = approvedEcologicalGoalOptions(ws.plans, true);
 
   if (!tabs.length) return <div className="eco-card" data-testid="eco-no-access">
     <p className="eco-h3">אין לך פעולות זמינות בתוכנית האקולוגית</p>
@@ -164,12 +166,14 @@ function EcoWorkspaceView({ organizationId, transport, schoolYear, period }: { o
 
     <div hidden={active !== "mine"} id="eco-my-profile" data-testid="eco-my-profile">
       {teacher && canEdit && <div className="eco-alert eco-alert-ok" role="note" data-testid="text-teacher-directions">כאן ממלאים את שאלון הגננת שלך עבור הילד/ה. התשובות נשמרות בנפרד תחת שמך ואינן משנות פרופיל של מטפל/ת אחר/ת. מנהל/ת הארגון ישלב/תשלב אותן בתוכנית המשותפת.</div>}
-       {canEdit && ws.questionnaire && <ContributionEditor key={`${ws.currentUserId}:${ws.profession}`} questionnaire={ws.questionnaire} environments={ws.environments} domains={ws.domains} own={own}
+        {canEdit && ws.questionnaire && <ContributionEditor key={`${ws.currentUserId}:${ws.profession}`} questionnaire={ws.questionnaire} environments={ws.environments} domains={ws.domains} own={own}
+          approvedGoals={approvedGoals}
          childAge={ws.child.age} settingType={ws.educationalSettingType}
         onSave={async (content, expectedVersion) => { await mutate({ action: "contribution", expectedVersion, content }); await refetch(); }} />}
     </div>
     {ws.manager && <div hidden={active !== "plan"}>
-       <PlanBuilder key={`${ws.currentUserId}:${reopen.nonce}`} reopen={reopen.plan} latestVersion={latestVersion} contributions={ws.contributions} goalProposals={ws.goalProposals}
+        <PlanBuilder key={`${ws.currentUserId}:${reopen.nonce}`} reopen={reopen.plan} latestVersion={latestVersion} contributions={ws.contributions} goalProposals={ws.goalProposals}
+           goalHistoryOptions={goalHistoryOptions}
           environments={ws.environments} domains={ws.domains} overarchingGoals={ws.overarchingGoals} childAge={ws.child.age} settingType={ws.educationalSettingType} mutate={mutate} onSaved={refetch} />
     </div>}
     {active === "history" && <PlanHistory plans={ws.plans} domains={ws.domains} canReopen={ws.manager}

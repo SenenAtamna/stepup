@@ -470,6 +470,33 @@ describe("ecological contribution validation", () => {
     input.environmentAnswers.other_organization = {};
     expect(() => validateContribution(input, state())).toThrow();
   });
+  it("validates dynamic goal selections against finalized ecological plans without requiring them", () => {
+    const s = state();
+    s.profession = "class_teacher";
+    s.questionnaire = ECO_QUESTIONNAIRES.class_teacher;
+    s.plans = [{
+      id: "final", version: 1, school_year: "2026-2027", period: "beginning",
+      status: "final", created_at: "2026-09-01T00:00:00Z", author_name: "מנהלת",
+      content: {
+        schemaVersion: 1, configVersion: 1, context: emptyEcoContext(),
+        goals: [{ candidateId: "approved-goal" }],
+        candidates: [{ id: "approved-goal", profession: "class_teacher", domainId: "learning", domainLabel: "למידה",
+          goal: "השתתפות בפעילות", activity: "משימה קבוצתית", materials: "", adaptations: [], source: "approved",
+          ageMin: 3, ageMax: 6, evidenceContributionIds: ["source"] }],
+        sources: [], environments: [...KINDERGARTEN_ENVIRONMENTS], child: { name: "תלמיד/ה", age: 6 }, gaps: [],
+      },
+    } as any];
+    const input = emptyEcoContribution();
+    expect(validateContribution(input, s).answers.worked_goals).toBeUndefined();
+    input.answers.worked_goals = ["approved-goal"];
+    input.goalProgressStatuses = { "approved-goal": "בתהליך רכישה (דורש תיווך צמוד)" };
+    expect(validateContribution(input, s)).toMatchObject({
+      answers: { worked_goals: ["approved-goal"] },
+      goalProgressStatuses: { "approved-goal": "בתהליך רכישה (דורש תיווך צמוד)" },
+    });
+    input.answers.worked_goals = ["not-in-approved-plan"];
+    expect(() => validateContribution(input, s)).toThrow();
+  });
   it("preserves original environments while permitting scoped labels and additions", () => {
     const envs = [...KINDERGARTEN_ENVIRONMENTS];
     expect(validateEnvironments(envs.map((env) => ({ ...env, label: `בית ספר ${env.label}` })), envs)).toHaveLength(10);

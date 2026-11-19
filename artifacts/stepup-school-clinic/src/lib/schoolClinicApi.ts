@@ -267,10 +267,24 @@ export type OrganizationPlanDocumentRecord = {
   canEdit: boolean;
 };
 
+export type OrganizationTeamContribution = {
+  id: string;
+  schoolYear: string;
+  period: "beginning" | "mid" | "end";
+  authorName: string;
+  profession: string;
+  version: number;
+  createdAt: string;
+  goalLabels: Record<string, string>;
+  environmentLabels: Record<string, string>;
+  content: Record<string, unknown>;
+};
+
 export async function listOrganizationPlanDocuments(childId: string) {
   const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/plan-documents`);
   return body as {
     documents: OrganizationPlanDocumentRecord[];
+    teamContributions?: OrganizationTeamContribution[];
     professionKey: string | null;
     organizationType: string;
     tachiAvailable: boolean;

@@ -19,6 +19,7 @@ import {
   type EducationalSettingType,
 } from "@workspace/stepup-catalog/educational-settings";
 import type { EcoPlan } from "@workspace/stepup-catalog/ecological-types";
+import { ECO_QUESTIONNAIRES, KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
 import {
   listOrganizationPlanDocuments,
   saveOrganizationPlanDocument,
@@ -26,6 +27,7 @@ import {
   getSchoolClinicChildTrackArchive,
   approveOrganizationTachiPlan,
   type OrganizationPlanDocumentRecord,
+  type OrganizationTeamContribution,
 } from "@/lib/schoolClinicApi";
 import { createClinicEcoTransport } from "@/components/EcologicalPanelMount";
 import { PlanDocumentPreview } from "./PlanDocumentPreview";
@@ -472,11 +474,13 @@ function buildPlanEvidenceSources({
   observations,
   sessions,
   notes,
+  teamContributions,
 }: {
   clinicalProfiles: Array<{ profession: string; therapistName: string; updatedAt: string; content?: Record<string, unknown> }>;
   observations: Array<{ location: string; date: string; description: string; createdAt: string }>;
   sessions: Array<{ type: string; date: string; note: string; formData?: Record<string, unknown> }>;
   notes: Array<{ authorName?: string; createdAt: string; body: string }>;
+  teamContributions: OrganizationTeamContribution[];
 }): PlanEvidenceSource[] {
   const sources: PlanEvidenceSource[] = [];
   for (const profile of clinicalProfiles) {
@@ -525,6 +529,102 @@ function buildPlanEvidenceSources({
       label: `הערת צוות${note.authorName ? ` · ${note.authorName}` : ""}`,
       date: note.createdAt,
       text: note.body.trim().slice(0, 2_000),
+    });
+  }
+  const questionnaires = Object.values(ECO_QUESTIONNAIRES);
+  const defaultEnvironments = new Map(KINDERGARTEN_ENVIRONMENTS.map((environment) => [environment.id, environment.label]));
+  const teamRoleLabels: Record<string, string> = {
+    kindergarten_teacher: "גננת",
+    "גננת": "גננת",
+    "גננת חינוך מיוחד": "גננת חינוך מיוחד",
+    "גננת שילוב בגן רגיל": "גננת שילוב",
+    class_teacher: "מחנכת",
+    "מחנכת": "מחנכת",
+    "מחנכת/מחנך": "מחנכת",
+    "חינוך מיוחד": "צוות חינוך מיוחד",
+    occupational_therapist: "ריפוי בעיסוק",
+    "ריפוי בעיסוק": "ריפוי בעיסוק",
+    speech_language_pathologist: "קלינאות תקשורת",
+    "קלינאות תקשורת": "קלינאות תקשורת",
+    physical_therapist: "פיזיותרפיה",
+    "פיזיותרפיה": "פיזיותרפיה",
+    emotional_therapist: "טיפול רגשי",
+    "טיפול רגשי": "טיפול רגשי",
+    behavior_analyst: "ניתוח התנהגות",
+    "ניתוח התנהגות": "ניתוח התנהגות",
+  };
+  const questionnaireRoleAliases: Record<string, string> = {
+    "גננת חינוך מיוחד": "kindergarten_teacher",
+    "גננת שילוב בגן רגיל": "kindergarten_teacher",
+    "גננת בגן רגיל": "kindergarten_teacher",
+    "מחנכת": "class_teacher",
+    "מחנך": "class_teacher",
+    "חינוך מיוחד": "class_teacher",
+    "מורת שילוב": "class_teacher",
+    "מורה שילוב": "class_teacher",
+  };
+  for (const contribution of teamContributions) {
+    const professionKey = questionnaireRoleAliases[contribution.profession] || contribution.profession;
+    const questionnaire = questionnaires.find((item) =>
+      item.profession_key === professionKey || item.profession === contribution.profession);
+    const content = contribution.content && typeof contribution.content === "object" ? contribution.content : {};
+    const answers = content.answers && typeof content.answers === "object" && !Array.isArray(content.answers)
+      ? content.answers as Record<string, unknown> : {};
+    const notesByField = content.notes && typeof content.notes === "object" && !Array.isArray(content.notes)
+      ? content.notes as Record<string, unknown> : {};
+    const environmentAnswers = content.environmentAnswers && typeof content.environmentAnswers === "object"
+      && !Array.isArray(content.environmentAnswers) ? content.environmentAnswers as Record<string, unknown> : {};
+    const environmentNotes = content.environmentNotes && typeof content.environmentNotes === "object"
+      && !Array.isArray(content.environmentNotes) ? content.environmentNotes as Record<string, unknown> : {};
+    const goalProgressStatuses = content.goalProgressStatuses && typeof content.goalProgressStatuses === "object"
+      && !Array.isArray(content.goalProgressStatuses) ? content.goalProgressStatuses as Record<string, unknown> : {};
+    const fieldLabels = new Map((questionnaire?.sections ?? []).flatMap((section) =>
+      section.fields.map((field) => [field.id, field.label] as const)));
+    const lines: string[] = [];
+    const displayGoal = (goalId: string) => contribution.goalLabels[goalId]
+      || (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(goalId) ? "מטרה מוסכמת מהתוכנית" : goalId);
+    const valueText = (value: unknown) => Array.isArray(value)
+      ? value.map((item) => typeof item === "string" ? displayGoal(item) : "").filter(Boolean).join(", ")
+      : typeof value === "string" ? displayGoal(value) : "";
+    for (const [fieldId, value] of Object.entries(answers)) {
+      const text = valueText(value);
+      if (text) {
+        const statuses = Array.isArray(value)
+          ? value.flatMap((goalId) => {
+              const status = typeof goalId === "string" ? goalProgressStatuses[goalId] : undefined;
+              return typeof status === "string" && typeof goalId === "string" ? [`${displayGoal(goalId)}: ${status}`] : [];
+            }).join("; ")
+          : "";
+        lines.push(`${fieldLabels.get(fieldId) || "פרט מתועד"}: ${text}${statuses ? ` (${statuses})` : ""}`);
+      }
+      const note = notesByField[fieldId];
+      if (typeof note === "string" && note.trim()) lines.push(`הערה — ${fieldLabels.get(fieldId) || "פרט מתועד"}: ${note.trim()}`);
+    }
+    const repeatSection = questionnaire?.sections.find((section) => section.repeat_for_environments);
+    for (const [environmentId, rawAnswers] of Object.entries(environmentAnswers)) {
+      if (!rawAnswers || typeof rawAnswers !== "object" || Array.isArray(rawAnswers)) continue;
+      const environmentLabel = contribution.environmentLabels?.[environmentId]
+        || defaultEnvironments.get(environmentId)
+        || "סביבה מותאמת";
+      for (const [fieldId, value] of Object.entries(rawAnswers as Record<string, unknown>)) {
+        const text = valueText(value);
+        if (text) lines.push(`${environmentLabel} · ${repeatSection?.fields.find((field) => field.id === fieldId)?.label || "פרט מתועד"}: ${text}`);
+        const byEnvironment = environmentNotes[environmentId];
+        const note = byEnvironment && typeof byEnvironment === "object" && !Array.isArray(byEnvironment)
+          ? (byEnvironment as Record<string, unknown>)[fieldId] : undefined;
+        if (typeof note === "string" && note.trim()) lines.push(`${environmentLabel} · הערה: ${note.trim()}`);
+      }
+    }
+    const domainEvidence = content.domainEvidence && typeof content.domainEvidence === "object" && !Array.isArray(content.domainEvidence)
+      ? content.domainEvidence as Record<string, unknown> : {};
+    for (const evidence of Object.values(domainEvidence)) {
+      if (typeof evidence === "string" && evidence.trim()) lines.push(`ראיה תפקודית שנצפתה: ${evidence.trim()}`);
+    }
+    if (lines.length) sources.push({
+      id: `team-contribution-${contribution.id}`,
+      label: `תרומת צוות · ${teamRoleLabels[contribution.profession] || "איש/אשת צוות"} · ${contribution.authorName}`,
+      date: `${contribution.schoolYear} · ${planPeriodLabel(contribution.period)} · גרסה ${contribution.version}`,
+      text: lines.join("\n").slice(0, 4_000),
     });
   }
   return sources.slice(0, 40);
@@ -767,6 +867,7 @@ export function OrganizationPlanDocumentsPanel({
   onOpenEcological: () => void;
 }) {
   const [documents, setDocuments] = useState<OrganizationPlanDocumentRecord[]>([]);
+  const [teamContributions, setTeamContributions] = useState<OrganizationTeamContribution[]>([]);
   const [trackArchive, setTrackArchive] = useState<Awaited<ReturnType<typeof getSchoolClinicChildTrackArchive>> | null>(null);
   const [professionKey, setProfessionKey] = useState<string | null>(null);
   const [childSettings, setChildSettings] = useState<ChildSettingRecord[]>([]);
@@ -789,7 +890,8 @@ export function OrganizationPlanDocumentsPanel({
     observations,
     sessions,
     notes,
-  }), [clinicalProfiles, observations, sessions, notes]);
+    teamContributions,
+  }), [clinicalProfiles, observations, sessions, notes, teamContributions]);
 
   const load = async () => {
     setLoading(true);
@@ -799,6 +901,7 @@ export function OrganizationPlanDocumentsPanel({
         getSchoolClinicChildTrackArchive(childId).catch(() => null),
       ]);
       setDocuments(result.documents ?? []);
+      setTeamContributions(result.teamContributions ?? []);
       setProfessionKey(result.professionKey ?? null);
       setChildSettings(result.childSettings ?? []);
       setTrackArchive(archive);

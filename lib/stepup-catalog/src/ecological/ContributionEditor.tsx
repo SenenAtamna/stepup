@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useEcoEditor, useEcoTransition } from "./UnsavedChanges";
-import type { EcoContribution, EcoContributionContent, EcoEnvironment, EcoQuestionnaire } from "../ecological-types";
+import type { EcoApprovedGoalOption, EcoContribution, EcoContributionContent, EcoEnvironment, EcoQuestionnaire } from "../ecological-types";
 import { emptyEcoContribution } from "../ecological-types";
 import { QuestionField } from "./QuestionField";
 import { errorMessage, formatTime, hasAnswer, MAX_LONG } from "./util";
@@ -21,7 +21,7 @@ function comparable(content: EcoContributionContent) {
   return JSON.stringify({ ...normalize(content) as object, domainEvidence: content.domainEvidence });
 }
 
-export function ContributionEditor({ questionnaire, environments, domains, own, onSave, childAge, settingType }: {
+export function ContributionEditor({ questionnaire, environments, domains, own, onSave, childAge, settingType, approvedGoals = [] }: {
   questionnaire: EcoQuestionnaire;
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
@@ -29,6 +29,7 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
   onSave: (content: EcoContributionContent, expectedVersion: number) => Promise<void>;
   childAge?: number | null;
   settingType?: string;
+  approvedGoals?: EcoApprovedGoalOption[];
 }) {
   // Initialized once per mount; background refetches never overwrite in-progress edits.
   const [content, setContent] = useState<EcoContributionContent>(() => ({ ...emptyEcoContribution(), ...(own?.content || {}) }));
@@ -56,6 +57,12 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
   );
 
   const patch = (fn: (c: EcoContributionContent) => EcoContributionContent) => { setContent(fn); setSavedAt(null); };
+  const setGoalProgress = (goalId: string, status: string) => patch((current) => {
+    const statuses = { ...(current.goalProgressStatuses || {}) };
+    if (status) statuses[goalId] = status;
+    else delete statuses[goalId];
+    return { ...current, goalProgressStatuses: statuses };
+  });
 
   const missingRequired = useMemo(() => {
     let count = 0;
@@ -156,6 +163,8 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
               </div>
               {section.fields.map((field) => <QuestionField key={`${activeEnv}-${field.id}`} field={field} testPrefix={`env-${activeEnv}`}
                 childAge={childAge} settingType={settingType}
+                dynamicOptions={approvedGoals} goalProgressStatuses={content.goalProgressStatuses}
+                onGoalProgressChange={setGoalProgress}
                 value={content.environmentAnswers[activeEnv]?.[field.id]}
                 note={content.environmentNotes[activeEnv]?.[field.id] || ""}
                 onChange={(v) => patch((c) => ({ ...c, environmentAnswers: { ...c.environmentAnswers, [activeEnv]: { ...(c.environmentAnswers[activeEnv] || {}), [field.id]: v } } }))}
@@ -163,6 +172,8 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
             </>)
             : section.fields.map((field) => <QuestionField key={field.id} field={field} testPrefix="q"
               childAge={childAge} settingType={settingType}
+              dynamicOptions={approvedGoals} goalProgressStatuses={content.goalProgressStatuses}
+              onGoalProgressChange={setGoalProgress}
               value={content.answers[field.id]} note={content.notes[field.id] || ""}
               onChange={(v) => patch((c) => ({ ...c, answers: { ...c.answers, [field.id]: v } }))}
               onNoteChange={(n) => patch((c) => ({ ...c, notes: { ...c.notes, [field.id]: n } }))} />)}

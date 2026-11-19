@@ -6,10 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ChildEducationalSetting } from './childEducationalSetting';
+import type { OrganizationEcologicalTeamContribution } from './organizationEcologicalTeamContribution';
 import type { OrganizationPlanDocument } from './organizationPlanDocument';
 
 export interface OrganizationPlanDocumentsResponse {
   documents: OrganizationPlanDocument[];
+  /** Saved, child-scoped ecological team contributions available for explicit import into Tachi. */
+  teamContributions: OrganizationEcologicalTeamContribution[];
   /** @nullable */
   professionKey: string | null;
   organizationType: string;

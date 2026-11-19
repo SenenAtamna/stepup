@@ -14,7 +14,8 @@ const questionnaire = {
   sections: [
     { section_id: "s1", section_title: "כללי", fields: [
       { id: "mood", label: "מצב רוח", type: "multi_select", required: true, options: ["רגוע", "נסער", "לא ידוע"], exclusive_options: ["לא ידוע"] },
-      { id: "worked_goals", label: "מטרות שעבדו עליהן", type: "multi_select", required: false, dynamic_options: "goals" },
+      { id: "worked_goals", label: "מטרות שעבדו עליהן", type: "multi_select", required: false, dynamic_options: "goals",
+        goal_progress_status: { label: "הערכת התקדמות ליעד", options: ["בתהליך", "הושג"] } },
     ] },
     { section_id: "env", section_title: "סביבות", repeat_for_environments: true, fields: [{ id: "part", label: "השתתפות", type: "text", required: false }] },
   ],
@@ -197,6 +198,34 @@ describe("EcologicalPanel", () => {
     const input = t.mutate.mock.calls[0][2];
     expect(input).toMatchObject({ action: "contribution", expectedVersion: 0 });
     expect(input.content.answers.mood).toEqual(["לא ידוע"]);
+  });
+
+  it("lets a contributor select approved goals and record their progress, while empty goals remain non-blocking", async () => {
+    const plan = {
+      id: "final-plan", version: 2, school_year: "2026-2027", period: "beginning",
+      status: "final" as const, created_at: "2026-09-01T00:00:00Z", author_name: "מנהלת",
+      content: {
+        schemaVersion: 1 as const, configVersion: 1, context: emptyEcoContext(),
+        goals: [{ candidateId: "goal-1", timeline: "השנה", evaluation: "הושג" }],
+        candidates: [{
+          id: "goal-1", profession: "kindergarten_teacher", domainId: "d1", domainLabel: "השתתפות",
+          goal: "השתתפות בפעילות קבוצתית", activity: "משחק תורות", materials: "קוביות",
+          adaptations: [], source: "approved", ageMin: 3, ageMax: 6, evidenceContributionIds: ["source-1"],
+        }],
+        sources: [], environments: [{ id: "yard", label: "חצר" }], child: { name: "נועה", age: 5 }, gaps: [],
+      },
+    };
+    const t = transport(workspace({ plans: [plan] }));
+    render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+    await screen.findByTestId("eco-contribution-editor");
+    fireEvent.click(screen.getByTestId("option-q-worked_goals-goal-1"));
+    fireEvent.change(screen.getByTestId("goal-progress-q-worked_goals-goal-1"), { target: { value: "בתהליך" } });
+    fireEvent.click(screen.getByTestId("button-save-contribution"));
+    await waitFor(() => expect(t.mutate).toHaveBeenCalled());
+    expect(t.mutate.mock.calls[0][2].content).toMatchObject({
+      answers: { worked_goals: ["goal-1"] },
+      goalProgressStatuses: { "goal-1": "בתהליך" },
+    });
   });
 
   it("blocks an ecological candidate until its approved objective and measure exist", async () => {

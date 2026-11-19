@@ -1,11 +1,11 @@
 import { useState } from "react";
-import type { EcoContribution, EcoEnvironment } from "../ecological-types";
+import type { EcoApprovedGoalOption, EcoContribution, EcoEnvironment } from "../ecological-types";
 import { ContributionView } from "./ContributionView";
 import { formatTime } from "./util";
 import { adaptEcologicalTextForAge } from "../ecological-output-guidance";
 import { ecologicalProfessionLabel } from "../ecological-plan-layout";
 
-export function SourceSelector({ contributions, selected, onChange, environments, domains, childAge, settingType }: {
+export function SourceSelector({ contributions, selected, onChange, environments, domains, childAge, settingType, goalOptions = [] }: {
   contributions: EcoContribution[];
   selected: string[];
   onChange: (ids: string[]) => void;
@@ -13,6 +13,7 @@ export function SourceSelector({ contributions, selected, onChange, environments
   domains: Array<{ id: string; label: string }>;
   childAge?: number | null;
   settingType?: string;
+  goalOptions?: EcoApprovedGoalOption[];
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (contributions.length === 0) {
@@ -36,7 +37,7 @@ export function SourceSelector({ contributions, selected, onChange, environments
         <button type="button" className="eco-btn eco-btn-ghost eco-btn-sm" style={{ justifySelf: "start" }} onClick={() => setOpen((o) => ({ ...o, [c.id]: !o[c.id] }))} aria-expanded={Boolean(open[c.id])} data-testid={`button-expand-source-${c.id}`}>
           {open[c.id] ? "הסתרת התשובות" : "הצגת כל התשובות וההערות"}
         </button>
-        {open[c.id] && <ContributionView contribution={c} environments={environments} domains={domains} childAge={childAge} settingType={settingType} />}
+        {open[c.id] && <ContributionView contribution={c} environments={environments} domains={domains} childAge={childAge} settingType={settingType} goalOptions={goalOptions} />}
       </div>;
     })}
   </div>;

@@ -1,5 +1,5 @@
 import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
-import { emptyEcoContext, type EcoAnswers, type EcoContributionContent, type EcoEnvironment, type EcoField, type EcoGoal, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import { approvedEcologicalGoalOptions, emptyEcoContext, type EcoAnswers, type EcoContributionContent, type EcoEnvironment, type EcoField, type EcoGoal, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import {
   duplicateGoalMeasurementIndexes,
   EARLY_CHILDHOOD_OUTPUT,
@@ -20,11 +20,18 @@ export function expectedVersion(value: unknown) {
   if (!Number.isSafeInteger(value) || (value as number) < 0) return bad();
   return value as number;
 }
-function answers(value: unknown, fields: readonly EcoField[]): EcoAnswers {
+function answers(value: unknown, fields: readonly EcoField[], approvedGoalIds: Set<string>): EcoAnswers {
   const result: EcoAnswers = {};
   for (const [key, answer] of Object.entries(record(value))) {
     const field = fields.find((entry) => entry.id === key);
     if (!field) return bad();
+    if (field.dynamic_options) {
+      if (field.type !== "multi_select" || !Array.isArray(answer) || answer.length > 50
+        || new Set(answer).size !== answer.length
+        || answer.some((goalId) => typeof goalId !== "string" || !approvedGoalIds.has(goalId))) return bad();
+      result[key] = answer as string[];
+      continue;
+    }
     if (field.type === "multi_select") {
       if (!Array.isArray(answer) || answer.length > 50 || new Set(answer).size !== answer.length
         || answer.some((v) => typeof v !== "string" || !field.options?.includes(v))
@@ -52,6 +59,7 @@ export function validateContribution(input: unknown, workspace: EcoWorkspace): E
   const data = record(input);
   if (JSON.stringify(data).length > 150_000) return bad();
   const regular = form.sections.filter((section) => !section.repeat_for_environments);
+  const approvedGoalIds = new Set(approvedEcologicalGoalOptions(workspace.plans, true).map((goal) => goal.value));
   // All roles can add ecological observations without borrowing clinical questions.
   const observationSection = ECO_QUESTIONNAIRES.kindergarten_teacher.sections.find((section) => section.repeat_for_environments)!;
   const environmental = form.sections.find((section) => section.repeat_for_environments) || observationSection;
@@ -59,18 +67,40 @@ export function validateContribution(input: unknown, workspace: EcoWorkspace): E
   const environmentNotes: Record<string, Record<string, string>> = {};
   for (const [id, entries] of Object.entries(record(data.environmentAnswers))) {
     if (!workspace.environments.some((env) => env.id === id)) return bad();
-    environmentAnswers[id] = answers(entries, environmental.fields);
+    environmentAnswers[id] = answers(entries, environmental.fields, approvedGoalIds);
   }
   for (const [id, entries] of Object.entries(record(data.environmentNotes))) {
     if (!workspace.environments.some((env) => env.id === id)) return bad();
     environmentNotes[id] = notes(entries, [...environmental.fields.map((f) => f.id), environmental.section_id]);
   }
   const domains = clinicalDomains(workspace.profession, workspace.child.age, workspace.educationalSettingType);
+  const selectedGoalIds = new Set<string>();
+  const rawAnswers = record(data.answers);
+  for (const field of regular.flatMap((section) => section.fields).filter((entry) => entry.dynamic_options)) {
+    const values = rawAnswers[field.id];
+    if (Array.isArray(values)) values.forEach((value) => typeof value === "string" && selectedGoalIds.add(value));
+  }
+  const approvedStatusValues = regular.flatMap((section) => section.fields)
+    .filter((field) => field.dynamic_options)
+    .flatMap((field) => {
+      const config = field.goal_progress_status;
+      return config && typeof config === "object" && !Array.isArray(config)
+        && Array.isArray((config as Record<string, unknown>).options)
+        ? (config as { options: unknown[] }).options.filter((option): option is string => typeof option === "string")
+        : [];
+    });
+  const goalProgressStatuses: Record<string, string> = {};
+  for (const [goalId, statusValue] of Object.entries(record(data.goalProgressStatuses ?? {}))) {
+    const status = boundedText(statusValue, 200);
+    if (!selectedGoalIds.has(goalId) || !approvedStatusValues.includes(status)) return bad();
+    goalProgressStatuses[goalId] = status;
+  }
   return {
-    answers: answers(data.answers, regular.flatMap((section) => section.fields)),
+    answers: answers(data.answers, regular.flatMap((section) => section.fields), approvedGoalIds),
     notes: notes(data.notes, regular.flatMap((section) => [section.section_id, ...section.fields.map((f) => f.id)])),
     environmentAnswers, environmentNotes,
     domainEvidence: notes(data.domainEvidence, domains.map((domain) => domain.domain_id)),
+    ...(data.goalProgressStatuses === undefined ? {} : { goalProgressStatuses }),
   };
 }
 export function validateContext(input: unknown) {
