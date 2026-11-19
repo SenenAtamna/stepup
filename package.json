@@ -16,6 +16,7 @@
     "test:daily-briefing-schema": "node --test scripts/check-daily-briefing-schema.test.mjs",
     "organization:browser-smoke": "node scripts/organization-browser-smoke.mjs",
     "school-clinic:track-browser-smoke": "node scripts/school-clinic-track-browser-smoke.mjs",
+    "school-clinic:tachi-full-ui-e2e": "node scripts/tachi-full-ui-e2e.mjs",
     "ecological-comparison:browser-smoke": "node scripts/ecological-comparison-browser-smoke.mjs",
     "ecological:age-three-browser-smoke": "ORGANIZATION_BROWSER_SMOKE_SCOPE=ecological-age-three node scripts/organization-browser-smoke.mjs",
     "organization:teacher-ecological-regression": "node scripts/kindergarten-teacher-ecological-regression.mjs",
