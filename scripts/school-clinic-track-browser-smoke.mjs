@@ -65,6 +65,57 @@ async function signInTestUser(account) {
   return response.json();
 }
 
+async function syncApprovedTachiGoal({ organizationId, childId, actorId, planId }) {
+  const sourceKey =
+    `org:${organizationId}:child:${childId}:track:tachi:plan:${planId}:goal:annual-goal-1:objective:objective-1`;
+  const response = await fetch(`${testUrl}/rest/v1/rpc/sync_school_clinic_active_goal_pool`, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      p_organization_id: organizationId,
+      p_child_id: childId,
+      p_actor_id: actorId,
+      p_rows: [{
+        title: "תצטרף למשחק לאחר הזמנה אחת.",
+        category: "חברתי והשתתפות בקבוצת השווים",
+        owner_therapist_id: actorId,
+        source_track: "tachi",
+        source_key: sourceKey,
+        source_plan_id: planId,
+        source_goal_id: "annual-goal-1",
+        source_objective_id: "objective-1",
+        source_metadata: {
+          sourceLabel: "תח״י",
+          profession: "מחנכת כיתה",
+          parentGoal: "תצטרף למשחק קצר.",
+          environment: "מסגרת הלמידה",
+          successIndicator: "בארבע מתוך חמש הזדמנויות.",
+          measureMethod: "תצפית",
+          timeframe: "עד הערכת אמצע שנה",
+          modifications: { types: ["התאמה"], details: "הזמנה חזותית." },
+          responsibleRole: "מחנכת כיתה",
+          responsiblePersonId: actorId,
+        },
+      }],
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Could not sync the approved TACHI objective into the isolated active pool: HTTP ${response.status}`);
+  }
+  const rows = await response.json();
+  const activeGoal = Array.isArray(rows)
+    ? rows.find((row) => row.source_key === sourceKey && row.is_active === true)
+    : null;
+  if (!activeGoal?.id) {
+    throw new Error("The approved TACHI objective was not returned as an active goal-pool row");
+  }
+  return activeGoal;
+}
+
 async function main() {
   requiredEnv();
   await recoverInterruptedRuns();
@@ -138,6 +189,12 @@ async function main() {
           }],
         },
       },
+    });
+    const activeTachiGoal = await syncApprovedTachiGoal({
+      organizationId: fixture.organization.id,
+      childId: tachiChild.id,
+      actorId: fixture.user.id,
+      planId: tachiPlanId,
     });
     const apiPort = await createPort();
     const vitePort = await createPort();
@@ -238,11 +295,11 @@ async function main() {
       "the signed-in TACHI child track badge",
     );
     await browser.client.evaluate(`document.querySelector('[data-testid="button-add-session"]')?.click()`);
-    const objectiveSelector = '[data-testid="checkbox-session-goal-tachi-' + tachiPlanId + '-goal-annual-goal-1-0-objective-0"]';
+    const objectiveSelector = `[data-testid="checkbox-session-goal-${activeTachiGoal.id}"]`;
     await waitForExpression(browser.client, `Boolean(document.querySelector(${JSON.stringify(objectiveSelector)}))`, "the approved TACHI objective in the session form");
     await browser.client.evaluate(`document.querySelector(${JSON.stringify(objectiveSelector)})?.click()`);
     await browser.client.evaluate(`(() => { const field = document.querySelector('[data-testid="textarea-session-note"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, "תרגול בדיקה: הצטרפה למשחק"); field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    const statusSelector = '[data-testid="select-session-goal-status-tachi-' + tachiPlanId + '-goal-annual-goal-1-0-objective-0"]';
+    const statusSelector = `[data-testid="select-session-goal-status-${activeTachiGoal.id}"]`;
     await browser.client.evaluate(`(() => { const field = document.querySelector(${JSON.stringify(statusSelector)}); if (!field) return; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, "achieved"); field.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     await browser.client.evaluate(`document.querySelector('[data-testid="button-save-session"]')?.click()`);
     await waitForExpression(
