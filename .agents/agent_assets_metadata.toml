@@ -824,3 +824,17 @@ mtime_ms = 1794996271462
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/2580f35e-1379-4f25-8b62-a1ec30b6d2f3/bacd9962-f22e-421e-b3aa-073269cd1261"
 storage_version_token = "1794996311665400"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "DqkOYMdb4oR6nHfT8Ky08"
+uri = "file://generated-artifacts/tachi-real-sample.docx"
+type = "word_document"
+title = "תוכנית תח״י אנונימית לכיתה ד׳"
+description = "קובץ Word שהופק ממחולל ה־DOCX של StepUp. כולל שתי מטרות, שישה יעדים מדידים, פרופיל תפקודי, צוות, שיתוף והערכה. הנתונים מסומנים להמחשה ודורשים אימות."
+logical_id = "59056a1e-951a-4834-b11c-118c471f9017"
+content_hash = "sha256:0a17c15ae6d040868610a8737425e1bc615efab779f788c6a5ddb0af39d71876"
+size = 14819
+mtime_ms = 1795110075363
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/59056a1e-951a-4834-b11c-118c471f9017/86e231cd-7df4-49a2-a996-26d4cb707c40"
+storage_version_token = "1795110108196584"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
