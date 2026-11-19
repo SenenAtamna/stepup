@@ -229,6 +229,10 @@ describe("organization plan goal alignment", () => {
                 goal_area: "חברתי והשתתפות בקבוצת השווים",
                 annual_goal: "תצטרף למשחק קצר.",
               },
+              objectives: [{
+                id: "objective-1",
+                values: { objective: "תצטרף למשחק לאחר הזמנה אחת." },
+              }],
             }],
           },
         },
@@ -253,11 +257,27 @@ describe("organization plan goal alignment", () => {
       isManager
       canCreate
       ecologicalAvailable={false}
+      sessions={[{
+        type: "מפגש",
+        date: "2026-11-18",
+        note: "נכנסה למשחק אחרי תיווך.",
+        formData: {
+          worked_goals: [{
+            id: "tachi-tachi-1-goal-goal-1-0-objective-0",
+            description: "תצטרף למשחק לאחר הזמנה אחת.",
+            parent_goal: "תצטרף למשחק קצר.",
+            status: "in_progress",
+          }],
+        },
+      }]}
       initialEducationalSettingType="mainstream_personal_eligibility"
       onOpenEcological={vi.fn()}
     />);
 
     fireEvent.click(await screen.findByTestId("tab-tachi-plan"));
+    expect(await screen.findByTestId("tachi-practice-summary")).toBeTruthy();
+    expect(screen.getByText("תועדו 1 תרגולים · האחרון ב־2026-11-18 · בתהליך")).toBeTruthy();
+    expect(screen.getAllByText("נכנסה למשחק אחרי תיווך.")).toHaveLength(2);
     expect(await screen.findByRole("button", { name: /תצוגה מקדימה/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /תצוגה מקדימה/ }));
     const preview = await screen.findByRole("dialog", { name: "תצוגה מקדימה" });

@@ -42,6 +42,15 @@ type TachiDocxInput = {
     role?: string;
     isManager?: boolean;
   }>;
+  practiceSummary?: Array<{
+    parentGoal: string;
+    objective: string;
+    sessionCount: number;
+    lastPracticeDate: string;
+    lastStatus: "not_started" | "in_progress" | "achieved";
+    lastNote: string;
+    teamMemberNames: string[];
+  }>;
   demoLabel?: string;
 };
 
@@ -181,6 +190,10 @@ function personLabel(personId: unknown, teamMembers: NonNullable<TachiDocxInput[
   const id = safeText(personId);
   if (!id) return "";
   return teamMembers.find((member) => member.id === id)?.name ?? "איש/אשת צוות";
+}
+
+function goalStatusLabel(status: "not_started" | "in_progress" | "achieved") {
+  return status === "achieved" ? "הושג" : status === "in_progress" ? "בתהליך" : "טרם התחיל";
 }
 
 function buildTachiInclusionChildren(input: TachiDocxInput): Array<Paragraph | Table> {
@@ -337,6 +350,23 @@ function buildTachiInclusionChildren(input: TachiDocxInput): Array<Paragraph | T
           [1800, 1500, 3500, 3200],
         ),
       ]),
+    paragraph("נתוני תרגול שנצברו לצורך הערכה תקופתית", true),
+    paragraph("הנתונים משקפים תיעוד מפגשים שקושר ליעדי התח״י; הם מסייעים לצוות בהערכה ואינם ממלאים או מחליפים אותה באופן אוטומטי."),
+    grid(
+      ["מטרה שנתית", "יעד קצר", "מספר תרגולים", "תרגול אחרון", "חיווי אחרון", "בעלי תפקידים", "תיעוד אחרון"],
+      input.practiceSummary?.length
+        ? input.practiceSummary.map((item) => [
+            item.parentGoal,
+            item.objective,
+            String(item.sessionCount),
+            dateLabel(item.lastPracticeDate),
+            goalStatusLabel(item.lastStatus),
+            uniqueNonempty(item.teamMemberNames).join(" · "),
+            item.lastNote,
+          ])
+        : [["לא נמצא תיעוד תרגול מקושר", "", "0", "", "", "", ""]],
+      [2000, 2100, 900, 1200, 1000, 1500, 1300],
+    ),
     paragraph("חתימות", true),
     paragraph("החתימות מאשרות השתתפות ובחינה של התוכנית. מסמך זה אינו חתימה דיגיטלית."),
     grid(["תפקיד", "שם", "חתימה", "תאריך"], signatureRows, [3300, 2500, 2300, 1900]),

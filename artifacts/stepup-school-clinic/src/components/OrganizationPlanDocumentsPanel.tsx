@@ -36,6 +36,14 @@ type OverarchingGoalOption = { id: string; label: string; status: string };
 type ChildSettingRecord = { childId: string; schoolYear: string; settingType: EducationalSettingType; updatedAt: string };
 type PlanTeamMember = { id: string; name: string; role: string };
 type PlanEvidenceSource = { id: string; label: string; text: string; date?: string };
+type TachiPracticeSummary = {
+  annualGoal: string;
+  objective: string;
+  count: number;
+  lastDate: string;
+  lastStatus: string;
+  lastNote: string;
+};
 
 const TACHI_FUNCTIONAL_DOMAINS = [
   "לימודי",
@@ -467,7 +475,7 @@ function buildPlanEvidenceSources({
 }: {
   clinicalProfiles: Array<{ profession: string; therapistName: string; updatedAt: string; content?: Record<string, unknown> }>;
   observations: Array<{ location: string; date: string; description: string; createdAt: string }>;
-  sessions: Array<{ type: string; date: string; note: string }>;
+  sessions: Array<{ type: string; date: string; note: string; formData?: Record<string, unknown> }>;
   notes: Array<{ authorName?: string; createdAt: string; body: string }>;
 }): PlanEvidenceSource[] {
   const sources: PlanEvidenceSource[] = [];
@@ -522,6 +530,54 @@ function buildPlanEvidenceSources({
   return sources.slice(0, 40);
 }
 
+function buildTachiPracticeSummary(
+  content: PlanDocumentContent,
+  sessions: Array<{ date: string; note: string; formData?: Record<string, unknown> }>,
+): TachiPracticeSummary[] {
+  const counts = new Map<string, TachiPracticeSummary>();
+  const goals = content.repeatSections?.tachi_goals ?? [];
+  goals.forEach((goal) => {
+    const annualGoal = typeof goal.values.annual_goal === "string" ? goal.values.annual_goal.trim() : "";
+    for (const objective of goal.objectives ?? []) {
+      const description = typeof objective.values.objective === "string" ? objective.values.objective.trim() : "";
+      if (!description) continue;
+      counts.set(`${annualGoal}\u0000${description}`, {
+        annualGoal,
+        objective: description,
+        count: 0,
+        lastDate: "",
+        lastStatus: "",
+        lastNote: "",
+      });
+    }
+  });
+
+  for (const session of sessions) {
+    const formData = session.formData && typeof session.formData === "object" ? session.formData : {};
+    const workedGoals = Array.isArray(formData.worked_goals) ? formData.worked_goals : [];
+    const countedGoals = new Set<string>();
+    for (const value of workedGoals) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const workedGoal = value as Record<string, unknown>;
+      if (typeof workedGoal.id !== "string" || !workedGoal.id.startsWith("tachi-")) continue;
+      const description = typeof workedGoal.description === "string" ? workedGoal.description.trim() : "";
+      const parentGoal = typeof workedGoal.parent_goal === "string" ? workedGoal.parent_goal.trim() : "";
+      const key = `${parentGoal}\u0000${description}`;
+      if (countedGoals.has(key)) continue;
+      countedGoals.add(key);
+      const current = counts.get(key);
+      if (!current) continue;
+      current.count += 1;
+      if (!current.lastDate || session.date > current.lastDate) {
+        current.lastDate = session.date;
+        current.lastStatus = typeof workedGoal.status === "string" ? workedGoal.status : "";
+        current.lastNote = session.note.trim();
+      }
+    }
+  }
+  return [...counts.values()].filter((item) => item.count > 0);
+}
+
 function PlanEditor({
   type,
   childName,
@@ -532,6 +588,7 @@ function PlanEditor({
   overarchingGoals,
   teamMembers,
   evidenceSources,
+  sessions,
   canCreate,
   onSave,
   onDownload,
@@ -546,6 +603,7 @@ function PlanEditor({
   overarchingGoals: OverarchingGoalOption[];
   teamMembers: PlanTeamMember[];
   evidenceSources: PlanEvidenceSource[];
+  sessions: Array<{ date: string; note: string; formData?: Record<string, unknown> }>;
   canCreate: boolean;
   onSave: (content: PlanDocumentContent, status: "draft" | "submitted", expectedVersion: number) => Promise<void>;
   onDownload: (documentId: string) => Promise<void>;
@@ -559,6 +617,9 @@ function PlanEditor({
   const [error, setError] = useState<string | null>(null);
   const schema = organizationPlanSchemas[type];
   const editable = document ? document.canEdit : canCreate;
+  const tachiPracticeSummary = type === "tachi_inclusion_plan"
+    ? buildTachiPracticeSummary(content, sessions)
+    : [];
 
   useEffect(() => {
     setContent(withTachiFormDefaults(document?.content ?? emptyContent(type, profession), type));
@@ -616,6 +677,16 @@ function PlanEditor({
       <summary><ChevronDown size={15} />עקרונות המילוי</summary>
       <ul>{schema.instructions.map((instruction) => <li key={instruction}>{instruction}</li>)}</ul>
     </details>
+    {type === "tachi_inclusion_plan" && <section className="plan-info" data-testid="tachi-practice-summary" style={{ display: "grid", gap: 8 }}>
+      <strong>תיעוד תרגול שנצבר ליעדי התח״י</strong>
+      <p className="page-subtitle" style={{ margin: 0, fontSize: ".82rem" }}>התיעוד מסייע לצוות בהערכת ביניים או הערכה מסכמת; הוא אינו קובע או ממלא הערכה באופן אוטומטי.</p>
+      {tachiPracticeSummary.length ? tachiPracticeSummary.map((item) => <div key={`${item.annualGoal}-${item.objective}`} style={{ padding: 9, borderRadius: 9, background: "hsl(var(--background))" }}>
+        <strong style={{ fontSize: ".84rem" }}>{item.objective}</strong>
+        {item.annualGoal && <p className="page-subtitle" style={{ margin: "3px 0 0", fontSize: ".78rem" }}>מטרה שנתית: {item.annualGoal}</p>}
+        <p className="page-subtitle" style={{ margin: "3px 0 0", fontSize: ".78rem" }}>תועדו {item.count} תרגולים{item.lastDate ? ` · האחרון ב־${item.lastDate}` : ""}{item.lastStatus ? ` · ${item.lastStatus === "achieved" ? "הושג" : item.lastStatus === "not_started" ? "טרם התחיל" : "בתהליך"}` : ""}</p>
+        {item.lastNote && <p style={{ margin: "5px 0 0", fontSize: ".82rem", whiteSpace: "pre-wrap" }}>{item.lastNote}</p>}
+      </div>) : <p className="page-subtitle" style={{ margin: 0 }}>עדיין אין תיעוד מפגשים המקושר ליעדים אלה.</p>}
+    </section>}
     {schema.sections.filter((section) => !isNestedSection(section)).map((section) => <PlanSection
       key={section.section_id}
       section={section}
@@ -688,7 +759,7 @@ export function OrganizationPlanDocumentsPanel({
   teamMembers?: PlanTeamMember[];
   clinicalProfiles?: Array<{ profession: string; therapistName: string; updatedAt: string; content?: Record<string, unknown> }>;
   observations?: Array<{ location: string; date: string; description: string; createdAt: string }>;
-  sessions?: Array<{ type: string; date: string; note: string }>;
+  sessions?: Array<{ type: string; date: string; note: string; formData?: Record<string, unknown> }>;
   notes?: Array<{ authorName?: string; createdAt: string; body: string }>;
   initialEducationalSettingType?: EducationalSettingType | null;
   onOpenEcological: () => void;
@@ -1001,7 +1072,7 @@ export function OrganizationPlanDocumentsPanel({
         {!selectedDocument && !creating && currentDocuments.length === 0 && <div className="plan-info">{type === "child_overarching_goals"
           ? isManager ? "עדיין לא הוגדרו מטרות־על לשנה הזו. אפשר לנסח אותן כאן ולאשר אותן לצוות." : "עדיין לא אושרו מטרות־על לשנה הזו."
           : "אין עדיין מסמך לסוג ולתקופה שבחרת."}</div>}
-        {!creating && selectedDocument && <PlanEditor key={`${selectedDocument.id}:${selectedDocument.version}`} type={type} childName={childName} profession={profession} document={selectedDocument} overarchingGoals={overarchingGoals} teamMembers={teamMembers} evidenceSources={evidenceSources} canCreate={canStart}
+        {!creating && selectedDocument && <PlanEditor key={`${selectedDocument.id}:${selectedDocument.version}`} type={type} childName={childName} profession={profession} document={selectedDocument} overarchingGoals={overarchingGoals} teamMembers={teamMembers} evidenceSources={evidenceSources} sessions={sessions} canCreate={canStart}
           schoolYear={year} periodLabel={periodLabel(period)} onSave={save} onDownload={download} onCancel={() => setSelectedId("")} />}
         {!creating && selectedDocument?.documentType === "tachi_inclusion_plan" && selectedDocument.status === "submitted" && isManager && <div className="plan-document-actions">
           <p className="page-subtitle" style={{ margin: 0 }}>המחנכת או הגננת הגישה את התח״י. האישור המוסדי יישמר בנפרד מהכתיבה המקצועית.</p>
@@ -1013,7 +1084,7 @@ export function OrganizationPlanDocumentsPanel({
         {!creating && selectedDocument?.documentType === "tachi_inclusion_plan" && selectedDocument.status === "approved" && <p className="plan-info" role="status" data-testid="tachi-institutional-approval">
           התח״י אושרה מוסדית{selectedDocument.institutionalApprovedAt ? ` בתאריך ${formatUpdatedAt(selectedDocument.institutionalApprovedAt)}` : ""}.
         </p>}
-        {creating && <PlanEditor key={`new:${type}:${year}:${period}`} type={type} childName={childName} profession={profession} document={null} overarchingGoals={overarchingGoals} teamMembers={teamMembers} evidenceSources={evidenceSources} canCreate={canStart}
+        {creating && <PlanEditor key={`new:${type}:${year}:${period}`} type={type} childName={childName} profession={profession} document={null} overarchingGoals={overarchingGoals} teamMembers={teamMembers} evidenceSources={evidenceSources} sessions={sessions} canCreate={canStart}
           schoolYear={year} periodLabel={periodLabel(period)} onSave={save} onDownload={download} onCancel={() => setCreating(false)} />}
         {canStart && !creating && (!selectedDocument || (type === "individual_discipline_tala" && !currentDocuments.some((document) => document.authorId === currentUserId))) && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreating(true); setSelectedId(""); }} data-testid="button-new-plan-document"><Plus size={15} />{type === "individual_discipline_tala" ? "יצירת תל״א אישית שלי" : type === "child_overarching_goals" ? "הגדרת מטרות־על" : "יצירת תח״י"}</button>}
         {type === "individual_discipline_tala" && isManager && currentDocuments.length > 0 && currentDocuments.every((document) => document.authorId !== currentUserId) && <p className="page-subtitle" style={{ fontSize: ".8rem", margin: 0 }}>המסמכים של אנשי המקצוע נשארים נפרדים; המנהלת יכולה לעיין בהם אך לא לערוך בשם המחבר/ת.</p>}

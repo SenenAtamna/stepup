@@ -3,6 +3,71 @@ import type { EcoPlan } from "@workspace/stepup-catalog/ecological-types";
 import { buildOrganizationAgreedGoals } from "../src/lib/organization-agreed-goals";
 
 describe("organization agreed goals", () => {
+  it("exposes only short objectives from an approved, active-track TACHI plan", () => {
+    const approvedPlan = {
+      id: "plan-1",
+      document_type: "tachi_inclusion_plan",
+      school_year: "2026-2027",
+      status: "approved",
+      archived_at: null,
+      author_id: "teacher-1",
+      content: {
+        repeatSections: {
+          tachi_goals: [{
+            id: "annual-goal-1",
+            values: {
+              annual_goal: "תצטרף לפעילות קבוצתית.",
+              goal_responsible_person_id: "teacher-1",
+              goal_responsible_role: "מחנכת / גננת",
+            },
+            objectives: [
+              {
+                id: "objective-1",
+                values: {
+                  objective: "תבחר פעילות מתוך שתי אפשרויות.",
+                  success_criteria: "בארבע מתוך חמש הזדמנויות.",
+                  timeframe: "עד דצמבר",
+                  responsible_person_id: "therapist-1",
+                  responsible_role: "צוות פרא־רפואי / טיפולי",
+                },
+              },
+              {
+                id: "objective-2",
+                values: {
+                  objective: "תישאר בפעילות שלוש דקות.",
+                  success_criteria: "בארבע מתוך חמש הזדמנויות.",
+                },
+              },
+            ],
+          }],
+        },
+      },
+    };
+    const goals = buildOrganizationAgreedGoals({
+      activeMemberIds: ["teacher-1", "therapist-1"],
+      individualPlans: [],
+      ecologicalPlans: [],
+      tachiPlans: [
+        approvedPlan,
+        { ...approvedPlan, id: "draft-plan", status: "draft" },
+        { ...approvedPlan, id: "submitted-plan", status: "submitted" },
+        { ...approvedPlan, id: "archived-plan", archived_at: "2026-11-01T00:00:00Z" },
+      ],
+      memberProfessionById: { "therapist-1": "occupational_therapy" },
+    });
+
+    expect(goals).toHaveLength(2);
+    expect(goals[0]).toEqual(expect.objectContaining({
+      id: "tachi-plan-1-goal-annual-goal-1-0-objective-0",
+      description: "תבחר פעילות מתוך שתי אפשרויות.",
+      parentGoal: "תצטרף לפעילות קבוצתית.",
+      profession: "ריפוי בעיסוק",
+      sourceLabel: "תח״י",
+      successIndicator: "בארבע מתוך חמש הזדמנויות. · עד דצמבר",
+    }));
+    expect(goals[1].description).toBe("תישאר בפעילות שלוש דקות.");
+  });
+
   it("includes only submitted plans from active team members", () => {
     const goals = buildOrganizationAgreedGoals({
       activeMemberIds: ["teacher-1"],

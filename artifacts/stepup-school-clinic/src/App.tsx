@@ -96,7 +96,25 @@ type AssignmentChoice = 'מטפל/ת' | 'יועצת' | 'צפייה בלבד';
 type ChildAssignment = { id: string; therapistId: string; role: AssignmentRole; status: 'פעילה' | 'לא פעילה'; startDate: string; endDate?: string };
 type Child = { id: string; name: string; age: number; className: string; status: ChildStatus; activeTrack: ChildActiveTrack; activeTrackManuallySet: boolean; assignments: ChildAssignment[]; therapistId?: string; educationalSettingType?: EducationalSettingType | null; updated: string; goals: number; progress: number };
 type TeamMember = { id: string; name: string; role: Role; focus: string; status: TeamStatus; email: string; initials: string; organizationProfession?: 'kindergarten_teacher' | null; baseProfession?: string | null };
-type Session = { id: string; childId: string; therapistId: string; date: string; type: string; note: string };
+type Session = {
+  id: string;
+  childId: string;
+  therapistId: string;
+  date: string;
+  type: string;
+  note: string;
+  formData?: Record<string, unknown>;
+};
+type SessionAgreedGoal = {
+  id: string;
+  description: string;
+  profession?: string;
+  environment?: string;
+  successIndicator?: string;
+  parentGoal?: string;
+  sourceLabel?: string;
+};
+type SessionGoalStatus = "not_started" | "in_progress" | "achieved";
 type Goal = { id: string; childId: string; title: string; progress: number; category: string; ownerTherapistId?: string; shared?: boolean };
 
 type Note = { id: string; childId: string; authorId: string; authorName?: string; body: string; createdAt: string };
@@ -497,10 +515,103 @@ function GoalForm({ team, onSave, onClose }: { team: TeamMember[]; onSave: (goal
   return <form onSubmit={submit}><div className="form-grid"><div style={{ gridColumn:'1 / -1' }}><label className="field-label" htmlFor="goal-title">שם המטרה</label><input id="goal-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="למשל: השתתפות במעגל בוקר" required data-testid="input-goal-title" /></div><div><label className="field-label" htmlFor="goal-category">תחום</label><select id="goal-category" className="select" value={category} onChange={(event) => setCategory(event.target.value)} data-testid="select-goal-category"><option>מוטוריקה עדינה</option><option>שפה</option><option>ויסות</option><option>תקשורת חברתית</option><option>עצמאות</option></select></div><div><label className="field-label" htmlFor="goal-progress">התקדמות התחלתית</label><input id="goal-progress" className="input" type="number" min="0" max="100" value={progress} onChange={(event) => setProgress(event.target.value)} data-testid="input-goal-progress" /></div><div style={{ gridColumn:'1 / -1' }}><label className="field-label" htmlFor="goal-owner">אחראי/ת על המטרה</label><select id="goal-owner" className="select" value={ownerTherapistId} onChange={(event) => setOwnerTherapistId(event.target.value)} data-testid="select-goal-owner">{team.filter((member) => member.status === 'פעיל').map((member) => <option value={member.id} key={member.id}>{member.name} · {member.focus}</option>)}</select></div><label className="checkbox-row" style={{ gridColumn:'1 / -1' }}><input type="checkbox" checked={shared} onChange={(event) => setShared(event.target.checked)} data-testid="checkbox-goal-shared" /><span><strong>מטרה משותפת לצוות</strong><small>כל המטפלות המשויכות יוכלו לראות ולעדכן אותה.</small></span></label></div><div className="form-actions"><button type="submit" className="btn btn-primary" data-testid="button-save-goal"><Check size={16} />שמירת מטרה</button><button type="button" className="btn btn-ghost" onClick={onClose} data-testid="button-cancel-goal">ביטול</button></div></form>;
 }
 
-function SessionForm({ currentUserId, profession, onSave, onClose }: { currentUserId: string; profession: string; onSave: (session: Omit<Session, 'id' | 'childId'>) => void; onClose: () => void }) {
-  const [note, setNote] = useState(''); const [date, setDate] = useState(todayIso());
-  const submit = (event: FormEvent) => { event.preventDefault(); if (!note.trim() || !currentUserId || !profession || !date) return; onSave({ type: profession, therapistId: currentUserId, note: note.trim(), date }); };
-  return <form onSubmit={submit}><div className="form-grid"><div><span className="field-label">סוג מפגש</span><div className="input" style={{ background:'hsl(var(--muted))' }} data-testid="text-session-profession">{profession}</div><small className="field-hint">המפגש נשמר לפי המקצוע שבפרופיל.</small></div><div><label className="field-label" htmlFor="session-date">מתי התקיים</label><input id="session-date" className="input" type="date" value={date} onChange={(event) => setDate(event.target.value)} required data-testid="input-session-date" /></div><div style={{ gridColumn:'1 / -1' }}><span className="field-label">מטפל/ת מתעד/ת</span><div className="input" style={{ background:'hsl(var(--muted))' }}>המשתמש/ת המחובר/ת</div><small className="field-hint">השרת מקשר את המפגש אוטומטית למטפל/ת שיצר/ה אותו.</small></div><div style={{ gridColumn:'1 / -1' }}><label className="field-label" htmlFor="session-note">סיכום קצר</label><textarea id="session-note" className="input" rows={4} value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required data-testid="textarea-session-note" /></div></div><div className="form-actions"><button type="submit" className="btn btn-primary" data-testid="button-save-session"><Check size={16} />שמירת מפגש</button><button type="button" className="btn btn-ghost" onClick={onClose} data-testid="button-cancel-session">ביטול</button></div></form>;
+function SessionForm({
+  childId,
+  organizationId,
+  activeTrack,
+  currentUserId,
+  profession,
+  onSave,
+  onClose,
+}: {
+  childId: string;
+  organizationId: string;
+  activeTrack: ChildActiveTrack;
+  currentUserId: string;
+  profession: string;
+  onSave: (session: Omit<Session, 'id' | 'childId'>) => void;
+  onClose: () => void;
+}) {
+  const [note, setNote] = useState('');
+  const [date, setDate] = useState(todayIso());
+  const [goals, setGoals] = useState<SessionAgreedGoal[]>([]);
+  const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([]);
+  const [goalStatuses, setGoalStatuses] = useState<Record<string, SessionGoalStatus>>({});
+  const [goalsLoading, setGoalsLoading] = useState(activeTrack === "tachi");
+  const [goalLoadError, setGoalLoadError] = useState("");
+
+  useEffect(() => {
+    if (activeTrack !== "tachi") return;
+    let cancelled = false;
+    setGoalsLoading(true);
+    void getSchoolClinicWorkspace(organizationId, childId)
+      .then((body) => {
+        if (cancelled) return;
+        setGoals(Array.isArray(body.agreedGoals) ? body.agreedGoals : []);
+        setGoalLoadError("");
+      })
+      .catch(() => {
+        if (!cancelled) setGoalLoadError("לא ניתן לטעון את יעדי התח״י כעת. אפשר לשמור את המפגש ולנסות שוב בהמשך.");
+      })
+      .finally(() => { if (!cancelled) setGoalsLoading(false); });
+    return () => { cancelled = true; };
+  }, [activeTrack, childId, organizationId]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!note.trim() || !currentUserId || !profession || !date) return;
+    const formData = activeTrack === "tachi" ? {
+      worked_goals: selectedGoalIds.map((id) => {
+        const goal = goals.find((item) => item.id === id)!;
+        return {
+          id,
+          description: goal.description,
+          status: goalStatuses[id] ?? "in_progress",
+          ...(goal.parentGoal ? { parent_goal: goal.parentGoal } : {}),
+        };
+      }),
+    } : undefined;
+    onSave({ type: profession, therapistId: currentUserId, note: note.trim(), date, formData });
+  };
+  return <form onSubmit={submit}>
+    <div className="form-grid">
+      <div><span className="field-label">סוג מפגש</span><div className="input" style={{ background: 'hsl(var(--muted))' }} data-testid="text-session-profession">{profession}</div><small className="field-hint">המפגש נשמר לפי המקצוע שבפרופיל.</small></div>
+      <div><label className="field-label" htmlFor="session-date">מתי התקיים</label><input id="session-date" className="input" type="date" value={date} onChange={(event) => setDate(event.target.value)} required data-testid="input-session-date" /></div>
+      <div style={{ gridColumn: '1 / -1' }}><span className="field-label">מטפל/ת מתעד/ת</span><div className="input" style={{ background: 'hsl(var(--muted))' }}>המשתמש/ת המחובר/ת</div><small className="field-hint">השרת מקשר את המפגש אוטומטית למטפל/ת שיצר/ה אותו.</small></div>
+      {activeTrack === "tachi" && <fieldset style={{ gridColumn: '1 / -1', display: 'grid', gap: 8, border: '1px solid hsl(var(--border))', borderRadius: 12, padding: 12 }} data-testid="fieldset-session-tachi-goals">
+        <legend className="field-label" style={{ padding: '0 6px' }}>יעדי תח״י שתורגלו</legend>
+        {goalsLoading && <p className="field-hint">טוען יעדים מאושרים…</p>}
+        {goalLoadError && <p className="field-hint" role="status">{goalLoadError}</p>}
+        {!goalsLoading && !goalLoadError && !goals.length && <p className="field-hint">לא נמצאו יעדים מאושרים לתוכנית הנוכחית.</p>}
+        {goals.map((goal) => <div key={goal.id} className="assignment-option" style={{ display: 'grid', gap: 6 }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+            <input
+              type="checkbox"
+              checked={selectedGoalIds.includes(goal.id)}
+              onChange={(event) => setSelectedGoalIds((current) => event.target.checked
+                ? [...current, goal.id]
+                : current.filter((item) => item !== goal.id))}
+              data-testid={`checkbox-session-goal-${goal.id}`}
+            />
+            <span><strong>{goal.description}</strong>{goal.parentGoal && <small style={{ display: 'block' }}>מטרה שנתית: {goal.parentGoal}</small>}{goal.successIndicator && <small style={{ display: 'block' }}>מדד הצלחה: {goal.successIndicator}</small>}</span>
+          </label>
+          {selectedGoalIds.includes(goal.id) && <select
+            className="select"
+            value={goalStatuses[goal.id] ?? "in_progress"}
+            aria-label={`סטטוס תרגול: ${goal.description}`}
+            onChange={(event) => setGoalStatuses((current) => ({ ...current, [goal.id]: event.target.value as SessionGoalStatus }))}
+            data-testid={`select-session-goal-status-${goal.id}`}
+          >
+            <option value="not_started">טרם החל</option>
+            <option value="in_progress">בתהליך</option>
+            <option value="achieved">הושג</option>
+          </select>}
+        </div>)}
+      </fieldset>}
+      <div style={{ gridColumn: '1 / -1' }}><label className="field-label" htmlFor="session-note">סיכום קצר</label><textarea id="session-note" className="input" rows={4} value={note} onChange={(event) => setNote(event.target.value)} placeholder="מה תרגלתם ומה חשוב שהצוות יידע?" required data-testid="textarea-session-note" /></div>
+    </div>
+    <div className="form-actions"><button type="submit" className="btn btn-primary" data-testid="button-save-session"><Check size={16} />שמירת מפגש</button><button type="button" className="btn btn-ghost" onClick={onClose} data-testid="button-cancel-session">ביטול</button></div>
+  </form>;
 }
 
 function NoteForm({ onSave, onClose }: { onSave: (value: { body: string }) => void; onClose: () => void }) {
@@ -631,7 +742,7 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
     </OrganizationCapabilityBoundary>}
     {editOpen && <Modal title="עריכת רשומה ושיבוץ" subtitle={`עדכון הפרטים של ${child.name}`} onClose={() => setEditOpen(false)}><ChildForm team={store.team} enabledSettingTypes={store.educationalSettings.enabledSettingTypes} initial={child} onSave={save} onClose={() => setEditOpen(false)} /></Modal>}
      {goalOpen && <Modal title="מטרה חדשה" subtitle={`הוספת יעד לתוכנית של ${child.name}`} onClose={() => setGoalOpen(false)}><GoalForm team={childTeam.map(({ member }) => member)} onSave={saveGoal} onClose={() => setGoalOpen(false)} /></Modal>}
-     {sessionOpen && canRecordSession && <Modal title="תיעוד מפגש" subtitle={`שמירת סיכום חדש עבור ${child.name}`} onClose={() => setSessionOpen(false)}><SessionForm currentUserId={store.currentUserId} profession={profession} onSave={saveSession} onClose={() => setSessionOpen(false)} /></Modal>}
+     {sessionOpen && canRecordSession && <Modal title="תיעוד מפגש" subtitle={`שמירת סיכום חדש עבור ${child.name}`} onClose={() => setSessionOpen(false)}><SessionForm childId={child.id} organizationId={store.activeOrganizationId} activeTrack={child.activeTrack} currentUserId={store.currentUserId} profession={profession} onSave={saveSession} onClose={() => setSessionOpen(false)} /></Modal>}
       {noteOpen && <Modal title="הערה חדשה" subtitle={`הוספת הקשר לרשומה של ${child.name}`} onClose={() => setNoteOpen(false)}><NoteForm onSave={saveNote} onClose={() => setNoteOpen(false)} /></Modal>}
   </main>;
 }

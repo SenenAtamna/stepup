@@ -11,6 +11,7 @@ const fx = vi.hoisted(() => ({
   children: [] as Array<Record<string, unknown>>,
   getWorkspace: vi.fn(),
   setProfession: vi.fn(),
+  createSession: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }) } } }));
@@ -27,7 +28,7 @@ vi.mock("@/lib/schoolClinicApi", () => ({
   getSchoolClinicWorkspace: fx.getWorkspace,
   setSchoolClinicMemberProfession: fx.setProfession,
   createSchoolClinicChild: vi.fn(), updateSchoolClinicChild: vi.fn(), createSchoolClinicGoal: vi.fn(),
-  createSchoolClinicSession: vi.fn(), createSchoolClinicNote: vi.fn(), deleteSchoolClinicChild: vi.fn(),
+  createSchoolClinicSession: fx.createSession, createSchoolClinicNote: vi.fn(), deleteSchoolClinicChild: vi.fn(),
   removeSchoolClinicMember: vi.fn(), requestOrganizationJoin: vi.fn(), reviewOrganizationJoinRequest: vi.fn(),
   listSchoolClinicReports: vi.fn(async () => ({ reports: [] })), listSchoolClinicParentConversations: vi.fn(async () => ({ conversations: [] })),
   setSchoolClinicOrganizationId: vi.fn(), SchoolClinicApiError: class extends Error {},
@@ -37,7 +38,7 @@ import App from "./App";
 
 const ws = () => ({
   organization: { id: "org-fixture", name: "גן בדיקה", type: "ארגון", connection_code: "FX1" },
-  children: fx.children, team: fx.team, goals: [], sessions: [], notes: [], audit: [],
+  children: fx.children, team: fx.team, goals: [], sessions: [], notes: [], audit: [], agreedGoals: [],
   currentUserId: "mgr", currentUserProfession: fx.profession, currentUserRole: fx.role,
   capabilities: { organizationId: "org-fixture", verified: true, optional: { ecological_iep: fx.ecoOn } },
 });
@@ -49,6 +50,7 @@ beforeEach(() => {
     { id: "tm-2", name: "מטפלת שתיים", role: "מטפל/ת", focus: "קלינאות תקשורת", baseProfession: "קלינאות תקשורת", organizationProfession: null, status: "פעיל", email: "t@x.test", initials: "מש" },
   ];
   fx.getWorkspace.mockReset().mockImplementation(async () => ws());
+  fx.createSession.mockReset().mockResolvedValue({ ok: true });
   fx.setProfession.mockReset().mockImplementation(async (id: string, profession: string | null) => {
     fx.team = fx.team.map((m) => m.id === id ? { ...m, organizationProfession: profession, focus: profession ? "גננת" : m.baseProfession } : m);
     return { ok: true };
@@ -58,6 +60,55 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("organization teacher profession", () => {
+  it("records an approved TACHI objective from the child session form", async () => {
+    const tachiGoal = {
+      id: "tachi-plan-goal-1-objective-0",
+      description: "תצטרף למשחק לאחר הזמנה אחת.",
+      parentGoal: "תשתתף בפעילות קבוצתית.",
+      profession: "ריפוי בעיסוק",
+      successIndicator: "בארבע מתוך חמש הזדמנויות.",
+      sourceLabel: "תח״י",
+    };
+    fx.children = [{
+      id: "c1",
+      name: "נועה כהן",
+      age: 5,
+      className: "גן חובה",
+      status: "פעיל",
+      activeTrack: "tachi",
+      assignments: [{ id: "assignment-1", therapistId: "mgr", role: "מובילה", status: "פעילה", startDate: "2026-09-01" }],
+      updated: "היום",
+      goals: 0,
+      progress: 0,
+    }];
+    fx.getWorkspace.mockImplementation(async () => ({ ...ws(), agreedGoals: [tachiGoal] }));
+    window.history.replaceState({}, "", "/org/org-fixture/children/c1");
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId("button-add-session"));
+    const goalCheckbox = await screen.findByTestId(`checkbox-session-goal-${tachiGoal.id}`);
+    fireEvent.click(goalCheckbox);
+    fireEvent.change(screen.getByTestId("textarea-session-note"), {
+      target: { value: "תועדה השתתפות במשחק." },
+    });
+    fireEvent.change(await screen.findByTestId(`select-session-goal-status-${tachiGoal.id}`), {
+      target: { value: "achieved" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-session"));
+
+    await waitFor(() => expect(fx.createSession).toHaveBeenCalledTimes(1));
+    expect(fx.createSession).toHaveBeenCalledWith("c1", expect.objectContaining({
+      formData: {
+        worked_goals: [{
+          id: tachiGoal.id,
+          description: tachiGoal.description,
+          parent_goal: tachiGoal.parentGoal,
+          status: "achieved",
+        }],
+      },
+    }));
+  });
+
   it("manager sets self as גננת, sends PUT contract, refetches and confirms", async () => {
     window.history.replaceState({}, "", "/org/org-fixture/team");
     render(<App />);

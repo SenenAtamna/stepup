@@ -29,4 +29,20 @@ describe("organization session form data", () => {
     });
     expect(result.worked_goals[0].description).toHaveLength(500);
   });
+
+  it("preserves a bounded TACHI annual-goal link with the selected objective", () => {
+    expect(safeOrganizationSessionFormData({
+      worked_goals: [{
+        id: "tachi-plan-goal-objective",
+        description: "תצטרף למשחק לאחר הזמנה אחת.",
+        parent_goal: "תשתתף בפעילות חברתית.",
+        status: "achieved",
+      }],
+    }).worked_goals).toEqual([{
+      id: "tachi-plan-goal-objective",
+      description: "תצטרף למשחק לאחר הזמנה אחת.",
+      parent_goal: "תשתתף בפעילות חברתית.",
+      status: "achieved",
+    }]);
+  });
 });

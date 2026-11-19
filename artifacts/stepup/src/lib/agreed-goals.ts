@@ -5,6 +5,7 @@ export type AgreedGoal = {
   environment?: string;
   successIndicator?: string;
   sourceLabel?: string;
+  parentGoal?: string;
 };
 
 const asRecord = (value: unknown): Record<string, unknown> =>
@@ -80,6 +81,7 @@ export function normalizeAgreedGoals(
       ),
       successIndicator: goalIndicator(goal),
       sourceLabel: textValue(goal.sourceLabel ?? goal.source_label) || options.sourceLabel,
+      parentGoal: textValue(goal.parentGoal ?? goal.parent_goal) || undefined,
     }];
   });
 }

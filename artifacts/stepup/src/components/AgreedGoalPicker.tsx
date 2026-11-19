@@ -62,6 +62,11 @@ export function AgreedGoalPicker({
                 </span>
                 <span className="min-w-0">
                   <span className="block break-words font-medium">{goal.description}</span>
+                  {goal.parentGoal && (
+                    <span className={`mt-0.5 block break-words text-[10px] ${selected ? "text-blue-100" : "text-slate-500"}`}>
+                      מטרה שנתית: {goal.parentGoal}
+                    </span>
+                  )}
                   {(goal.profession || goal.environment) && (
                     <span className={`mt-0.5 block text-[10px] ${selected ? "text-blue-100" : "text-slate-500"}`}>
                       {[goal.profession, goal.environment].filter(Boolean).join(" · ")}

@@ -71,12 +71,12 @@ async function request(path: string, init: RequestInit = {}): Promise<ApiResult>
   return { response, body };
 }
 
-export async function getSchoolClinicWorkspace(organizationId?: string) {
+export async function getSchoolClinicWorkspace(organizationId?: string, childId?: string) {
   activeOrganizationId = organizationId || undefined;
-  const query = activeOrganizationId
-    ? `?organization_id=${encodeURIComponent(activeOrganizationId)}`
-    : "";
-  const { body } = await request(`school-clinic/workspace${query}`);
+  const query = new URLSearchParams();
+  if (activeOrganizationId) query.set("organization_id", activeOrganizationId);
+  if (childId) query.set("child_id", childId);
+  const { body } = await request(`school-clinic/workspace${query.size ? `?${query}` : ""}`);
   return body;
 }
 

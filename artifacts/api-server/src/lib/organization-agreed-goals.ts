@@ -8,6 +8,7 @@ export type OrganizationAgreedGoal = {
   environment: string;
   successIndicator: string;
   sourceLabel: string;
+  parentGoal?: string;
 };
 
 type PlanDocument = {
@@ -19,6 +20,7 @@ type PlanDocument = {
   status?: string;
   updated_at?: string;
   author_id?: string;
+  archived_at?: string | null;
   content?: unknown;
 };
 
@@ -134,10 +136,67 @@ function ecologicalPlanGoals(
   });
 }
 
+export function tachiObjectiveGoalId(
+  planId: string,
+  goalRowId: string,
+  goalIndex: number,
+  objectiveIndex: number,
+): string {
+  return `tachi-${planId}-goal-${goalRowId}-${goalIndex}-objective-${objectiveIndex}`;
+}
+
+function tachiPlanGoals(
+  document: PlanDocument,
+  memberProfessionById: Readonly<Record<string, string>>,
+): OrganizationAgreedGoal[] {
+  if (
+    document.document_type !== "tachi_inclusion_plan"
+    || document.status !== "approved"
+    || document.archived_at
+    || !document.id
+  ) return [];
+
+  const repeated = record(record(document.content).repeatSections);
+  const rows = Array.isArray(repeated.tachi_goals) ? repeated.tachi_goals : [];
+  return rows.flatMap((value: unknown, goalIndex: number) => {
+    const row = record(value);
+    const values = record(row.values);
+    const parentGoal = text(values.annual_goal);
+    const goalRowId = text(row.id);
+    if (!parentGoal || !goalRowId || !Array.isArray(row.objectives)) return [];
+    return row.objectives.flatMap((objectiveValue: unknown, objectiveIndex: number) => {
+      const objective = record(objectiveValue);
+      const objectiveValues = record(objective.values);
+      const description = text(objectiveValues.objective);
+      if (!description) return [];
+      const responsiblePersonId = text(objectiveValues.responsible_person_id ?? values.goal_responsible_person_id);
+      const responsibleRole = text(objectiveValues.responsible_role ?? values.goal_responsible_role);
+      const successIndicator = [
+        text(objectiveValues.success_criteria),
+        text(objectiveValues.timeframe),
+        text(objectiveValues.measure_method),
+      ].filter(Boolean).join(" · ");
+      return [{
+        id: tachiObjectiveGoalId(document.id!, goalRowId, goalIndex, objectiveIndex),
+        description,
+        profession: responsiblePersonId && memberProfessionById[responsiblePersonId]
+          ? professionName(memberProfessionById[responsiblePersonId])
+          : responsibleRole || "צוות התח״י",
+        environment: "מסגרת הלמידה",
+        successIndicator,
+        sourceLabel: "תח״י",
+        parentGoal,
+      }];
+    });
+  });
+}
+
 export function buildOrganizationAgreedGoals(input: {
   individualPlans: PlanDocument[];
   ecologicalPlans: EcoPlan[];
   activeMemberIds: readonly string[];
+  tachiPlans?: PlanDocument[];
+  memberProfessionById?: Readonly<Record<string, string>>;
 }): OrganizationAgreedGoal[] {
   const activeMemberIds = new Set(input.activeMemberIds);
   const latestIndividualPlanByOwner = new Map<string, PlanDocument>();
@@ -155,6 +214,8 @@ export function buildOrganizationAgreedGoals(input: {
     if (!latestIndividualPlanByOwner.has(key)) latestIndividualPlanByOwner.set(key, plan);
   }
   const goals = [
+    ...(input.tachiPlans ?? []).flatMap((plan) =>
+      tachiPlanGoals(plan, input.memberProfessionById ?? {})),
     ...input.ecologicalPlans.flatMap((plan) => ecologicalPlanGoals(plan, activeMemberIds)),
     ...[...latestIndividualPlanByOwner.values()]
       .flatMap((plan) => individualPlanGoals(plan, activeMemberIds)),
@@ -166,6 +227,7 @@ export function buildOrganizationAgreedGoals(input: {
       goal.description.toLocaleLowerCase("he-IL").replace(/\s+/g, " "),
       goal.environment.toLocaleLowerCase("he-IL"),
       goal.successIndicator.toLocaleLowerCase("he-IL").replace(/\s+/g, " "),
+      goal.parentGoal?.toLocaleLowerCase("he-IL").replace(/\s+/g, " ") || "",
     ].join("|");
     if (seen.has(key)) return false;
     seen.add(key);

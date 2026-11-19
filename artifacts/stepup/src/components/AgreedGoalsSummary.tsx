@@ -135,6 +135,11 @@ export function AgreedGoalsSummary({
                   )}
                 </div>
                 <p className="min-w-0 break-words text-sm font-semibold leading-6 text-slate-900 [overflow-wrap:anywhere]">{goal.description}</p>
+                {goal.parentGoal && (
+                  <p className="mt-1 break-words text-xs leading-5 text-slate-600 [overflow-wrap:anywhere]">
+                    מטרה שנתית: {goal.parentGoal}
+                  </p>
+                )}
                 {goal.successIndicator && (
                   goal.successIndicator.length > 140 ? (
                     <details className="mt-1 text-xs leading-5 text-slate-600" data-testid={`agreed-goal-indicator-${goal.id}`}>

@@ -1088,6 +1088,8 @@ async function workspace(
   let agreedGoals: ReturnType<typeof buildOrganizationAgreedGoals> = [];
   let agreedGoalsUnavailable = false;
   if (childId) {
+    const selectedChild = allChildren.find((child: any) => child.id === childId);
+    const isTachiTrack = selectedChild?.active_track === "tachi";
     const approvedMembers = asArray<any>(teamResult.data);
     const approvedMemberIds = new Set(approvedMembers.map((member: any) => member.user_id));
     const activeAssignedMemberIds = new Set(assignments
@@ -1104,8 +1106,8 @@ async function workspace(
     const individualAuthorIds = canManageOrganization(auth)
       ? [...activePlanMemberIds]
       : activePlanMemberIds.has(auth.user.id) ? [auth.user.id] : [];
-    const [individualPlansResult, ecologicalPlansResult] = await Promise.all([
-      individualAuthorIds.length
+    const [individualPlansResult, ecologicalPlansResult, tachiPlansResult] = await Promise.all([
+      !isTachiTrack && individualAuthorIds.length
         ? admin.from("organization_plan_documents")
           .select("id, document_type, discipline_key, school_year, period, status, author_id, updated_at, content")
           .eq("organization_id", organizationId)
@@ -1117,16 +1119,34 @@ async function workspace(
           .order("updated_at", { ascending: false })
           .limit(100)
         : Promise.resolve({ data: [], error: null }),
-      admin.from("organization_ecological_plans")
+      !isTachiTrack
+        ? admin.from("organization_ecological_plans")
         .select("id, version, school_year, period, status, created_at, content")
         .eq("organization_id", organizationId)
         .eq("child_id", childId)
         .eq("school_year", activeSchoolYear)
         .eq("status", "final")
         .order("created_at", { ascending: false })
-        .limit(1),
+          .limit(1)
+        : Promise.resolve({ data: [], error: null }),
+      isTachiTrack
+        ? admin.from("organization_plan_documents")
+          .select("id, document_type, school_year, status, author_id, archived_at, content, updated_at")
+          .eq("organization_id", organizationId)
+          .eq("child_id", childId)
+          .eq("document_type", "tachi_inclusion_plan")
+          .eq("school_year", activeSchoolYear)
+          .eq("status", "approved")
+          .is("archived_at", null)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+        : Promise.resolve({ data: [], error: null }),
     ]);
-    const goalDataErrors = [individualPlansResult.error, ecologicalPlansResult.error].filter(Boolean);
+    const goalDataErrors = [
+      individualPlansResult.error,
+      ecologicalPlansResult.error,
+      tachiPlansResult.error,
+    ].filter(Boolean);
     if (goalDataErrors.length) {
       const missingPlanSource = goalDataErrors.some((error: any) =>
         ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error?.code ?? "").toUpperCase()),
@@ -1137,12 +1157,28 @@ async function workspace(
         throw goalDataErrors[0];
       }
     } else {
+      const tachiPlans = asArray<any>(tachiPlansResult.data);
+      const responsibleIds = [...new Set(tachiPlans.flatMap((plan: any) => {
+        const goalRows = asArray<any>(asPlainRecord(plan.content).repeatSections?.tachi_goals);
+        return goalRows.flatMap((goal: any) => [
+          goal?.values?.goal_responsible_person_id,
+          ...asArray<any>(goal?.objectives).map((objective: any) => objective?.values?.responsible_person_id),
+        ].filter((id): id is string => typeof id === "string" && Boolean(id)));
+      }))];
+      const { data: responsibleProfiles, error: responsibleProfilesError } = responsibleIds.length
+        ? await admin.from("profiles").select("id, profession").in("id", responsibleIds)
+        : { data: [], error: null };
+      if (responsibleProfilesError) throw responsibleProfilesError;
+      const memberProfessionById = Object.fromEntries(asArray<any>(responsibleProfiles)
+        .map((profile: any) => [String(profile.id), String(profile.profession ?? "")]));
       agreedGoals = buildOrganizationAgreedGoals({
-        individualPlans: asArray<any>(individualPlansResult.data),
+        individualPlans: isTachiTrack ? [] : asArray<any>(individualPlansResult.data),
         ecologicalPlans: asArray<any>(ecologicalPlansResult.data).map((row: any) => ({
           ...row,
           content: asPlainRecord(row.content),
         })),
+        tachiPlans,
+        memberProfessionById,
         activeMemberIds: [...activePlanMemberIds],
       });
     }
@@ -2751,6 +2787,15 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
     };
     let organizationName = "";
     let teamMembers: Array<{ id: string; name: string; profession?: string; role?: string; isManager?: boolean }> = [];
+    let practiceSummary: Array<{
+      parentGoal: string;
+      objective: string;
+      sessionCount: number;
+      lastPracticeDate: string;
+      lastStatus: "not_started" | "in_progress" | "achieved";
+      lastNote: string;
+      teamMemberNames: string[];
+    }> = [];
     if (documentType === "tachi_inclusion_plan") {
       const [assignmentsResult, managersResult, organizationResult] = await Promise.all([
         auth.admin.from("school_clinic_child_assignments")
@@ -2793,6 +2838,73 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
           isManager: managerIds.has(String(profile.id)),
         }));
       }
+      const tachiGoals = buildOrganizationAgreedGoals({
+        individualPlans: [],
+        ecologicalPlans: [],
+        tachiPlans: [document],
+        activeMemberIds: [],
+      });
+      if (!document.archived_at && document.status === "approved" && tachiGoals.length) {
+        const schoolYearStart = Number(String(document.school_year).split("-")[0]);
+        const sessionStartDate = Number.isInteger(schoolYearStart)
+          ? `${schoolYearStart}-08-01`
+          : undefined;
+        let sessionsQuery = auth.admin.from("school_clinic_sessions")
+          .select("session_date, note, form_data, therapist_id")
+          .eq("organization_id", auth.organizationId)
+          .eq("child_id", childId)
+          .order("session_date", { ascending: false })
+          .limit(500);
+        if (sessionStartDate) sessionsQuery = sessionsQuery.gte("session_date", sessionStartDate);
+        const { data: sessionRows, error: sessionError } = await sessionsQuery;
+        if (sessionError) throw sessionError;
+        const activePersonIds = new Set([...memberIds, ...managerIds]);
+        const tachiGoalById = new Map(tachiGoals.map((goal) => [goal.id, goal]));
+        const profileNameById = new Map(teamMembers.map((member) => [member.id, member.name]));
+        const practiceByGoal = new Map<string, {
+          parentGoal: string;
+          objective: string;
+          sessionCount: number;
+          lastPracticeDate: string;
+          lastStatus: "not_started" | "in_progress" | "achieved";
+          lastNote: string;
+          teamMemberNames: Set<string>;
+        }>();
+        for (const session of asArray<any>(sessionRows)) {
+          if (!activePersonIds.has(String(session.therapist_id ?? ""))) continue;
+          const formData = safeOrganizationSessionFormData(session.form_data);
+          const countedGoalIds = new Set<string>();
+          for (const workedGoal of formData.worked_goals) {
+            if (countedGoalIds.has(workedGoal.id)) continue;
+            countedGoalIds.add(workedGoal.id);
+            const approvedGoal = tachiGoalById.get(workedGoal.id);
+            if (!approvedGoal) continue;
+            const current = practiceByGoal.get(workedGoal.id) ?? {
+              parentGoal: approvedGoal.parentGoal ?? "",
+              objective: approvedGoal.description,
+              sessionCount: 0,
+              lastPracticeDate: "",
+              lastStatus: workedGoal.status,
+              lastNote: "",
+              teamMemberNames: new Set<string>(),
+            };
+            current.sessionCount += 1;
+            const date = String(session.session_date ?? "");
+            if (!current.lastPracticeDate || date > current.lastPracticeDate) {
+              current.lastPracticeDate = date;
+              current.lastStatus = workedGoal.status;
+              current.lastNote = stringValue(session.note, 500);
+            }
+            const memberName = profileNameById.get(String(session.therapist_id ?? ""));
+            if (memberName) current.teamMemberNames.add(memberName);
+            practiceByGoal.set(workedGoal.id, current);
+          }
+        }
+        practiceSummary = [...practiceByGoal.values()].map((item) => ({
+          ...item,
+          teamMemberNames: [...item.teamMemberNames],
+        }));
+      }
     }
     const demoContent = asPlainRecord(document.content);
     const demoValues = asPlainRecord(demoContent.values);
@@ -2821,6 +2933,7 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
       institutionalApproverName: approver?.full_name ?? null,
       institutionalApprovedAt: document.institutional_approved_at ?? null,
       teamMembers,
+      practiceSummary,
       demoLabel,
     });
     const freshAuth = await authenticate(req, res);
@@ -3675,6 +3788,54 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     const submittedDate = typeof req.body?.date === "string" ? req.body.date.trim() : "";
     const sessionDate = /^\d{4}-\d{2}-\d{2}$/.test(submittedDate) ? submittedDate : today();
     const formData = safeOrganizationSessionFormData(rawFormData);
+    const { data: childTrack, error: childTrackError } = await auth.admin
+      .from("school_clinic_children")
+      .select("active_track")
+      .eq("organization_id", auth.organizationId)
+      .eq("id", req.params.childId)
+      .maybeSingle();
+    if (childTrackError) throw childTrackError;
+    if (childTrack?.active_track === "tachi") {
+      if (rawFormData.worked_goals !== undefined
+        && (!Array.isArray(rawFormData.worked_goals) || rawFormData.worked_goals.length > 15)) {
+        return res.status(400).json({ error: "רשימת יעדי התח״י שנבחרו אינה תקינה" });
+      }
+      if (formData.worked_goals.length) {
+        const { data: approvedTachiPlan, error: tachiPlanError } = await auth.admin
+          .from("organization_plan_documents")
+          .select("id, document_type, status, archived_at, author_id, content")
+          .eq("organization_id", auth.organizationId)
+          .eq("child_id", req.params.childId)
+          .eq("document_type", "tachi_inclusion_plan")
+          .eq("school_year", currentSchoolYear())
+          .eq("status", "approved")
+          .is("archived_at", null)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (tachiPlanError) throw tachiPlanError;
+        const allowedGoals = approvedTachiPlan
+          ? buildOrganizationAgreedGoals({
+              individualPlans: [],
+              ecologicalPlans: [],
+              tachiPlans: [approvedTachiPlan],
+              activeMemberIds: [],
+            })
+          : [];
+        const allowedGoalById = new Map(allowedGoals.map((goal) => [goal.id, goal]));
+        if (formData.worked_goals.some((goal) => !allowedGoalById.has(goal.id))) {
+          return res.status(400).json({ error: "אחד מיעדי התח״י שנבחרו אינו פעיל בתוכנית המאושרת" });
+        }
+        formData.worked_goals = formData.worked_goals.map((goal) => {
+          const approvedGoal = allowedGoalById.get(goal.id)!;
+          return {
+            ...goal,
+            description: approvedGoal.description,
+            ...(approvedGoal.parentGoal ? { parent_goal: approvedGoal.parentGoal } : {}),
+          };
+        });
+      }
+    }
     formData.profession = therapistProfession;
     const { data, error } = await auth.admin.from("school_clinic_sessions").insert({
       organization_id: auth.organizationId, child_id: req.params.childId,

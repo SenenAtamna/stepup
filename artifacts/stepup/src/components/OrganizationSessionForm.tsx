@@ -154,6 +154,9 @@ export function OrganizationSessionForm({
             id: goalId,
             description: iepGoals.find((goal) => goal.id === goalId)?.description || goalId,
             status: goalStatuses[goalId] || "in_progress",
+            ...(iepGoals.find((goal) => goal.id === goalId)?.parentGoal
+              ? { parent_goal: iepGoals.find((goal) => goal.id === goalId)?.parentGoal }
+              : {}),
           })),
         }
       : undefined;

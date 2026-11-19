@@ -32,12 +32,17 @@ export function safeOrganizationSessionFormData(value: unknown) {
       ? data.worked_goals.slice(0, 15).map((value) => {
           const goal = asRecord(value);
           const rawStatus = goal.status;
+          const status: "not_started" | "in_progress" | "achieved" =
+            rawStatus === "not_started" || rawStatus === "in_progress" || rawStatus === "achieved"
+            ? rawStatus
+            : "in_progress";
           return {
             id: textValue(goal.id, 200),
             description: textValue(typeof value === "string" ? value : goal.description, 500),
-            status: rawStatus === "not_started" || rawStatus === "in_progress" || rawStatus === "achieved"
-              ? rawStatus
-              : "in_progress",
+            ...(textValue(goal.parent_goal ?? goal.parentGoal, 1000)
+              ? { parent_goal: textValue(goal.parent_goal ?? goal.parentGoal, 1000) }
+              : {}),
+            status,
           };
         }).filter((goal) => goal.description)
       : [],

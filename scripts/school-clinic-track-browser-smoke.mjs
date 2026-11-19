@@ -1,4 +1,5 @@
 import process from "node:process";
+import { randomUUID } from "node:crypto";
 import {
   cleanupManagedBrowserFixture,
   createPort,
@@ -18,6 +19,36 @@ const anonKey = process.env.SUPABASE_TEST_ANON_KEY ?? "";
 const serviceKey = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY ?? "";
 const testProjectRef = process.env.SUPABASE_TEST_PROJECT_REF ?? "";
 const basePath = "/stepup-school-clinic/";
+
+async function insertTestRow(table, row) {
+  const response = await fetch(`${testUrl}/rest/v1/${table}`, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify(row),
+  });
+  if (!response.ok) {
+    throw new Error(`Could not create isolated TACHI browser fixture in ${table}: HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+async function deleteTestRows(table, filter) {
+  const response = await fetch(`${testUrl}/rest/v1/${table}?${filter}`, {
+    method: "DELETE",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Could not clean isolated TACHI browser fixture from ${table}: HTTP ${response.status}`);
+  }
+}
 
 async function signInTestUser(account) {
   const response = await fetch(`${testUrl}/auth/v1/token?grant_type=password`, {
@@ -42,7 +73,80 @@ async function main() {
   let vite;
   let proxy;
   let browser;
+  let tachiChild;
+  let tachiPlanId;
   try {
+    const now = new Date();
+    const schoolYearStart = now.getMonth() + 1 >= 9 ? now.getFullYear() : now.getFullYear() - 1;
+    const schoolYear = `${schoolYearStart}-${schoolYearStart + 1}`;
+    tachiPlanId = randomUUID();
+    [tachiChild] = await insertTestRow("school_clinic_children", {
+      organization_id: fixture.organization.id,
+      name: `ילד תח״י בדיקת דפדפן ${fixture.runTag}`,
+      age: 5,
+      class_name: "גן חובה",
+      status: "פעיל",
+      active_track: "tachi",
+      active_track_manually_set: true,
+      created_by: fixture.user.id,
+    });
+    await insertTestRow("organization_educational_settings", {
+      organization_id: fixture.organization.id,
+      enabled_setting_types: ["mainstream_personal_eligibility"],
+      updated_by: fixture.managerUser.id,
+    });
+    await insertTestRow("school_clinic_child_educational_settings", {
+      organization_id: fixture.organization.id,
+      child_id: tachiChild.id,
+      school_year: schoolYear,
+      setting_type: "mainstream_personal_eligibility",
+      updated_by: fixture.managerUser.id,
+    });
+    await insertTestRow("school_clinic_child_assignments", {
+      organization_id: fixture.organization.id,
+      child_id: tachiChild.id,
+      therapist_id: fixture.user.id,
+      role: "מובילה",
+      status: "פעילה",
+      start_date: `${schoolYearStart}-09-01`,
+      created_by: fixture.user.id,
+    });
+    await insertTestRow("organization_plan_documents", {
+      id: tachiPlanId,
+      organization_id: fixture.organization.id,
+      child_id: tachiChild.id,
+      document_type: "tachi_inclusion_plan",
+      school_year: schoolYear,
+      period: "beginning",
+      discipline_key: null,
+      author_id: fixture.user.id,
+      updated_by: fixture.user.id,
+      status: "approved",
+      version: 1,
+      institutional_approved_by: fixture.managerUser.id,
+      institutional_approved_at: now.toISOString(),
+      content: {
+        values: {
+          evaluation_stage: "גיבוש תחילת שנה",
+          student_strengths_and_interests: "נהנית מפעילות משותפת.",
+        },
+        repeatSections: {
+          tachi_goals: [{
+            id: "browser-annual-goal",
+            values: { annual_goal: "תשתתף בפעילות משחק משותפת." },
+            objectives: [{
+              id: "browser-objective-1",
+              values: {
+                objective: "תצטרף למשחק לאחר הזמנה אחת.",
+                success_criteria: "בארבע מתוך חמש הזדמנויות.",
+                responsible_person_id: fixture.user.id,
+                responsible_role: "מרפאה בעיסוק",
+              },
+            }],
+          }],
+        },
+      },
+    });
     const apiPort = await createPort();
     const vitePort = await createPort();
     api = startService(
@@ -98,18 +202,24 @@ async function main() {
     const childrenPath = `${basePath}org/${fixture.organization.id}/children`;
     await browser.client.send("Page.navigate", { url: `${baseUrl}${childrenPath}` });
     const childRow = `[data-testid="row-child-${fixture.child.id}"]`;
+    const tachiChildRow = `[data-testid="row-child-${tachiChild.id}"]`;
     const ecologyFilter = '[data-testid="button-track-filter-ecological_tala"]';
     const tachiFilter = '[data-testid="button-track-filter-tachi"]';
     await waitForExpression(
       browser.client,
       `window.location.pathname === ${JSON.stringify(childrenPath)}`
         + ` && Boolean(document.querySelector(${JSON.stringify(childRow)}))`
+        + ` && Boolean(document.querySelector(${JSON.stringify(tachiChildRow)}))`
         + ` && Boolean(document.querySelector(${JSON.stringify(ecologyFilter)}))`
         + ` && Boolean(document.querySelector(${JSON.stringify(tachiFilter)}))`,
       "signed-in organization list with both track filters",
     );
     await browser.client.evaluate(`document.querySelector(${JSON.stringify(tachiFilter)})?.click()`);
-    await waitForExpression(browser.client, `!document.querySelector(${JSON.stringify(childRow)})`, "TACHI filter excluding the ecological child");
+    await waitForExpression(
+      browser.client,
+      `!document.querySelector(${JSON.stringify(childRow)}) && Boolean(document.querySelector(${JSON.stringify(tachiChildRow)}))`,
+      "TACHI filter excluding ecological children and showing the TACHI child",
+    );
     await browser.client.evaluate(`document.querySelector(${JSON.stringify(ecologyFilter)})?.click()`);
     await waitForExpression(browser.client, `Boolean(document.querySelector(${JSON.stringify(childRow)}))`, "ecological filter restoring the child");
 
@@ -126,13 +236,64 @@ async function main() {
       `document.querySelector('[data-testid="button-new-plan-document"]')?.textContent?.includes("יצירת תל״א אישית שלי")`,
       "the therapist's independent discipline-plan action",
     );
-    console.log("[school-clinic-track-browser-smoke] PASS signed-in organization filters, child track badge, and therapist plan action");
+    const tachiPath = `${basePath}org/${fixture.organization.id}/children/${tachiChild.id}`;
+    await browser.client.send("Page.navigate", { url: `${baseUrl}${tachiPath}` });
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === ${JSON.stringify(tachiPath)}`
+        + ` && document.querySelector('[data-testid="child-active-track"]')?.textContent?.includes("תח״י")`
+        + ` && Boolean(document.querySelector('[data-testid="tab-tachi-plan"]'))`,
+      "the signed-in TACHI child track badge",
+    );
+    await browser.client.evaluate(`document.querySelector('[data-testid="button-add-session"]')?.click()`);
+    const objectiveSelector = '[data-testid="checkbox-session-goal-tachi-' + tachiPlanId + '-goal-browser-annual-goal-0-objective-0"]';
+    await waitForExpression(browser.client, `Boolean(document.querySelector(${JSON.stringify(objectiveSelector)}))`, "the approved TACHI objective in the session form");
+    await browser.client.evaluate(`document.querySelector(${JSON.stringify(objectiveSelector)})?.click()`);
+    await browser.client.evaluate(`(() => { const field = document.querySelector('[data-testid="textarea-session-note"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, "תרגול בדיקה: הצטרפה למשחק"); field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    const statusSelector = '[data-testid="select-session-goal-status-tachi-' + tachiPlanId + '-goal-browser-annual-goal-0-objective-0"]';
+    await browser.client.evaluate(`(() => { const field = document.querySelector(${JSON.stringify(statusSelector)}); if (!field) return; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, "achieved"); field.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await browser.client.evaluate(`document.querySelector('[data-testid="button-save-session"]')?.click()`);
+    await waitForExpression(
+      browser.client,
+      `document.body.innerText.includes("תרגול בדיקה: הצטרפה למשחק") && !document.querySelector('[data-testid="button-save-session"]')`,
+      "saving the linked TACHI practice session",
+    );
+    await browser.client.send("Page.navigate", { url: `${baseUrl}${tachiPath}` });
+    await waitForExpression(
+      browser.client,
+      `window.location.pathname === ${JSON.stringify(tachiPath)}`
+        + ` && Boolean(document.querySelector('[data-testid="tab-tachi-plan"]'))`,
+      "reopening the TACHI child record",
+    );
+    await browser.client.evaluate(`document.querySelector('[data-testid="tab-tachi-plan"]')?.click()`);
+    await waitForExpression(
+      browser.client,
+      `document.querySelector('[data-testid="tachi-practice-summary"]')?.innerText?.includes("תרגול בדיקה: הצטרפה למשחק")`,
+      "reopened TACHI evaluation context with the linked session",
+    );
+    const docxResult = await browser.client.evaluate(
+      `(async () => { const session = JSON.parse(localStorage.getItem(${JSON.stringify(storageKey)})); const response = await fetch(${JSON.stringify(`/api/school-clinic/children/${tachiChild.id}/plan-documents/${tachiPlanId}/docx`)}, { headers: { Authorization: "Bearer " + session.access_token, "X-Organization-Id": ${JSON.stringify(fixture.organization.id)} } }); const bytes = await response.arrayBuffer(); return { status: response.status, contentType: response.headers.get("content-type"), size: bytes.byteLength }; })()`,
+    );
+    if (docxResult.status !== 200 || !docxResult.contentType?.includes("application/vnd.openxmlformats-officedocument.wordprocessingml.document") || docxResult.size < 1000) {
+      throw new Error(`TACHI DOCX export did not complete: ${JSON.stringify(docxResult)}`);
+    }
+    console.log("[school-clinic-track-browser-smoke] PASS signed-in TACHI selection, linked session save/reopen, evaluation evidence, and Word export");
   } finally {
     await browser?.close();
     if (proxy) {
       await proxy.close();
     }
     await Promise.allSettled([stopService(api), stopService(vite)]);
+    if (tachiChild?.id) {
+      await deleteTestRows("school_clinic_sessions", `child_id=eq.${encodeURIComponent(tachiChild.id)}`).catch((error) => console.error(error));
+      await deleteTestRows("organization_plan_documents", `child_id=eq.${encodeURIComponent(tachiChild.id)}`).catch((error) => console.error(error));
+      await deleteTestRows("school_clinic_child_educational_settings", `child_id=eq.${encodeURIComponent(tachiChild.id)}`).catch((error) => console.error(error));
+      await deleteTestRows("school_clinic_child_assignments", `child_id=eq.${encodeURIComponent(tachiChild.id)}`).catch((error) => console.error(error));
+      await deleteTestRows("school_clinic_children", `id=eq.${encodeURIComponent(tachiChild.id)}`).catch((error) => console.error(error));
+    }
+    if (fixture.organization?.id) {
+      await deleteTestRows("organization_educational_settings", `organization_id=eq.${encodeURIComponent(fixture.organization.id)}`).catch((error) => console.error(error));
+    }
     await cleanupManagedBrowserFixture(fixture);
   }
 }

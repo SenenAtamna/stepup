@@ -138,4 +138,40 @@ describe("organization session agreed goals", () => {
     expect((screen.getByTestId("textarea-organization-session-note") as HTMLTextAreaElement).value)
       .toBe("שיתוף פעולה מלא");
   });
+
+  it("links a TACHI short objective to its annual goal in a saved session", async () => {
+    render(
+      <OrganizationSessionForm
+        childId="child-tachi"
+        childName="נועה"
+        organizationId="organization-1"
+        defaultProfession="ריפוי בעיסוק"
+        iepGoals={[{
+          id: "tachi-plan-1-goal-annual-1-0-objective-0",
+          description: "תבחר פעילות מתוך שתי אפשרויות",
+          parentGoal: "תצטרף לפעילות קבוצתית",
+          profession: "ריפוי בעיסוק",
+          environment: "מסגרת הלמידה",
+          successIndicator: "בארבע מתוך חמש הזדמנויות · עד דצמבר",
+          sourceLabel: "תח״י",
+        }]}
+        canRecord
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("מטרה שנתית: תצטרף לפעילות קבוצתית")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /סמן: תבחר פעילות מתוך שתי אפשרויות/ }));
+    fireEvent.change(screen.getByTestId("textarea-organization-session-note"), {
+      target: { value: "תורגלה בחירה בין פעילויות." },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-session"));
+
+    await waitFor(() => expect(invokeApi).toHaveBeenCalledTimes(1));
+    expect(invokeApi.mock.calls[0][1].formData.worked_goals).toEqual([{
+      id: "tachi-plan-1-goal-annual-1-0-objective-0",
+      description: "תבחר פעילות מתוך שתי אפשרויות",
+      status: "in_progress",
+      parent_goal: "תצטרף לפעילות קבוצתית",
+    }]);
+  });
 });

@@ -9,6 +9,7 @@ const fixture = vi.hoisted(() => ({
   role: "manager",
   documentType: "individual_discipline_tala",
   authorId: "author-1",
+  status: "draft",
   createClient: vi.fn(),
 }));
 
@@ -29,6 +30,7 @@ beforeEach(() => {
   fixture.role = "manager";
   fixture.documentType = "individual_discipline_tala";
   fixture.authorId = "author-1";
+  fixture.status = "draft";
   fixture.createClient.mockImplementation((_url: string, key: string) => {
     if (key === "anon-key") {
       return {
@@ -42,7 +44,10 @@ beforeEach(() => {
           select: () => builder,
           eq: (column: string, value: unknown) => { filters.set(column, value); return builder; },
           in: (column: string, value: unknown) => { filters.set(column, value); return builder; },
+          gte: () => builder,
+          is: (column: string, value: unknown) => { filters.set(column, value); return builder; },
           order: () => builder,
+          limit: () => builder,
           maybeSingle: async () => {
             if (table === "profiles") {
               const id = filters.get("id");
@@ -69,12 +74,26 @@ beforeEach(() => {
                 school_year: "2026-2027",
                 period: "beginning",
                 content: fixture.documentType === "tachi_inclusion_plan"
-                  ? { values: { committee_reference_type: "לא תועד" }, fictionalDemo: true }
+                  ? {
+                      values: { committee_reference_type: "לא תועד", evaluation_stage: "גיבוש תחילת שנה" },
+                      repeatSections: {
+                        tachi_goals: [{
+                          id: "annual-goal-1",
+                          values: { annual_goal: "תצטרף לפעילות קבוצתית." },
+                          objectives: [{
+                            id: "objective-1",
+                            values: { objective: "תצטרף למשחק לאחר הזמנה אחת." },
+                          }],
+                        }],
+                      },
+                      fictionalDemo: true,
+                    }
                   : { values: { discipline_role: "קלינאי/ת תקשורת" }, fictionalDemo: true },
-                status: "draft",
+                status: fixture.status,
                 version: 1,
                 author_id: fixture.authorId,
                 updated_at: "2026-11-13T00:00:00Z",
+                archived_at: null,
               }, error: null };
             }
             if (table === "school_clinic_child_educational_settings") {
@@ -92,6 +111,20 @@ beforeEach(() => {
                 }]
               : table === "school_clinic_child_assignments"
                 ? [{ therapist_id: "teacher-1" }]
+                : table === "school_clinic_sessions" && fixture.documentType === "tachi_inclusion_plan"
+                  ? [{
+                      session_date: "2026-11-18",
+                      therapist_id: "teacher-1",
+                      note: "תועד תרגול משחק משותף.",
+                      form_data: {
+                        worked_goals: [{
+                          id: "tachi-30000000-0000-4000-8000-000000000001-goal-annual-goal-1-0-objective-0",
+                          description: "תצטרף למשחק לאחר הזמנה אחת.",
+                          parent_goal: "תצטרף לפעילות קבוצתית.",
+                          status: "achieved",
+                        }],
+                      },
+                    }]
                 : table === "profiles" && Array.isArray(filters.get("id"))
                   ? [
                       { id: "viewer-1", full_name: "מנהלת הגן", profession: "kindergarten_teacher" },
@@ -110,6 +143,10 @@ beforeEach(() => {
 
   const app = express();
   app.use(express.json());
+  app.use((req, _res, next) => {
+    (req as any).log = { error: (...args: unknown[]) => console.error(...args) };
+    next();
+  });
   app.use(schoolClinicRouter);
   server = app.listen(0);
   url = `http://127.0.0.1:${(server.address() as { port: number }).port}/school-clinic/children/${childId}/plan-documents/${documentId}/docx`;
@@ -147,10 +184,11 @@ describe("organization plan Word download authorization", () => {
 
   it("includes the child's class and the active team's names in the TAHI document", async () => {
     fixture.documentType = "tachi_inclusion_plan";
+    fixture.status = "approved";
     const response = await fetch(url, {
       headers: { Authorization: "Bearer fixture", "X-Organization-Id": organizationId },
     });
-    expect(response.status).toBe(200);
+    expect(response.status, await response.clone().text()).toBe(200);
     const directory = mkdtempSync(join(tmpdir(), "stepup-tachi-route-"));
     const filePath = join(directory, "plan.docx");
     try {
@@ -160,6 +198,10 @@ describe("organization plan Word download authorization", () => {
       expect(xml).toContain("גן שקד");
       expect(xml).toContain("מחנכת הגן");
       expect(xml).toContain("מנהלת הגן");
+      expect(xml).toContain("נתוני תרגול שנצברו לצורך הערכה תקופתית");
+      expect(xml).toContain("מספר תרגולים");
+      expect(xml).toContain("תועד תרגול משחק משותף");
+      expect(xml).toContain("הושג");
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
