@@ -159,7 +159,7 @@ export function startService(label, command, args, env) {
   return child;
 }
 
-function stopService(child) {
+export function stopService(child) {
   if (!child || child.exitCode !== null) return Promise.resolve();
   const stopProcessGroup = (signal) => {
     try {
@@ -843,6 +843,26 @@ export async function cleanFixture(fixture) {
   if (cleanupErrors.length) {
     throw new Error(`Organization browser-smoke cleanup was incomplete:\n${cleanupErrors.join("\n")}`);
   }
+}
+
+export async function createManagedBrowserFixture() {
+  let fixture = {
+    runTag: `organization_browser_school_clinic_${Date.now()}_${Math.floor(Math.random() * 1e6)}`,
+    createdAt: new Date().toISOString(),
+    cleanupIds: { organizations: [], children: [], privateChildren: [], users: [] },
+  };
+  activeFixture = fixture;
+  await writeFixtureJournal(fixture);
+  fixture = await seedFixture(fixture);
+  activeFixture = fixture;
+  await writeFixtureJournal(fixture);
+  return fixture;
+}
+
+export async function cleanupManagedBrowserFixture(fixture) {
+  await cleanFixture(fixture);
+  activeFixture = undefined;
+  await rm(JOURNAL_PATH, { force: true });
 }
 
 function processIsRunning(pid) {
