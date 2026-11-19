@@ -263,9 +263,10 @@ describe("organization plan goal alignment", () => {
         note: "נכנסה למשחק אחרי תיווך.",
         formData: {
           worked_goals: [{
-            id: "tachi-tachi-1-goal-goal-1-0-objective-0",
+            id: "40000000-0000-4000-8000-000000000001",
             description: "תצטרף למשחק לאחר הזמנה אחת.",
             parent_goal: "תצטרף למשחק קצר.",
+            source_track: "tachi",
             status: "in_progress",
           }],
         },

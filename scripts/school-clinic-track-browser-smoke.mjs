@@ -317,6 +317,11 @@ async function main() {
     await browser.client.evaluate(`document.querySelector('[data-testid="tab-tachi-plan"]')?.click()`);
     await waitForExpression(
       browser.client,
+      `document.querySelector('[data-testid="tab-tachi-plan"]')?.getAttribute('aria-pressed') === 'true'`,
+      "reselecting the TACHI plan after reopening the child record",
+    );
+    await waitForExpression(
+      browser.client,
       `document.querySelector('[data-testid="tachi-practice-summary"]')?.innerText?.includes("תרגול בדיקה: הצטרפה למשחק")`,
       "reopened TACHI evaluation context with the linked session",
     );

@@ -559,7 +559,9 @@ function buildTachiPracticeSummary(
     for (const value of workedGoals) {
       if (!value || typeof value !== "object" || Array.isArray(value)) continue;
       const workedGoal = value as Record<string, unknown>;
-      if (typeof workedGoal.id !== "string" || !workedGoal.id.startsWith("tachi-")) continue;
+      const isTachiGoal = workedGoal.source_track === "tachi"
+        || (typeof workedGoal.id === "string" && workedGoal.id.startsWith("tachi-"));
+      if (typeof workedGoal.id !== "string" || !isTachiGoal) continue;
       const description = typeof workedGoal.description === "string" ? workedGoal.description.trim() : "";
       const parentGoal = typeof workedGoal.parent_goal === "string" ? workedGoal.parent_goal.trim() : "";
       const key = `${parentGoal}\u0000${description}`;
