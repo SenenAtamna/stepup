@@ -57,7 +57,7 @@ const serviceHeaders = {
   "Content-Type": "application/json",
 };
 
-function requiredEnv() {
+export function requiredEnv() {
   if (!hasEnv) {
     throw new Error(
       "Organization browser smoke requires SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY, SUPABASE_TEST_SERVICE_ROLE_KEY, SUPABASE_TEST_PROJECT_REF, and the StepUp application URL",
@@ -109,7 +109,7 @@ async function recordFixtureId(kind, id) {
   }
 }
 
-function createPort() {
+export function createPort() {
   return new Promise((resolve, reject) => {
     const server = createNetServer();
     server.once("error", reject);
@@ -123,7 +123,7 @@ function createPort() {
   });
 }
 
-async function waitForHttp(url, child, label, timeout = timeoutMs, shouldAbort = () => false) {
+export async function waitForHttp(url, child, label, timeout = timeoutMs, shouldAbort = () => false) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeout) {
     if (shouldAbort()) throw new Error(`Interrupted while waiting for ${label}`);
@@ -141,7 +141,7 @@ async function waitForHttp(url, child, label, timeout = timeoutMs, shouldAbort =
   throw new Error(`Timed out waiting for ${label} at ${url}\n${child?.logs() ?? ""}`);
 }
 
-function startService(label, command, args, env) {
+export function startService(label, command, args, env) {
   const child = spawn(command, args, {
     cwd: root,
     env,
@@ -181,7 +181,7 @@ function stopService(child) {
   });
 }
 
-function startProxy(vitePort, apiPort, iepAiMock) {
+export function startProxy(vitePort, apiPort, iepAiMock) {
   const server = createServer(async (request, response) => {
     const requestUrl = new URL(request.url ?? "/", "http://localhost");
     let bufferedRequest;
@@ -373,7 +373,7 @@ async function deleteAuthUser(userId) {
   }
 }
 
-async function seedFixture(fixture) {
+export async function seedFixture(fixture) {
   let user;
   let managerUser;
   let adminUser;
@@ -996,7 +996,7 @@ class CdpClient {
   }
 }
 
-async function launchChromium() {
+export async function launchChromium() {
   const port = await createPort();
   const userDataDir = `/tmp/stepup-organization-browser-${process.pid}-${++chromiumSequence}`;
   const browser = spawn("/repl/tools/bin/chromium", [
@@ -1085,7 +1085,7 @@ async function launchChromium() {
   };
 }
 
-async function waitForExpression(client, expression, label, maxWaitMs = timeoutMs) {
+export async function waitForExpression(client, expression, label, maxWaitMs = timeoutMs) {
   const startedAt = Date.now();
   let lastEvaluationError = "";
   while (Date.now() - startedAt < maxWaitMs) {

@@ -22,7 +22,8 @@ SET active_track = CASE
   ) IN ('mainstream_personal_eligibility', 'mainstream_institutional_inclusion')
     THEN 'tachi'
   ELSE 'ecological_tala'
-END;
+END
+WHERE child.active_track_manually_set = false;
 
 ALTER TABLE public.organization_plan_documents
   ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
