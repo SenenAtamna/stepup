@@ -62,12 +62,13 @@ afterEach(() => cleanup());
 describe("organization teacher profession", () => {
   it("records an approved TACHI objective from the child session form", async () => {
     const tachiGoal = {
-      id: "tachi-plan-goal-1-objective-0",
+      id: "00000000-0000-4000-8000-000000000001",
       description: "תצטרף למשחק לאחר הזמנה אחת.",
       parentGoal: "תשתתף בפעילות קבוצתית.",
       profession: "ריפוי בעיסוק",
       successIndicator: "בארבע מתוך חמש הזדמנויות.",
       sourceLabel: "תח״י",
+      sourceTrack: "tachi",
     };
     fx.children = [{
       id: "c1",
@@ -81,7 +82,25 @@ describe("organization teacher profession", () => {
       goals: 0,
       progress: 0,
     }];
-    fx.getWorkspace.mockImplementation(async () => ({ ...ws(), agreedGoals: [tachiGoal] }));
+    fx.getWorkspace.mockImplementation(async () => ({
+      ...ws(),
+      goals: [{
+        id: tachiGoal.id,
+        childId: "c1",
+        title: tachiGoal.description,
+        category: tachiGoal.profession,
+        progress: 0,
+        ownerTherapistId: "mgr",
+        shared: true,
+        isActive: true,
+        sourceTrack: tachiGoal.sourceTrack,
+        sourceMetadata: {
+          profession: tachiGoal.profession,
+          successIndicator: tachiGoal.successIndicator,
+          parentGoal: tachiGoal.parentGoal,
+        },
+      }],
+    }));
     window.history.replaceState({}, "", "/org/org-fixture/children/c1");
     render(<App />);
 
@@ -104,6 +123,7 @@ describe("organization teacher profession", () => {
           description: tachiGoal.description,
           parent_goal: tachiGoal.parentGoal,
           status: "achieved",
+          source_track: "tachi",
         }],
       },
     }));

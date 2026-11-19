@@ -1166,7 +1166,7 @@ components:
         status: { type: string, enum: [פעילה, לא פעילה] }
         startDate: { type: string, minLength: 1 }
         endDate: { type: string }
-      required: [therapistId, role, status, startDate]
+      required: [therapistId, role, startDate]
       additionalProperties: false
     OrganizationChildInput:
       type: object
@@ -1184,7 +1184,7 @@ components:
         assignments:
           type: array
           items: { $ref: "#/components/schemas/OrganizationChildAssignmentInput" }
-      required: [name, age, className, status, activeTrack, activeTrackManuallySet, assignments]
+      required: [name, age, className, status, assignments]
       additionalProperties: false
     OrganizationChildUpdate:
       allOf:

@@ -26,15 +26,15 @@ export const CreateSchoolClinicChildBody = zod.object({
   "age": zod.number().min(1).max(createSchoolClinicChildBodyAgeMax).multipleOf(createSchoolClinicChildBodyAgeMultipleOf),
   "className": zod.string().min(1).max(createSchoolClinicChildBodyClassNameMax),
   "status": zod.enum(['פעיל', 'ממתין לשיבוץ', 'בתהליך קליטה']),
-  "activeTrack": zod.enum(['ecological_tala', 'tachi']),
-  "activeTrackManuallySet": zod.boolean(),
+  "activeTrack": zod.enum(['ecological_tala', 'tachi']).optional(),
+  "activeTrackManuallySet": zod.boolean().optional(),
   "educationalSettingType": zod.union([zod.literal('rehabilitative_daycare'),zod.literal('special_ed_kindergarten'),zod.literal('special_ed_class_in_regular_school'),zod.literal('special_ed_school'),zod.literal('mainstream_personal_eligibility'),zod.literal('mainstream_institutional_inclusion'),zod.literal(null)]).nullish(),
   "educationalSettingSchoolYear": zod.string().min(1).max(createSchoolClinicChildBodyEducationalSettingSchoolYearMax).optional(),
   "assignments": zod.array(zod.object({
   "id": zod.string().optional(),
   "therapistId": zod.string().min(1),
   "role": zod.enum(['מובילה', 'מטפלת נוספת', 'יועצת', 'צפייה בלבד']),
-  "status": zod.enum(['פעילה', 'לא פעילה']),
+  "status": zod.enum(['פעילה', 'לא פעילה']).optional(),
   "startDate": zod.string().min(1),
   "endDate": zod.string().optional()
 }))
@@ -70,15 +70,15 @@ export const UpdateSchoolClinicChildBody = zod.object({
   "age": zod.number().min(1).max(updateSchoolClinicChildBodyOneAgeMax).multipleOf(updateSchoolClinicChildBodyOneAgeMultipleOf),
   "className": zod.string().min(1).max(updateSchoolClinicChildBodyOneClassNameMax),
   "status": zod.enum(['פעיל', 'ממתין לשיבוץ', 'בתהליך קליטה']),
-  "activeTrack": zod.enum(['ecological_tala', 'tachi']),
-  "activeTrackManuallySet": zod.boolean(),
+  "activeTrack": zod.enum(['ecological_tala', 'tachi']).optional(),
+  "activeTrackManuallySet": zod.boolean().optional(),
   "educationalSettingType": zod.union([zod.literal('rehabilitative_daycare'),zod.literal('special_ed_kindergarten'),zod.literal('special_ed_class_in_regular_school'),zod.literal('special_ed_school'),zod.literal('mainstream_personal_eligibility'),zod.literal('mainstream_institutional_inclusion'),zod.literal(null)]).nullish(),
   "educationalSettingSchoolYear": zod.string().min(1).max(updateSchoolClinicChildBodyOneEducationalSettingSchoolYearMax).optional(),
   "assignments": zod.array(zod.object({
   "id": zod.string().optional(),
   "therapistId": zod.string().min(1),
   "role": zod.enum(['מובילה', 'מטפלת נוספת', 'יועצת', 'צפייה בלבד']),
-  "status": zod.enum(['פעילה', 'לא פעילה']),
+  "status": zod.enum(['פעילה', 'לא פעילה']).optional(),
   "startDate": zod.string().min(1),
   "endDate": zod.string().optional()
 }))

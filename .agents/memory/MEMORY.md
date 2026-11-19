@@ -78,3 +78,4 @@
 - [Ecological unsaved changes](ecological-unsaved-changes.md) — in-memory host-bridged protection; acknowledge saves and let the winning focus refresh clear initial loading.
 - [Ecological contribution saving](ecological-contribution-saving.md) — keep observation contributions manually saved because each save creates a new version.
 - [RTL comparison keyboard scrolling](rtl-comparison-keyboard-scrolling.md) — a focusable RTL overflow region may still ignore arrow keys; verify real horizontal movement in Chromium.
+- [Child track API compatibility](child-track-api-compatibility.md) — keep track fields optional for older child clients; default only on create and preserve the saved track on updates.

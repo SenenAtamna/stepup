@@ -8,6 +8,7 @@ const fixture = vi.hoisted(() => ({
   assignments: [] as Array<Record<string, unknown>>,
   profiles: [] as Array<Record<string, unknown>>,
   ieps: [] as Array<Record<string, unknown>>,
+  activeTrack: "ecological_tala" as "ecological_tala" | "tachi",
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({
   auth: { getUser: async () => ({ data: { user: { id: "verified-user", email: "manager@example.test" } }, error: null }) }, rpc: fixture.rpc, from: fixture.from,
@@ -50,7 +51,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "fixture");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture");
   vi.clearAllMocks(); fixture.manager = false; fixture.settingType = "special_ed_kindergarten";
-  fixture.assignments = []; fixture.profiles = []; fixture.ieps = [];
+  fixture.assignments = []; fixture.profiles = []; fixture.ieps = []; fixture.activeTrack = "ecological_tala";
   fixture.rpc.mockImplementation(async (name: string) => name === "consume_organization_ecological_document_delivery"
     ? { data: fixture.consume(), error: null }
     : { data: raw(), error: null });
@@ -67,7 +68,9 @@ beforeEach(() => {
         return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
       },
       maybeSingle: vi.fn(async () => ({
-        data: table === "school_clinic_child_educational_settings"
+        data: table === "school_clinic_children"
+          ? { active_track: fixture.activeTrack }
+          : table === "school_clinic_child_educational_settings"
           ? { setting_type: fixture.settingType }
           : table === "organization_ecological_plans" ? finalPlan() : null,
         error: null,
@@ -227,6 +230,13 @@ describe("ecological HTTP boundary", () => {
     const download = await fetch(downloadUrl, { headers });
     expect(download.status).toBe(409);
     expect((await download.json()).code).toBe("eco_setting_mismatch");
+    expect(fixture.rpc).toHaveBeenCalledOnce();
+  });
+  it("blocks ecological reads when the child is routed to TACHI", async () => {
+    fixture.activeTrack = "tachi";
+    const response = await fetch(url, { headers });
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("eco_track_mismatch");
     expect(fixture.rpc).toHaveBeenCalledOnce();
   });
   it("preserves subscription and deletion gates", async () => {

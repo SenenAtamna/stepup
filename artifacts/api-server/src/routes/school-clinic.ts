@@ -1676,6 +1676,10 @@ router.post("/school-clinic/children", async (req, res): Promise<void> => {
       res.status(400).json({ error: invalid });
       return;
     }
+    if (body.activeTrackManuallySet === true && !body.activeTrack) {
+      res.status(400).json({ error: "יש לבחור מסלול לפני שמסמנים אותו כבחירה ידנית" });
+      return;
+    }
     if (body.educationalSettingType && !isEducationalSettingType(body.educationalSettingType)) {
       res.status(400).json({ error: "סוג המסגרת אינו תקין" });
       return;
@@ -1684,9 +1688,9 @@ router.post("/school-clinic/children", async (req, res): Promise<void> => {
       res.status(400).json({ error: "יש לציין שנת לימודים לשיוך המסגרת" });
       return;
     }
-    const activeTrack = body.activeTrackManuallySet || !body.educationalSettingType
-      ? body.activeTrack
-      : getDefaultChildActiveTrack(body.educationalSettingType);
+    const activeTrack = body.activeTrack
+      ?? (body.educationalSettingType ? getDefaultChildActiveTrack(body.educationalSettingType) : "ecological_tala");
+    const activeTrackManuallySet = body.activeTrackManuallySet === true;
     const { data: child, error } = await auth.admin.from("school_clinic_children").insert({
       organization_id: auth.organizationId,
       name: body.name.trim(),
@@ -1694,7 +1698,7 @@ router.post("/school-clinic/children", async (req, res): Promise<void> => {
       class_name: body.className.trim(),
       status: body.status,
       active_track: activeTrack,
-      active_track_manually_set: body.activeTrackManuallySet,
+      active_track_manually_set: activeTrackManuallySet,
       created_by: auth.user.id,
     }).select("*").single();
     if (error) throw error;
@@ -1758,6 +1762,10 @@ router.patch("/school-clinic/children/:childId", async (req, res): Promise<void>
       res.status(400).json({ error: invalid });
       return;
     }
+    if (body.activeTrackManuallySet === true && !body.activeTrack) {
+      res.status(400).json({ error: "יש לבחור מסלול לפני שמסמנים אותו כבחירה ידנית" });
+      return;
+    }
     const { data: child, error } = await auth.admin.from("school_clinic_children").update({
       name: body.name.trim(),
       age: Number(body.age),
@@ -1770,26 +1778,29 @@ router.patch("/school-clinic/children/:childId", async (req, res): Promise<void>
       res.status(404).json({ error: "הרשומה לא נמצאה" });
       return;
     }
-    const { data: trackedChild, error: trackError } = await auth.admin.rpc("set_school_clinic_child_active_track", {
-      p_organization_id: auth.organizationId,
-      p_child_id: child.id,
-      p_track: body.activeTrack,
-      p_actor_id: auth.user.id,
-      p_manually_set: body.activeTrackManuallySet,
-    });
-    if (trackError) {
-      if (trackError.code === "42501") {
-        res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לשנות מסלול" });
-        return;
+    let trackedRow = child;
+    if (body.activeTrack !== undefined || body.activeTrackManuallySet !== undefined) {
+      const { data: trackedChild, error: trackError } = await auth.admin.rpc("set_school_clinic_child_active_track", {
+        p_organization_id: auth.organizationId,
+        p_child_id: child.id,
+        p_track: body.activeTrack ?? (isChildActiveTrack(child.active_track) ? child.active_track : "ecological_tala"),
+        p_actor_id: auth.user.id,
+        p_manually_set: body.activeTrackManuallySet ?? (child.active_track_manually_set === true),
+      });
+      if (trackError) {
+        if (trackError.code === "42501") {
+          res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לשנות מסלול" });
+          return;
+        }
+        if (trackError.code === "P0002") {
+          res.status(404).json({ error: "הרשומה לא נמצאה" });
+          return;
+        }
+        throw trackError;
       }
-      if (trackError.code === "P0002") {
-        res.status(404).json({ error: "הרשומה לא נמצאה" });
-        return;
-      }
-      throw trackError;
+      trackedRow = asArray<any>(trackedChild)[0] ?? trackedChild ?? child;
     }
     await replaceAssignments(auth.admin, auth.organizationId, child.id, auth.user.id, body.assignments);
-    const trackedRow = asArray<any>(trackedChild)[0] ?? trackedChild ?? child;
     try {
       await syncApprovedActiveGoalPool({
         admin: auth.admin,
@@ -1799,7 +1810,7 @@ router.patch("/school-clinic/children/:childId", async (req, res): Promise<void>
         schoolYear: currentSchoolYear(),
       });
     } catch (syncError) {
-      req.log.warn({ err: syncError, childId: child.id }, "Child track/team changes need an active goal pool sync retry");
+      req.log?.warn({ err: syncError, childId: child.id }, "Child track/team changes need an active goal pool sync retry");
     }
     const result = UpdateSchoolClinicChildResponse.parse({ child: toChild(trackedRow, [], []) });
     res.json(result);
@@ -2633,7 +2644,7 @@ router.post("/school-clinic/children/:childId/plan-documents", async (req, res) 
           schoolYear: String(saved.school_year ?? body.schoolYear),
         });
       } catch (syncError) {
-        req.log.warn({ err: syncError, childId }, "Active goal pool sync will need a retry");
+        req.log?.warn({ err: syncError, childId }, "Active goal pool sync will need a retry");
       }
     }
     const { data: profiles, error: profilesError } = await auth.admin.from("profiles")
@@ -2726,7 +2737,7 @@ router.post("/school-clinic/children/:childId/plan-documents/:documentId/approve
         schoolYear: String(saved.school_year ?? currentSchoolYear()),
       });
     } catch (syncError) {
-      req.log.warn({ err: syncError, childId: params.data.childId }, "Approved TACHI goals need a pool sync retry");
+      req.log?.warn({ err: syncError, childId: params.data.childId }, "Approved TACHI goals need a pool sync retry");
     }
     const { data: profiles, error: profilesError } = await auth.admin.from("profiles")
       .select("id, full_name, email")
@@ -3983,7 +3994,7 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     ));
     const progressUpdateError = progressUpdates.find((result) => result.error)?.error;
     if (progressUpdateError) {
-      req.log.warn({ err: progressUpdateError, childId: req.params.childId }, "Session saved; active goal progress will refresh from session history");
+      req.log?.warn({ err: progressUpdateError, childId: req.params.childId }, "Session saved; active goal progress will refresh from session history");
     }
     return res.status(201).json({ session: data });
   } catch (error: any) {

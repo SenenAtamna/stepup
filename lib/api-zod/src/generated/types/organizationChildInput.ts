@@ -27,8 +27,8 @@ export interface OrganizationChildInput {
      */
   className: string;
   status: OrganizationChildInputStatus;
-  activeTrack: ChildActiveTrack;
-  activeTrackManuallySet: boolean;
+  activeTrack?: ChildActiveTrack;
+  activeTrackManuallySet?: boolean;
   /** @nullable */
   educationalSettingType?: OrganizationChildInputEducationalSettingType;
   /**

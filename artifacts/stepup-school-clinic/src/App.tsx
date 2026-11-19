@@ -548,6 +548,7 @@ function SessionForm({
     environment: typeof goal.sourceMetadata?.environment === "string" ? goal.sourceMetadata.environment : "",
     successIndicator: [
       goal.sourceMetadata?.successIndicator,
+      goal.sourceMetadata?.measureMethod,
       goal.sourceMetadata?.timeframe,
     ].filter((value): value is string => typeof value === "string" && Boolean(value)).join(" · "),
     parentGoal: typeof goal.sourceMetadata?.parentGoal === "string" ? goal.sourceMetadata.parentGoal : undefined,

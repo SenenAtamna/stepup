@@ -48,9 +48,9 @@ let assignmentRpcTail: Promise<void> = Promise.resolve();
 let organizationDocumentWorkCount = 0;
 let organizationDeletionInProgress = false;
 
-function nextId(prefix: string) {
+function nextId(_prefix: string) {
   idCounter += 1;
-  return `${prefix}-${idCounter}`;
+  return `00000000-0000-4000-8000-${idCounter.toString().padStart(12, "0")}`;
 }
 
 function matches(row: Row, filters: Array<[string, unknown]>, inFilters: Array<[string, unknown[]]>) {
@@ -288,6 +288,13 @@ async function withServer(callback: (baseUrl: string) => Promise<void>) {
       },
       rpc: (name: string, args: Record<string, any>) => {
         if (name === "set_organization_teacher_profession") return mocks.setProfession(args);
+        if (name === "set_school_clinic_child_active_track") {
+          const child = children.find((row) => row.id === args.p_child_id && row.organization_id === args.p_organization_id);
+          if (!child) return Promise.resolve({ data: null, error: { code: "P0002" } });
+          child.active_track = args.p_track;
+          child.active_track_manually_set = args.p_manually_set;
+          return Promise.resolve({ data: child, error: null });
+        }
         if (name === "replace_school_clinic_child_assignments") return replaceAssignmentsAtomically(args);
         if (name === "claim_school_clinic_organization_document_work") {
           if (organizationDeletionInProgress) return Promise.resolve({ data: false, error: null });
@@ -774,6 +781,10 @@ describe("school/clinic care-team regression coverage", () => {
       });
       expect(createdResponse.status).toBe(201);
       const childId = children[0].id;
+      expect(children[0]).toMatchObject({
+        active_track: "ecological_tala",
+        active_track_manually_set: false,
+      });
       expect(assignments.filter((row) => row.child_id === childId && row.status === "פעילה")).toHaveLength(2);
       expect(assignments.filter((row) => row.child_id === childId && row.status === "פעילה" && row.role === "מובילה")).toHaveLength(1);
 
@@ -787,10 +798,29 @@ describe("school/clinic care-team regression coverage", () => {
           ],
         }),
       });
-      expect(editedResponse.status).toBe(200);
+      expect(editedResponse.status, JSON.stringify(await editedResponse.json())).toBe(200);
+      expect(children[0]).toMatchObject({
+        active_track: "ecological_tala",
+        active_track_manually_set: false,
+      });
       const active = assignments.filter((row) => row.child_id === childId && row.status === "פעילה");
       expect(active.filter((row) => row.role === "מובילה")).toHaveLength(1);
       expect(["tm-2", "tm-3"]).toContain(active.filter((row) => row.role === "מובילה")[0].therapist_id);
+
+      const switchedResponse = await request(baseUrl, `/school-clinic/children/${childId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...childBody("ילד בדיקה מעודכן"),
+          activeTrack: "tachi",
+          activeTrackManuallySet: true,
+          assignments: [
+            { therapistId: "tm-1", role: "מטפלת נוספת", startDate: "2026-09-01" },
+            { therapistId: "tm-2", role: "מובילה", startDate: "2026-09-01" },
+          ],
+        }),
+      });
+      expect(switchedResponse.status).toBe(200);
+      expect(children[0]).toMatchObject({ active_track: "tachi", active_track_manually_set: true });
     });
   });
 
@@ -825,7 +855,10 @@ describe("school/clinic care-team regression coverage", () => {
         }),
       ]);
 
-      expect([firstResponse.status, secondResponse.status].sort()).toEqual([200, 200]);
+      expect(
+        [firstResponse.status, secondResponse.status].sort(),
+        JSON.stringify(await Promise.all([firstResponse.clone().json(), secondResponse.clone().json()])),
+      ).toEqual([200, 200]);
       expect(assignmentRpcCalls).toBe(3);
       const active = assignments.filter((row) => row.child_id === childId && row.status === "פעילה");
       expect(active.filter((row) => row.role === "מובילה")).toHaveLength(1);

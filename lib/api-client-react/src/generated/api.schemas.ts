@@ -325,7 +325,7 @@ export interface OrganizationChildAssignmentInput {
   /** @minLength 1 */
   therapistId: string;
   role: OrganizationChildAssignmentInputRole;
-  status: OrganizationChildAssignmentInputStatus;
+  status?: OrganizationChildAssignmentInputStatus;
   /** @minLength 1 */
   startDate: string;
   endDate?: string;
@@ -372,8 +372,8 @@ export interface OrganizationChildInput {
      */
   className: string;
   status: OrganizationChildInputStatus;
-  activeTrack: ChildActiveTrack;
-  activeTrackManuallySet: boolean;
+  activeTrack?: ChildActiveTrack;
+  activeTrackManuallySet?: boolean;
   /** @nullable */
   educationalSettingType?: OrganizationChildInputEducationalSettingType;
   /**
