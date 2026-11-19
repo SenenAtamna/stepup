@@ -73,12 +73,12 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, o
     {!pair && <p className="eco-muted">להשוואה נדרשות שתי גרסאות שמורות מאותה שנה ותקופה.</p>}
     {comparing && <div style={{ display: "grid", gap: 12 }}>
       <div className="eco-row">
-        <label>גרסת בסיס<select className="eco-input" value={beforeId} onChange={(e) => {
+        <label>גרסת בסיס<select className="eco-input" data-testid="select-comparison-before" value={beforeId} onChange={(e) => {
           setBeforeId(e.target.value);
           const selected = sorted.find((p) => p.id === e.target.value);
           if (selected && (!after || !compatible(selected, after))) setAfterId("");
         }}><option value="">בחירת גרסה</option>{sorted.map((p) => <option key={p.id} value={p.id}>גרסה {p.version} · {p.school_year} · {formatTime(p.created_at)}</option>)}</select></label>
-        <label>גרסה להשוואה<select className="eco-input" value={afterId} onChange={(e) => setAfterId(e.target.value)}>
+        <label>גרסה להשוואה<select className="eco-input" data-testid="select-comparison-after" value={afterId} onChange={(e) => setAfterId(e.target.value)}>
           <option value="">בחירת גרסה</option>{sorted.filter((p) => before && compatible(before, p)).map((p) => <option key={p.id} value={p.id}>גרסה {p.version} · {formatTime(p.created_at)}</option>)}
         </select></label>
       </div>

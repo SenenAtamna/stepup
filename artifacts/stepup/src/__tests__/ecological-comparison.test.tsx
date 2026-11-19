@@ -63,6 +63,9 @@ describe("saved ecological plan comparison", () => {
       onRevokeDelivery={vi.fn(async () => ({ id: "", planId: "", status: "revoked" as const, sentAt: null, expiresAt: "", attemptCount: 0 }))} />);
     fireEvent.click(screen.getByRole("button", { name: "השוואת גרסאות" }));
     expect(screen.getByTestId("eco-plan-comparison").textContent).toContain("צוות חדש");
+    const scrollRegion = screen.getByRole("region", { name: "טבלת השוואה, ניתנת לגלילה אופקית" });
+    expect(scrollRegion.getAttribute("tabindex")).toBe("0");
+    expect(scrollRegion.getAttribute("aria-description")).toContain("חיצי ימין ושמאל");
     const target = screen.getByLabelText("גרסה להשוואה") as HTMLSelectElement;
     expect([...target.options].map((o) => o.value)).not.toContain("other");
     expect([...target.options].map((o) => o.value)).not.toContain("old");

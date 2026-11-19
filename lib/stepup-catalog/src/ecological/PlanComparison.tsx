@@ -28,7 +28,14 @@ export function PlanComparison({ before, after }: { before: EcoPlan; after: EcoP
     <p className="eco-muted">השוואה לקריאה בלבד של התוכן השמור. הגרסאות ההיסטוריות אינן משתנות.</p>
     <p role="status">{changed.length ? `${changed.length} פריטים השתנו` : "לא נמצאו שינויים במטרות, ביעדים, בהקשר, בסביבות או במקורות שנבחרו."}</p>
     <label className="eco-row"><input type="checkbox" checked={changesOnly} onChange={(e) => setChangesOnly(e.target.checked)} />הצגת שינויים בלבד</label>
-    <div style={{ overflowX: "auto", marginTop: 12 }} tabIndex={0} role="region" aria-label="טבלת השוואה, ניתנת לגלילה אופקית">
+    <div data-testid="eco-comparison-scroll-region" style={{ overflowX: "auto", marginTop: 12 }} tabIndex={0} role="region"
+      aria-label="טבלת השוואה, ניתנת לגלילה אופקית" aria-description="יש להשתמש בחיצי ימין ושמאל כדי לגלול בטבלה"
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const distance = Math.max(120, event.currentTarget.clientWidth * 0.65);
+        event.currentTarget.scrollBy({ left: event.key === "ArrowLeft" ? -distance : distance });
+      }}>
       <table className="eco-table" style={{ minWidth: 640, width: "100%", tableLayout: "fixed" }}>
         <caption className="eco-muted">נוסף — מופיע בגרסה החדשה; הוסר — מופיע בגרסה הקודמת; שונה — מוצגים שני הנוסחים</caption>
         <thead><tr><th style={{ width: "20%" }}>פריט</th><th>{heading(before, "לפני")}</th><th>{heading(after, "אחרי")}</th></tr></thead>
