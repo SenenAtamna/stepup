@@ -126,22 +126,14 @@ async function main() {
       institutional_approved_by: fixture.managerUser.id,
       institutional_approved_at: now.toISOString(),
       content: {
-        values: {
-          evaluation_stage: "גיבוש תחילת שנה",
-          student_strengths_and_interests: "נהנית מפעילות משותפת.",
-        },
+        values: { committee_reference_type: "לא תועד", evaluation_stage: "גיבוש תחילת שנה" },
         repeatSections: {
           tachi_goals: [{
-            id: "browser-annual-goal",
-            values: { annual_goal: "תשתתף בפעילות משחק משותפת." },
+            id: "annual-goal-1",
+            values: { annual_goal: "תצטרף למשחק קצר." },
             objectives: [{
-              id: "browser-objective-1",
-              values: {
-                objective: "תצטרף למשחק לאחר הזמנה אחת.",
-                success_criteria: "בארבע מתוך חמש הזדמנויות.",
-                responsible_person_id: fixture.user.id,
-                responsible_role: "מרפאה בעיסוק",
-              },
+              id: "objective-1",
+              values: { objective: "תצטרף למשחק לאחר הזמנה אחת." },
             }],
           }],
         },
@@ -246,11 +238,11 @@ async function main() {
       "the signed-in TACHI child track badge",
     );
     await browser.client.evaluate(`document.querySelector('[data-testid="button-add-session"]')?.click()`);
-    const objectiveSelector = '[data-testid="checkbox-session-goal-tachi-' + tachiPlanId + '-goal-browser-annual-goal-0-objective-0"]';
+    const objectiveSelector = '[data-testid="checkbox-session-goal-tachi-' + tachiPlanId + '-goal-annual-goal-1-0-objective-0"]';
     await waitForExpression(browser.client, `Boolean(document.querySelector(${JSON.stringify(objectiveSelector)}))`, "the approved TACHI objective in the session form");
     await browser.client.evaluate(`document.querySelector(${JSON.stringify(objectiveSelector)})?.click()`);
     await browser.client.evaluate(`(() => { const field = document.querySelector('[data-testid="textarea-session-note"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, "תרגול בדיקה: הצטרפה למשחק"); field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    const statusSelector = '[data-testid="select-session-goal-status-tachi-' + tachiPlanId + '-goal-browser-annual-goal-0-objective-0"]';
+    const statusSelector = '[data-testid="select-session-goal-status-tachi-' + tachiPlanId + '-goal-annual-goal-1-0-objective-0"]';
     await browser.client.evaluate(`(() => { const field = document.querySelector(${JSON.stringify(statusSelector)}); if (!field) return; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, "achieved"); field.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     await browser.client.evaluate(`document.querySelector('[data-testid="button-save-session"]')?.click()`);
     await waitForExpression(
@@ -272,7 +264,7 @@ async function main() {
       "reopened TACHI evaluation context with the linked session",
     );
     const docxResult = await browser.client.evaluate(
-      `(async () => { const session = JSON.parse(localStorage.getItem(${JSON.stringify(storageKey)})); const response = await fetch(${JSON.stringify(`/api/school-clinic/children/${tachiChild.id}/plan-documents/${tachiPlanId}/docx`)}, { headers: { Authorization: "Bearer " + session.access_token, "X-Organization-Id": ${JSON.stringify(fixture.organization.id)} } }); const bytes = await response.arrayBuffer(); return { status: response.status, contentType: response.headers.get("content-type"), size: bytes.byteLength }; })()`,
+      `(async () => { const session = JSON.parse(localStorage.getItem(${JSON.stringify(storageKey)})); const response = await fetch(${JSON.stringify(`/api/school-clinic/children/${tachiChild.id}/plan-documents/${tachiPlanId}/docx`)}, { headers: { Authorization: "Bearer " + session.access_token, "X-Organization-Id": ${JSON.stringify(fixture.organization.id)} } }); const bytes = await response.arrayBuffer(); return { status: response.status, contentType: response.headers.get("content-type"), size: bytes.byteLength, error: response.ok ? "" : new TextDecoder().decode(bytes) }; })()`,
     );
     if (docxResult.status !== 200 || !docxResult.contentType?.includes("application/vnd.openxmlformats-officedocument.wordprocessingml.document") || docxResult.size < 1000) {
       throw new Error(`TACHI DOCX export did not complete: ${JSON.stringify(docxResult)}`);
