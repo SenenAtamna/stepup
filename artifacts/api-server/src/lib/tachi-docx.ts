@@ -62,6 +62,53 @@ function safeText(value: unknown): string {
   if (typeof value !== "string") return "";
   return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim();
 }
+
+const DEMO_ONLY_COPY = /נתוני בדיקה|נתוני המחשה|נתונים אנונימיים להמחשה בלבד|נוסח המחשה|מידע המחשה אנונימי בלבד/i;
+
+function removeDemoOnlyCopy(value: unknown): unknown {
+  if (typeof value === "string") {
+    return value
+      .split(/(?<=[.!?])\s+|\r?\n+/u)
+      .filter((sentence) => !DEMO_ONLY_COPY.test(sentence))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  if (Array.isArray(value)) return value.map(removeDemoOnlyCopy);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, nested]) => [
+      key,
+      removeDemoOnlyCopy(nested),
+    ]));
+  }
+  return value;
+}
+
+function responsiblePartyLabel(roleValue: unknown, personValue: unknown): string {
+  const role = safeText(roleValue);
+  const person = safeText(personValue);
+  if (!role) return person;
+  if (!person) return role;
+
+  const normalizedPerson = person.replace(/[\s./־–—·()[\]]/g, "").toLocaleLowerCase("he-IL");
+  const roleParts = role.split(/[\/·]/).map((part) => part.trim()).filter(Boolean);
+  if (roleParts.some((part) => {
+    const normalizedRole = part.replace(/[\s./־–—·()[\]]/g, "").toLocaleLowerCase("he-IL");
+    return normalizedRole.length >= 4 && normalizedPerson.includes(normalizedRole);
+  })) return person;
+
+  const roleLabel = /^צוות פרא.?רפואי\s*\/\s*טיפולי$/i.test(role)
+    ? "צוות פרא־רפואי"
+    : role;
+  return `${roleLabel} · ${person}`;
+}
+
+function parentGuardianNames(value: unknown): string[] {
+  const values = Array.isArray(value)
+    ? value.flatMap((item) => safeText(item).split(/\r?\n|;|•/))
+    : safeText(value).split(/\r?\n|;|•/);
+  return uniqueNonempty(values).slice(0, 2);
+}
 function paragraph(text: string, heading = false) {
   return new Paragraph({
     bidirectional: true,
@@ -197,8 +244,11 @@ function goalStatusLabel(status: "not_started" | "in_progress" | "achieved") {
 }
 
 function buildTachiInclusionChildren(input: TachiDocxInput): Array<Paragraph | Table> {
-  const values = input.content.values;
-  const repeatSections = input.content.repeatSections ?? {};
+  const content = input.demoLabel
+    ? input.content
+    : removeDemoOnlyCopy(input.content) as PlanDocumentContent;
+  const values = content.values;
+  const repeatSections = content.repeatSections ?? {};
   const profileRows = repeatSections.functional_profile ?? [];
   const goalRows = repeatSections.tachi_goals ?? [];
   const teamMembers = input.teamMembers ?? [];
@@ -238,8 +288,9 @@ function buildTachiInclusionChildren(input: TachiDocxInput): Array<Paragraph | T
   } else {
     signatureRows.push(["חברי הצוות הרב־מקצועי המשתתפים", "________________", "________________", "________________"]);
   }
-  signatureRows.push(["הורה / אפוטרופוס", "________________", "________________", "________________"]);
-  signatureRows.push(["הורה / אפוטרופוס נוסף", "________________", "________________", "________________"]);
+  const parentNames = parentGuardianNames(values.parent_guardian_names);
+  signatureRows.push(["הורה / אפוטרופוס", parentNames[0] || "________________", "________________", "________________"]);
+  signatureRows.push(["הורה / אפוטרופוס נוסף", parentNames[1] || "________________", "________________", "________________"]);
 
   const functionalRows = profileRows.map((row) => [
     safeText(row.values.functional_domain),
@@ -299,8 +350,10 @@ function buildTachiInclusionChildren(input: TachiDocxInput): Array<Paragraph | T
     paragraph("בכל מטרה מוצגים שלושה יעדים קצרים. מדדים, לוחות זמנים, התאמות ואחריות מופיעים כפי שתועדו בתוכנית."),
     ...(goalRows.length ? goalRows.flatMap((row, index) => {
       const goal = row.values;
-      const responsibleRole = safeText(goal.goal_responsible_role);
-      const responsiblePerson = personLabel(goal.goal_responsible_person_id, teamMembers);
+      const responsibleParty = responsiblePartyLabel(
+        goal.goal_responsible_role,
+        personLabel(goal.goal_responsible_person_id, teamMembers),
+      );
       const objectiveRows = objectivesFor(row).map((objective, objectiveIndex) => [
         String(objectiveIndex + 1),
         safeText(objective.objective),
@@ -308,7 +361,10 @@ function buildTachiInclusionChildren(input: TachiDocxInput): Array<Paragraph | T
         safeText(objective.timeframe),
         safeText(objective.accommodation_types),
         safeText(objective.accommodations),
-        [safeText(objective.responsible_role), personLabel(objective.responsible_person_id, teamMembers)].filter(Boolean).join(" · "),
+        responsiblePartyLabel(
+          objective.responsible_role,
+          personLabel(objective.responsible_person_id, teamMembers),
+        ),
       ]);
       return [
         paragraph(`מטרה שנתית ${index + 1} · ${safeText(goal.goal_area) || "תחום לא צוין"}`, true),
@@ -317,7 +373,7 @@ function buildTachiInclusionChildren(input: TachiDocxInput): Array<Paragraph | T
         labeledValue("נקודת מוצא מתועדת", goal.goal_baseline),
         labeledValue("תוצאה שנתית ומדד הצלחה", goal.goal_success_criteria),
         labeledValue("מועד להשגת המטרה", goal.goal_timeframe),
-        labeledValue("בעלי התפקידים האחראים", [responsibleRole, responsiblePerson].filter(Boolean).join(" · ")),
+        labeledValue("בעלי התפקידים האחראים", responsibleParty),
         labeledValue("מודל ההתערבות", interventionModels),
         ...(aideGuidance ? [labeledValue("הנחיית הסייעת / המשלבת למטרה זו", aideGuidance)] : []),
         grid(

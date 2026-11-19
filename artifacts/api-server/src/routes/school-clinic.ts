@@ -90,6 +90,7 @@ import { buildOrganizationPlanDocx } from "../lib/tachi-docx";
 import { buildOrganizationDossierReports } from "../lib/organization-child-dossier";
 import { buildOrganizationAgreedGoals, type OrganizationAgreedGoal } from "../lib/organization-agreed-goals";
 import { safeOrganizationSessionFormData } from "../lib/organization-session-form-data";
+import { buildTachiPracticeSummary } from "../lib/tachi-practice-summary";
 import {
   createOrganizationIepDraftJob,
   getOrganizationIepDraftJob,
@@ -2978,67 +2979,34 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
           ? `${schoolYearStart}-08-01`
           : undefined;
         let sessionsQuery = auth.admin.from("school_clinic_sessions")
-          .select("session_date, note, form_data, therapist_id")
+          .select("session_date, created_at, note, form_data, therapist_id")
           .eq("organization_id", auth.organizationId)
           .eq("child_id", childId)
           .order("session_date", { ascending: false })
+          .order("created_at", { ascending: false })
           .limit(500);
         if (sessionStartDate) sessionsQuery = sessionsQuery.gte("session_date", sessionStartDate);
-        const { data: sessionRows, error: sessionError } = await sessionsQuery;
-        if (sessionError) throw sessionError;
-        const activePersonIds = new Set([...memberIds, ...managerIds]);
-        const tachiGoalById = new Map(tachiGoals.map((goal) => [goal.id, goal]));
-        const tachiGoalBySource = new Map(tachiGoals.map((goal) => [
-          `${goal.sourcePlanId}:${goal.sourceGoalId}:${goal.sourceObjectiveId}`,
-          goal,
-        ]));
-        const profileNameById = new Map(teamMembers.map((member) => [member.id, member.name]));
-        const practiceByGoal = new Map<string, {
-          parentGoal: string;
-          objective: string;
-          sessionCount: number;
-          lastPracticeDate: string;
-          lastStatus: "not_started" | "in_progress" | "achieved";
-          lastNote: string;
-          teamMemberNames: Set<string>;
-        }>();
-        for (const session of asArray<any>(sessionRows)) {
-          if (!activePersonIds.has(String(session.therapist_id ?? ""))) continue;
-          const formData = safeOrganizationSessionFormData(session.form_data);
-          const countedGoalIds = new Set<string>();
-          for (const workedGoal of formData.worked_goals) {
-            if (countedGoalIds.has(workedGoal.id)) continue;
-            countedGoalIds.add(workedGoal.id);
-            const approvedGoal = tachiGoalById.get(workedGoal.id)
-              ?? (workedGoal.source_track === "tachi"
-                ? tachiGoalBySource.get(`${workedGoal.source_plan_id}:${workedGoal.source_goal_id}:${workedGoal.source_objective_id}`)
-                : undefined);
-            if (!approvedGoal) continue;
-            const current = practiceByGoal.get(workedGoal.id) ?? {
-              parentGoal: approvedGoal.parentGoal ?? "",
-              objective: approvedGoal.description,
-              sessionCount: 0,
-              lastPracticeDate: "",
-              lastStatus: workedGoal.status,
-              lastNote: "",
-              teamMemberNames: new Set<string>(),
-            };
-            current.sessionCount += 1;
-            const date = String(session.session_date ?? "");
-            if (!current.lastPracticeDate || date > current.lastPracticeDate) {
-              current.lastPracticeDate = date;
-              current.lastStatus = workedGoal.status;
-              current.lastNote = stringValue(session.note, 500);
-            }
-            const memberName = profileNameById.get(String(session.therapist_id ?? ""));
-            if (memberName) current.teamMemberNames.add(memberName);
-            practiceByGoal.set(workedGoal.id, current);
-          }
+        const [sessionsResult, activePoolResult] = await Promise.all([
+          sessionsQuery,
+          auth.admin.from("school_clinic_goals")
+            .select("id, source_track, source_plan_id, source_goal_id, source_objective_id")
+            .eq("organization_id", auth.organizationId)
+            .eq("child_id", childId)
+            .eq("is_active", true)
+            .eq("source_track", "tachi"),
+        ]);
+        if (sessionsResult.error || activePoolResult.error) {
+          throw sessionsResult.error || activePoolResult.error;
         }
-        practiceSummary = [...practiceByGoal.values()].map((item) => ({
-          ...item,
-          teamMemberNames: [...item.teamMemberNames],
-        }));
+        const activePersonIds = new Set([...memberIds, ...managerIds]);
+        const profileNameById = new Map(teamMembers.map((member) => [member.id, member.name]));
+        practiceSummary = buildTachiPracticeSummary({
+          goals: tachiGoals,
+          activePoolGoals: asArray<any>(activePoolResult.data),
+          sessions: asArray<any>(sessionsResult.data),
+          activePersonIds,
+          profileNameById,
+        });
       }
     }
     const demoContent = asPlainRecord(document.content);

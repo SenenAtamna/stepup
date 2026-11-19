@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { PlanDocumentContent } from "@workspace/stepup-catalog/plan-documents";
+import { validatePlanDocumentContent, type PlanDocumentContent } from "@workspace/stepup-catalog/plan-documents";
 import { buildTachiInclusionDocx } from "../src/lib/tachi-docx";
 
 const classTeacherId = "00000000-0000-4000-8000-000000000001";
@@ -155,7 +155,69 @@ describe("official TACHI DOCX output", () => {
       "הורה / אפוטרופוס",
       "הופק ע״י STEPUP",
     ]) expect(xml).toContain(text);
+    expect(xml).not.toContain("מחנכת / גננת · מחנכת הגן");
+    expect(xml).not.toContain("מורת שילוב · מורת שילוב");
+    expect(xml).toContain("צוות פרא־רפואי · מרפאה בעיסוק");
     expect(xml).not.toContain("תיאור מוקדם שאסור להציג");
+  });
+
+  it("deduplicates role labels, removes demo-only sentences from real plans, and fills documented parent signers", async () => {
+    const plan = input("גיבוש תחילת שנה") as any;
+    plan.content.values.parent_guardian_names = "דנה כהן\nאבי כהן";
+    plan.content.values.student_voice = "מבקשת לנסות לבד. נוסח המחשה שיש לאמת מול התלמידה.";
+    plan.content.values.parent_requests = "מידע המחשה אנונימי בלבד. ההורים מבקשים עדכון תקופתי.";
+    plan.content.values.support_schedule_summary = "נתוני בדיקה — שעות התמיכה ייקבעו לפי החלטות הצוות.";
+    const xml = await extractDocumentText(await buildTachiInclusionDocx(plan));
+
+    expect(xml).toContain("דנה כהן");
+    expect(xml).toContain("אבי כהן");
+    expect(xml).not.toContain("נוסח המחשה");
+    expect(xml).not.toContain("מידע המחשה");
+    expect(xml).not.toContain("נתוני בדיקה");
+
+    const explicitSample = {
+      ...plan,
+      demoLabel: "נתונים אנונימיים להמחשה בלבד",
+      content: {
+        ...plan.content,
+        values: { ...plan.content.values, student_voice: "נוסח המחשה שמותר בתבנית מסומנת." },
+      },
+    };
+    const sampleXml = await extractDocumentText(await buildTachiInclusionDocx(explicitSample));
+    expect(sampleXml).toContain("נתונים אנונימיים להמחשה בלבד");
+    expect(sampleXml).toContain("נוסח המחשה שמותר בתבנית מסומנת");
+  });
+
+  it("renders linked practice counts, date, status, staff, and the latest note", async () => {
+    const plan = {
+      ...input("הערכת ביניים"),
+      practiceSummary: [{
+        parentGoal: "תצטרף לפעילות קבוצתית ותישאר בה.",
+        objective: "תבחר פעילות קבוצתית מתוך שתי אפשרויות.",
+        sessionCount: 3,
+        lastPracticeDate: "2027-01-12",
+        lastStatus: "in_progress",
+        lastNote: "בחרה משחק בכרטיס חזותי.",
+        teamMemberNames: ["מחנכת הגן"],
+      }],
+    } as any;
+    const xml = await extractDocumentText(await buildTachiInclusionDocx(plan));
+    expect(xml).toContain("תצטרף לפעילות קבוצתית ותישאר בה");
+    expect(xml).toContain("תבחר פעילות קבוצתית מתוך שתי אפשרויות");
+    expect(xml).toContain("3");
+    expect(xml).toContain("12.01.2027");
+    expect(xml).toContain("בתהליך");
+    expect(xml).toContain("מחנכת הגן");
+    expect(xml).toContain("בחרה משחק בכרטיס חזותי");
+  });
+
+  it("validates optional parent and guardian names in the TACHI schema", () => {
+    const result = validatePlanDocumentContent("tachi_inclusion_plan", {
+      values: { parent_guardian_names: "דנה כהן\nאבי כהן" },
+      repeatSections: {},
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.content.values.parent_guardian_names).toBe("דנה כהן\nאבי כהן");
   });
 
   it("leaves beginning-of-year evaluation blank and includes documented interim evaluation", async () => {

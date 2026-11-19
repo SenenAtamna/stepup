@@ -461,7 +461,7 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
   "tachi_inclusion_plan": {
     "schema_version": 1,
     "document_type": "tachi_inclusion_plan",
-    "version": 2,
+    "version": 3,
     "title": "תח״י — תוכנית חינוכית יחידנית לתלמיד/ה במסגרת חינוך רגילה",
     "framework": "Inclusive-Education-Statutory-Plan",
     "regulatory_context": "מסגרת חינוך רגילה (גן רגיל / כיתת אם) — זכאות לשירותי חינוך מיוחד (סל שילוב / הכלה)",
@@ -579,6 +579,13 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
             "label": "בקשות ההורים ושיתוף המשפחה",
             "type": "long_text",
             "required": false
+          },
+          {
+            "id": "parent_guardian_names",
+            "label": "שמות הורים / אפוטרופוסים לחתימה (אם ידועים)",
+            "type": "long_text",
+            "required": false,
+            "placeholder": "אפשר לכתוב שם אחד בכל שורה. יופיעו בטבלת החתימות לצד שורות חתימה ותאריך."
           },
           {
             "id": "academic_social_emotional_functioning",

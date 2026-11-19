@@ -838,3 +838,17 @@ mtime_ms = 1795110075363
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/59056a1e-951a-4834-b11c-118c471f9017/86e231cd-7df4-49a2-a996-26d4cb707c40"
 storage_version_token = "1795110108196584"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "cOLE1Gf7Ba_utwt1pfhao"
+uri = "file://generated-artifacts/tachi-real-sample-v2.docx"
+type = "word_document"
+title = "תוכנית תח״י אנונימית לכיתה ד׳ — גרסה מעודכנת"
+description = "קובץ Word שהופק ממחולל התח״י המעודכן. כולל שתי מטרות, שישה יעדים, תרגולים, צוות ושמות הורים אנונימיים. הנתונים מסומנים להמחשה בלבד."
+logical_id = "8bd9f2c8-2ae9-4c3e-825d-d00719fdcd3d"
+content_hash = "sha256:646472f66b64ef09930489985ce11f8a8f4b3d275128e9c0165dec0967d7eaf8"
+size = 14942
+mtime_ms = 1795112487288
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/8bd9f2c8-2ae9-4c3e-825d-d00719fdcd3d/9e1ed8a4-b25e-42ea-8cc6-40f064913841"
+storage_version_token = "1795113195223948"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
