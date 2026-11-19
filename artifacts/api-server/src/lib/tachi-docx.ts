@@ -146,7 +146,7 @@ function gridCell(text: string, width: number, header = false) {
     children: [new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
-      spacing: { after: 35 },
+      spacing: { after: 12, line: 220, lineRule: "auto" },
       children: (text || "לא תועד").split("\n").flatMap((line, index) => [
         ...(index ? [new TextRun({ break: 1 })] : []),
         new TextRun({
@@ -160,9 +160,9 @@ function gridCell(text: string, width: number, header = false) {
       ]),
     })],
     width: { size: width, type: WidthType.DXA },
-    margins: { top: 90, bottom: 90, left: 100, right: 100 },
-    verticalAlign: VerticalAlign.CENTER,
-    ...(header ? { shading: { fill: "EFF6FF" } } : {}),
+    margins: { top: 35, bottom: 35, left: 70, right: 70 },
+    verticalAlign: VerticalAlign.TOP,
+    shading: { fill: header ? "EFF6FF" : "FFFFFF" },
   });
 }
 
