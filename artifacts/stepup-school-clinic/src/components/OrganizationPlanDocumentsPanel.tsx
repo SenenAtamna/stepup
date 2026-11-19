@@ -556,7 +556,7 @@ export function OrganizationPlanDocumentsPanel({
     ? canCreate && isManager
     : type === "individual_discipline_tala"
       ? canCreate && currentUserHasProfession
-      : canCreate && isTachiLead && planFamily === "tachi" && Boolean(settingType);
+      : canCreate && isTachiLead && effectiveTrack === "tachi" && planFamily === "tachi" && Boolean(settingType);
 
   const save = async (content: PlanDocumentContent, status: "draft" | "submitted", expectedVersion: number) => {
     const result = await saveOrganizationPlanDocument(childId, {
@@ -592,7 +592,7 @@ export function OrganizationPlanDocumentsPanel({
     setDownloadBusy(plan.id);
     setDownloadError(null);
     try {
-      await createClinicEcoTransport(organizationId ?? "", childId).download(plan.id, year, period);
+      await createClinicEcoTransport(organizationId ?? "", childId).download(plan.id, plan.school_year, plan.period);
     } catch (failure) {
       setDownloadError(failure instanceof Error ? failure.message : "הורדת התל״א המשותפת נכשלה");
     } finally {

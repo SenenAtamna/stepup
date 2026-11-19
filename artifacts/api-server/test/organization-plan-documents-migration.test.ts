@@ -79,6 +79,10 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       select setting_type from public.set_school_clinic_child_educational_setting(
         '${orgA}', '${childA}', '2026-2027', 'special_ed_kindergarten', '${userA}'
       );`)).toBe("special_ed_kindergarten");
+    sql(`insert into public.organization_ecological_plans(id, organization_id, child_id, school_year)
+      values ('00000000-0000-0000-0000-000000000031', '${orgA}', '${childA}', '2026-2027');
+      insert into public.organization_ecological_contributions(id, organization_id, child_id, school_year)
+      values ('00000000-0000-0000-0000-000000000032', '${orgA}', '${childA}', '2026-2027');`);
     expect(() => sql(`set role service_role;
       select public.set_organization_educational_settings(
         '${orgA}', '${userB}', ARRAY['special_ed_kindergarten']
@@ -91,6 +95,10 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       select setting_type from public.set_school_clinic_child_educational_setting(
         '${orgA}', '${childA}', '2026-2027', 'mainstream_personal_eligibility', '${userA}'
       );`)).toBe("mainstream_personal_eligibility");
+    expect(sql(`select count(*) from public.organization_ecological_plans
+      where organization_id='${orgA}' and child_id='${childA}' and archived_at is not null`)).toBe("1");
+    expect(sql(`select count(*) from public.organization_ecological_contributions
+      where organization_id='${orgA}' and child_id='${childA}' and archived_at is not null`)).toBe("1");
     expect(sql(`select active_track from public.school_clinic_children where id='${childA}'`)).toBe("tachi");
 
     const save = (args: {
@@ -134,6 +142,11 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       organization: orgA, child: childA, type: "tachi_inclusion_plan",
       discipline: null, actor: userA, expectedVersion: 0, status: "submitted",
     }))).toBe("1");
+    expect(() => sql(`set role service_role;
+      select status from public.approve_organization_tachi_plan(
+        '${orgA}', '${childA}', (select id from public.organization_plan_documents
+          where organization_id='${orgA}' and child_id='${childA}' and document_type='tachi_inclusion_plan'), '${userB}'
+      );`)).toThrow();
     expect(sql(`set role service_role;
       select status from public.approve_organization_tachi_plan(
         '${orgA}', '${childA}', (select id from public.organization_plan_documents
@@ -150,11 +163,19 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
     expect(sql(`select count(*) from public.organization_plan_documents
       where organization_id='${orgA}' and child_id='${childA}' and document_type='tachi_inclusion_plan'
         and archived_at is not null and status='approved'`)).toBe("1");
+    expect(sql(`select count(*) from public.organization_plan_documents
+      where organization_id='${orgA}' and child_id='${childA}' and document_type='individual_discipline_tala'
+        and archived_at is null`)).toBe("1");
     expect(sql(`set role service_role;
       select jsonb_array_length(public.get_organization_child_track_archive('${orgA}', '${childA}', '${userA}') -> 'documents');`)).toBe("1");
+    expect(sql(`set role service_role;
+      select jsonb_array_length(public.get_organization_child_track_archive('${orgA}', '${childA}', '${userA}') -> 'ecologicalPlans');`)).toBe("1");
     expect(() => sql(`set role service_role;
       update public.organization_plan_documents set content='{"values":{"tampered":true}}'::jsonb
       where organization_id='${orgA}' and child_id='${childA}' and document_type='tachi_inclusion_plan';`)).toThrow();
+    expect(() => sql(`set role service_role;
+      update public.organization_ecological_plans set school_year='tampered'
+      where organization_id='${orgA}' and child_id='${childA}';`)).toThrow();
     expect(sql(save({
       organization: orgA, child: childA, type: "child_overarching_goals",
       discipline: null, actor: userA, expectedVersion: 0,

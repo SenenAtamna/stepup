@@ -1639,9 +1639,17 @@ router.post("/school-clinic/children", async (req, res): Promise<void> => {
   } catch (error: any) {
     console.error("[school-clinic] child create failed", error);
     if (cleanupAdmin && createdChildId) {
-      await cleanupAdmin.from("school_clinic_children").delete().eq("id", createdChildId).catch(() => undefined);
+      try {
+        const { error: cleanupError } = await cleanupAdmin.from("school_clinic_children").delete().eq("id", createdChildId);
+        if (cleanupError) console.error("[school-clinic] failed to clean up child after create failure", cleanupError);
+      } catch (cleanupError) {
+        console.error("[school-clinic] failed to clean up child after create failure", cleanupError);
+      }
     }
-    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
     if (isAssignmentConflict(error)) {
       res.status(409).json({ error: "הילד/ה עודכן/ה על ידי מנהל/ת אחר/ת. יש לרענן ולנסות שוב.", code: "assignment_conflict" });
       return;
@@ -1710,7 +1718,10 @@ router.patch("/school-clinic/children/:childId", async (req, res): Promise<void>
     res.json(result);
   } catch (error: any) {
     console.error("[school-clinic] child update failed", error);
-    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
     if (isAssignmentConflict(error)) {
       res.status(409).json({ error: "הילד/ה עודכן/ה על ידי מנהל/ת אחר/ת. יש לרענן ולנסות שוב.", code: "assignment_conflict" });
       return;
@@ -2189,7 +2200,7 @@ router.get("/school-clinic/children/:childId/plan-documents", async (req, res) =
     res.json(ListOrganizationPlanDocumentsResponse.parse({
       documents,
       professionKey: organizationPlanDisciplineKey(auth.profile.profession),
-      organizationType: auth.organization.type ?? "ארגון",
+      organizationType: auth.availableOrganizations.find((organization) => organization.id === auth.organizationId)?.type ?? "ארגון",
       tachiAvailable: childTrackResult.data?.active_track === "tachi",
       childSettings: asArray<any>(childSettingsResult.data).flatMap((row: any) =>
         isEducationalSettingType(row.setting_type) ? [{

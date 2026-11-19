@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const fixture = vi.hoisted(() => ({
   role: "manager",
   documentType: "individual_discipline_tala",
+  authorId: "author-1",
   createClient: vi.fn(),
 }));
 
@@ -23,6 +24,7 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
   fixture.role = "manager";
   fixture.documentType = "individual_discipline_tala";
+  fixture.authorId = "author-1";
   fixture.createClient.mockImplementation((_url: string, key: string) => {
     if (key === "anon-key") {
       return {
@@ -51,7 +53,7 @@ beforeEach(() => {
                 is_admin: false,
               }, error: null };
             }
-            if (table === "school_clinic_children") return { data: { id: childId, name: "ילד לדוגמה", age: 5 }, error: null };
+            if (table === "school_clinic_children") return { data: { id: childId, name: "ילד לדוגמה", age: 5, active_track: "tachi" }, error: null };
             if (table === "school_clinic_child_assignments") return { data: { id: "assignment-1" }, error: null };
             if (table === "organization_plan_documents") {
               if (filters.get("document_type") === "child_overarching_goals") return { data: null, error: null };
@@ -66,7 +68,7 @@ beforeEach(() => {
                   : { values: { discipline_role: "קלינאי/ת תקשורת" }, fictionalDemo: true },
                 status: "draft",
                 version: 1,
-                author_id: "author-1",
+                author_id: fixture.authorId,
                 updated_at: "2026-11-13T00:00:00Z",
               }, error: null };
             }
@@ -128,6 +130,16 @@ describe("organization plan Word download authorization", () => {
     expect(response.headers.get("content-disposition")).toContain(
       `filename*=UTF-8''${encodeURIComponent("תוכנית-תחי-2026-2027-1.docx")}`,
     );
+  });
+
+  it("lets a therapist export their own individual plan without a manager", async () => {
+    fixture.role = "therapist";
+    fixture.authorId = "viewer-1";
+    const response = await fetch(url, {
+      headers: { Authorization: "Bearer fixture", "X-Organization-Id": organizationId },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
   });
 
   it("does not let a regular team member download another role's plan", async () => {

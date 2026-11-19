@@ -242,6 +242,7 @@ describe("school/clinic child assignment browser flow", () => {
     const dialog = await screen.findByRole("dialog", { name: "הוספת ילד/ה לארגון" });
     fireEvent.change(within(dialog).getByTestId("input-child-name"), { target: { value: "ילד בדיקת שיבוץ" } });
     fireEvent.change(within(dialog).getByTestId("input-child-class"), { target: { value: "ג׳2" } });
+    fireEvent.click(within(dialog).getByTestId("option-track-tachi"));
     fireEvent.click(within(dialog).getByTestId("checkbox-child-therapist-tm-1"));
     fireEvent.click(within(dialog).getByTestId("checkbox-child-therapist-tm-2"));
     expect(within(dialog).queryByTestId("select-child-primary-therapist")).toBeNull();
@@ -251,6 +252,8 @@ describe("school/clinic child assignment browser flow", () => {
 
     await waitFor(() => expect(fixture.createChild).toHaveBeenCalledWith(expect.objectContaining({
       name: "ילד בדיקת שיבוץ",
+      activeTrack: "tachi",
+      activeTrackManuallySet: true,
       assignments: [
         expect.objectContaining({ therapistId: "tm-1", role: "מטפלת נוספת" }),
         expect.objectContaining({ therapistId: "tm-2", role: "יועצת" }),
@@ -259,8 +262,17 @@ describe("school/clinic child assignment browser flow", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "הוספת ילד/ה לארגון" })).toBeNull());
     expect(fixture.getWorkspace).toHaveBeenCalledTimes(2);
 
+    fireEvent.click(screen.getByTestId("link-nav-ילדים"));
+    await screen.findByTestId("row-child-child-fixture");
+    fireEvent.click(screen.getByTestId("button-track-filter-ecological_tala"));
+    expect(screen.queryByTestId("row-child-child-fixture")).toBeNull();
+    fireEvent.click(screen.getByTestId("button-track-filter-tachi"));
+    expect(await screen.findByTestId("row-child-child-fixture")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("link-nav-סקירה כללית"));
     fireEvent.click(screen.getByTestId("card-progress-child-fixture"));
     await screen.findByRole("heading", { name: "ילד בדיקת שיבוץ" });
+    expect(screen.getByTestId("child-active-track").textContent).toContain("תח״י");
     expect(screen.getByText("מטפלת אחת")).toBeTruthy();
     expect(screen.getByText("מטפלת שתיים")).toBeTruthy();
     expect(screen.getAllByText("ריפוי בעיסוק").length).toBeGreaterThan(0);

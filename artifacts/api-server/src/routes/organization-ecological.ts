@@ -460,13 +460,13 @@ router.get(`${path}/:planId/docx`, async (req, res): Promise<void> => {
     if (!params.success || !uuid.test(params.data.planId)) throw new EcoError(400, "eco_invalid_input", "מזהה מסמך לא תקין.");
     const auth = await authenticate(req);
     await billing(auth);
-    let plan: Record<string, any> | null = null;
+    let plan: EcoWorkspace["plans"][number] | null = null;
     try {
       const state = await workspace(auth);
-      plan = state.plans.find((item) => item.id === params.data.planId) as Record<string, any> | undefined ?? null;
+      plan = state.plans.find((item) => item.id === params.data.planId) ?? null;
     } catch (error) {
       if (!(error instanceof EcoError) || error.code !== "eco_track_mismatch") throw error;
-      plan = await archivedEcologicalPlan(auth, params.data.planId) as Record<string, any> | null;
+      plan = await archivedEcologicalPlan(auth, params.data.planId) as EcoWorkspace["plans"][number] | null;
     }
     if (!plan) throw new EcoError(404, "eco_not_found", "התוכנית לא נמצאה בתקופה שנבחרה.");
     const buffer = await buildEcologicalDocx(plan);

@@ -208,6 +208,59 @@ describe("organization plan goal alignment", () => {
     await waitFor(() => expect(api.download).toHaveBeenCalledWith("child-1", "tachi-1"));
   });
 
+  it("lets a manager approve a submitted TACHI without authoring it", async () => {
+    api.list.mockResolvedValue({
+      documents: [{
+        id: "tachi-awaiting-approval",
+        childId: "child-1",
+        documentType: "tachi_inclusion_plan",
+        schoolYear: "2026-2027",
+        period: "beginning",
+        disciplineKey: null,
+        authorId: "teacher-1",
+        authorName: "מחנכת",
+        updatedBy: "teacher-1",
+        updatedByName: "מחנכת",
+        content: { values: {}, repeatSections: {} },
+        status: "submitted",
+        archivedAt: null,
+        archivedFromTrack: null,
+        institutionalApprovedBy: null,
+        institutionalApprovedAt: null,
+        version: 2,
+        updatedAt: "2026-11-13T00:00:00Z",
+        canEdit: false,
+      }],
+      professionKey: null,
+      organizationType: "school",
+      tachiAvailable: true,
+      childSettings: [{
+        childId: "child-1",
+        schoolYear: "2026-2027",
+        settingType: "mainstream_personal_eligibility",
+        updatedAt: "2026-11-13T00:00:00Z",
+      }],
+    });
+    render(<OrganizationPlanDocumentsPanel
+      childId="child-1"
+      childName="נועה"
+      profession="מנהלת"
+      currentUserId="manager-1"
+      isManager
+      canCreate
+      ecologicalAvailable={false}
+      activeTrack="tachi"
+      initialEducationalSettingType="mainstream_personal_eligibility"
+      onOpenEcological={vi.fn()}
+    />);
+
+    fireEvent.click(await screen.findByTestId("tab-tachi-plan"));
+    const approve = await screen.findByTestId("button-approve-tachi");
+    fireEvent.click(approve);
+    await waitFor(() => expect(api.approve).toHaveBeenCalledWith("child-1", "tachi-awaiting-approval"));
+    expect(screen.queryByRole("button", { name: /שמירת טיוטה/ })).toBeNull();
+  });
+
   it("shows role sources, draft and demo labels, and direct downloads to managers", async () => {
     const now = new Date();
     const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;

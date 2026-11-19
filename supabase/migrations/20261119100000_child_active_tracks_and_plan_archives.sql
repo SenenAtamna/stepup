@@ -267,9 +267,8 @@ DECLARE
   committee_basis TEXT;
 BEGIN
   IF NEW.archived_at IS NOT NULL THEN RETURN NEW; END IF;
-  IF TG_TABLE_NAME = 'organization_plan_documents'
-     AND NEW.document_type <> 'tachi_inclusion_plan' THEN
-    RETURN NEW;
+  IF TG_TABLE_NAME = 'organization_plan_documents' THEN
+    IF NEW.document_type <> 'tachi_inclusion_plan' THEN RETURN NEW; END IF;
   END IF;
   PERFORM 1 FROM public.school_clinic_children
     WHERE id = NEW.child_id AND organization_id = NEW.organization_id FOR UPDATE;
