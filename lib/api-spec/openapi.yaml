@@ -13,6 +13,66 @@ tags:
   - name: school-clinic
     description: Organization-scoped school and clinic operations
 paths:
+  /school-clinic/children:
+    post:
+      operationId: createSchoolClinicChild
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationChildInput" }
+      responses:
+        "201":
+          description: Created child in the active organization
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationChildResult" }
+        "400": { description: Invalid child or track }
+        "403": { description: Organization manager required }
+        "503": { description: Organization data unavailable }
+  /school-clinic/children/{childId}:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+    patch:
+      operationId: updateSchoolClinicChild
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationChildUpdate" }
+      responses:
+        "200":
+          description: Updated child and active track
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationChildResult" }
+        "400": { description: Invalid child or track }
+        "403": { description: Organization manager required }
+        "404": { description: Child not found }
+        "503": { description: Organization data unavailable }
+  /school-clinic/children/{childId}/track-archive:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+    get:
+      operationId: getSchoolClinicChildTrackArchive
+      tags: [school-clinic]
+      responses:
+        "200":
+          description: Read-only plans archived when the child's active track changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationChildTrackArchive" }
+        "403": { description: Organization manager or assigned team member required }
+        "404": { description: Child not found }
+        "503": { description: Archive unavailable }
   /school-clinic/team/{memberId}/profession:
     parameters:
       - name: memberId
@@ -224,6 +284,29 @@ paths:
         "404": { description: TACHI document not found }
         "409": { description: The child's educational setting is not a TACHI setting }
         "503": { description: Schema or service unavailable }
+  /school-clinic/children/{childId}/plan-documents/{documentId}/approve:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+      - name: documentId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
+    post:
+      operationId: approveOrganizationTachiPlan
+      tags: [school-clinic]
+      responses:
+        "200":
+          description: Institutionally approved TAHI plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationPlanDocument" }
+        "403": { description: Organization manager required }
+        "404": { description: Submitted TAHI plan not found }
+        "409": { description: The child is no longer on the TAHI track }
+        "503": { description: Service unavailable }
   /school-clinic/children/{childId}/dossier.docx:
     parameters:
       - name: childId
@@ -1071,6 +1154,63 @@ components:
         profile:
           $ref: "#/components/schemas/OrganizationClinicalProfile"
       required: [profile]
+    ChildActiveTrack:
+      type: string
+      enum: [ecological_tala, tachi]
+    OrganizationChildAssignmentInput:
+      type: object
+      properties:
+        id: { type: string }
+        therapistId: { type: string, minLength: 1 }
+        role: { type: string, enum: [מובילה, מטפלת נוספת, יועצת, צפייה בלבד] }
+        status: { type: string, enum: [פעילה, לא פעילה] }
+        startDate: { type: string, minLength: 1 }
+        endDate: { type: string }
+      required: [therapistId, role, status, startDate]
+      additionalProperties: false
+    OrganizationChildInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        age: { type: number, minimum: 1, maximum: 30, multipleOf: 1 }
+        className: { type: string, minLength: 1, maxLength: 100 }
+        status: { type: string, enum: [פעיל, ממתין לשיבוץ, בתהליך קליטה] }
+        activeTrack: { $ref: "#/components/schemas/ChildActiveTrack" }
+        activeTrackManuallySet: { type: boolean }
+        educationalSettingType:
+          type: ["string", "null"]
+          enum: [rehabilitative_daycare, special_ed_kindergarten, special_ed_class_in_regular_school, special_ed_school, mainstream_personal_eligibility, mainstream_institutional_inclusion, null]
+        educationalSettingSchoolYear: { type: string, minLength: 1, maxLength: 30 }
+        assignments:
+          type: array
+          items: { $ref: "#/components/schemas/OrganizationChildAssignmentInput" }
+      required: [name, age, className, status, activeTrack, activeTrackManuallySet, assignments]
+      additionalProperties: false
+    OrganizationChildUpdate:
+      allOf:
+        - $ref: "#/components/schemas/OrganizationChildInput"
+    OrganizationChildResult:
+      type: object
+      properties:
+        child:
+          type: object
+          additionalProperties: true
+      required: [child]
+    OrganizationChildTrackArchive:
+      type: object
+      properties:
+        activeTrack: { $ref: "#/components/schemas/ChildActiveTrack" }
+        documents:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        ecologicalPlans:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+      required: [activeTrack, documents, ecologicalPlans]
     OrganizationPlanDocumentInput:
       type: object
       properties:
@@ -1102,11 +1242,15 @@ components:
         content:
           type: object
           additionalProperties: true
-        status: { type: string, enum: [draft, submitted] }
+        status: { type: string, enum: [draft, submitted, approved] }
+        archivedAt: { type: ["string", "null"], format: date-time }
+        archivedFromTrack: { type: ["string", "null"], enum: [ecological_tala, tachi, null] }
+        institutionalApprovedBy: { type: ["string", "null"] }
+        institutionalApprovedAt: { type: ["string", "null"], format: date-time }
         version: { type: number, minimum: 1, multipleOf: 1 }
         updatedAt: { type: string, format: date-time }
         canEdit: { type: boolean }
-      required: [id, childId, documentType, schoolYear, period, disciplineKey, authorId, authorName, updatedBy, updatedByName, content, status, version, updatedAt, canEdit]
+      required: [id, childId, documentType, schoolYear, period, disciplineKey, authorId, authorName, updatedBy, updatedByName, content, status, archivedAt, archivedFromTrack, institutionalApprovedBy, institutionalApprovedAt, version, updatedAt, canEdit]
     OrganizationPlanDocumentsResponse:
       type: object
       properties:

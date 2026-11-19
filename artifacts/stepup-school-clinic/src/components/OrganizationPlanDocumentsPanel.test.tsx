@@ -9,12 +9,16 @@ const api = vi.hoisted(() => ({
   download: vi.fn(),
   loadShared: vi.fn(),
   downloadShared: vi.fn(),
+  archive: vi.fn(),
+  approve: vi.fn(),
 }));
 
 vi.mock("@/lib/schoolClinicApi", () => ({
   listOrganizationPlanDocuments: api.list,
   saveOrganizationPlanDocument: api.save,
   downloadOrganizationPlanDocx: api.download,
+  getSchoolClinicChildTrackArchive: api.archive,
+  approveOrganizationTachiPlan: api.approve,
 }));
 
 vi.mock("@/components/EcologicalPanelMount", () => ({
@@ -73,6 +77,8 @@ describe("organization plan goal alignment", () => {
     api.save.mockResolvedValue({ document: { ...overarchingDocument, id: "individual-1" } });
     api.loadShared.mockResolvedValue({ plans: [] });
     api.downloadShared.mockResolvedValue(undefined);
+    api.archive.mockResolvedValue({ activeTrack: "ecological_tala", documents: [], ecologicalPlans: [] });
+    api.approve.mockResolvedValue({});
   });
   afterEach(() => {
     cleanup();

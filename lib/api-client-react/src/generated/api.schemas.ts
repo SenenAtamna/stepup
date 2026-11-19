@@ -294,6 +294,114 @@ export interface OrganizationClinicalProfileResponse {
   profile: OrganizationClinicalProfile;
 }
 
+export type ChildActiveTrack = typeof ChildActiveTrack[keyof typeof ChildActiveTrack];
+
+
+export const ChildActiveTrack = {
+  ecological_tala: 'ecological_tala',
+  tachi: 'tachi',
+} as const;
+
+export type OrganizationChildAssignmentInputRole = typeof OrganizationChildAssignmentInputRole[keyof typeof OrganizationChildAssignmentInputRole];
+
+
+export const OrganizationChildAssignmentInputRole = {
+  מובילה: 'מובילה',
+  מטפלת_נוספת: 'מטפלת נוספת',
+  יועצת: 'יועצת',
+  צפייה_בלבד: 'צפייה בלבד',
+} as const;
+
+export type OrganizationChildAssignmentInputStatus = typeof OrganizationChildAssignmentInputStatus[keyof typeof OrganizationChildAssignmentInputStatus];
+
+
+export const OrganizationChildAssignmentInputStatus = {
+  פעילה: 'פעילה',
+  לא_פעילה: 'לא פעילה',
+} as const;
+
+export interface OrganizationChildAssignmentInput {
+  id?: string;
+  /** @minLength 1 */
+  therapistId: string;
+  role: OrganizationChildAssignmentInputRole;
+  status: OrganizationChildAssignmentInputStatus;
+  /** @minLength 1 */
+  startDate: string;
+  endDate?: string;
+}
+
+export type OrganizationChildInputStatus = typeof OrganizationChildInputStatus[keyof typeof OrganizationChildInputStatus];
+
+
+export const OrganizationChildInputStatus = {
+  פעיל: 'פעיל',
+  ממתין_לשיבוץ: 'ממתין לשיבוץ',
+  בתהליך_קליטה: 'בתהליך קליטה',
+} as const;
+
+/**
+ * @nullable
+ */
+export type OrganizationChildInputEducationalSettingType = typeof OrganizationChildInputEducationalSettingType[keyof typeof OrganizationChildInputEducationalSettingType] | null;
+
+
+export const OrganizationChildInputEducationalSettingType = {
+  rehabilitative_daycare: 'rehabilitative_daycare',
+  special_ed_kindergarten: 'special_ed_kindergarten',
+  special_ed_class_in_regular_school: 'special_ed_class_in_regular_school',
+  special_ed_school: 'special_ed_school',
+  mainstream_personal_eligibility: 'mainstream_personal_eligibility',
+  mainstream_institutional_inclusion: 'mainstream_institutional_inclusion',
+} as const;
+
+export interface OrganizationChildInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 30
+     */
+  age: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  className: string;
+  status: OrganizationChildInputStatus;
+  activeTrack: ChildActiveTrack;
+  activeTrackManuallySet: boolean;
+  /** @nullable */
+  educationalSettingType?: OrganizationChildInputEducationalSettingType;
+  /**
+     * @minLength 1
+     * @maxLength 30
+     */
+  educationalSettingSchoolYear?: string;
+  assignments: OrganizationChildAssignmentInput[];
+}
+
+export type OrganizationChildUpdate = OrganizationChildInput;
+
+export type OrganizationChildResultChild = { [key: string]: unknown };
+
+export interface OrganizationChildResult {
+  child: OrganizationChildResultChild;
+}
+
+export type OrganizationChildTrackArchiveDocumentsItem = { [key: string]: unknown };
+
+export type OrganizationChildTrackArchiveEcologicalPlansItem = { [key: string]: unknown };
+
+export interface OrganizationChildTrackArchive {
+  activeTrack: ChildActiveTrack;
+  documents: OrganizationChildTrackArchiveDocumentsItem[];
+  ecologicalPlans: OrganizationChildTrackArchiveEcologicalPlansItem[];
+}
+
 export type OrganizationPlanDocumentInputDocumentType = typeof OrganizationPlanDocumentInputDocumentType[keyof typeof OrganizationPlanDocumentInputDocumentType];
 
 
@@ -362,6 +470,18 @@ export type OrganizationPlanDocumentStatus = typeof OrganizationPlanDocumentStat
 export const OrganizationPlanDocumentStatus = {
   draft: 'draft',
   submitted: 'submitted',
+  approved: 'approved',
+} as const;
+
+/**
+ * @nullable
+ */
+export type OrganizationPlanDocumentArchivedFromTrack = typeof OrganizationPlanDocumentArchivedFromTrack[keyof typeof OrganizationPlanDocumentArchivedFromTrack] | null;
+
+
+export const OrganizationPlanDocumentArchivedFromTrack = {
+  ecological_tala: 'ecological_tala',
+  tachi: 'tachi',
 } as const;
 
 export interface OrganizationPlanDocument {
@@ -380,6 +500,14 @@ export interface OrganizationPlanDocument {
   updatedByName: string | null;
   content: OrganizationPlanDocumentContent;
   status: OrganizationPlanDocumentStatus;
+  /** @nullable */
+  archivedAt: string | null;
+  /** @nullable */
+  archivedFromTrack: OrganizationPlanDocumentArchivedFromTrack;
+  /** @nullable */
+  institutionalApprovedBy: string | null;
+  /** @nullable */
+  institutionalApprovedAt: string | null;
   /** @minimum 1 */
   version: number;
   updatedAt: string;

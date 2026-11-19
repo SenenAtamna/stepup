@@ -8,6 +8,101 @@
 import * as zod from 'zod';
 
 
+export const createSchoolClinicChildBodyNameMax = 200;
+
+export const createSchoolClinicChildBodyAgeMax = 30;
+export const createSchoolClinicChildBodyAgeMultipleOf = 1;
+
+export const createSchoolClinicChildBodyClassNameMax = 100;
+
+export const createSchoolClinicChildBodyEducationalSettingSchoolYearMax = 30;
+
+
+
+
+
+export const CreateSchoolClinicChildBody = zod.object({
+  "name": zod.string().min(1).max(createSchoolClinicChildBodyNameMax),
+  "age": zod.number().min(1).max(createSchoolClinicChildBodyAgeMax).multipleOf(createSchoolClinicChildBodyAgeMultipleOf),
+  "className": zod.string().min(1).max(createSchoolClinicChildBodyClassNameMax),
+  "status": zod.enum(['פעיל', 'ממתין לשיבוץ', 'בתהליך קליטה']),
+  "activeTrack": zod.enum(['ecological_tala', 'tachi']),
+  "activeTrackManuallySet": zod.boolean(),
+  "educationalSettingType": zod.union([zod.literal('rehabilitative_daycare'),zod.literal('special_ed_kindergarten'),zod.literal('special_ed_class_in_regular_school'),zod.literal('special_ed_school'),zod.literal('mainstream_personal_eligibility'),zod.literal('mainstream_institutional_inclusion'),zod.literal(null)]).nullish(),
+  "educationalSettingSchoolYear": zod.string().min(1).max(createSchoolClinicChildBodyEducationalSettingSchoolYearMax).optional(),
+  "assignments": zod.array(zod.object({
+  "id": zod.string().optional(),
+  "therapistId": zod.string().min(1),
+  "role": zod.enum(['מובילה', 'מטפלת נוספת', 'יועצת', 'צפייה בלבד']),
+  "status": zod.enum(['פעילה', 'לא פעילה']),
+  "startDate": zod.string().min(1),
+  "endDate": zod.string().optional()
+}))
+})
+
+export const CreateSchoolClinicChildResponse = zod.object({
+  "child": zod.record(zod.string(), zod.unknown())
+})
+
+
+export const updateSchoolClinicChildPathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const UpdateSchoolClinicChildParams = zod.object({
+  "childId": zod.coerce.string().regex(updateSchoolClinicChildPathChildIdRegExp)
+})
+
+export const updateSchoolClinicChildBodyOneNameMax = 200;
+
+export const updateSchoolClinicChildBodyOneAgeMax = 30;
+export const updateSchoolClinicChildBodyOneAgeMultipleOf = 1;
+
+export const updateSchoolClinicChildBodyOneClassNameMax = 100;
+
+export const updateSchoolClinicChildBodyOneEducationalSettingSchoolYearMax = 30;
+
+
+
+
+
+export const UpdateSchoolClinicChildBody = zod.object({
+  "name": zod.string().min(1).max(updateSchoolClinicChildBodyOneNameMax),
+  "age": zod.number().min(1).max(updateSchoolClinicChildBodyOneAgeMax).multipleOf(updateSchoolClinicChildBodyOneAgeMultipleOf),
+  "className": zod.string().min(1).max(updateSchoolClinicChildBodyOneClassNameMax),
+  "status": zod.enum(['פעיל', 'ממתין לשיבוץ', 'בתהליך קליטה']),
+  "activeTrack": zod.enum(['ecological_tala', 'tachi']),
+  "activeTrackManuallySet": zod.boolean(),
+  "educationalSettingType": zod.union([zod.literal('rehabilitative_daycare'),zod.literal('special_ed_kindergarten'),zod.literal('special_ed_class_in_regular_school'),zod.literal('special_ed_school'),zod.literal('mainstream_personal_eligibility'),zod.literal('mainstream_institutional_inclusion'),zod.literal(null)]).nullish(),
+  "educationalSettingSchoolYear": zod.string().min(1).max(updateSchoolClinicChildBodyOneEducationalSettingSchoolYearMax).optional(),
+  "assignments": zod.array(zod.object({
+  "id": zod.string().optional(),
+  "therapistId": zod.string().min(1),
+  "role": zod.enum(['מובילה', 'מטפלת נוספת', 'יועצת', 'צפייה בלבד']),
+  "status": zod.enum(['פעילה', 'לא פעילה']),
+  "startDate": zod.string().min(1),
+  "endDate": zod.string().optional()
+}))
+})
+
+export const UpdateSchoolClinicChildResponse = zod.object({
+  "child": zod.record(zod.string(), zod.unknown())
+})
+
+
+export const getSchoolClinicChildTrackArchivePathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const GetSchoolClinicChildTrackArchiveParams = zod.object({
+  "childId": zod.coerce.string().regex(getSchoolClinicChildTrackArchivePathChildIdRegExp)
+})
+
+export const GetSchoolClinicChildTrackArchiveResponse = zod.object({
+  "activeTrack": zod.enum(['ecological_tala', 'tachi']),
+  "documents": zod.array(zod.record(zod.string(), zod.unknown())),
+  "ecologicalPlans": zod.array(zod.record(zod.string(), zod.unknown()))
+})
+
+
 export const setSchoolClinicMemberProfessionPathMemberIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
 
 
@@ -165,7 +260,11 @@ export const ListOrganizationPlanDocumentsResponse = zod.object({
   "updatedBy": zod.string(),
   "updatedByName": zod.string().nullable(),
   "content": zod.record(zod.string(), zod.unknown()),
-  "status": zod.enum(['draft', 'submitted']),
+  "status": zod.enum(['draft', 'submitted', 'approved']),
+  "archivedAt": zod.coerce.date().nullable(),
+  "archivedFromTrack": zod.union([zod.literal('ecological_tala'),zod.literal('tachi'),zod.literal(null)]).nullable(),
+  "institutionalApprovedBy": zod.string().nullable(),
+  "institutionalApprovedAt": zod.coerce.date().nullable(),
   "version": zod.number().min(1).multipleOf(listOrganizationPlanDocumentsResponseDocumentsItemVersionMultipleOf),
   "updatedAt": zod.coerce.date(),
   "canEdit": zod.boolean()
@@ -222,7 +321,11 @@ export const SaveOrganizationPlanDocumentResponse = zod.object({
   "updatedBy": zod.string(),
   "updatedByName": zod.string().nullable(),
   "content": zod.record(zod.string(), zod.unknown()),
-  "status": zod.enum(['draft', 'submitted']),
+  "status": zod.enum(['draft', 'submitted', 'approved']),
+  "archivedAt": zod.coerce.date().nullable(),
+  "archivedFromTrack": zod.union([zod.literal('ecological_tala'),zod.literal('tachi'),zod.literal(null)]).nullable(),
+  "institutionalApprovedBy": zod.string().nullable(),
+  "institutionalApprovedAt": zod.coerce.date().nullable(),
   "version": zod.number().min(1).multipleOf(saveOrganizationPlanDocumentResponseDocumentVersionMultipleOf),
   "updatedAt": zod.coerce.date(),
   "canEdit": zod.boolean()
@@ -240,6 +343,42 @@ export const DownloadOrganizationTachiDocxParams = zod.object({
 })
 
 export const DownloadOrganizationTachiDocxResponse = zod.unknown()
+
+
+export const approveOrganizationTachiPlanPathChildIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+export const approveOrganizationTachiPlanPathDocumentIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
+
+
+export const ApproveOrganizationTachiPlanParams = zod.object({
+  "childId": zod.coerce.string().regex(approveOrganizationTachiPlanPathChildIdRegExp),
+  "documentId": zod.coerce.string().regex(approveOrganizationTachiPlanPathDocumentIdRegExp)
+})
+
+export const approveOrganizationTachiPlanResponseVersionMultipleOf = 1;
+
+
+
+export const ApproveOrganizationTachiPlanResponse = zod.object({
+  "id": zod.string(),
+  "childId": zod.string(),
+  "documentType": zod.enum(['individual_discipline_tala', 'tachi_inclusion_plan', 'child_overarching_goals']),
+  "schoolYear": zod.string(),
+  "period": zod.enum(['beginning', 'mid', 'end']),
+  "disciplineKey": zod.string().nullable(),
+  "authorId": zod.string(),
+  "authorName": zod.string().nullable(),
+  "updatedBy": zod.string(),
+  "updatedByName": zod.string().nullable(),
+  "content": zod.record(zod.string(), zod.unknown()),
+  "status": zod.enum(['draft', 'submitted', 'approved']),
+  "archivedAt": zod.coerce.date().nullable(),
+  "archivedFromTrack": zod.union([zod.literal('ecological_tala'),zod.literal('tachi'),zod.literal(null)]).nullable(),
+  "institutionalApprovedBy": zod.string().nullable(),
+  "institutionalApprovedAt": zod.coerce.date().nullable(),
+  "version": zod.number().min(1).multipleOf(approveOrganizationTachiPlanResponseVersionMultipleOf),
+  "updatedAt": zod.coerce.date(),
+  "canEdit": zod.boolean()
+})
 
 
 /**

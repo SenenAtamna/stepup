@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { OrganizationPlanDocumentType, PlanDocumentContent } from "@workspace/stepup-catalog/plan-documents";
-import type { EducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
+import type { ChildActiveTrack, EducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
 
 type ApiResult = { response: Response; body: any };
 let activeOrganizationId: string | undefined;
@@ -98,6 +98,26 @@ export async function saveChildEducationalSetting(
     body: JSON.stringify({ schoolYear, settingType }),
   });
   return body as { childId: string; schoolYear: string; settingType: EducationalSettingType; updatedAt: string };
+}
+
+export async function getSchoolClinicChildTrackArchive(childId: string) {
+  const { body } = await request(`school-clinic/children/${encodeURIComponent(childId)}/track-archive`);
+  return body as {
+    activeTrack: ChildActiveTrack;
+    documents: Array<OrganizationPlanDocumentRecord & { archivedAt: string; archivedFromTrack: ChildActiveTrack }>;
+    ecologicalPlans: Array<{
+      id: string;
+      schoolYear: string;
+      period: string;
+      authorId: string;
+      authorName: string;
+      status: "draft" | "final";
+      version: number;
+      content: Record<string, unknown>;
+      archivedAt: string;
+      archivedFromTrack: ChildActiveTrack;
+    }>;
+  };
 }
 
 export async function createSchoolClinicChild(value: Record<string, unknown>) {
@@ -229,7 +249,11 @@ export type OrganizationPlanDocumentRecord = {
   updatedBy: string;
   updatedByName: string | null;
   content: PlanDocumentContent;
-  status: "draft" | "submitted";
+  status: "draft" | "submitted" | "approved";
+  archivedAt: string | null;
+  archivedFromTrack: ChildActiveTrack | null;
+  institutionalApprovedBy: string | null;
+  institutionalApprovedAt: string | null;
   version: number;
   updatedAt: string;
   canEdit: boolean;
@@ -240,8 +264,18 @@ export async function listOrganizationPlanDocuments(childId: string) {
   return body as {
     documents: OrganizationPlanDocumentRecord[];
     professionKey: string | null;
+    organizationType: string;
+    tachiAvailable: boolean;
     childSettings: Array<{ childId: string; schoolYear: string; settingType: EducationalSettingType; updatedAt: string }>;
   };
+}
+
+export async function approveOrganizationTachiPlan(childId: string, documentId: string) {
+  const { body } = await request(
+    `school-clinic/children/${encodeURIComponent(childId)}/plan-documents/${encodeURIComponent(documentId)}/approve`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return body as OrganizationPlanDocumentRecord;
 }
 
 export async function saveOrganizationPlanDocument(

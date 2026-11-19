@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { OrganizationPlanDocumentArchivedFromTrack } from './organizationPlanDocumentArchivedFromTrack';
 import type { OrganizationPlanDocumentContent } from './organizationPlanDocumentContent';
 import type { OrganizationPlanDocumentDocumentType } from './organizationPlanDocumentDocumentType';
 import type { OrganizationPlanDocumentPeriod } from './organizationPlanDocumentPeriod';
@@ -26,6 +27,14 @@ export interface OrganizationPlanDocument {
   updatedByName: string | null;
   content: OrganizationPlanDocumentContent;
   status: OrganizationPlanDocumentStatus;
+  /** @nullable */
+  archivedAt: Date | null;
+  /** @nullable */
+  archivedFromTrack: OrganizationPlanDocumentArchivedFromTrack;
+  /** @nullable */
+  institutionalApprovedBy: string | null;
+  /** @nullable */
+  institutionalApprovedAt: Date | null;
   /** @minimum 1 */
   version: number;
   updatedAt: Date;

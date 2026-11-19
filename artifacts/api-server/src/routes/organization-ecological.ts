@@ -74,6 +74,16 @@ async function rpc(scope: Scope, action = "read", payload: Record<string, unknow
   return data;
 }
 async function requireApprovedPrimarySetting(scope: Scope): Promise<string> {
+  const { data: child, error: childError } = await scope.admin
+    .from("school_clinic_children")
+    .select("active_track")
+    .eq("organization_id", scope.org)
+    .eq("id", scope.child)
+    .maybeSingle();
+  if (childError) throw new EcoError(503, "eco_setup_required", "לא ניתן לאמת את המסלול הפעיל של הילד/ה.");
+  if (child?.active_track !== "ecological_tala") {
+    throw new EcoError(409, "eco_track_mismatch", "המסלול הפעיל של הילד/ה אינו תל״א משותפת. תוכניות קודמות זמינות בארכיון לקריאה בלבד.");
+  }
   const { data: setting, error } = await scope.admin
     .from("school_clinic_child_educational_settings")
     .select("setting_type")
@@ -186,6 +196,21 @@ async function workspace(scope: Scope): Promise<EcoWorkspace> {
     overarchingGoals,
     goalProposals,
   };
+}
+
+async function archivedEcologicalPlan(scope: Scope, planId: string) {
+  const { data, error } = await scope.admin.rpc("get_organization_child_track_archive", {
+    p_organization_id: scope.org,
+    p_child_id: scope.child,
+    p_actor_id: scope.actor,
+  });
+  if (error) {
+    if (error.code === "42501") throw new EcoError(403, "eco_forbidden", "אין הרשאה לצפות בתוכנית השמורה.");
+    throw new EcoError(503, "eco_setup_required", "לא ניתן לטעון את ארכיון התוכניות.");
+  }
+  const raw = record(data);
+  const plans = Array.isArray(raw.ecologicalPlans) ? raw.ecologicalPlans : [];
+  return plans.find((plan: Record<string, unknown>) => plan.id === planId) ?? null;
 }
 function textValues(value: unknown): string[] {
   const values = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
@@ -434,15 +459,29 @@ router.get(`${path}/:planId/docx`, async (req, res): Promise<void> => {
     const params = GetEcologicalDocxParams.safeParse(req.params);
     if (!params.success || !uuid.test(params.data.planId)) throw new EcoError(400, "eco_invalid_input", "מזהה מסמך לא תקין.");
     const auth = await authenticate(req);
-    const state = await workspace(auth);
     await billing(auth);
-    const plan = state.plans.find((item) => item.id === params.data.planId);
+    let plan: Record<string, any> | null = null;
+    try {
+      const state = await workspace(auth);
+      plan = state.plans.find((item) => item.id === params.data.planId) as Record<string, any> | undefined ?? null;
+    } catch (error) {
+      if (!(error instanceof EcoError) || error.code !== "eco_track_mismatch") throw error;
+      plan = await archivedEcologicalPlan(auth, params.data.planId) as Record<string, any> | null;
+    }
     if (!plan) throw new EcoError(404, "eco_not_found", "התוכנית לא נמצאה בתקופה שנבחרה.");
     const buffer = await buildEcologicalDocx(plan);
     // Recheck authorization after document construction; downloads are never public.
-    const fresh = await workspace(auth);
-    await billing(auth);
-    if (!fresh.plans.some((item) => item.id === plan.id)) throw new EcoError(403, "eco_forbidden", "ההרשאה השתנתה.");
+    const fresh = await authenticate(req);
+    await billing(fresh);
+    let stillAvailable = false;
+    try {
+      const freshWorkspace = await workspace(fresh);
+      stillAvailable = freshWorkspace.plans.some((item) => item.id === plan!.id);
+    } catch (error) {
+      if (!(error instanceof EcoError) || error.code !== "eco_track_mismatch") throw error;
+      stillAvailable = Boolean(await archivedEcologicalPlan(fresh, params.data.planId));
+    }
+    if (!stillAvailable) throw new EcoError(403, "eco_forbidden", "ההרשאה השתנתה.");
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     const filename = `תלא-${plan.school_year}-גרסה-${plan.version}.docx`;
     res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);

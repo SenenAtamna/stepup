@@ -25,13 +25,15 @@ type TachiDocxInput = {
   age?: number | null;
   schoolYear: string;
   period: string;
-  status: "draft" | "submitted";
+  status: "draft" | "submitted" | "approved";
   version: number;
   authorName: string;
   professionLabel?: string;
   updatedAt: string;
   content: PlanDocumentContent;
   overarchingGoalLabels: Record<string, string>;
+  institutionalApproverName?: string | null;
+  institutionalApprovedAt?: string | null;
   demoLabel?: string;
 };
 
@@ -284,7 +286,7 @@ export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<
   const paragraphs: Paragraph[] = [
     paragraph(schema.title, true),
     paragraph(`תלמיד/ה: ${input.childName} · שנת לימודים: ${input.schoolYear} · תקופה: ${input.period}`),
-    paragraph(`גרסה ${input.version} · ${input.status === "submitted" ? "הוגש לבדיקה" : "טרם הוגש לבדיקה"} · ${input.authorName}${input.professionLabel ? ` · ${input.professionLabel}` : ""} · עודכן: ${input.updatedAt}`),
+    paragraph(`גרסה ${input.version} · ${input.status === "approved" ? "אושר מוסדית" : input.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"} · ${input.authorName}${input.professionLabel ? ` · ${input.professionLabel}` : ""} · עודכן: ${input.updatedAt}`),
   ];
   if (input.demoLabel) paragraphs.push(paragraph(`נתוני בדיקה — ${safeText(input.demoLabel)}`, true));
 
@@ -314,6 +316,12 @@ export async function buildOrganizationPlanDocx(input: TachiDocxInput): Promise<
 
   paragraphs.push(
     paragraph("המסמך נוצר מתוך המידע שנשמר במערכת. אין בו חתימה דיגיטלית או קביעה אוטומטית של זכאות."),
+    ...(input.documentType === "tachi_inclusion_plan" ? [
+      paragraph("אישור מוסדי", true),
+      paragraph(`מנהל/ת המסגרת: ${safeText(input.institutionalApproverName) || "ממתין לאישור מוסדי"}`),
+      paragraph(`תאריך אישור: ${safeText(input.institutionalApprovedAt) || "טרם אושר"}`),
+      paragraph("חתימת מנהל/ת המסגרת: ______________________________"),
+    ] : []),
     paragraph("הקובץ נוצר על ידי מערכת סטפאפ"),
   );
   return Packer.toBuffer(new Document({

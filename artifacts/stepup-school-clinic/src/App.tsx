@@ -84,8 +84,8 @@ import { EcologicalPanelMount } from '@/components/EcologicalPanelMount';
 import { ClinicalRecord, type ClinicIep, type ClinicObservation, type ClinicProfile } from '@/components/ClinicalRecord';
 import { OrganizationPlanDocumentsPanel } from '@/components/OrganizationPlanDocumentsPanel';
 import { ChildEducationalSettingPanel, OrganizationEducationalSettingsPanel } from '@/components/EducationalSettingsPanels';
-import type { EducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
-import { getEducationalPlanFamily, isPrimaryPlanSchemaAvailable } from "@workspace/stepup-catalog/educational-settings";
+import type { ChildActiveTrack, EducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
+import { getChildActiveTrackLabel, getDefaultChildActiveTrack, getEducationalPlanFamily, getEducationalSetting, isChildActiveTrack, isPrimaryPlanSchemaAvailable } from "@workspace/stepup-catalog/educational-settings";
 
 type ChildStatus = 'פעיל' | 'ממתין לשיבוץ' | 'בתהליך קליטה';
 type TeamStatus = 'פעיל' | 'מוזמן' | 'לא פעיל';
@@ -94,7 +94,7 @@ type OrgKind = 'בית ספר' | 'ארגון';
 type AssignmentRole = 'מובילה' | 'מטפלת נוספת' | 'יועצת' | 'צפייה בלבד';
 type AssignmentChoice = 'מטפל/ת' | 'יועצת' | 'צפייה בלבד';
 type ChildAssignment = { id: string; therapistId: string; role: AssignmentRole; status: 'פעילה' | 'לא פעילה'; startDate: string; endDate?: string };
-type Child = { id: string; name: string; age: number; className: string; status: ChildStatus; assignments: ChildAssignment[]; therapistId?: string; educationalSettingType?: EducationalSettingType | null; updated: string; goals: number; progress: number };
+type Child = { id: string; name: string; age: number; className: string; status: ChildStatus; activeTrack: ChildActiveTrack; activeTrackManuallySet: boolean; assignments: ChildAssignment[]; therapistId?: string; educationalSettingType?: EducationalSettingType | null; updated: string; goals: number; progress: number };
 type TeamMember = { id: string; name: string; role: Role; focus: string; status: TeamStatus; email: string; initials: string; organizationProfession?: 'kindergarten_teacher' | null; baseProfession?: string | null };
 type Session = { id: string; childId: string; therapistId: string; date: string; type: string; note: string };
 type Goal = { id: string; childId: string; title: string; progress: number; category: string; ownerTherapistId?: string; shared?: boolean };
@@ -417,11 +417,18 @@ function Overview({ store, openAddChild }: { store: Store; openAddChild: () => v
   </main>;
 }
 
-function ChildForm({ team, initial, onSave, onClose }: { team: TeamMember[]; initial?: Child; onSave: (value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => void; onClose: () => void }) {
+function ChildForm({ team, initial, enabledSettingTypes, onSave, onClose }: { team: TeamMember[]; initial?: Child; enabledSettingTypes: EducationalSettingType[]; onSave: (value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => void; onClose: () => void }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [age, setAge] = useState(String(initial?.age ?? 8));
   const [className, setClassName] = useState(initial?.className ?? '');
   const [status, setStatus] = useState<ChildStatus>(initial?.status ?? 'פעיל');
+  const [settingType, setSettingType] = useState<EducationalSettingType | null>(
+    initial?.educationalSettingType ?? (!initial && enabledSettingTypes.length === 1 ? enabledSettingTypes[0] : null),
+  );
+  const [activeTrack, setActiveTrack] = useState<ChildActiveTrack>(
+    initial?.activeTrack ?? getDefaultChildActiveTrack(settingType),
+  );
+  const [activeTrackManuallySet, setActiveTrackManuallySet] = useState(initial?.activeTrackManuallySet ?? false);
   const initialAssignments = initial ? activeChildAssignments(initial) : [];
   const [selectedIds, setSelectedIds] = useState<string[]>(initialAssignments.map((assignment) => assignment.therapistId));
   const [roleByTherapist, setRoleByTherapist] = useState<Record<string, AssignmentChoice>>(() => Object.fromEntries(initialAssignments.map((assignment) => [assignment.therapistId, assignmentChoice(assignment.role)])));
@@ -437,13 +444,48 @@ function ChildForm({ team, initial, onSave, onClose }: { team: TeamMember[]; ini
       const old = initialAssignments.find((assignment) => assignment.therapistId === therapistId);
       return { id:old?.id ?? `as-${Date.now()}-${therapistId}`, therapistId, role:storedAssignmentRole(roleByTherapist[therapistId] ?? 'מטפל/ת'), status:'פעילה' as const, startDate:old?.startDate ?? 'היום', endDate:old?.endDate };
     });
-    onSave({ name:name.trim(), age:Number(age), className:className.trim(), status, assignments });
+    onSave({
+      name:name.trim(),
+      age:Number(age),
+      className:className.trim(),
+      status,
+      activeTrack,
+      activeTrackManuallySet,
+      ...(!initial ? { educationalSettingType: settingType } : {}),
+      assignments,
+    });
   };
   return <form onSubmit={submit}><div className="form-grid">
     <div><label className="field-label" htmlFor="child-name">שם מלא</label><input id="child-name" className="input" value={name} onChange={(event) => setName(event.target.value)} placeholder="למשל: דניאל ישראלי" required data-testid="input-child-name" /></div>
     <div><label className="field-label" htmlFor="child-age">גיל</label><input id="child-age" className="input" type="number" min="3" max="18" value={age} onChange={(event) => setAge(event.target.value)} data-testid="input-child-age" /></div>
     <div><label className="field-label" htmlFor="child-class">כיתה / קבוצה</label><input id="child-class" className="input" value={className} onChange={(event) => setClassName(event.target.value)} placeholder="למשל: ג׳2" required data-testid="input-child-class" /></div>
     <div><label className="field-label" htmlFor="child-status">סטטוס</label><select id="child-status" className="select" value={status} onChange={(event) => setStatus(event.target.value as ChildStatus)} data-testid="select-child-status"><option>פעיל</option><option>בתהליך קליטה</option><option>ממתין לשיבוץ</option></select></div>
+    {!initial && <div style={{ gridColumn:'1 / -1' }}>
+      <label className="field-label" htmlFor="child-setting-type">מסגרת חינוכית לשנה הנוכחית</label>
+      <select id="child-setting-type" className="select" value={settingType ?? ''} onChange={(event) => {
+        const next = event.target.value as EducationalSettingType | '';
+        const selected = next || null;
+        setSettingType(selected);
+        if (!activeTrackManuallySet) setActiveTrack(getDefaultChildActiveTrack(selected));
+      }} data-testid="select-child-educational-setting">
+        <option value="">בחירת מסגרת בהמשך</option>
+        {enabledSettingTypes.map((value) => <option key={value} value={value}>{getEducationalSetting(value)?.label ?? value}</option>)}
+      </select>
+      <small className="field-hint">המסגרת קובעת את ברירת המחדל למסלול, ואפשר לשנות אותו ידנית.</small>
+    </div>}
+    <fieldset style={{ gridColumn:'1 / -1', border:'1px solid hsl(var(--border))', borderRadius:12, padding:14 }}>
+      <legend className="field-label" style={{ padding:'0 6px' }}>המסלול הפעיל לילד/ה</legend>
+      <div style={{ display:'grid', gap:9 }}>
+        <label className="assignment-option" data-testid="option-track-ecological">
+          <input type="radio" name="child-active-track" value="ecological_tala" checked={activeTrack === 'ecological_tala'} onChange={() => { setActiveTrack('ecological_tala'); setActiveTrackManuallySet(true); }} />
+          <span><strong>תל״א משותפת</strong><small>למסגרות חינוך מיוחד ומסגרות טיפוליות. ניתן לשנות בכל עת; תוכניות קודמות יישמרו בארכיון.</small></span>
+        </label>
+        <label className="assignment-option" data-testid="option-track-tachi">
+          <input type="radio" name="child-active-track" value="tachi" checked={activeTrack === 'tachi'} onChange={() => { setActiveTrack('tachi'); setActiveTrackManuallySet(true); }} />
+          <span><strong>תח״י</strong><small>לתלמיד/ה במסגרת חינוך רגיל עם תמיכה אישית או מוסדית. תוכניות קודמות יישמרו בארכיון.</small></span>
+        </label>
+      </div>
+    </fieldset>
     <div style={{ gridColumn:'1 / -1' }}><span className="field-label">צוות מטפל</span><div className="assignment-picker">{team.filter((member) => member.status === 'פעיל').map((member) => <label className="assignment-option" key={member.id}><input type="checkbox" checked={selectedIds.includes(member.id)} onChange={() => toggleTherapist(member.id)} data-testid={`checkbox-child-therapist-${member.id}`} /><span><strong>{member.name}</strong><small>{member.focus}</small></span></label>)}</div></div>
     {selectedIds.length > 0 && <div style={{ gridColumn:'1 / -1' }}><span className="field-label">תפקיד לכל מטפל/ת</span><div style={{ display:'grid', gap:8 }}>{selectedIds.map((id) => { const member = team.find((item) => item.id === id); if (!member) return null; return <label key={id} className="r-role-row"><span><strong>{member.name}</strong><small className="field-hint">{member.focus}</small></span><select className="select" aria-label={`תפקיד של ${member.name}`} value={roleByTherapist[id] ?? 'מטפל/ת'} onChange={(event) => setRoleByTherapist((roles) => ({ ...roles, [id]: event.target.value as AssignmentChoice }))} data-testid={`select-child-therapist-role-${id}`}><option value="מטפל/ת">מטפל/ת</option><option value="יועצת">יועצת</option><option value="צפייה בלבד">צפייה בלבד</option></select></label>; })}</div><small className="field-hint">אפשר לשייך כמה מטפלים לאותו ילד. לכל אחד תפקיד משלו, לפי המקצוע שלו.</small></div>}
   </div><div className="form-actions"><button type="submit" className="btn btn-primary" data-testid="button-save-child"><Check size={17} />{initial ? 'שמירת שינויים' : 'הוספת ילד/ה'}</button><button type="button" className="btn btn-ghost" onClick={onClose} data-testid="button-cancel-child">ביטול</button></div></form>;
@@ -474,14 +516,19 @@ function ChildrenPage({ store, openAddChild, saveChild }: { store: Store; openAd
   const canCreateOrganizationChild = store.currentUserRole === "manager";
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'הכול' | ChildStatus>('הכול');
+  const [trackFilter, setTrackFilter] = useState<'הכול' | ChildActiveTrack>('הכול');
   const [editing, setEditing] = useState<Child | undefined>();
-  const filtered = useMemo(() => store.children.filter((child) => (filter === 'הכול' || child.status === filter) && `${child.name} ${child.className}`.includes(query)), [store.children, query, filter]);
+  const filtered = useMemo(() => store.children.filter((child) =>
+    (filter === 'הכול' || child.status === filter)
+    && (trackFilter === 'הכול' || child.activeTrack === trackFilter)
+    && `${child.name} ${child.className}`.includes(query),
+  ), [store.children, query, filter, trackFilter]);
   const saveEdit = async (value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => { if (!editing) return; await saveChild(editing.id, value); setEditing(undefined); };
   return <main>
     <div className="page-header animate-in"><div><div className="eyebrow">הארגון שלך · {store.children.length} רשומות</div><h1 className="page-title">ילדים</h1><p className="page-subtitle">כל הילדים, השיבוצים והסטטוסים במקום אחד.</p></div>{canCreateOrganizationChild ? <button type="button" className="btn btn-primary" onClick={openAddChild} data-testid="button-add-child"><Plus size={18} />הוספת ילד/ה</button> : <span className="page-subtitle">הוספה מתבצעת רק על ידי מנהל/ת הארגון.</span>}</div>
-    <div className="card animate-in delay-1" style={{ padding:15, marginBottom:18, display:'flex', gap:11, flexWrap:'wrap', alignItems:'center' }}><div style={{ position:'relative', flex:'1 1 280px' }}><Search size={17} style={{ position:'absolute', right:12, top:12, color:'hsl(var(--muted-foreground))' }} /><input type="search" className="input" style={{ paddingRight:39 }} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="חיפוש לפי שם או כיתה..." aria-label="חיפוש ילדים" data-testid="input-search-children" /></div><div style={{ display:'flex', gap:6, alignItems:'center' }}><Filter size={16} style={{ color:'hsl(var(--muted-foreground))' }} />{(['הכול','פעיל','בתהליך קליטה','ממתין לשיבוץ'] as const).map((item) => <button type="button" key={item} onClick={() => setFilter(item)} className={`btn btn-sm ${filter === item ? 'btn-primary':'btn-ghost'}`} data-testid={`button-filter-${item}`}>{item}</button>)}</div></div>
-    <section className="card animate-in delay-2"><div className="table-wrap"><table className="data-table"><thead><tr><th>ילד/ה</th><th>סטטוס</th><th>צוות מטפל</th><th>כיתה / קבוצה</th><th>מטרות</th><th>עודכן לאחרונה</th><th aria-label="פעולות" /></tr></thead><tbody>{filtered.map((child) => <tr key={child.id} data-testid={`row-child-${child.id}`}><td><OrgLink href={`/children/${child.id}`} style={{ display:'flex', alignItems:'center', gap:10, color:'inherit', textDecoration:'none' }} data-testid={`link-child-${child.id}`}><div className="avatar">{initials(child.name)}</div><div><strong>{child.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{child.age} שנים</small></div></OrgLink></td><td><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></td><td>{assignedMembers(store.team, child).length ? <div className="team-stack">{assignedMembers(store.team, child).map(({ assignment, member }) => <span className="team-stack-item" key={assignment.id} title={`${member.name} · ${assignmentRoleLabel(assignment.role, member)}`}><span className="avatar" style={{ width:27, height:27, fontSize:'.7rem' }}>{initials(member.name)}</span><small>{assignmentRoleLabel(assignment.role, member)}</small></span>)}</div> : <span style={{ color:'hsl(var(--muted-foreground))' }}>טרם שובץ</span>}</td><td>{child.className}</td><td><span style={{ fontWeight:700 }}>{child.goals}</span>{child.progress > 0 && <small style={{ color:'hsl(var(--primary))', marginRight:6 }}>{child.progress}%</small>}</td><td style={{ color:'hsl(var(--muted-foreground))' }}>{child.updated}</td><td><IconButton label="עריכת ילד/ה" onClick={() => setEditing(child)} testId={`button-edit-child-${child.id}`}><Pencil size={16} /></IconButton></td></tr>)}</tbody></table>{filtered.length === 0 && <div style={{ padding:'60px 20px', textAlign:'center' }}><Users size={30} style={{ color:'hsl(var(--muted-foreground))', marginBottom:10 }} /><h3 style={{ margin:'0 0 5px' }}>לא מצאנו ילדים תואמים</h3><p className="page-subtitle">נסי לשנות את החיפוש או להסיר את הסינון.</p></div>}</div></section>
-    {editing && <Modal title="עריכת פרטי ילד/ה" subtitle={editing.name} onClose={() => setEditing(undefined)}><ChildForm team={store.team} initial={editing} onSave={saveEdit} onClose={() => setEditing(undefined)} /></Modal>}
+    <div className="card animate-in delay-1" style={{ padding:15, marginBottom:18, display:'flex', gap:11, flexWrap:'wrap', alignItems:'center' }}><div style={{ position:'relative', flex:'1 1 280px' }}><Search size={17} style={{ position:'absolute', right:12, top:12, color:'hsl(var(--muted-foreground))' }} /><input type="search" className="input" style={{ paddingRight:39 }} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="חיפוש לפי שם או כיתה..." aria-label="חיפוש ילדים" data-testid="input-search-children" /></div><div style={{ display:'flex', gap:6, alignItems:'center', flexWrap:'wrap' }}><Filter size={16} style={{ color:'hsl(var(--muted-foreground))' }} />{(['הכול','פעיל','בתהליך קליטה','ממתין לשיבוץ'] as const).map((item) => <button type="button" key={item} onClick={() => setFilter(item)} className={`btn btn-sm ${filter === item ? 'btn-primary':'btn-ghost'}`} data-testid={`button-filter-${item}`}>{item}</button>)}</div><div style={{ display:'flex', gap:6, alignItems:'center' }}><span className="field-label" style={{ margin:0 }}>מסלול</span>{([{ value:'הכול', label:'הכול' },{ value:'ecological_tala', label:'תל״א משותפת' },{ value:'tachi', label:'תח״י' }] as const).map((item) => <button type="button" key={item.value} onClick={() => setTrackFilter(item.value)} className={`btn btn-sm ${trackFilter === item.value ? 'btn-primary':'btn-ghost'}`} data-testid={`button-track-filter-${item.value}`}>{item.label}</button>)}</div></div>
+    <section className="card animate-in delay-2"><div className="table-wrap"><table className="data-table"><thead><tr><th>ילד/ה</th><th>מסלול פעיל</th><th>סטטוס</th><th>צוות מטפל</th><th>כיתה / קבוצה</th><th>מטרות</th><th>עודכן לאחרונה</th><th aria-label="פעולות" /></tr></thead><tbody>{filtered.map((child) => <tr key={child.id} data-testid={`row-child-${child.id}`}><td><OrgLink href={`/children/${child.id}`} style={{ display:'flex', alignItems:'center', gap:10, color:'inherit', textDecoration:'none' }} data-testid={`link-child-${child.id}`}><div className="avatar">{initials(child.name)}</div><div><strong>{child.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{child.age} שנים</small></div></OrgLink></td><td><span className={`chip ${child.activeTrack === 'tachi' ? 'chip-sand' : 'chip-teal'}`}>{getChildActiveTrackLabel(child.activeTrack)}</span></td><td><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></td><td>{assignedMembers(store.team, child).length ? <div className="team-stack">{assignedMembers(store.team, child).map(({ assignment, member }) => <span className="team-stack-item" key={assignment.id} title={`${member.name} · ${assignmentRoleLabel(assignment.role, member)}`}><span className="avatar" style={{ width:27, height:27, fontSize:'.7rem' }}>{initials(member.name)}</span><small>{assignmentRoleLabel(assignment.role, member)}</small></span>)}</div> : <span style={{ color:'hsl(var(--muted-foreground))' }}>טרם שובץ</span>}</td><td>{child.className}</td><td><span style={{ fontWeight:700 }}>{child.goals}</span>{child.progress > 0 && <small style={{ color:'hsl(var(--primary))', marginRight:6 }}>{child.progress}%</small>}</td><td style={{ color:'hsl(var(--muted-foreground))' }}>{child.updated}</td><td><IconButton label="עריכת ילד/ה" onClick={() => setEditing(child)} testId={`button-edit-child-${child.id}`}><Pencil size={16} /></IconButton></td></tr>)}</tbody></table>{filtered.length === 0 && <div style={{ padding:'60px 20px', textAlign:'center' }}><Users size={30} style={{ color:'hsl(var(--muted-foreground))', marginBottom:10 }} /><h3 style={{ margin:'0 0 5px' }}>לא מצאנו ילדים תואמים</h3><p className="page-subtitle">נסי לשנות את החיפוש או להסיר את הסינון.</p></div>}</div></section>
+    {editing && <Modal title="עריכת פרטי ילד/ה" subtitle={editing.name} onClose={() => setEditing(undefined)}><ChildForm team={store.team} enabledSettingTypes={store.educationalSettings.enabledSettingTypes} initial={editing} onSave={saveEdit} onClose={() => setEditing(undefined)} /></Modal>}
   </main>;
 }
 
@@ -521,11 +568,12 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
   };
   const openTeacherProfile = () => openEcologicalProfile();
   const ecologicalAvailable = capabilityAvailable(store.capabilities, store.activeOrganizationId, 'ecological_iep')
+    && child.activeTrack === "ecological_tala"
     && getEducationalPlanFamily(child.educationalSettingType) === "tala_shared"
     && isPrimaryPlanSchemaAvailable(child.educationalSettingType);
   return <main>
     <div className="child-topbar"><OrgLink href="/children" className="section-link" style={{ display:'inline-flex', alignItems:'center', gap:5 }} data-testid="link-back-to-children"><ChevronRightIcon />חזרה לרשימת הילדים</OrgLink>{ecologicalAvailable && <button type="button" className="btn btn-primary eco-entry-btn" onClick={() => document.getElementById('ecological-iep')?.scrollIntoView({ behavior:'smooth', block:'start' })} data-testid="button-open-ecological-iep"><ClipboardList size={18} />מעבר לתל״א האקולוגי</button>}{ecologicalAvailable && store.currentUserProfession === 'גננת' && <button type="button" className="btn btn-secondary eco-entry-btn" onClick={openTeacherProfile} data-testid="button-open-teacher-profile"><UserRoundCheck size={18} />הפרופיל שלי · גננת</button>}</div>
-    <div className="page-header animate-in"><div style={{ display:'flex', gap:14, alignItems:'center' }}><div className="avatar avatar-lg">{initials(child.name)}</div><div><div className="eyebrow">רשומת ילד/ה · עדכון {child.updated}</div><h1 className="page-title" style={{ marginTop:4 }}>{child.name}</h1><p className="page-subtitle">{child.age} שנים · כיתה {child.className} <span style={{ margin:'0 8px', opacity:.4 }}>•</span><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></p></div></div><div style={{ display:'flex', gap:7 }}><button type="button" className="btn btn-secondary" onClick={() => setEditOpen(true)} data-testid="button-edit-child-detail"><Pencil size={16} />עריכת רשומה</button>{canDeleteChild && <IconButton label="הסרת ילד/ה" onClick={() => { void remove(); }} testId="button-delete-child"><Trash2 size={16} /></IconButton>}</div></div>
+    <div className="page-header animate-in"><div style={{ display:'flex', gap:14, alignItems:'center' }}><div className="avatar avatar-lg">{initials(child.name)}</div><div><div className="eyebrow">רשומת ילד/ה · עדכון {child.updated}</div><h1 className="page-title" style={{ marginTop:4 }}>{child.name}</h1><p className="page-subtitle">{child.age} שנים · כיתה {child.className} <span style={{ margin:'0 8px', opacity:.4 }}>•</span><span className={`chip ${statusClass(child.status)}`}>{child.status}</span></p><span className={`chip ${child.activeTrack === "tachi" ? "chip-sand" : "chip-teal"}`} data-testid="child-active-track">מסלול: {getChildActiveTrackLabel(child.activeTrack)}</span></div></div><div style={{ display:'flex', gap:7 }}><button type="button" className="btn btn-secondary" onClick={() => setEditOpen(true)} data-testid="button-edit-child-detail"><Pencil size={16} />עריכת רשומה</button>{canDeleteChild && <IconButton label="הסרת ילד/ה" onClick={() => { void remove(); }} testId="button-delete-child"><Trash2 size={16} /></IconButton>}</div></div>
     <div className="r-split" data-testid="layout-child-detail">
       <div style={{ display:'grid', gap:18 }}>
         <section className="card animate-in delay-1" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מטרות טיפול</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>{childGoals.length} מטרות פעילות</p></div><button type="button" className="btn btn-secondary btn-sm" onClick={() => setGoalOpen(true)} disabled={!canChangeRecord || !childTeam.length} data-testid="button-add-goal"><Plus size={15} />מטרה חדשה</button></div>{childGoals.length ? <div style={{ display:'grid', gap:17 }}>{childGoals.map((goal) => <div key={goal.id} data-testid={`goal-${goal.id}`}><div style={{ display:'flex', justifyContent:'space-between', gap:10, marginBottom:7 }}><div><strong>{goal.title}</strong><span className="chip chip-slate" style={{ marginRight:8 }}>{goal.category}</span>{goal.shared && <span className="chip chip-teal" style={{ marginRight:6 }}>משותפת</span>}<small style={{ display:'block', color:'hsl(var(--muted-foreground))', marginTop:5 }}>{goal.ownerTherapistId ? `אחראי/ת: ${therapistName(store.team, goal.ownerTherapistId)}` : 'באחריות הצוות'}</small></div><strong style={{ color:'hsl(var(--primary))' }}>{goal.progress}%</strong></div><div className="progress-track"><div className="progress-fill" style={{ width:`${goal.progress}%` }} /></div></div>)}</div> : canChangeRecord ? <EmptyState title="עדיין אין מטרות" text="הוסיפו את המטרה הראשונה לתוכנית הטיפול." action="הוספת מטרה" onAction={() => setGoalOpen(true)} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>עדיין אין מטרות בתוכנית.</p>}</section>
@@ -553,6 +601,7 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
       childName={child.name}
       organizationId={store.activeOrganizationId ?? ""}
       profession={profession}
+      activeTrack={child.activeTrack}
       currentUserId={store.currentUserId}
       isManager={store.currentUserRole === "manager" || store.currentUserRole === "admin"}
       canCreate={canChangeRecord || store.currentUserRole === "manager" || store.currentUserRole === "admin"}
@@ -564,7 +613,7 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
     {store.activeOrganizationId && ecologicalAvailable && <OrganizationCapabilityBoundary organizationId={store.activeOrganizationId} policy={store.capabilities} capability="ecological_iep">
       <section id="ecological-iep" className="eco-entry-section" aria-labelledby="ecological-iep-title" data-testid="section-ecological-iep"><div className="eco-entry-head"><ClipboardList size={20} /><div><h2 id="ecological-iep-title" className="section-title">תל״א אקולוגי</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>תרומות הצוות, תצפיות סביבתיות ובניית התוכנית המשותפת</p></div></div><EcologicalPanelMount organizationId={store.activeOrganizationId} childId={child.id} /></section>
     </OrganizationCapabilityBoundary>}
-    {editOpen && <Modal title="עריכת רשומה ושיבוץ" subtitle={`עדכון הפרטים של ${child.name}`} onClose={() => setEditOpen(false)}><ChildForm team={store.team} initial={child} onSave={save} onClose={() => setEditOpen(false)} /></Modal>}
+    {editOpen && <Modal title="עריכת רשומה ושיבוץ" subtitle={`עדכון הפרטים של ${child.name}`} onClose={() => setEditOpen(false)}><ChildForm team={store.team} enabledSettingTypes={store.educationalSettings.enabledSettingTypes} initial={child} onSave={save} onClose={() => setEditOpen(false)} /></Modal>}
      {goalOpen && <Modal title="מטרה חדשה" subtitle={`הוספת יעד לתוכנית של ${child.name}`} onClose={() => setGoalOpen(false)}><GoalForm team={childTeam.map(({ member }) => member)} onSave={saveGoal} onClose={() => setGoalOpen(false)} /></Modal>}
      {sessionOpen && canRecordSession && <Modal title="תיעוד מפגש" subtitle={`שמירת סיכום חדש עבור ${child.name}`} onClose={() => setSessionOpen(false)}><SessionForm currentUserId={store.currentUserId} profession={profession} onSave={saveSession} onClose={() => setSessionOpen(false)} /></Modal>}
       {noteOpen && <Modal title="הערה חדשה" subtitle={`הוספת הקשר לרשומה של ${child.name}`} onClose={() => setNoteOpen(false)}><NoteForm onSave={saveNote} onClose={() => setNoteOpen(false)} /></Modal>}
@@ -911,7 +960,16 @@ function serverStore(value: any): Store & { capabilities?: CapabilityPolicy } {
         : currentSchoolTerm().schoolYear,
       setupRequired: value.educationalSettings?.setupRequired === true,
     },
-    children: Array.isArray(value.children) ? value.children.map(migrateLegacyChildAssignments) : [],
+    children: Array.isArray(value.children) ? value.children.map((item: any) => {
+      const child = migrateLegacyChildAssignments(item);
+      return {
+        ...child,
+        activeTrack: isChildActiveTrack(child.activeTrack)
+          ? child.activeTrack
+          : getDefaultChildActiveTrack(child.educationalSettingType),
+        activeTrackManuallySet: child.activeTrackManuallySet === true,
+      };
+    }) : [],
     team: value.team ?? [],
     sessions: value.sessions ?? [],
     goals: value.goals ?? [],
@@ -1054,7 +1112,12 @@ function AppContent() {
     }
   };
   const addChild = async (value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => {
-    await mutate(() => createSchoolClinicChild(value));
+    await mutate(() => createSchoolClinicChild({
+      ...value,
+      educationalSettingSchoolYear: value.educationalSettingType
+        ? store?.educationalSettings.currentSchoolYear
+        : undefined,
+    }));
     setAddOpen(false);
   };
   const saveChild = (id: string, value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) =>
@@ -1095,7 +1158,7 @@ function AppContent() {
     <Route path="/org/:organizationId/reports"><ReportsPage store={store} /></Route>
     <Route path="/org/:organizationId"><Overview store={store} openAddChild={() => setAddOpen(true)} /></Route>
     <Route><NotFound /></Route>
-  </Switch>{addOpen && canCreateOrganizationChild && <Modal title="הוספת ילד/ה לארגון" subtitle="הפרטים יישמרו במסד הנתונים של הארגון" onClose={() => setAddOpen(false)}><ChildForm team={store.team} onSave={addChild} onClose={() => setAddOpen(false)} /></Modal>}</Shell></OrganizationCapabilityBoundary>;
+  </Switch>{addOpen && canCreateOrganizationChild && <Modal title="הוספת ילד/ה לארגון" subtitle="הפרטים יישמרו במסד הנתונים של הארגון" onClose={() => setAddOpen(false)}><ChildForm team={store.team} enabledSettingTypes={store.educationalSettings.enabledSettingTypes} onSave={addChild} onClose={() => setAddOpen(false)} /></Modal>}</Shell></OrganizationCapabilityBoundary>;
 }
 
 function App() {

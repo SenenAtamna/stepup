@@ -12,4 +12,5 @@ export type OrganizationPlanDocumentStatus = typeof OrganizationPlanDocumentStat
 export const OrganizationPlanDocumentStatus = {
   draft: 'draft',
   submitted: 'submitted',
+  approved: 'approved',
 } as const;

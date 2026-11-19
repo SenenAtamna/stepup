@@ -48,7 +48,7 @@ export function PlanDocumentPreview({
   childName: string;
   schoolYear: string;
   period: string;
-  status: "draft" | "submitted" | "unsaved";
+  status: "draft" | "submitted" | "approved" | "unsaved";
   version?: number;
   authorName?: string | null;
   overarchingGoals: Array<{ id: string; label: string; status: string }>;
@@ -63,7 +63,7 @@ export function PlanDocumentPreview({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  const statusLabel = status === "submitted" ? "הוגש לבדיקה" : status === "draft" ? "טיוטה" : "תצוגה לפני שמירה";
+  const statusLabel = status === "approved" ? "אושר מוסדית" : status === "submitted" ? "הוגש לבדיקה" : status === "draft" ? "טיוטה" : "תצוגה לפני שמירה";
   return <div className="plan-preview-backdrop" role="presentation" onMouseDown={(event) => {
     if (event.target === event.currentTarget) onClose();
   }}>

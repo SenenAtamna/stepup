@@ -12,6 +12,7 @@ import {
   getEducationalPlanFamily,
   getEducationalSetting,
   isPrimaryPlanSchemaAvailable,
+  type ChildActiveTrack,
   type EducationalSettingType,
 } from "@workspace/stepup-catalog/educational-settings";
 import type { EcoPlan } from "@workspace/stepup-catalog/ecological-types";
@@ -19,6 +20,8 @@ import {
   listOrganizationPlanDocuments,
   saveOrganizationPlanDocument,
   downloadOrganizationPlanDocx,
+  getSchoolClinicChildTrackArchive,
+  approveOrganizationTachiPlan,
   type OrganizationPlanDocumentRecord,
 } from "@/lib/schoolClinicApi";
 import { createClinicEcoTransport } from "@/components/EcologicalPanelMount";
@@ -365,9 +368,11 @@ function PlanEditor({
         <p className="page-subtitle" style={{ margin: "5px 0 0", maxWidth: 760 }}>{schema.purpose}</p>
         <p className="page-subtitle" style={{ margin: "6px 0 0", fontSize: ".8rem" }}>עבור {childName} · גרסה {document?.version ?? 0}</p>
       </div>
-      {document && <span className={`chip ${document.status === "submitted" ? "chip-teal" : "chip-sand"}`}>{document.status === "submitted"
-        ? type === "child_overarching_goals" ? "מאושרות לצוות" : "הוגש לבדיקה"
-        : "טיוטה"}</span>}
+      {document && <span className={`chip ${document.status === "submitted" || document.status === "approved" ? "chip-teal" : "chip-sand"}`}>{document.status === "approved"
+        ? "אושר מוסדית"
+        : document.status === "submitted"
+          ? type === "child_overarching_goals" ? "מאושרות לצוות" : "הוגש לבדיקה"
+          : "טיוטה"}</span>}
     </div>
     <details className="plan-guidance">
       <summary><ChevronDown size={15} />עקרונות המילוי</summary>
@@ -388,7 +393,7 @@ function PlanEditor({
         {document?.status !== "submitted" && <button type="button" className="btn btn-primary" disabled={busy} onClick={(event) => void save(event, "submitted")}><Send size={15} />{busy ? "שומר..." : type === "child_overarching_goals" ? "אישור ושיתוף עם הצוות" : "שליחה לבדיקה"}</button>}
       </>}
     </div>
-    {!editable && <p className="page-subtitle" style={{ margin: 0 }}>המסמך לקריאה בלבד. עריכה זמינה למחבר/ת בטיוטה או למנהל/ת הארגון בתח״י.</p>}
+    {!editable && <p className="page-subtitle" style={{ margin: 0 }}>המסמך לקריאה בלבד. המחנכת או הגננת מובילה את הכתיבה; מנהל/ת הארגון מאשר/ת בנפרד.</p>}
     {previewOpen && <PlanDocumentPreview
       type={type}
       content={content}
@@ -413,6 +418,7 @@ export function OrganizationPlanDocumentsPanel({
   isManager,
   canCreate,
   ecologicalAvailable,
+  activeTrack,
   initialEducationalSettingType = null,
   onOpenEcological,
 }: {
@@ -424,10 +430,12 @@ export function OrganizationPlanDocumentsPanel({
   isManager: boolean;
   canCreate: boolean;
   ecologicalAvailable: boolean;
+  activeTrack?: ChildActiveTrack;
   initialEducationalSettingType?: EducationalSettingType | null;
   onOpenEcological: () => void;
 }) {
   const [documents, setDocuments] = useState<OrganizationPlanDocumentRecord[]>([]);
+  const [trackArchive, setTrackArchive] = useState<Awaited<ReturnType<typeof getSchoolClinicChildTrackArchive>> | null>(null);
   const [professionKey, setProfessionKey] = useState<string | null>(null);
   const [childSettings, setChildSettings] = useState<ChildSettingRecord[]>([]);
   const [year, setYear] = useState(defaultSchoolYear);
@@ -440,15 +448,22 @@ export function OrganizationPlanDocumentsPanel({
   const [sharedLoading, setSharedLoading] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [archivePreview, setArchivePreview] = useState<OrganizationPlanDocumentRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
     try {
-      const result = await listOrganizationPlanDocuments(childId);
+      const [result, archive] = await Promise.all([
+        listOrganizationPlanDocuments(childId),
+        getSchoolClinicChildTrackArchive(childId).catch(() => null),
+      ]);
       setDocuments(result.documents ?? []);
       setProfessionKey(result.professionKey ?? null);
       setChildSettings(result.childSettings ?? []);
+      setTrackArchive(archive);
       setError(null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "לא ניתן לטעון את התוכניות");
@@ -463,7 +478,9 @@ export function OrganizationPlanDocumentsPanel({
     ?? (year === defaultSchoolYear() ? initialEducationalSettingType : null);
   const settingDetails = getEducationalSetting(settingType);
   const planFamily = getEducationalPlanFamily(settingType);
-  const sharedPlanAvailable = ecologicalAvailable
+  const effectiveTrack = activeTrack ?? (planFamily === "tachi" ? "tachi" : "ecological_tala");
+  const sharedPlanAvailable = effectiveTrack === "ecological_tala"
+    && ecologicalAvailable
     && Boolean(organizationId)
     && planFamily === "tala_shared"
     && isPrimaryPlanSchemaAvailable(settingType);
@@ -490,6 +507,8 @@ export function OrganizationPlanDocumentsPanel({
   }, [childId, organizationId, isManager, sharedPlanAvailable, year, period]);
 
   const currentDocuments = useMemo(() => documents.filter((document) =>
+    !document.archivedAt
+      &&
     document.documentType === type
       && document.schoolYear === year
       && (type === "child_overarching_goals" || document.period === period)
@@ -513,6 +532,7 @@ export function OrganizationPlanDocumentsPanel({
   const overarchingGoals = extractOverarchingGoals(approvedGoalsDocument);
   const rolePlanDocuments = documents.filter((document) =>
     document.documentType === "individual_discipline_tala"
+      && !document.archivedAt
       && document.schoolYear === year
       && document.period === period,
   );
@@ -530,7 +550,8 @@ export function OrganizationPlanDocumentsPanel({
     })),
   ];
   const currentUserHasProfession = Boolean(professionKey && profession.trim());
-  const isTachiLead = isManager || /גננת|מחנכת|חינוך מיוחד|הוראה מותאמת|kindergarten_teacher/i.test(profession);
+  const isTachiLead = /גננת|מחנכת|חינוך מיוחד|הוראה מותאמת|kindergarten_teacher|class_teacher/i.test(profession);
+  const tachiAvailable = effectiveTrack === "tachi" && planFamily === "tachi" && Boolean(settingType);
   const canStart = type === "child_overarching_goals"
     ? canCreate && isManager
     : type === "individual_discipline_tala"
@@ -579,6 +600,20 @@ export function OrganizationPlanDocumentsPanel({
     }
   };
 
+  const approveSelectedTachiPlan = async () => {
+    if (!isManager || type !== "tachi_inclusion_plan" || !selectedDocument || selectedDocument.status !== "submitted" || approvalBusy) return;
+    setApprovalBusy(true);
+    setApprovalError(null);
+    try {
+      await approveOrganizationTachiPlan(childId, selectedDocument.id);
+      await load();
+    } catch (failure) {
+      setApprovalError(failure instanceof Error ? failure.message : "אישור התח״י נכשל");
+    } finally {
+      setApprovalBusy(false);
+    }
+  };
+
   const changeType = (next: EditableDocumentType) => {
     setType(next);
     setCreating(false);
@@ -600,10 +635,10 @@ export function OrganizationPlanDocumentsPanel({
       <button type="button" aria-pressed={type === "child_overarching_goals"} onClick={() => changeType("child_overarching_goals")} data-testid="tab-overarching-goals">
         <Target size={17} /><span>מטרות־על</span><small>{isManager ? "ניסוח ואישור מנהלת" : "כיוונים שאושרו לילד/ה"}</small>
       </button>
-      {planFamily === "tala_shared" && isPrimaryPlanSchemaAvailable(settingType) && <button type="button" aria-pressed={false} onClick={onOpenEcological} disabled={!ecologicalAvailable} data-testid="tab-ecological-plan">
+      {effectiveTrack === "ecological_tala" && planFamily === "tala_shared" && isPrimaryPlanSchemaAvailable(settingType) && <button type="button" aria-pressed={false} onClick={onOpenEcological} disabled={!ecologicalAvailable} data-testid="tab-ecological-plan">
         <ClipboardList size={17} /><span>תל״א משותפת</span><small>{ecologicalAvailable ? "התוכנית הראשית של המסגרת" : "לא זמינה בארגון"}</small>
       </button>}
-      {planFamily === "tachi" && <button type="button" aria-pressed={type === "tachi_inclusion_plan"} onClick={() => changeType("tachi_inclusion_plan")} data-testid="tab-tachi-plan">
+      {tachiAvailable && <button type="button" aria-pressed={type === "tachi_inclusion_plan"} onClick={() => changeType("tachi_inclusion_plan")} data-testid="tab-tachi-plan">
         <BookOpenCheck size={17} /><span>תח״י</span><small>מסגרת חינוך רגילה</small>
       </button>}
     </div>
@@ -675,6 +710,8 @@ export function OrganizationPlanDocumentsPanel({
     </section>}
 
     {!settingType && <div className="plan-info" role="status">לא הוגדרה מסגרת לילד/ה לשנה הזו. מנהל/ת הארגון צריך/ה לשייך מסגרת לפני יצירת תוכנית ראשית.</div>}
+    {effectiveTrack === "tachi" && !tachiAvailable && <div className="plan-info" role="status">המסלול הוגדר כתח״י, אך המסגרת או שאלון התח״י אינם זמינים עדיין. התל״אות האישיות של אנשי הצוות נשארות זמינות.</div>}
+    {effectiveTrack === "ecological_tala" && planFamily === "tachi" && <div className="plan-info" role="status">המסגרת מתאימה לתח״י, אך המסלול הפעיל של הילד/ה הוא תל״א משותפת. ניתן לשנות את המסלול בפרטי הילד/ה.</div>}
     {settingType && settingDetails && !isPrimaryPlanSchemaAvailable(settingType) && <div className="plan-info" role="status">
       המסגרת הוגדרה: {settingDetails.label}. התוכנית הראשית ({settingDetails.default_document_type}) דורשת שאלון או preset סביבתי ייעודי ב־JSON שעדיין לא הוגדר. אפשר להמשיך בתל״א האישית של כל מטפל/ת ובמטרות־העל.
     </div>}
@@ -701,10 +738,71 @@ export function OrganizationPlanDocumentsPanel({
           : "אין עדיין מסמך לסוג ולתקופה שבחרת."}</div>}
         {!creating && selectedDocument && <PlanEditor key={`${selectedDocument.id}:${selectedDocument.version}`} type={type} childName={childName} profession={profession} document={selectedDocument} overarchingGoals={overarchingGoals} canCreate={canStart}
           schoolYear={year} periodLabel={periodLabel(period)} onSave={save} onDownload={download} onCancel={() => setSelectedId("")} />}
+        {!creating && selectedDocument?.documentType === "tachi_inclusion_plan" && selectedDocument.status === "submitted" && isManager && <div className="plan-document-actions">
+          <p className="page-subtitle" style={{ margin: 0 }}>המחנכת או הגננת הגישה את התח״י. האישור המוסדי יישמר בנפרד מהכתיבה המקצועית.</p>
+          <button type="button" className="btn btn-primary" disabled={approvalBusy} onClick={() => void approveSelectedTachiPlan()} data-testid="button-approve-tachi">
+            <Check size={15} />{approvalBusy ? "מאשר..." : "אישור מוסדי"}
+          </button>
+        </div>}
+        {approvalError && <p role="alert" className="plan-error" data-testid="tachi-approval-error">{approvalError}</p>}
+        {!creating && selectedDocument?.documentType === "tachi_inclusion_plan" && selectedDocument.status === "approved" && <p className="plan-info" role="status" data-testid="tachi-institutional-approval">
+          התח״י אושרה מוסדית{selectedDocument.institutionalApprovedAt ? ` בתאריך ${formatUpdatedAt(selectedDocument.institutionalApprovedAt)}` : ""}.
+        </p>}
         {creating && <PlanEditor key={`new:${type}:${year}:${period}`} type={type} childName={childName} profession={profession} document={null} overarchingGoals={overarchingGoals} canCreate={canStart}
           schoolYear={year} periodLabel={periodLabel(period)} onSave={save} onDownload={download} onCancel={() => setCreating(false)} />}
         {canStart && !creating && (!selectedDocument || (type === "individual_discipline_tala" && !currentDocuments.some((document) => document.authorId === currentUserId))) && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreating(true); setSelectedId(""); }} data-testid="button-new-plan-document"><Plus size={15} />{type === "individual_discipline_tala" ? "יצירת תל״א אישית שלי" : type === "child_overarching_goals" ? "הגדרת מטרות־על" : "יצירת תח״י"}</button>}
         {type === "individual_discipline_tala" && isManager && currentDocuments.length > 0 && currentDocuments.every((document) => document.authorId !== currentUserId) && <p className="page-subtitle" style={{ fontSize: ".8rem", margin: 0 }}>המסמכים של אנשי המקצוע נשארים נפרדים; המנהלת יכולה לעיין בהם אך לא לערוך בשם המחבר/ת.</p>}
       </>}
+    {((trackArchive?.documents.length ?? 0) > 0 || (trackArchive?.ecologicalPlans.length ?? 0) > 0) && <section className="plan-info" data-testid="child-track-archive">
+      <h3 className="section-title" style={{ margin: "0 0 6px" }}>ארכיון מסלולים קודמים · לקריאה בלבד</h3>
+      <p className="page-subtitle" style={{ margin: "0 0 12px", fontSize: ".82rem" }}>המסמכים נשמרו בעת שינוי המסלול. הם אינם ניתנים לעריכה, ותיעודי המפגשים נשארו בתיק.</p>
+      <div style={{ display: "grid", gap: 9 }}>
+        {(trackArchive?.documents ?? []).map((document) => <div key={document.id} className="card" style={{ padding: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }} data-testid={`archived-plan-${document.id}`}>
+          <div>
+            <strong>{document.documentType === "tachi_inclusion_plan" ? "תח״י" : document.documentType === "individual_discipline_tala" ? "תל״א אישית" : "מטרות־על"}</strong>
+            <div className="page-subtitle" style={{ fontSize: ".78rem", marginTop: 3 }}>{document.schoolYear} · {planPeriodLabel(document.period)} · גרסה {document.version} · נשמר בארכיון {formatUpdatedAt(document.archivedAt)}</div>
+            <span className="chip chip-slate">{document.status === "approved" ? "אושר מוסדית" : document.status === "submitted" ? "הוגש לבדיקה" : "טיוטה"}</span>
+          </div>
+          <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+            {document.documentType !== "child_overarching_goals" && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setArchivePreview(document)} data-testid={`button-preview-archive-${document.id}`}><Eye size={14} />צפייה</button>}
+            {(isManager || document.authorId === currentUserId) && document.documentType !== "child_overarching_goals" && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void downloadRolePlan(document)} disabled={downloadBusy === document.id} data-testid={`button-download-archive-${document.id}`}><Download size={14} />הורדת Word</button>}
+          </div>
+        </div>)}
+        {(trackArchive?.ecologicalPlans ?? []).map((plan) => {
+          const content = plan.content as Record<string, unknown>;
+          const goals = Array.isArray(content.goals) ? content.goals as Array<Record<string, unknown>> : [];
+          const descriptions = goals.flatMap((goal) => typeof goal.description === "string" && goal.description.trim() ? [goal.description.trim()] : []);
+          return <details key={plan.id} className="card" style={{ padding: 12 }} data-testid={`archived-ecological-plan-${plan.id}`}>
+            <summary style={{ cursor: "pointer", fontWeight: 700 }}>תל״א משותפת · {plan.schoolYear} · {planPeriodLabel(plan.period)} · גרסה {plan.version} · לקריאה בלבד</summary>
+            <p className="page-subtitle" style={{ fontSize: ".78rem" }}>נשמרה בארכיון {formatUpdatedAt(plan.archivedAt)} · {plan.status === "final" ? "אושרה" : "טיוטה"}</p>
+            {descriptions.length > 0 && <ul>{descriptions.map((description, index) => <li key={`${plan.id}-${index}`}>{description}</li>)}</ul>}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void downloadSharedPlan({
+              id: plan.id,
+              school_year: plan.schoolYear,
+              period: plan.period,
+              status: plan.status,
+              version: plan.version,
+              author_name: plan.authorName,
+              created_at: plan.archivedAt,
+              content: content as EcoPlan["content"],
+            } as EcoPlan)} disabled={downloadBusy === plan.id}>
+              <Download size={14} />{downloadBusy === plan.id ? "מכין Word..." : "הורדת Word"}
+            </button>
+          </details>;
+        })}
+      </div>
+    </section>}
+    {archivePreview && <PlanDocumentPreview
+      type={archivePreview.documentType as OrganizationPlanDocumentType}
+      content={archivePreview.content}
+      childName={childName}
+      schoolYear={archivePreview.schoolYear}
+      period={periodLabel(archivePreview.period)}
+      status={archivePreview.status}
+      version={archivePreview.version}
+      authorName={archivePreview.authorName}
+      overarchingGoals={[]}
+      onClose={() => setArchivePreview(null)}
+    />}
   </section>;
 }

@@ -36,6 +36,10 @@ import type {
   MetaPageViewResponse,
   OrganizationCapabilityInput,
   OrganizationCapabilityPolicy,
+  OrganizationChildInput,
+  OrganizationChildResult,
+  OrganizationChildTrackArchive,
+  OrganizationChildUpdate,
   OrganizationClinicalProfileInput,
   OrganizationClinicalProfileResponse,
   OrganizationDocumentDeliveryResponse,
@@ -55,6 +59,7 @@ import type {
   OrganizationParentConversationDraftResponse,
   OrganizationParentConversationInput,
   OrganizationParentConversationResponse,
+  OrganizationPlanDocument,
   OrganizationPlanDocumentInput,
   OrganizationPlanDocumentResponse,
   OrganizationPlanDocumentsResponse,
@@ -93,6 +98,242 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getCreateSchoolClinicChildUrl = () => {
+
+
+
+
+  return `/api/school-clinic/children`
+}
+
+export const createSchoolClinicChild = async (organizationChildInput: OrganizationChildInput, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationChildResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OrganizationChildResult>(getCreateSchoolClinicChildUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(organizationChildInput)
+  }
+);}
+
+
+
+
+
+export const getCreateSchoolClinicChildMutationKey = () => ['createSchoolClinicChild'] as const;
+
+export const getCreateSchoolClinicChildMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSchoolClinicChild>>, TError,CreateSchoolClinicChildMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSchoolClinicChild>>, TError,CreateSchoolClinicChildMutationVariables, TContext> => {
+
+const mutationKey = getCreateSchoolClinicChildMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSchoolClinicChild>>, CreateSchoolClinicChildMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createSchoolClinicChild(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSchoolClinicChildMutationResult = NonNullable<Awaited<ReturnType<typeof createSchoolClinicChild>>>
+    export type CreateSchoolClinicChildMutationBody = BodyType<OrganizationChildInput>
+    export type CreateSchoolClinicChildMutationError = ErrorType<void>
+    export type CreateSchoolClinicChildMutationVariables = {data: BodyType<OrganizationChildInput>}
+
+    export const useCreateSchoolClinicChild = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSchoolClinicChild>>, TError,CreateSchoolClinicChildMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createSchoolClinicChild>>,
+        TError,
+        CreateSchoolClinicChildMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateSchoolClinicChildMutationOptions(options));
+    }
+
+export const getUpdateSchoolClinicChildUrl = (childId: string,) => {
+
+
+
+
+  return `/api/school-clinic/children/${childId}`
+}
+
+export const updateSchoolClinicChild = async (childId: string,
+    organizationChildUpdate: OrganizationChildUpdate, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationChildResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OrganizationChildResult>(getUpdateSchoolClinicChildUrl(childId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(organizationChildUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateSchoolClinicChildMutationKey = () => ['updateSchoolClinicChild'] as const;
+
+export const getUpdateSchoolClinicChildMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSchoolClinicChild>>, TError,UpdateSchoolClinicChildMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSchoolClinicChild>>, TError,UpdateSchoolClinicChildMutationVariables, TContext> => {
+
+const mutationKey = getUpdateSchoolClinicChildMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSchoolClinicChild>>, UpdateSchoolClinicChildMutationVariables> = (props) => {
+          const {childId,data} = props ?? {};
+
+          return  updateSchoolClinicChild(childId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSchoolClinicChildMutationResult = NonNullable<Awaited<ReturnType<typeof updateSchoolClinicChild>>>
+    export type UpdateSchoolClinicChildMutationBody = BodyType<OrganizationChildUpdate>
+    export type UpdateSchoolClinicChildMutationError = ErrorType<void>
+    export type UpdateSchoolClinicChildMutationVariables = {childId: string;data: BodyType<OrganizationChildUpdate>}
+
+    export const useUpdateSchoolClinicChild = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSchoolClinicChild>>, TError,UpdateSchoolClinicChildMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSchoolClinicChild>>,
+        TError,
+        UpdateSchoolClinicChildMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateSchoolClinicChildMutationOptions(options));
+    }
+
+export const getGetSchoolClinicChildTrackArchiveUrl = (childId: string,) => {
+
+
+
+
+  return `/api/school-clinic/children/${childId}/track-archive`
+}
+
+export const getSchoolClinicChildTrackArchive = async (childId: string, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationChildTrackArchive> => {
+
+  return customFetch<OrganizationChildTrackArchive>(getGetSchoolClinicChildTrackArchiveUrl(childId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSchoolClinicChildTrackArchiveQueryKey = (childId: string,) => {
+    return [
+    `/api/school-clinic/children/${childId}/track-archive`
+    ] as const;
+    }
+
+
+export const getGetSchoolClinicChildTrackArchiveQueryOptions = <TData = Awaited<ReturnType<typeof getSchoolClinicChildTrackArchive>>, TError = ErrorType<void>>(childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSchoolClinicChildTrackArchive>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSchoolClinicChildTrackArchiveQueryKey(childId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSchoolClinicChildTrackArchive>>> = ({ signal }) => getSchoolClinicChildTrackArchive(childId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: childId !== null && childId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSchoolClinicChildTrackArchive>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSchoolClinicChildTrackArchiveQueryResult = NonNullable<Awaited<ReturnType<typeof getSchoolClinicChildTrackArchive>>>
+export type GetSchoolClinicChildTrackArchiveQueryError = ErrorType<void>
+
+
+
+export function useGetSchoolClinicChildTrackArchive<TData = Awaited<ReturnType<typeof getSchoolClinicChildTrackArchive>>, TError = ErrorType<void>>(
+ childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSchoolClinicChildTrackArchive>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSchoolClinicChildTrackArchiveQueryOptions(childId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getSetSchoolClinicMemberProfessionUrl = (memberId: string,) => {
 
@@ -905,6 +1146,76 @@ export function useDownloadOrganizationTachiDocx<TData = Awaited<ReturnType<type
 
 
 
+
+export const getApproveOrganizationTachiPlanUrl = (childId: string,
+    documentId: string,) => {
+
+
+
+
+  return `/api/school-clinic/children/${childId}/plan-documents/${documentId}/approve`
+}
+
+export const approveOrganizationTachiPlan = async (childId: string,
+    documentId: string, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationPlanDocument> => {
+
+  return customFetch<OrganizationPlanDocument>(getApproveOrganizationTachiPlanUrl(childId,documentId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApproveOrganizationTachiPlanMutationKey = () => ['approveOrganizationTachiPlan'] as const;
+
+export const getApproveOrganizationTachiPlanMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveOrganizationTachiPlan>>, TError,ApproveOrganizationTachiPlanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveOrganizationTachiPlan>>, TError,ApproveOrganizationTachiPlanMutationVariables, TContext> => {
+
+const mutationKey = getApproveOrganizationTachiPlanMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveOrganizationTachiPlan>>, ApproveOrganizationTachiPlanMutationVariables> = (props) => {
+          const {childId,documentId} = props ?? {};
+
+          return  approveOrganizationTachiPlan(childId,documentId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveOrganizationTachiPlanMutationResult = NonNullable<Awaited<ReturnType<typeof approveOrganizationTachiPlan>>>
+
+    export type ApproveOrganizationTachiPlanMutationError = ErrorType<void>
+    export type ApproveOrganizationTachiPlanMutationVariables = {childId: string;documentId: string}
+
+    export const useApproveOrganizationTachiPlan = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveOrganizationTachiPlan>>, TError,ApproveOrganizationTachiPlanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof approveOrganizationTachiPlan>>,
+        TError,
+        ApproveOrganizationTachiPlanMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveOrganizationTachiPlanMutationOptions(options));
+    }
 
 export const getDownloadOrganizationChildDossierDocxUrl = (childId: string,) => {
 

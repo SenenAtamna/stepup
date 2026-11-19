@@ -3,6 +3,7 @@ import source from "./educational-settings.v1.json";
 export const EDUCATIONAL_SETTINGS = source.setting_types;
 export type EducationalSettingType = (typeof EDUCATIONAL_SETTINGS)[number]["id"];
 export type EducationalPlanFamily = "tata_ecological" | "tala_shared" | "tala_with_inclusion" | "tachi";
+export type ChildActiveTrack = "ecological_tala" | "tachi";
 
 const PLAN_FAMILY_BY_DOCUMENT_TYPE: Record<string, EducationalPlanFamily> = {
   TATA_ECOLOGICAL: "tata_ecological",
@@ -33,6 +34,18 @@ export function getEducationalSetting(value: unknown) {
 export function getEducationalPlanFamily(value: unknown): EducationalPlanFamily | null {
   const setting = getEducationalSetting(value);
   return setting ? PLAN_FAMILY_BY_DOCUMENT_TYPE[setting.default_document_type] ?? null : null;
+}
+
+export function getDefaultChildActiveTrack(value: unknown): ChildActiveTrack {
+  return getEducationalPlanFamily(value) === "tachi" ? "tachi" : "ecological_tala";
+}
+
+export function isChildActiveTrack(value: unknown): value is ChildActiveTrack {
+  return value === "ecological_tala" || value === "tachi";
+}
+
+export function getChildActiveTrackLabel(value: unknown): string {
+  return value === "tachi" ? "תח״י" : "תל״א משותפת";
 }
 
 /**

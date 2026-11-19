@@ -32,10 +32,14 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       );
       create table public.school_clinic_children (
         id uuid primary key,
-        organization_id uuid not null references public.organizations(id) on delete cascade
+        organization_id uuid not null references public.organizations(id) on delete cascade,
+        updated_at timestamptz not null default now()
       );
       create table public.profiles (id uuid primary key references auth.users(id), is_admin boolean not null default false);
       create table public.organization_memberships (user_id uuid, organization_id uuid, status text, organization_role text);
+      create table public.school_clinic_child_assignments (
+        organization_id uuid, child_id uuid, therapist_id uuid, status text
+      );
       create table public.organization_ecological_plans (
         id uuid, organization_id uuid, child_id uuid, school_year text
       );
@@ -63,6 +67,9 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
     sql(readFileSync(new URL("../../../supabase/migrations/20261113100000_organization_plan_documents.sql", import.meta.url), "utf8"));
     sql(readFileSync(new URL("../../../supabase/migrations/20261113130000_child_overarching_goals.sql", import.meta.url), "utf8"));
     sql(readFileSync(new URL("../../../supabase/migrations/20261113140000_organization_educational_settings.sql", import.meta.url), "utf8"));
+    sql(readFileSync(new URL("../../../supabase/migrations/20261119100000_child_active_tracks_and_plan_archives.sql", import.meta.url), "utf8"));
+
+    expect(sql(`select active_track from public.school_clinic_children where id='${childA}'`)).toBe("ecological_tala");
 
     expect(sql(`set role service_role;
       select cardinality((public.set_organization_educational_settings(
@@ -84,6 +91,7 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
       select setting_type from public.set_school_clinic_child_educational_setting(
         '${orgA}', '${childA}', '2026-2027', 'mainstream_personal_eligibility', '${userA}'
       );`)).toBe("mainstream_personal_eligibility");
+    expect(sql(`select active_track from public.school_clinic_children where id='${childA}'`)).toBe("tachi");
 
     const save = (args: {
       organization: string; child: string; type: string; discipline: string | null;
@@ -124,15 +132,29 @@ it("keeps organization plan documents isolated, version-checked, and unavailable
 
     expect(sql(save({
       organization: orgA, child: childA, type: "tachi_inclusion_plan",
-      discipline: null, actor: userA, expectedVersion: 0,
+      discipline: null, actor: userA, expectedVersion: 0, status: "submitted",
     }))).toBe("1");
+    expect(sql(`set role service_role;
+      select status from public.approve_organization_tachi_plan(
+        '${orgA}', '${childA}', (select id from public.organization_plan_documents
+          where organization_id='${orgA}' and child_id='${childA}' and document_type='tachi_inclusion_plan'), '${userA}'
+      );`)).toBe("approved");
     expect(() => sql(`set role service_role;
       insert into public.organization_ecological_plans(id, organization_id, child_id, school_year)
       values ('${orgA}', '${orgA}', '${childA}', '2026-2027');`)).toThrow();
-    expect(() => sql(`set role service_role;
+    expect(sql(`set role service_role;
       select setting_type from public.set_school_clinic_child_educational_setting(
         '${orgA}', '${childA}', '2026-2027', 'special_ed_kindergarten', '${userA}'
-      );`)).toThrow();
+      );`)).toBe("special_ed_kindergarten");
+    expect(sql(`select active_track from public.school_clinic_children where id='${childA}'`)).toBe("ecological_tala");
+    expect(sql(`select count(*) from public.organization_plan_documents
+      where organization_id='${orgA}' and child_id='${childA}' and document_type='tachi_inclusion_plan'
+        and archived_at is not null and status='approved'`)).toBe("1");
+    expect(sql(`set role service_role;
+      select jsonb_array_length(public.get_organization_child_track_archive('${orgA}', '${childA}', '${userA}') -> 'documents');`)).toBe("1");
+    expect(() => sql(`set role service_role;
+      update public.organization_plan_documents set content='{"values":{"tampered":true}}'::jsonb
+      where organization_id='${orgA}' and child_id='${childA}' and document_type='tachi_inclusion_plan';`)).toThrow();
     expect(sql(save({
       organization: orgA, child: childA, type: "child_overarching_goals",
       discipline: null, actor: userA, expectedVersion: 0,
