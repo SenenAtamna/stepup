@@ -75,5 +75,5 @@
 - [Organization document deletion gate](organization-document-deletion-gate.md) — report and delivery work claims serialize with deletion before storage paths are listed; reopen the gate after a failed delete.
 - [Organization Storage upload limits](organization-storage-upload-limits.md) — the live school/clinic bucket rejects generic binary MIME types; use the DOCX MIME type for Word documents.
 - [OpenAPI Zod compatibility](openapi-zod-compatibility.md) — UUID format generation can target newer Zod helpers; use explicit patterns until generator and runtime are aligned.
-- [Ecological unsaved changes](ecological-unsaved-changes.md) — in-memory host-bridged protection; acknowledge submitted snapshots, distinguish write success from refresh failure, and never approve on departure.
+- [Ecological unsaved changes](ecological-unsaved-changes.md) — in-memory host-bridged protection; acknowledge saves and let the winning focus refresh clear initial loading.
 - [Ecological contribution saving](ecological-contribution-saving.md) — keep observation contributions manually saved because each save creates a new version.

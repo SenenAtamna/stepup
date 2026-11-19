@@ -73,7 +73,9 @@ function EcoWorkspaceView({ organizationId, transport, schoolYear, period }: { o
       if ([401, 403].includes((e as { status?: number })?.status || 0)) { setWs(null); setLoadError(msg); return; }
       if (background) setRefreshError(msg); else setLoadError(msg);
     } finally {
-      if (alive.current && gen === generation.current && !background) setLoading(false);
+      // A visible focus refresh can supersede the initial load. Its result is
+      // now authoritative too, so it must release the initial loading state.
+      if (alive.current && gen === generation.current) setLoading(false);
     }
   }, [schoolYear, period]);
 

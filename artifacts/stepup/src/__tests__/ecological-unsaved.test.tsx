@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, Link, RouterProvider } from "react-router-dom";
 import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
 import { EcologicalLeaveGuard } from "../components/EcologicalLeaveGuard";
-import { ecoFixtureTransport } from "./fixtures/ecological-unsaved";
+import { ecoFixture, ecoFixtureTransport } from "./fixtures/ecological-unsaved";
 
 afterEach(cleanup);
 function mount() {
@@ -176,6 +176,61 @@ describe("ecological unsaved changes", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(vi.mocked(t.mutate).mock.calls.at(-1)?.[2]).toMatchObject({ action: "plan", status: "draft" });
     expect(t.mutate).toHaveBeenCalledTimes(3);
+  });
+
+  it("saves and reopens an approved age-three goal with its objective", async () => {
+    const ws = ecoFixture();
+    ws.child.age = 3;
+    ws.plans = [];
+    const t = ecoFixtureTransport();
+    const initialMutate = t.mutate;
+    let draftContent: any;
+    t.load = async () => structuredClone(ws);
+    t.mutate = vi.fn(async (_year, _period, input) => {
+      if (input.action === "draft") {
+        const draft = await initialMutate(_year, _period, input) as any;
+        draftContent = {
+          ...draft.content,
+          child: ws.child,
+          sources: ws.contributions,
+        };
+        return { ...draft, content: draftContent };
+      }
+      if (input.action === "plan") {
+        ws.plans = [{
+          id: "age-three-plan",
+          version: 1,
+          status: "draft",
+          school_year: "2026-2027",
+          period: "beginning",
+          author_name: "צוות בדיקה",
+          created_at: "2026-11-18T10:00:00.000Z",
+          content: {
+            ...draftContent,
+            context: input.context,
+            goals: input.goals,
+          },
+        }] as any;
+      }
+      return { ok: true };
+    }) as any;
+
+    render(<EcologicalPanel userId="fixture-user" organizationId="fixture-org" childId="fixture-child" transport={t} />);
+    await generate();
+    await addApprovedGoal();
+    fireEvent.click(screen.getByTestId("button-save-plan-draft"));
+    await screen.findByTestId("status-plan");
+    await waitFor(() => expect(t.mutate).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      expect.objectContaining({ action: "plan", status: "draft" }),
+    ));
+
+    fireEvent.click(screen.getByTestId("tab-eco-history"));
+    fireEvent.click(await screen.findByTestId("button-reopen-plan-age-three-plan"));
+    await screen.findByTestId("goal-row-0");
+    expect((screen.getByTestId("select-objective-0-0") as HTMLSelectElement).value).toBe("objective1");
+    expect(screen.getByTestId("goal-row-0").textContent).toContain("ישתתף במשחק משותף בחצר");
   });
 
   it("queues history reopening without discarding the unrelated contribution", async () => {

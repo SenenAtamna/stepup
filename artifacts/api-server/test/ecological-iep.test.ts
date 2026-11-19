@@ -185,6 +185,53 @@ describe("ecological JSON-only source boundaries", () => {
       candidate.profession !== "speech_language_pathologist",
     )).toBe(true);
   });
+  it("keeps ages four through six inside each selected profession's approved age range", () => {
+    const approvedProfessions = [
+      "occupational_therapist",
+      "speech_language_pathologist",
+      "physical_therapist",
+      "emotional_therapist",
+      "behavior_analyst",
+      "class_teacher",
+      "kindergarten_teacher",
+    ] as const;
+    for (const profession of approvedProfessions) {
+      const ageThreeDomains = clinicalDomains(profession, 3, "special_ed_kindergarten");
+      const evidence = Object.fromEntries(ageThreeDomains.map((domain) => [
+        domain.domain_id,
+        `תצפית מאושרת למקצוע ${profession}`,
+      ]));
+      const source = {
+        ...contribution,
+        profession,
+        content: { ...emptyEcoContribution(), domainEvidence: evidence },
+      };
+
+      for (const age of [4, 5, 6]) {
+        const expected = clinicalDomains(profession, age, "special_ed_kindergarten")
+          .filter((domain) => Boolean(evidence[domain.domain_id]))
+          .flatMap((domain) => domain.activities
+            .filter((activity) => {
+              const [min, max] = activity.age_group.split("-").map(Number);
+              return age >= min && age <= max;
+            })
+            .map((activity) => adaptEcologicalTextForAge(
+              activity.goal,
+              age,
+              "special_ed_kindergarten",
+            )))
+          .sort();
+        const candidates = candidatesFor([source], age, "special_ed_kindergarten");
+
+        expect(candidates.every((candidate) =>
+          candidate.profession === profession
+          && candidate.ageMin <= age
+          && candidate.ageMax >= age,
+        )).toBe(true);
+        expect(candidates.map((candidate) => candidate.goal).sort()).toEqual(expected);
+      }
+    }
+  });
   it("offers the approved kindergarten teacher goals and objectives only with selected domain evidence", () => {
     const teacherDomains = clinicalDomains("kindergarten_teacher", 3);
     expect(teacherDomains).toHaveLength(8);

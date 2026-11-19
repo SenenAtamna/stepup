@@ -8,9 +8,10 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import process from "node:process";
 import { assertIsolatedTestProject } from "./sync-test-supabase-schema.mjs";
 
@@ -40,6 +41,7 @@ const BROWSER_SMOKE_SCOPE = process.env.ORGANIZATION_BROWSER_SMOKE_SCOPE ?? "";
 const DASHBOARD_ONLY = BROWSER_SMOKE_SCOPE === "dashboard";
 const PRIVATE_PROFILE_RESUME_ONLY = BROWSER_SMOKE_SCOPE === "profile-resume-private";
 const ORGANIZATION_PROFILE_RESUME_ONLY = BROWSER_SMOKE_SCOPE === "profile-resume-organization";
+const ECOLOGICAL_AGE_THREE_ONLY = BROWSER_SMOKE_SCOPE === "ecological-age-three";
 const DASHBOARD_SESSION_PROFESSIONS = [
   ["occupational_therapist", "ריפוי בעיסוק"],
   ["speech_language_pathologist", "קלינאות תקשורת"],
@@ -183,6 +185,25 @@ function startProxy(vitePort, apiPort, iepAiMock) {
   const server = createServer(async (request, response) => {
     const requestUrl = new URL(request.url ?? "/", "http://localhost");
     let bufferedRequest;
+    if (
+      ECOLOGICAL_AGE_THREE_ONLY
+      && request.method === "POST"
+      && requestUrl.pathname.endsWith("/ecological")
+    ) {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      bufferedRequest = Buffer.concat(chunks);
+      const body = JSON.parse(bufferedRequest.toString("utf8") || "{}");
+      if (body.action === "draft") {
+        const mocked = iepAiMock.ecologicalDraft?.(body);
+        response.writeHead(mocked ? 200 : 400, {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        });
+        response.end(JSON.stringify(mocked ?? { error: "Unexpected age-three ecological draft request" }));
+        return;
+      }
+    }
     if (request.method === "POST" && requestUrl.pathname === "/api/generate-smart-content") {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
@@ -368,7 +389,7 @@ async function seedFixture(fixture) {
     user = await createConfirmedUser();
     organization = await insertRow("organizations", {
       name: `ארגון בדיקת דפדפן ${RUN_TAG}`,
-      type: "clinic",
+      type: ECOLOGICAL_AGE_THREE_ONLY ? "school" : "clinic",
       join_code: `BROWSER${RUN_TAG.slice(-8).toUpperCase()}`,
     });
     otherOrganization = await insertRow("organizations", {
@@ -431,8 +452,8 @@ async function seedFixture(fixture) {
     child = await insertRow("school_clinic_children", {
       organization_id: organization.id,
       name: `ילד ארגוני בדיקת דפדפן ${RUN_TAG}`,
-      age: 8,
-      class_name: "ג׳2",
+      age: ECOLOGICAL_AGE_THREE_ONLY ? 3 : 8,
+      class_name: ECOLOGICAL_AGE_THREE_ONLY ? "גן בדיקה" : "ג׳2",
       status: "פעיל",
       created_by: user.id,
     });
@@ -445,6 +466,50 @@ async function seedFixture(fixture) {
       start_date: "2026-09-01",
       created_by: user.id,
     });
+    if (ECOLOGICAL_AGE_THREE_ONLY) {
+      const now = new Date();
+      const month = now.getMonth() + 1;
+      const schoolYearStart = month >= 9 ? now.getFullYear() : now.getFullYear() - 1;
+      const schoolYear = `${schoolYearStart}-${schoolYearStart + 1}`;
+      const period = month >= 9 && month <= 11
+        ? "beginning"
+        : month === 12 || month <= 3
+          ? "mid"
+          : "end";
+      await insertRow("organization_educational_settings", {
+        organization_id: organization.id,
+        enabled_setting_types: ["special_ed_kindergarten"],
+        updated_by: managerUser.id,
+      });
+      await insertRow("school_clinic_child_educational_settings", {
+        organization_id: organization.id,
+        child_id: child.id,
+        school_year: schoolYear,
+        setting_type: "special_ed_kindergarten",
+        updated_by: managerUser.id,
+      });
+      fixture.ecologicalSchoolYear = schoolYear;
+      fixture.ecologicalPeriod = period;
+      fixture.ecologicalContribution = await insertRow("organization_ecological_contributions", {
+        organization_id: organization.id,
+        child_id: child.id,
+        school_year: schoolYear,
+        period,
+        author_id: user.id,
+        author_name: `מטפלת בדיקת דפדפן ${RUN_TAG}`,
+        profession: "occupational_therapist",
+        version: 1,
+        content: {
+          answers: {},
+          notes: {},
+          environmentAnswers: {},
+          environmentNotes: {},
+          domainEvidence: {
+            ot_sensory_regulation: `תצפית בדיקה מבודדת ${RUN_TAG}`,
+          },
+        },
+      });
+    }
     await insertRow("school_clinic_sessions", {
       organization_id: organization.id,
       child_id: child.id,
@@ -588,6 +653,9 @@ async function seedFixture(fixture) {
       createdAt: fixture.createdAt,
       cleanupIds: fixture.cleanupIds,
       privateSessionMarkers: fixture.privateSessionMarkers,
+      ecologicalSchoolYear: fixture.ecologicalSchoolYear,
+      ecologicalPeriod: fixture.ecologicalPeriod,
+      ecologicalContribution: fixture.ecologicalContribution,
     };
   } catch (error) {
     await cleanFixture({
@@ -1054,7 +1122,7 @@ async function clickBrowserSelector(client, selector, label) {
         + "; text=" + document.body?.innerText?.slice(0, 800));
     }
     element.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const bounds = element.getBoundingClientRect();
     const x = bounds.left + bounds.width / 2;
     const y = bounds.top + bounds.height / 2;
@@ -1104,26 +1172,31 @@ async function openOrganizationProfessionalProfile(client, label) {
 }
 
 async function openOrganizationIepPanel(client, label) {
+  await waitForExpression(
+    client,
+    `Boolean(document.querySelector('[data-testid="button-organization-quick-iep"]'))`,
+    `${label} summaries action`,
+  );
   await clickBrowserSelector(
     client,
     '[data-testid="button-organization-quick-iep"]',
-    `${label} quick IEP menu`,
+    `${label} summaries menu`,
   );
   await waitForExpression(
     client,
     `Boolean(document.querySelector('[data-testid="menu-item-organization-summaries"]'))`,
-    `${label} organization summaries menu item`,
+    `${label} summaries menu options`,
   );
   await clickBrowserSelector(
     client,
     '[data-testid="menu-item-organization-summaries"]',
-    `${label} organization summaries menu item`,
+    `${label} organization plans`,
   );
   await waitForExpression(
     client,
     `document.querySelector('[data-testid="organization-iep-panel"]')?.getClientRects().length > 0`
-    + ` && [...document.querySelectorAll('[data-testid="organization-child-record-tabs"] [role="tab"]')].some((tab) => tab.getAttribute("aria-selected") === "true" && tab.textContent?.includes("תל"))`,
-    `${label} visible IEP panel and tab`,
+    + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="תל״א ומסמכים"][data-state="active"]'))`,
+    `${label} IEP panel`,
   );
 }
 
@@ -1621,7 +1694,7 @@ async function runOrganizationProfileResumeSmoke(
   const organizationChildAfterReload =
     `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
     + ` && document.readyState === "complete"`
-    + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+    + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`;
   await reloadAndWaitForExpression(
     client,
     organizationChildAfterReload,
@@ -1737,7 +1810,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     "the private questionnaire advancing past a skipped domain",
   );
   const profileAfterReload =
-    `window.location.pathname === "/child/${privateChildId}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="child-section-picker"]')) && document.querySelector('[data-testid="child-section-profile"]')?.getAttribute("aria-pressed") === "false"`;
+    `window.location.pathname === "/child/${privateChildId}" && document.readyState === "complete" && Boolean(document.querySelector('[role="group"][aria-label="בחירת תוכן בתיק"]')) && document.querySelector('[data-testid="child-section-profile"]')?.getAttribute("aria-pressed") === "false"`;
   await reloadAndWaitForExpression(
     browser,
     profileAfterReload,
@@ -2360,7 +2433,165 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   }
 }
 
+async function createEcologicalDraftMock(fixture) {
+  const bundlePath = join(tmpdir(), `stepup-eco-candidates-${process.pid}-${Date.now()}.mjs`);
+  execFileSync("pnpm", [
+    "--filter", "@workspace/api-server", "exec", "esbuild",
+    "src/lib/ecological-knowledge.ts",
+    "--bundle", "--platform=node", "--format=esm",
+    `--outfile=${bundlePath}`,
+  ], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    const { candidatesFor } = await import(`${pathToFileURL(bundlePath).href}?run=${encodeURIComponent(RUN_TAG)}`);
+    const candidates = candidatesFor([fixture.ecologicalContribution], 3, "special_ed_kindergarten");
+    if (candidates.some((candidate) =>
+      candidate.profession !== "occupational_therapist" || candidate.ageMin > 3 || candidate.ageMax < 3,
+    )) throw new Error("The age-three draft mock contains an unapproved profession or age range");
+    const goalCandidate = candidates[0];
+    const objectiveCandidate = candidates.find((candidate) =>
+      candidate.id !== goalCandidate?.id
+      && candidate.profession === goalCandidate?.profession
+      && candidate.domainId === goalCandidate?.domainId
+      && candidate.ageMin <= 3 && candidate.ageMax >= 3,
+    );
+    if (!goalCandidate || !objectiveCandidate) throw new Error("No approved age-three goal and objective were generated");
+    const environments = [
+      { id: "table_games", label: "משחקי שולחן" }, { id: "yard", label: "חצר" },
+      { id: "group_meeting", label: "מפגש קבוצתי" }, { id: "meal", label: "ארוחה" },
+      { id: "workshop_art", label: "סדנה ויצירה" }, { id: "toilets", label: "שירותים" },
+      { id: "free_symbolic_play", label: "משחק חופשי וסמלי" }, { id: "transitions", label: "מעברים" },
+      { id: "therapy_adapted_teaching", label: "טיפול והוראה מותאמת" },
+      { id: "nonroutine_activities", label: "פעילויות לא שגרתיות" },
+    ];
+    const measure = "ב־4 מתוך 5 הזדמנויות";
+    return (body) => {
+      if (body.action !== "draft" || body.sourceIds?.length !== 1
+        || body.sourceIds[0] !== fixture.ecologicalContribution.id) return null;
+      return {
+        content: {
+          schemaVersion: 1, configVersion: 0, educationalSettingType: "special_ed_kindergarten",
+          context: {}, sources: [fixture.ecologicalContribution], environments,
+          child: { name: fixture.child.name, age: 3 }, gaps: [], overarchingGoals: [], candidates,
+          goals: [{
+            candidateId: goalCandidate.id, timeline: "עד הערכת אמצע שנה", evaluation: measure,
+            environmentIds: ["therapy_adapted_teaching"],
+            objectives: [{ candidateId: objectiveCandidate.id, timeline: "עד הערכת אמצע שנה", evaluation: measure }],
+          }],
+        },
+        expectedVersion: 0,
+      };
+    };
+  } finally {
+    await rm(bundlePath, { force: true });
+  }
+}
+
+async function runEcologicalAgeThreeBrowserSmoke(baseUrl, fixture) {
+  const browser = await launchChromium();
+  const client = browser.client;
+  const route = `/organization/${fixture.organization.id}/child/${fixture.child.id}`;
+  try {
+    await client.send("Page.enable");
+    await client.send("Runtime.enable");
+    await client.send("Network.enable");
+    await login(client, baseUrl, { ...fixture.managerUser, organizationId: fixture.organization.id }, "age-three TALA manager");
+    await client.send("Page.navigate", { url: `${baseUrl}${route}` });
+    await waitForExpression(
+      client,
+      `window.location.pathname === ${JSON.stringify(route)} && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"]'))`,
+      "the isolated three-year-old's organization record",
+    );
+    await clickBrowserSelector(
+      client,
+      '[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="תל״א ומסמכים"]',
+      "the child's TALA and documents tab",
+    );
+    await waitForExpression(
+      client,
+      `Boolean(document.querySelector('[data-testid="section-organization-ecological-iep"]'))`
+        + ` && !document.querySelector('[data-testid="eco-loading"]')`
+        + ` && Boolean(document.querySelector('[data-testid="tab-eco-plan"]'))`,
+      "the age-three ecological plan controls",
+    );
+    await waitForExpression(
+      client,
+      `document.querySelector('[data-testid="text-eco-term"]')?.textContent?.includes(${JSON.stringify(fixture.ecologicalSchoolYear)})`
+        + ` && document.querySelector('[data-testid="select-eco-period"]')?.value === ${JSON.stringify(fixture.ecologicalPeriod)}`,
+      "the isolated child's school year and period",
+    );
+    await client.evaluate('document.querySelector(\'[data-testid="tab-eco-plan"]\')?.click()');
+    const source = `[data-testid="checkbox-source-${fixture.ecologicalContribution.id}"]`;
+    await waitForExpression(client, `Boolean(document.querySelector(${JSON.stringify(source)}))`, "the approved age-three observation");
+    await client.evaluate(`document.querySelector(${JSON.stringify(source)})?.click()`);
+    await client.evaluate('document.querySelector(\'[data-testid="button-generate-draft"]\')?.click()');
+    await waitForExpression(
+      client,
+      `Boolean(document.querySelector('[data-testid="goal-row-0"]'))`
+        + ` && Boolean(document.querySelector('[data-testid="select-objective-0-0"]')?.value)`,
+      "the approved age-three goal and objective",
+    );
+    const selection = await client.evaluate(`(() => {
+      const row = document.querySelector('[data-testid="goal-row-0"]');
+      const objective = row?.querySelector('[data-testid="select-objective-0-0"]');
+      return {
+        goal: (row?.querySelector("strong")?.textContent?.trim() || "").replace(/^\\d+\\.\\s*/, ""),
+        objectiveId: objective?.value || "",
+        objectiveText: objective?.selectedOptions?.[0]?.textContent?.trim() || "",
+      };
+    })()`);
+    if (!selection.goal || !selection.objectiveId || !selection.objectiveText) {
+      throw new Error(`Age-three approved goal/objective are missing in the draft: ${JSON.stringify(selection)}`);
+    }
+    await client.evaluate('document.querySelector(\'[data-testid="button-save-plan-draft"]\')?.click()');
+    await waitForExpression(
+      client,
+      'document.querySelector(\'[data-testid="status-plan"]\')?.textContent?.includes("הטיוטה נשמרה כגרסה חדשה")',
+      "the saved age-three TALA draft",
+    );
+    const plans = await selectRows(
+      "organization_ecological_plans",
+      `organization_id=eq.${fixture.organization.id}&child_id=eq.${fixture.child.id}`
+        + `&school_year=eq.${encodeURIComponent(fixture.ecologicalSchoolYear)}`
+        + `&period=eq.${fixture.ecologicalPeriod}&select=id,status,content`,
+    );
+    if (plans.length !== 1 || plans[0].status !== "draft") {
+      throw new Error(`Expected one saved isolated age-three TALA draft; found ${plans.length}`);
+    }
+    const content = plans[0].content;
+    const goal = content.goals?.[0];
+    const goalCandidate = content.candidates?.find((candidate) => candidate.id === goal?.candidateId);
+    const objective = goal?.objectives?.[0];
+    const objectiveCandidate = content.candidates?.find((candidate) => candidate.id === objective?.candidateId);
+    if (
+      goalCandidate?.goal !== selection.goal
+      || objective?.candidateId !== selection.objectiveId
+      || !selection.objectiveText.endsWith(objectiveCandidate?.goal ?? "")
+      || [goalCandidate, objectiveCandidate].some((candidate) =>
+        !candidate || candidate.profession !== "occupational_therapist" || candidate.ageMin > 3 || candidate.ageMax < 3,
+      )
+    ) throw new Error("The database did not retain the approved age-three goal and objective");
+
+    await client.evaluate('document.querySelector(\'[data-testid="tab-eco-history"]\')?.click()');
+    const reopen = `[data-testid="button-reopen-plan-${plans[0].id}"]`;
+    await waitForExpression(client, `Boolean(document.querySelector(${JSON.stringify(reopen)}))`, "the saved TALA version");
+    await client.evaluate(`document.querySelector(${JSON.stringify(reopen)})?.click()`);
+    await waitForExpression(
+      client,
+      `document.querySelector('[data-testid="goal-row-0"]')?.querySelector("strong")?.textContent?.includes(${JSON.stringify(selection.goal)})`
+        + ` && document.querySelector('[data-testid="select-objective-0-0"]')?.value === ${JSON.stringify(selection.objectiveId)}`,
+      "the goal and objective after reopening the saved plan",
+    );
+    console.log("[organization-browser-smoke] PASS isolated age-three goal and objective saved and reopened");
+  } finally {
+    await browser.close();
+  }
+}
+
 async function runBrowser(baseUrl, fixture, iepAiMock) {
+  if (ECOLOGICAL_AGE_THREE_ONLY) {
+    await runEcologicalAgeThreeBrowserSmoke(baseUrl, fixture);
+    return;
+  }
   let browser = await launchChromium();
   let managerBrowser;
   const requests = new Set();
@@ -2528,7 +2759,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       managerBrowser.client,
-      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`,
       "the manager's open child profile before the therapist saves",
     );
     await openOrganizationProfessionalProfile(managerBrowser.client, "the manager's profile section");
@@ -2632,7 +2863,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     const firstTherapistChildAfterReload =
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && document.readyState === "complete"`
-      + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`;
     await reloadAndWaitForExpression(
       browser.client,
       firstTherapistChildAfterReload,
@@ -2757,7 +2988,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     const secondTherapistChildAfterReload =
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && document.readyState === "complete"`
-      + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`;
     await reloadAndWaitForExpression(
       browser.client,
       secondTherapistChildAfterReload,
@@ -3120,8 +3351,8 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && document.readyState === "complete"`
       + ` && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`
-      + ` && Boolean(document.querySelector('[data-testid="organization-child-identity"]'))`
-      + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+      + ` && document.body.innerText.includes(${JSON.stringify(fixture.child.name)})`
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`;
     await reloadAndWaitForExpression(
       browser.client,
       savedIepChildAfterReload,
@@ -3761,6 +3992,9 @@ async function main() {
     fixture = await seedFixture(fixture);
     activeFixture = fixture;
     await writeFixtureJournal(fixture);
+    if (ECOLOGICAL_AGE_THREE_ONLY) {
+      iepAiMock.ecologicalDraft = await createEcologicalDraftMock(fixture);
+    }
     throwIfInterrupted();
     const apiPort = await createPort();
     const vitePort = await createPort();

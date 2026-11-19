@@ -13,3 +13,9 @@ Successful writes acknowledge only the submitted snapshot; later edits stay dirt
 **Why:** Clearing current dirty state on any successful response loses concurrent edits; retrying an already successful versioned write can produce duplicate versions or conflicts.
 
 **How to apply:** Preserve local version advancement and baseline after write success, surface refresh failures separately, and save shared plans as drafts when navigating away—never approve automatically.
+
+Workspace loading uses the same request generation for initial loads and focus-triggered refreshes. If the latest refresh supersedes the initial request, its completion must clear the initial loading state too.
+
+**Why:** A background refresh can become the winning request while the first load is still pending; if only foreground completions clear loading, the API can return 200 and update data while the panel remains stuck on its loading screen.
+
+**How to apply:** When foreground and background requests share a generation counter, let only the current generation change state, but always release loading when that current request finishes.

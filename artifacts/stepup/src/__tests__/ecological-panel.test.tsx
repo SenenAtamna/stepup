@@ -77,6 +77,26 @@ describe("ecological questionnaire fields on mobile", () => {
 });
 
 describe("EcologicalPanel", () => {
+  it("clears initial loading when a newer focus refresh supersedes the first request", async () => {
+    let resolveInitial!: (data: EcoWorkspace) => void;
+    const ws = workspace({ manager: true, canContribute: false });
+    const t = transport(ws);
+    const load = vi.fn()
+      .mockImplementationOnce(() => new Promise<EcoWorkspace>((resolve) => { resolveInitial = resolve; }))
+      .mockResolvedValueOnce(ws);
+    t.load = load;
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+
+    render(<EcologicalPanel organizationId="o1" childId="c1" transport={t} />);
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    fireEvent.focus(window);
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+
+    await screen.findByTestId("eco-plan-builder");
+    expect(screen.queryByTestId("eco-loading")).toBeNull();
+    resolveInitial(ws);
+  });
+
   it("scrolls to the teacher profile after its delayed workspace load finishes", async () => {
     let resolveLoad!: (data: EcoWorkspace) => void;
     const ws = workspace();

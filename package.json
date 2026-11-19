@@ -15,6 +15,7 @@
     "check:daily-briefing-schema": "node scripts/check-daily-briefing-schema.mjs",
     "test:daily-briefing-schema": "node --test scripts/check-daily-briefing-schema.test.mjs",
     "organization:browser-smoke": "node scripts/organization-browser-smoke.mjs",
+    "ecological:age-three-browser-smoke": "ORGANIZATION_BROWSER_SMOKE_SCOPE=ecological-age-three node scripts/organization-browser-smoke.mjs",
     "organization:teacher-ecological-regression": "node scripts/kindergarten-teacher-ecological-regression.mjs",
     "join:browser-smoke": "node scripts/join-signup-browser-smoke.mjs",
     "calendar:browser-smoke": "node scripts/calendar-browser-smoke.mjs",

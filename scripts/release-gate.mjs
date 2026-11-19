@@ -348,6 +348,18 @@ if (blockers.length === 0) {
       { timeout: 10 * 60 * 1000, env: testSupabaseEnv() },
     );
     runCommand(
+      "Age-three ecological TALA save and reopen browser smoke",
+      "pnpm",
+      ["run", "ecological:age-three-browser-smoke"],
+      {
+        timeout: 5 * 60 * 1000,
+        env: {
+          ...testSupabaseEnv(),
+          ORGANIZATION_BROWSER_SMOKE_SCOPE: "ecological-age-three",
+        },
+      },
+    );
+    runCommand(
       "Secure document delivery browser smoke",
       "pnpm",
       ["run", "document:browser-smoke"],
