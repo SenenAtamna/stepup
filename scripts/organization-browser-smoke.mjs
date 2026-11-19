@@ -1103,18 +1103,32 @@ async function openOrganizationProfessionalProfile(client, label) {
   );
 }
 
-async function openOrganizationIepAiProfileChooser(client, label) {
+async function openOrganizationIepPanel(client, label) {
   await clickBrowserSelector(
     client,
     '[data-testid="button-organization-quick-iep"]',
-    label,
+    `${label} quick IEP menu`,
+  );
+  await waitForExpression(
+    client,
+    `Boolean(document.querySelector('[data-testid="menu-item-organization-summaries"]'))`,
+    `${label} organization summaries menu item`,
+  );
+  await clickBrowserSelector(
+    client,
+    '[data-testid="menu-item-organization-summaries"]',
+    `${label} organization summaries menu item`,
   );
   await waitForExpression(
     client,
     `document.querySelector('[data-testid="organization-iep-panel"]')?.getClientRects().length > 0`
     + ` && [...document.querySelectorAll('[data-testid="organization-child-record-tabs"] [role="tab"]')].some((tab) => tab.getAttribute("aria-selected") === "true" && tab.textContent?.includes("תל"))`,
-    `${label} IEP panel`,
+    `${label} visible IEP panel and tab`,
   );
+}
+
+async function openOrganizationIepAiProfileChooser(client, label) {
+  await openOrganizationIepPanel(client, label);
   await clickBrowserSelector(
     client,
     '[data-testid="button-edit-organization-iep"]',
@@ -1193,9 +1207,29 @@ function setInputExpression(selector, value) {
   })()`;
 }
 
+function openVisibleDialogExpression() {
+  return `[...document.querySelectorAll('[role="dialog"][data-state="open"]')].find((dialog) => dialog.getClientRects().length > 0)`;
+}
+
+function dialogContainsTextExpression(text) {
+  return `(() => {
+    const dialog = ${openVisibleDialogExpression()};
+    return Boolean(dialog && dialog.innerText.includes(${JSON.stringify(text)}));
+  })()`;
+}
+
+function dialogContainsButtonExpression(text) {
+  return `(() => {
+    const dialog = ${openVisibleDialogExpression()};
+    return Boolean(dialog && [...dialog.querySelectorAll("button")]
+      .some((button) => button.textContent?.includes(${JSON.stringify(text)})));
+  })()`;
+}
+
 function clickDialogButtonExpression(label) {
   return `(() => {
-    const button = [...document.querySelectorAll('[role="dialog"] button')]
+    const dialog = ${openVisibleDialogExpression()};
+    const button = [...(dialog?.querySelectorAll("button") ?? [])]
       .find((candidate) => candidate.textContent?.includes(${JSON.stringify(label)}));
     if (!button) throw new Error("Dialog button not found: " + ${JSON.stringify(label)});
     button.click();
@@ -1268,7 +1302,8 @@ async function interceptOrganizationSessionFailure(client, sessionPath) {
 
 async function chooseDialogSelectOption(client, label) {
   await client.evaluate(`(() => {
-    const fieldLabel = [...document.querySelectorAll('[role="dialog"] label')]
+    const dialog = ${openVisibleDialogExpression()};
+    const fieldLabel = [...(dialog?.querySelectorAll("label") ?? [])]
       .find((candidate) => candidate.textContent?.includes(${JSON.stringify(label)}));
     const field = fieldLabel?.parentElement?.querySelector('button[role="combobox"]');
     if (!field) throw new Error("Dialog select not found: " + ${JSON.stringify(label)});
@@ -1286,23 +1321,28 @@ async function chooseDialogSelectOption(client, label) {
 
 async function fillProfessionSessionDocumentation(client, marker) {
   await client.evaluate(`(() => {
+    const dialog = ${openVisibleDialogExpression()};
+    if (!dialog) throw new Error("Visible session dialog not found while filling metrics");
     for (const metric of ["cooperation", "focus", "progress"]) {
-      const button = document.querySelector('[data-testid="button-session-metric-' + metric + '-3"]');
+      const button = dialog.querySelector('[data-testid="button-session-metric-' + metric + '-3"]');
       if (!button) throw new Error("Session chart metric not found: " + metric);
       button.click();
     }
   })()`);
-  const selectLabels = await client.evaluate(`(() => [...document.querySelectorAll('[role="dialog"] label')]
-    .filter((label) => label.parentElement?.querySelector('button[role="combobox"]'))
-    .map((label) => label.textContent?.trim())
-    .filter(Boolean))()`);
+  const selectLabels = await client.evaluate(`(() => {
+    const dialog = ${openVisibleDialogExpression()};
+    return [...(dialog?.querySelectorAll("label") ?? [])]
+      .filter((label) => label.parentElement?.querySelector('button[role="combobox"]'))
+      .map((label) => label.textContent?.trim())
+      .filter(Boolean);
+  })()`);
   for (const label of selectLabels) {
     await chooseDialogSelectOption(client, label);
   }
 
   await client.evaluate(`(() => {
-    const dialog = document.querySelector('[role="dialog"]');
-    if (!dialog) throw new Error("Session dialog not found while filling checkbox fields");
+    const dialog = ${openVisibleDialogExpression()};
+    if (!dialog) throw new Error("Visible session dialog not found while filling checkbox fields");
     const groups = new Set(
       [...dialog.querySelectorAll('input[type="checkbox"]')]
         .map((input) => input.closest("div.grid") || input.parentElement),
@@ -1314,8 +1354,8 @@ async function fillProfessionSessionDocumentation(client, marker) {
   })()`);
 
   await client.evaluate(`(() => {
-    const dialog = document.querySelector('[role="dialog"]');
-    if (!dialog) throw new Error("Session dialog not found while filling text fields");
+    const dialog = ${openVisibleDialogExpression()};
+    if (!dialog) throw new Error("Visible session dialog not found while filling text fields");
     const value = ${JSON.stringify(marker)};
     for (const field of dialog.querySelectorAll('input:not([type="date"]):not([type="time"]), textarea')) {
       if (field.value) continue;
@@ -1332,8 +1372,8 @@ async function fillProfessionSessionDocumentation(client, marker) {
 
 async function snapshotProfessionSessionForm(client) {
   return client.evaluate(`(() => {
-    const dialog = document.querySelector('[role="dialog"]');
-    if (!dialog) throw new Error("Session dialog not found while snapshotting structured fields");
+    const dialog = ${openVisibleDialogExpression()};
+    if (!dialog) throw new Error("Visible session dialog not found while snapshotting structured fields");
     return {
       date: dialog.querySelector("#session-date")?.value || "",
       time: dialog.querySelector("#session-time")?.value || "",
@@ -1435,12 +1475,13 @@ async function login(browser, baseUrl, account, label) {
 }
 
 async function closeDialog(client, label) {
-  await client.evaluate(
-    'document.querySelector(\'[role="dialog"] > button\')?.click()',
-  );
+  await client.evaluate(`(() => {
+    const dialog = ${openVisibleDialogExpression()};
+    dialog?.querySelector(":scope > button")?.click();
+  })()`);
   await waitForExpression(
     client,
-    'document.querySelector(\'[role="dialog"]\') === null',
+    `!${openVisibleDialogExpression()}`,
     `${label} dialog to close`,
   );
 }
@@ -1577,11 +1618,20 @@ async function runOrganizationProfileResumeSmoke(
     `document.querySelector('${profileScope} [data-testid="guided-questionnaire-autosave-status"]')?.textContent?.trim() === "נשמר אוטומטית"`,
     "the skipped organization profile domain to be saved",
   );
-  await client.send("Page.reload");
-  await waitForExpression(
+  const organizationChildAfterReload =
+    `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
+    + ` && document.readyState === "complete"`
+    + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+  await reloadAndWaitForExpression(
     client,
-    `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.trim() === "מפגשים"`,
+    organizationChildAfterReload,
     "the organization child after a real browser reload",
+  );
+  await waitForStableExpression(
+    client,
+    organizationChildAfterReload,
+    "the organization child after a real browser reload",
+    500,
   );
   await openOrganizationProfessionalProfile(client, "the organization profile after reload");
   await verifyUnansweredDomainCanBeEdited(
@@ -1686,10 +1736,16 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     activeQuestionnaireDomainChangedExpression(privateSkippedDomain, '[role="dialog"]'),
     "the private questionnaire advancing past a skipped domain",
   );
-  await browser.send("Page.reload");
+  const profileAfterReload =
+    `window.location.pathname === "/child/${privateChildId}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="child-section-picker"]')) && document.querySelector('[data-testid="child-section-profile"]')?.getAttribute("aria-pressed") === "false"`;
+  await reloadAndWaitForExpression(
+    browser,
+    profileAfterReload,
+    "the private child profile after a browser reload",
+  );
   await waitForStableExpression(
     browser,
-    `window.location.pathname === "/child/${privateChildId}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="child-section-picker"]')) && document.querySelector('[data-testid="child-section-profile"]')?.getAttribute("aria-pressed") === "false"`,
+    profileAfterReload,
     "the private child profile after a browser reload",
     500,
   );
@@ -1887,17 +1943,18 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     );
     await waitForExpression(
       browser,
-      `Boolean(document.querySelector('[role="dialog"]')) && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(profession)})`,
+      dialogContainsTextExpression(profession),
       `the ${profession} session dialog for the selected patient`,
     );
 
     const marker = `browser-smoke-session-${professionKey}-${RUN_TAG}`;
     await fillProfessionSessionDocumentation(browser, marker);
-    await browser.evaluate(setInputExpression("#session-date", "2026-09-23"));
-    await browser.evaluate(setInputExpression("#session-time", "09:17"));
+    await browser.evaluate(setInputExpression('[role="dialog"][data-state="open"] #session-date', "2026-09-23"));
+    await browser.evaluate(setInputExpression('[role="dialog"][data-state="open"] #session-time', "09:17"));
     await browser.evaluate(clickDialogButtonExpression("שלח ל-AI לסידור"));
-    await waitForExpression(browser,
-      `Boolean([...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.includes("שמור תיעוד מפגש")))`,
+    await waitForExpression(
+      browser,
+      dialogContainsButtonExpression("שמור תיעוד מפגש"),
       "the reviewed AI session before saving");
     const structuredSessionBeforeSave = await snapshotProfessionSessionForm(browser);
     const sessionsUrl = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sessions`;
@@ -1908,14 +1965,14 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
       try {
         await waitForExpression(
           browser,
-          'Boolean(document.querySelector(\'[role="dialog"]\')) && Boolean(document.querySelector(\'[data-testid="dashboard-documentation-save-error"]\'))',
+          `Boolean(${openVisibleDialogExpression()}?.querySelector('[data-testid="dashboard-documentation-save-error"]'))`,
           `the failed ${profession} dashboard session documentation save error`,
         );
       } catch (error) {
         const saveState = await browser.evaluate(`(() => ({
-          dialogOpen: Boolean(document.querySelector('[role="dialog"]')),
-          alerts: [...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent?.trim()).filter(Boolean),
-          sessionButtons: [...document.querySelectorAll('[data-testid^="button-session-metric-"]')].map((button) => ({
+          dialogOpen: Boolean(${openVisibleDialogExpression()}),
+          alerts: [...(${openVisibleDialogExpression()}?.querySelectorAll('[role="alert"]') ?? [])].map((node) => node.textContent?.trim()).filter(Boolean),
+          sessionButtons: [...(${openVisibleDialogExpression()}?.querySelectorAll('[data-testid^="button-session-metric-"]') ?? [])].map((button) => ({
             id: button.getAttribute("data-testid"),
             pressed: button.getAttribute("aria-pressed"),
           })),
@@ -1928,9 +1985,9 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     }
     if (!sessionWriteWasIntercepted) throw new Error("The browser smoke did not intercept the session insert");
     const retainedSessionDocumentation = await browser.evaluate(
-      `Boolean(document.querySelector('[role="dialog"]'))`
-      + ` && document.querySelector('[role="dialog"]')?.innerText.includes("שגיאה בשמירת המפגש")`
-      + ` && [...document.querySelectorAll('[role="dialog"] input, [role="dialog"] textarea')].some((field) => field.value.includes(${JSON.stringify(marker)}))`,
+      `(() => { const dialog = ${openVisibleDialogExpression()}; return Boolean(dialog)`
+      + ` && dialog.innerText.includes("שגיאה בשמירת המפגש")`
+      + ` && [...dialog.querySelectorAll('input, textarea')].some((field) => field.value.includes(${JSON.stringify(marker)})); })()`,
     );
     if (!retainedSessionDocumentation) {
       throw new Error(`The failed ${profession} dashboard session documentation did not retain the entered values`);
@@ -1947,7 +2004,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     await browser.evaluate(clickDialogButtonExpression("שמור תיעוד מפגש"));
     await waitForExpression(
       browser,
-      'document.querySelector(\'[role="dialog"]\')?.innerText.includes("התיעוד נשמר")',
+      dialogContainsTextExpression("התיעוד נשמר"),
       `the saved ${profession} session documentation state`,
     );
     await closeDialog(browser, `saved ${profession} session documentation`);
@@ -1984,7 +2041,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     );
     await waitForExpression(
       browser,
-      `Boolean(document.querySelector('[role="dialog"]')) && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(profession)})`,
+      dialogContainsTextExpression(profession),
       `the reopened ${profession} session editor`,
     );
     const structuredSessionAfterReopen = await snapshotProfessionSessionForm(browser);
@@ -1992,13 +2049,15 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
       throw new Error(`The ${profession} session editor did not restore all structured values after reopening`);
     }
     await browser.evaluate(clickDialogButtonExpression("שלח ל-AI לסידור"));
-    await waitForExpression(browser,
-      `Boolean([...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.includes("שמור עדכון")))`,
+    await waitForExpression(
+      browser,
+      dialogContainsButtonExpression("שמור עדכון"),
       "the reviewed session update");
     await browser.evaluate(clickDialogButtonExpression("שמור עדכון"));
     await waitForExpression(
       browser,
-      'document.querySelector(\'[role="dialog"]\')?.innerText.includes("התיעוד נשמר") || document.querySelector(\'[role="dialog"]\')?.innerText.includes("המפגש עודכן בהצלחה")',
+      `(() => { const dialog = ${openVisibleDialogExpression()}; return Boolean(dialog)`
+        + ` && (dialog.innerText.includes("התיעוד נשמר") || dialog.innerText.includes("המפגש עודכן בהצלחה")); })()`,
       `the unchanged ${profession} session update`,
     );
     await closeDialog(browser, `reopened ${profession} session documentation`);
@@ -2227,11 +2286,18 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     }
   }
 
-  await browser.send("Page.reload");
-  await waitForExpression(
+  const dashboardAfterDocumentationReload =
+    `window.location.pathname === "/dashboard" && Boolean(document.querySelector('[data-testid="dashboard-quick-actions"]'))`;
+  await reloadAndWaitForExpression(
     browser,
-    'window.location.pathname === "/dashboard" && Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+    dashboardAfterDocumentationReload,
     "the dashboard after documentation reload",
+  );
+  await waitForStableExpression(
+    browser,
+    dashboardAfterDocumentationReload,
+    "the dashboard after documentation reload",
+    500,
   );
   await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
   await waitForExpression(
@@ -2462,7 +2528,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       managerBrowser.client,
-      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.trim() === "מפגשים"`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`,
       "the manager's open child profile before the therapist saves",
     );
     await openOrganizationProfessionalProfile(managerBrowser.client, "the manager's profile section");
@@ -2536,12 +2602,8 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     iepAiMock.recommendationsByProfile = new Map([
       [primaryProfileId, [{ id: "browser-ot-goal", description: "מטרה לעדכון הפרופיל", category: "תפקוד יומיומי" }]],
     ]);
-    await managerBrowser.client.evaluate(
-      'document.querySelector(\'[data-testid="button-organization-quick-iep"]\')?.click()',
-    );
-    await waitForExpression(
+    await openOrganizationIepPanel(
       managerBrowser.client,
-      `document.querySelector('[data-testid="organization-iep-panel"]')?.getClientRects().length > 0`,
       "the manager's IEP panel after the therapist profile was updated",
     );
     await managerBrowser.client.evaluate(
@@ -2567,11 +2629,20 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     iepAiMock.enabled = false;
 
-    await browser.client.send("Page.reload");
-    await waitForExpression(
+    const firstTherapistChildAfterReload =
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
+      + ` && document.readyState === "complete"`
+      + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+    await reloadAndWaitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.trim() === "מפגשים"`,
+      firstTherapistChildAfterReload,
       "the therapist's child profile after a browser refresh",
+    );
+    await waitForStableExpression(
+      browser.client,
+      firstTherapistChildAfterReload,
+      "the therapist's child profile after a browser refresh",
+      500,
     );
     await openOrganizationProfessionalProfile(browser.client, "the first assigned therapist's profile after reload");
     await waitForExpression(
@@ -2683,11 +2754,20 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `Boolean(document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')) && document.querySelector('[data-testid="organization-team-profile-${fixture.otherUser.id}"]')?.innerText.includes("הושלם")`,
       "the second therapist's completed team profile",
     );
-    await browser.client.send("Page.reload");
-    await waitForExpression(
+    const secondTherapistChildAfterReload =
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
+      + ` && document.readyState === "complete"`
+      + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+    await reloadAndWaitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.trim() === "מפגשים"`,
+      secondTherapistChildAfterReload,
       "the second therapist's child profile after a browser refresh",
+    );
+    await waitForStableExpression(
+      browser.client,
+      secondTherapistChildAfterReload,
+      "the second therapist's child profile after a browser refresh",
+      500,
     );
     await openOrganizationProfessionalProfile(browser.client, "the second assigned therapist's profile after reload");
     await waitForExpression(
@@ -2707,11 +2787,33 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       throw new Error("The second assigned therapist's profession-specific profile was not saved exactly once");
     }
     const otherProfileId = otherProfileRows[0].id;
+    const managerAfterSecondProfileReload =
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
+      + ` && document.readyState === "complete"`
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-identity"]'))`
+      + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+    await reloadAndWaitForExpression(
+      managerBrowser.client,
+      managerAfterSecondProfileReload,
+      "the manager's child workspace after the second therapist profile was saved",
+    );
+    await waitForStableExpression(
+      managerBrowser.client,
+      managerAfterSecondProfileReload,
+      "the manager's child workspace after the second therapist profile was saved",
+      500,
+    );
+    iepAiMock.enabled = true;
+    await openOrganizationIepAiProfileChooser(
+      managerBrowser.client,
+      "the manager's refreshed IEP profile chooser",
+    );
     await waitForExpression(
       managerBrowser.client,
       `Boolean(document.querySelector('#organization-iep-ai-profile option[value="${otherProfileId}"]'))`,
-      "the second therapist's profile in the manager's open IEP selector",
+      "the second therapist's profile in the manager's refreshed IEP selector",
     );
+    iepAiMock.enabled = false;
 
     await login(
       browser.client,
@@ -2795,14 +2897,9 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`,
       "the assigned therapist's organization child record",
     );
-    await browser.client.evaluate(
-      'document.querySelector(\'[data-testid="button-organization-quick-iep"]\')?.click()',
-    );
-    await waitForExpression(
+    await openOrganizationIepPanel(
       browser.client,
-      `document.querySelector('[data-testid="organization-iep-panel"]')?.getClientRects().length > 0`
-      + ` && [...document.querySelectorAll('[data-testid="organization-child-record-tabs"] [role="tab"]')].some((tab) => tab.getAttribute("aria-selected") === "true" && tab.textContent?.includes("תל"))`,
-      "the visible organization IEP tab",
+      "the assigned therapist's organization IEP panel",
     );
     await waitForExpression(
       browser.client,
@@ -3019,16 +3116,26 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     ) {
       throw new Error(`The saved organization IEP did not preserve only the approved goal: ${JSON.stringify(savedIepRows)}`);
     }
-    await browser.client.send("Page.reload");
-    await waitForExpression(
-      browser.client,
+    const savedIepChildAfterReload =
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
+      + ` && document.readyState === "complete"`
       + ` && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`
-      + ` && Boolean(document.querySelector('[data-testid="text-organization-child-name"]'))`,
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-identity"]'))`
+      + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+    await reloadAndWaitForExpression(
+      browser.client,
+      savedIepChildAfterReload,
       "the assigned child's profile after reloading the saved organization IEP",
     );
-    await browser.client.evaluate(
-      'document.querySelector(\'[data-testid="button-organization-quick-iep"]\')?.click()',
+    await waitForStableExpression(
+      browser.client,
+      savedIepChildAfterReload,
+      "the assigned child's profile after reloading the saved organization IEP",
+      1_500,
+    );
+    await openOrganizationIepPanel(
+      browser.client,
+      "the saved organization IEP after reload",
     );
     const savedIepTestId = `organization-iep-${savedIepRows[0].id}`;
     await waitForExpression(
@@ -3343,7 +3450,6 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     if (!secondAdminOrganizationRequest) {
       throw new Error("The platform administrator did not select the second organization through the organization-context API");
     }
-    await browser.client.send("Page.reload");
     const reloadedOrganizationIsScoped =
       `window.location.pathname === "/organization/${fixture.otherOrganization.id}"`
       + ` && document.querySelector("h1")?.textContent === ${JSON.stringify(fixture.otherOrganization.name)}`
@@ -3352,6 +3458,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       + ` && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')`
       + ` && !document.body.innerText.includes(${JSON.stringify(fixture.child.name)})`
       + ` && !document.body.innerText.includes(${JSON.stringify(fixture.otherChild.name)})`;
+    await reloadAndWaitForExpression(
+      browser.client,
+      reloadedOrganizationIsScoped,
+      "the second organization and only its child after a browser reload",
+    );
     await waitForStableExpression(
       browser.client,
       reloadedOrganizationIsScoped,
@@ -3448,11 +3559,21 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `document.body.innerText.includes(${JSON.stringify(newNote)}) && !document.querySelector('[data-testid="organization-session-save-error"]')`,
       "the retried organization session",
     );
-    await browser.client.send("Page.reload");
-    await waitForExpression(
+    const savedOrganizationSessionAfterReload =
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
+      + ` && document.readyState === "complete"`
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`
+      + ` && document.body.innerText.includes(${JSON.stringify(newNote)})`;
+    await reloadAndWaitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.body.innerText.includes(${JSON.stringify(newNote)})`,
+      savedOrganizationSessionAfterReload,
       "the saved organization session after reload",
+    );
+    await waitForStableExpression(
+      browser.client,
+      savedOrganizationSessionAfterReload,
+      "the saved organization session after reload",
+      500,
     );
     const savedRows = await selectRows(
       "school_clinic_sessions",
@@ -3657,6 +3778,10 @@ async function main() {
         PORT: String(apiPort),
         NODE_ENV: "development",
         EMAIL_DELIVERY_DISABLED: "1",
+        // This temporary API server shares the isolated test project with
+        // integration tests. Do not let its startup/periodic account sweep ban
+        // their disposable users while the browser flow is running.
+        DISABLE_AUTH_BAN_SYNC: "1",
       },
     );
     await waitForHttp(`http://127.0.0.1:${apiPort}/api/healthz`, api, "the API server");

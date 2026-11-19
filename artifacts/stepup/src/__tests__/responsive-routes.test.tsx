@@ -683,7 +683,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
       const privateIdentityBar = screen.getByTestId("private-child-identity");
       expect(privateBackButton.compareDocumentPosition(privateIdentityBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(privateIdentityBar.compareDocumentPosition(quickActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(screen.queryByTestId("child-section-picker")).toBeNull();
+      expect(screen.getByTestId("child-section-picker")).toBeTruthy();
+      expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
       expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
       expect(screen.getByRole("heading", { name: "תיעוד מפגשים שבועי" })).toBeTruthy();
 
@@ -705,7 +706,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
       fireEvent.click(screen.getByTestId("child-section-profile"));
       expect(screen.getByRole("heading", { name: "מאפייני הילד/ה" })).toBeTruthy();
-      expect(screen.queryByTestId("child-section-picker")).toBeNull();
+      expect(screen.getByTestId("child-section-picker")).toBeTruthy();
+      expect(screen.getByTestId("child-section-profile").getAttribute("aria-pressed")).toBe("true");
       expectNoDocumentOverflow(width);
     },
   );

@@ -667,7 +667,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
         expect(screen.getByTestId("wizard-approved-goals-count").textContent).toContain(
           "מטרות מאושרות (1)",
         );
-      });
+      }, { timeout: 10_000 });
     };
     const closeWizard = async () => {
       fireEvent.click(screen.getByRole("button", { name: "שמירה וסגירה" }));

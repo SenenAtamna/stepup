@@ -417,7 +417,13 @@ async function runSmoke() {
     "StepUp API",
     "pnpm",
     ["--filter", "@workspace/api-server", "run", "dev"],
-    { ...commonEnv, PORT: String(apiPort), NODE_ENV: "development", APP_PUBLIC_URL: baseUrl },
+    {
+      ...commonEnv,
+      PORT: String(apiPort),
+      NODE_ENV: "development",
+      APP_PUBLIC_URL: baseUrl,
+      DISABLE_AUTH_BAN_SYNC: "1",
+    },
   );
   let browser;
   try {

@@ -66,12 +66,29 @@ export function GoalsEditor({
   );
   const displayCandidate = (candidate: EcoCandidate) => adaptEcologicalCandidateForAge(candidate, childAge, settingType);
   const update = (i: number, p: Partial<EcoGoalRow>) => onChange(goals.map((g, j) => (j === i ? { ...g, ...p } : g)));
-  const smartCandidates: SmartGoalCandidate[] = candidates.map((candidate) => {
-    const sameProfessionDomain = candidates.filter((other) =>
-      other.id !== candidate.id
-      && other.profession === candidate.profession
-      && other.domainId === candidate.domainId,
-    );
+  const parentOf = (candidate: EcoCandidate) => {
+    if (candidate.parentCandidateId) return candidate.parentCandidateId;
+    if (candidate.profession !== "kindergarten_teacher" || !candidate.activity.startsWith("יעד ")) return undefined;
+    return candidates.find((parent) =>
+      parent.profession === candidate.profession
+      && parent.domainId === candidate.domainId
+      && parent.activity.startsWith("מטרה שנתית"),
+    )?.id;
+  };
+  const objectiveCandidates = (candidate: EcoCandidate) => {
+    const explicitChildren = candidates.filter((item) => parentOf(item) === candidate.id);
+    return explicitChildren.length
+      ? explicitChildren
+      : candidates.filter((item) =>
+        !parentOf(item)
+        && item.id !== candidate.id
+        && item.profession === candidate.profession
+        && item.domainId === candidate.domainId,
+      );
+  };
+  const recommendationCandidates = candidates.filter((candidate) => !parentOf(candidate));
+  const smartCandidates: SmartGoalCandidate[] = recommendationCandidates.map((candidate) => {
+    const sameProfessionDomain = objectiveCandidates(candidate);
     return {
       id: candidate.id,
       profession: candidate.profession,
@@ -85,7 +102,9 @@ export function GoalsEditor({
         const match = matchingApprovedOverarchingGoal(candidate.domainLabel, overarchingGoals);
         return match ? [match.id] : [];
       })(),
-      objectives: sameProfessionDomain.slice(0, 8).map((item) => displayCandidate(item).goal),
+      objectives: candidate.objectives?.length
+        ? candidate.objectives
+        : sameProfessionDomain.slice(0, 8).map((item) => displayCandidate(item).goal),
       indicators: candidate.indicators,
       strategies: candidate.strategies?.length
         ? candidate.strategies
@@ -115,12 +134,15 @@ export function GoalsEditor({
     const candidate = candidates.find((item) => item.id === selection.candidate.id);
     if (!candidate) return;
     const objectiveIds = selection.objectives.flatMap((objective) => {
-      const matching = candidates.find((item) =>
-        item.profession === candidate.profession
-        && item.goal === objective,
+      const matching = objectiveCandidates(candidate).find((item) =>
+        item.goal === objective,
       );
-      return matching ? [{ candidateId: matching.id, timeline: selection.timeline, evaluation: "" }] : [];
-    }).slice(0, MAX_OBJECTIVES);
+      return matching ? [{
+        candidateId: matching.id,
+        timeline: selection.timeline,
+        evaluation: matching.indicators?.[0] ?? "",
+      }] : [];
+    }).slice(0, objectiveLimit);
     const next: EcoGoalRow = {
       candidateId: candidate.id,
       timeline: selection.timeline,
@@ -133,17 +155,22 @@ export function GoalsEditor({
     onChange([...goals, next]);
   };
   const proposalCandidate = (proposal: EcoGoalProposal) => candidates.find((candidate) =>
-    candidate.goal.trim() === proposal.description.trim()
+    !parentOf(candidate)
+    && candidate.goal.trim() === proposal.description.trim()
     && (ECO_QUESTIONNAIRES[candidate.profession]?.profession || candidate.profession)
       .trim().toLocaleLowerCase("he-IL") === proposal.profession.trim().toLocaleLowerCase("he-IL"),
   );
   const proposalObjectives = (proposal: EcoGoalProposal, candidate: EcoCandidate) =>
     (proposal.objectives ?? []).flatMap((objective) => {
-      const matching = candidates.find((item) =>
-        item.profession === candidate.profession && item.goal.trim() === objective.trim(),
+      const matching = objectiveCandidates(candidate).find((item) =>
+        item.goal.trim() === objective.trim(),
       );
-      return matching ? [{ candidateId: matching.id, timeline: proposal.timeline, evaluation: "" }] : [];
-    }).slice(0, MAX_OBJECTIVES);
+      return matching ? [{
+        candidateId: matching.id,
+        timeline: proposal.timeline,
+        evaluation: matching.indicators?.[0] ?? "",
+      }] : [];
+    }).slice(0, objectiveLimit);
   const acceptProposal = (proposal: EcoGoalProposal) => {
     const candidate = proposalCandidate(proposal);
     if (!candidate || goals.length >= MAX_GOALS || goals.some((goal) => goal.candidateId === candidate.id)) return;
@@ -170,8 +197,8 @@ export function GoalsEditor({
 
   return <div style={{ display: "grid", gap: 14 }}>
     <div>
-      <p className="eco-label">המלצות מועמדות ({candidates.length})</p>
-      {candidates.length === 0
+      <p className="eco-label">המלצות מועמדות ({recommendationCandidates.length})</p>
+      {recommendationCandidates.length === 0
         ? <p className="eco-alert eco-alert-warn" style={{ margin: 0 }} data-testid="empty-candidates">לא נמצאו המלצות תואמות לתחומים ולראיות שבתצפיות שנבחרו.</p>
         : <UnifiedGoalSelectionModal
           candidates={smartCandidates}
@@ -332,12 +359,20 @@ export function GoalsEditor({
                   : objectiveCandidate ? measurementGuidanceForProfession(objectiveCandidate.profession) : [];
                 return <div key={k} className="eco-grid2" style={{ alignItems: "end" }}>
                   <div style={{ gridColumn: "1 / -1" }}><label className="eco-label" htmlFor={`obj-${i}-${k}`}>יעד {k + 1} (מתוך ההמלצות המאושרות)</label>
-                    <select id={`obj-${i}-${k}`} className="eco-select" value={o.candidateId} onChange={(e) => setO({ candidateId: e.target.value })} data-testid={`select-objective-${i}-${k}`}>
+                    <select id={`obj-${i}-${k}`} className="eco-select" value={o.candidateId} onChange={(e) => {
+                      const selectedCandidate = c
+                        ? objectiveCandidates(c).find((item) => item.id === e.target.value)
+                        : undefined;
+                      setO({
+                        candidateId: e.target.value,
+                        evaluation: selectedCandidate?.indicators?.[0] ?? "",
+                      });
+                    }} data-testid={`select-objective-${i}-${k}`}>
                       <option value="">בחירת המלצה</option>
-                       {candidates.map((c) => {
-                         const shownOption = displayCandidate(c);
-                         return <option key={c.id} value={c.id}>{shownOption.domainLabel} · {shownOption.goal}</option>;
-                       })}
+                       {c ? objectiveCandidates(c).map((candidateOption) => {
+                         const shownOption = displayCandidate(candidateOption);
+                         return <option key={candidateOption.id} value={candidateOption.id}>{shownOption.goal}</option>;
+                       }) : null}
                     </select></div>
                   <div><label className="eco-label" htmlFor={`obj-t-${i}-${k}`}>לוח זמנים</label>
                     <input id={`obj-t-${i}-${k}`} className="eco-input" maxLength={MAX_SHORT} value={adaptEcologicalTextForAge(o.timeline, childAge, settingType)} onChange={(e) => setO({ timeline: e.target.value })} data-testid={`input-objective-timeline-${i}-${k}`} /></div>
@@ -358,7 +393,7 @@ export function GoalsEditor({
                   {!o.candidateId && <p className="eco-muted" style={{ color: "var(--eco-warn)", margin: 0, gridColumn: "1 / -1" }}>יש לבחור המלצה מאושרת ליעד זה.</p>}
                 </div>;
               })}
-              <button type="button" className="eco-btn eco-btn-sm" style={{ justifySelf: "start" }} disabled={!candidates.length || (g.objectives || []).length >= objectiveLimit}
+              <button type="button" className="eco-btn eco-btn-sm" style={{ justifySelf: "start" }} disabled={!c || !objectiveCandidates(c).length || (g.objectives || []).length >= objectiveLimit}
                 onClick={() => update(i, { objectives: [...(g.objectives || []), { candidateId: "", timeline: "", evaluation: "" }] })} data-testid={`button-add-objective-${i}`}>הוספת יעד לטווח קצר</button>
             </div>
           </div>;

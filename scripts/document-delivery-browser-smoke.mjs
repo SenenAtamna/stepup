@@ -484,6 +484,7 @@ async function runSmoke() {
       PORT: String(apiPort),
       NODE_ENV: "development",
       APP_PUBLIC_URL: baseUrl,
+      DISABLE_AUTH_BAN_SYNC: "1",
       EMAIL_DELIVERY_TEST_MODE: "1",
       EMAIL_DELIVERY_CAPTURE_FILE: captureFile,
       DISABLE_DOCUMENT_DELIVERY_RECOVERY: "1",

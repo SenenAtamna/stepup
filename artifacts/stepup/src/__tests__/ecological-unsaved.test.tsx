@@ -220,6 +220,6 @@ describe("ecological unsaved changes", () => {
     fireEvent.focus(window);
     await screen.findByTestId("eco-load-error");
     expect(screen.queryByTestId("eco-contribution-editor")).toBeNull();
-    expect(unload()).toBe(false);
+    await waitFor(() => expect(unload()).toBe(false));
   });
 });

@@ -13,7 +13,7 @@ import {
   requiresQuantitativeSuccessIndicators,
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 import type { EcoProfessionalProfileFallback, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
-import { buildEcologicalDraft, clinicalDomains, EcoError, selectedSources, validateModelSelection } from "../lib/ecological-knowledge";
+import { buildEcologicalDraft, clinicalDomains, ecologicalGoalsFromModelSelection, EcoError, selectedSources } from "../lib/ecological-knowledge";
 import { applySharedEcologicalGoalRules } from "../lib/ecological-plan-rules";
 import { expectedVersion, record, validateContext, validateContribution, validateEnvironments, validateGoals } from "../lib/ecological-validation";
 import { buildEcologicalDocx } from "../lib/ecological-docx";
@@ -349,9 +349,9 @@ router.post(path, async (req, res): Promise<void> => {
         // AI sees approved knowledge only, with evidence eligibility already enforced.
         // No names, child narratives, PDF examples or markdown library are sent.
         const output = await callOpenAIWithRetry(
-          "Return JSON with candidateIds only. Select only identifiers from the supplied approved JSON candidates. Do not write any goals, clinical findings or recommendations. The evidence eligibility has been checked by the application. No external knowledge.",
-          JSON.stringify({ candidates: draft.candidates.map((item) => ({
-            id: item.id, domain: item.domainLabel, goal: item.goal, activity: item.activity,
+          "Return JSON with candidateIds only. Select only identifiers from the supplied approved JSON professional goals. Short-term objectives are nested under their parent goal and must never be selected as independent goals. Do not write any goals, clinical findings or recommendations. The evidence eligibility has been checked by the application. No external knowledge.",
+          JSON.stringify({ candidates: draft.candidates.filter((item) => !item.parentCandidateId).map((item) => ({
+            id: item.id, domain: item.domainLabel, goal: item.goal, objectives: item.objectives, activity: item.activity,
           })) }),
           { model: getOpenAIFastModel(), temperature: 0, maxTokens: 4000 },
           "initial_iep", undefined,
@@ -359,7 +359,7 @@ router.post(path, async (req, res): Promise<void> => {
             usageContext: { taskType: "organization_ecological_iep" } },
         );
         draft.goals = applySharedEcologicalGoalRules(
-          validateModelSelection(output, draft.candidates).map((candidateId) => ({ candidateId, timeline: "", evaluation: "" })),
+          ecologicalGoalsFromModelSelection(output, draft.candidates),
           draft.candidates,
           draft.overarchingGoals,
           draft.environments,

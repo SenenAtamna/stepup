@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { PROFESSION_CLINICAL_DECISION_ENGINE as knowledge } from "../routes/smart-content/library/generated/profession-clinical-decision-engine";
-import type { EcoCandidate, EcoContribution, EcoPlanContent, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import type { EcoCandidate, EcoContribution, EcoGoal, EcoPlanContent, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { emptyEcoContext } from "@workspace/stepup-catalog/ecological-types";
 import { ECOLOGICAL_APPROVED_CLINICAL_GOALS } from "@workspace/stepup-catalog/ecological-approved-clinical-goals";
 import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
@@ -120,9 +120,27 @@ export function candidatesFor(sourcesSelected: EcoContribution[], age: number | 
         ? ECOLOGICAL_APPROVED_CLINICAL_GOALS.kindergarten_teacher.goals
           .find((goal) => goal.id === domain.domain_id)
         : undefined;
+      const parentActivity = kindergartenGoal
+        ? domain.activities.find((item) => item.name === "מטרה שנתית")
+        : undefined;
       for (const activity of domain.activities) {
         const [min, max] = activity.age_group.split("-").map(Number);
         if (age === null || age < min || age > max) continue;
+        const objectiveIndex = /^יעד (\d+)$/.exec(activity.name);
+        const approvedIndicators = kindergartenGoal
+          ? activity.name === "מטרה שנתית"
+            ? [kindergartenGoal.indicators]
+            : objectiveIndex
+              ? [kindergartenGoal.objective_success_criteria[Number(objectiveIndex[1]) - 1]]
+              : []
+          : [];
+        const parentCandidateId = kindergartenGoal
+          && objectiveIndex
+          && parentActivity
+          ? `${contribution.profession}:${domain.domain_id}:${createHash("sha256")
+            .update(JSON.stringify({ activity: parentActivity, adaptations: domain.environmental_adaptations }))
+            .digest("hex").slice(0, 16)}`
+          : undefined;
         // Content hash prevents a later corpus edit from silently reinterpreting an ID.
         const hash = createHash("sha256").update(JSON.stringify({ activity, adaptations: domain.environmental_adaptations })).digest("hex").slice(0, 16);
         const id = `${contribution.profession}:${domain.domain_id}:${hash}`;
@@ -149,8 +167,22 @@ export function candidatesFor(sourcesSelected: EcoContribution[], age: number | 
               .filter(Boolean).join(" · "),
             materials: activity.materials,
             adaptations: [...domain.environmental_adaptations],
+            ...(parentCandidateId ? { parentCandidateId } : {}),
+            ...(kindergartenGoal && (activity.name === "מטרה שנתית" || objectiveIndex)
+              ? {
+                  indicators: approvedIndicators,
+                  ...(activity.name === "מטרה שנתית"
+                    ? {
+                  objectives: [...kindergartenGoal.objectives],
+                  strategies: [...kindergartenGoal.strategies],
+                  accommodations: [...kindergartenGoal.accommodations],
+                  timeline: kindergartenGoal.timeline,
+                    }
+                    : {}),
+                }
+                : {}),
             measurementGuidance: kindergartenGoal
-              ? [kindergartenGoal.indicators]
+              ? approvedIndicators
               : [...ECOLOGICAL_PROFESSION_GUIDANCE[contribution.profession as keyof typeof ECOLOGICAL_PROFESSION_GUIDANCE]
                 .measurement_guidance],
             source: contribution.profession === "kindergarten_teacher"
@@ -227,12 +259,36 @@ export function buildEcologicalDraft(workspace: EcoWorkspace, selected: EcoContr
 
 /** Model is allowed to choose source IDs only, never write clinical prose. */
 export function validateModelSelection(output: unknown, candidates: EcoCandidate[]): string[] {
+  const selectableCandidates = candidates.filter((candidate) => !candidate.parentCandidateId);
   const obj = output as { candidateIds?: unknown };
   if (!obj || typeof obj !== "object" || Array.isArray(obj) || Object.keys(obj).some((key) => key !== "candidateIds")
-    || !Array.isArray(obj.candidateIds) || obj.candidateIds.length > candidates.length
-    || obj.candidateIds.some((id) => typeof id !== "string" || !candidates.some((candidate) => candidate.id === id))
+    || !Array.isArray(obj.candidateIds) || obj.candidateIds.length > selectableCandidates.length
+    || obj.candidateIds.some((id) => typeof id !== "string" || !selectableCandidates.some((candidate) => candidate.id === id))
     || new Set(obj.candidateIds).size !== obj.candidateIds.length) {
     throw new EcoError(502, "eco_invalid_ai", "תשובת ה-AI לא תאמה את מקורות ה-JSON המאושרים. לא נשמרה תוכנית; אפשר לנסות שוב.");
   }
   return obj.candidateIds as string[];
+}
+
+export function ecologicalGoalsFromModelSelection(
+  output: unknown,
+  candidates: EcoCandidate[],
+): EcoGoal[] {
+  const candidateById = new Map(candidates.map((candidate) => [candidate.id, candidate]));
+  return validateModelSelection(output, candidates).map((candidateId) => {
+    const parent = candidateById.get(candidateId);
+    const children = candidates.filter((candidate) => candidate.parentCandidateId === candidateId);
+    return {
+      candidateId,
+      timeline: parent?.timeline ?? "",
+      evaluation: parent?.indicators?.[0] ?? "",
+      ...(children.length ? {
+        objectives: children.map((child) => ({
+          candidateId: child.id,
+          timeline: parent?.timeline ?? "",
+          evaluation: child.indicators?.[0] ?? "",
+        })),
+      } : {}),
+    };
+  });
 }

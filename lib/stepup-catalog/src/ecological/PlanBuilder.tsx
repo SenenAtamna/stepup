@@ -75,7 +75,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
       setDraftSourceIds([...sourceIds]);
       setExpectedVersion(res.expectedVersion);
       setStep("goals");
-      setNotice(`נוצרה טיוטה עם ${res.content.candidates.length} המלצות מועמדות. שדות ההקשר נשמרו; מטרות ללא מקור תקף הוסרו. יש לבדוק את הבחירה לפני שמירה.`);
+      setNotice(`נוצרה טיוטה עם ${res.content.candidates.filter((candidate) => !candidate.parentCandidateId).length} המלצות מועמדות. שדות ההקשר נשמרו; מטרות ללא מקור תקף הוסרו. יש לבדוק את הבחירה לפני שמירה.`);
     } catch (e) { setError(errorMessage(e, "יצירת הטיוטה נכשלה")); } finally { operation.current = false; setBusy(null); }
   };
 

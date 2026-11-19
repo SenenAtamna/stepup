@@ -592,7 +592,7 @@ const ChildProfile = () => {
         <div className="w-full min-w-0 space-y-4" dir="rtl">
           <div className="space-y-2">
             <h2 className="text-sm font-bold text-slate-700">מה תרצה לפתוח בתיק?</h2>
-            <div role="group" aria-label="בחירת תוכן בתיק" className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
+            <div role="group" aria-label="בחירת תוכן בתיק" className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3" data-testid="child-section-picker">
               <button
                 type="button"
                 aria-pressed={activeTab === "sessions"}

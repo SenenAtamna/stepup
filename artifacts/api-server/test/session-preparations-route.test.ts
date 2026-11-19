@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CreateSessionPreparationTemplateFallbackBody } from "@workspace/api-zod";
 import { SQL_SETUP_SCRIPT } from "../../stepup/src/utils/sql-templates";
 import { publicPreparation } from "../src/routes/session-preparations";
@@ -75,6 +75,24 @@ async function deleteUser(id: string) {
     method: "DELETE",
     headers: serviceHeaders,
   }).catch(() => undefined);
+}
+
+async function setSubscriptionStatus(userId: string, status: "active" | "expired") {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}`, {
+    method: "PATCH",
+    headers: { ...serviceHeaders, Prefer: "return=minimal" },
+    body: JSON.stringify({ subscription_status: status, payment_exempt: false }),
+  });
+  if (!response.ok) throw new Error(`set subscription ${status}: ${await response.text()}`);
+}
+
+async function clearAuthBan(userId: string) {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
+    method: "PUT",
+    headers: serviceHeaders,
+    body: JSON.stringify({ ban_duration: "none" }),
+  });
+  if (!response.ok) throw new Error(`clear test auth ban: ${await response.text()}`);
 }
 
 describe("session preparation route safeguards", () => {
@@ -185,6 +203,18 @@ describeIf("session preparation history (live integration)", () => {
   let server: Server | null = null;
   let apiBase = "";
 
+  beforeEach(async () => {
+    if (!expired) return;
+    await setSubscriptionStatus(expired.id, "active");
+    await clearAuthBan(expired.id);
+  });
+
+  afterEach(async () => {
+    if (!expired) return;
+    await setSubscriptionStatus(expired.id, "active");
+    await clearAuthBan(expired.id);
+  });
+
   async function callRoute(
     path: string,
     user: User,
@@ -213,13 +243,6 @@ describeIf("session preparation history (live integration)", () => {
       createConfirmedUser("unrelated"),
       createConfirmedUser("expired"),
     ]);
-    const expiredProfile = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${expired.id}`, {
-      method: "PATCH",
-      headers: { ...serviceHeaders, Prefer: "return=minimal" },
-      body: JSON.stringify({ subscription_status: "expired", payment_exempt: false }),
-    });
-    if (!expiredProfile.ok) throw new Error(`expire profile: ${await expiredProfile.text()}`);
-
     childId = (await serviceInsert("children", {
       therapist_id: owner.id,
       name: `ילד הכנות ${RUN_TAG}`,
@@ -390,6 +413,10 @@ describeIf("session preparation history (live integration)", () => {
       expect(worksheet.json.preparation).not.toHaveProperty(privateField);
     }
 
+    await setSubscriptionStatus(expired.id, "expired");
+    // This verifies the API subscription gate, not Supabase's separate auth
+    // ban. Keep the user token valid so the expected response is the route's 403.
+    await clearAuthBan(expired.id);
     const expiredRead = await callRoute(
       `/session-preparations?childId=${childId}`,
       expired,

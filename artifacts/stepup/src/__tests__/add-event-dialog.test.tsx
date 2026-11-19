@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { testState, getUser, from, showSuccess, showError } = vi.hoisted(() => ({
   testState: {
@@ -25,8 +25,12 @@ vi.mock("@/utils/toast", () => ({ showSuccess, showError }));
 
 import AddEventDialog from "@/components/AddEventDialog";
 
-beforeEach(() => {
+afterEach(async () => {
   cleanup();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+});
+
+beforeEach(() => {
   testState.existingEvents = [];
   testState.insertedEvents = [];
   getUser.mockReset();

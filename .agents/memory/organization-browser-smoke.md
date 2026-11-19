@@ -75,14 +75,32 @@ New CDP sessions may begin on an opaque `about:blank` document, where reading `l
 
 **How to apply:** Launch with an explicit blank page, poll until a page target is available, and navigate to the app origin before touching browser storage.
 
-After a browser reload, wait for a state that proves the new React page has rendered before using controls; when scrolling to a CDP click target, use an instant scroll and wait for layout to settle.
+After a browser reload, confirm `performance.timeOrigin` changed, then wait for a route-specific rendered state to remain stable before using controls; when scrolling to a CDP click target, use an instant scroll and wait for layout to settle.
 
-**Why:** A reload command can return while the old DOM still satisfies generic selectors, and smooth scrolling can leave the measured click point outside the viewport.
+**Why:** A reload command can return while the old DOM still satisfies generic selectors, or a new document can briefly show an incomplete loading state before authentication and child data finish rendering; smooth scrolling can also leave the measured click point outside the viewport.
 
-**How to apply:** After reload, assert a route-specific default state such as the reset active tab; scroll targets with `behavior: "instant"` and allow two animation frames before dispatching mouse input.
+**How to apply:** After reload, require a changed document time plus a route-specific default state such as the reset active tab, keep it true briefly before interacting, and scroll targets with `behavior: "instant"` before dispatching mouse input.
+
+When a browser smoke's temporary API server shares the isolated test Supabase project with API integration tests, disable its startup and periodic auth-ban synchronization.
+
+**Why:** A full-project sync can ban another test's disposable expired user and turn an expected API 403 into an authentication 401.
+
+**How to apply:** Set `DISABLE_AUTH_BAN_SYNC=1` only for the temporary browser-smoke API process; keep auth-ban synchronization enabled for ordinary and production servers.
 
 Private child records load one content section at a time; navigating to a child route does not make the session or profile panel active by itself.
 
 **Why:** The section picker is the intentional default state, so tests that inspect hidden session/profile content can fail even when the route and data are correct.
 
 **How to apply:** In browser checks, select the sessions, reports, or profile section explicitly and wait for its pressed/active state before asserting section-specific content.
+
+Radix dropdown smoke checks must use real CDP mouse input to open the trigger, then select the intended menu item; reload waits must target test IDs that the current component actually renders.
+
+**Why:** Programmatic `.click()` did not open a Radix menu that listens for pointer-down, and an old nonexistent child-name test ID caused a false reload timeout even though the profile was visible.
+
+**How to apply:** Reuse a browser-click helper for dropdown triggers and menu items, and verify wait selectors against the rendered component before increasing timeouts.
+
+When one authenticated browser saves a therapist profile, another already-open browser does not automatically refresh its organization workspace or IEP profile choices.
+
+**Why:** The manager's mounted workspace state stayed unchanged after a separate therapist session saved a new profile, so the selector was absent or stale despite the profile being persisted.
+
+**How to apply:** Reload the manager's child workspace, wait for the new document and stable default tab, then open the IEP chooser before asserting that the saved profile is available.

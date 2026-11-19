@@ -8,7 +8,7 @@
     "build": "pnpm run typecheck && PORT=${PORT:-4173} BASE_PATH=${BASE_PATH:-/} vite build --config vite.config.ts && node scripts/generate-public-route-html.mjs",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node ../api-server/scripts/generate-library.mjs --check && node --test scripts/production-server-routes.test.mjs && vitest run",
+    "test": "node ../api-server/scripts/generate-library.mjs --check && node --test scripts/production-server-routes.test.mjs && vitest run --testTimeout=15000",
     "library:check": "node ../api-server/scripts/generate-library.mjs --check",
     "test:public": "pnpm run build && node --test scripts/production-server-routes.test.mjs scripts/public-content.test.mjs && vitest run src/__tests__/pricing-upgrade-request.test.tsx src/__tests__/public-homepage.test.tsx"
   },

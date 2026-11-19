@@ -72,10 +72,22 @@ app.listen(port, (err) => {
   // On startup, sync auth-ban flags for all profiles so existing blocked
   // users (expired/cancelled) lose Supabase direct access even if they were
   // set before this feature was deployed. Runs asynchronously; does not block
-  // request handling.
-  runSyncAllProfiles().catch((err) => {
-    logger.warn({ err }, "startup sync-blocked-users failed (non-fatal)");
-  });
+  // request handling. Disposable browser-smoke servers share the isolated test
+  // project with integration tests, so their sync must not mutate those tests'
+  // users.
+  const disableAuthBanSync =
+    process.env.NODE_ENV !== "production" &&
+    process.env.DISABLE_AUTH_BAN_SYNC === "1";
+  if (disableAuthBanSync) {
+    logger.info("Skipping auth-ban sync for the isolated browser-smoke server");
+  } else {
+    runSyncAllProfiles().catch((err) => {
+      logger.warn({ err }, "startup sync-blocked-users failed (non-fatal)");
+    });
+    setInterval(() => {
+      runSyncAllProfiles().catch((err) => logger.warn({ err }, "subscription sync failed"));
+    }, 5 * 60_000).unref();
+  }
   resumeIncompleteGenerationJobs().catch((err) => {
     logger.warn({ err }, "startup resume generation jobs failed (non-fatal)");
   });
@@ -103,7 +115,4 @@ app.listen(port, (err) => {
       resumeDocumentDeliveries().catch((err) => logger.warn({ err }, "resume document deliveries failed"));
     }, 60_000).unref();
   }
-  setInterval(() => {
-    runSyncAllProfiles().catch((err) => logger.warn({ err }, "subscription sync failed"));
-  }, 5 * 60_000).unref();
 });

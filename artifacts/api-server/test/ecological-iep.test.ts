@@ -20,7 +20,14 @@ import {
 } from "@workspace/stepup-catalog/ecological-output-guidance";
 import { emptyEcoContext, emptyEcoContribution, type EcoContribution, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { organizationPlanSchemas } from "@workspace/stepup-catalog/plan-documents";
-import { buildEcologicalDraft, candidatesFor, clinicalDomains, selectedSources, validateModelSelection } from "../src/lib/ecological-knowledge";
+import {
+  buildEcologicalDraft,
+  candidatesFor,
+  clinicalDomains,
+  ecologicalGoalsFromModelSelection,
+  selectedSources,
+  validateModelSelection,
+} from "../src/lib/ecological-knowledge";
 import { validateContribution, validateContext, validateEnvironments, validateGoals } from "../src/lib/ecological-validation";
 import { buildEcologicalDocx } from "../src/lib/ecological-docx";
 import { applySharedEcologicalGoalRules, matchingApprovedOverarchingGoal } from "../src/lib/ecological-plan-rules";
@@ -213,11 +220,34 @@ describe("ecological JSON-only source boundaries", () => {
       "ייענה להזמנה למשחק משותף (כגון מסילה, מטבח או גלגול כדור) למשך 3–5 דקות.",
       "ימתין לתורו במשחק מובנה בעזרת סימון חזותי ותיווך הגננת.",
     ]);
+    expect(candidates[0].objectives).toEqual(candidates.slice(1).map((candidate) => candidate.goal));
+    expect(candidates.slice(1).map((candidate) => candidate.parentCandidateId))
+      .toEqual([candidates[0].id, candidates[0].id]);
+    expect(candidates[0].indicators).toEqual([
+      "ב-3 מתוך 4 הזדמנויות משחק חופשי או בחצר בשבוע, ישתתף במשחק תורות עם בן גיל למשך 4 דקות רצופות.",
+    ]);
     expect(candidates[0].measurementGuidance).toEqual([
       "ב-3 מתוך 4 הזדמנויות משחק חופשי או בחצר בשבוע, ישתתף במשחק תורות עם בן גיל למשך 4 דקות רצופות.",
     ]);
+    expect(candidates[1].indicators).toEqual([
+      "ב־3 מתוך 4 הזדמנויות משחק בשבוע, יצטרף למשחק משותף או ייענה להזמנה למשך 3 דקות לפחות, עם תיווך מותאם לפי הצורך, עד הערכת אמצע שנה (ינואר 2027).",
+    ]);
     expect(candidatesFor([{ ...teacherContribution, content: emptyEcoContribution() }], 3)).toEqual([]);
     expect(candidatesFor([teacherContribution], 7)).toEqual([]);
+    expect(validateModelSelection({ candidateIds: [candidates[0].id] }, candidates)).toEqual([candidates[0].id]);
+    expect(() => validateModelSelection({ candidateIds: [candidates[1].id] }, candidates)).toThrow();
+    expect(ecologicalGoalsFromModelSelection({ candidateIds: [candidates[0].id] }, candidates)).toEqual([
+      {
+        candidateId: candidates[0].id,
+        timeline: "עד הערכת אמצע שנה (ינואר 2027)",
+        evaluation: candidates[0].indicators?.[0],
+        objectives: candidates.slice(1).map((candidate) => ({
+          candidateId: candidate.id,
+          timeline: "עד הערכת אמצע שנה (ינואר 2027)",
+          evaluation: candidate.indicators?.[0],
+        })),
+      },
+    ]);
   });
   it("reports missing kindergarten-teacher evidence instead of recommending goals", () => {
     const s = state();
