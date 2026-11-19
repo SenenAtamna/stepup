@@ -92,6 +92,7 @@ export function validateGoals(
   requireEvaluation = false,
   requireDistinctGoalMeasurements = false,
   requireQuantitativeIndicators = false,
+  requireExactlyThreeObjectives = false,
 ): EcoGoal[] {
   if (!Array.isArray(value) || value.length > 250) return bad();
   const validated = value.map((input) => {
@@ -134,6 +135,12 @@ export function validateGoals(
     });
     if (requireQuantitativeIndicators && objectives.length === 0) {
       throw new EcoError(400, "eco_objective_required", "יש להוסיף לפחות יעד קצר מדיד לכל מטרה.");
+    }
+    if (requireExactlyThreeObjectives && objectives.length !== 3) {
+      throw new EcoError(400, "eco_three_objectives_required", "לכל מטרה בתוכנית הסופית נדרשים בדיוק שלושה יעדים קצרים.");
+    }
+    if (requireQuantitativeIndicators && objectives.some((objective: { timeline: string }) => !objective.timeline)) {
+      throw new EcoError(400, "eco_objective_timeline_required", "יש לציין לוח זמנים לכל אחד משלושת היעדים הקצרים.");
     }
     return {
       candidateId: row.candidateId,

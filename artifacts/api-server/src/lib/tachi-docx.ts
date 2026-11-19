@@ -230,7 +230,7 @@ function buildIndividualTalaChildren(input: TachiDocxInput): Array<Paragraph | T
       [2400, 3000, 2200, 2400],
     ),
     ...(input.demoLabel ? [paragraph(`נתוני בדיקה — ${safeText(input.demoLabel)}`)] : []),
-    paragraph("פרטי המטופל", true),
+    paragraph("פרטי הילד/ה", true),
     paragraph(`שם: ${safeText(input.childName) || "לא צוין"}`),
     paragraph(`תחום טיפול: ${profession}`),
     paragraph(`תאריך הפקה: ${dateLabel(input.updatedAt)}`),

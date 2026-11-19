@@ -406,7 +406,11 @@ router.post(path, async (req, res): Promise<void> => {
           : [],
         body.status === "final",
         body.status === "final" && isEarlyChildhoodContext(fresh.child.age, fresh.educationalSettingType),
-        body.status === "final" && requiresQuantitativeSuccessIndicators(fresh.educationalSettingType),
+        body.status === "final" && (
+          (fresh.child.age !== null && fresh.child.age <= 6)
+          || requiresQuantitativeSuccessIndicators(fresh.educationalSettingType)
+        ),
+        body.status === "final" && isEarlyChildhoodContext(fresh.child.age, fresh.educationalSettingType),
       ).map((goal) => adaptEcologicalGoalForContext(goal, fresh.child.age, fresh.educationalSettingType)),
       draft.candidates,
       fresh.overarchingGoals,

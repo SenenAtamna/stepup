@@ -113,12 +113,15 @@ function addProfessionalAction(actions: Map<string, ProfessionActions>, candidat
 }
 function formatProfessionalActions(actions: Map<string, ProfessionActions>) {
   return [...actions.entries()].map(([profession, details]) => {
+    const materials = uniqueText([...details.materials].map((item) =>
+      item.replace(/^אמצעים:\s*/u, "").replace(/ · אמצעים:\s*/gu, " · ").trim(),
+    ));
     const lines = [
       ...details.activities,
-      ...[...details.materials].map((item) => `אמצעים: ${item}`),
+      ...(materials.length ? [`אמצעים: ${materials.join(" · ")}`] : []),
       ...([...details.adaptations].length ? [`התאמות: ${[...details.adaptations].join(" · ")}`] : []),
     ];
-    return lines.length ? `${profession}: ${lines.join(" · ")}` : "";
+    return lines.length ? `${profession}:\n${lines.join("\n")}` : "";
   }).filter(Boolean);
 }
 function goalProfessionSourceIds(goal: EcoPlan["content"]["goals"][number], content: EcoPlan["content"]) {
@@ -314,6 +317,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
     return [row];
   }) : [];
   const kindergartenGoalSections: Array<Paragraph | Table> = [];
+  const sequentialGoalNumbers = new Map<number, number>();
   const environmentGroupedSetting = ["special_ed_kindergarten", "rehabilitative_daycare"]
     .includes(content.educationalSettingType || "");
   if (environmentGroupedSetting) {
@@ -328,7 +332,10 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
             .some((id) => group.ids.includes(id)));
         });
       if (!environmentGoals.length) continue;
-      environmentGoals.forEach(({ index }) => renderedGoalIndexes.add(index));
+      environmentGoals.forEach(({ index }) => {
+        renderedGoalIndexes.add(index);
+        if (!sequentialGoalNumbers.has(index)) sequentialGoalNumbers.set(index, sequentialGoalNumbers.size + 1);
+      });
 
       const observations = group.environments.flatMap((environment) => observationsForEnvironment(content, environment));
       const summarizeEvidence = (label: string) => observations.flatMap(({ professionLabel, values }) =>
@@ -382,7 +389,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
         const professionalContributions = formatProfessionalActions(actionsByProfession).join("\n") || "לא נבחרו דרכי פעולה ממקורות מקצועיים.";
         const supports = earlyChildhoodSupportLabels(shownGoal.earlyChildhoodSupportIds, content.child.age, content.educationalSettingType);
         kindergartenGoalSections.push(
-          sectionTitle(`מטרה ${index + 1} — ${candidate.domainLabel}${assignedEnvironmentLabels.length > 1 ? ` · סביבות: ${assignedEnvironmentLabels.join(" · ")}` : ""}`),
+          sectionTitle(`מטרה ${sequentialGoalNumbers.get(index) ?? index + 1} — ${candidate.domainLabel}${assignedEnvironmentLabels.length > 1 ? ` · סביבות: ${assignedEnvironmentLabels.join(" · ")}` : ""}`),
           p(candidate.goal, { bold: true, color: COLORS.ink }),
           grid(["רכיב", "תוכן"], [
             ["מטרת־על מקושרת", linkedGoals.join("\n") || "לא נמצאה מטרת־על מאושרת מתאימה."],
@@ -412,7 +419,7 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
         : [["—", "עדיין לא נשמרו מטרות מאושרות לתוכנית.", "—", "—"]],
       [2400, 3000, 2200, 2400],
     ),
-    sectionTitle("פרטי המטופל"),
+    sectionTitle("פרטי הילד/ה"),
     p(`שם: ${content.child.name}`),
     p(`גיל: ${content.child.age == null ? "לא צוין" : String(content.child.age)}`),
     p(`גן / מסגרת חינוכית: ${shown(displayedContext.institution) || "לא צוין"}`),
@@ -446,15 +453,25 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       ["המלצות להמשך והנגשה", shown(displayedContext.accessibilityRecommendations)],
       ["תאריך הערכה", dateLabel(shown(displayedContext.evaluationDate))],
       ["חברי הצוות המשתתפים", shown(displayedContext.evaluationTeam)],
-      ["תיאור התפקוד ביחס למטרות", shown(displayedContext.formativeEvaluation)],
-      ["המלצות להמשך השנה", shown(displayedContext.continuationRecommendations)],
       ["המלצות והפניות לגורמים בקהילה", shown(displayedContext.communityReferrals)],
       ["פערים או עמדות שונות לבירור", shown(displayedContext.disagreements)],
     ].map(([label, value]) => [label, value || "לא תועד"]), [3400, 7600]),
+    sectionTitle("הערכה וסיכום"),
+    grid(["סעיף הערכה", "תוכן"], plan.period === "beginning"
+      ? [
+          ["תיאור התפקוד ביחס למטרות", ""],
+          ["המלצות להמשך השנה", ""],
+        ]
+      : [
+          ["תיאור התפקוד ביחס למטרות", shown(displayedContext.formativeEvaluation)],
+          ["המלצות להמשך השנה", shown(displayedContext.continuationRecommendations)],
+        ], [3400, 7600]),
     ...(homeRecommendations.length
       ? [
           sectionTitle("המלצות להורים/בית"),
-          p(adaptEcologicalTextForAge(homeRecommendations.join("\n"), content.child.age, content.educationalSettingType)),
+          ...homeRecommendations.map((recommendation) =>
+            p(adaptEcologicalTextForAge(recommendation, content.child.age, content.educationalSettingType), { after: 140 }),
+          ),
         ]
       : []),
     sectionTitle("חתימות"),
@@ -462,12 +479,20 @@ export async function buildEcologicalDocx(plan: EcoPlan): Promise<Buffer> {
       ? "מסמך נתוני בדיקה: אין בו חתימות או אישור קליני."
       : "החתימות מיועדות למילוי ידני ואינן נוצרות אוטומטית."),
     grid(["תפקיד", "שם", "חתימה", "תאריך"], [
+      ...uniqueText(content.sources.map((source) => `${source.profession}\u0000${source.author_id}`)).map((key) => {
+        const [professionKey, authorId] = key.split("\u0000");
+        const source = content.sources.find((item) => item.profession === professionKey && item.author_id === authorId)!;
+        return demoLabel
+          ? [ecologicalProfessionLabel(source.profession), "", "לא נחתם — נתוני בדיקה", dateLabel(plan.created_at)]
+          : [ecologicalProfessionLabel(source.profession), source.author_name, "", ""];
+      }),
       ...(demoLabel ? [
         ["גננת / מנהלת", "תפקיד בדיקה", "לא נחתם — נתוני בדיקה", dateLabel(plan.created_at)],
         ["הורה / אפוטרופוס", "לא נוצר שם אישי", "לא נחתם — נתוני בדיקה", dateLabel(plan.created_at)],
         ["הורה / אפוטרופוס נוסף", "לא נוצר שם אישי", "לא נחתם — נתוני בדיקה", dateLabel(plan.created_at)],
       ] : [
-        ["גננת / מנהלת", "", "", ""],
+        ...(content.sources.some((source) => source.profession === "kindergarten_teacher")
+          ? [] : [["גננת / מנהלת", "", "", ""]]),
         ["הורה / אפוטרופוס", "", "", ""],
         ["הורה / אפוטרופוס נוסף", "", "", ""],
       ]),

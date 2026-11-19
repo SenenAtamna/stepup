@@ -60,6 +60,7 @@ export function GoalsEditor({
 }) {
   const byId = new Map(candidates.map((c) => [c.id, c]));
   const earlyChildhood = isEarlyChildhoodContext(childAge, settingType);
+  const objectiveLimit = earlyChildhood ? 3 : MAX_OBJECTIVES;
   const duplicateGoalIndexes = new Set(
     earlyChildhood ? duplicateGoalMeasurementIndexes(goals) : [],
   );
@@ -119,7 +120,7 @@ export function GoalsEditor({
         && item.goal === objective,
       );
       return matching ? [{ candidateId: matching.id, timeline: selection.timeline, evaluation: "" }] : [];
-    }).slice(0, 2);
+    }).slice(0, MAX_OBJECTIVES);
     const next: EcoGoalRow = {
       candidateId: candidate.id,
       timeline: selection.timeline,
@@ -142,7 +143,7 @@ export function GoalsEditor({
         item.profession === candidate.profession && item.goal.trim() === objective.trim(),
       );
       return matching ? [{ candidateId: matching.id, timeline: proposal.timeline, evaluation: "" }] : [];
-    }).slice(0, 2);
+    }).slice(0, MAX_OBJECTIVES);
   const acceptProposal = (proposal: EcoGoalProposal) => {
     const candidate = proposalCandidate(proposal);
     if (!candidate || goals.length >= MAX_GOALS || goals.some((goal) => goal.candidateId === candidate.id)) return;
@@ -236,9 +237,9 @@ export function GoalsEditor({
         <p style={{ margin: "4px 0" }}>{EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules.notice}</p>
         <p style={{ margin: 0 }}>כיוונים אפשריים: {EARLY_CHILDHOOD_OUTPUT.goal_measurement_rules.dimensions.join(" · ")}. יש לבחור רק מדד שניתן לבסס על תיעוד בפועל.</p>
       </div>}
-      {requiresQuantitativeSuccessIndicators(settingType) && <div className="eco-alert eco-alert-warn" data-testid="kindergarten-smart-goal-requirements">
+      {(earlyChildhood || requiresQuantitativeSuccessIndicators(settingType)) && <div className="eco-alert eco-alert-warn" data-testid="kindergarten-smart-goal-requirements">
         <strong>לפני אישור התוכנית</strong>
-        <p style={{ margin: "4px 0 0" }}>לכל מטרה נדרש לפחות יעד קצר אחד ומדד מספרי מבוסס תיעוד. אפשר למדוד משך, תדירות או הצלחה מתוך מספר הזדמנויות. יש לציין גם תקופת יעד.</p>
+        <p style={{ margin: "4px 0 0" }}>לכל מטרה נדרשים בדיוק שלושה יעדים קצרים מדורגים, ולכל אחד מדד מספרי מבוסס תיעוד ולוח זמנים. יש להתאים את הניסוח והמדדים לילד/ה ולבסס אותם על תיעוד בפועל.</p>
         <p style={{ margin: "4px 0 0" }}>יוצגו רק דרכי פעולה ממקצועות שנבחרו מתוך ההמלצות המאושרות; אין צורך להוסיף מקצוע שאינו רלוונטי.</p>
       </div>}
       {goals.length === 0 ? <p className="eco-empty" style={{ margin: 0 }}>טרם נוספו מטרות. בחרו המלצות מהרשימה.</p>
@@ -320,7 +321,9 @@ export function GoalsEditor({
               </div>
             </details>}
             <div style={{ borderTop: "1px dashed var(--eco-b)", paddingTop: 8, display: "grid", gap: 8 }} data-testid={`objectives-${i}`}>
-              <p className="eco-label" style={{ margin: 0 }}>יעדים לטווח קצר ({(g.objectives || []).length})</p>
+              <p className="eco-label" style={{ margin: 0 }}>
+                יעדים לטווח קצר ({(g.objectives || []).length}{earlyChildhood ? " מתוך 3" : ""})
+              </p>
               {(g.objectives || []).map((o, k) => {
                 const setO = (p: Partial<EcoObjective>) => update(i, { objectives: (g.objectives || []).map((x, m) => m === k ? { ...x, ...p } : x) });
                 const objectiveCandidate = byId.get(o.candidateId);
@@ -355,7 +358,7 @@ export function GoalsEditor({
                   {!o.candidateId && <p className="eco-muted" style={{ color: "var(--eco-warn)", margin: 0, gridColumn: "1 / -1" }}>יש לבחור המלצה מאושרת ליעד זה.</p>}
                 </div>;
               })}
-              <button type="button" className="eco-btn eco-btn-sm" style={{ justifySelf: "start" }} disabled={!candidates.length || (g.objectives || []).length >= MAX_OBJECTIVES}
+              <button type="button" className="eco-btn eco-btn-sm" style={{ justifySelf: "start" }} disabled={!candidates.length || (g.objectives || []).length >= objectiveLimit}
                 onClick={() => update(i, { objectives: [...(g.objectives || []), { candidateId: "", timeline: "", evaluation: "" }] })} data-testid={`button-add-objective-${i}`}>הוספת יעד לטווח קצר</button>
             </div>
           </div>;
