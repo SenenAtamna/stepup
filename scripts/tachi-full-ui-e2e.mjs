@@ -199,6 +199,13 @@ async function clickSelector(client, selector, label) {
   await new Promise((resolve) => setTimeout(resolve, 100));
 }
 
+async function typeIntoSelector(client, selector, value, label) {
+  await clickSelector(client, selector, label);
+  await client.send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 2 });
+  await client.send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", modifiers: 2 });
+  await client.send("Input.insertText", { text: value });
+}
+
 async function openProfessionalProfile(client, label) {
   const profileTab = '[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מידע נוסף"]';
   await clickSelector(client, profileTab, `${label} additional-information tab`);
@@ -211,7 +218,7 @@ async function openProfessionalProfile(client, label) {
   await waitForExpression(client, 'Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\'))', `${label} profile form`);
 }
 
-async function saveProfessionalProfile(client, profile, childId, organizationId, mainBaseUrl) {
+async function saveProfessionalProfile(client, profile, childId, organizationId, mainBaseUrl, networkDiagnostics) {
   await installBrowserSession(client, mainBaseUrl, profile.account);
   await openChildRoute(
     client,
@@ -227,33 +234,27 @@ async function saveProfessionalProfile(client, profile, childId, organizationId,
   );
 
   const marker = `${profile.marker} ${organizationId.slice(0, 8)}`;
-  await client.evaluate(setValueExpression("#organization-profile-background", `${marker}: הקשר והתפקוד`));
-  await client.evaluate(setValueExpression("#organization-profile-strengths", `${marker}: חוזקות ותחומי עניין`));
-  await client.evaluate(setValueExpression("#organization-profile-adaptations", `${marker}: תמיכות והתאמות`));
+  await typeIntoSelector(client, "#organization-profile-background", `${marker}: הקשר והתפקוד`, `${profile.label} background`);
+  await typeIntoSelector(client, "#organization-profile-strengths", `${marker}: חוזקות ותחומי עניין`, `${profile.label} strengths`);
+  await typeIntoSelector(client, "#organization-profile-adaptations", `${marker}: תמיכות והתאמות`, `${profile.label} accommodations`);
   if (await client.evaluate('Boolean(document.querySelector("#organization-profile-diagnosis"))')) {
-    await client.evaluate(setValueExpression("#organization-profile-diagnosis", `${marker}: מידע תפקודי`));
+    await typeIntoSelector(client, "#organization-profile-diagnosis", `${marker}: מידע תפקודי`, `${profile.label} functional context`);
   }
-  await client.evaluate(`(() => {
-    const option = document.querySelector('[data-testid^="guided-question-option-"]');
-    if (!option) throw new Error("No professional profile question is available for ${profile.label}");
-    option.click();
-  })()`);
+  await clickSelector(client, '[data-testid^="guided-question-option-"]', `${profile.label} questionnaire answer`);
   await waitForExpression(
     client,
-    '!document.querySelector(\'[data-testid="button-save-organization-clinical-profile"]\')?.disabled',
+    'Boolean(document.querySelector(\'[data-testid="button-save-organization-clinical-profile"]\')) && !document.querySelector(\'[data-testid="button-save-organization-clinical-profile"]\').disabled',
     `${profile.label} profile save action`,
   );
-  await client.evaluate('document.querySelector(\'[data-testid="button-save-organization-clinical-profile"]\')?.click()');
-  await waitForExpression(
-    client,
-    `document.querySelector('[data-testid="organization-team-profile-${profile.account.id}"]')?.innerText.includes("הושלם")`,
-    `${profile.label} profile saved in the team list`,
-  );
-
-  const rows = await selectTestRows(
-    "school_clinic_child_profiles",
-    `child_id=eq.${encodeURIComponent(childId)}&therapist_id=eq.${encodeURIComponent(profile.account.id)}&select=id,profession,content`,
-  );
+  await clickSelector(client, '[data-testid="button-save-organization-clinical-profile"]', `${profile.label} save profile`);
+  const query = `child_id=eq.${encodeURIComponent(childId)}&therapist_id=eq.${encodeURIComponent(profile.account.id)}&select=id,profession,content`;
+  let rows = [];
+  const saveDeadline = Date.now() + 15_000;
+  while (Date.now() < saveDeadline) {
+    rows = await selectTestRows("school_clinic_child_profiles", query);
+    if (rows.length === 1) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
   const saved = rows[0];
   if (
     rows.length !== 1
@@ -262,30 +263,40 @@ async function saveProfessionalProfile(client, profile, childId, organizationId,
     || !String(saved.content?.strengths ?? "").includes(marker)
     || !Object.values(saved.content?.answers ?? {}).some((answers) => Array.isArray(answers) && answers.length > 0)
   ) {
-    throw new Error(`${profile.label} professional details were not persisted through the profile UI`);
+    const state = await client.evaluate(`(() => ({
+      background: document.querySelector("#organization-profile-background")?.value ?? null,
+      strengths: document.querySelector("#organization-profile-strengths")?.value ?? null,
+      adaptations: document.querySelector("#organization-profile-adaptations")?.value ?? null,
+      saveButton: {
+        exists: Boolean(document.querySelector('[data-testid="button-save-organization-clinical-profile"]')),
+        disabled: document.querySelector('[data-testid="button-save-organization-clinical-profile"]')?.disabled ?? null,
+      },
+      notices: [...document.querySelectorAll('[role="alert"], [role="status"]')].map((item) => item.innerText).filter(Boolean),
+    }))()`);
+    throw new Error(`${profile.label} professional details were not persisted through the profile UI: ${JSON.stringify({
+      rows,
+      state,
+      network: networkDiagnostics,
+    })}`);
   }
 }
 
 async function openPlanPanel(client, childId, label) {
   await waitForExpression(
     client,
-    'Boolean(document.querySelector(\'[data-testid="button-organization-quick-iep"]\'))',
-    `${label} plan action`,
-  );
-  await client.evaluate('document.querySelector(\'[data-testid="button-organization-quick-iep"]\')?.click()');
-  await waitForExpression(client, 'Boolean(document.querySelector(\'[data-testid="menu-item-organization-summaries"]\'))', `${label} plan menu`);
-  await client.evaluate('document.querySelector(\'[data-testid="menu-item-organization-summaries"]\')?.click()');
-  await waitForExpression(
-    client,
     'Boolean(document.querySelector(\'[data-testid="organization-plan-documents"]\'))',
-    `${label} plan documents panel`,
+    `${label} plan documents section`,
   );
-  await waitForExpression(client, 'Boolean(document.querySelector(\'[data-testid="tab-tachi-plan"]\'))', `${label} TACHI tab`);
-  await client.evaluate('document.querySelector(\'[data-testid="tab-tachi-plan"]\')?.click()');
+  await clickSelector(client, '[data-testid="tab-tachi-plan"]', `${label} TACHI tab`);
   await waitForExpression(
     client,
     'document.querySelector(\'[data-testid="tab-tachi-plan"]\')?.getAttribute("aria-pressed") === "true"',
     `${label} TACHI plan tab`,
+  );
+  await waitForExpression(
+    client,
+    '!document.querySelector(\'[data-testid="organization-plan-documents"]\')?.innerText.includes("טוען תוכניות…")',
+    `${label} plan documents loaded`,
   );
 }
 
@@ -361,7 +372,12 @@ async function createTachiThroughUi(client, baseUrl, fixture, child, schoolYear,
     "class teacher TACHI child record",
   );
   await openPlanPanel(client, child.id, "class teacher");
-  await client.evaluate('document.querySelector(\'[data-testid="button-new-plan-document"]\')?.click()');
+  await waitForExpression(
+    client,
+    'Boolean(document.querySelector(\'[data-testid="button-new-plan-document"]\'))',
+    "class teacher TACHI creation action",
+  );
+  await clickSelector(client, '[data-testid="button-new-plan-document"]', "create the TACHI document");
   await waitForExpression(
     client,
     'Boolean(document.querySelector(\'[aria-label="חוזקות, תחומי עניין ומוקדי הצלחה במסגרת הרגילה"]\'))',
@@ -522,7 +538,7 @@ async function verifyAndResyncObjectives(client, baseUrl, fixture, child) {
   await client.send("Page.navigate", { url: `${baseUrl}${childPath}` });
   await waitForExpression(client, `window.location.pathname === ${JSON.stringify(childPath)} && Boolean(document.querySelector('[data-testid="button-sync-approved-goals"]'))`, "active-goal sync action");
 
-  const query = `organization_id=eq.${encodeURIComponent(fixture.organization.id)}&child_id=eq.${encodeURIComponent(child.id)}&source_track=eq.tachi&is_active=eq.true&select=id,title,source_key,source_goal_id,source_objective_id,source_metadata`;
+  const query = `organization_id=eq.${encodeURIComponent(fixture.organization.id)}&child_id=eq.${encodeURIComponent(child.id)}&source_track=eq.tachi&is_active=eq.true&select=id,title,source_track,source_key,source_goal_id,source_objective_id,source_metadata`;
   const initial = await selectTestRows("school_clinic_goals", query);
   if (initial.length !== 3 || new Set(initial.map((row) => row.source_key)).size !== 3) {
     throw new Error(`Expected three unique active TACHI objectives after approval, found ${initial.length}`);
@@ -580,7 +596,7 @@ async function recordPracticeAndVerify(client, baseUrl, fixture, child, goal) {
   await client.send("Page.reload");
   await waitForExpression(
     client,
-    `window.location.pathname === ${JSON.stringify(childPath)} && Boolean(document.querySelector('[data-testid="button-organization-quick-iep"]'))`,
+    `window.location.pathname === ${JSON.stringify(childPath)} && Boolean(document.querySelector('[data-testid="tab-tachi-plan"]'))`,
     "child record after refreshing the browser",
   );
   await openPlanPanel(client, child.id, "therapist after refresh");
@@ -634,9 +650,13 @@ async function downloadAndVerifyDocx(baseUrl, fixture, child, plan, schoolYear, 
       "גיבוש תחילת שנה",
       "מוקדי כוח",
       "מוקדים לחיזוק",
+      "חוזקה תפקודית 1: התמדה, סקרנות ובחירה.",
+      "מוקד לחיזוק 1: השתתפות, ארגון והתמדה עם תמיכה מדורגת.",
       "עמדת התלמיד/ה",
       "בקשות ההורים",
       ...expectedText.objectives,
+      ...expectedText.indicators,
+      ...expectedText.accommodations,
       "התאמה",
       "שינוי",
       "חלופה",
@@ -776,6 +796,24 @@ async function main() {
     await browser.client.send("Page.enable");
     await browser.client.send("Runtime.enable");
     await browser.client.send("Network.enable");
+    const networkDiagnostics = [];
+    browser.client.on("Network.responseReceived", (event) => {
+      if (!event.response?.url?.includes("/professional-profile")) return;
+      const record = {
+        url: event.response.url,
+        status: event.response.status,
+        requestId: event.requestId,
+      };
+      networkDiagnostics.push(record);
+      if (event.response.status >= 400) {
+        browser.client.send("Network.getResponseBody", { requestId: event.requestId })
+          .then((result) => { record.errorBody = result.body; })
+          .catch(() => undefined);
+      }
+    });
+    browser.client.on("Network.loadingFailed", (event) => {
+      if (event.requestId) networkDiagnostics.push({ requestId: event.requestId, failure: event.errorText });
+    });
 
     child = await createChildThroughUi(
       browser.client,
@@ -807,7 +845,7 @@ async function main() {
       },
     ];
     for (const profile of profileChecks) {
-      await saveProfessionalProfile(browser.client, profile, child.id, fixture.organization.id, mainBaseUrl);
+      await saveProfessionalProfile(browser.client, profile, child.id, fixture.organization.id, mainBaseUrl, networkDiagnostics);
     }
 
     const team = {
@@ -825,7 +863,8 @@ async function main() {
     );
     await approvePlanThroughUi(browser.client, clinicBaseUrl, fixture, child, plan);
     const activeObjectives = await verifyAndResyncObjectives(browser.client, clinicBaseUrl, fixture, child);
-    const expectedObjectiveTexts = plan.content.repeatSections.tachi_goals[0].objectives.map((item) => item.values.objective);
+    const planObjectives = plan.content.repeatSections.tachi_goals[0].objectives.map((item) => item.values);
+    const expectedObjectiveTexts = planObjectives.map((item) => item.objective);
     if (!expectedObjectiveTexts.every((text) => activeObjectives.some((goal) => goal.title === text))) {
       throw new Error("Not all three saved TACHI objectives appeared in the active-goal pool");
     }
@@ -842,7 +881,11 @@ async function main() {
       child,
       plan,
       schoolYear,
-      { objectives: expectedObjectiveTexts },
+      {
+        objectives: expectedObjectiveTexts,
+        indicators: planObjectives.map((item) => item.success_criteria),
+        accommodations: planObjectives.map((item) => item.accommodations),
+      },
     );
 
     await browser.close();
@@ -854,7 +897,6 @@ async function main() {
     api = mainVite = clinicVite = undefined;
 
     await cleanChildAndVerify(child.id, fixture.organization.id);
-    child = undefined;
     await deleteTestRows("organization_educational_settings", `organization_id=eq.${encodeURIComponent(fixture.organization.id)}`);
     await cleanupManagedBrowserFixture(fixture);
     cleaned = true;

@@ -47,6 +47,7 @@ let assignmentRpcCalls = 0;
 let assignmentRpcTail: Promise<void> = Promise.resolve();
 let organizationDocumentWorkCount = 0;
 let organizationDeletionInProgress = false;
+let actorProfession = "ריפוי בעיסוק";
 
 function nextId(_prefix: string) {
   idCounter += 1;
@@ -137,7 +138,7 @@ function queryFor(table: string) {
     }
     if (table === "profiles") {
       return [
-        { id: "tm-1", full_name: "מטפלת אחת", email: "one@test", profession: "ריפוי בעיסוק", organization_id: organizationId, organization_role: "manager", is_admin: false },
+        { id: "tm-1", full_name: "מטפלת אחת", email: "one@test", profession: actorProfession, organization_id: organizationId, organization_role: "manager", is_admin: false },
         { id: "tm-2", full_name: "מטפלת שתיים", email: "two@test", profession: "קלינאות תקשורת", organization_id: organizationId, organization_role: "therapist", is_admin: false },
         { id: "tm-3", full_name: "מטפלת שלוש", email: "three@test", profession: "פיזיותרפיה", organization_id: organizationId, organization_role: "therapist", is_admin: false },
         { id: "tm-admin", full_name: "מנהל מערכת", email: "admin@test", profession: null, organization_id: null, organization_role: null, is_admin: true },
@@ -216,6 +217,7 @@ function resetDatabase() {
   assignmentRpcTail = Promise.resolve();
   organizationDocumentWorkCount = 0;
   organizationDeletionInProgress = false;
+  actorProfession = "ריפוי בעיסוק";
   mocks.userId = "tm-1";
   mocks.callOpenAIWithRetry.mockReset();
   mocks.uploadOrganizationReport.mockReset().mockResolvedValue({ error: null });
@@ -495,6 +497,46 @@ describe("school/clinic care-team regression coverage", () => {
         profession: "ריפוי בעיסוק",
       });
       expect(childProfiles[0].content.answers).toEqual({ ot_posture: ["בחירה שנבחרה"] });
+    });
+  });
+
+  it("accepts a class teacher's professional profile using the education profession", async () => {
+    actorProfession = "מחנכת כיתה";
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+
+      const response = await request(baseUrl, `/school-clinic/children/${childId}/professional-profile`, {
+        method: "PUT",
+        body: JSON.stringify({
+          content: {
+            diagnosis: "",
+            background: "מובילה את הלמידה בכיתה ומשלבת תמיכה חזותית.",
+            answers: { class_teacher_learning: ["השתתפות עם התאמה"] },
+            notes: {},
+            strengths: "מזהה חוזקות ותחומי עניין של התלמיד.",
+            adaptations: "הנחיות קצרות ומדורגות.",
+          },
+        }),
+      });
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.profile).toMatchObject({
+        childId,
+        therapistId: "tm-1",
+        profession: "מחנכת כיתה",
+        isComplete: true,
+      });
+      expect(childProfiles).toHaveLength(1);
+      expect(childProfiles[0]).toMatchObject({
+        child_id: childId,
+        therapist_id: "tm-1",
+        profession: "מחנכת כיתה",
+      });
     });
   });
 

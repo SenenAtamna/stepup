@@ -172,7 +172,17 @@ function normalizeOrganizationIepProfession(profession: unknown): string | null 
 }
 
 function normalizeOrganizationProfileProfession(profession: unknown): string | null {
-  if (typeof profession === "string" && ["גננת", "kindergarten_teacher"].includes(profession.trim())) return "גננת";
+  if (typeof profession === "string") {
+    const normalized = profession.trim().toLocaleLowerCase("he-IL");
+    if (["גננת", "kindergarten_teacher"].includes(normalized)) return "גננת";
+    if (
+      normalized === "class_teacher"
+      || normalized.includes("מחנכת כיתה")
+      || normalized.includes("מורה לחינוך מיוחד")
+    ) {
+      return "חינוך מיוחד";
+    }
+  }
   return normalizeOrganizationIepProfession(profession);
 }
 

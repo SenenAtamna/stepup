@@ -188,6 +188,11 @@ function sessionProfession(value?: string) {
   if (normalized.includes("קלינ") || normalized.includes("שפה ותקשורת")) return "קלינאות תקשורת";
   if (normalized.includes("ריפוי בעיסוק") || normalized.includes("מרפא")) return "ריפוי בעיסוק";
   if (normalized.includes("פיזיותרפ")) return "פיזיותרפיה";
+  if (
+    normalized === "class_teacher"
+    || normalized.includes("מחנכת כיתה")
+    || normalized.includes("מורה לחינוך מיוחד")
+  ) return "חינוך מיוחד";
   if (normalized.includes("חינוך מיוחד") || normalized.includes("הוראה מותאמת")) return "חינוך מיוחד";
   if (normalized.includes("ניתוח התנהגות") || normalized.includes("aba")) return "ניתוח התנהגות";
   if (normalized.includes("טיפול רגשי") || normalized.includes("מטפל רגשי") || normalized.includes("מטפלת רגשית")) return "טיפול רגשי";
