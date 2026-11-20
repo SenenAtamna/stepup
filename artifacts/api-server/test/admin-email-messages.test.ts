@@ -12,9 +12,14 @@ const mocks = vi.hoisted(() => ({
   }>,
   providerRequests: [] as Array<Record<string, unknown>>,
   providerHeaders: [] as Array<Record<string, string>>,
+  providerAcceptedMessages: [] as Array<{
+    idempotencyKey: string | null;
+    body: Record<string, unknown>;
+  }>,
   auditRows: [] as Array<Record<string, unknown>>,
   logPayloads: [] as unknown[],
   callerId: "44444444-4444-4444-8444-444444444444",
+  recipientResultPersistenceFailures: 0,
 }));
 
 const PROFILE_IDS = {
@@ -45,10 +50,21 @@ vi.mock("@replit/connectors-sdk", () => ({
       request: { body: Record<string, unknown>; headers?: Record<string, string> },
     ) {
       mocks.providerRequests.push(request.body);
-      mocks.providerHeaders.push(request.headers ?? {});
-      return Promise.resolve(
-        mocks.providerResponses.shift() ?? { ok: true, status: 200 },
-      );
+      const headers = request.headers ?? {};
+      mocks.providerHeaders.push(headers);
+      const response =
+        mocks.providerResponses.shift() ?? { ok: true, status: 200 };
+      const idempotencyKey = headers["Idempotency-Key"] ?? null;
+      if (
+        response.ok &&
+        (!idempotencyKey ||
+          !mocks.providerAcceptedMessages.some(
+            (message) => message.idempotencyKey === idempotencyKey,
+          ))
+      ) {
+        mocks.providerAcceptedMessages.push({ idempotencyKey, body: request.body });
+      }
+      return Promise.resolve(response);
     }
   },
 }));
@@ -226,7 +242,10 @@ const campaignStates = new Map<
     createdAt: number;
   }
 >();
-const campaignRecipientStates = new Map<string, { status: string; failureCode?: string }>();
+const campaignRecipientStates = new Map<
+  string,
+  { status: string; failureCode?: string; updatedAt: number }
+>();
 const unsubscribeAfterCampaignClaim = new Set<string>();
 
 function queryResult<T>(value: T) {
@@ -301,20 +320,33 @@ function fakeSupabase() {
         const key = `${args.p_campaign_id}:${args.p_recipient_key}`;
         const current = campaignRecipientStates.get(key);
         if (!current) {
-          campaignRecipientStates.set(key, { status: "sending" });
+          campaignRecipientStates.set(key, { status: "sending", updatedAt: Date.now() });
           return { data: "claimed", error: null };
         }
         if (current.status === "sent") return { data: "sent", error: null };
         if (current.status === "skipped") return { data: "skipped", error: null };
-        if (current.status === "sending") return { data: "in_progress", error: null };
-        campaignRecipientStates.set(key, { status: "sending" });
+        if (
+          current.status === "sending" &&
+          Date.now() - current.updatedAt < 5 * 60 * 1_000
+        ) {
+          return { data: "in_progress", error: null };
+        }
+        campaignRecipientStates.set(key, {
+          status: "sending",
+          updatedAt: Date.now(),
+        });
         return { data: "claimed", error: null };
       }
       if (name === "finish_admin_email_campaign_recipient") {
+        if (mocks.recipientResultPersistenceFailures > 0) {
+          mocks.recipientResultPersistenceFailures -= 1;
+          return { data: null, error: { code: "test_persistence_failure" } };
+        }
         const key = `${args.p_campaign_id}:${args.p_recipient_key}`;
         campaignRecipientStates.set(key, {
           status: args.p_status,
           failureCode: args.p_failure_code,
+          updatedAt: Date.now(),
         });
         return { data: true, error: null };
       }
@@ -621,8 +653,10 @@ describe("POST /admin/email-messages", () => {
     mocks.providerResponses.length = 0;
     mocks.providerRequests.length = 0;
     mocks.providerHeaders.length = 0;
+    mocks.providerAcceptedMessages.length = 0;
     mocks.auditRows.length = 0;
     mocks.logPayloads.length = 0;
+    mocks.recipientResultPersistenceFailures = 0;
     emailTemplates.length = 0;
     campaignHistoryRows.length = 0;
     campaignStates.clear();
@@ -1252,6 +1286,68 @@ describe("POST /admin/email-messages", () => {
     expect(mocks.auditRows.map((row) => row.details)).toEqual([
       expect.objectContaining({ recipient_count: 1, sent_count: 0, failed_count: 1 }),
       expect.objectContaining({ recipient_count: 1, sent_count: 1, failed_count: 0 }),
+    ]);
+  });
+
+  it("does not duplicate a provider-accepted message when recovery follows a server crash", async () => {
+    mocks.recipientResultPersistenceFailures = 2;
+    const route = await startRoute();
+    server = route.server;
+    const body = {
+      action: "send",
+      campaign_type: "marketing",
+      campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      marketing_confirmed: true,
+      recipient_ids: [PROFILE_IDS.therapistA],
+      subject: "עדכון חשוב",
+      content: "תוכן",
+    };
+    const request = () =>
+      fetch(route.url, {
+        method: "POST",
+        headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const firstResponse = await request();
+    const first = await firstResponse.json();
+    expect(firstResponse.status).toBe(200);
+    expect(first).toMatchObject({ sent: 0, failed: 1, skipped: 0, processing: true });
+    expect(mocks.providerAcceptedMessages).toHaveLength(1);
+
+    const [recipientStateKey, recipientState] = [...campaignRecipientStates.entries()][0];
+    expect(recipientStateKey).toContain(body.campaign_id);
+    expect(recipientState).toMatchObject({ status: "sending" });
+    recipientState.updatedAt -= 5 * 60 * 1_000 + 1;
+
+    const retryResponse = await request();
+    const retry = await retryResponse.json();
+    expect(retryResponse.status).toBe(200);
+    expect(retry).toMatchObject({ sent: 1, failed: 0, skipped: 0, processing: false });
+    expect(mocks.providerRequests).toHaveLength(2);
+    expect(mocks.providerHeaders[0]["Idempotency-Key"]).toBe(
+      mocks.providerHeaders[1]["Idempotency-Key"],
+    );
+    expect(mocks.providerAcceptedMessages).toHaveLength(1);
+    expect(campaignRecipientStates.get(recipientStateKey)).toMatchObject({
+      status: "sent",
+    });
+    expect(campaignStates.get(body.campaign_id)?.status).toBe("completed");
+    expect(mocks.auditRows.map((row) => row.details)).toEqual([
+      expect.objectContaining({
+        recipient_count: 1,
+        sent_count: 0,
+        skipped_count: 0,
+        failed_count: 1,
+        campaign_status: "processing",
+      }),
+      expect.objectContaining({
+        recipient_count: 1,
+        sent_count: 1,
+        skipped_count: 0,
+        failed_count: 0,
+        campaign_status: "completed",
+      }),
     ]);
   });
 
