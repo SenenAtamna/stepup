@@ -416,6 +416,11 @@ describe("AdminEmailDialog", () => {
                 sent_count: 9,
                 skipped_count: 1,
                 failed_count: 2,
+                failure_codes: {
+                  provider_unavailable: 1,
+                  rate_limited: 1,
+                  possibly_sensitive_provider_message: 4,
+                },
                 created_at: "2026-11-20T10:00:00.000Z",
                 updated_at: "2026-11-20T10:02:00.000Z",
               },
@@ -439,8 +444,14 @@ describe("AdminEmailDialog", () => {
       expect(screen.getByText("הושלם חלקית")).toBeTruthy();
       expect(screen.getByText("12")).toBeTruthy();
       expect(screen.getByText("9")).toBeTruthy();
-      expect(screen.getByText("1")).toBeTruthy();
+      expect(
+        within(screen.getByTestId("campaign-history-item")).getAllByText("1"),
+      ).toHaveLength(3);
       expect(screen.getByText("2")).toBeTruthy();
+      const failureSummary = screen.getByTestId("campaign-failure-summary");
+      expect(failureSummary.textContent).toContain("שירות הדיוור לא זמין");
+      expect(failureSummary.textContent).toContain("הגבלת קצב שליחה");
+      expect(failureSummary.textContent).toContain("סיבות אחרות");
     });
     expect(screen.getByTestId("campaign-history-item").textContent).not.toContain(
       "recipient-a",

@@ -80,8 +80,24 @@ type CampaignHistoryItem = {
   sent_count: number;
   skipped_count: number;
   failed_count: number;
+  failure_codes?: Record<string, number>;
   created_at: string;
   updated_at: string;
+};
+
+const CAMPAIGN_FAILURE_LABELS: Record<string, string> = {
+  daily_quota_exceeded: "מכסת שליחה יומית",
+  monthly_quota_exceeded: "מכסת שליחה חודשית",
+  rate_limited: "הגבלת קצב שליחה",
+  sender_domain_unverified: "דומיין השולח לא מאומת",
+  sender_or_permission: "הרשאת שולח",
+  request_rejected: "הבקשה נדחתה",
+  provider_unavailable: "שירות הדיוור לא זמין",
+  provider_rejected: "שירות הדיוור דחה את ההודעה",
+  network_error: "תקלה בתקשורת",
+  delivery_error: "תקלה בשליחה",
+  campaign_result_persist_failed: "לא ניתן לשמור את תוצאת השליחה",
+  other: "סיבות אחרות",
 };
 
 type PreviewContentBlock =
@@ -825,6 +841,30 @@ export function AdminEmailDialog() {
                         <dd className="mt-1 font-semibold text-red-900">{campaign.failed_count}</dd>
                       </div>
                     </dl>
+                    {Object.entries(campaign.failure_codes ?? {}).length > 0 && (
+                      <section
+                        className="mt-3 border-t border-slate-100 pt-3"
+                        aria-label="סיבות כשל מצרפיות"
+                        data-testid="campaign-failure-summary"
+                      >
+                        <h4 className="text-xs font-medium text-slate-600">
+                          סיבות כשל
+                        </h4>
+                        <ul className="mt-2 flex flex-wrap gap-2">
+                          {Object.entries(campaign.failure_codes ?? {}).map(
+                            ([code, count]) => (
+                              <li
+                                key={code}
+                                className="rounded-md bg-red-50 px-2.5 py-1.5 text-xs text-red-800"
+                              >
+                                {CAMPAIGN_FAILURE_LABELS[code] ?? "סיבות אחרות"}:{" "}
+                                <span className="font-semibold">{count}</span>
+                              </li>
+                            ),
+                          )}
+                        </ul>
+                      </section>
+                    )}
                   </article>
                 ))}
               </div>

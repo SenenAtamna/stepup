@@ -608,19 +608,33 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       const { data, error } = await admin
         .from("admin_email_campaigns")
         .select(
-          "subject, status, recipient_count, sent_count, skipped_count, failed_count, created_at, updated_at",
+          "campaign_id, subject, status, recipient_count, sent_count, skipped_count, failed_count, created_at, updated_at",
         )
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;
+      const campaigns = data ?? [];
+      const { data: failureGroups, error: failureGroupsError } = await admin.rpc(
+        "get_admin_email_campaign_failure_counts",
+        { p_campaign_ids: campaigns.map((campaign) => campaign.campaign_id) },
+      );
+      if (failureGroupsError) throw failureGroupsError;
+
+      const failuresByCampaign = new Map<string, Record<string, number>>();
+      for (const group of failureGroups ?? []) {
+        const counts = failuresByCampaign.get(group.campaign_id) ?? {};
+        counts[group.failure_code] = Number(group.failure_count);
+        failuresByCampaign.set(group.campaign_id, counts);
+      }
       res.status(200).set("Cache-Control", "no-store").json({
-        campaigns: (data ?? []).map((campaign) => ({
+        campaigns: campaigns.map((campaign) => ({
           subject: redactEmailAddresses(campaign.subject) || "עדכון ללא נושא",
           status: campaign.status,
           recipient_count: campaign.recipient_count,
           sent_count: campaign.sent_count,
           skipped_count: campaign.skipped_count,
           failed_count: campaign.failed_count,
+          failure_codes: failuresByCampaign.get(campaign.campaign_id) ?? {},
           created_at: campaign.created_at,
           updated_at: campaign.updated_at,
         })),

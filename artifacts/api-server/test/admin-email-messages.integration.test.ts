@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /**
- * End-to-end coverage for administrator-owned email templates.
+ * End-to-end coverage for administrator email templates and campaign history.
  *
  * The schema-sync workflow applies repository migrations to the designated
  * test project before this suite runs. This test uses only SUPABASE_TEST_*
@@ -203,12 +203,13 @@ async function callJson(
 
 const describeIf = hasEnv ? describe : describe.skip;
 
-describeIf("admin email templates end-to-end", () => {
+describeIf("admin email management end-to-end", () => {
   let server: Server | undefined;
   let endpoint = "";
   let therapist: TestUser | undefined;
   let admin: TestUser | undefined;
   let templateId = "";
+  let campaignId = "";
   let preferencesEndpoint = "";
   let unsubscribeEndpoint = "";
 
@@ -233,6 +234,9 @@ describeIf("admin email templates end-to-end", () => {
   }, 60_000);
 
   afterAll(async () => {
+    if (campaignId) {
+      await deleteRows("admin_email_campaigns", `campaign_id=eq.${campaignId}`);
+    }
     if (templateId && admin) {
       await deleteRows(
         "admin_email_templates",
@@ -452,5 +456,73 @@ describeIf("admin email templates end-to-end", () => {
       if (oldDeliveryDisabled === undefined) delete process.env.EMAIL_DELIVERY_DISABLED;
       else process.env.EMAIL_DELIVERY_DISABLED = oldDeliveryDisabled;
     }
+  });
+
+  it("returns only grouped failure categories in campaign history", async () => {
+    campaignId = randomUUID();
+    const subject = `בדיקת סיכום כשל ${RUN_TAG}`;
+    const campaignResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_email_campaigns`,
+      {
+        method: "POST",
+        headers: { ...serviceHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({
+          campaign_id: campaignId,
+          admin_id: admin!.id,
+          payload_hash: createHash("sha256").update(RUN_TAG).digest("hex"),
+          status: "partial",
+          recipient_count: 3,
+          sent_count: 0,
+          skipped_count: 0,
+          failed_count: 3,
+          subject,
+        }),
+      },
+    );
+    expect(campaignResponse.ok).toBe(true);
+
+    const recipientResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_email_campaign_recipients`,
+      {
+        method: "POST",
+        headers: { ...serviceHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify([
+          {
+            campaign_id: campaignId,
+            recipient_key: createHash("sha256").update(`${RUN_TAG}-a`).digest("hex"),
+            status: "failed",
+            failure_code: "rate_limited",
+          },
+          {
+            campaign_id: campaignId,
+            recipient_key: createHash("sha256").update(`${RUN_TAG}-b`).digest("hex"),
+            status: "failed",
+            failure_code: "rate_limited",
+          },
+          {
+            campaign_id: campaignId,
+            recipient_key: createHash("sha256").update(`${RUN_TAG}-c`).digest("hex"),
+            status: "failed",
+            failure_code: "private_failure_detail",
+          },
+        ]),
+      },
+    );
+    expect(recipientResponse.ok).toBe(true);
+
+    const history = await callTemplates(endpoint, admin!.token, {
+      action: "campaign_history",
+    });
+    expect(history.status).toBe(200);
+    const campaign = history.json.campaigns.find(
+      (entry: { subject: string }) => entry.subject === subject,
+    );
+    expect(campaign).toMatchObject({
+      failed_count: 3,
+      failure_codes: { rate_limited: 2, other: 1 },
+    });
+    expect(JSON.stringify(campaign)).not.toContain(campaignId);
+    expect(JSON.stringify(campaign)).not.toContain("private_failure_detail");
+    expect(JSON.stringify(campaign)).not.toContain("recipient_key");
   });
 });

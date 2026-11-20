@@ -20,6 +20,12 @@ const mocks = vi.hoisted(() => ({
   logPayloads: [] as unknown[],
   callerId: "44444444-4444-4444-8444-444444444444",
   recipientResultPersistenceFailures: 0,
+  campaignFailureGroups: [] as Array<{
+    campaign_id: string;
+    failure_code: string;
+    failure_count: number;
+  }>,
+  campaignFailureAggregationCalls: [] as string[][],
 }));
 
 const PROFILE_IDS = {
@@ -274,6 +280,16 @@ function fakeSupabase() {
       },
     },
     async rpc(name: string, args: Record<string, any>) {
+      if (name === "get_admin_email_campaign_failure_counts") {
+        const campaignIds = args.p_campaign_ids as string[];
+        mocks.campaignFailureAggregationCalls.push(campaignIds);
+        return {
+          data: mocks.campaignFailureGroups.filter((group) =>
+            campaignIds.includes(group.campaign_id),
+          ),
+          error: null,
+        };
+      }
       if (name === "claim_admin_email_campaign") {
         const existing = campaignStates.get(args.p_campaign_id);
         if (existing) {
@@ -657,6 +673,8 @@ describe("POST /admin/email-messages", () => {
     mocks.auditRows.length = 0;
     mocks.logPayloads.length = 0;
     mocks.recipientResultPersistenceFailures = 0;
+    mocks.campaignFailureGroups.length = 0;
+    mocks.campaignFailureAggregationCalls.length = 0;
     emailTemplates.length = 0;
     campaignHistoryRows.length = 0;
     campaignStates.clear();
@@ -707,11 +725,24 @@ describe("POST /admin/email-messages", () => {
       sent_count: 9,
       skipped_count: 1,
       failed_count: 2,
+      failure_codes: { provider_unavailable: 1, rate_limited: 1 },
       created_at: "2026-11-20T10:00:00.000Z",
       updated_at: "2026-11-20T10:02:00.000Z",
       recipient_email: "private@clinic.org",
       recipient_id: PROFILE_IDS.therapistA,
     });
+    mocks.campaignFailureGroups.push(
+      {
+        campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        failure_code: "provider_unavailable",
+        failure_count: 1,
+      },
+      {
+        campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        failure_code: "rate_limited",
+        failure_count: 1,
+      },
+    );
     const route = await startRoute();
     server = route.server;
 
@@ -732,6 +763,7 @@ describe("POST /admin/email-messages", () => {
         sent_count: 9,
         skipped_count: 1,
         failed_count: 2,
+        failure_codes: { provider_unavailable: 1, rate_limited: 1 },
         created_at: "2026-11-20T10:00:00.000Z",
         updated_at: "2026-11-20T10:02:00.000Z",
       },
@@ -739,6 +771,9 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(json)).not.toContain("private@clinic.org");
     expect(JSON.stringify(json)).not.toContain(PROFILE_IDS.therapistA);
     expect(JSON.stringify(json)).not.toContain("campaign_id");
+    expect(mocks.campaignFailureAggregationCalls).toEqual([
+      ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+    ]);
   });
 
   it("rejects non-admin callers before reading campaign history", async () => {
@@ -754,6 +789,7 @@ describe("POST /admin/email-messages", () => {
 
     expect(response.status).toBe(403);
     expect(campaignHistoryRows).toHaveLength(0);
+    expect(mocks.campaignFailureAggregationCalls).toHaveLength(0);
   });
 
   it("rejects non-admin callers before generating an AI draft", async () => {
