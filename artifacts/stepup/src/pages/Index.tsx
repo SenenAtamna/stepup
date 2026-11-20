@@ -126,16 +126,16 @@ const Index = () => {
             <div className="landing-hero-item inline-flex items-center justify-center p-2 bg-primary/10 rounded-full">
               <Sparkles className="w-5 h-5 text-primary ml-2" />
               <span className="text-primary font-medium px-2 text-xs md:text-sm">
-                למטפלים ולאנשי חינוך
+                לצוותים חינוכיים וטיפוליים
               </span>
             </div>
             <h1 className="landing-hero-item text-3xl sm:text-4xl md:text-5xl font-extrabold text-slate-900 leading-tight">
-              יום עבודה ברור.
+              כל התכנון החינוכי־טיפולי
               <br />
-              <span className="text-primary">תל״א וסיכום בלחיצה.</span>
+              <span className="text-primary">במקום אחד לילד/ה.</span>
             </h1>
             <p className="landing-hero-item text-base md:text-lg text-slate-600 max-w-xl mx-auto lg:mx-0">
-              StepUp מרכזת מטופלים, פגישות ודפי עזר בעברית. מתיק הילד מפיקים סיכום טיפול ועדכון להורים — בלי לבחור תבניות ובלי מונחים באנגלית.
+              תל״א אקולוגית משותפת לצוותים בחינוך המיוחד, תח״י בחינוך הרגיל ובשילוב, ותוכנית תחומית עצמאית לכל מטפל/ת. התצפיות, המטרות, המפגשים ותרומות הצוות נשמרים בתיק הילד.
             </p>
             <p className="landing-hero-item text-sm text-slate-500">
               חשבון חינמי קבוע לעד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא תאריך תפוגה.
@@ -158,6 +158,13 @@ const Index = () => {
               >
                 <Link to="/auth" onClick={(event: React.MouseEvent<HTMLAnchorElement>) => { event.preventDefault(); goToAuth("hero"); }}>כניסה למערכת</Link>
               </Button>
+              <a
+                href="#planning-paths"
+                data-testid="link-planning-paths"
+                className="inline-flex min-h-12 w-full sm:w-auto items-center justify-center rounded-2xl px-4 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              >
+                הכירו את מסלולי העבודה
+              </a>
             </div>
             <p className="landing-hero-item text-xs text-slate-400 flex items-center justify-center lg:justify-start gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -183,23 +190,30 @@ const Index = () => {
         </div>
       </section>
 
-      <section data-reveal className="landing-deferred landing-deferred--medium py-12 md:py-16 px-4 bg-white">
+      <section data-reveal id="planning-paths" className="landing-deferred landing-deferred--medium py-12 md:py-16 px-4 bg-white">
+        <div className="max-w-5xl mx-auto text-center mb-8">
+          <p className="text-sm font-semibold text-primary mb-2">שלושה מסלולי עבודה</p>
+          <h2 className="text-2xl md:text-3xl font-bold text-slate-900">התוכנית המתאימה לילד/ה ולמסגרת</h2>
+          <p className="text-sm md:text-base text-slate-500 mt-3 max-w-3xl mx-auto leading-relaxed">
+            כל מסלול שומר על תפקידו ועל מטרותיו, ומאפשר לצוות לעבוד מתוך אותו תיק בלי לערבב בין התוכניות.
+          </p>
+        </div>
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
           {[
             {
               icon: Users,
-              title: "יום עבודה ברור",
-              text: "מטופלים, יומן פגישות ודפי עזר — בלי ספירות, ניסיון או תבניות מיותרות על המסך.",
+              title: "תל״א אקולוגית משותפת",
+              text: "למסגרות חינוך מיוחד ולצוות רב־מקצועי: איסוף תרומות הצוות, חיבור מטרות לסביבות בגן או במסגרת, ותיעוד התוכנית המשותפת.",
             },
             {
-              icon: FileText,
-              title: "תל״א וסיכומים במקום אחד",
-              text: "מתיק הילד מפיקים סיכום טיפול כקובץ ועדכון קצר להורים, לפי המקצוע והחומר שכבר תיעדתם.",
+              icon: School,
+              title: "תח״י — תוכנית חינוכית יחידנית",
+              text: "לתלמידים בחינוך הרגיל ובשילוב: פרופיל תפקודי, זיקה לתוכנית הכיתתית, שיתוף התלמיד וההורים, שלושה יעדים מדידים לכל מטרה, התאמות והערכה לפי שלב.",
             },
             {
-              icon: BookOpen,
-              title: "דפי עזר בעברית",
-              text: "הנחיות ושאלות לפי מקצוע, מתוך המסמכים המקצועיים שלכם — לא מונחים טכניים באנגלית.",
+              icon: HeartPulse,
+              title: "תוכנית תחומית עצמאית",
+              text: "למטפל/ת שעובד/ת לבד או לצד הצוות: מטרות ויעדים מהתחום המקצועי, תיעוד מפגשים, מעקב התקדמות, מסמך Word ודפי עזר בעברית לפי מקצוע.",
             },
           ].map((item) => (
             <div data-reveal key={item.title} className="rounded-3xl bg-slate-50 border border-slate-100 p-6 md:p-8">
@@ -210,6 +224,77 @@ const Index = () => {
               <p className="text-sm text-slate-500 mt-2 leading-relaxed">{item.text}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section data-reveal className="landing-deferred landing-deferred--medium py-12 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
+        <div className="max-w-5xl mx-auto">
+          <div className="max-w-2xl mx-auto text-center mb-8">
+            <p className="text-sm font-semibold text-primary mb-2">עבודה משותפת, כל אחד בתחומו</p>
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900">מותאם לכל איש צוות</h2>
+            <p className="text-sm md:text-base text-slate-500 mt-3 leading-relaxed">
+              שאלונים, תצפיות ותרומות מותאמים לתפקיד ולמסגרת, ומתחברים לתוכנית של הילד/ה.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5">
+            {[
+              {
+                icon: School,
+                title: "מחנכת כיתה וגננת",
+                text: "תצפיות בכיתה ובגן, מיפוי שגרות והתאמות, וזיקה לתוכנית הכיתתית או הגנית — בחינוך הרגיל, בשילוב ובחינוך המיוחד.",
+              },
+              {
+                icon: BookOpen,
+                title: "מורת שילוב וצוות חינוך מיוחד",
+                text: "תיאור תפקוד, חיבור מטרות לתוכנית החינוכית, ופירוק מטרות ליעדים מדידים ולדרכי תמיכה ברורות.",
+              },
+              {
+                icon: HeartPulse,
+                title: "צוות פרא־רפואי וטיפולי",
+                text: "הערכות לפי מקצוע, מעקב אחר מטרות פעילות ותיעוד מפגשים. אפשר להעביר תרומות מקצועיות לתח״י ולתל״א מתוך תיק הילד.",
+              },
+            ].map((item) => (
+              <div data-reveal key={item.title} className="rounded-3xl bg-white border border-slate-200 p-5 md:p-6 shadow-sm">
+                <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+                  <item.icon className="w-5 h-5" />
+                </div>
+                <h3 className="font-bold text-lg text-slate-900">{item.title}</h3>
+                <p className="text-sm text-slate-500 mt-2 leading-relaxed">{item.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section data-reveal className="landing-deferred landing-deferred--medium py-12 md:py-16 px-4 bg-white">
+        <div className="max-w-5xl mx-auto">
+          <div className="max-w-2xl mx-auto text-center mb-8">
+            <p className="text-sm font-semibold text-primary mb-2">מתכנון לתיעוד שוטף</p>
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900">מסמכי Word ומעקב התקדמות</h2>
+            <p className="text-sm md:text-base text-slate-500 mt-3 leading-relaxed">
+              המידע שנשמר בתיק הילד עוזר לצוות להפיק מסמכים ולחזור למטרות לאורך השנה.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5">
+            <div data-reveal className="rounded-3xl bg-slate-50 border border-slate-100 p-6 md:p-8">
+              <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+                <FileText className="w-6 h-6" />
+              </div>
+              <h3 className="font-bold text-lg text-slate-900">ייצוא בעברית ובכיווניות מימין לשמאל</h3>
+              <p className="text-sm text-slate-500 mt-2 leading-relaxed">
+                מסמכי Word יכולים לכלול פרופיל תפקודי, עמדות התלמיד וההורים, מטרות ויעדים, טבלאות הערכה המותאמות לשלב התוכנית וטבלת חתימות לצוות ולהורים. בתח״י מוצגים גם הזיקה לתוכנית הכיתתית וההתאמות.
+              </p>
+            </div>
+            <div data-reveal className="rounded-3xl bg-slate-50 border border-slate-100 p-6 md:p-8">
+              <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+                <Check className="w-6 h-6" />
+              </div>
+              <h3 className="font-bold text-lg text-slate-900">מעקב שמחובר למטרות</h3>
+              <p className="text-sm text-slate-500 mt-2 leading-relaxed">
+                תיעוד מפגש או תרגול יכול להיות מקושר למטרה פעילה. תיק הילד מציג את התיעוד ואת חיווי ההתקדמות, והמידע שנצבר זמין להמשך הערכה ועדכון התוכנית.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -373,7 +458,7 @@ function ProductPreview() {
       <div className="rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200/80 overflow-hidden">
         <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
           <span className="text-sm font-bold">תיק ילד</span>
-          <span className="text-[11px] text-slate-300">תל״א וסיכומים</span>
+          <span className="text-[11px] text-slate-300">תל״א · תח״י</span>
         </div>
         <div className="p-4 space-y-3 bg-slate-50">
           <div className="rounded-2xl bg-white border border-slate-100 p-3">

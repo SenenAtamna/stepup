@@ -29,13 +29,26 @@ test("production public HTML is substantive, current, and indexable without Java
   }
   const home = await get("/");
   for (const text of [
-    "ריפוי בעיסוק", "פיזיותרפיה", "דפי עזר בעברית", "תל״א וסיכומים במקום אחד",
+    "ריפוי בעיסוק", "פיזיותרפיה", "דפי עזר בעברית",
+    "תל״א אקולוגית משותפת", "תח״י — תוכנית חינוכית יחידנית",
+    "תוכנית תחומית עצמאית", "שלושה מסלולי עבודה", "מותאם לכל איש צוות",
+    "מורת שילוב וצוות חינוך מיוחד", "צוות פרא־רפואי וטיפולי",
+    "שלושה יעדים מדידים", "מסמכי Word ומעקב התקדמות",
+    "טבלאות הערכה המותאמות לשלב התוכנית",
     "גישה לפי הרשאות", "שם בדוי כשאפשר", "שיתוף בשליטתכם",
     "גן חובה (גיל 5) · ריפוי בעיסוק",
     `עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים`, "ללא כרטיס אשראי",
   ]) assert.ok(home.body.textContent.includes(text), text);
+  assert.ok(home.querySelector('a[href="/auth"]'));
   assert.ok(home.querySelector('a[href="/pricing"]'));
   assert.ok(home.querySelector('a[href="/join"]'));
+  assert.ok(home.querySelector('a[href="#planning-paths"]'));
+  const whatsAppContact = home.querySelector('a[data-testid="link-whatsapp-help"]');
+  assert.ok(whatsAppContact);
+  assert.ok(whatsAppContact.href.startsWith("https://wa.me/"));
+  const homeDescription = home.querySelector('meta[name="description"]').content;
+  assert.ok(homeDescription.includes("תל״א אקולוגית משותפת"));
+  assert.ok(homeDescription.includes("תח״י"));
 
   const privacy = await get("/privacy");
   for (const text of [

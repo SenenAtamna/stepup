@@ -4,8 +4,8 @@ import { signupPlanDescription } from "@/components/public/SignupPlanCopy";
 export const publicRoutes = [
   {
     path: "/",
-    title: "StepUp - פלטפורמה לצוות פרא-רפואי",
-    description: "ניהול טיפולים, מעקב התקדמות והפקת תל״א חכמה לצוות פרא-רפואי",
+    title: "StepUp - תל״א משותפת, תח״י ותוכניות תחומיות",
+    description: "תכנון חינוכי־טיפולי לצוותים: תל״א אקולוגית משותפת, תח״י ותוכנית תחומית עצמאית, עם יעדים, תיעוד מפגשים ומסמכי Word בעברית.",
   },
   {
     path: "/join",

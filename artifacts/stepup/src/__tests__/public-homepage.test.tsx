@@ -42,8 +42,15 @@ describe("public homepage", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("יום עבודה ברור");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("כל התכנון החינוכי־טיפולי");
     expect(screen.getByRole("link", { name: /פתחו חשבון בחינם/ }).getAttribute("href")).toBe("/join");
+    expect(screen.getByRole("link", { name: "כניסה למערכת" }).getAttribute("href")).toBe("/auth");
+    expect(screen.getByRole("link", { name: "הכירו את מסלולי העבודה" }).getAttribute("href")).toBe("#planning-paths");
+    expect(screen.getByRole("heading", { name: "תל״א אקולוגית משותפת" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "תח״י — תוכנית חינוכית יחידנית" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "תוכנית תחומית עצמאית" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "מותאם לכל איש צוות" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "מסמכי Word ומעקב התקדמות" })).toBeTruthy();
     expect(screen.getByText("תיק ילד")).toBeTruthy();
     expect(screen.getByText("גן חובה (גיל 5) · ריפוי בעיסוק")).toBeTruthy();
   });
