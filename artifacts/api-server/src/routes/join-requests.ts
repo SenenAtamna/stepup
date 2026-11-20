@@ -137,6 +137,7 @@ router.post("/join-request", async (req, res) => {
       full_name,
       phone,
       service_updates_consent,
+      email_marketing_consent,
       profession,
       notes,
       password,
@@ -203,6 +204,37 @@ router.post("/join-request", async (req, res) => {
         // best-effort rollback; an unconfirmed account cannot sign in
       }
       return res.status(500).json({ error: "לא ניתן לשמור את פרטי הקשר כרגע. נסו שוב מאוחר יותר." });
+    }
+
+    if (email_marketing_consent) {
+      const consentedAt = new Date().toISOString();
+      const { error: marketingPreferenceError } = await admin
+        .from("email_marketing_preferences")
+        .upsert({
+          user_id: provisioned.userId,
+          is_subscribed: true,
+          consented_at: consentedAt,
+          consent_source: "signup",
+          unsubscribed_at: null,
+          updated_at: consentedAt,
+        }, { onConflict: "user_id" });
+      if (marketingPreferenceError) {
+        req.log?.error(
+          {
+            errorName: marketingPreferenceError.name,
+            errorCode: marketingPreferenceError.code ?? "signup_email_consent_persist_failed",
+          },
+          "Could not persist signup email marketing consent",
+        );
+        try {
+          await admin.auth.admin.deleteUser(provisioned.userId);
+        } catch {
+          // Best-effort rollback; this account cannot sign in until confirmation.
+        }
+        return res.status(500).json({
+          error: "לא ניתן לשמור את בחירת עדכוני המייל כרגע. נסו שוב מאוחר יותר.",
+        });
+      }
     }
 
     let confirmationSent = false;

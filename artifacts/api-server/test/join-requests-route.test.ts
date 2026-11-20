@@ -299,6 +299,7 @@ async function stopServer(server: Server) {
 async function startPublicSignupRoute() {
   let insertedSignup: Record<string, unknown> | undefined;
   let insertedContactUpdate: Record<string, unknown> | undefined;
+  let insertedEmailMarketingPreference: Record<string, unknown> | undefined;
   const admin = {
     auth: {
       admin: {
@@ -319,6 +320,14 @@ async function startPublicSignupRoute() {
               }),
             };
             return query;
+          },
+        };
+      }
+      if (table === "email_marketing_preferences") {
+        return {
+          upsert(values: Record<string, unknown>) {
+            insertedEmailMarketingPreference = values;
+            return Promise.resolve({ error: null });
           },
         };
       }
@@ -381,6 +390,7 @@ async function startPublicSignupRoute() {
     resendUrl: `http://127.0.0.1:${address.port}/resend-confirmation`,
     insertedSignup: () => insertedSignup,
     insertedContactUpdate: () => insertedContactUpdate,
+    insertedEmailMarketingPreference: () => insertedEmailMarketingPreference,
   };
 }
 
@@ -500,6 +510,59 @@ describe("POST /join-request public signup", () => {
       service_updates_consent: true,
     });
     expect(started.insertedContactUpdate()).not.toHaveProperty("service_updates_consent_at");
+  });
+
+  it("stores signup email consent separately with a server timestamp and source", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.34",
+      },
+      body: JSON.stringify({
+        full_name: "נועה כהן",
+        email: "noa-marketing@example.com",
+        profession: "פיזיותרפיה",
+        email_marketing_consent: true,
+        password: "safe-password-123",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(started.insertedEmailMarketingPreference()).toMatchObject({
+      user_id: "created-user-id",
+      is_subscribed: true,
+      consent_source: "signup",
+      unsubscribed_at: null,
+    });
+    expect(Date.parse(String(started.insertedEmailMarketingPreference()?.consented_at))).not.toBeNaN();
+    expect(started.insertedEmailMarketingPreference()?.updated_at).toBe(
+      started.insertedEmailMarketingPreference()?.consented_at,
+    );
+  });
+
+  it("does not create an email preference row when signup opt-in is not selected", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.35",
+      },
+      body: JSON.stringify({
+        full_name: "נועה כהן",
+        email: "noa-no-marketing@example.com",
+        profession: "פיזיותרפיה",
+        email_marketing_consent: false,
+        password: "safe-password-123",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(started.insertedEmailMarketingPreference()).toBeUndefined();
   });
 
   it("removes the unconfirmed account and reports an error if confirmation cannot be sent", async () => {

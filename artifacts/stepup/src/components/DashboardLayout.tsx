@@ -45,6 +45,7 @@ import SystemAlerts from '@/components/SystemAlerts';
 import { useSupportMessages } from '@/hooks/use-support-messages';
 import { useChildren } from '@/hooks/use-children';
 import TherapistContactReminder from './TherapistContactReminder';
+import { WhatsNewEmailOptInPrompt } from '@/components/WhatsNewEmailOptInPrompt';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -322,6 +323,11 @@ const DashboardLayout = ({
             therapist={therapist}
             userId={user?.id}
             onProfileUpdate={onProfileUpdate}
+          />
+          <WhatsNewEmailOptInPrompt
+            userId={user?.id}
+            emailVerified={Boolean(user?.email_confirmed_at || user?.confirmed_at)}
+            isAdmin={Boolean(therapist?.isAdmin)}
           />
           {children}
         </div>

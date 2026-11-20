@@ -81,7 +81,7 @@ export function EmailMarketingPreferencesCard() {
       </div>
       <p className="text-sm leading-6 text-slate-600">
         הרשמה זו היא לבחירתך ונפרדת מהודעות חשבון חיוניות. אם תבחר/י, נשלח מדי פעם
-        עדכונים וטיפים על StepUp. אפשר לבטל בכל עת.
+        עדכונים על חידושים ויכולות ב-STEPUP. אפשר לבטל בכל עת.
       </p>
 
       {requiresAuth ? (
@@ -98,9 +98,9 @@ export function EmailMarketingPreferencesCard() {
               checked={subscribed}
               onCheckedChange={(checked) => setSubscribed(checked === true)}
               disabled={loading || !loaded || saving}
-              aria-label="אני מסכים לקבל עדכונים שיווקיים מ-StepUp במייל"
+              aria-label="אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP"
             />
-            <span>אני מסכים/ה לקבל עדכונים וטיפים על StepUp במייל.</span>
+            <span>אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP.</span>
           </label>
           {error ? (
             <p role="alert" className="text-xs text-red-700">

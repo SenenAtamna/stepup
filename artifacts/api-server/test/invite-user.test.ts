@@ -132,6 +132,26 @@ describe("parseJoinRequestBody", () => {
     expect(parsed).toMatchObject({ ok: true, value: { profession: "גננת" } });
   });
 
+  it("defaults email marketing consent to false and validates an explicit choice", () => {
+    const base = {
+      full_name: "נועה כהן",
+      email: "noa@example.com",
+      profession: "גננת",
+      password: "safe-password-123",
+    };
+    expect(parseJoinRequestBody(base)).toMatchObject({
+      ok: true,
+      value: { email_marketing_consent: false },
+    });
+    expect(parseJoinRequestBody({ ...base, email_marketing_consent: true })).toMatchObject({
+      ok: true,
+      value: { email_marketing_consent: true },
+    });
+    expect(parseJoinRequestBody({ ...base, email_marketing_consent: "yes" })).toMatchObject({
+      ok: false,
+    });
+  });
+
   it("accepts a therapist join request for a listed profession", () => {
     const parsed = parseJoinRequestBody({
       full_name: "נועה כהן",

@@ -55,6 +55,7 @@ router.get("/email-marketing-preferences", async (req, res): Promise<void> => {
 
     res.status(200).set("Cache-Control", "no-store").json({
       subscribed: data?.is_subscribed === true,
+      preferenceSet: data !== null,
     });
   } catch (error) {
     req.log.error(
@@ -110,7 +111,7 @@ router.put("/email-marketing-preferences", async (req, res): Promise<void> => {
         ? "profile_settings"
         : existing?.consent_source ?? null,
       unsubscribed_at: subscribed
-        ? null
+        ? existing?.unsubscribed_at ?? null
         : existing?.is_subscribed
           ? now
           : existing?.unsubscribed_at ?? null,
@@ -121,7 +122,10 @@ router.put("/email-marketing-preferences", async (req, res): Promise<void> => {
       .upsert(preference, { onConflict: "user_id" });
     if (updateError) throw updateError;
 
-    res.status(200).set("Cache-Control", "no-store").json({ subscribed });
+    res.status(200).set("Cache-Control", "no-store").json({
+      subscribed,
+      preferenceSet: true,
+    });
   } catch (error) {
     req.log.error(
       {

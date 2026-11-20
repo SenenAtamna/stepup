@@ -21,9 +21,9 @@ describe("EmailMarketingPreferencesCard", () => {
     invokeApi.mockImplementation(
       async (_route: string, body: Record<string, unknown>, options: { method?: string }) => {
         if (options?.method === "PUT") {
-          return { data: { subscribed: body.subscribed }, error: null };
+          return { data: { subscribed: body.subscribed, preferenceSet: true }, error: null };
         }
-        return { data: { subscribed: false }, error: null };
+        return { data: { subscribed: false, preferenceSet: false }, error: null };
       },
     );
   });
@@ -40,7 +40,7 @@ describe("EmailMarketingPreferencesCard", () => {
       </MemoryRouter>,
     );
     const checkbox = await screen.findByRole("checkbox", {
-      name: "אני מסכים לקבל עדכונים שיווקיים מ-StepUp במייל",
+      name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
     });
     expect((checkbox as HTMLButtonElement).getAttribute("data-state")).toBe("unchecked");
     expect(invokeApi).toHaveBeenCalledWith(

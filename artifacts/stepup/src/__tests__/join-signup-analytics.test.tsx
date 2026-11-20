@@ -436,6 +436,8 @@ describe("signup campaign analytics", () => {
     expect(phoneInput).toBeTruthy();
     const consentCheckbox = screen.getByTestId("checkbox-service-updates-consent") as HTMLButtonElement;
     expect(consentCheckbox.getAttribute("aria-checked")).toBe("false");
+    const emailConsentCheckbox = screen.getByTestId("checkbox-email-marketing-consent") as HTMLButtonElement;
+    expect(emailConsentCheckbox.getAttribute("aria-checked")).toBe("false");
     const passwordInput = screen.getByLabelText("סיסמה");
     const submitButton = screen.getByTestId("button-submit");
     expect(
@@ -459,6 +461,7 @@ describe("signup campaign analytics", () => {
           email: "person@example.com",
           phone: "",
           service_updates_consent: false,
+          email_marketing_consent: false,
           profession: "קלינאות תקשורת",
           password: "secure-password",
         }),
@@ -467,6 +470,26 @@ describe("signup campaign analytics", () => {
       expect(showSuccess).toHaveBeenCalled();
       expect(screen.getByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
       expect(screen.getByText(/person@example\.com/)).toBeTruthy();
+    });
+  });
+
+  it("sends email marketing consent only after the user explicitly checks it", async () => {
+    invokeApi.mockResolvedValue({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
+    renderJoin();
+    await fillValidSignupForm();
+    const checkbox = screen.getByTestId("checkbox-email-marketing-consent");
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith(
+        "join-request",
+        expect.objectContaining({ email_marketing_consent: true }),
+        { allowAnon: true },
+      );
     });
   });
 

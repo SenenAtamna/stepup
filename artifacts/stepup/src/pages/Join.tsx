@@ -74,6 +74,7 @@ const Join = () => {
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [serviceUpdatesConsent, setServiceUpdatesConsent] = useState(false);
+  const [emailMarketingConsent, setEmailMarketingConsent] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
   const signupFormViewedAt = useRef<number | null>(null);
@@ -218,6 +219,7 @@ const Join = () => {
           email: trimmedEmail,
           phone: phone.trim(),
           service_updates_consent: serviceUpdatesConsent,
+          email_marketing_consent: emailMarketingConsent,
           profession,
           password,
         },
@@ -572,6 +574,22 @@ const Join = () => {
                         className="mt-1"
                       />
                       <span>אני מסכים/ה ש-StepUp תשלח לי הודעות שירות ועדכונים על האפליקציה בוואטסאפ או ב-SMS. אפשר לשנות או לבטל את ההסכמה בהגדרות הפרופיל.</span>
+                    </label>
+
+                    <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-700">
+                      <Checkbox
+                        checked={emailMarketingConsent}
+                        onCheckedChange={(checked) => setEmailMarketingConsent(checked === true)}
+                        data-testid="checkbox-email-marketing-consent"
+                        aria-label="אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP"
+                        className="mt-1"
+                      />
+                      <span>
+                        אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP.
+                        <span className="mt-0.5 block text-xs text-slate-500">
+                          הבחירה אופציונלית ונפרדת מהודעות שירות בוואטסאפ או ב-SMS. אפשר לבטל בכל עת.
+                        </span>
+                      </span>
                     </label>
 
                     <Button

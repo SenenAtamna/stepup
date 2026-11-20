@@ -86,12 +86,13 @@ export function isValidPhone(value: string): boolean {
 
 export function parseJoinRequestBody(
   body: Record<string, unknown> | null | undefined,
-): { ok: true; value: { full_name: string; email: string; phone: string; service_updates_consent: boolean; profession: string; notes: string; password: string } } | { ok: false; error: string } {
+): { ok: true; value: { full_name: string; email: string; phone: string; service_updates_consent: boolean; email_marketing_consent: boolean; profession: string; notes: string; password: string } } | { ok: false; error: string } {
   const raw = body || {};
   const email = parseEmail(raw.email);
   const full_name = parseOptionalString(raw.full_name);
   const phone = normalizePhone(parseOptionalString(raw.phone));
   const service_updates_consent = raw.service_updates_consent === true;
+  const email_marketing_consent = raw.email_marketing_consent === true;
   const profession = parseOptionalString(raw.profession);
   const password = typeof raw.password === "string" ? raw.password : "";
   if (!email || !full_name || !profession || !password) {
@@ -109,6 +110,12 @@ export function parseJoinRequestBody(
   ) {
     return { ok: false, error: "בחירת עדכוני השירות אינה תקינה" };
   }
+  if (
+    Object.prototype.hasOwnProperty.call(raw, "email_marketing_consent") &&
+    typeof raw.email_marketing_consent !== "boolean"
+  ) {
+    return { ok: false, error: "בחירת עדכוני המייל אינה תקינה" };
+  }
   if (!isAllowedSelfSignupProfession(profession)) {
     return { ok: false, error: "יש לבחור מקצוע מהרשימה" };
   }
@@ -122,6 +129,7 @@ export function parseJoinRequestBody(
       email,
       phone,
       service_updates_consent,
+      email_marketing_consent,
       profession,
       notes: parseOptionalString(raw.notes),
       password,

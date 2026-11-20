@@ -1046,7 +1046,8 @@ components:
       type: object
       properties:
         subscribed: { type: boolean }
-      required: [subscribed]
+        preferenceSet: { type: boolean }
+      required: [subscribed, preferenceSet]
     EmailMarketingUnsubscribeInput:
       type: object
       properties:

@@ -477,7 +477,8 @@ export const SendConsentedMetaPageViewResponse = zod.object({
  * @summary Get the authenticated user's optional StepUp email-update preference
  */
 export const GetEmailMarketingPreferencesResponse = zod.object({
-  "subscribed": zod.boolean()
+  "subscribed": zod.boolean(),
+  "preferenceSet": zod.boolean()
 })
 
 
@@ -489,7 +490,8 @@ export const UpdateEmailMarketingPreferencesBody = zod.object({
 })
 
 export const UpdateEmailMarketingPreferencesResponse = zod.object({
-  "subscribed": zod.boolean()
+  "subscribed": zod.boolean(),
+  "preferenceSet": zod.boolean()
 })
 
 

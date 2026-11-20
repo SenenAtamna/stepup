@@ -176,6 +176,7 @@ export interface EmailMarketingPreferenceInput {
 
 export interface EmailMarketingPreferenceResponse {
   subscribed: boolean;
+  preferenceSet: boolean;
 }
 
 export interface EmailMarketingUnsubscribeInput {

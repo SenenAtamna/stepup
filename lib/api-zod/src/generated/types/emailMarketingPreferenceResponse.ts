@@ -8,4 +8,5 @@
 
 export interface EmailMarketingPreferenceResponse {
   subscribed: boolean;
+  preferenceSet: boolean;
 }
