@@ -30,6 +30,7 @@ const recipients = [
 ];
 describe("AdminEmailDialog", () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     invokeApi.mockImplementation(async (_route: string, body: { action: string }) => {
       if (body.action === "recipients") {
         return { data: { recipients }, error: null };

@@ -125,11 +125,14 @@ async function campaignStorageFingerprint(value: string): Promise<string> {
   } catch {
     // Keep retry recovery available when Web Crypto is blocked.
   }
-  let hash = 2166136261;
+  let hash = 0xcbf29ce484222325n;
   for (let index = 0; index < value.length; index += 1) {
-    hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+    hash = BigInt.asUintN(
+      64,
+      (hash ^ BigInt(value.charCodeAt(index))) * 0x100000001b3n,
+    );
   }
-  return (hash >>> 0).toString(16).padStart(8, "0");
+  return hash.toString(16).padStart(16, "0");
 }
 
 function recipientLabel(recipient: EmailRecipient): string {
