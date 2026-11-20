@@ -8,6 +8,7 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "email:draft:create": "node --experimental-strip-types src/scripts/create-email-draft.ts",
     "test": "node scripts/generate-library.mjs --check && node ../../scripts/generate-ecological-questionnaires.mjs --check && node ../../scripts/generate-ecological-output-guidance.mjs --check && node ../../scripts/generate-organization-plan-schemas.mjs --check && node scripts/run-vitest.mjs",
     "library:generate": "node scripts/generate-library.mjs",
     "library:check": "node scripts/generate-library.mjs --check"

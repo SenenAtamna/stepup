@@ -10,12 +10,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, AlertTriangle, Eye, MessageSquare, Send } from "lucide-react";
+import { Loader2, AlertTriangle, Eye, Mail, MessageSquare, Send } from "lucide-react";
 import { useSystemMessages } from "@/hooks/use-system-messages";
 import { useAdminSupportMessages } from "@/hooks/use-admin-support-messages";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { SendMessageDialog } from "@/components/SendMessageDialog";
-import { AdminEmailDialog } from "@/components/AdminEmailDialog";
+import { AdminEmailManager } from "@/components/AdminEmailManager";
 import { AdminDataError } from "@/components/AdminDataError";
 import { AdminSupportMessageStatus } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
@@ -250,6 +250,7 @@ const AdminMessages = () => {
   const { messages, loading, error, refetch } = useSystemMessages();
   const { organizations } = useOrganizations();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [emailManagerOpen, setEmailManagerOpen] = useState(false);
 
   const targetLabels: Record<string, string> = {
     all: "כל המטפלים",
@@ -257,6 +258,10 @@ const AdminMessages = () => {
     school: "בתי ספר",
     organization_id: "ארגון ספציפי",
   };
+
+  if (emailManagerOpen) {
+    return <AdminEmailManager onBack={() => setEmailManagerOpen(false)} />;
+  }
 
   return (
     <div className="space-y-4" dir="rtl">
@@ -266,7 +271,15 @@ const AdminMessages = () => {
           <p className="text-slate-500 text-sm mt-1">ניהול הודעות מערכת למטפלים</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <AdminEmailDialog />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setEmailManagerOpen(true)}
+            className="gap-2"
+          >
+            <Mail className="h-4 w-4" />
+            ניהול דיוור במייל
+          </Button>
           <SendMessageDialog organizations={organizations} onSuccess={refetch} />
         </div>
       </div>

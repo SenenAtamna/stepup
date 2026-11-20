@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
@@ -98,6 +98,12 @@ function parseText(value: unknown, maxLength: number): string {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
 
+function parseBoundedDraftText(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") return "";
+  const text = value.trim();
+  return text.length <= maxLength ? text : "";
+}
+
 function parseTemplateId(value: unknown): string {
   return typeof value === "string" ? value.trim().slice(0, 80) : "";
 }
@@ -122,14 +128,37 @@ function templateAction(action: string): "list" | "create" | "update" | "delete"
   return null;
 }
 
+function parseRecipientIds(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const ids = [
+    ...new Set(
+      value
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim()),
+    ),
+  ];
+  if (
+    ids.length === 0 ||
+    ids.length > MAX_RECIPIENTS ||
+    ids.some((id) => !UUID_PATTERN.test(id))
+  ) {
+    return null;
+  }
+  return ids;
+}
+
+function parseEmailDraftId(value: unknown): string | null {
+  return typeof value === "string" && UUID_PATTERN.test(value.trim())
+    ? value.trim().toLowerCase()
+    : null;
+}
+
 function parseDraft(value: unknown): { subject: string; body: string } | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-
   const candidate = value as { subject?: unknown; body?: unknown };
   if (typeof candidate.subject !== "string" || typeof candidate.body !== "string") {
     return null;
   }
-
   const subject = candidate.subject.trim();
   const body = candidate.body.trim();
   if (
@@ -187,23 +216,16 @@ ${prompt}
 Return only the requested JSON object.`;
 }
 
-function parseRecipientIds(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null;
-  const ids = [
-    ...new Set(
-      value
-        .filter((item): item is string => typeof item === "string")
-        .map((item) => item.trim()),
-    ),
-  ];
-  if (
-    ids.length === 0 ||
-    ids.length > MAX_RECIPIENTS ||
-    ids.some((id) => !UUID_PATTERN.test(id))
-  ) {
-    return null;
-  }
-  return ids;
+function isValidCampaignDraft(subject: string, body: string): boolean {
+  const text = `${subject}\n${body}`;
+  return (
+    subject.length > 0 &&
+    body.length > 0 &&
+    /[\u0590-\u05ff]/u.test(body) &&
+    /STEPUP/.test(text) &&
+    !/StepUp|stepup/.test(text) &&
+    !/<\/?[a-z][\s\S]*?>/i.test(body)
+  );
 }
 
 function publicRecipient(profile: {
@@ -330,7 +352,11 @@ async function filterEligibleMarketingRecipients(
     admin,
     new Set(recipients.map((recipient) => recipient.id)),
   );
-  const seenEmails = new Set<string>();
+  const emailCounts = new Map<string, number>();
+  for (const recipient of recipients) {
+    const email = recipient.email.trim().toLowerCase();
+    emailCounts.set(email, (emailCounts.get(email) ?? 0) + 1);
+  }
   return recipients
     .filter((recipient) => {
       const authUser = authUsers.get(recipient.id);
@@ -339,29 +365,13 @@ async function filterEligibleMarketingRecipients(
         !authUser ||
         authUser.email !== recipient.email ||
         isTestEmailAddress(recipient.email) ||
-        seenEmails.has(recipient.email)
+        (emailCounts.get(recipient.email.trim().toLowerCase()) ?? 0) > 1
       ) {
         return false;
       }
-      seenEmails.add(recipient.email);
       return true;
     })
     .slice(0, MAX_RECIPIENTS);
-}
-
-async function loadRecipients(
-  admin: SupabaseClient,
-): Promise<AdminEmailRecipient[]> {
-  const { data, error } = await admin
-    .from("profiles")
-    .select("id, full_name, email, profession")
-    .eq("is_admin", false)
-    .order("full_name", { ascending: true });
-  if (error) throw error;
-
-  return (data ?? [])
-    .map((profile) => publicRecipient(profile))
-    .filter((profile): profile is AdminEmailRecipient => profile !== null);
 }
 
 async function loadMarketingRecipients(
@@ -374,6 +384,134 @@ async function loadMarketingRecipients(
     .sort((left, right) =>
       (left.full_name ?? left.email).localeCompare(right.full_name ?? right.email, "he"),
     );
+}
+
+type MarketingRecipientSummary = {
+  eligible_count: number;
+  eligible_total_count: number;
+  not_sent: {
+    no_consent: number;
+    opted_out: number;
+    unverified: number;
+    duplicate: number;
+    invalid_address: number;
+    over_limit: number;
+  };
+};
+
+async function loadAuthUserStatusByIds(
+  admin: SupabaseClient,
+  requestedIds: Set<string>,
+): Promise<Map<string, { email: string | null; activeVerified: boolean }>> {
+  const usersById = new Map<string, { email: string | null; activeVerified: boolean }>();
+  for (let page = 1; page <= AUTH_USER_MAX_PAGES; page += 1) {
+    const { data, error } = await admin.auth.admin.listUsers({
+      page,
+      perPage: AUTH_USER_PAGE_SIZE,
+    });
+    if (error) throw error;
+    const users = data.users ?? [];
+    for (const user of users) {
+      if (!requestedIds.has(user.id)) continue;
+      usersById.set(user.id, {
+        email: parseEmail(user.email)?.toLowerCase() ?? null,
+        activeVerified: isActiveVerifiedAuthUser(user),
+      });
+    }
+    if (users.length < AUTH_USER_PAGE_SIZE || usersById.size === requestedIds.size) {
+      return usersById;
+    }
+  }
+  throw new Error("admin_email_auth_user_scan_limit");
+}
+
+async function loadMarketingRecipientSummary(
+  admin: SupabaseClient,
+): Promise<MarketingRecipientSummary> {
+  const { data: profiles, error: profileError } = await admin
+    .from("profiles")
+    .select("id, email")
+    .eq("is_admin", false);
+  if (profileError) throw profileError;
+  const candidates = (profiles ?? []) as Array<{ id: string; email?: string | null }>;
+  const ids = candidates.map((profile) => profile.id);
+  if (ids.length === 0) {
+    return {
+      eligible_count: 0,
+      eligible_total_count: 0,
+      not_sent: {
+        no_consent: 0,
+        opted_out: 0,
+        unverified: 0,
+        duplicate: 0,
+        invalid_address: 0,
+        over_limit: 0,
+      },
+    };
+  }
+
+  const [{ data: preferenceRows, error: preferenceError }, authUsers] =
+    await Promise.all([
+      admin
+        .from("email_marketing_preferences")
+        .select("user_id, is_subscribed, consented_at, consent_source, unsubscribed_at")
+        .in("user_id", ids),
+      loadAuthUserStatusByIds(admin, new Set(ids)),
+    ]);
+  if (preferenceError) throw preferenceError;
+  const preferences = new Map(
+    (preferenceRows ?? []).map((row) => [row.user_id, row]),
+  );
+  const emailCounts = new Map<string, number>();
+  for (const profile of candidates) {
+    const email = parseEmail(profile.email)?.toLowerCase();
+    if (email && isValidEmail(email) && !isTestEmailAddress(email)) {
+      emailCounts.set(email, (emailCounts.get(email) ?? 0) + 1);
+    }
+  }
+
+  const notSent: MarketingRecipientSummary["not_sent"] = {
+    no_consent: 0,
+    opted_out: 0,
+    unverified: 0,
+    duplicate: 0,
+    invalid_address: 0,
+    over_limit: 0,
+  };
+  let eligibleTotal = 0;
+  for (const profile of candidates) {
+    const email = parseEmail(profile.email)?.toLowerCase();
+    if (!email || !isValidEmail(email) || isTestEmailAddress(email)) {
+      notSent.invalid_address += 1;
+      continue;
+    }
+    const authUser = authUsers.get(profile.id);
+    if (!authUser?.activeVerified || authUser.email !== email) {
+      notSent.unverified += 1;
+      continue;
+    }
+    if ((emailCounts.get(email) ?? 0) > 1) {
+      notSent.duplicate += 1;
+      continue;
+    }
+    const preference = preferences.get(profile.id);
+    if (preference?.is_subscribed === true && hasValidMarketingConsent(preference)) {
+      eligibleTotal += 1;
+      continue;
+    }
+    if (preference?.is_subscribed !== true && preference?.unsubscribed_at) {
+      notSent.opted_out += 1;
+      continue;
+    }
+    notSent.no_consent += 1;
+  }
+  notSent.over_limit = Math.max(0, eligibleTotal - MAX_RECIPIENTS);
+
+  return {
+    eligible_count: Math.min(eligibleTotal, MAX_RECIPIENTS),
+    eligible_total_count: eligibleTotal,
+    not_sent: notSent,
+  };
 }
 
 async function loadEligibleMarketingRecipientsByIds(
@@ -486,8 +624,47 @@ function classifyProviderFailure(
   return "provider_rejected";
 }
 
+function isMissingEmailDraftSchema(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  return (
+    candidate.code === "42P01" ||
+    candidate.code === "PGRST205" ||
+    (typeof candidate.message === "string" &&
+      candidate.message.includes("admin_email_campaign_drafts"))
+  );
+}
+
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function markEmailDraftSent(
+  admin: SupabaseClient,
+  adminId: string,
+  draftId: string,
+  campaignId: string,
+  subject: string,
+  body: string,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("admin_email_campaign_drafts")
+    .update({
+      subject,
+      body,
+      campaign_id: campaignId,
+      status: "sent",
+      sent_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", draftId)
+    .eq("admin_id", adminId)
+    .eq("campaign_id", campaignId)
+    .eq("status", "draft")
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  return Boolean(data?.id);
 }
 
 router.post("/admin/email-messages", async (req, res): Promise<void> => {
@@ -598,9 +775,10 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
-    if (action === "recipients") {
-      res.status(200).set("Cache-Control", "no-store").json({
-        recipients: await loadRecipients(admin),
+    if (action === "recipients" || action === "marketing_recipients") {
+      res.status(410).json({
+        error: "רשימות נמענים אישיות אינן זמינות. המערכת מציגה ספירות מצרפיות בלבד.",
+        code: "recipient_details_unavailable",
       });
       return;
     }
@@ -643,12 +821,203 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
-    if (action === "marketing_recipients") {
-      const recipients = await loadMarketingRecipients(admin);
+    if (action === "drafts") {
+      const { data, error } = await admin
+        .from("admin_email_campaign_drafts")
+        .select("id, subject, body, status, created_via, campaign_id, created_at, updated_at")
+        .eq("admin_id", gate.userId)
+        .eq("status", "draft")
+        .order("updated_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
       res.status(200).set("Cache-Control", "no-store").json({
-        recipients,
-        subscribed_count: recipients.length,
+        drafts: data ?? [],
       });
+      return;
+    }
+
+    if (action === "marketing_summary") {
+      res.status(200).set("Cache-Control", "no-store").json(
+        await loadMarketingRecipientSummary(admin),
+      );
+      return;
+    }
+
+    if (action === "preview_draft") {
+      const subject = parseBoundedDraftText(req.body?.subject, MAX_SUBJECT_LENGTH);
+      const content = parseBoundedDraftText(req.body?.content, MAX_CONTENT_LENGTH);
+      if (!isValidCampaignDraft(subject, content)) {
+        res.status(400).json({ error: "התוכן אינו עומד בכללי תצוגת עדכון RTL" });
+        return;
+      }
+      const summary = await loadMarketingRecipientSummary(admin);
+      const appOrigin = publicAppOrigin().replace(/\/$/, "");
+      const supportWhatsAppUrl =
+        "https://wa.me/972549397798?text=" +
+        encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
+      res.status(200).set("Cache-Control", "no-store").json({
+        html: buildAdminEmailHtml(subject, content, {
+          unsubscribeUrl: `${appOrigin}/email-unsubscribe#token=preview`,
+          supportWhatsAppUrl,
+        }),
+        eligible_count: summary.eligible_count,
+      });
+      return;
+    }
+
+    if (
+      action === "create_draft" ||
+      action === "update_draft" ||
+      action === "archive_draft" ||
+      action === "mark_draft_sent"
+    ) {
+      const draftId = parseEmailDraftId(req.body?.draft_id);
+      if (action !== "create_draft" && !draftId) {
+        res.status(400).json({ error: "מזהה הטיוטה אינו תקין" });
+        return;
+      }
+
+      if (action === "create_draft" || action === "update_draft") {
+        const subject = parseBoundedDraftText(req.body?.subject, MAX_SUBJECT_LENGTH);
+        const body = parseBoundedDraftText(req.body?.body, MAX_CONTENT_LENGTH);
+        if (!isValidCampaignDraft(subject, body)) {
+          res.status(400).json({
+            error: "יש למלא נושא ותוכן בעברית, להשתמש בשם STEPUP באותיות גדולות, וללא HTML",
+          });
+          return;
+        }
+
+        if (action === "create_draft") {
+          const { data, error } = await admin
+            .from("admin_email_campaign_drafts")
+            .insert({
+              admin_id: gate.userId,
+              subject,
+              body,
+              status: "draft",
+              created_via: "admin_ui",
+            })
+            .select("id, subject, body, status, created_via, campaign_id, created_at, updated_at")
+            .single();
+          if (error) throw error;
+          res.status(201).json({ draft: data });
+          return;
+        }
+
+        const { data: currentDraft, error: currentDraftError } = await admin
+          .from("admin_email_campaign_drafts")
+          .select("campaign_id")
+          .eq("id", draftId)
+          .eq("admin_id", gate.userId)
+          .eq("status", "draft")
+          .maybeSingle();
+        if (currentDraftError) throw currentDraftError;
+        if (!currentDraft) {
+          res.status(404).json({ error: "טיוטה לא נמצאה או שכבר אינה ממתינה" });
+          return;
+        }
+        if (currentDraft.campaign_id) {
+          res.status(409).json({
+            error: "הטיוטה כבר משויכת לניסיון שליחה ואי אפשר לערוך אותה כדי למנוע שליחה כפולה",
+          });
+          return;
+        }
+        const { data, error } = await admin
+          .from("admin_email_campaign_drafts")
+          .update({ subject, body, updated_at: new Date().toISOString() })
+          .eq("id", draftId)
+          .eq("admin_id", gate.userId)
+          .eq("status", "draft")
+          .select("id, subject, body, status, created_via, campaign_id, created_at, updated_at")
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) {
+          res.status(404).json({ error: "טיוטה לא נמצאה או שכבר אינה ממתינה" });
+          return;
+        }
+        res.status(200).json({ draft: data });
+        return;
+      }
+
+      if (action === "archive_draft") {
+        const { data: currentDraft, error: currentDraftError } = await admin
+          .from("admin_email_campaign_drafts")
+          .select("campaign_id")
+          .eq("id", draftId)
+          .eq("admin_id", gate.userId)
+          .eq("status", "draft")
+          .maybeSingle();
+        if (currentDraftError) throw currentDraftError;
+        if (!currentDraft) {
+          res.status(404).json({ error: "טיוטה לא נמצאה או שכבר אינה ממתינה" });
+          return;
+        }
+        if (currentDraft.campaign_id) {
+          res.status(409).json({
+            error: "לא ניתן לארכב טיוטה שמשויכת לניסיון שליחה",
+          });
+          return;
+        }
+        const { data, error } = await admin
+          .from("admin_email_campaign_drafts")
+          .update({
+            status: "archived",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", draftId)
+          .eq("admin_id", gate.userId)
+          .eq("status", "draft")
+          .select("id")
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) {
+          res.status(404).json({ error: "טיוטה לא נמצאה או שכבר אינה ממתינה" });
+          return;
+        }
+        res.status(200).json({ success: true });
+        return;
+      }
+
+      const campaignId = parseCampaignId(req.body?.campaign_id);
+      if (!campaignId) {
+        res.status(400).json({ error: "מזהה קמפיין לא תקין" });
+        return;
+      }
+      const { data: campaign, error: campaignError } = await admin
+        .from("admin_email_campaigns")
+        .select("campaign_id, status")
+        .eq("campaign_id", campaignId)
+        .eq("admin_id", gate.userId)
+        .maybeSingle();
+      if (campaignError) throw campaignError;
+      if (!campaign || campaign.status === "processing") {
+        res.status(409).json({ error: "לא ניתן לסמן טיוטה לפני השלמת ניסיון השליחה" });
+        return;
+      }
+      const { data: draft } = await admin
+        .from("admin_email_campaign_drafts")
+        .select("subject, body, campaign_id")
+        .eq("id", draftId)
+        .eq("admin_id", gate.userId)
+        .eq("status", "draft")
+        .maybeSingle();
+      if (!draft || draft.campaign_id !== campaignId) {
+        res.status(404).json({ error: "טיוטה לא נמצאה או שכבר סומנה" });
+        return;
+      }
+      const marked = await markEmailDraftSent(
+        admin,
+        gate.userId,
+        draftId!,
+        campaignId,
+        draft.subject,
+        draft.body,
+      );
+      if (!marked) {
+        res.status(409).json({ error: "לא ניתן לעדכן את סטטוס הטיוטה" });
+        return;
+      }
+      res.status(200).json({ success: true });
       return;
     }
 
@@ -777,17 +1146,14 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     if (action === "draft") {
       const rawPrompt =
         typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
-      if (!rawPrompt) {
-        res.status(400).json({ error: "יש לתאר איזו הודעה תרצו לנסח" });
-        return;
-      }
-      if (rawPrompt.length > MAX_DRAFT_PROMPT_LENGTH) {
+      if (!rawPrompt || rawPrompt.length > MAX_DRAFT_PROMPT_LENGTH) {
         res.status(400).json({
-          error: `תיאור ההודעה ארוך מדי (עד ${MAX_DRAFT_PROMPT_LENGTH} תווים)`,
+          error: !rawPrompt
+            ? "יש לתאר איזו הודעה תרצו לנסח"
+            : `תיאור ההודעה ארוך מדי (עד ${MAX_DRAFT_PROMPT_LENGTH} תווים)`,
         });
         return;
       }
-
       const language = parseDraftOption(
         req.body?.language,
         DRAFT_LANGUAGES,
@@ -795,12 +1161,9 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       );
       const tone = parseDraftOption(req.body?.tone, DRAFT_TONES, DEFAULT_DRAFT_TONE);
       if (!language || !tone) {
-        res.status(400).json({
-          error: "שפת או סגנון הטיוטה אינם נתמכים",
-        });
+        res.status(400).json({ error: "שפת או סגנון הטיוטה אינם נתמכים" });
         return;
       }
-
       try {
         const result = await callOpenAIWithRetry(
           EMAIL_DRAFT_SYSTEM_PROMPT,
@@ -836,12 +1199,35 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
-    if (action !== "send") {
+    const sendingDraft = action === "send_draft";
+    if (action !== "send" && !sendingDraft) {
       res.status(400).json({ error: "פעולה לא מוכרת" });
       return;
     }
 
-    const rawCampaignType = req.body?.campaign_type;
+    const draftId = sendingDraft ? parseEmailDraftId(req.body?.draft_id) : null;
+    if (sendingDraft && !draftId) {
+      res.status(400).json({ error: "מזהה הטיוטה אינו תקין" });
+      return;
+    }
+    let selectedDraft: Record<string, any> | null = null;
+    if (sendingDraft) {
+      const { data, error } = await admin
+        .from("admin_email_campaign_drafts")
+        .select("id, subject, body, status, campaign_id")
+        .eq("id", draftId)
+        .eq("admin_id", gate.userId)
+        .eq("status", "draft")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        res.status(404).json({ error: "הטיוטה אינה זמינה לשליחה" });
+        return;
+      }
+      selectedDraft = data;
+    }
+
+    const rawCampaignType = sendingDraft ? "marketing" : req.body?.campaign_type;
     if (
       rawCampaignType !== undefined &&
       rawCampaignType !== "direct" &&
@@ -852,9 +1238,27 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     }
     const campaignType: "direct" | "marketing" =
       rawCampaignType === "marketing" ? "marketing" : "direct";
-    const subject = parseText(req.body?.subject, MAX_SUBJECT_LENGTH);
-    const content = parseText(req.body?.content, MAX_CONTENT_LENGTH);
-    const recipientIds = parseRecipientIds(req.body?.recipient_ids);
+    const subject = sendingDraft
+      ? parseBoundedDraftText(
+          req.body?.subject ?? selectedDraft?.subject,
+          MAX_SUBJECT_LENGTH,
+        )
+      : parseText(
+          req.body?.subject ?? selectedDraft?.subject,
+          MAX_SUBJECT_LENGTH,
+        );
+    const content = sendingDraft
+      ? parseBoundedDraftText(
+          req.body?.content ?? selectedDraft?.body,
+          MAX_CONTENT_LENGTH,
+        )
+      : parseText(
+          req.body?.content ?? selectedDraft?.body,
+          MAX_CONTENT_LENGTH,
+        );
+    let recipientIds = sendingDraft
+      ? null
+      : parseRecipientIds(req.body?.recipient_ids);
 
     if (!subject) {
       res.status(400).json({ error: "יש למלא נושא" });
@@ -864,15 +1268,32 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       res.status(400).json({ error: "יש למלא את תוכן האימייל" });
       return;
     }
-    if (!recipientIds) {
+    if (sendingDraft && !isValidCampaignDraft(subject, content)) {
+      res.status(400).json({
+        error: "יש לשמור על תוכן בעברית, בשם STEPUP באותיות גדולות וללא HTML",
+      });
+      return;
+    }
+    if (!sendingDraft && !recipientIds) {
       res.status(400).json({
         error: `יש לבחור בין נמען אחד ל־${MAX_RECIPIENTS} נמענים תקינים`,
       });
       return;
     }
+    const requestedCampaignId = parseCampaignId(req.body?.campaign_id);
+    const savedDraftCampaignId = parseCampaignId(selectedDraft?.campaign_id);
+    if (
+      sendingDraft &&
+      requestedCampaignId &&
+      savedDraftCampaignId &&
+      requestedCampaignId !== savedDraftCampaignId
+    ) {
+      res.status(409).json({ error: "הטיוטה כבר משויכת לניסיון שליחה קודם" });
+      return;
+    }
     const campaignId =
       campaignType === "marketing"
-        ? parseCampaignId(req.body?.campaign_id)
+        ? savedDraftCampaignId ?? requestedCampaignId ?? (sendingDraft ? randomUUID() : null)
         : null;
     if (campaignType === "marketing" && !campaignId) {
       res.status(400).json({ error: "מזהה הקמפיין חסר או אינו תקין" });
@@ -896,11 +1317,21 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     }
 
     const recipients =
-      campaignType === "marketing"
-        ? await loadEligibleMarketingRecipientsByIds(admin, recipientIds)
-        : await loadSelectedRecipients(admin, recipientIds);
+      sendingDraft
+        ? await loadMarketingRecipients(admin)
+        : campaignType === "marketing"
+          ? await loadEligibleMarketingRecipientsByIds(admin, recipientIds!)
+          : await loadSelectedRecipients(admin, recipientIds!);
+    if (sendingDraft) recipientIds = recipients.map((recipient) => recipient.id);
+    if (sendingDraft && recipients.length === 0) {
+      res.status(409).json({
+        error: "אין כרגע נמענים זכאים עם הסכמה פעילה",
+        code: "no_eligible_recipients",
+      });
+      return;
+    }
     const loadedIds = new Set(recipients.map((recipient) => recipient.id));
-    if (recipientIds.some((id) => !loadedIds.has(id))) {
+    if (recipientIds!.some((id) => !loadedIds.has(id))) {
       res.status(campaignType === "marketing" ? 403 : 400).json({
         error:
           campaignType === "marketing"
@@ -910,6 +1341,26 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
+    if (sendingDraft && draftId) {
+      const { data: savedDraft, error: saveDraftError } = await admin
+        .from("admin_email_campaign_drafts")
+        .update({
+          subject,
+          body: content,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", draftId)
+        .eq("admin_id", gate.userId)
+        .eq("status", "draft")
+        .select("id")
+        .maybeSingle();
+      if (saveDraftError) throw saveDraftError;
+      if (!savedDraft) {
+        res.status(409).json({ error: "הטיוטה השתנתה או כבר אינה זמינה לשליחה" });
+        return;
+      }
+    }
+
     if (campaignType === "marketing") {
       const payloadHash = createHash("sha256")
         .update(
@@ -917,7 +1368,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             campaign_type: campaignType,
             subject,
             content,
-            recipient_keys: recipientIds
+             recipient_keys: recipientIds!
               .map((id) => createHash("sha256").update(id).digest("hex"))
               .sort(),
           }),
@@ -929,7 +1380,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           p_campaign_id: campaignId,
           p_admin_id: gate.userId,
           p_payload_hash: payloadHash,
-          p_recipient_count: recipientIds.length,
+          p_recipient_count: recipientIds!.length,
           p_rate_limit_seconds: EMAIL_CAMPAIGN_RATE_LIMIT_SECONDS,
         },
       );
@@ -953,6 +1404,29 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         return;
       }
       if (claimOutcome === "completed") {
+        let draftMarkedSent = false;
+        if (sendingDraft && draftId) {
+          try {
+            draftMarkedSent = await markEmailDraftSent(
+              admin,
+              gate.userId,
+              draftId,
+              campaignId!,
+              subject,
+              content,
+            );
+          } catch (error) {
+            req.log.warn(
+              {
+                errorCode:
+                  error && typeof error === "object" && "code" in error
+                    ? String((error as { code?: unknown }).code ?? "draft_status_failed")
+                    : "draft_status_failed",
+              },
+              "[admin-email] sent draft status could not be updated",
+            );
+          }
+        }
         res.status(200).json({
           success: true,
           already_processed: true,
@@ -962,6 +1436,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           skipped: 0,
           failed: 0,
           results: [],
+          ...(sendingDraft ? { draft_marked_sent: draftMarkedSent } : {}),
         });
         return;
       }
@@ -999,6 +1474,24 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           code: "campaign_details_unavailable",
         });
         return;
+      }
+      if (sendingDraft && draftId) {
+        const { data: updatedDraft, error: draftCampaignError } = await admin
+          .from("admin_email_campaign_drafts")
+          .update({
+            campaign_id: campaignId,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", draftId)
+          .eq("admin_id", gate.userId)
+          .eq("status", "draft")
+          .select("id")
+          .maybeSingle();
+        if (draftCampaignError) throw draftCampaignError;
+        if (!updatedDraft) {
+          res.status(409).json({ error: "הטיוטה כבר אינה זמינה לשליחה" });
+          return;
+        }
       }
     }
 
@@ -1193,6 +1686,36 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         counts[code] = (counts[code] ?? 0) + 1;
         return counts;
       }, {});
+    const skippedReasons = results
+      .filter((result) => result.skipped)
+      .reduce<Record<string, number>>((counts, result) => {
+        const code = result.error ?? "not_eligible";
+        counts[code] = (counts[code] ?? 0) + 1;
+        return counts;
+      }, {});
+    let draftMarkedSent = false;
+    if (sendingDraft && draftId && campaignId) {
+      try {
+        draftMarkedSent = await markEmailDraftSent(
+          admin,
+          gate.userId,
+          draftId,
+          campaignId,
+          subject,
+          content,
+        );
+      } catch (error) {
+        req.log.warn(
+          {
+            errorCode:
+              error && typeof error === "object" && "code" in error
+                ? String((error as { code?: unknown }).code ?? "draft_status_failed")
+                : "draft_status_failed",
+          },
+          "[admin-email] sent draft status could not be updated",
+        );
+      }
+    }
     const auditDetails = {
       campaign_type: campaignType,
       ...(campaignId ? { campaign_id: campaignId } : {}),
@@ -1227,7 +1750,10 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       sent,
       skipped,
       failed,
-      results,
+      failure_codes: failureCodes,
+      skipped_reasons: skippedReasons,
+      results: [],
+      ...(sendingDraft ? { draft_marked_sent: draftMarkedSent } : {}),
     });
   } catch (err: any) {
     req.log.error(
@@ -1242,6 +1768,13 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     );
     if (isDbConnectionError(err)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    if (isMissingEmailDraftSchema(err)) {
+      res.status(503).json({
+        error: "ניהול הטיוטות עדיין אינו זמין: מיגרציית הטיוטות טרם הוחלה בסביבה זו.",
+        code: "email_draft_schema_unavailable",
+      });
       return;
     }
     res.status(500).json({ error: "שליחת האימיילים נכשלה. נסו שוב." });

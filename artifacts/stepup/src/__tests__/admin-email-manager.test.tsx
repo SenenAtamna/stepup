@@ -1,0 +1,170 @@
+// @vitest-environment jsdom
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { AdminEmailManager } from "@/components/AdminEmailManager";
+
+const mocks = vi.hoisted(() => ({
+  invokeApi: vi.fn(),
+  showError: vi.fn(),
+  showSuccess: vi.fn(),
+}));
+
+vi.mock("@/lib/apiClient", () => ({ invokeApi: mocks.invokeApi }));
+vi.mock("@/utils/toast", () => ({
+  showError: mocks.showError,
+  showSuccess: mocks.showSuccess,
+}));
+
+const draft = {
+  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  subject: "עדכון חדש ב-STEPUP",
+  body: "שלום רב,\n\nעדכונים חדשים זמינים ב-STEPUP.",
+  status: "draft",
+  created_via: "cli",
+  campaign_id: null,
+  created_at: "2026-11-20T10:00:00.000Z",
+  updated_at: "2026-11-20T10:00:00.000Z",
+};
+
+const summary = {
+  eligible_count: 3,
+  eligible_total_count: 3,
+  not_sent: {
+    no_consent: 2,
+    opted_out: 1,
+    unverified: 1,
+    duplicate: 0,
+    invalid_address: 0,
+    over_limit: 0,
+  },
+};
+
+describe("AdminEmailManager", () => {
+  beforeEach(() => {
+    mocks.invokeApi.mockReset();
+    mocks.showError.mockReset();
+    mocks.showSuccess.mockReset();
+    mocks.invokeApi.mockImplementation(async (_route: string, body: Record<string, unknown>) => {
+      if (body.action === "drafts") return { data: { drafts: [draft] }, error: null };
+      if (body.action === "marketing_summary") return { data: summary, error: null };
+      if (body.action === "campaign_history") return { data: { campaigns: [] }, error: null };
+      if (body.action === "update_draft") {
+        return { data: { draft: { ...draft, subject: body.subject, body: body.body } }, error: null };
+      }
+      if (body.action === "create_draft") {
+        return { data: { draft: { ...draft, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" } }, error: null };
+      }
+      if (body.action === "preview_draft") return { data: { html: "<html>preview</html>", eligible_count: 3 }, error: null };
+      if (body.action === "send_draft") {
+        return {
+          data: {
+            sent: 2,
+            skipped: 1,
+            failed: 0,
+            failure_codes: {},
+            draft_marked_sent: true,
+          },
+          error: null,
+        };
+      }
+      if (body.action === "archive_draft") return { data: { success: true }, error: null };
+      return { data: null, error: new Error(`Unexpected action: ${String(body.action)}`) };
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("shows only aggregate recipient eligibility and offers a checkbox draft list", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+
+    expect(await screen.findByText("סיכום נמענים — ללא פרטים מזהים")).toBeTruthy();
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` })).toBeTruthy();
+    expect(screen.queryByText(/@/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /AI/i })).toBeNull();
+  });
+
+  it("loads a selected draft into the editor and saves its edits", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    const checkbox = await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` });
+    fireEvent.click(checkbox);
+
+    const subjectInput = screen.getByRole("textbox", { name: "נושא העדכון" });
+    fireEvent.change(subjectInput, { target: { value: "נושא מעודכן STEPUP" } });
+    fireEvent.click(screen.getByRole("button", { name: "שמירת שינויים" }));
+
+    await waitFor(() =>
+      expect(mocks.invokeApi).toHaveBeenCalledWith(
+        "admin/email-messages",
+        expect.objectContaining({
+          action: "update_draft",
+          draft_id: draft.id,
+          subject: "נושא מעודכן STEPUP",
+        }),
+      ),
+    );
+  });
+
+  it("creates a draft without calling any AI endpoint", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` });
+    fireEvent.click(screen.getByRole("button", { name: "טיוטה חדשה" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "נושא העדכון" }), {
+      target: { value: "עדכון STEPUP" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "תוכן העדכון" }), {
+      target: { value: "שלום רב,\n\nעדכון חדש ב-STEPUP." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמירת טיוטה" }));
+
+    await waitFor(() =>
+      expect(mocks.invokeApi).toHaveBeenCalledWith(
+        "admin/email-messages",
+        expect.objectContaining({ action: "create_draft", subject: "עדכון STEPUP" }),
+      ),
+    );
+    expect(mocks.invokeApi.mock.calls.some(([, body]) => body.action === "draft")).toBe(false);
+  });
+
+  it("requires a separate confirmation and sends the selected draft through the consent-gated action", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
+    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־3 זכאים" }));
+
+    const sendButton = screen.getByRole("button", { name: "שליחת העדכון" });
+    expect((sendButton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "בדקתי את התוכן ואת סיכום הנמענים, ואני מאשר/ת את השליחה." }));
+    fireEvent.click(sendButton);
+
+    await waitFor(() =>
+      expect(mocks.invokeApi).toHaveBeenCalledWith(
+        "admin/email-messages",
+        expect.objectContaining({
+          action: "send_draft",
+          draft_id: draft.id,
+          marketing_confirmed: true,
+        }),
+      ),
+    );
+    const sendCall = mocks.invokeApi.mock.calls.find(([, body]) => body.action === "send_draft");
+    expect(sendCall?.[1]).not.toHaveProperty("recipient_ids");
+    expect(await screen.findByLabelText("סיכום השליחה האחרונה")).toBeTruthy();
+    expect(screen.getByText("נשלחו")).toBeTruthy();
+  });
+
+  it("renders a non-modal HTML preview from the admin API", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
+    fireEvent.click(screen.getByRole("button", { name: "תצוגה מקדימה" }));
+
+    expect(await screen.findByTitle("תצוגה מקדימה של מייל STEPUP")).toBeTruthy();
+    expect(mocks.invokeApi).toHaveBeenCalledWith(
+      "admin/email-messages",
+      expect.objectContaining({ action: "preview_draft" }),
+    );
+  });
+});
