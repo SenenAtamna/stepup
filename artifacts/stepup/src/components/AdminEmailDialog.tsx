@@ -41,6 +41,10 @@ type EmailRecipient = {
 type SendResult = {
   sent: number;
   failed: number;
+  skipped?: number;
+  campaign_id?: string;
+  already_processed?: boolean;
+  processing?: boolean;
   campaign_type?: "direct" | "marketing";
   subject?: string;
   content?: string;
@@ -49,6 +53,7 @@ type SendResult = {
     full_name: string | null;
     email: string;
     sent: boolean;
+    skipped?: boolean;
     error?: string;
   }>;
 };
@@ -86,18 +91,46 @@ const DEFAULT_EMAIL_CONTENT = `שלום,
 
 בברכה,
 צוות StepUp`;
-const MARKETING_EMAIL_SUBJECT = "StepUp — מכל מקום, בכל זמן";
+const MARKETING_EMAIL_SUBJECT =
+  "עדכונים חדשים ב-StepUp: תמיכה בתח״י, תל״א משותפת ותפקיד גננת";
 const MARKETING_EMAIL_CONTENT = `שלום,
 
-רוצים לחסוך זמן ולהמשיך את העבודה המקצועית מכל מקום, בכל זמן?
+שמחים לשתף ביכולות חדשות שנוספו ל-StepUp לעבודה חינוכית וטיפולית מסודרת:
 
-עם StepUp תוכלו:
-• לנהל מפגשים, מטרות ותיעוד במקום אחד
-• לגשת לחשבון מכל מקום ובכל זמן
-• להוסיף את StepUp למסך הבית ולפתוח אותה כמו אפליקציה
-• לשמור על עבודה מקצועית מסודרת ונגישה
+• תח״י — תוכנית חינוכית יחידנית עם זיקה לתוכנית הכיתתית, מטרות מדידות, התאמות, הנחיות לצוות והפקת מסמך Word.
+• תל״א אישית ותל״א משותפת — שילוב תרומות הצוות, ניהול יעדים ותיעוד מפגשים והתקדמות.
+• תפקיד גננת — התאמת שאלונים ותצפיות לגן רגיל, לגן משלב ולחינוך מיוחד, כחלק משבעה מקצועות במערכת.
 
-היכנסו ל-StepUp ונסו אותה בשגרת העבודה שלכם.`;
+היכנסו ל-StepUp כדי להכיר את העדכונים ולהמשיך לעבוד בדרך שמתאימה למסגרת שלכם.`;
+
+function createCampaignUuid(): string {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    return (character === "x" ? random : (random & 0x3) | 0x8).toString(16);
+  });
+}
+
+async function campaignStorageFingerprint(value: string): Promise<string> {
+  try {
+    if (globalThis.crypto?.subtle) {
+      const digest = await globalThis.crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(value),
+      );
+      return [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+    }
+  } catch {
+    // Keep retry recovery available when Web Crypto is blocked.
+  }
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
 
 function recipientLabel(recipient: EmailRecipient): string {
   return recipient.full_name?.trim() || recipient.email;
@@ -170,7 +203,14 @@ export function AdminEmailDialog() {
   const [error, setError] = useState<string | null>(null);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
   const [campaignConfirmationOpen, setCampaignConfirmationOpen] = useState(false);
+  const [campaignConfirmed, setCampaignConfirmed] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
   const [campaignPreview, setCampaignPreview] = useState<CampaignPreview | null>(null);
+  const campaignIdRef = useRef<{
+    key: string;
+    id: string;
+    storageKey: string;
+  } | null>(null);
   const draftRequestRef = useRef(0);
   const recipientsRequestRef = useRef(0);
   const previewRequestRef = useRef(0);
@@ -193,7 +233,9 @@ export function AdminEmailDialog() {
     setError(null);
     setSendResult(null);
     setCampaignConfirmationOpen(false);
+    setCampaignConfirmed(false);
     setCampaignPreview(null);
+    campaignIdRef.current = null;
   };
 
   const loadRecipients = async (
@@ -256,6 +298,42 @@ export function AdminEmailDialog() {
       }),
     [selectedIds, subject, content],
   );
+
+  useEffect(() => {
+    setCampaignConfirmed(false);
+  }, [campaignPreviewKey]);
+
+  const getCampaignId = async () => {
+    if (campaignIdRef.current?.key === campaignPreviewKey) {
+      return campaignIdRef.current.id;
+    }
+    const fingerprint = await campaignStorageFingerprint(campaignPreviewKey);
+    const storageKey = `stepup:admin-email-campaign:${fingerprint}`;
+    let campaignId: string | null = null;
+    try {
+      const stored = window.sessionStorage.getItem(storageKey);
+      if (stored && /^[0-9a-f-]{36}$/i.test(stored)) campaignId = stored;
+    } catch {
+      // Session storage can be disabled by browser privacy settings.
+    }
+    campaignId ??= createCampaignUuid();
+    try {
+      window.sessionStorage.setItem(storageKey, campaignId);
+    } catch {
+      // In-memory idempotency remains active if storage is unavailable.
+    }
+    campaignIdRef.current = { key: campaignPreviewKey, id: campaignId, storageKey };
+    return campaignId;
+  };
+
+  const clearCampaignId = () => {
+    if (!campaignIdRef.current) return;
+    try {
+      window.sessionStorage.removeItem(campaignIdRef.current.storageKey);
+    } catch {
+      // No further local cleanup is needed after completion.
+    }
+  };
 
   useEffect(() => {
     const requestId = ++previewRequestRef.current;
@@ -410,6 +488,10 @@ export function AdminEmailDialog() {
     const trimmedContent = previousResult?.content ?? content.trim();
     const campaignType =
       previousResult?.campaign_type ?? (marketingMode ? "marketing" : "direct");
+    const campaignId =
+      campaignType === "marketing"
+        ? previousResult?.campaign_id ?? (await getCampaignId())
+        : undefined;
     if (recipientIds.length === 0) {
       setError("יש לבחור לפחות מטפל אחד.");
       return;
@@ -431,6 +513,7 @@ export function AdminEmailDialog() {
     const { data, error: apiError } = await invokeApi("admin/email-messages", {
       action: "send",
       campaign_type: campaignType,
+      ...(campaignId ? { campaign_id: campaignId } : {}),
       recipient_ids: recipientIds,
       subject: trimmedSubject,
       content: trimmedContent,
@@ -443,6 +526,13 @@ export function AdminEmailDialog() {
     }
 
     const result = data as SendResult;
+    if (result.already_processed) {
+      showSuccess("הקמפיין הזה כבר טופל. לא נשלחה הודעה נוספת.");
+      clearCampaignId();
+      setOpen(false);
+      resetForm();
+      return;
+    }
     const resultWithContext: SendResult = {
       ...result,
       campaign_type: campaignType,
@@ -455,7 +545,9 @@ export function AdminEmailDialog() {
         (recipient) => retryResults.get(recipient.id) ?? recipient,
       );
       const sent = mergedResults.filter((recipient) => recipient.sent).length;
-      const failed = mergedResults.length - sent;
+      const failed = mergedResults.filter(
+        (recipient) => !recipient.sent && !recipient.skipped,
+      ).length;
       const mergedResult: SendResult = {
         ...previousResult,
         campaign_type: campaignType,
@@ -475,6 +567,7 @@ export function AdminEmailDialog() {
       showSuccess(
         `השליחה הושלמה: נשלחו מחדש ${result.sent} אימיילים, ובסך הכול ${sent} מתוך ${mergedResults.length}.`,
       );
+      clearCampaignId();
       setOpen(false);
       resetForm();
       return;
@@ -492,6 +585,7 @@ export function AdminEmailDialog() {
         ? `העדכון נשלח בהצלחה ל־${result.sent} משתמשים שנרשמו.`
         : `האימייל נשלח בהצלחה ל־${result.sent} מטפלים.`,
     );
+    if (campaignType === "marketing") clearCampaignId();
     setOpen(false);
     resetForm();
   };
@@ -499,9 +593,33 @@ export function AdminEmailDialog() {
   const retryFailedRecipients = () => {
     if (!sendResult || sendResult.failed === 0) return;
     const failedIds = sendResult.results
-      .filter((recipient) => !recipient.sent)
+      .filter((recipient) => !recipient.sent && !recipient.skipped)
       .map((recipient) => recipient.id);
-    void sendEmail(failedIds, sendResult);
+    const retryIds =
+      sendResult.campaign_type === "marketing"
+        ? sendResult.results.map((recipient) => recipient.id)
+        : failedIds;
+    void sendEmail(retryIds, sendResult);
+  };
+
+  const sendTestEmail = async () => {
+    if (!subject.trim() || !content.trim()) {
+      setError("יש למלא נושא ותוכן לפני שליחת מייל בדיקה.");
+      return;
+    }
+    setSendingTest(true);
+    setError(null);
+    const { error: apiError } = await invokeApi("admin/email-messages", {
+      action: "send_test",
+      subject: subject.trim(),
+      content: content.trim(),
+    });
+    setSendingTest(false);
+    if (apiError) {
+      setError(apiError.message || "שליחת מייל הבדיקה נכשלה.");
+      return;
+    }
+    showSuccess("מייל בדיקה נשלח לכתובת המאומתת של המנהל המחובר.");
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -524,6 +642,7 @@ export function AdminEmailDialog() {
         setError("יש להמתין לאימות מספר הנמענים לפני השליחה.");
         return;
       }
+      setCampaignConfirmed(false);
       setCampaignConfirmationOpen(true);
       return;
     }
@@ -581,7 +700,8 @@ export function AdminEmailDialog() {
             </label>
             {marketingMode ? (
               <p className="border-t border-teal-200 pt-2 text-xs font-medium text-teal-900">
-                הנמענים המוצגים למטה הם היחידים שאפשר לבחור לעדכון הזה.
+                יוצגו רק נמענים פעילים, מאומתים ובעלי הסכמה תקפה. הנמענים המוצגים למטה הם
+                היחידים שאפשר לבחור לעדכון הזה.
               </p>
             ) : null}
           </section>
@@ -668,6 +788,11 @@ export function AdminEmailDialog() {
                   </div>
                 )}
               </div>
+              {marketingMode && !loadingRecipients ? (
+                <p className="text-xs text-slate-600" data-testid="eligible-marketing-count">
+                  נמענים זכאים לאחר סינון: {recipients.length}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -838,6 +963,20 @@ export function AdminEmailDialog() {
                 <p className="text-xs text-slate-500">
                   קישור ההסרה בתצוגה הוא להמחשה בלבד; בעת השליחה ייווצר קישור אישי לכל נמען.
                 </p>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void sendTestEmail()}
+                    disabled={sending || sendingTest || !subject.trim() || !content.trim()}
+                    className="w-full sm:w-auto"
+                  >
+                    {sendingTest ? "שולח מייל בדיקה..." : "שליחת מייל בדיקה אליי"}
+                  </Button>
+                  <span className="text-xs text-slate-500">
+                    הבדיקה תישלח לכתובת המאומתת של המנהל המחובר בלבד.
+                  </span>
+                </div>
                 <div
                   data-testid="campaign-recipient-count"
                   aria-live="polite"
@@ -861,11 +1000,20 @@ export function AdminEmailDialog() {
                   className="px-5 py-6 text-right sm:px-8"
                   style={{ backgroundColor: "#102a43", borderRadius: "16px 16px 0 0" }}
                 >
-                  <div
-                    className="text-sm font-bold"
-                    style={{ color: "#55d6c2", letterSpacing: "1px" }}
-                  >
-                    STEPUP
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={`${import.meta.env.BASE_URL}favicon.png`}
+                      alt="לוגו StepUp"
+                      width={48}
+                      height={48}
+                      className="h-12 w-12 rounded-xl"
+                    />
+                    <div
+                      className="text-sm font-bold"
+                      style={{ color: "#55d6c2", letterSpacing: "1px" }}
+                    >
+                      STEPUP
+                    </div>
                   </div>
                   <div className="mt-2 text-xl font-bold text-white sm:text-2xl">
                     כלים שעוזרים להתקדם
@@ -943,7 +1091,8 @@ export function AdminEmailDialog() {
           {sendResult && sendResult.failed > 0 && (
             <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
               <p className="font-semibold">
-                נשלחו {sendResult.sent} מתוך {sendResult.sent + sendResult.failed} אימיילים.
+                נשלחו {sendResult.sent} מתוך{" "}
+                {sendResult.sent + sendResult.failed + (sendResult.skipped ?? 0)} אימיילים.
               </p>
               <p className="mt-1">השליחה נכשלה עבור המשתמשים הבאים:</p>
               <ul className="mt-1 list-disc pr-5">
@@ -1033,6 +1182,19 @@ export function AdminEmailDialog() {
             שנרשמו לקבלת עדכונים. בדקו את התוכן ואת התצוגה המקדימה לפני האישור.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 text-sm leading-6">
+          <input
+            type="checkbox"
+            checked={campaignConfirmed}
+            onChange={(event) => setCampaignConfirmed(event.target.checked)}
+            disabled={sending}
+            className="mt-1 h-4 w-4 shrink-0"
+          />
+          <span>
+            בדקתי את הנוסח ואת רשימת הנמענים. אני מאשר/ת שליחה רק למשתמשים שנרשמו לקבלת
+            עדכונים.
+          </span>
+        </label>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={sending}>חזרה לעריכה</AlertDialogCancel>
           <AlertDialogAction
@@ -1040,7 +1202,7 @@ export function AdminEmailDialog() {
               event.preventDefault();
               void sendEmail();
             }}
-            disabled={sending || !campaignPreviewIsCurrent}
+            disabled={sending || !campaignPreviewIsCurrent || !campaignConfirmed}
           >
             {sending ? "שולח..." : "אישור ושליחה"}
           </AlertDialogAction>

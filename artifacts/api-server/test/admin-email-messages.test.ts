@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
     json?: () => Promise<unknown>;
   }>,
   providerRequests: [] as Array<Record<string, unknown>>,
+  providerHeaders: [] as Array<Record<string, string>>,
+  auditRows: [] as Array<Record<string, unknown>>,
+  logPayloads: [] as unknown[],
   callerId: "44444444-4444-4444-8444-444444444444",
 }));
 
@@ -19,6 +22,11 @@ const PROFILE_IDS = {
   therapistB: "22222222-2222-4222-8222-222222222222",
   withoutEmail: "33333333-3333-4333-8333-333333333333",
   admin: "44444444-4444-4444-8444-444444444444",
+  testAddress: "55555555-5555-4555-8555-555555555555",
+  unverified: "66666666-6666-4666-8666-666666666666",
+  banned: "77777777-7777-4777-8777-777777777777",
+  duplicateEmail: "88888888-8888-4888-8888-888888888888",
+  exampleAddress: "99999999-9999-4999-8999-999999999999",
 } as const;
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -34,9 +42,10 @@ vi.mock("@replit/connectors-sdk", () => ({
     proxy(
       _provider: string,
       _path: string,
-      request: { body: Record<string, unknown> },
+      request: { body: Record<string, unknown>; headers?: Record<string, string> },
     ) {
       mocks.providerRequests.push(request.body);
+      mocks.providerHeaders.push(request.headers ?? {});
       return Promise.resolve(
         mocks.providerResponses.shift() ?? { ok: true, status: 200 },
       );
@@ -76,14 +85,14 @@ const profiles: Profile[] = [
   {
     id: PROFILE_IDS.therapistA,
     full_name: "מטפלת א",
-    email: "a@example.com",
+    email: "a@clinic.org",
     profession: "ריפוי בעיסוק",
     is_admin: false,
   },
   {
     id: PROFILE_IDS.therapistB,
     full_name: "מטפל ב",
-    email: "b@example.com",
+    email: "b@clinic.org",
     profession: "קלינאות תקשורת",
     is_admin: false,
   },
@@ -97,13 +106,120 @@ const profiles: Profile[] = [
   {
     id: PROFILE_IDS.admin,
     full_name: "מנהל",
-    email: "admin@example.com",
+    email: "admin@clinic.org",
     profession: null,
     is_admin: true,
+  },
+  {
+    id: PROFILE_IDS.testAddress,
+    full_name: "מטפל כתובת בדיקה",
+    email: "qa+test@clinic.org",
+    profession: "חינוך מיוחד",
+    is_admin: false,
+  },
+  {
+    id: PROFILE_IDS.unverified,
+    full_name: "מטפל לא מאומת",
+    email: "unverified@clinic.org",
+    profession: "חינוך מיוחד",
+    is_admin: false,
+  },
+  {
+    id: PROFILE_IDS.banned,
+    full_name: "מטפל חסום",
+    email: "banned@clinic.org",
+    profession: "חינוך מיוחד",
+    is_admin: false,
+  },
+  {
+    id: PROFILE_IDS.duplicateEmail,
+    full_name: "כפילות אימייל",
+    email: "A@CLINIC.ORG",
+    profession: "ריפוי בעיסוק",
+    is_admin: false,
+  },
+  {
+    id: PROFILE_IDS.exampleAddress,
+    full_name: "כתובת דוגמה",
+    email: "user@example.com",
+    profession: "חינוך מיוחד",
+    is_admin: false,
+  },
+];
+const authUsers = [
+  {
+    id: PROFILE_IDS.therapistA,
+    email: "a@clinic.org",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    confirmed_at: "2026-01-01T00:00:00Z",
+    banned_until: null,
+    deleted_at: null,
+  },
+  {
+    id: PROFILE_IDS.therapistB,
+    email: "b@clinic.org",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    confirmed_at: "2026-01-01T00:00:00Z",
+    banned_until: null,
+    deleted_at: null,
+  },
+  {
+    id: PROFILE_IDS.admin,
+    email: "admin@clinic.org",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    confirmed_at: "2026-01-01T00:00:00Z",
+    banned_until: null,
+    deleted_at: null,
+  },
+  {
+    id: PROFILE_IDS.testAddress,
+    email: "qa+test@clinic.org",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    confirmed_at: "2026-01-01T00:00:00Z",
+    banned_until: null,
+    deleted_at: null,
+  },
+  {
+    id: PROFILE_IDS.unverified,
+    email: "unverified@clinic.org",
+    email_confirmed_at: null,
+    confirmed_at: null,
+    banned_until: null,
+    deleted_at: null,
+  },
+  {
+    id: PROFILE_IDS.banned,
+    email: "banned@clinic.org",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    confirmed_at: "2026-01-01T00:00:00Z",
+    banned_until: "2099-01-01T00:00:00Z",
+    deleted_at: null,
+  },
+  {
+    id: PROFILE_IDS.duplicateEmail,
+    email: "a@clinic.org",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    confirmed_at: "2026-01-01T00:00:00Z",
+    banned_until: null,
+    deleted_at: null,
+  },
+  {
+    id: PROFILE_IDS.exampleAddress,
+    email: "user@example.com",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    confirmed_at: "2026-01-01T00:00:00Z",
+    banned_until: null,
+    deleted_at: null,
   },
 ];
 const emailTemplates: EmailTemplate[] = [];
 const subscribedProfileIds = new Set<string>();
+const campaignStates = new Map<
+  string,
+  { adminId: string; payloadHash: string; recipientCount: number; status: string; createdAt: number }
+>();
+const campaignRecipientStates = new Map<string, { status: string; failureCode?: string }>();
+const unsubscribeAfterCampaignClaim = new Set<string>();
 
 function queryResult<T>(value: T) {
   const chain: Record<string, any> = {
@@ -111,6 +227,7 @@ function queryResult<T>(value: T) {
     eq: () => chain,
     in: () => chain,
     order: () => chain,
+    limit: () => chain,
     maybeSingle: async () => ({ data: value, error: null }),
     then: (resolve: (result: { data: T; error: null }) => unknown) =>
       Promise.resolve({ data: value, error: null }).then(resolve),
@@ -120,6 +237,87 @@ function queryResult<T>(value: T) {
 
 function fakeSupabase() {
   const admin = {
+    auth: {
+      admin: {
+        listUsers: async () => ({ data: { users: authUsers }, error: null }),
+        getUserById: async (id: string) => ({
+          data: { user: authUsers.find((user) => user.id === id) ?? null },
+          error: null,
+        }),
+      },
+    },
+    async rpc(name: string, args: Record<string, any>) {
+      if (name === "claim_admin_email_campaign") {
+        const existing = campaignStates.get(args.p_campaign_id);
+        if (existing) {
+          if (
+            existing.adminId !== args.p_admin_id ||
+            existing.payloadHash !== args.p_payload_hash ||
+            existing.recipientCount !== args.p_recipient_count
+          ) return { data: "conflict", error: null };
+          if (existing.status === "completed") return { data: "completed", error: null };
+          existing.status = "processing";
+          return { data: "resumed", error: null };
+        }
+        const recentCampaign = [...campaignStates.values()].some(
+          (campaign) =>
+            campaign.adminId === args.p_admin_id &&
+            Date.now() - campaign.createdAt < args.p_rate_limit_seconds * 1_000,
+        );
+        if (recentCampaign) return { data: "rate_limited", error: null };
+        campaignStates.set(args.p_campaign_id, {
+          adminId: args.p_admin_id,
+          payloadHash: args.p_payload_hash,
+          recipientCount: args.p_recipient_count,
+          status: "processing",
+          createdAt: Date.now(),
+        });
+        for (const id of unsubscribeAfterCampaignClaim) {
+          subscribedProfileIds.delete(id);
+        }
+        return { data: "started", error: null };
+      }
+      if (name === "claim_admin_email_campaign_recipient") {
+        const key = `${args.p_campaign_id}:${args.p_recipient_key}`;
+        const current = campaignRecipientStates.get(key);
+        if (!current) {
+          campaignRecipientStates.set(key, { status: "sending" });
+          return { data: "claimed", error: null };
+        }
+        if (current.status === "sent") return { data: "sent", error: null };
+        if (current.status === "skipped") return { data: "skipped", error: null };
+        if (current.status === "sending") return { data: "in_progress", error: null };
+        campaignRecipientStates.set(key, { status: "sending" });
+        return { data: "claimed", error: null };
+      }
+      if (name === "finish_admin_email_campaign_recipient") {
+        const key = `${args.p_campaign_id}:${args.p_recipient_key}`;
+        campaignRecipientStates.set(key, {
+          status: args.p_status,
+          failureCode: args.p_failure_code,
+        });
+        return { data: true, error: null };
+      }
+      if (name === "finish_admin_email_campaign") {
+        const campaign = campaignStates.get(args.p_campaign_id);
+        if (!campaign) return { data: { status: "missing" }, error: null };
+        const states = [...campaignRecipientStates.entries()]
+          .filter(([key]) => key.startsWith(`${args.p_campaign_id}:`))
+          .map(([, value]) => value.status);
+        const sent = states.filter((status) => status === "sent").length;
+        const skipped = states.filter((status) => status === "skipped").length;
+        const failed = states.filter((status) => status === "failed").length;
+        const processing =
+          states.length < campaign.recipientCount || states.includes("sending");
+        campaign.status = processing
+          ? "processing"
+          : failed > 0
+            ? "partial"
+            : "completed";
+        return { data: { status: campaign.status, sent, skipped, failed }, error: null };
+      }
+      throw new Error(`unexpected rpc ${name}`);
+    },
     from(table: string) {
       if (table === "profiles") {
         return {
@@ -158,31 +356,57 @@ function fakeSupabase() {
 
       if (table === "audit_log") {
         return {
+          insert: async (row: Record<string, unknown>) => {
+            mocks.auditRows.push(row);
+            return { error: null };
+          },
+        };
+      }
+
+      if (table === "email_marketing_unsubscribe_tokens") {
+        return {
           insert: async () => ({ error: null }),
         };
       }
 
       if (table === "email_marketing_preferences") {
-        let subscribedOnly = false;
         let selectedIds: string[] | null = null;
-        const chain = queryResult<Array<{ user_id: string }>>([]);
+        let selectedUserId: string | null = null;
+        const makeRows = (ids: string[]) =>
+          ids.map((user_id) => ({
+            user_id,
+            is_subscribed: true,
+            consented_at: "2026-01-01T00:00:00Z",
+            consent_source: "profile_settings",
+          }));
+        const chain = queryResult(makeRows([]));
         chain.eq = (column: string, value: unknown) => {
-          if (column === "is_subscribed") subscribedOnly = value === true;
+          if (column === "user_id") selectedUserId = String(value);
           return chain;
         };
         chain.in = (column: string, ids: string[]) => {
           if (column === "user_id") selectedIds = ids;
-          chain.then = (resolve: (result: { data: Array<{ user_id: string }>; error: null }) => unknown) =>
+          chain.then = (resolve: (result: { data: ReturnType<typeof makeRows>; error: null }) => unknown) =>
             Promise.resolve({
-              data: subscribedOnly
-                ? [...subscribedProfileIds]
-                    .filter((id) => selectedIds?.includes(id))
-                    .map((user_id) => ({ user_id }))
-                : [],
+              data: makeRows(
+                [...subscribedProfileIds].filter((id) => selectedIds?.includes(id)),
+              ),
               error: null,
             }).then(resolve);
           return chain;
         };
+        chain.limit = () => {
+          chain.then = (resolve: (result: { data: ReturnType<typeof makeRows>; error: null }) => unknown) =>
+            Promise.resolve({ data: makeRows([...subscribedProfileIds]), error: null }).then(resolve);
+          return chain;
+        };
+        chain.maybeSingle = async () => ({
+          data:
+            selectedUserId && subscribedProfileIds.has(selectedUserId)
+              ? makeRows([selectedUserId])[0]
+              : null,
+          error: null,
+        });
         return chain;
       }
 
@@ -261,7 +485,12 @@ function fakeSupabase() {
   const caller = {
     auth: {
       getUser: async () => ({
-        data: { user: { id: mocks.callerId } },
+        data: {
+          user: {
+            id: mocks.callerId,
+            email: authUsers.find((user) => user.id === mocks.callerId)?.email,
+          },
+        },
         error: null,
       }),
     },
@@ -286,9 +515,11 @@ async function startRoute() {
   const app = express();
   app.use(express.json());
   app.use((_req, _res, next) => {
+    const warn = vi.fn((payload: unknown) => mocks.logPayloads.push(payload));
+    const error = vi.fn((payload: unknown) => mocks.logPayloads.push(payload));
     (_req as typeof _req & {
       log: { warn: typeof vi.fn; error: typeof vi.fn };
-    }).log = { warn: vi.fn(), error: vi.fn() };
+    }).log = { warn, error };
     next();
   });
   app.use(adminEmailMessagesRouter);
@@ -317,10 +548,21 @@ describe("POST /admin/email-messages", () => {
     vi.clearAllMocks();
     mocks.providerResponses.length = 0;
     mocks.providerRequests.length = 0;
+    mocks.providerHeaders.length = 0;
+    mocks.auditRows.length = 0;
+    mocks.logPayloads.length = 0;
     emailTemplates.length = 0;
+    campaignStates.clear();
+    campaignRecipientStates.clear();
+    unsubscribeAfterCampaignClaim.clear();
     subscribedProfileIds.clear();
     subscribedProfileIds.add(PROFILE_IDS.therapistA);
     subscribedProfileIds.add(PROFILE_IDS.therapistB);
+    subscribedProfileIds.add(PROFILE_IDS.testAddress);
+    subscribedProfileIds.add(PROFILE_IDS.unverified);
+    subscribedProfileIds.add(PROFILE_IDS.banned);
+    subscribedProfileIds.add(PROFILE_IDS.duplicateEmail);
+    subscribedProfileIds.add(PROFILE_IDS.exampleAddress);
     mocks.callerId = PROFILE_IDS.admin;
     mocks.callOpenAIWithRetry.mockReset();
   });
@@ -621,16 +863,39 @@ describe("POST /admin/email-messages", () => {
     const json = await response.json();
 
     expect(response.status).toBe(200);
-    expect(json.recipients).toEqual([
-        expect.objectContaining({ id: PROFILE_IDS.therapistA, email: "a@example.com" }),
-      expect.objectContaining({ id: PROFILE_IDS.therapistB, email: "b@example.com" }),
-    ]);
+    expect(json.recipients).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: PROFILE_IDS.therapistA, email: "a@clinic.org" }),
+        expect.objectContaining({ id: PROFILE_IDS.therapistB, email: "b@clinic.org" }),
+        expect.objectContaining({ id: PROFILE_IDS.testAddress, email: "qa+test@clinic.org" }),
+      ]),
+    );
+    expect(json.recipients).toHaveLength(7);
     expect(json.recipients).not.toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: PROFILE_IDS.admin }),
         expect.objectContaining({ id: PROFILE_IDS.withoutEmail }),
       ]),
     );
+  });
+
+  it("limits marketing recipients to active verified opt-ins and deduplicates email addresses", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "marketing_recipients" }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.subscribed_count).toBe(2);
+    expect(json.recipients.map((recipient: { id: string }) => recipient.id)).toEqual(
+      expect.arrayContaining([PROFILE_IDS.therapistA, PROFILE_IDS.therapistB]),
+    );
+    expect(JSON.stringify(json)).not.toMatch(/qa\+test|unverified@|banned@|admin@/);
   });
 
   it("renders the exact campaign template and returns the currently eligible recipient count", async () => {
@@ -680,7 +945,208 @@ describe("POST /admin/email-messages", () => {
     const json = await response.json();
 
     expect(response.status).toBe(409);
-    expect(json.error).toContain("מצב ההרשמה");
+    expect(json.error).toContain("אינם פעילים");
+  });
+
+  it("sends a single branded test message only to the verified admin account", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send_test",
+        subject: "עדכון לבדיקה",
+        content: "נוסח הבדיקה",
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json).toEqual({ success: true });
+    expect(mocks.providerRequests).toHaveLength(1);
+    expect(mocks.providerRequests[0]).toMatchObject({
+      to: ["admin@clinic.org"],
+      subject: "[בדיקה] עדכון לבדיקה",
+      text: expect.stringContaining("נוסח הבדיקה"),
+      html: expect.stringContaining("הודעת בדיקה"),
+    });
+    expectOneStepUpLogo(String(mocks.providerRequests[0].html));
+    expect(mocks.auditRows[0].details).toEqual({
+      recipient_count: 1,
+      sent_count: 1,
+      failed_count: 0,
+    });
+    expect(JSON.stringify(mocks.auditRows)).not.toContain("admin@clinic.org");
+  });
+
+  it("does not send campaign duplicates when the same campaign id is retried", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const body = {
+      action: "send",
+      campaign_type: "marketing",
+      campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      recipient_ids: [PROFILE_IDS.therapistA, PROFILE_IDS.therapistB],
+      subject: "עדכון חשוב",
+      content: "תוכן הודעת בדיקה",
+    };
+
+    const firstResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const first = await firstResponse.json();
+    expect(firstResponse.status).toBe(200);
+    expect(first).toMatchObject({
+      success: true,
+      sent: 2,
+      failed: 0,
+      skipped: 0,
+      campaign_id: body.campaign_id,
+    });
+    expect(mocks.providerRequests).toHaveLength(2);
+
+    const duplicateResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const duplicate = await duplicateResponse.json();
+    expect(duplicateResponse.status).toBe(200);
+    expect(duplicate.already_processed).toBe(true);
+    expect(mocks.providerRequests).toHaveLength(2);
+    expect(JSON.stringify(mocks.auditRows)).not.toContain("a@clinic.org");
+    expect(JSON.stringify(mocks.auditRows)).not.toContain("b@clinic.org");
+    expect(JSON.stringify(mocks.logPayloads)).not.toContain("a@clinic.org");
+    expect(JSON.stringify(mocks.logPayloads)).not.toContain("b@clinic.org");
+  });
+
+  it("keeps one provider idempotency key when retrying a failed recipient", async () => {
+    mocks.providerResponses.push(
+      { ok: false, status: 429, json: async () => ({ name: "rate_limit_exceeded" }) },
+      { ok: true, status: 200 },
+    );
+    const route = await startRoute();
+    server = route.server;
+    const body = {
+      action: "send",
+      campaign_type: "marketing",
+      campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      recipient_ids: [PROFILE_IDS.therapistA],
+      subject: "עדכון חשוב",
+      content: "תוכן",
+    };
+    const request = () =>
+      fetch(route.url, {
+        method: "POST",
+        headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const firstResponse = await request();
+    const first = await firstResponse.json();
+    expect(firstResponse.status).toBe(200);
+    expect(first).toMatchObject({ sent: 0, failed: 1 });
+    const retryResponse = await request();
+    const retry = await retryResponse.json();
+    expect(retryResponse.status).toBe(200);
+    expect(retry).toMatchObject({ sent: 1, failed: 0 });
+    expect(mocks.providerRequests).toHaveLength(2);
+    expect(mocks.providerHeaders[0]["Idempotency-Key"]).toBe(
+      mocks.providerHeaders[1]["Idempotency-Key"],
+    );
+    expect(JSON.stringify(mocks.logPayloads)).not.toContain("a@clinic.org");
+  });
+
+  it("serializes concurrent requests for a campaign so a recipient is sent once", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const body = {
+      action: "send",
+      campaign_type: "marketing",
+      campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      recipient_ids: [PROFILE_IDS.therapistA],
+      subject: "עדכון חשוב",
+      content: "תוכן",
+    };
+    const request = () =>
+      fetch(route.url, {
+        method: "POST",
+        headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const responses = await Promise.all([request(), request()]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(mocks.providerRequests).toHaveLength(1);
+    expect(mocks.providerRequests[0].to).toEqual(["a@clinic.org"]);
+  });
+
+  it("applies server-side campaign rate limiting before any second send", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const send = (campaignId: string) =>
+      fetch(route.url, {
+        method: "POST",
+        headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send",
+          campaign_type: "marketing",
+          campaign_id: campaignId,
+          recipient_ids: [PROFILE_IDS.therapistA],
+          subject: "עדכון חשוב",
+          content: "תוכן",
+        }),
+      });
+
+    const first = await send("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    expect(first.status).toBe(200);
+    const limited = await send("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    expect(limited.status).toBe(429);
+    expect(mocks.providerRequests).toHaveLength(1);
+  });
+
+  it("rejects unverified or test addresses before campaign preview", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "preview",
+        recipient_ids: [PROFILE_IDS.unverified],
+        subject: "עדכון",
+        content: "תוכן",
+      }),
+    });
+    expect(response.status).toBe(409);
+    expect(mocks.providerRequests).toHaveLength(0);
+  });
+
+  it("rechecks consent immediately before provider delivery", async () => {
+    unsubscribeAfterCampaignClaim.add(PROFILE_IDS.therapistA);
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send",
+        campaign_type: "marketing",
+        campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        recipient_ids: [PROFILE_IDS.therapistA],
+        subject: "עדכון",
+        content: "תוכן",
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json).toMatchObject({ sent: 0, skipped: 1, failed: 0 });
+    expect(mocks.providerRequests).toHaveLength(0);
   });
 
   it("resolves selected emails server-side and reports partial delivery", async () => {
@@ -722,13 +1188,13 @@ describe("POST /admin/email-messages", () => {
     expect(mocks.providerRequests).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          to: ["a@example.com"],
+          to: ["a@clinic.org"],
           subject: "עדכון חשוב",
           text: "תוכן הודעת בדיקה",
           html: expect.stringContaining('dir="rtl"'),
         }),
         expect.objectContaining({
-          to: ["b@example.com"],
+          to: ["b@clinic.org"],
           subject: "עדכון חשוב",
           text: "תוכן הודעת בדיקה",
           html: expect.stringContaining("https://stepupapp.co"),
@@ -808,9 +1274,7 @@ describe("POST /admin/email-messages", () => {
     const json = await response.json();
 
     expect(response.status).toBe(400);
-    expect(json.invalid_recipient_ids).toEqual(
-      expect.arrayContaining([PROFILE_IDS.admin, PROFILE_IDS.withoutEmail]),
-    );
+    expect(json.error).toContain("אינם זמינים");
     expect(mocks.providerRequests).toHaveLength(0);
   });
 });

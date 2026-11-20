@@ -57,7 +57,16 @@ router.get("/email-marketing-preferences", async (req, res): Promise<void> => {
       subscribed: data?.is_subscribed === true,
     });
   } catch (error) {
-    req.log.error({ error }, "[email-marketing] preference read failed");
+    req.log.error(
+      {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorCode:
+          error && typeof error === "object" && "code" in error
+            ? String((error as { code?: unknown }).code ?? "read_failed")
+            : "read_failed",
+      },
+      "[email-marketing] preference read failed",
+    );
     if (isDbConnectionError(error)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
@@ -114,7 +123,16 @@ router.put("/email-marketing-preferences", async (req, res): Promise<void> => {
 
     res.status(200).set("Cache-Control", "no-store").json({ subscribed });
   } catch (error) {
-    req.log.error({ error }, "[email-marketing] preference update failed");
+    req.log.error(
+      {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorCode:
+          error && typeof error === "object" && "code" in error
+            ? String((error as { code?: unknown }).code ?? "update_failed")
+            : "update_failed",
+      },
+      "[email-marketing] preference update failed",
+    );
     if (isDbConnectionError(error)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
@@ -162,7 +180,16 @@ router.post("/email-marketing-unsubscribe", async (req, res): Promise<void> => {
     // revealing whether a specific user is subscribed.
     res.status(200).json({ success: true });
   } catch (error) {
-    req.log.error({ error }, "[email-marketing] unsubscribe failed");
+    req.log.error(
+      {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorCode:
+          error && typeof error === "object" && "code" in error
+            ? String((error as { code?: unknown }).code ?? "unsubscribe_failed")
+            : "unsubscribe_failed",
+      },
+      "[email-marketing] unsubscribe failed",
+    );
     if (isDbConnectionError(error)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;

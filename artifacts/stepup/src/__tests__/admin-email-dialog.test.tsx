@@ -126,6 +126,9 @@ describe("AdminEmailDialog", () => {
     render(<AdminEmailDialog />);
     fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
     await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
+    expect(screen.getByAltText("לוגו StepUp").getAttribute("src")).toContain(
+      "favicon.png",
+    );
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /שליחת עדכון שיווקי — רק למי שבחרו לקבל עדכונים/,
@@ -140,7 +143,7 @@ describe("AdminEmailDialog", () => {
       expect(screen.queryByText("מטפל ב")).toBeNull();
     });
     expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe(
-      "StepUp — מכל מקום, בכל זמן",
+      "עדכונים חדשים ב-StepUp: תמיכה בתח״י, תל״א משותפת ותפקיד גננת",
     );
     expect(screen.getByTestId("admin-email-preview-frame")).toBeTruthy();
 
@@ -156,15 +159,43 @@ describe("AdminEmailDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "שליחת עדכון ל־1" }));
     expect(screen.getByText("לאשר שליחת עדכון שיווקי?")).toBeTruthy();
     expect(screen.getByText(/בדקו את התוכן ואת התצוגה המקדימה/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /בדקתי את הנוסח ואת רשימת הנמענים/,
+      }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "אישור ושליחה" }));
 
     await waitFor(() => {
-      expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+      expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", expect.objectContaining({
         action: "send",
         campaign_type: "marketing",
         recipient_ids: ["recipient-a"],
-        subject: "StepUp — מכל מקום, בכל זמן",
-        content: expect.stringContaining("להוסיף את StepUp למסך הבית"),
+        campaign_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        subject: "עדכונים חדשים ב-StepUp: תמיכה בתח״י, תל״א משותפת ותפקיד גננת",
+        content: expect.stringContaining("תוכנית חינוכית יחידנית"),
+      }));
+    });
+  });
+
+  it("allows a single admin-only test email and includes the app logo in preview", async () => {
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /שליחת עדכון שיווקי — רק למי שבחרו לקבל עדכונים/,
+      }),
+    );
+
+    await waitFor(() => expect(screen.getByTestId("eligible-marketing-count")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "שליחת מייל בדיקה אליי" }));
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+        action: "send_test",
+        subject: "עדכונים חדשים ב-StepUp: תמיכה בתח״י, תל״א משותפת ותפקיד גננת",
+        content: expect.stringContaining("תוכנית חינוכית יחידנית"),
       });
     });
   });
@@ -349,7 +380,7 @@ describe("AdminEmailDialog", () => {
 
     expect(within(preview).getByText("נושא מעודכן")).toBeTruthy();
     expect(preview.textContent).toContain(unsafeContent);
-    expect(preview.querySelector("img")).toBeNull();
+    expect(preview.querySelector("img")?.getAttribute("src")).toContain("favicon.png");
     expect(preview.querySelector("script")).toBeNull();
   });
 

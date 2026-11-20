@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
@@ -29,6 +29,9 @@ const DRAFT_LANGUAGES = ["hebrew", "english"] as const;
 const DRAFT_TONES = ["professional", "friendly", "concise"] as const;
 const EMAIL_SEND_BATCH_SIZE = 5;
 const EMAIL_SEND_BATCH_DELAY_MS = 1_000;
+const EMAIL_CAMPAIGN_RATE_LIMIT_SECONDS = 60;
+const AUTH_USER_PAGE_SIZE = 1_000;
+const AUTH_USER_MAX_PAGES = 100;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -97,6 +100,12 @@ function parseText(value: unknown, maxLength: number): string {
 
 function parseTemplateId(value: unknown): string {
   return typeof value === "string" ? value.trim().slice(0, 80) : "";
+}
+
+function parseCampaignId(value: unknown): string | null {
+  return typeof value === "string" && UUID_PATTERN.test(value.trim())
+    ? value.trim().toLowerCase()
+    : null;
 }
 
 function templateAction(action: string): "list" | "create" | "update" | "delete" | null {
@@ -196,7 +205,7 @@ function publicRecipient(profile: {
   email?: string | null;
   profession?: string | null;
 }): AdminEmailRecipient | null {
-  const email = parseEmail(profile.email);
+  const email = parseEmail(profile.email)?.toLowerCase();
   if (!email || !isValidEmail(email)) return null;
   return {
     id: profile.id,
@@ -204,6 +213,124 @@ function publicRecipient(profile: {
     email,
     profession: profile.profession ?? null,
   };
+}
+
+function isTestEmailAddress(email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  const [localPart = "", domain = ""] = normalized.split("@");
+  if (
+    domain === "example.com" ||
+    domain === "example.test" ||
+    domain === "test" ||
+    domain === "localhost" ||
+    domain === "invalid" ||
+    domain.endsWith(".test") ||
+    domain.endsWith(".invalid")
+  ) {
+    return true;
+  }
+  return /(^|[._+-])(test|dummy|demo|fake|seed|qa|aitest)([._+-]|\d*$)/i.test(
+    localPart,
+  );
+}
+
+function isActiveVerifiedAuthUser(user: {
+  email?: string | null;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+  banned_until?: string | null;
+  deleted_at?: string | null;
+} | null | undefined): boolean {
+  if (
+    !user?.email ||
+    !(user.email_confirmed_at || user.confirmed_at) ||
+    user.deleted_at
+  ) {
+    return false;
+  }
+  if (user.banned_until) {
+    const bannedUntil = Date.parse(user.banned_until);
+    if (Number.isNaN(bannedUntil) || bannedUntil > Date.now()) return false;
+  }
+  const email = parseEmail(user.email)?.toLowerCase();
+  return Boolean(email && isValidEmail(email) && !isTestEmailAddress(email));
+}
+
+async function loadAuthUsersByIds(
+  admin: SupabaseClient,
+  requestedIds: Set<string>,
+): Promise<Map<string, { email: string }>> {
+  const usersById = new Map<string, { email: string }>();
+  for (let page = 1; page <= AUTH_USER_MAX_PAGES; page += 1) {
+    const { data, error } = await admin.auth.admin.listUsers({
+      page,
+      perPage: AUTH_USER_PAGE_SIZE,
+    });
+    if (error) throw error;
+    const users = data.users ?? [];
+    for (const user of users) {
+      if (
+        requestedIds.has(user.id) &&
+        isActiveVerifiedAuthUser(user) &&
+        user.email
+      ) {
+        usersById.set(user.id, { email: user.email.trim().toLowerCase() });
+      }
+    }
+    if (users.length < AUTH_USER_PAGE_SIZE || usersById.size === requestedIds.size) {
+      return usersById;
+    }
+  }
+  throw new Error("admin_email_auth_user_scan_limit");
+}
+
+async function getConsentedMarketingIds(
+  admin: SupabaseClient,
+  ids?: string[],
+): Promise<Set<string>> {
+  let query = admin
+    .from("email_marketing_preferences")
+    .select("user_id, is_subscribed, consented_at, consent_source")
+    .eq("is_subscribed", true);
+  if (ids) query = query.in("user_id", ids);
+  else query = query.limit(1_000);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return new Set(
+    (data ?? [])
+      .filter((row) => row.consented_at && row.consent_source)
+      .map((row) => row.user_id),
+  );
+}
+
+async function filterEligibleMarketingRecipients(
+  admin: SupabaseClient,
+  recipients: AdminEmailRecipient[],
+  consentedIds: Set<string>,
+): Promise<AdminEmailRecipient[]> {
+  if (recipients.length === 0) return [];
+  const authUsers = await loadAuthUsersByIds(
+    admin,
+    new Set(recipients.map((recipient) => recipient.id)),
+  );
+  const seenEmails = new Set<string>();
+  return recipients
+    .filter((recipient) => {
+      const authUser = authUsers.get(recipient.id);
+      if (
+        !consentedIds.has(recipient.id) ||
+        !authUser ||
+        authUser.email !== recipient.email ||
+        isTestEmailAddress(recipient.email) ||
+        seenEmails.has(recipient.email)
+      ) {
+        return false;
+      }
+      seenEmails.add(recipient.email);
+      return true;
+    })
+    .slice(0, MAX_RECIPIENTS);
 }
 
 async function loadRecipients(
@@ -224,20 +351,24 @@ async function loadRecipients(
 async function loadMarketingRecipients(
   admin: SupabaseClient,
 ): Promise<AdminEmailRecipient[]> {
-  const { data: preferences, error: preferenceError } = await admin
-    .from("email_marketing_preferences")
-    .select("user_id")
-    .eq("is_subscribed", true)
-    .order("user_id", { ascending: true })
-    .limit(MAX_RECIPIENTS);
-  if (preferenceError) throw preferenceError;
+  const consentedIds = await getConsentedMarketingIds(admin);
+  if (consentedIds.size === 0) return [];
+  const recipients = await loadSelectedRecipients(admin, [...consentedIds]);
+  return (await filterEligibleMarketingRecipients(admin, recipients, consentedIds))
+    .sort((left, right) =>
+      (left.full_name ?? left.email).localeCompare(right.full_name ?? right.email, "he"),
+    );
+}
 
-  const ids = (preferences ?? []).map((preference) => preference.user_id);
-  if (ids.length === 0) return [];
-  const recipients = await loadSelectedRecipients(admin, ids);
-  return recipients.sort((left, right) =>
-    (left.full_name ?? left.email).localeCompare(right.full_name ?? right.email, "he"),
-  );
+async function loadEligibleMarketingRecipientsByIds(
+  admin: SupabaseClient,
+  ids: string[],
+): Promise<AdminEmailRecipient[]> {
+  const [consentedIds, selectedRecipients] = await Promise.all([
+    getConsentedMarketingIds(admin, ids),
+    loadSelectedRecipients(admin, ids),
+  ]);
+  return filterEligibleMarketingRecipients(admin, selectedRecipients, consentedIds);
 }
 
 async function loadSelectedRecipients(
@@ -260,14 +391,40 @@ function deliveryResult(
   recipient: AdminEmailRecipient,
   sent: boolean,
   error?: string,
+  skipped = false,
 ) {
   return {
     id: recipient.id,
     full_name: recipient.full_name,
     email: recipient.email,
     sent,
+    skipped,
     ...(error ? { error } : {}),
   };
+}
+
+async function isMarketingRecipientStillEligible(
+  admin: SupabaseClient,
+  recipient: AdminEmailRecipient,
+): Promise<boolean> {
+  const [{ data: authData, error: authError }, { data: preference, error: preferenceError }] =
+    await Promise.all([
+      admin.auth.admin.getUserById(recipient.id),
+      admin
+        .from("email_marketing_preferences")
+        .select("is_subscribed, consented_at, consent_source")
+        .eq("user_id", recipient.id)
+        .maybeSingle(),
+    ]);
+  if (authError) throw authError;
+  if (preferenceError) throw preferenceError;
+  return Boolean(
+    isActiveVerifiedAuthUser(authData.user) &&
+      authData.user?.email?.trim().toLowerCase() === recipient.email &&
+      preference?.is_subscribed === true &&
+      preference.consented_at &&
+      preference.consent_source,
+  );
 }
 
 function classifyProviderFailure(
@@ -451,24 +608,10 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         return;
       }
 
-      const recipients = await loadSelectedRecipients(admin, recipientIds);
+      const recipients = await loadEligibleMarketingRecipientsByIds(admin, recipientIds);
       if (recipients.length !== recipientIds.length) {
-        res.status(400).json({ error: "אחד או יותר מהנמענים אינם זמינים" });
-        return;
-      }
-
-      const { data: subscribedRows, error: subscriptionError } = await admin
-        .from("email_marketing_preferences")
-        .select("user_id")
-        .eq("is_subscribed", true)
-        .in("user_id", recipientIds);
-      if (subscriptionError) throw subscriptionError;
-      const subscribedIds = new Set(
-        (subscribedRows ?? []).map((preference) => preference.user_id),
-      );
-      if (recipientIds.some((id) => !subscribedIds.has(id))) {
         res.status(409).json({
-          error: "אחד או יותר מהנמענים שינו את מצב ההרשמה לעדכונים",
+          error: "אחד או יותר מהנמענים אינם פעילים, מאומתים או רשומים לקבלת עדכונים",
         });
         return;
       }
@@ -485,6 +628,96 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         }),
         eligible_count: recipients.length,
       });
+      return;
+    }
+
+    if (action === "send_test") {
+      const subject = parseText(req.body?.subject, MAX_SUBJECT_LENGTH);
+      const content = parseText(req.body?.content, MAX_CONTENT_LENGTH);
+      if (!subject || !content) {
+        res.status(400).json({ error: "יש למלא נושא ותוכן לפני שליחת בדיקה" });
+        return;
+      }
+      if (isEmailDeliveryDisabled()) {
+        res.status(503).json({ error: "שליחת אימיילים מושבתת בסביבת הבדיקה" });
+        return;
+      }
+      if (!process.env.MAIL_FROM) {
+        res.status(503).json({ error: "שליחת האימיילים אינה מוגדרת כרגע" });
+        return;
+      }
+
+      const { data: authData, error: authError } =
+        await admin.auth.admin.getUserById(gate.userId);
+      if (authError) throw authError;
+      const adminUser = authData.user;
+      const testEmail = parseEmail(adminUser?.email)?.toLowerCase();
+      if (
+        !adminUser ||
+        !isActiveVerifiedAuthUser(adminUser) ||
+        !testEmail ||
+        !isValidEmail(testEmail)
+      ) {
+        res.status(403).json({
+          error: "אפשר לשלוח מייל בדיקה רק לכתובת מאומתת ופעילה של מנהל המערכת",
+        });
+        return;
+      }
+
+      const testContent = `הודעת בדיקה — נשלחה רק לכתובת המנהל המחובר.\n\n${content}`;
+      const testKey = createHash("sha256")
+        .update(`${gate.userId}\n${subject}\n${content}`)
+        .digest("hex");
+      const supportWhatsAppUrl =
+        "https://wa.me/972549397798?text=" +
+        encodeURIComponent("שלום, אשמח לקבל מידע נוסף על StepUp");
+      const response = await sendEmailViaProvider({
+        method: "POST",
+        headers: { "Idempotency-Key": `admin-email-test/${testKey}` },
+        body: {
+          from: process.env.MAIL_FROM,
+          to: [testEmail],
+          subject: `[בדיקה] ${subject}`.slice(0, MAX_SUBJECT_LENGTH),
+          text: testContent,
+          html: buildAdminEmailHtml(`[בדיקה] ${subject}`, testContent, {
+            supportWhatsAppUrl,
+          }),
+        },
+      });
+      if (!response.ok) {
+        let providerError: unknown;
+        try {
+          providerError =
+            typeof response.json === "function" ? await response.json() : null;
+        } catch {
+          providerError = null;
+        }
+        const failureCode = classifyProviderFailure(response.status, providerError);
+        req.log.warn(
+          { providerStatus: response.status, failureCode },
+          "[admin-email] test delivery failed",
+        );
+        res.status(response.status === 429 ? 429 : 502).json({
+          error: "שליחת מייל הבדיקה נכשלה",
+          code: failureCode,
+        });
+        return;
+      }
+
+      const { error: auditError } = await admin.from("audit_log").insert({
+        admin_id: gate.userId,
+        action: "send_email_test",
+        target_type: "admin_email_campaign",
+        target_id: null,
+        details: { recipient_count: 1, sent_count: 1, failed_count: 0 },
+      });
+      if (auditError) {
+        req.log.warn(
+          { errorCode: auditError.code ?? "audit_error" },
+          "[admin-email] test audit entry failed",
+        );
+      }
+      res.status(200).json({ success: true });
       return;
     }
 
@@ -535,7 +768,16 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         }
         res.status(200).json({ draft });
       } catch (error: any) {
-        req.log.warn({ error }, "[admin-email] AI draft failed");
+        req.log.warn(
+          {
+            errorName: error instanceof Error ? error.name : "UnknownError",
+            errorCode:
+              error && typeof error === "object" && typeof error.code === "string"
+                ? error.code
+                : "draft_failed",
+          },
+          "[admin-email] AI draft failed",
+        );
         res.status(502).json({ error: "יצירת הטיוטה נכשלה. נסו שוב בעוד רגע." });
       }
       return;
@@ -575,6 +817,14 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       });
       return;
     }
+    const campaignId =
+      campaignType === "marketing"
+        ? parseCampaignId(req.body?.campaign_id)
+        : null;
+    if (campaignType === "marketing" && !campaignId) {
+      res.status(400).json({ error: "מזהה הקמפיין חסר או אינו תקין" });
+      return;
+    }
 
     if (isEmailDeliveryDisabled()) {
       res.status(503).json({ error: "שליחת אימיילים מושבתת בסביבת הבדיקה" });
@@ -585,38 +835,96 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
-    const recipients = await loadSelectedRecipients(admin, recipientIds);
+    const recipients =
+      campaignType === "marketing"
+        ? await loadEligibleMarketingRecipientsByIds(admin, recipientIds)
+        : await loadSelectedRecipients(admin, recipientIds);
     const loadedIds = new Set(recipients.map((recipient) => recipient.id));
-    const invalidRecipientIds = recipientIds.filter((id) => !loadedIds.has(id));
-    if (invalidRecipientIds.length > 0) {
+    if (recipientIds.some((id) => !loadedIds.has(id))) {
       res.status(400).json({
-        error: "אחד או יותר מהנמענים אינם זמינים לשליחת אימייל",
-        invalid_recipient_ids: invalidRecipientIds,
+        error:
+          campaignType === "marketing"
+            ? "אחד או יותר מהנמענים אינם פעילים, מאומתים או רשומים לקבלת עדכונים"
+            : "אחד או יותר מהנמענים אינם זמינים לשליחת אימייל",
       });
       return;
     }
 
     if (campaignType === "marketing") {
-      const { data: subscribedRows, error: subscriptionError } = await admin
-        .from("email_marketing_preferences")
-        .select("user_id")
-        .eq("is_subscribed", true)
-        .in("user_id", recipientIds);
-      if (subscriptionError) throw subscriptionError;
-      const subscribedIds = new Set(
-        (subscribedRows ?? []).map((preference) => preference.user_id),
+      const payloadHash = createHash("sha256")
+        .update(
+          JSON.stringify({
+            campaign_type: campaignType,
+            subject,
+            content,
+            recipient_keys: recipientIds
+              .map((id) => createHash("sha256").update(id).digest("hex"))
+              .sort(),
+          }),
+        )
+        .digest("hex");
+      const { data: claimOutcome, error: claimError } = await admin.rpc(
+        "claim_admin_email_campaign",
+        {
+          p_campaign_id: campaignId,
+          p_admin_id: gate.userId,
+          p_payload_hash: payloadHash,
+          p_recipient_count: recipientIds.length,
+          p_rate_limit_seconds: EMAIL_CAMPAIGN_RATE_LIMIT_SECONDS,
+        },
       );
-
-      const appOrigin = publicAppOrigin().replace(/\/$/, "");
-      if (recipientIds.some((id) => !subscribedIds.has(id))) {
-        res.status(403).json({
-          error: "עדכון שיווקי ניתן לשלוח רק למשתמשים שבחרו לקבל עדכונים במייל",
+      if (claimError) {
+        req.log.warn(
+          { errorCode: claimError.code ?? "campaign_claim_failed" },
+          "[admin-email] campaign claim failed",
+        );
+        res.status(503).json({
+          error: "שליחת עדכונים אינה זמינה כרגע; לא נשלח אימייל",
+          code: "campaign_safety_unavailable",
+        });
+        return;
+      }
+      if (claimOutcome === "rate_limited") {
+        res.set("Retry-After", String(EMAIL_CAMPAIGN_RATE_LIMIT_SECONDS));
+        res.status(429).json({
+          error: "נשלח עדכון לאחרונה. אפשר לנסות שוב בעוד דקה.",
+          code: "campaign_rate_limited",
+        });
+        return;
+      }
+      if (claimOutcome === "completed") {
+        res.status(200).json({
+          success: true,
+          already_processed: true,
+          campaign_type: campaignType,
+          campaign_id: campaignId,
+          sent: 0,
+          skipped: 0,
+          failed: 0,
+          results: [],
+        });
+        return;
+      }
+      if (claimOutcome === "conflict" || claimOutcome === "invalid") {
+        res.status(409).json({
+          error: "מזהה הקמפיין כבר שויך לתוכן או לקהל אחרים",
+          code: "campaign_conflict",
+        });
+        return;
+      }
+      if (claimOutcome !== "started" && claimOutcome !== "resumed") {
+        req.log.warn(
+          { outcome: typeof claimOutcome === "string" ? claimOutcome : "invalid_response" },
+          "[admin-email] campaign claim returned an unexpected outcome",
+        );
+        res.status(503).json({
+          error: "לא ניתן לאמת את מצב הקמפיין; לא נשלח אימייל",
+          code: "campaign_safety_unavailable",
         });
         return;
       }
     }
 
-    const campaignId = randomUUID();
     const results: ReturnType<typeof deliveryResult>[] = [];
     for (
       let offset = 0;
@@ -626,22 +934,47 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       const batch = recipients.slice(offset, offset + EMAIL_SEND_BATCH_SIZE);
       const batchResults = await Promise.all(
         batch.map(async (recipient) => {
+        const recipientKey =
+          campaignType === "marketing"
+            ? createHash("sha256").update(recipient.id).digest("hex")
+            : null;
+        let recipientClaimed = false;
         try {
+          if (campaignType === "marketing" && campaignId && recipientKey) {
+            const { data: recipientClaim, error: recipientClaimError } =
+              await admin.rpc("claim_admin_email_campaign_recipient", {
+                p_campaign_id: campaignId,
+                p_recipient_key: recipientKey,
+              });
+            if (recipientClaimError) throw recipientClaimError;
+            if (recipientClaim === "sent") return deliveryResult(recipient, true);
+            if (recipientClaim === "skipped") {
+              return deliveryResult(recipient, false, "not_eligible", true);
+            }
+            if (recipientClaim === "in_progress") {
+              return deliveryResult(recipient, false, "in_progress", true);
+            }
+            if (recipientClaim !== "claimed") {
+              throw new Error("campaign_recipient_claim_failed");
+            }
+            recipientClaimed = true;
+            if (!(await isMarketingRecipientStillEligible(admin, recipient))) {
+              await admin.rpc("finish_admin_email_campaign_recipient", {
+                p_campaign_id: campaignId,
+                p_recipient_key: recipientKey,
+                p_status: "skipped",
+                p_failure_code: "not_eligible",
+              });
+              recipientClaimed = false;
+              return deliveryResult(recipient, false, "not_eligible", true);
+            }
+          }
+
           let unsubscribeUrl: string | undefined;
           let supportWhatsAppUrl: string | undefined;
           let text = content;
 
           if (campaignType === "marketing") {
-            const { data: preference, error: preferenceError } = await admin
-              .from("email_marketing_preferences")
-              .select("is_subscribed")
-              .eq("user_id", recipient.id)
-              .maybeSingle();
-            if (preferenceError) throw preferenceError;
-            if (!preference?.is_subscribed) {
-              throw new Error("recipient_not_subscribed");
-            }
-
             const token = randomBytes(32).toString("base64url");
             const tokenHash = createHash("sha256").update(token).digest("hex");
             const { error: tokenError } = await admin
@@ -659,7 +992,9 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           const response = await sendEmailViaProvider({
             method: "POST",
             headers: {
-              "Idempotency-Key": `admin-email/${campaignId}/${recipient.id}`,
+              ...(campaignId && recipientKey
+                ? { "Idempotency-Key": `admin-email/${campaignId}/${recipientKey}` }
+                : {}),
             },
             body: {
               from: process.env.MAIL_FROM,
@@ -686,23 +1021,54 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
               response.status,
               providerError,
             );
+            if (campaignId && recipientKey && recipientClaimed) {
+              await admin.rpc("finish_admin_email_campaign_recipient", {
+                p_campaign_id: campaignId,
+                p_recipient_key: recipientKey,
+                p_status: "failed",
+                p_failure_code: failureCode,
+              });
+              recipientClaimed = false;
+            }
             req.log.warn(
-              {
-                recipientId: recipient.id,
-                providerStatus: response.status,
-                failureCode,
-              },
+              { providerStatus: response.status, failureCode },
               "[admin-email] delivery failed",
             );
             return deliveryResult(recipient, false, failureCode);
+          }
+          if (campaignId && recipientKey && recipientClaimed) {
+            const { error: finishError } = await admin.rpc(
+              "finish_admin_email_campaign_recipient",
+              {
+                p_campaign_id: campaignId,
+                p_recipient_key: recipientKey,
+                p_status: "sent",
+              },
+            );
+            if (finishError) throw finishError;
+            recipientClaimed = false;
           }
           return deliveryResult(recipient, true);
         } catch (error: any) {
           const failureCode =
             error instanceof TypeError ? "network_error" : "delivery_error";
+          if (campaignId && recipientKey && recipientClaimed) {
+            try {
+              await admin.rpc("finish_admin_email_campaign_recipient", {
+                p_campaign_id: campaignId,
+                p_recipient_key: recipientKey,
+                p_status: "failed",
+                p_failure_code: failureCode,
+              });
+            } catch {
+              req.log.warn(
+                { failureCode: "campaign_result_persist_failed" },
+                "[admin-email] could not persist recipient result",
+              );
+            }
+          }
           req.log.warn(
             {
-              recipientId: recipient.id,
               failureCode,
               errorName: error instanceof Error ? error.name : "UnknownError",
             },
@@ -719,37 +1085,84 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     }
 
     const sent = results.filter((result) => result.sent).length;
-    const failed = results.length - sent;
+    const skipped = results.filter((result) => result.skipped).length;
+    const failed = results.filter((result) => !result.sent && !result.skipped).length;
+    let campaignStatus: string | undefined;
+    if (campaignType === "marketing" && campaignId) {
+      const { data: campaignSummary, error: summaryError } = await admin.rpc(
+        "finish_admin_email_campaign",
+        { p_campaign_id: campaignId },
+      );
+      if (summaryError) {
+        req.log.warn(
+          { errorCode: summaryError.code ?? "campaign_summary_failed" },
+          "[admin-email] campaign summary failed",
+        );
+        res.status(503).json({
+          error: "השליחה הסתיימה, אך לא ניתן לאמת את יומן הקמפיין. אין לנסות שליחה חדשה.",
+          code: "campaign_summary_unavailable",
+        });
+        return;
+      }
+      campaignStatus =
+        campaignSummary && typeof campaignSummary === "object"
+          ? String((campaignSummary as Record<string, unknown>).status ?? "")
+          : undefined;
+    }
+    const failureCodes = results
+      .filter((result) => !result.sent && !result.skipped && result.error)
+      .reduce<Record<string, number>>((counts, result) => {
+        const code = result.error ?? "delivery_error";
+        counts[code] = (counts[code] ?? 0) + 1;
+        return counts;
+      }, {});
     const auditDetails = {
-      subject,
       campaign_type: campaignType,
+      ...(campaignId ? { campaign_id: campaignId } : {}),
       recipient_count: results.length,
       sent_count: sent,
+      skipped_count: skipped,
       failed_count: failed,
-      failed_recipient_ids: results
-        .filter((result) => !result.sent)
-        .map((result) => result.id),
+      failure_codes: failureCodes,
+      ...(campaignStatus ? { campaign_status: campaignStatus } : {}),
     };
     const { error: auditError } = await admin.from("audit_log").insert({
       admin_id: gate.userId,
       action: "send_email",
-      target_type: "therapist_profiles",
+      target_type: campaignType === "marketing" ? "admin_email_campaign" : "therapist_profiles",
       target_id: null,
       details: auditDetails,
     });
     if (auditError) {
-      req.log.warn({ error: auditError }, "[admin-email] audit entry failed");
+      req.log.warn(
+        { errorCode: auditError.code ?? "audit_error" },
+        "[admin-email] audit entry failed",
+      );
     }
 
     res.status(200).json({
       success: failed === 0,
       campaign_type: campaignType,
+      ...(campaignId ? { campaign_id: campaignId } : {}),
+      ...(campaignType === "marketing"
+        ? { processing: campaignStatus === "processing" }
+        : {}),
       sent,
+      skipped,
       failed,
       results,
     });
   } catch (err: any) {
-    req.log.error({ err }, "[admin-email] request failed");
+    req.log.error(
+      {
+        errorName: err instanceof Error ? err.name : "UnknownError",
+        errorCode:
+          err && typeof err === "object" && typeof err.code === "string"
+            ? err.code
+            : "request_failed",
+      },
+      "[admin-email] request failed",
+    );
     if (isDbConnectionError(err)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
