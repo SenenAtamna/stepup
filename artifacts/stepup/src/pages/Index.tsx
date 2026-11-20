@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
-import { APP_PROFESSION_LABELS } from "@/utils/profession-form-config";
+import { SELF_SIGNUP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
 import {
   captureCampaignAttribution,
@@ -178,8 +178,8 @@ const Index = () => {
       </header>
 
       <section data-reveal className="landing-deferred landing-deferred--short py-10 px-4 bg-white border-b border-slate-100">
-        <div className="max-w-5xl mx-auto flex flex-wrap justify-center gap-2">
-          {APP_PROFESSION_LABELS.map((label) => (
+        <div data-testid="profession-labels" className="max-w-5xl mx-auto flex flex-wrap justify-center gap-2">
+          {SELF_SIGNUP_PROFESSION_LABELS.map((label) => (
             <span
               key={label}
               className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs md:text-sm text-slate-600"
@@ -198,17 +198,17 @@ const Index = () => {
             כל מסלול שומר על תפקידו ועל מטרותיו, ומאפשר לצוות לעבוד מתוך אותו תיק בלי לערבב בין התוכניות.
           </p>
         </div>
-        <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
+        <div data-testid="plan-path-grid" className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
           {[
             {
               icon: Users,
               title: "תל״א אקולוגית משותפת",
-              text: "למסגרות חינוך מיוחד ולצוות רב־מקצועי: איסוף תרומות הצוות, חיבור מטרות לסביבות בגן או במסגרת, ותיעוד התוכנית המשותפת.",
+              text: "למסגרות חינוך מיוחד, ובהן גני חינוך מיוחד: איסוף תרומות הצוות, חיבור מטרות לסביבות הגן או המסגרת, ותיעוד התוכנית המשותפת.",
             },
             {
               icon: School,
               title: "תח״י — תוכנית חינוכית יחידנית",
-              text: "לתלמידים בחינוך הרגיל ובשילוב: פרופיל תפקודי, זיקה לתוכנית הכיתתית, שיתוף התלמיד וההורים, שלושה יעדים מדידים לכל מטרה, התאמות והערכה לפי שלב.",
+              text: "לתלמידים בחינוך הרגיל ובשילוב, לרבות ילדים בגן רגיל ובגן משלב: פרופיל תפקודי, זיקה לתוכנית הכיתתית או הגנית, שיתוף הילד/ה וההורים, שלושה יעדים מדידים לכל מטרה, התאמות והערכה לפי שלב.",
             },
             {
               icon: HeartPulse,
@@ -236,12 +236,12 @@ const Index = () => {
               שאלונים, תצפיות ותרומות מותאמים לתפקיד ולמסגרת, ומתחברים לתוכנית של הילד/ה.
             </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5">
+          <div data-testid="team-role-grid" className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5">
             {[
               {
                 icon: School,
                 title: "מחנכת כיתה וגננת",
-                text: "תצפיות בכיתה ובגן, מיפוי שגרות והתאמות, וזיקה לתוכנית הכיתתית או הגנית — בחינוך הרגיל, בשילוב ובחינוך המיוחד.",
+                text: "מחנכת כיתה, גננת בגן רגיל וגננת שילוב משתפות תצפיות על שגרות והתאמות לתח״י. גננת חינוך מיוחד תורמת לתל״א האקולוגית ולמטרות לפי סביבות הגן.",
               },
               {
                 icon: BookOpen,

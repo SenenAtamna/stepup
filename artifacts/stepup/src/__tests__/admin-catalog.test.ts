@@ -24,7 +24,7 @@ describe("admin catalog and professions", () => {
     expect(MULTI_PATIENT_PRICING_COPY.annualSavings).toContain("שני חודשים ללא תשלום");
     expect(MULTI_PATIENT_PRICING_COPY.adminManaged).toContain("מנהל המערכת");
   });
-  it("exposes all six updated professions", () => {
+  it("keeps six clinical professions and kindergarten as a separate signup role", () => {
     expect(APP_PROFESSION_LABELS).toEqual([
       "קלינאות תקשורת",
       "פיזיותרפיה",

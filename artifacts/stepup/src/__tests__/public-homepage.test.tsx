@@ -51,6 +51,27 @@ describe("public homepage", () => {
     expect(screen.getByRole("heading", { name: "תוכנית תחומית עצמאית" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "מותאם לכל איש צוות" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "מסמכי Word ומעקב התקדמות" })).toBeTruthy();
+    for (const profession of [
+      "קלינאות תקשורת",
+      "פיזיותרפיה",
+      "ריפוי בעיסוק",
+      "חינוך מיוחד",
+      "ניתוח התנהגות",
+      "טיפול רגשי",
+      "גננת",
+    ]) {
+      expect(screen.getByText(profession)).toBeTruthy();
+    }
+    const professionLabels = screen.getByTestId("profession-labels");
+    expect(professionLabels.className).toContain("flex-wrap");
+    expect(professionLabels.className).toContain("justify-center");
+    for (const gridId of ["plan-path-grid", "team-role-grid"]) {
+      const grid = screen.getByTestId(gridId);
+      expect(grid.className).toContain("grid-cols-1");
+      expect(grid.className).toContain("md:grid-cols-3");
+    }
+    expect(screen.getByText(/גננת בגן רגיל וגננת שילוב/)).toBeTruthy();
+    expect(screen.getByText(/גננת חינוך מיוחד תורמת לתל״א האקולוגית/)).toBeTruthy();
     expect(screen.getByText("תיק ילד")).toBeTruthy();
     expect(screen.getByText("גן חובה (גיל 5) · ריפוי בעיסוק")).toBeTruthy();
   });
