@@ -143,7 +143,8 @@ function parseDraft(value: unknown): { subject: string; body: string } | null {
   return { subject, body };
 }
 
-const EMAIL_DRAFT_SYSTEM_PROMPT = `You write a polished, ready-to-edit plain-text email draft for a StepUp administrator who is communicating with therapists.
+const EMAIL_DRAFT_SYSTEM_PROMPT = `You write a polished, ready-to-edit plain-text email draft for a STEPUP administrator who is communicating with therapists.
+Always write the brand name as STEPUP in uppercase.
 Return only a JSON object with exactly these string fields:
 {"subject":"...","body":"..."}
 
@@ -1062,7 +1063,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             supportWhatsAppUrl =
               "https://wa.me/972549397798?text=" +
               encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
-            text += `\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-StepUp.\nלהסרה מרשימת העדכונים: ${unsubscribeUrl}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`;
+            text += `\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.\nלהסרה מרשימת העדכונים: ${unsubscribeUrl}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`;
           }
 
           const response = await sendEmailViaProvider({
