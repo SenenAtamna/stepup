@@ -213,11 +213,18 @@ const authUsers = [
   },
 ];
 const emailTemplates: EmailTemplate[] = [];
+const campaignHistoryRows: Array<Record<string, unknown>> = [];
 const subscribedProfileIds = new Set<string>();
 const invalidConsentProfileIds = new Set<string>();
 const campaignStates = new Map<
   string,
-  { adminId: string; payloadHash: string; recipientCount: number; status: string; createdAt: number }
+  {
+    adminId: string;
+    payloadHash: string;
+    recipientCount: number;
+    status: string;
+    createdAt: number;
+  }
 >();
 const campaignRecipientStates = new Map<string, { status: string; failureCode?: string }>();
 const unsubscribeAfterCampaignClaim = new Set<string>();
@@ -273,6 +280,18 @@ function fakeSupabase() {
           status: "processing",
           createdAt: Date.now(),
         });
+        campaignHistoryRows.push({
+          campaign_id: args.p_campaign_id,
+          admin_id: args.p_admin_id,
+          subject: null,
+          status: "processing",
+          recipient_count: args.p_recipient_count,
+          sent_count: 0,
+          skipped_count: 0,
+          failed_count: 0,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
         for (const id of unsubscribeAfterCampaignClaim) {
           subscribedProfileIds.delete(id);
         }
@@ -315,6 +334,17 @@ function fakeSupabase() {
           : failed > 0
             ? "partial"
             : "completed";
+        const historyRow = campaignHistoryRows.find(
+          (row) => row.campaign_id === args.p_campaign_id,
+        );
+        if (historyRow) {
+          Object.assign(historyRow, {
+            status: campaign.status,
+            sent_count: sent,
+            skipped_count: skipped,
+            failed_count: failed,
+          });
+        }
         return { data: { status: campaign.status, sent, skipped, failed }, error: null };
       }
       throw new Error(`unexpected rpc ${name}`);
@@ -481,6 +511,45 @@ function fakeSupabase() {
         return chain;
       }
 
+      if (table === "admin_email_campaigns") {
+        let selectedFields: string[] | null = null;
+        let patch: Record<string, unknown> | null = null;
+        const filters: Array<[string, unknown]> = [];
+        const chain: Record<string, any> = {
+          select: (columns: string) => {
+            selectedFields = columns.split(",").map((column) => column.trim());
+            return chain;
+          },
+          update: (nextPatch: Record<string, unknown>) => {
+            patch = nextPatch;
+            return chain;
+          },
+          eq: (column: string, value: unknown) => {
+            filters.push([column, value]);
+            return chain;
+          },
+          order: () => chain,
+          limit: () => chain,
+          then: (resolve: (result: { data: Record<string, unknown>[]; error: null }) => unknown) => {
+            let rows = campaignHistoryRows.filter((row) =>
+              filters.every(([column, value]) => row[column] === value),
+            );
+            if (patch) {
+              rows.forEach((row) => Object.assign(row, patch));
+            }
+            if (selectedFields) {
+              rows = rows.map((row) =>
+                Object.fromEntries(
+                  selectedFields!.map((field) => [field, row[field]]),
+                ),
+              );
+            }
+            return Promise.resolve({ data: rows, error: null }).then(resolve);
+          },
+        };
+        return chain;
+      }
+
       throw new Error(`unexpected table ${table}`);
     },
   };
@@ -555,6 +624,7 @@ describe("POST /admin/email-messages", () => {
     mocks.auditRows.length = 0;
     mocks.logPayloads.length = 0;
     emailTemplates.length = 0;
+    campaignHistoryRows.length = 0;
     campaignStates.clear();
     campaignRecipientStates.clear();
     unsubscribeAfterCampaignClaim.clear();
@@ -591,6 +661,65 @@ describe("POST /admin/email-messages", () => {
     });
 
     expect(response.status).toBe(403);
+  });
+
+  it("allows admins to read campaign summaries without recipient details", async () => {
+    campaignHistoryRows.push({
+      campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      admin_id: PROFILE_IDS.admin,
+      subject: "עדכון ל-a@clinic.org",
+      status: "partial",
+      recipient_count: 12,
+      sent_count: 9,
+      skipped_count: 1,
+      failed_count: 2,
+      created_at: "2026-11-20T10:00:00.000Z",
+      updated_at: "2026-11-20T10:02:00.000Z",
+      recipient_email: "private@clinic.org",
+      recipient_id: PROFILE_IDS.therapistA,
+    });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "campaign_history" }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(json.campaigns).toEqual([
+      {
+        subject: "עדכון ל-[כתובת הוסרה]",
+        status: "partial",
+        recipient_count: 12,
+        sent_count: 9,
+        skipped_count: 1,
+        failed_count: 2,
+        created_at: "2026-11-20T10:00:00.000Z",
+        updated_at: "2026-11-20T10:02:00.000Z",
+      },
+    ]);
+    expect(JSON.stringify(json)).not.toContain("private@clinic.org");
+    expect(JSON.stringify(json)).not.toContain(PROFILE_IDS.therapistA);
+    expect(JSON.stringify(json)).not.toContain("campaign_id");
+  });
+
+  it("rejects non-admin callers before reading campaign history", async () => {
+    mocks.callerId = PROFILE_IDS.therapistA;
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer therapist-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "campaign_history" }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(campaignHistoryRows).toHaveLength(0);
   });
 
   it("rejects non-admin callers before generating an AI draft", async () => {
@@ -1057,6 +1186,16 @@ describe("POST /admin/email-messages", () => {
       campaign_id: body.campaign_id,
     });
     expect(mocks.providerRequests).toHaveLength(2);
+    expect(campaignHistoryRows).toEqual([
+      expect.objectContaining({
+        subject: "עדכון חשוב",
+        status: "completed",
+        recipient_count: 2,
+        sent_count: 2,
+        skipped_count: 0,
+        failed_count: 0,
+      }),
+    ]);
 
     const duplicateResponse = await fetch(route.url, {
       method: "POST",

@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
+  Clock3,
   Loader2,
   Mail,
+  RotateCw,
   Search,
   Sparkles,
   Users,
@@ -69,6 +71,17 @@ type CampaignPreview = {
   eligibleCount: number;
   loading: boolean;
   error: string | null;
+};
+
+type CampaignHistoryItem = {
+  subject: string;
+  status: "processing" | "partial" | "completed" | "failed" | string;
+  recipient_count: number;
+  sent_count: number;
+  skipped_count: number;
+  failed_count: number;
+  created_at: string;
+  updated_at: string;
 };
 
 type PreviewContentBlock =
@@ -209,6 +222,10 @@ export function AdminEmailDialog() {
   const [campaignConfirmed, setCampaignConfirmed] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
   const [campaignPreview, setCampaignPreview] = useState<CampaignPreview | null>(null);
+  const [showCampaignHistory, setShowCampaignHistory] = useState(false);
+  const [campaignHistory, setCampaignHistory] = useState<CampaignHistoryItem[]>([]);
+  const [loadingCampaignHistory, setLoadingCampaignHistory] = useState(false);
+  const [campaignHistoryError, setCampaignHistoryError] = useState<string | null>(null);
   const campaignIdRef = useRef<{
     key: string;
     id: string;
@@ -238,6 +255,7 @@ export function AdminEmailDialog() {
     setCampaignConfirmationOpen(false);
     setCampaignConfirmed(false);
     setCampaignPreview(null);
+    setShowCampaignHistory(false);
     campaignIdRef.current = null;
   };
 
@@ -260,6 +278,25 @@ export function AdminEmailDialog() {
       );
     }
     setLoadingRecipients(false);
+  };
+
+  const loadCampaignHistory = async () => {
+    setLoadingCampaignHistory(true);
+    setCampaignHistoryError(null);
+    const { data, error: apiError } = await invokeApi("admin/email-messages", {
+      action: "campaign_history",
+    });
+    if (apiError) {
+      setCampaignHistoryError(apiError.message || "לא ניתן לטעון את היסטוריית העדכונים.");
+      setCampaignHistory([]);
+    } else {
+      setCampaignHistory(
+        Array.isArray(data?.campaigns)
+          ? (data.campaigns as CampaignHistoryItem[])
+          : [],
+      );
+    }
+    setLoadingCampaignHistory(false);
   };
 
   useEffect(() => {
@@ -684,9 +721,116 @@ export function AdminEmailDialog() {
         dir="rtl"
       >
         <DialogHeader className="pr-8 sm:pr-0">
-          <DialogTitle className="text-right">שליחת אימייל למטפלים</DialogTitle>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <DialogTitle className="text-right">
+              {showCampaignHistory ? "היסטוריית עדכונים" : "שליחת אימייל למטפלים"}
+            </DialogTitle>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full gap-2 sm:w-auto"
+              onClick={() => {
+                const nextShowHistory = !showCampaignHistory;
+                setShowCampaignHistory(nextShowHistory);
+                if (nextShowHistory) void loadCampaignHistory();
+              }}
+            >
+              {showCampaignHistory ? (
+                <>
+                  <Mail className="h-4 w-4" />
+                  חזרה לשליחת אימייל
+                </>
+              ) : (
+                <>
+                  <Clock3 className="h-4 w-4" />
+                  היסטוריית עדכונים
+                </>
+              )}
+            </Button>
+          </div>
         </DialogHeader>
 
+        {showCampaignHistory ? (
+          <section className="mt-2 space-y-3" aria-label="היסטוריית עדכונים">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-slate-600">
+                מוצגים עד 100 עדכונים קודמים. פרטי נמענים אינם מוצגים.
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void loadCampaignHistory()}
+                disabled={loadingCampaignHistory}
+                aria-label="רענון היסטוריית העדכונים"
+              >
+                <RotateCw className={`h-4 w-4 ${loadingCampaignHistory ? "animate-spin" : ""}`} />
+              </Button>
+            </div>
+            {loadingCampaignHistory ? (
+              <div className="flex items-center justify-center gap-2 rounded-lg border py-10 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                טוען היסטוריה...
+              </div>
+            ) : campaignHistoryError ? (
+              <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                {campaignHistoryError}
+              </div>
+            ) : campaignHistory.length === 0 ? (
+              <div className="rounded-lg border border-dashed px-4 py-10 text-center text-sm text-slate-500">
+                עדיין לא נשלחו עדכונים שיווקיים.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {campaignHistory.map((campaign, index) => (
+                  <article
+                    key={`${campaign.created_at}-${index}`}
+                    className="rounded-lg border border-slate-200 bg-white p-3 sm:p-4"
+                    data-testid="campaign-history-item"
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <h3 className="break-words text-sm font-semibold text-slate-900">
+                          {campaign.subject || "עדכון ללא נושא"}
+                        </h3>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {new Date(campaign.created_at).toLocaleString("he-IL")}
+                        </p>
+                      </div>
+                      <span className="w-fit rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                        {{
+                          processing: "בתהליך",
+                          partial: "הושלם חלקית",
+                          completed: "הושלם",
+                          failed: "נכשל",
+                        }[campaign.status] ?? "לא ידוע"}
+                      </span>
+                    </div>
+                    <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                      <div className="rounded-md bg-slate-50 p-2">
+                        <dt className="text-slate-500">נמענים</dt>
+                        <dd className="mt-1 font-semibold text-slate-800">{campaign.recipient_count}</dd>
+                      </div>
+                      <div className="rounded-md bg-emerald-50 p-2">
+                        <dt className="text-emerald-700">נשלחו</dt>
+                        <dd className="mt-1 font-semibold text-emerald-900">{campaign.sent_count}</dd>
+                      </div>
+                      <div className="rounded-md bg-amber-50 p-2">
+                        <dt className="text-amber-700">דולגו</dt>
+                        <dd className="mt-1 font-semibold text-amber-900">{campaign.skipped_count}</dd>
+                      </div>
+                      <div className="rounded-md bg-red-50 p-2">
+                        <dt className="text-red-700">נכשלו</dt>
+                        <dd className="mt-1 font-semibold text-red-900">{campaign.failed_count}</dd>
+                      </div>
+                    </dl>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : (
         <form onSubmit={handleSubmit} className="mt-1 space-y-4 sm:mt-2">
           <section
             className={`space-y-2 rounded-lg border p-3 ${
@@ -1183,6 +1327,7 @@ export function AdminEmailDialog() {
             </Button>
           </div>
         </form>
+        )}
       </DialogContent>
     </Dialog>
     <AlertDialog

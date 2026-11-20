@@ -108,6 +108,12 @@ function parseCampaignId(value: unknown): string | null {
     : null;
 }
 
+function redactEmailAddresses(value: unknown): string {
+  return typeof value === "string"
+    ? value.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[כתובת הוסרה]")
+    : "";
+}
+
 function templateAction(action: string): "list" | "create" | "update" | "delete" | null {
   if (action === "templates" || action === "list_templates") return "list";
   if (action === "create_template") return "create";
@@ -598,6 +604,30 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
+    if (action === "campaign_history") {
+      const { data, error } = await admin
+        .from("admin_email_campaigns")
+        .select(
+          "subject, status, recipient_count, sent_count, skipped_count, failed_count, created_at, updated_at",
+        )
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      res.status(200).set("Cache-Control", "no-store").json({
+        campaigns: (data ?? []).map((campaign) => ({
+          subject: redactEmailAddresses(campaign.subject) || "עדכון ללא נושא",
+          status: campaign.status,
+          recipient_count: campaign.recipient_count,
+          sent_count: campaign.sent_count,
+          skipped_count: campaign.skipped_count,
+          failed_count: campaign.failed_count,
+          created_at: campaign.created_at,
+          updated_at: campaign.updated_at,
+        })),
+      });
+      return;
+    }
+
     if (action === "marketing_recipients") {
       const recipients = await loadMarketingRecipients(admin);
       res.status(200).set("Cache-Control", "no-store").json({
@@ -935,6 +965,23 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         res.status(503).json({
           error: "לא ניתן לאמת את מצב הקמפיין; לא נשלח אימייל",
           code: "campaign_safety_unavailable",
+        });
+        return;
+      }
+
+      const { error: campaignDetailsError } = await admin
+        .from("admin_email_campaigns")
+        .update({ subject, updated_at: new Date().toISOString() })
+        .eq("campaign_id", campaignId)
+        .eq("admin_id", gate.userId);
+      if (campaignDetailsError) {
+        req.log.warn(
+          { errorCode: campaignDetailsError.code ?? "campaign_details_failed" },
+          "[admin-email] campaign details could not be saved",
+        );
+        res.status(503).json({
+          error: "לא ניתן לשמור את פרטי העדכון; לא נשלח אימייל",
+          code: "campaign_details_unavailable",
         });
         return;
       }

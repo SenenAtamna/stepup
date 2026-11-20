@@ -55,6 +55,9 @@ describe("AdminEmailDialog", () => {
           error: null,
         };
       }
+      if (body.action === "campaign_history") {
+        return { data: { campaigns: [] }, error: null };
+      }
       return {
         data: {
           success: true,
@@ -395,5 +398,53 @@ describe("AdminEmailDialog", () => {
     expect(invokeApi).not.toHaveBeenCalledWith("admin/email-messages", {
       action: "list_templates",
     });
+  });
+
+  it("shows prior campaign status and counters without recipient identifiers", async () => {
+    invokeApi.mockImplementation(async (_route: string, body: { action: string }) => {
+      if (body.action === "recipients") {
+        return { data: { recipients }, error: null };
+      }
+      if (body.action === "campaign_history") {
+        return {
+          data: {
+            campaigns: [
+              {
+                subject: "עדכון חשוב",
+                status: "partial",
+                recipient_count: 12,
+                sent_count: 9,
+                skipped_count: 1,
+                failed_count: 2,
+                created_at: "2026-11-20T10:00:00.000Z",
+                updated_at: "2026-11-20T10:02:00.000Z",
+              },
+            ],
+          },
+          error: null,
+        };
+      }
+      return { data: { campaigns: [] }, error: null };
+    });
+
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    fireEvent.click(screen.getByRole("button", { name: "היסטוריית עדכונים" }));
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+        action: "campaign_history",
+      });
+      expect(screen.getByText("עדכון חשוב")).toBeTruthy();
+      expect(screen.getByText("הושלם חלקית")).toBeTruthy();
+      expect(screen.getByText("12")).toBeTruthy();
+      expect(screen.getByText("9")).toBeTruthy();
+      expect(screen.getByText("1")).toBeTruthy();
+      expect(screen.getByText("2")).toBeTruthy();
+    });
+    expect(screen.getByTestId("campaign-history-item").textContent).not.toContain(
+      "recipient-a",
+    );
+    expect(screen.queryByLabelText("נושא")).toBeNull();
   });
 });
