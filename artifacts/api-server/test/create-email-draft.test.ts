@@ -36,6 +36,7 @@ describe("email draft CLI safeguards", () => {
 
   it("accepts a specifically confirmed non-live target", () => {
     const options = parseDraftCliArgs([
+      "--",
       "--admin-id",
       "11111111-1111-4111-8111-111111111111",
       "--target-ref",
@@ -56,7 +57,10 @@ describe("email draft CLI safeguards", () => {
 
   it("accepts Hebrew plain text with the uppercase brand and rejects HTML or mixed brand casing", () => {
     expect(() =>
-      validateDraftContent("עדכון STEPUP", "שלום רב,\n\nעדכון חדש ב-STEPUP."),
+      validateDraftContent(
+        "עדכון STEPUP",
+        "שלום רב,\n\nעדכון חדש ב-STEPUP. https://stepupapp.co",
+      ),
     ).not.toThrow();
     expect(() =>
       validateDraftContent("עדכון StepUp", "שלום רב,\n\nעדכון חדש ב-STEPUP."),

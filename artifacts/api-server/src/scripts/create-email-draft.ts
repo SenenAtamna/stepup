@@ -19,16 +19,21 @@ export type DraftCliOptions = {
 export function parseDraftCliArgs(args: string[]): DraftCliOptions {
   const values = new Map<string, string>();
   const flags = new Set<string>();
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
+  const normalizedArgs = args[0] === "--" ? args.slice(1) : args;
+  for (let index = 0; index < normalizedArgs.length; index += 1) {
+    const arg = normalizedArgs[index];
     if (arg === "--confirm-write" || arg === "--allow-live-write") {
       flags.add(arg);
       continue;
     }
-    if (!arg.startsWith("--") || !args[index + 1] || args[index + 1].startsWith("--")) {
+    if (
+      !arg.startsWith("--") ||
+      !normalizedArgs[index + 1] ||
+      normalizedArgs[index + 1].startsWith("--")
+    ) {
       throw new Error(`Invalid CLI argument: ${arg}`);
     }
-    values.set(arg, args[index + 1]);
+    values.set(arg, normalizedArgs[index + 1]);
     index += 1;
   }
 
@@ -69,7 +74,8 @@ export function validateDraftContent(subject: string, body: string): void {
   if (!/[\u0590-\u05ff]/u.test(body)) {
     throw new Error("Body must include Hebrew text for the RTL email");
   }
-  if (!/STEPUP/.test(`${subject}\n${body}`) || /StepUp|stepup/.test(`${subject}\n${body}`)) {
+  const brandContent = `${subject}\n${body}`.replaceAll("https://stepupapp.co", "");
+  if (!/STEPUP/.test(brandContent) || /StepUp|stepup/.test(brandContent)) {
     throw new Error("Use the brand name STEPUP in uppercase");
   }
   if (/<\/?[a-z][\s\S]*?>/i.test(body)) {
